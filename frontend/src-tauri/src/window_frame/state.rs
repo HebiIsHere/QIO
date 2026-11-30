@@ -150,6 +150,8 @@ pub struct WindowFrameState {
     pub poll_stop: AtomicBool,
     pub poll_handle: Mutex<Option<std::thread::JoinHandle<()>>>,
     pub in_size_move: AtomicBool,
+    /// #15：DPI 变化后需要把普通态窗口重新钳进目标屏幕工作区（等 tao 应用完建议矩形）。
+    pub pending_work_fit: AtomicBool,
     pub refresh_queued: AtomicBool,
     pub overlay_sync_queued: AtomicBool,
     /// 0.3.2 不接 click-forward，仅保留互斥位/扩展点（poll_tick 会检查）。
@@ -183,6 +185,7 @@ impl WindowFrameState {
             poll_stop: AtomicBool::new(false),
             poll_handle: Mutex::new(None),
             in_size_move: AtomicBool::new(false),
+            pending_work_fit: AtomicBool::new(false),
             refresh_queued: AtomicBool::new(false),
             overlay_sync_queued: AtomicBool::new(false),
             forwarding: AtomicBool::new(false),

@@ -233,6 +233,19 @@ pub fn show_main_window_frame(
     reason: &'static str,
 ) {
     let first_show = !state.shown.swap(true, Ordering::SeqCst);
+    /*
+     * #15：首次显示前先把窗口放进当前显示器的工作区。
+     *
+     * 1200x800 是**客户区 CSS 尺寸**：1366x768@125% 上换算成 1500x1000 物理 px，
+     * 而工作区只有 1366x728 —— 不钳制的话窗口一出来底部就被裁在屏幕外，且因为
+     * 最小高度也超过工作区而无法拖回来。最大化/贴靠由系统自己铺满，这里不碰。
+     */
+    if first_show {
+        let hwnd = state.hwnd() as windows_sys::Win32::Foundation::HWND;
+        if wndproc::ensure_normal_window_in_work_area(state, hwnd, true, "first-show") {
+            log::info!("[qio] window-frame 首次显示按工作区约束尺寸/位置");
+        }
+    }
     let _ = window.unminimize();
     let mut show_ok = true;
     match window.show() {
@@ -268,6 +281,12 @@ pub fn on_window_shown(state: &Arc<WindowFrameState>, reason: &'static str) {
     state.shown.store(true, Ordering::SeqCst);
     passthrough::ensure_interactive(state, reason);
     overlay::request_sync(state);
+    /*
+     * #15：托盘还原/系统还原时同样把普通态窗口收回工作区 —— 用户可能在这期间拔掉了
+     * 副屏、改了缩放比例，原位置/尺寸已经落在一块不存在或更小的屏幕上。
+     */
+    let hwnd = state.hwnd() as windows_sys::Win32::Foundation::HWND;
+    wndproc::ensure_normal_window_in_work_area(state, hwnd, false, "window-shown");
     state::queue_refresh(state, "window-show");
 }
 

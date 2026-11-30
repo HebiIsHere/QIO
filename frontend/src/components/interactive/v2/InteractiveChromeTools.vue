@@ -363,6 +363,8 @@ onBeforeUnmount(removeGlobalListeners);
   align-items: center;
   gap: var(--sp-2);
   height: 100%;
+  /* 全局栏把它放进「中间区」（min-width: 0 的 flex 项）：可用宽度不够时这里先收缩，
+     里面的保存说明截断、搜索输入在分配宽度内收窄 —— 右侧「问题/权限/设置」不参与收缩。 */
   min-width: 0;
   max-width: 100%;
   /* 全局栏的拖动面是兄弟节点；这里只接收自己这一块区域的指针事件 */
@@ -374,6 +376,8 @@ onBeforeUnmount(removeGlobalListeners);
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
+  /* 中间区被压缩时先让说明文字截断，不把搜索框挤出可视区 */
+  flex: 0 1 auto;
   min-width: 0;
   max-width: min(300px, 30vw);
 }
@@ -436,8 +440,10 @@ onBeforeUnmount(removeGlobalListeners);
   position: relative;
   display: inline-flex;
   align-items: center;
+  /* 可收缩：min-width: 0 允许在窄窗里收到比设计宽度更窄（输入框仍可输入） */
   flex: 0 1 auto;
   width: 128px;
+  min-width: 0;
   max-width: calc(100vw - 240px);
   height: 26px;
   padding: 0 var(--sp-2) 0 24px;
@@ -475,6 +481,7 @@ onBeforeUnmount(removeGlobalListeners);
 .iw-search-input {
   width: 100%;
   height: 100%;
+  /* 两端都可输入：输入框跟着 field 收缩，不撑出中间区 */
   min-width: 0;
   margin: 0;
   padding: 0;
