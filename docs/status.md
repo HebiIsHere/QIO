@@ -5,7 +5,7 @@
 - 设计意图与分层 → `docs/architecture.md`
 - 安装与运行 → `docs/SETUP.md`
 - 协作约定 → `AGENTS.md`
-最后核对：2026-11-25（**QIO 0.3.5 已发布：互动板面无限点阵画布合入 main、CI 10/10 全绿、发布闸门 18 PASS / 0 FAIL、tag v0.3.5 与 GitHub Release 已上传，公开 latest.json 实测 version=0.3.5**：main `4c2751eb`（无限画布 `0aae9931` + 换行符敏感断言修复 `56f36cb8` + 版本号与发布说明 `7303fedc` + 两条时序敏感用例修复 `a411408d` / `4c2751eb`）；签名安装包 129,384,366 字节 / SHA256 `63da0bae…`；CI run `45599564436` 10/10 job success（30m35s）；tag `v0.3.5` 与 GitHub Release 已发布，公开 latest.json 实测 version=0.3.5、安装包 HEAD 200 / 129,384,366 字节；跨账号 / 真实签名更新链路 / GUI 真机矩阵 / Authenticode 仍 UNVERIFIED）。
+最后核对：2026-11-30（**模型拆分 M1 已在 `feat/model-split-and-delta-20261130` 落地（未合并 main、未发版）：安装包不再内置模型，改为内容寻址的独立模型包；发布闸门新增 `model_pack` 检查（缺包 / 包被改 / 下载地址用第三方加速节点都会变红）**。最近一次发布仍是 QIO 0.3.5：互动板面无限点阵画布合入 main、CI 10/10 全绿、发布闸门 18 PASS / 0 FAIL、tag v0.3.5 与 GitHub Release 已上传，公开 latest.json 实测 version=0.3.5**：main `4c2751eb`（无限画布 `0aae9931` + 换行符敏感断言修复 `56f36cb8` + 版本号与发布说明 `7303fedc` + 两条时序敏感用例修复 `a411408d` / `4c2751eb`）；签名安装包 129,384,366 字节 / SHA256 `63da0bae…`；CI run `45599564436` 10/10 job success（30m35s）；tag `v0.3.5` 与 GitHub Release 已发布，公开 latest.json 实测 version=0.3.5、安装包 HEAD 200 / 129,384,366 字节；跨账号 / 真实签名更新链路 / GUI 真机矩阵 / Authenticode 仍 UNVERIFIED）。
 
 ① **本轮发布内容**：互动板面从「有限滚动模型」换成「视口 + 世界层」——唯一视图状态 `Viewport { x, y, scale }`，视口自己裁切、世界层只做一次 `translate + scale`，空板四个方向都能连续平移；板面坐标有符号（拖 A 跨过原点只改 A，B 的坐标 / 更新时间 / 撤销记录都不变）；点阵铺满视口（100% 仍 24px，缩小时按 2 的倍数合并点，相位取模收口）；新增「查看全部」（包围盒含负坐标、收起组用折叠后外框、适配比例可低于 25% 并成为后续缩放下限）；工具栏「添加」与双击空白处建卡共用正式创建逻辑；视野按 boardId 缓存。详见 `docs/releases/v0.3.5.md` 与下方 2026-11-25 里程碑条目。
 
@@ -2115,12 +2115,14 @@ npm test
   用户导航三条），并同步更新了 `test_turn_short_term.py`、
   `test_p7_message_uniqueness.py` 里原先把旧行为写死的断言。
 
-**向量模型（内置已落地）**：默认内置 **fp32** ONNX（`model.onnx`，约 90MB）。
-构建前用 `scripts/models/fetch_model.py` 把模型（含清单、许可证、声明）抓到
-`frontend/src-tauri/resources/models/`，由 `bundle.resources` 打进安装包；
-桌面壳启动时按内容指纹复制到 `%APPDATA%\qio\models\` 并注入 `QIO_MODELS_DIR`，
-失败不阻塞启动（退回 BM25 并在日志写明原因）。向量缓存按「身份 + 维度」过滤，
-换档位必须重新编码。清单生成：`scripts/models/write_manifest.py`；
+**向量模型（2026-11-30 起为独立模型包）**：只用 **fp32** ONNX（`model.onnx`，90.5MB），不做档位切换。
+构建前用 `scripts/models/fetch_model.py` 把模型（含清单、许可证、声明）落到 `.build-tmp/models/`，
+再由 `scripts/models/build_model_pack.py` 打成内容寻址的模型包（`models.json` + `<sha256>.zip`，
+产物目录结构与 OSS 一致）；安装包**不再内置模型**（`bundle.resources` 已无 `resources/models`），
+体积因此从约 123MB 降到约 73MB。客户端「首启下载模型包」属于 M2，尚未落地 ——
+在此之前从本分支构建的新装机器会退回 BM25，已有安装（数据目录里已有模型）不受影响。
+桌面壳仍按内容指纹把模型就位到数据目录并注入 `QIO_MODELS_DIR`，失败不阻塞启动（退回 BM25 并写日志）。
+向量缓存按「身份 + 维度」过滤。清单生成：`scripts/models/write_manifest.py`；
 自检与 fp32/int8 对比：`scripts/models/onnx_ab.py`。
 
 **已知限制（不粉饰）**
@@ -6623,3 +6625,16 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 - 边界：初始焦点仍按 #38 落在第一个可用控件，只抑制本次说明浮层；速度调整只改星球低频令牌，不改变缓动曲线与其他高频动效。
 - 证据：`_lead-logs/fix-20261124-planet-close/{manage/montage.png,manage/frames/,mode/interactive-{640,500,430}x600.png}`、`_lead-logs/fix-20261124-colors/shots/07-planet-open-no-tooltip.png`；改动文件见本轮提交。
 
+### P112 — 模型拆分 M1：安装包去模型 + 内容寻址模型包（2026-11-30）
+
+- **Status：** completed（仅 M1；客户端下载与增量更新未开始）
+- 目标：模型不再随安装包分发，改为可独立更新的产物；应用本体更新时不再重复下载 90.9MB 模型。
+- 已实现：
+  - `scripts/models/build_model_pack.py`：把模型目录打成 `models/<name>/<sha256>.zip`（zip 条目按路径排序、时间戳固定 → 同输入同哈希）+ `models.json`（体积、逐文件 sha256、OSS 主源与 GitHub 兜底 URL）；构建完重新打开 zip 逐文件核对 sha256，不符即非零退出。
+  - `frontend/src-tauri/tauri.conf.json`：`bundle.resources` 移除 `resources/models`。
+  - `scripts/build_installer.ps1`：第 1 步改为「取模型 → `.build-tmp/models` → 打模型包到 dist」，不再往 Tauri 资源目录塞模型。
+  - `scripts/release_gate.py`：`check_models` → `check_model_pack`（清单与 zip 自洽、逐文件 sha256、拒绝第三方加速节点地址）；`bundle.config` 反过来要求 resources 里**没有** models；自检新增三个反例。
+  - `scripts/models/fetch_model.py` 文案、`docs/SETUP.md` 模型章节同步。
+- 验证：`python scripts/release_gate.py --selftest` 14/14 通过（含「缺模型包」「模型包被改」「下载地址用第三方加速节点」三个新反例）；模型包连跑两次 sha256 相同（`9e1a582d…`，55,370,028 字节）；`model.onnx` 的 sha256 与 `fetch_model.py` 钉死的 fp32 值一致；`build_installer.ps1` 与改动脚本语法解析 0 错误；`fetch_model.py --dest` + `build_model_pack.py` 串跑产出同哈希。
+- 未验证边界：**没有跑完整 `tauri build`**（缺更新签名口令），所以「安装包实际体积」与「安装目录里没有 models」仍是估算与配置推断；客户端首启下载（M2）未实现，本分支新装机器暂时只有 BM25；`licenses/third-party.json` 与 `THIRD-PARTY-NOTICES.md` 里「随安装包分发 / 见 resources/models」的措辞尚未随模型包重新生成（合规事实不变：许可证与 NOTICE 已打进模型包内）。
+- 证据：分支 `feat/model-split-and-delta-20261130`（worktree `D:\qio-dev\qio-msd`）；设计 `docs/superpowers/specs/2026-11-29-model-split-and-delta-update.md`；计划 `docs/superpowers/plans/2026-11-30-model-split-and-delta-update.md`。

@@ -1,8 +1,10 @@
 """把内置嵌入模型准备好（打包前跑一次；产物不进 git）。
 
-目标目录：`frontend/src-tauri/resources/models/bge-small-zh-v1.5/`
-Tauri 会把 `resources/models` 打进安装包，壳在启动时把它复制到用户数据目录
-（`%APPDATA%\\qio\\models`）交给后端，所以**不需要**联网、也不需要用户手动放文件。
+目标目录（默认 `frontend/src-tauri/resources/models/bge-small-zh-v1.5/`，可用 --dest 指到别处）。
+
+2026-11-30 起模型**不再打进安装包**：`scripts/build_installer.ps1` 会把它先落到
+`.build-tmp/models/`，再由 `scripts/models/build_model_pack.py` 打成内容寻址的模型包
+（`models/<name>/<sha256>.zip` + `models.json`）。默认目标目录只给本地开发用。
 
 两种来源：
 
@@ -175,7 +177,7 @@ def main() -> int:
         write_manifest_main()
     finally:
         sys.argv = argv
-    print("\n内置模型已就绪；打包时 Tauri 会把 resources/models 打进安装包。")
+    print("\n模型已就绪。安装包不再内置模型，请用 scripts/models/build_model_pack.py 打成模型包。")
     return 0
 
 

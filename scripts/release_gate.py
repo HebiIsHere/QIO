@@ -12,8 +12,9 @@
 4. sidecar 与源码同步：frontend/src-tauri/binaries/qio-backend-*.exe 的 sha256
    必须等于最近一次 release 构建产物 target/release/qio-backend.exe 的 sha256
    （历史上出过"包里是旧后端"的事故，这条就是拦它的）；
-5. 内置模型：resources/models 下的每个文件都要与 model_manifest.json 的
-   bytes + sha256 对得上（存在才查，不存在就明确 SKIP，不静默放过）；
+5. 模型包：dist/models/models.json 与内容寻址的 zip 必须自洽（sha256 / 体积 / 逐文件），
+   且下载地址不能指向第三方加速节点（2026-11-26 事故的根因就是它）；
+   安装包本身**不得**再内置 models（见第 6 条）；
 6. 打包配置自洽：externalBin / resources / createUpdaterArtifacts（**只看源码配置**）；
 7. 实际产物是否带更新签名：按**产物本身**判定（.sig 在不在 + 构建 manifest 声明的 signing），
    不再按源码配置推断 —— 见下面"构建配置身份"；
@@ -56,8 +57,10 @@ import hashlib
 import json
 import re
 import sys
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlparse
 
 # 默认按脚本所在的检出算；产物不在同一个检出时用 --repo 指过去（例如 CI 里只挂了 dist）。
 REPO = Path(__file__).resolve().parents[1]
@@ -480,46 +483,107 @@ def check_sidecar(gate: Gate, installer: Path) -> None:
         gate.add("sidecar.fresh", PASS, "sidecar 与 release 构建的后端逐字节一致")
 
 
-def check_models(gate: Gate) -> None:
-    models_root = RESOURCES / "models"
-    if not models_root.exists():
+ACCELERATOR_HOSTS = (
+    "gh.llkk.cc",
+    "ghproxy.net",
+    "ghproxy.com",
+    "gh-proxy.com",
+    "ghfast.top",
+    "ghproxy.cc",
+)
+
+
+def _zip_entry_digest(archive: zipfile.ZipFile, name: str, chunk: int = 1 << 20) -> tuple[int, str]:
+    digest = hashlib.sha256()
+    total = 0
+    with archive.open(name) as handle:
+        while True:
+            block = handle.read(chunk)
+            if not block:
+                break
+            total += len(block)
+            digest.update(block)
+    return total, digest.hexdigest()
+
+
+def check_model_pack(gate: Gate, dist: Path) -> None:
+    """模型包：models.json 与内容寻址的 zip 必须自洽，且下载地址不能用第三方加速节点。
+
+    2026-11-30 起模型不再打进安装包，改为独立模型包（包名就是内容 sha256）。
+    这一项替代原来的「resources/models 与 model_manifest.json 对账」。
+    """
+    manifest_path = dist / "models" / "models.json"
+    if not manifest_path.is_file():
         gate.add(
-            "models",
-            SKIP,
-            f"没有 {models_root}：构建前未跑 scripts/models/fetch_model.py，"
-            "本次无法核对内置模型（打包脚本会在这一步直接失败，不会静默出包）",
+            "model_pack",
+            FAIL,
+            f"缺少模型包清单 {manifest_path}：安装包已不内置模型，发布必须同时带上 models.json 与模型包",
         )
         return
-    manifests = sorted(models_root.rglob("model_manifest.json"))
-    if not manifests:
-        gate.add("models", FAIL, f"{models_root} 下没有 model_manifest.json")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        gate.add("model_pack", FAIL, f"{manifest_path} 解析失败：{exc}")
         return
-    for manifest_path in manifests:
+
+    name = str(manifest.get("name") or "")
+    digest = str(manifest.get("sha256") or "")
+    size = int(manifest.get("size") or -1)
+    files = manifest.get("files") or []
+    urls = [str(url) for url in (manifest.get("urls") or [])]
+
+    problems: list[str] = []
+    if not name:
+        problems.append("缺 name")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        problems.append(f"sha256 不合法：{digest!r}")
+    if not files:
+        problems.append("files 为空")
+    if not urls:
+        problems.append("urls 为空：客户端没有下载地址")
+    for url in urls:
+        host = (urlparse(url).hostname or "").lower()
+        if any(host == bad or host.endswith("." + bad) for bad in ACCELERATOR_HOSTS):
+            problems.append(f"下载地址指向第三方加速节点（2026-11-26 522 事故根因）：{url}")
+
+    pack = dist / "models" / name / f"{digest}.zip"
+    if not pack.is_file():
+        problems.append(f"缺少模型包文件：{pack}")
+    else:
+        actual_size = pack.stat().st_size
+        if size != actual_size:
+            problems.append(f"模型包体积不符（清单 {size} vs 实际 {actual_size}）")
+        actual_digest = sha256_of(pack)
+        if actual_digest != digest:
+            problems.append(
+                f"模型包 sha256 不符（清单 {digest[:12]}… vs 实际 {actual_digest[:12]}…）"
+            )
         try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            gate.add("models", FAIL, f"{manifest_path} 解析失败：{exc}")
-            continue
-        base = manifest_path.parent
-        problems: list[str] = []
-        checked = 0
-        for entry in manifest.get("files") or []:
-            name = str(entry.get("file") or "")
-            target = base / name
-            if not target.exists():
-                problems.append(f"缺少 {name}")
-                continue
-            if int(entry.get("bytes") or -1) != target.stat().st_size:
-                problems.append(f"{name} 体积不符（清单 {entry.get('bytes')} vs 实际 {target.stat().st_size}）")
-                continue
-            if str(entry.get("sha256") or "") and sha256_of(target) != str(entry["sha256"]):
-                problems.append(f"{name} sha256 不符")
-                continue
-            checked += 1
-        if problems:
-            gate.add("models", FAIL, f"{base.name}: " + "；".join(problems))
-        else:
-            gate.add("models", PASS, f"{base.name}: {checked} 个文件与清单逐一对上")
+            with zipfile.ZipFile(pack) as archive:
+                entries = {item for item in archive.namelist() if not item.endswith("/")}
+                for entry in files:
+                    rel = str(entry.get("path") or "")
+                    if rel not in entries:
+                        problems.append(f"模型包里缺 {rel}")
+                        continue
+                    actual_bytes, actual = _zip_entry_digest(archive, rel)
+                    if int(entry.get("size") or -1) != actual_bytes:
+                        problems.append(
+                            f"{rel} 体积不符（清单 {entry.get('size')} vs 实际 {actual_bytes}）"
+                        )
+                    elif str(entry.get("sha256") or "") != actual:
+                        problems.append(f"{rel} sha256 不符")
+        except (OSError, zipfile.BadZipFile) as exc:
+            problems.append(f"模型包无法读取：{exc}")
+
+    if problems:
+        gate.add("model_pack", FAIL, "；".join(problems))
+    else:
+        gate.add(
+            "model_pack",
+            PASS,
+            f"{name} {digest[:12]}…（{size} 字节，{len(files)} 个文件，{len(urls)} 个下载地址）",
+        )
 
 
 def check_bundle_config(gate: Gate, conf: dict) -> None:
@@ -529,8 +593,10 @@ def check_bundle_config(gate: Gate, conf: dict) -> None:
     if not any(str(x).endswith("qio-backend") for x in external):
         problems.append("externalBin 里没有 qio-backend")
     resources = bundle.get("resources") or {}
-    if "models" not in json.dumps(resources, ensure_ascii=False):
-        problems.append("resources 里没有 models")
+    if "models" in json.dumps(resources, ensure_ascii=False):
+        problems.append(
+            "resources 里仍有 models：安装包会重新带上内置模型（2026-11-30 起模型走独立模型包）"
+        )
     if not bundle.get("createUpdaterArtifacts"):
         problems.append("createUpdaterArtifacts 未开启：更新包不会带签名")
     if problems:
@@ -542,7 +608,7 @@ def check_bundle_config(gate: Gate, conf: dict) -> None:
         gate.add(
             "bundle.config",
             PASS,
-            "源码配置自洽（externalBin / resources / createUpdaterArtifacts=true）；"
+            "源码配置自洽（externalBin / 无内置 models / createUpdaterArtifacts=true）；"
             "实际产物是否带更新签名见 updater.artifacts",
         )
 
@@ -827,6 +893,7 @@ def build_fixture(
     unsigned: bool = False,
     manifest_foreign: bool = False,
     no_manifest: bool = False,
+    pack: str = "good",
 ) -> Path:
     """造一个最小的发布产物目录（自检与历史回归测试共用，只写合成数据）。
 
@@ -842,7 +909,6 @@ def build_fixture(
     返回 dist 目录。
     """
     (root / "frontend" / "src-tauri" / "binaries").mkdir(parents=True, exist_ok=True)
-    (root / "frontend" / "src-tauri" / "resources" / "models" / "fake-model").mkdir(parents=True, exist_ok=True)
     (root / "frontend" / "src-tauri" / "target" / "release").mkdir(parents=True, exist_ok=True)
     dist = root / "dist"
     dist.mkdir(parents=True, exist_ok=True)
@@ -853,7 +919,7 @@ def build_fixture(
                 "version": "9.9.9",
                 "bundle": {
                     "externalBin": ["binaries/qio-backend"],
-                    "resources": {"resources/models": "models"},
+                    "resources": {"resources/python-runtime": "python-runtime"},
                     "createUpdaterArtifacts": True,
                     **(
                         {"windows": {"nsis": {"installerHooks": "nsis/installer-hooks.nsh"}}}
@@ -892,12 +958,49 @@ def build_fixture(
     sidecar = root / "frontend" / "src-tauri" / "binaries" / "qio-backend-x86_64-pc-windows-msvc.exe"
     sidecar.write_bytes(b"SIDECAR")
     (root / "frontend" / "src-tauri" / "target" / "release" / "qio-backend.exe").write_bytes(b"SIDECAR")
-    model_file = root / "frontend" / "src-tauri" / "resources" / "models" / "fake-model" / "model.onnx"
-    model_file.write_bytes(b"MODEL")
-    (model_file.parent / "model_manifest.json").write_text(
-        json.dumps({"files": [{"file": "model.onnx", "bytes": 5, "sha256": sha256_of(model_file)}]}),
-        encoding="utf-8",
-    )
+    if pack != "missing":
+        payload = b"MODEL"
+        pack_dir = dist / "models" / "fake-model"
+        pack_dir.mkdir(parents=True, exist_ok=True)
+        staging_pack = dist / "models" / "_building.zip"
+        with zipfile.ZipFile(staging_pack, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("model.onnx", payload)
+        pack_digest = sha256_of(staging_pack)
+        pack_path = pack_dir / f"{pack_digest}.zip"
+        if pack == "corrupt":
+            # 名字还是旧哈希，内容已经被改过：闸门必须报 sha256 不符
+            blob = bytearray(staging_pack.read_bytes())
+            blob[-8:] = b"BROKEN!!"
+            pack_path.write_bytes(bytes(blob))
+            staging_pack.unlink()
+        else:
+            staging_pack.replace(pack_path)
+        pack_urls = [
+            f"https://qio-dl.oss-cn-beijing.aliyuncs.com/models/fake-model/{pack_digest}.zip"
+        ]
+        if pack == "bad_url":
+            pack_urls = ["https://gh.llkk.cc/https://github.com/HebiIsHere/QIO/releases/download/v9/QIO.exe"]
+        (dist / "models" / "models.json").write_text(
+            json.dumps(
+                {
+                    "schema": 1,
+                    "name": "fake-model",
+                    "variant": "fp32",
+                    "version": pack_digest[:12],
+                    "sha256": pack_digest,
+                    "size": pack_path.stat().st_size,
+                    "urls": pack_urls,
+                    "files": [
+                        {
+                            "path": "model.onnx",
+                            "size": len(payload),
+                            "sha256": hashlib.sha256(payload).hexdigest(),
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
     # 真实构建顺序：先 build_sidecar，再 tauri build（安装包更晚）。
     # sidecar_newer=True 就反过来造出「包里是旧后端」这件事。
     import os
@@ -1010,7 +1113,7 @@ def run_checks(
     if installer.exists():
         check_sig_file(gate, dist, installer)
     check_sidecar(gate, installer)
-    check_models(gate)
+    check_model_pack(gate, dist)
     manifest = check_build_manifest(gate, installer, digest, conf) if installer.exists() else None
     if conf:
         check_updater_artifacts(gate, installer, conf, manifest)
@@ -1068,6 +1171,13 @@ def _selftest() -> int:
             kwargs={"unsigned": True},
             expect_fail={"installer.sig", "latest.json"},
             expect_warn={"updater.artifacts"},
+        ),
+        dict(label="没有模型包（安装包又不内置模型）", kwargs={"pack": "missing"}, expect_fail={"model_pack"}),
+        dict(label="模型包内容被改过（sha256 不符）", kwargs={"pack": "corrupt"}, expect_fail={"model_pack"}),
+        dict(
+            label="模型包下载地址用了第三方加速节点",
+            kwargs={"pack": "bad_url"},
+            expect_fail={"model_pack"},
         ),
     )
 
