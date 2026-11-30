@@ -9,7 +9,8 @@
  * 浏览器开发模式下同样适用 —— 没有后端在跑时如实报错，而不是渲染一个坏掉的界面。
  */
 
-import { resolveBackend } from "./backend";
+import { resetBackend, resolveBackend } from "./backend";
+import { restoreBackend } from "./desktop";
 
 export interface BackendReady {
   base: string;
@@ -80,4 +81,26 @@ export async function waitForBackend(opts: BootOptions = {}): Promise<BackendRea
   throw new Error(
     lastError ? `后端没有应答（最后一条错误：${lastError}）` : "后端没有应答",
   );
+}
+
+/**
+ * 启动页「重试」：先让壳把**本实例**后台恢复起来，再重新等健康检查（#13）。
+ *
+ * 为什么不能只重跑 waitForBackend：后台进程已经退出时，等待多久都等不回来。
+ * 壳侧 qio_restore_backend 会按自己的进程句柄/归属校验判断「其实还活着」还是「重新拉起
+ * 同一实例一份后台」，并保持退出/更新/恢复的既有互斥。
+ *
+ * 失败语义：壳报告没恢复（restored=false）或恢复请求报错时**如实抛出**，
+ * 不 resetBackend、不进入等待 —— 保留真实原因，界面还能再重试。
+ * 只有壳接受恢复之后才作废旧连接：端口/令牌可能已经变了，必须重新解析。
+ *
+ * 浏览器预览（没有壳）里 restoreBackend 返回 null：按既有开发模式只做等待。
+ */
+export async function retryBackend(opts: BootOptions = {}): Promise<BackendReady> {
+  const restored = await restoreBackend();
+  if (restored && !restored.restored) {
+    throw new Error(restored.detail || "桌面壳没有恢复本实例的后台");
+  }
+  resetBackend();
+  return waitForBackend(opts);
 }

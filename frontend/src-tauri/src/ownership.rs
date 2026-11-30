@@ -261,6 +261,422 @@ fn same_path(a: &str, b: &str) -> bool {
     normalize_path_str(a) == normalize_path_str(b)
 }
 
+// ---------------------------------------------------------------------------
+// #14 归属记录的存放位置：安装身份 与 记录目录 分开
+//
+// 0.3.5 实测：归属记录写在 exe 所在安装目录（sidecar.lease.*.json）。安装到
+// Program Files / 或目录被普通用户「可读不可写」时，写记录失败会按 fail-closed
+// 停掉刚拉起的后台并终止启动 —— 用户只是没有安装目录写权限，应用却起不来。
+//
+// 现在拆成两件事：
+//   * 安装身份 = 规范化后的**实际安装路径**（去重、区分同机多个安装的唯一键）；
+//   * 记录目录 = 当前用户可写的应用运行目录（%LOCALAPPDATA%/QIO/ownership/<身份哈希>）。
+// 权威记录写在记录目录；安装目录里那份（旧版升级留下的单文件/按实例文件）继续兼容读取，
+// 有权限时再写一份兼容镜像；镜像写不下**不影响启动**（新权威记录已经写成功）。
+//
+// 提权执行的卸载帮助程序：它自己的 LOCALAPPDATA 可能是管理员账号的，读不到安装所属
+// 用户的记录。所以扫描时会额外看：
+//   1. 安装目录里的 ownership.json 指针（外壳写入的「本安装的记录根」，身份必须一致）；
+//   2. 本机各用户 <profile>\AppData\Local\QIO\ownership\<身份哈希>（有权限才读得到）。
+// 三者都按同一个安装身份过滤，别人的安装记录不会被误用。
+// ---------------------------------------------------------------------------
+
+/// 每用户归属记录根目录名（%LOCALAPPDATA%/QIO/ownership）。
+pub const OWNERSHIP_ROOT_DIR: &str = "ownership";
+/// 安装目录里的指针文件：外壳写出「本安装的记录根」，给提权后的帮助程序用。
+pub const OWNERSHIP_POINTER_FILE: &str = "ownership.json";
+/// 指针 schema（不认识的版本直接忽略，按保守路径处理）。
+pub const OWNERSHIP_POINTER_SCHEMA: u32 = 1;
+
+/// 安装身份：规范化后的实际安装路径（只用于比较与哈希，不用于拼文件路径）。
+pub fn install_identity(install_dir: &Path) -> String {
+    normalize_dir(install_dir)
+}
+
+/// FNV-1a 64：稳定、无依赖的身份哈希（目录名用）。
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+/// 安装身份的目录名（16 位十六进制）。哈希碰撞由记录里的 install_dir 校验兜底：
+/// 对不上就当成别人的记录（宁可不杀），不会被当成同一个安装。
+pub fn install_identity_key(install_dir: &Path) -> String {
+    format!("{:016x}", fnv1a_64(install_identity(install_dir).as_bytes()))
+}
+
+/// 当前用户的本地应用数据目录（Windows: %LOCALAPPDATA%；其它平台: XDG_DATA_HOME）。
+///
+/// `QIO_LOCALAPPDATA` 只给隔离实例/真机验证脚本用；正常路径读系统环境变量。
+pub fn local_app_data_dir() -> Option<PathBuf> {
+    if let Ok(explicit) = std::env::var("QIO_LOCALAPPDATA") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            return Some(PathBuf::from(trimmed));
+        }
+    }
+    #[cfg(windows)]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .filter(|dir| !dir.as_os_str().is_empty())
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .map(|home| PathBuf::from(home).join(".local").join("share"))
+            })
+    }
+}
+
+/// 每用户归属记录根：<LOCALAPPDATA>/QIO/ownership。
+///
+/// `QIO_OWNERSHIP_ROOT` 是测试/隔离实例的显式覆盖（必须是记录根，不含身份哈希）；
+/// 正常路径永远用当前用户的 LOCALAPPDATA。
+pub fn ownership_root() -> Option<PathBuf> {
+    if let Ok(explicit) = std::env::var("QIO_OWNERSHIP_ROOT") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            return Some(PathBuf::from(trimmed));
+        }
+    }
+    local_app_data_dir().map(|dir| dir.join("QIO").join(OWNERSHIP_ROOT_DIR))
+}
+
+fn system_users_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
+        Some(PathBuf::from(format!("{drive}\\Users")))
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+/// 其它用户目录下的同身份记录目录（提权帮助程序用；普通用户读不到别人的 profile 会跳过）。
+fn discover_other_user_record_dirs(identity_key: &str) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let Some(users) = system_users_dir() else {
+        return dirs;
+    };
+    let Ok(entries) = std::fs::read_dir(&users) else {
+        return dirs;
+    };
+    for entry in entries.flatten() {
+        if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+            continue;
+        }
+        let dir = entry
+            .path()
+            .join("AppData")
+            .join("Local")
+            .join("QIO")
+            .join(OWNERSHIP_ROOT_DIR)
+            .join(identity_key);
+        if dir.is_dir() {
+            dirs.push(dir);
+        }
+    }
+    dirs
+}
+
+/// 安装目录里的记录指针（外壳 best-effort 写；读不到/身份不符一律忽略）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnershipPointer {
+    pub schema: u32,
+    pub install_identity: String,
+    pub records_root: String,
+}
+
+fn read_ownership_pointer(install_dir: &Path, identity: &str) -> Option<OwnershipPointer> {
+    let raw = std::fs::read_to_string(install_dir.join(OWNERSHIP_POINTER_FILE)).ok()?;
+    let pointer: OwnershipPointer = serde_json::from_str(&raw).ok()?;
+    if pointer.schema != OWNERSHIP_POINTER_SCHEMA {
+        return None;
+    }
+    if normalize_path_str(&pointer.install_identity) != identity {
+        // 指针是**另一个安装目录**写的：绝不拿来当本次卸载的依据。
+        return None;
+    }
+    if pointer.records_root.trim().is_empty() {
+        return None;
+    }
+    Some(pointer)
+}
+
+/// 一个安装身份的记录视图：权威记录目录 + 兼容读取位置。
+///
+/// 所有入口（外壳写入/扫描/清理、卸载帮助程序、死记录清理）都只走这一个类型，
+/// 不存在第二份「记录到底在哪」的规则。
+#[derive(Debug, Clone)]
+pub struct LeaseStore {
+    install_dir: PathBuf,
+    identity: String,
+    identity_key: String,
+    /// 第一个是权威写入目录；其余是只读发现（指针/其它用户），按顺序去重。
+    record_dirs: Vec<PathBuf>,
+}
+
+impl LeaseStore {
+    /// 当前用户视角的存储位置（外壳正常启动/退出/扫描用）。
+    pub fn for_install_dir(install_dir: &Path) -> Self {
+        let identity = install_identity(install_dir);
+        let identity_key = install_identity_key(install_dir);
+        let base = ownership_root().unwrap_or_else(|| install_dir.join(OWNERSHIP_ROOT_DIR));
+        let mut dirs: Vec<PathBuf> = vec![base.join(&identity_key)];
+        if let Some(pointer) = read_ownership_pointer(install_dir, &identity) {
+            let from_pointer = PathBuf::from(&pointer.records_root).join(&identity_key);
+            if from_pointer.is_dir() {
+                dirs.push(from_pointer);
+            }
+        }
+        dirs.extend(discover_other_user_record_dirs(&identity_key));
+        // Windows 路径大小写不敏感：按规范化结果去重。
+        let mut unique: Vec<PathBuf> = Vec::new();
+        let mut seen: Vec<String> = Vec::new();
+        for dir in dirs {
+            let key = normalize_dir(&dir);
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+            unique.push(dir);
+        }
+        Self {
+            install_dir: install_dir.to_path_buf(),
+            identity,
+            identity_key,
+            record_dirs: unique,
+        }
+    }
+
+    /// 显式记录目录（单元测试/隔离实例）：只看这一个目录 + 安装目录里的旧记录。
+    pub fn with_records_dir(install_dir: &Path, records_dir: &Path) -> Self {
+        Self {
+            install_dir: install_dir.to_path_buf(),
+            identity: install_identity(install_dir),
+            identity_key: install_identity_key(install_dir),
+            record_dirs: vec![records_dir.to_path_buf()],
+        }
+    }
+
+    pub fn install_dir(&self) -> &Path {
+        &self.install_dir
+    }
+
+    /// 安装身份（规范化安装路径）。
+    pub fn identity(&self) -> &str {
+        &self.identity
+    }
+
+    pub fn identity_key(&self) -> &str {
+        &self.identity_key
+    }
+
+    /// 权威记录目录（本用户；写入只落这里）。
+    pub fn record_dir(&self) -> &Path {
+        &self.record_dirs[0]
+    }
+
+    /// 全部读取位置（含指针/其它用户；第一个是权威目录）。
+    pub fn record_dirs(&self) -> &[PathBuf] {
+        &self.record_dirs
+    }
+
+    /// 本实例权威记录路径。
+    pub fn record_path(&self, shell_pid: u32) -> PathBuf {
+        self.record_dir().join(instance_lease_file_name(shell_pid))
+    }
+
+    /// 写本实例权威记录（记录目录不可写时返回 Err，调用方按既有的 fail-closed 处理）。
+    pub fn write_instance(&self, lease: &Lease) -> Result<PathBuf, String> {
+        if normalize_path_str(&lease.install_dir) != self.identity {
+            return Err(format!(
+                "lease 记的安装目录 {} 与本安装身份 {} 不一致，拒绝写入",
+                lease.install_dir, self.identity
+            ));
+        }
+        let dir = self.record_dir().to_path_buf();
+        let path = self.record_path(lease.shell.pid);
+        write_lease_to(&path, &dir, lease)?;
+        // 指针是 best-effort：安装目录不可写（#14 的原始场景）时**不算失败**。
+        if let Some(pointer) = self.write_pointer() {
+            let _ = pointer;
+        }
+        Ok(path)
+    }
+
+    /// 写安装目录里的指针（提权帮助程序据此找到本用户的记录根）。失败返回 None。
+    pub fn write_pointer(&self) -> Option<PathBuf> {
+        let records_root = self.record_dir().parent()?.to_path_buf();
+        let pointer = OwnershipPointer {
+            schema: OWNERSHIP_POINTER_SCHEMA,
+            install_identity: self.identity.clone(),
+            records_root: records_root.to_string_lossy().to_string(),
+        };
+        let body = serde_json::to_string_pretty(&pointer).ok()?;
+        let path = self.install_dir.join(OWNERSHIP_POINTER_FILE);
+        let tmp = self
+            .install_dir
+            .join(format!("{OWNERSHIP_POINTER_FILE}.tmp{}", std::process::id()));
+        if std::fs::write(&tmp, body.as_bytes()).is_err() {
+            return None;
+        }
+        if std::fs::rename(&tmp, &path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+            return None;
+        }
+        Some(path)
+    }
+
+    /// 写旧版单文件兼容镜像（安装目录不可写时返回 Ok(None) 由调用方只记日志）。
+    pub fn write_mirror(&self, lease: &Lease) -> Result<Option<PathBuf>, String> {
+        write_legacy_mirror(&self.install_dir, lease)
+    }
+
+    /// 扫出本安装身份的新旧全部记录（旧位置 + 本用户 + 指针/其它用户），按实例去重。
+    pub fn scan(&self) -> Result<LeaseScan, LeaseError> {
+        let mut scan = LeaseScan::default();
+        // 1) 旧位置：安装目录（0.3.5 及更早）。
+        let legacy_entries = std::fs::read_dir(&self.install_dir).map_err(|err| LeaseError {
+            kind: if err.kind() == std::io::ErrorKind::NotFound {
+                LeaseErrorKind::Missing
+            } else {
+                LeaseErrorKind::Unreadable
+            },
+            detail: format!("读目录 {} 失败：{err}", self.install_dir.display()),
+        })?;
+        for entry in legacy_entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !is_lease_file_name(&name) {
+                continue;
+            }
+            let path = entry.path();
+            match read_lease_file(&path, &self.install_dir) {
+                Ok(lease) => scan.candidates.push(LeaseCandidate {
+                    path,
+                    lease,
+                    legacy: name == LEASE_FILE_NAME,
+                    authoritative: false,
+                }),
+                Err(err) => scan.errors.push((err.kind, err.detail)),
+            }
+        }
+        // 2) 新位置：每用户记录目录（不存在 = 正常，跳过）。
+        for dir in &self.record_dirs {
+            let entries = match std::fs::read_dir(dir) {
+                Ok(entries) => entries,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(err) => {
+                    scan.errors.push((
+                        LeaseErrorKind::Unreadable,
+                        format!("读记录目录 {} 失败：{err}", dir.display()),
+                    ));
+                    continue;
+                }
+            };
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if !is_lease_file_name(&name) || name == LEASE_FILE_NAME {
+                    continue;
+                }
+                let path = entry.path();
+                match read_lease_file(&path, &self.install_dir) {
+                    Ok(lease) => scan.candidates.push(LeaseCandidate {
+                        path,
+                        lease,
+                        legacy: false,
+                        authoritative: true,
+                    }),
+                    Err(err) => scan.errors.push((err.kind, err.detail)),
+                }
+            }
+        }
+        // 权威记录优先、镜像最后、同类按 shell pid：判定结果可复现。
+        scan.candidates.sort_by(|a, b| {
+            (!a.authoritative, a.legacy, a.lease.shell.pid)
+                .cmp(&(!b.authoritative, b.legacy, b.lease.shell.pid))
+                .then_with(|| a.path.cmp(&b.path))
+        });
+        let mut deduped: Vec<LeaseCandidate> = Vec::new();
+        for candidate in scan.candidates {
+            if deduped
+                .iter()
+                .any(|kept| same_instance(&kept.lease, &candidate.lease))
+            {
+                continue;
+            }
+            deduped.push(candidate);
+        }
+        scan.candidates = deduped;
+        Ok(scan)
+    }
+
+    /// 删掉**指定实例**在所有读取位置里的记录 + 兼容镜像（只删三要素对得上的）。
+    pub fn remove_records_for(&self, lease: &Lease) -> Vec<PathBuf> {
+        let mut paths: Vec<PathBuf> = Vec::new();
+        for dir in &self.record_dirs {
+            paths.push(dir.join(instance_lease_file_name(lease.shell.pid)));
+        }
+        paths.push(instance_lease_path(&self.install_dir, lease.shell.pid));
+        paths.push(lease_path(&self.install_dir));
+        let mut removed: Vec<PathBuf> = Vec::new();
+        for path in paths {
+            let Ok(existing) = read_lease_file(&path, &self.install_dir) else {
+                continue;
+            };
+            if !same_instance(&existing, lease) {
+                continue;
+            }
+            if remove_lease_at(&path).is_ok() {
+                removed.push(path);
+            }
+        }
+        removed
+    }
+
+    /// 死记录清理（外壳进程确定不存在才删；pid 还在就保留 —— 可能是复用）。
+    pub fn prune_dead(&self) -> Vec<PathBuf> {
+        let Ok(scan) = self.scan() else {
+            return Vec::new();
+        };
+        let mut removed: Vec<PathBuf> = Vec::new();
+        for candidate in scan.candidates {
+            if process_created_filetime(candidate.lease.shell.pid).is_some() {
+                continue;
+            }
+            if remove_lease_at(&candidate.path).is_ok() {
+                removed.push(candidate.path);
+            }
+        }
+        removed
+    }
+
+    /// 本安装身份下正在运行的其它实例（排除自己）。
+    pub fn live_instances(&self, exclude_shell_pid: u32) -> Vec<LeaseCandidate> {
+        match self.scan() {
+            Ok(scan) => scan
+                .candidates
+                .into_iter()
+                .filter(|candidate| {
+                    candidate.lease.shell.pid != exclude_shell_pid
+                        && instance_is_running(&candidate.lease)
+                })
+                .collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+}
+
 /// 写 lease：先写临时文件再原子替换（rename 在 Windows 上是 MoveFileEx + REPLACE_EXISTING）。
 ///
 /// 为什么必须原子：卸载器随时可能读这份文件，半夜读到写了一半的 JSON 就会把
@@ -269,15 +685,12 @@ pub fn write_lease(install_dir: &Path, lease: &Lease) -> Result<PathBuf, String>
     write_lease_to(&lease_path(install_dir), install_dir, lease)
 }
 
-/// 写「本实例」的权威记录：`sidecar.lease.<shell_pid>.json`。
+/// 写「本实例」的权威记录：每个实例一份文件，第二个实例不会覆盖第一个的记录。
 ///
-/// 每个实例一份文件 → 第二个实例不会覆盖第一个的记录，退出时也只删自己那份。
+/// #14 起权威位置是当前用户可写的记录目录（%LOCALAPPDATA%/QIO/ownership/<安装身份哈希>），
+/// 不再要求安装目录可写；安装目录里的同名文件只作为旧版兼容读取。
 pub fn write_instance_lease(install_dir: &Path, lease: &Lease) -> Result<PathBuf, String> {
-    write_lease_to(
-        &instance_lease_path(install_dir, lease.shell.pid),
-        install_dir,
-        lease,
-    )
+    LeaseStore::for_install_dir(install_dir).write_instance(lease)
 }
 
 /// 写旧版单文件名那份**兼容镜像**。
@@ -292,6 +705,25 @@ pub fn write_legacy_mirror(install_dir: &Path, lease: &Lease) -> Result<Option<P
         }
     }
     write_lease_to(&path, install_dir, lease).map(Some)
+}
+
+/// 只删「记的正是这个 pid 且三要素对得上」的**安装目录里那份按实例记录**（0.3.5 旧位置）。
+///
+/// 升级到 #14 之后权威记录已经搬到用户记录目录；旧位置残留的那份是旧版本写的。
+/// 退出时顺手清掉自己的那份（只删三要素对得上的），别人的一律不动。
+pub fn remove_legacy_instance_record_if_owned(
+    install_dir: &Path,
+    shell_pid: u32,
+) -> Result<bool, String> {
+    let path = instance_lease_path(install_dir, shell_pid);
+    let Ok(existing) = read_lease_file(&path, install_dir) else {
+        return Ok(false);
+    };
+    if existing.shell.pid != shell_pid || !record_matches_current_process(&existing.shell) {
+        return Ok(false);
+    }
+    remove_lease_at(&path)?;
+    Ok(true)
 }
 
 /// 只删「记的正是这个 pid 且三要素对得上」的旧版镜像（退出路径用；别人的记录一律不动）。
@@ -429,6 +861,9 @@ pub struct LeaseCandidate {
     pub lease: Lease,
     /// 旧版单文件名（兼容镜像）那份
     pub legacy: bool,
+    /// 来自本用户的权威记录目录（%LOCALAPPDATA%/QIO/ownership/<身份哈希>）
+    /// —— 同一实例同时有新旧两份时优先用这一份。
+    pub authoritative: bool,
 }
 
 /// 扫描结果：可用记录 + 解析不过的记录（后者不参与判定，但原因要看得见）。
@@ -438,50 +873,13 @@ pub struct LeaseScan {
     pub errors: Vec<(LeaseErrorKind, String)>,
 }
 
-/// 扫出安装目录下**所有**实例的 lease 记录。
+/// 扫出本安装身份下**所有**实例的 lease 记录（新旧位置合并）。
 ///
-/// * 兼容旧版单文件（`sidecar.lease.json`）与新的按实例文件（`sidecar.lease.<pid>.json`）；
-/// * 同一个实例同时有镜像与权威文件时**只留一份**（优先 per-pid 那份）；
-/// * 顺序稳定：per-pid 在前、同类按 shell pid 升序（判定结果可复现）。
+/// * 权威位置 = 当前用户记录目录（#14）；安装目录里的旧版单文件/按实例文件继续兼容读取；
+/// * 同一个实例有多份记录时**只留一份**（优先权威记录，其次 per-pid，最后镜像）；
+/// * 顺序稳定：权威在前、per-pid 在前、同类按 shell pid 升序（判定结果可复现）。
 pub fn scan_leases(install_dir: &Path) -> Result<LeaseScan, LeaseError> {
-    let entries = std::fs::read_dir(install_dir).map_err(|err| LeaseError {
-        kind: if err.kind() == std::io::ErrorKind::NotFound {
-            LeaseErrorKind::Missing
-        } else {
-            LeaseErrorKind::Unreadable
-        },
-        detail: format!("读目录 {} 失败：{err}", install_dir.display()),
-    })?;
-    let mut scan = LeaseScan::default();
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().to_string();
-        if !is_lease_file_name(&name) {
-            continue;
-        }
-        let path = entry.path();
-        match read_lease_file(&path, install_dir) {
-            Ok(lease) => scan.candidates.push(LeaseCandidate {
-                path,
-                lease,
-                legacy: name == LEASE_FILE_NAME,
-            }),
-            Err(err) => scan.errors.push((err.kind, err.detail)),
-        }
-    }
-    scan.candidates
-        .sort_by_key(|candidate| (candidate.legacy, candidate.lease.shell.pid));
-    let mut deduped: Vec<LeaseCandidate> = Vec::new();
-    for candidate in scan.candidates {
-        if deduped
-            .iter()
-            .any(|kept| same_instance(&kept.lease, &candidate.lease))
-        {
-            continue;
-        }
-        deduped.push(candidate);
-    }
-    scan.candidates = deduped;
-    Ok(scan)
+    LeaseStore::for_install_dir(install_dir).scan()
 }
 
 /// 这个实例（记录里的外壳）是不是**还在跑**：三要素对得上且进程活着。
@@ -496,36 +894,14 @@ pub fn instance_is_running(lease: &Lease) -> bool {
 ///
 /// 外壳启动时用它做「重复启动同目录」的识别与日志：能看见已有实例，而不是把它的记录覆盖掉。
 pub fn live_instances(install_dir: &Path, exclude_shell_pid: u32) -> Vec<LeaseCandidate> {
-    match scan_leases(install_dir) {
-        Ok(scan) => scan
-            .candidates
-            .into_iter()
-            .filter(|candidate| {
-                candidate.lease.shell.pid != exclude_shell_pid
-                    && instance_is_running(&candidate.lease)
-            })
-            .collect(),
-        Err(_) => Vec::new(),
-    }
+    LeaseStore::for_install_dir(install_dir).live_instances(exclude_shell_pid)
 }
 
 /// 删掉「外壳进程已经不存在」的实例记录（崩溃残留）。
 ///
 /// 只删**确定不存在**的：pid 还在（可能是复用）就一律保留 —— 宁可不删，也不误删活实例的记录。
 pub fn prune_dead_instance_leases(install_dir: &Path) -> Vec<PathBuf> {
-    let Ok(scan) = scan_leases(install_dir) else {
-        return Vec::new();
-    };
-    let mut removed: Vec<PathBuf> = Vec::new();
-    for candidate in scan.candidates {
-        if process_created_filetime(candidate.lease.shell.pid).is_some() {
-            continue;
-        }
-        if remove_lease_at(&candidate.path).is_ok() {
-            removed.push(candidate.path);
-        }
-    }
-    removed
+    LeaseStore::for_install_dir(install_dir).prune_dead()
 }
 
 /// 由外壳调用：把「本实例」的进程身份读出来，组成一份 lease 内容。
@@ -1047,6 +1423,8 @@ pub struct CloseRequest {
     /// 即使 backend 记录已经对不上（后端崩了/被换过），也能把本实例的壳收掉。
     /// 默认 false = 严格：backend 记录必须完全对得上才动手。
     pub allow_main_exe: bool,
+    /// 显式记录根（隔离实例/单元测试）。None = 按当前用户 LOCALAPPDATA 解析（#14）。
+    pub records_dir: Option<PathBuf>,
 }
 
 /// 判定结果（--json 就是把这一份打成一行；字段里没有敏感信息）。
@@ -1255,7 +1633,8 @@ fn select_primary(scan: &LeaseScan, req: &CloseRequest) -> Result<usize, (String
 /// 列在 `instances` 里（同样一个进程都不碰）。
 pub fn check_installation(req: &CloseRequest) -> CloseReport {
     let mut report = CloseReport::new(&req.install_dir);
-    let scan = match scan_leases(&req.install_dir) {
+    let store = store_for(req);
+    let scan = match store.scan() {
         Ok(scan) => scan,
         Err(err) => {
             return refuse(
@@ -1347,6 +1726,14 @@ pub fn check_installation(req: &CloseRequest) -> CloseReport {
     report
 }
 
+/// 按请求解析记录位置：显式目录优先，否则按安装身份解析当前用户记录目录（含旧位置）。
+fn store_for(req: &CloseRequest) -> LeaseStore {
+    match &req.records_dir {
+        Some(dir) => LeaseStore::with_records_dir(&req.install_dir, dir),
+        None => LeaseStore::for_install_dir(&req.install_dir),
+    }
+}
+
 /// 收掉**一个**实例：`candidate` 决定读哪份记录、最后删哪份记录。判定顺序（宁可不杀）：
 ///
 /// 默认（allow_main_exe = false，严格）：
@@ -1364,7 +1751,7 @@ pub fn check_installation(req: &CloseRequest) -> CloseReport {
 /// allow_main_exe = true（模板把「按名字杀 qio.exe」换成「先 --check-only，再收自己的壳」时用）：
 /// 门槛换成**外壳**的三要素 —— 壳对得上且活着就收壳（先 WM_CLOSE，超时按 pid 结束）；
 /// backend 记录仍然对得上就顺手一起收；对不上就**不碰它**（绝不动无法核验的进程）。
-fn close_one(req: &CloseRequest, candidate: &LeaseCandidate) -> CloseReport {
+fn close_one(req: &CloseRequest, store: &LeaseStore, candidate: &LeaseCandidate) -> CloseReport {
     let mut report = CloseReport::new(&req.install_dir);
     let lease = candidate.lease.clone();
     let (backend_probe, shell_probe) = probe_lease(&lease, &mut report);
@@ -1562,22 +1949,16 @@ fn close_one(req: &CloseRequest, candidate: &LeaseCandidate) -> CloseReport {
         }
     }
 
-    // 成功：只删**这个实例**的记录（外壳退出时也会删；这里删是为了「卸载后不留记录」）
-    let mut lease_note = String::new();
-    match remove_lease_at(&candidate.path) {
-        Ok(()) => report.lease_removed = true,
-        Err(err) => lease_note = format!("{err}；"),
-    }
-    // 旧版单文件镜像如果记的正是这个实例，一并删掉：脚本/钩子按这个名字核对"记录已消失"。
+    // 成功：只删**这个实例**的记录（外壳退出时也会删；这里删是为了「卸载后不留记录」）。
+    // 新旧位置（用户记录目录 / 安装目录里的旧文件）+ 兼容镜像一起收，且只删三要素对得上的；
     // 记的是**别人**就绝不碰（那正是"先退出的实例删掉后启动实例记录"的缺陷）。
-    if !candidate.legacy {
-        let mirror = lease_path(&req.install_dir);
-        if let Ok(existing) = read_lease_file(&mirror, &req.install_dir) {
-            if same_instance(&existing, &candidate.lease) {
-                let _ = remove_lease_at(&mirror);
-            }
-        }
-    }
+    let removed = store.remove_records_for(&lease);
+    report.lease_removed = !removed.is_empty() || !candidate.path.exists();
+    let lease_note = if removed.is_empty() {
+        String::new()
+    } else {
+        format!("已删除本实例的新旧记录 {} 份；", removed.len())
+    };
     report.exit_code = 0;
     report.action = if report.killed_backend || report.killed_shell {
         "killed".to_string()
@@ -1626,13 +2007,93 @@ fn close_one(req: &CloseRequest, candidate: &LeaseCandidate) -> CloseReport {
     report
 }
 
+/// 卸载收尾：删掉**本安装身份**下已经退出实例的全部归属记录（新旧位置 + 镜像）。
+///
+/// 与 close_installation 同一套解析规则（[`LeaseStore`]）：
+/// * 只要还能确认有实例存活就拒绝（记录还是下次卸载的依据，不能先删）；
+/// * pid 还在但三要素对不上（疑似复用）→ 保守保留、不删；
+/// * 幂等：没有记录也算成功。
+///
+/// NSIS 卸载钩子在 close 之后调用它：升级/卸载后不在用户目录留下本安装的垃圾记录。
+pub fn forget_installation(req: &CloseRequest) -> CloseReport {
+    let store = store_for(req);
+    let mut report = CloseReport::new(&req.install_dir);
+    let scan = match store.scan() {
+        Ok(scan) => scan,
+        Err(err) => {
+            return refuse(
+                report,
+                err.kind.reason(),
+                format!("{err}：无法确认本安装实例还在不在，不删任何记录"),
+            )
+        }
+    };
+    if scan.candidates.is_empty() {
+        if let Some((kind, detail)) = scan.errors.first() {
+            // 有记录但读不出来/对不上：不删，如实报告（宁可不删）。
+            return refuse(
+                report,
+                kind.reason(),
+                format!("{detail}：无法确认记录内容，不删任何记录"),
+            );
+        }
+    }
+    if let Some(candidate) = scan
+        .candidates
+        .iter()
+        .find(|candidate| instance_is_running(&candidate.lease))
+    {
+        return refuse(
+            report,
+            "install_still_running",
+            format!(
+                "本安装实例仍有外壳在运行（shell pid {}）：先关闭 QIO 再清理归属记录",
+                candidate.lease.shell.pid
+            ),
+        );
+    }
+    let mut removed: Vec<PathBuf> = Vec::new();
+    for candidate in &scan.candidates {
+        if process_created_filetime(candidate.lease.shell.pid).is_some() {
+            // pid 还在（可能被复用/身份不符）：宁可不删。
+            continue;
+        }
+        removed.extend(store.remove_records_for(&candidate.lease));
+    }
+    report.exit_code = 0;
+    report.lease_removed = !removed.is_empty();
+    report.action = if removed.is_empty() {
+        "already_clean".to_string()
+    } else {
+        "forgotten".to_string()
+    };
+    report.reason = if removed.is_empty() {
+        "no_records".to_string()
+    } else {
+        "records_removed".to_string()
+    };
+    report.message = if removed.is_empty() {
+        format!(
+            "本安装身份没有可清理的归属记录（{}）",
+            req.install_dir.display()
+        )
+    } else {
+        format!(
+            "已清理本安装身份下 {} 份已退出实例的归属记录（新旧位置）",
+            removed.len()
+        )
+    };
+    report
+}
+
 /// 收掉安装目录下**所有能确认归属**的实例（多实例：卸载要删整个目录）。
 ///
 /// 判定规则见 [`close_one`]（每个实例各自过一遍同样的门槛）。
 /// 主实例（`select_primary` 选中的那个）的字段直接放在返回值顶层，保持既有 CLI 语义；
 /// 其它实例的处置结果放在 `instances` 里。
 pub fn close_installation(req: &CloseRequest) -> CloseReport {
-    let scan = match scan_leases(&req.install_dir) {
+    let store = store_for(req);
+    let scan = match store.scan() {
         Ok(scan) => scan,
         Err(err) => {
             return refuse(
@@ -1648,7 +2109,7 @@ pub fn close_installation(req: &CloseRequest) -> CloseReport {
             return refuse(CloseReport::new(&req.install_dir), &reason, message)
         }
     };
-    let mut report = close_one(req, &scan.candidates[index]);
+    let mut report = close_one(req, &store, &scan.candidates[index]);
     let mut notes: Vec<String> = Vec::new();
     for (other_index, candidate) in scan.candidates.iter().enumerate() {
         if other_index == index {
@@ -1658,7 +2119,7 @@ pub fn close_installation(req: &CloseRequest) -> CloseReport {
         if !instance_is_running(&candidate.lease) {
             continue;
         }
-        let sub = close_one(req, candidate);
+        let sub = close_one(req, &store, candidate);
         if sub.exit_code == 0 {
             report.instances.push(InstanceOutcome::from_report(candidate, &sub));
         } else {
@@ -2005,6 +2466,7 @@ mod tests {
             install_dir: dir.to_path_buf(),
             timeout: Duration::from_millis(timeout_ms),
             allow_main_exe: false,
+            records_dir: None,
         }
     }
 
@@ -2012,6 +2474,26 @@ mod tests {
     fn close_req_allow(dir: &Path, timeout_ms: u64) -> CloseRequest {
         CloseRequest {
             allow_main_exe: true,
+            ..close_req(dir, timeout_ms)
+        }
+    }
+
+    /// 测试用记录目录：放在安装临时目录里（不污染真实 %LOCALAPPDATA%）。
+    #[allow(dead_code)]
+    fn test_records_dir(dir: &Path) -> PathBuf {
+        dir.join("_ownership_records")
+    }
+
+    #[allow(dead_code)]
+    fn test_store(dir: &Path) -> LeaseStore {
+        LeaseStore::with_records_dir(dir, &test_records_dir(dir))
+    }
+
+    /// 用显式记录目录跑 close/check（避免读真实用户目录）。
+    #[allow(dead_code)]
+    fn close_req_in(dir: &Path, timeout_ms: u64) -> CloseRequest {
+        CloseRequest {
+            records_dir: Some(test_records_dir(dir)),
             ..close_req(dir, timeout_ms)
         }
     }
@@ -2450,14 +2932,18 @@ mod tests {
             &(223, "4".to_string(), r"C:\QIO\qio-backend.exe".to_string()),
         );
 
-        let path_a = write_instance_lease(dir.path(), &a).unwrap();
-        let path_b = write_instance_lease(dir.path(), &b).unwrap();
+        let store = test_store(dir.path());
+        let path_a = store.write_instance(&a).unwrap();
+        let path_b = store.write_instance(&b).unwrap();
         assert_ne!(path_a, path_b, "两个实例必须落在两个文件里");
         assert!(path_a.exists() && path_b.exists());
-        assert_eq!(path_a, instance_lease_path(dir.path(), 111));
-        assert_eq!(path_b, instance_lease_path(dir.path(), 222));
+        assert_eq!(path_a, store.record_path(111));
+        assert_eq!(path_b, store.record_path(222));
+        // #14：权威记录在用户可写目录里，不再要求写进安装目录。
+        assert!(path_a.starts_with(test_records_dir(dir.path())));
+        assert!(!instance_lease_path(dir.path(), 111).exists());
 
-        let scan = scan_leases(dir.path()).unwrap();
+        let scan = store.scan().unwrap();
         assert_eq!(
             scan.candidates.len(),
             2,
@@ -2478,7 +2964,7 @@ mod tests {
 
         // B 再退出：目录里不再有任何记录
         remove_lease_at(&path_b).unwrap();
-        assert!(scan_leases(dir.path()).unwrap().candidates.is_empty());
+        assert!(store.scan().unwrap().candidates.is_empty());
     }
 
     #[test]
@@ -2518,12 +3004,14 @@ mod tests {
             &(333, "5".to_string(), r"C:\QIO\qio.exe".to_string()),
             &(334, "6".to_string(), r"C:\QIO\qio-backend.exe".to_string()),
         );
-        write_instance_lease(dir.path(), &lease).unwrap();
-        write_lease(dir.path(), &lease).unwrap(); // 同一个实例的兼容镜像
+        let store = test_store(dir.path());
+        store.write_instance(&lease).unwrap(); // 新位置（权威）
+        write_lease(dir.path(), &lease).unwrap(); // 同一个实例的兼容镜像（旧位置）
 
-        let scan = scan_leases(dir.path()).unwrap();
+        let scan = store.scan().unwrap();
         assert_eq!(scan.candidates.len(), 1, "同一个实例的镜像不能算两份");
         assert!(!scan.candidates[0].legacy, "留下的应当是 per-pid 那份");
+        assert!(scan.candidates[0].authoritative, "同一实例优先保留权威记录");
         assert!(scan.candidates[0].path.ends_with(instance_lease_file_name(333)));
     }
 
@@ -2572,10 +3060,11 @@ mod tests {
             &(0xFFFF_FFF0, "1".to_string(), r"C:\QIO\qio.exe".to_string()),
             &(0xFFFF_FFF1, "2".to_string(), r"C:\QIO\qio-backend.exe".to_string()),
         );
-        let live_path = write_instance_lease(dir.path(), &live).unwrap();
-        let dead_path = write_instance_lease(dir.path(), &dead).unwrap();
+        let store = test_store(dir.path());
+        let live_path = store.write_instance(&live).unwrap();
+        let dead_path = store.write_instance(&dead).unwrap();
 
-        let removed = prune_dead_instance_leases(dir.path());
+        let removed = store.prune_dead();
         assert_eq!(removed, vec![dead_path.clone()]);
         assert!(!dead_path.exists(), "已退出实例的记录要清掉");
         assert!(live_path.exists(), "活实例的记录不许删");
@@ -2590,7 +3079,8 @@ mod tests {
             &identity_tuple(shell.pid()),
             &(9001, "x".to_string(), r"C:\QIO\qio-backend.exe".to_string()),
         );
-        write_instance_lease(dir.path(), &other).unwrap();
+        let store = test_store(dir.path());
+        store.write_instance(&other).unwrap();
 
         let me = std::process::id();
         let mine = lease_with(
@@ -2602,9 +3092,9 @@ mod tests {
             ),
             &(9002, "y".to_string(), r"C:\QIO\qio-backend.exe".to_string()),
         );
-        write_instance_lease(dir.path(), &mine).unwrap();
+        store.write_instance(&mine).unwrap();
 
-        let others = live_instances(dir.path(), me);
+        let others = store.live_instances(me);
         assert_eq!(others.len(), 1, "只列别的活实例：{others:?}");
         assert_eq!(others[0].lease.shell.pid, shell.pid());
     }
@@ -2616,32 +3106,29 @@ mod tests {
         let dir = TempDir::new("multi-close");
         let (backend_exe, backend_a) = decoy_backend(dir.path());
         let shell_a = Proc::spawn(ping(120));
-        write_instance_lease(
-            dir.path(),
-            &lease_with(
+        let store = test_store(dir.path());
+        store
+            .write_instance(&lease_with(
                 dir.path(),
                 &identity_tuple(shell_a.pid()),
                 &identity_tuple(backend_a.pid()),
-            ),
-        )
-        .unwrap();
+            ))
+            .unwrap();
 
         let mut second = std::process::Command::new(&backend_exe);
         second.args(["-n", "120", "127.0.0.1"]);
         let backend_b = Proc::spawn(second);
         let shell_b = Proc::spawn(ping(120));
-        write_instance_lease(
-            dir.path(),
-            &lease_with(
+        store
+            .write_instance(&lease_with(
                 dir.path(),
                 &identity_tuple(shell_b.pid()),
                 &identity_tuple(backend_b.pid()),
-            ),
-        )
-        .unwrap();
-        assert_eq!(scan_leases(dir.path()).unwrap().candidates.len(), 2);
+            ))
+            .unwrap();
+        assert_eq!(store.scan().unwrap().candidates.len(), 2);
 
-        let report = close_installation(&close_req(dir.path(), 300));
+        let report = close_installation(&close_req_in(dir.path(), 300));
         assert_eq!(report.exit_code, 0, "两个实例都要能收掉：{}", report.message);
         assert!(report.killed_backend && report.killed_shell, "{report:?}");
         assert_eq!(
@@ -2654,8 +3141,235 @@ mod tests {
         assert!(!alive(shell_a.pid()) && !alive(backend_a.pid()));
         assert!(!alive(shell_b.pid()) && !alive(backend_b.pid()));
         assert!(
-            scan_leases(dir.path()).unwrap().candidates.is_empty(),
+            store.scan().unwrap().candidates.is_empty(),
             "两份记录都要删掉（镜像也不能留下）"
         );
+    }
+
+    // ---------- #14：记录位置与安装身份分离、旧记录兼容、不误处理别人的记录 ----------
+
+    #[test]
+    fn install_identity_key_is_stable_and_distinguishes_install_dirs() {
+        let a = Path::new(r"C:\Program Files\QIO");
+        let b = Path::new(r"D:\Apps\QIO");
+        // 同一目录的不同写法（大小写/结尾分隔符/\\?\ 前缀）必须是同一个身份。
+        assert_eq!(install_identity_key(a), install_identity_key(Path::new(r"c:\program files\qio\")));
+        assert_eq!(install_identity_key(a), install_identity_key(Path::new(r"\\?\C:\Program Files\QIO")));
+        assert_ne!(install_identity_key(a), install_identity_key(b));
+        assert_eq!(install_identity_key(a).len(), 16);
+        assert!(install_identity_key(a).chars().all(|ch| ch.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn authoritative_record_is_written_outside_the_install_dir() {
+        // #14 的核心：安装目录只读时也能写记录 —— 记录在用户目录，安装目录里没有必须写的文件。
+        let dir = TempDir::new("records-outside");
+        let records = dir.path().join("user-records");
+        let store = LeaseStore::with_records_dir(dir.path(), &records);
+        let lease = lease_with(
+            dir.path(),
+            &(401, "1".to_string(), r"C:\QIO\qio.exe".to_string()),
+            &(402, "2".to_string(), r"C:\QIO\qio-backend.exe".to_string()),
+        );
+
+        let path = store.write_instance(&lease).unwrap();
+        assert!(path.starts_with(&records), "权威记录必须落在用户记录目录：{path:?}");
+        assert!(path.exists());
+        assert!(
+            !instance_lease_path(dir.path(), 401).exists(),
+            "安装目录里不该再出现必须写成功的按实例记录"
+        );
+        let scan = store.scan().unwrap();
+        assert_eq!(scan.candidates.len(), 1);
+        assert!(scan.candidates[0].authoritative);
+        assert_eq!(scan.candidates[0].path, path);
+    }
+
+    #[test]
+    fn legacy_records_in_the_install_dir_are_still_found_and_prefer_the_new_one() {
+        // 旧版升级：0.3.5 把记录写在安装目录。新版本必须能找到它，且同一实例只算一份。
+        let dir = TempDir::new("legacy-upgrade");
+        let lease = lease_with(
+            dir.path(),
+            &(501, "1".to_string(), r"C:\QIO\qio.exe".to_string()),
+            &(502, "2".to_string(), r"C:\QIO\qio-backend.exe".to_string()),
+        );
+        // 旧位置：按实例文件 + 旧版单文件镜像（两个名字都要兼容）。
+        write_lease_to(
+            &instance_lease_path(dir.path(), 501),
+            dir.path(),
+            &lease,
+        )
+        .unwrap();
+        write_lease(dir.path(), &lease).unwrap();
+
+        let store = LeaseStore::with_records_dir(dir.path(), &dir.path().join("user-records"));
+        let scan = store.scan().unwrap();
+        assert_eq!(scan.candidates.len(), 1, "新旧三份记录是同一个实例：{:?}", scan.candidates);
+        assert!(!scan.candidates[0].authoritative, "没有新记录时用旧位置的那份");
+
+        // 新版本写了自己的权威记录之后：同一个实例仍然只算一份，且优先权威记录。
+        let authoritative = store.write_instance(&lease).unwrap();
+        let scan = store.scan().unwrap();
+        assert_eq!(scan.candidates.len(), 1, "{:?}", scan.candidates);
+        assert!(scan.candidates[0].authoritative);
+        assert_eq!(scan.candidates[0].path, authoritative);
+    }
+
+    #[test]
+    fn removing_one_instance_keeps_the_others_records() {
+        let dir = TempDir::new("remove-one");
+        let store = test_store(dir.path());
+        let a = lease_with(
+            dir.path(),
+            &(601, "1".to_string(), r"C:\QIO\qio.exe".to_string()),
+            &(602, "2".to_string(), r"C:\QIO\qio-backend.exe".to_string()),
+        );
+        let b = lease_with(
+            dir.path(),
+            &(611, "3".to_string(), r"C:\QIO\qio.exe".to_string()),
+            &(612, "4".to_string(), r"C:\QIO\qio-backend.exe".to_string()),
+        );
+        let path_a = store.write_instance(&a).unwrap();
+        let path_b = store.write_instance(&b).unwrap();
+        write_lease(dir.path(), &a).unwrap(); // a 的兼容镜像
+
+        let removed = store.remove_records_for(&a);
+        assert!(removed.contains(&path_a), "本实例的权威记录要删：{removed:?}");
+        assert!(!path_a.exists());
+        assert!(path_b.exists(), "别人的记录绝不许删");
+        assert!(!lease_path(dir.path()).exists(), "记的是本实例的镜像要删");
+    }
+
+    #[test]
+    fn records_from_another_install_dir_are_refused_not_attributed() {
+        // 另一安装目录的记录（同一台机器/同一用户）不能被当成本安装的归属依据。
+        let mine = TempDir::new("identity-mine");
+        let other = TempDir::new("identity-other");
+        let other_store = LeaseStore::with_records_dir(other.path(), &other.path().join("records"));
+        let other_lease = lease_with(
+            other.path(),
+            &(701, "1".to_string(), r"D:\Other\qio.exe".to_string()),
+            &(702, "2".to_string(), r"D:\Other\qio-backend.exe".to_string()),
+        );
+        other_store.write_instance(&other_lease).unwrap();
+
+        let request = CloseRequest {
+            records_dir: Some(other.path().join("records")),
+            ..close_req(mine.path(), 200)
+        };
+        let report = close_installation(&request);
+        assert_eq!(report.exit_code, 3, "{report:?}");
+        assert_eq!(report.reason, "install_dir_mismatch", "{report:?}");
+        assert!(!report.posted_close && !report.killed_backend && !report.killed_shell);
+        // 另一安装目录自己的记录仍在（我们没资格删）。
+        assert!(other_store.record_path(701).exists());
+    }
+
+    #[test]
+    fn write_instance_survives_an_unwritable_install_dir() {
+        // 用「安装路径指向一个文件」模拟安装目录不可写/不可建文件：
+        // 权威记录在用户目录里写成功；指针/镜像写不下只是 best-effort，不许报错。
+        let dir = TempDir::new("unwritable-install");
+        let install_as_file = dir.path().join("qio.exe");
+        std::fs::write(&install_as_file, b"not-a-dir").unwrap();
+        let records = dir.path().join("user-records");
+        let store = LeaseStore::with_records_dir(&install_as_file, &records);
+        let lease = lease_with(
+            &install_as_file,
+            &(801, "1".to_string(), r"C:\QIO\qio.exe".to_string()),
+            &(802, "2".to_string(), r"C:\QIO\qio-backend.exe".to_string()),
+        );
+
+        let path = store.write_instance(&lease).expect("记录目录可写就必须成功");
+        assert!(path.exists());
+        assert!(store.write_pointer().is_none(), "安装目录写不下指针只是降级");
+    }
+
+    #[test]
+    fn ownership_pointer_is_only_trusted_for_the_same_install_identity() {
+        let install = TempDir::new("pointer-install");
+        let records_root = TempDir::new("pointer-root");
+        let expected = records_root.path().join(install_identity_key(install.path()));
+        std::fs::create_dir_all(&expected).unwrap();
+
+        // 身份对不上的指针（别的安装目录写的）绝不能把读取位置带偏。
+        std::fs::write(
+            install.path().join(OWNERSHIP_POINTER_FILE),
+            serde_json::to_string(&OwnershipPointer {
+                schema: OWNERSHIP_POINTER_SCHEMA,
+                install_identity: r"C:\Somewhere\Else".to_string(),
+                records_root: records_root.path().to_string_lossy().to_string(),
+            })
+            .unwrap(),
+        )
+        .unwrap();
+        let store = LeaseStore::for_install_dir(install.path());
+        assert!(
+            !store.record_dirs().contains(&expected),
+            "身份不符的指针不许被采信：{:?}",
+            store.record_dirs()
+        );
+
+        // 身份一致的指针：提权后的帮助程序据此找到安装所属用户的记录。
+        std::fs::write(
+            install.path().join(OWNERSHIP_POINTER_FILE),
+            serde_json::to_string(&OwnershipPointer {
+                schema: OWNERSHIP_POINTER_SCHEMA,
+                install_identity: install_identity(install.path()),
+                records_root: records_root.path().to_string_lossy().to_string(),
+            })
+            .unwrap(),
+        )
+        .unwrap();
+        let store = LeaseStore::for_install_dir(install.path());
+        assert!(
+            store.record_dirs().contains(&expected),
+            "身份一致的指针必须带来用户记录目录：{:?}",
+            store.record_dirs()
+        );
+        assert!(
+            store.record_dir().ends_with(install_identity_key(install.path())),
+            "权威写入位置仍是当前用户记录目录：{:?}",
+            store.record_dir()
+        );
+        assert_ne!(store.record_dir(), &expected);
+    }
+
+    #[test]
+    fn forget_installation_removes_dead_records_but_refuses_a_live_one() {
+        let dir = TempDir::new("forget");
+        let store = test_store(dir.path());
+        let dead = lease_with(
+            dir.path(),
+            &(0xFFFF_FFF0, "1".to_string(), r"C:\QIO\qio.exe".to_string()),
+            &(0xFFFF_FFF1, "2".to_string(), r"C:\QIO\qio-backend.exe".to_string()),
+        );
+        let dead_path = store.write_instance(&dead).unwrap();
+        write_lease(dir.path(), &dead).unwrap(); // 旧位置镜像
+
+        let report = forget_installation(&close_req_in(dir.path(), 200));
+        assert_eq!(report.exit_code, 0, "{report:?}");
+        assert_eq!(report.action, "forgotten", "{report:?}");
+        assert!(!dead_path.exists(), "死记录要清掉");
+        assert!(!lease_path(dir.path()).exists(), "旧位置镜像也要清掉");
+        assert!(store.scan().unwrap().candidates.is_empty());
+
+        // 能确认存活：拒绝清理（记录还是下次卸载的依据）。
+        let me = std::process::id();
+        let live = lease_with(
+            dir.path(),
+            &(
+                me,
+                process_created_filetime(me).unwrap(),
+                process_image_path(me).unwrap(),
+            ),
+            &(0xFFFF_FFF2, "3".to_string(), r"C:\QIO\qio-backend.exe".to_string()),
+        );
+        let live_path = store.write_instance(&live).unwrap();
+        let report = forget_installation(&close_req_in(dir.path(), 200));
+        assert_eq!(report.exit_code, 3, "{report:?}");
+        assert_eq!(report.reason, "install_still_running", "{report:?}");
+        assert!(live_path.exists(), "活实例的记录不许删");
     }
 }

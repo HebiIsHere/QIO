@@ -9,8 +9,12 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import App from "../App.vue";
 
-const boot = vi.hoisted(() => ({ waitForBackend: vi.fn() }));
-vi.mock("../services/boot", () => ({ waitForBackend: boot.waitForBackend, BOOT_SLOW_MS: 10_000 }));
+const boot = vi.hoisted(() => ({ waitForBackend: vi.fn(), retryBackend: vi.fn() }));
+vi.mock("../services/boot", () => ({
+  waitForBackend: boot.waitForBackend,
+  retryBackend: boot.retryBackend,
+  BOOT_SLOW_MS: 10_000,
+}));
 
 const connect = vi.fn();
 vi.mock("../stores/events", () => ({ useEventStore: () => ({ connect }) }));
@@ -75,7 +79,8 @@ describe("App 启动状态", () => {
     await w.find(".boot-details-toggle").trigger("click");
     expect(w.find(".boot-status.failed").text()).toContain("QIO.log");
 
-    boot.waitForBackend.mockResolvedValueOnce({ base: "http://127.0.0.1:1", token: "tk" });
+    // #13：用户重试走壳恢复流程（retryBackend），不再重跑只等待的 waitForBackend。
+    boot.retryBackend.mockResolvedValueOnce({ base: "http://127.0.0.1:1", token: "tk" });
     await w.find(".boot-retry").trigger("click");
     await flushPromises();
 

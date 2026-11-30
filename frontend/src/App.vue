@@ -15,7 +15,8 @@ import QTipLayer from "./components/ui/QTipLayer.vue";
 import GlobalFeedbackHost from "./components/feedback/GlobalFeedbackHost.vue";
 import BootStatus from "./components/BootStatus.vue";
 import SetupIncompleteNotice from "./components/onboarding/SetupIncompleteNotice.vue";
-import { waitForBackend } from "./services/boot";
+import { retryBackend, waitForBackend } from "./services/boot";
+import { isQuitting } from "./services/quitGuard";
 import { useWindowFrame } from "./composables/useWindowFrame";
 
 /**
@@ -65,6 +66,10 @@ const bootState = ref<"starting" | "ready" | "failed">("starting");
 const bootDetail = ref("");
 const waitedSeconds = ref(0);
 let ticker: ReturnType<typeof setInterval> | null = null;
+/** 启动/重试的代次：旧一轮的迟到结果不许覆盖新一轮状态。 */
+let bootRun = 0;
+/** 重试单飞：连续点击合并成一次恢复。 */
+let retryInFlight = false;
 
 function stopTicker() {
   if (ticker) {
@@ -73,17 +78,37 @@ function stopTicker() {
   }
 }
 
-async function boot() {
+/**
+ * 启动一轮握手：首次启动只等；用户重试先让壳恢复本实例后台（#13）。
+ *
+ * 为什么要分两种：后台进程已经退出时 waitForBackend 等到超时也不会把它拉起来。
+ * 重试 = qio_restore_backend（幂等；进程还在就不重复启动）→ resetBackend（端口/令牌可能变了）
+ * → 健康检查。健康检查通过之前绝不把界面标成 ready（进程存活不等于能应答）。
+ */
+async function runBoot(mode: "initial" | "retry") {
   bootState.value = "starting";
   bootDetail.value = "";
   waitedSeconds.value = 0;
   const started = Date.now();
   stopTicker();
+  // 每一次启动/重试都有代次：被更新的一轮（或卸载）取代之后，旧结果不许再写状态。
+  const run = ++bootRun;
   ticker = setInterval(() => {
     waitedSeconds.value = Math.floor((Date.now() - started) / 1000);
   }, 1000);
   try {
-    await waitForBackend();
+    if (mode === "retry") {
+      await retryBackend();
+    } else {
+      await waitForBackend();
+    }
+    if (run !== bootRun) return;
+    // 退出流程不可逆：壳已经在退出时，即使后台恰好恢复也不再把界面点亮。
+    if (isQuitting()) {
+      bootState.value = "failed";
+      bootDetail.value = "QIO 正在退出，本次重试已停止。";
+      return;
+    }
     bootState.value = "ready";
     // 后端确实在应答了，才建立事件流与首屏数据（提前连只会连到一个不存在的端口）
     events.connect();
@@ -94,15 +119,39 @@ async function boot() {
     // 审批生命周期 v2：断线/刷新/重启后主动恢复待审批项（旧后端没有该接口时静默跳过）
     void approvals.recoverPending();
   } catch (err) {
+    if (run !== bootRun) return;
     bootState.value = "failed";
     bootDetail.value = (err as Error)?.message || "未知原因";
   } finally {
-    stopTicker();
+    if (run === bootRun) stopTicker();
+  }
+}
+
+function boot() {
+  return runBoot("initial");
+}
+
+/**
+ * 用户点「重试」：合并连续点击（一次恢复还在进行就不再发起第二轮）。
+ * 退出中直接忽略 —— 不允许重试把已经开始的退出流程拖回运行态。
+ */
+async function retryBoot() {
+  if (retryInFlight || isQuitting()) return;
+  retryInFlight = true;
+  try {
+    await runBoot("retry");
+  } finally {
+    retryInFlight = false;
   }
 }
 
 onMounted(boot);
-onUnmounted(stopTicker);
+onUnmounted(() => {
+  // 卸载后任何在飞的重试结果都不再写状态（代次失配）。
+  bootRun += 1;
+  retryInFlight = false;
+  stopTicker();
+});
 </script>
 
 <template>
@@ -122,7 +171,7 @@ onUnmounted(stopTicker);
       :state="bootState === 'failed' ? 'failed' : 'starting'"
       :waited-seconds="waitedSeconds"
       :detail="bootDetail"
-      @retry="boot"
+      @retry="retryBoot"
     />
     <template v-else>
       <router-view />
