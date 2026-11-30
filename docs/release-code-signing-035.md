@@ -75,7 +75,7 @@ scripts/release_gate.py：
 
 ## 本轮实际验证
 
-- backend\.venv\Scripts\python.exe -m pytest scripts/tests -q：34 passed
+- backend\.venv\Scripts\python.exe -m pytest scripts/tests -q：35 passed
   （Ed25519 RFC 8032 向量、minisign 正/负例、假 signtool 调用顺序、finalize 最终哈希、
   签名后改字节、闸门 Authenticode/签名检查、PowerShell -DryRun 缺材料/顺序/口令脱敏）。
 - backend\.venv\Scripts\python.exe scripts/release_gate.py --selftest：通过（含新反例）。

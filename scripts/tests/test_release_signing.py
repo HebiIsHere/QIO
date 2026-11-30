@@ -209,6 +209,63 @@ def test_inspect_authenticode_without_verifier_is_explicit_skip(tmp_path: Path):
     assert "没有 signtool" in result["detail"]
 
 
+def test_signing_order_payloads_then_pack_then_installer_then_updater_sig(tmp_path: Path):
+    """端到端顺序：sidecar/helper/qio.exe 先签 -> NSIS -> 安装器签 -> 重建 .sig。"""
+    keypair = mv.generate_test_keypair()
+    repo = tmp_path / "repo"
+    conf_path = write_conf(repo, keypair)
+    config = make_config(tmp_path)
+    installer = tmp_path / "QIO_9.9.9_x64-setup.exe"
+    installer.write_bytes(make_pe(payload=b"NullsoftQIO9.9.9"))
+    payloads = {
+        "sidecar": tmp_path / "qio-backend.exe",
+        "helper": tmp_path / "qio-uninstall-helper.exe",
+        "main_exe": tmp_path / "qio.exe",
+    }
+    for path in payloads.values():
+        path.write_bytes(make_pe())
+
+    events: list[tuple[str, str]] = []
+    fake = FakeRunner()
+
+    def runner(cmd, cwd=None, **kwargs):
+        events.append(("sign" if cmd[1] == "sign" else "verify", Path(cmd[-1]).name))
+        return fake(cmd, cwd=cwd, **kwargs)
+
+    for path in payloads.values():
+        rs.sign_path(config, path, runner=runner, log=lambda _m: None)
+    events.append(("nsis-pack", ""))  # NSIS 编译发生在 payload 签名之后
+
+    def updater_signer(artifact: Path, sig_path: Path):
+        events.append(("updater-sign", artifact.name))
+        sig_path.write_text(mv.sign_bytes_for_tests(keypair, artifact.read_bytes()), encoding="utf-8")
+
+    rs.finalize_release(
+        installer=installer,
+        dist=tmp_path / "dist",
+        version="9.9.9",
+        mode="formal",
+        repo=repo,
+        verify_artifacts=payloads,
+        tauri_conf=conf_path,
+        env=env_for(config),
+        runner=runner,
+        updater_signer=updater_signer,
+        log=lambda _m: None,
+    )
+
+    sign_positions = [i for i, item in enumerate(events) if item[0] == "sign"]
+    pack = events.index(("nsis-pack", ""))
+    updater = next(i for i, item in enumerate(events) if item[0] == "updater-sign")
+    installer_sign = sign_positions[-1]
+    # 三个 payload 的签名都在 NSIS 之前；安装器签名在 NSIS 之后；.sig 在安装器签名之后
+    assert len(sign_positions) == 4
+    assert all(index < pack for index in sign_positions[:3])
+    assert pack < installer_sign < updater
+    # 安装器签名在最终字节上；updater 签名者看到的文件名是最终安装器
+    assert events[updater] == ("updater-sign", installer.name)
+
+
 # ---------------------------------------------------------------------------
 # finalize：顺序 + 最终哈希
 # ---------------------------------------------------------------------------
