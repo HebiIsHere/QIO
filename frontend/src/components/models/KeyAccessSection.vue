@@ -413,7 +413,14 @@ async function confirmAction() {
       <div>
         <h3 id="key-access-title" class="head__title">Key 接入与管理</h3>
       </div>
-      <button type="button" class="qio-btn primary mini" @click="openCreate">添加 Key</button>
+      <button
+        type="button"
+        class="qio-btn primary mini"
+        data-settings-key="models.key.create"
+        @click="openCreate"
+      >
+        添加 Key
+      </button>
     </header>
 
     <div class="filters" role="group" aria-label="筛选连接">

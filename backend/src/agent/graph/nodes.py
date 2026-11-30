@@ -59,15 +59,22 @@ class NodeService:
 
     # -- topics -----------------------------------------------------------
 
-    def create_topic(self, name: str) -> Node:
+    def create_topic(self, name: str, *, meta: dict | None = None) -> Node:
+        """建一个话题节点；调用方可选带来源元数据（写进 nodes.meta）。
+
+        来源标记只追加、不改旧行为：不传 meta 时仍写空对象，既有调用者/旧库
+        得到的数据形状完全不变。首次引导据此区分「系统自动生成的空话题」与
+        「用户真正创建/使用过的话题」。
+        """
         node_id = new_id("topic")
         now = _now()
+        payload = dict(meta or {})
         self.conn.execute(
             "INSERT INTO nodes (id, type, name, meta, created_at, updated_at) "
-            "VALUES (?, 'topic', ?, '{}', ?, ?)",
-            (node_id, name, now, now),
+            "VALUES (?, 'topic', ?, ?, ?, ?)",
+            (node_id, name, json.dumps(payload, ensure_ascii=False), now, now),
         )
-        return Node(node_id, "topic", name, {}, now, now)
+        return Node(node_id, "topic", name, payload, now, now)
 
     def get(self, node_id: str) -> Node | None:
         row = self.conn.execute("SELECT * FROM nodes WHERE id = ?", (node_id,)).fetchone()

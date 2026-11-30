@@ -8,6 +8,7 @@ spec: docs/superpowers/specs/2026-08-18-onboarding-design.md
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -33,6 +34,13 @@ SELF_CARD_KEY = "onboarding.self_card_id"
 # 「刚更新到这个版本的老用户，无论如何展开一次」——这个门槛是一次性的：
 # 只有从低于它的版本升到不低于它的版本时才弹一次，之后的版本更新不再弹。
 MIGRATION_VERSION = "0.1.7"
+
+# 话题来源标记（写在 nodes.meta.origin）：
+# - system_default：程序自动补的「默认话题」，空壳不算用户内容；
+# - user / onboarding：用户明确创建（或首次引导按用户目标创建）的话题。
+# 旧库没有标记时不做猜测，改用可证实历史（片段/消息/anchor/关联/板面/知识）判断。
+AUTO_TOPIC_ORIGIN = "system_default"
+USER_TOPIC_ORIGINS = frozenset({"user", "onboarding"})
 
 
 def _version_tuple(value: str) -> tuple[int, ...]:
@@ -114,6 +122,12 @@ class OnboardingStatus:
     app_version: str
     show_wizard: bool
     hint_dismissed: bool
+    # 「首次必需配置」= 已经能用（有可用模型 / 有真实内容 / 曾完成设置）。
+    # 欢迎页是否展示过与它是两件事：只看 wizard_seen 会让中途退出的人永远跳过引导。
+    required_setup_complete: bool
+    # 没有可用模型时能否合法离开「连接模型」这一步：只认真实内容/已完成设置，
+    # 不认程序自动补的空话题。
+    can_skip_credential: bool
 
     def to_dict(self) -> dict:
         return {
@@ -126,6 +140,8 @@ class OnboardingStatus:
             "app_version": self.app_version,
             "show_wizard": self.show_wizard,
             "hint_dismissed": self.hint_dismissed,
+            "required_setup_complete": self.required_setup_complete,
+            "can_skip_credential": self.can_skip_credential,
         }
 
 
@@ -157,17 +173,102 @@ class OnboardingService:
 
     # -- 状态 -------------------------------------------------------------
 
-    def status(self) -> OnboardingStatus:
-        # 「主页有没有内容」= 这个客户端**不是空白**：聊过、建过话题、有过知识或实体卡，
-        # 任何一样都算。新用户（完全没有内容）不能在密钥那一步跳过，也不能关掉引导；
-        # 老用户只是再次运行设置助手时，随时可以关。
-        #
-        # 早期实现只数消息，导致「有 6 个话题、14 条知识、只是没聊过天」的客户端
-        # 被判成新用户、引导关不掉 —— 与产品语义不符。
-        content_count = sum(
-            self.conn.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()["n"]
-            for table in ("messages", "nodes", "knowledge", "entity_cards")
+    def _first(self, sql: str, params: tuple = ()) -> sqlite3.Row | None:
+        """只读探测一行；旧库缺可选表时按「没有证据」处理，不把状态接口打崩。"""
+        try:
+            return self.conn.execute(sql, params).fetchone()
+        except sqlite3.OperationalError:
+            return None
+
+    @staticmethod
+    def _topic_origin(meta: dict) -> str:
+        return str(meta.get("origin") or meta.get("source") or "").strip()
+
+    def _topic_has_provable_history(self, topic_id: str) -> bool:
+        """旧库话题没有来源标记时，只有能证实「确实用过」才算内容。
+
+        证实方式（任一）：片段、消息（经片段）、memory_index、实体提及、anchor、
+        知识关联、图关联、板面状态/提交里引用过这个话题。
+        """
+        checks: tuple[tuple[str, tuple], ...] = (
+            ("SELECT 1 FROM fragments WHERE topic_id = ? LIMIT 1", (topic_id,)),
+            ("SELECT 1 FROM memory_index WHERE topic_id = ? LIMIT 1", (topic_id,)),
+            ("SELECT 1 FROM entity_mentions WHERE topic_id = ? LIMIT 1", (topic_id,)),
+            ("SELECT 1 FROM cursor WHERE topic_id = ? LIMIT 1", (topic_id,)),
+            (
+                "SELECT 1 FROM knowledge WHERE topic_id = ? OR instr(node_ids, ?) > 0 LIMIT 1",
+                (topic_id, topic_id),
+            ),
+            ("SELECT 1 FROM edges WHERE src = ? OR dst = ? LIMIT 1", (topic_id, topic_id)),
+            ("SELECT 1 FROM board_states WHERE instr(state, ?) > 0 LIMIT 1", (topic_id,)),
+            (
+                "SELECT 1 FROM board_submissions WHERE instr(resume_state, ?) > 0 "
+                "OR instr(before_state, ?) > 0 OR instr(after_state, ?) > 0 LIMIT 1",
+                (topic_id, topic_id, topic_id),
+            ),
         )
+        return any(self._first(sql, params) is not None for sql, params in checks)
+
+    def _has_content(self) -> bool:
+        """本机是否已经有真实内容（不是「表里有几行」）。
+
+        排除：
+        - 程序自动补的 system_default 空话题（0.3.5 之前没有标记的同类空壳，
+          若也没有可证实历史，同样不算内容）；
+        - 空用户根节点（用户锚点由系统懒创建，本身不代表用过）。
+        保留：实际消息、真实使用过/用户创建的话题、知识、实体卡、实体节点、
+        板面提交（互动模式的真实产物）。
+        """
+        if self._first("SELECT 1 FROM messages LIMIT 1") is not None:
+            return True
+        if self._first("SELECT 1 FROM knowledge LIMIT 1") is not None:
+            return True
+        if self._first("SELECT 1 FROM entity_cards LIMIT 1") is not None:
+            return True
+        if self._first("SELECT 1 FROM board_submissions LIMIT 1") is not None:
+            return True
+        if self._first("SELECT 1 FROM nodes WHERE type = 'entity' LIMIT 1") is not None:
+            return True
+        rows = self.conn.execute(
+            "SELECT id, meta FROM nodes WHERE type = 'topic'"
+        ).fetchall()
+        for row in rows:
+            try:
+                meta = json.loads(row["meta"] or "{}")
+            except (TypeError, ValueError):
+                meta = {}
+            if not isinstance(meta, dict):
+                meta = {}
+            origin = self._topic_origin(meta)
+            if origin == AUTO_TOPIC_ORIGIN:
+                continue
+            if origin in USER_TOPIC_ORIGINS:
+                return True
+            # 旧库没有来源标记：只有可证实历史（用过）才算；孤立空壳不算，
+            # 且这里只读、不删除也不改写原节点。
+            if self._topic_has_provable_history(row["id"]):
+                return True
+        return False
+
+    def _finish_gate(self) -> bool:
+        """能否完成首次设置：有可用模型，或本来就是有内容/已完成的老用户。"""
+        done = self.settings.get_bool(DONE_KEY, False)
+        return done or self._has_content() or self._usable_credential()
+
+    def _require_finish_gate(self) -> None:
+        if not self._finish_gate():
+            raise ValueError(
+                "首次设置需要先配置并验证一把可用的模型凭据（设置 → 模型与服务 / 添加 Key）"
+            )
+
+    def status(self) -> OnboardingStatus:
+        done = self.settings.get_bool(DONE_KEY, False)
+        has_credential = self._usable_credential()
+        has_content = self._has_content()
+        # 老用户（有内容 / 已完成）可以跳过模型配置，也可以关闭设置助手；
+        # 全新空库（哪怕已经被自动建了「默认话题」）不可以。
+        can_skip_credential = done or has_content
+        required_setup_complete = can_skip_credential or has_credential
         wizard_seen = self.settings.get_bool(SEEN_KEY, False)
         welcome_version = self.settings.get(WELCOME_VERSION_KEY) or ""
         crossing_migration = (
@@ -175,16 +276,26 @@ class OnboardingService:
             < _version_tuple(MIGRATION_VERSION)
             <= _version_tuple(self.app_version)
         )
+        # 欢迎页展示状态与首次必需配置分开：
+        # - 没见过 / 跨迁移版本 → 展示一次；
+        # - 必需配置没完成 → 即使 wizard_seen=true 也要再次展开（中途退出不能永久跳过）。
+        show_wizard = (
+            (not wizard_seen)
+            or crossing_migration
+            or (not required_setup_complete)
+        )
         return OnboardingStatus(
-            done=self.settings.get_bool(DONE_KEY, False),
-            has_credential=self._usable_credential(),
+            done=done,
+            has_credential=has_credential,
             has_name=bool((self.settings.get(NAME_KEY) or "").strip()),
-            has_content=content_count > 0,
+            has_content=has_content,
             wizard_seen=wizard_seen,
             welcome_version=welcome_version,
             app_version=self.app_version,
-            show_wizard=(not wizard_seen) or crossing_migration,
+            show_wizard=show_wizard,
             hint_dismissed=self.settings.get_bool(HINT_DISMISSED_KEY, False),
+            required_setup_complete=required_setup_complete,
+            can_skip_credential=can_skip_credential,
         )
 
     def mark_seen(self) -> OnboardingStatus:
@@ -194,6 +305,8 @@ class OnboardingService:
         return self.status()
 
     def complete(self) -> OnboardingStatus:
+        # 服务端也核对首次必需配置：不能只靠前端按钮显隐。
+        self._require_finish_gate()
         self.settings.set(DONE_KEY, "1")
         self.settings.set(DONE_AT_KEY, _now())
         return self.status()
@@ -288,7 +401,7 @@ class OnboardingService:
         for goal in goals:
             if goal in existing:
                 continue
-            nodes.create_topic(goal)
+            nodes.create_topic(goal, meta={"origin": "user"})
             existing.add(goal)
             created.append(goal)
         return created
@@ -312,6 +425,9 @@ class OnboardingService:
         name = str(payload.get("name") or "").strip()
         if not name:
             raise ValueError("name is required")
+        # 一次性提交 = 完成首次设置：必须在写任何资料之前核对必需配置，
+        # 防止绕过前端按钮直接调用接口把「没配模型」的新库标成已完成。
+        self._require_finish_gate()
 
         user_node_id = NodeService(self.conn).get_or_create_user_root().id
         background = str(payload.get("background") or "").strip()
@@ -449,7 +565,7 @@ class OnboardingService:
         for topic in nodes.list_topics():
             if topic.name == title:
                 return topic.id
-        return nodes.create_topic(title).id
+        return nodes.create_topic(title, meta={"origin": "user"}).id
 
     def _put_field(
         self,

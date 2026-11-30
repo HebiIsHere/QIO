@@ -2082,13 +2082,21 @@ export interface OnboardingStatus {
   done: boolean;
   has_credential: boolean;
   has_name: boolean;
-  /** 本机是否已经聊过至少一条消息：新用户不能在密钥这一步跳过 */
+  /** 本机是否已有真实内容（消息 / 用过的话题 / 知识 / 实体卡等） */
   has_content: boolean;
   wizard_seen: boolean;
   welcome_version: string;
   app_version: string;
   show_wizard: boolean;
   hint_dismissed: boolean;
+  /**
+   * 首次必需配置是否完成（可用模型 / 真实内容 / 曾完成设置）。
+   *
+   * 与 wizard_seen 分开：欢迎页见过不代表设置完成；中途退出后重启仍要展开向导。
+   */
+  required_setup_complete: boolean;
+  /** 没有可用模型时能否合法离开「连接模型」这一步（只认真实内容/已完成设置）。 */
+  can_skip_credential: boolean;
 }
 
 export interface OnboardingSubmitPayload {
