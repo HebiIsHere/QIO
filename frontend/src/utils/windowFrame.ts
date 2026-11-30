@@ -121,6 +121,38 @@ export function contentViewport(): ContentViewport {
 }
 
 /**
+ * 实际标题条高度（CSS px）。读 --titlebar-height；读不到时按 32（其他页面默认）兜底。
+ *
+ * 对话 / 互动路由把 --titlebar-height 调成 70；设置、引导等页面是 32。
+ * 标题条本身是 fixed 窗口层（WindowChrome），页面内容靠 .app-shell 的 padding-top 让位。
+ */
+export function titlebarHeightPx(): number {
+  const value = readPxVar("--titlebar-height");
+  if (value !== null) return Math.max(0, value);
+  return 32;
+}
+
+/**
+ * 标题条下方的可用内容区（fixed 层坐标，CSS px）。
+ *
+ * A 定稿给 B（引导布局）消费的边界：top = 可见内容区顶 + 标题条实际高度；
+ * left / right / bottom 与 {@link contentRect} 相同（窗口透明留白与圆角之外不可用）。
+ * 标题条高度变化（32↔70）后重新调用即可，内部不缓存。
+ */
+export function chromeContentBounds(): ContentRect {
+  const rect = contentRect();
+  const top = Math.min(rect.bottom, rect.top + titlebarHeightPx());
+  return {
+    left: rect.left,
+    top,
+    right: rect.right,
+    bottom: rect.bottom,
+    width: Math.max(0, rect.right - rect.left),
+    height: Math.max(0, rect.bottom - top),
+  };
+}
+
+/**
  * 把 fixed 浮层矩形钳进可见内容区（左右锚点菜单/提示/下拉的共用规则）：
  * 保持既有 margin 语义，但边界是可见内容区而不是整个 WebView 视口，
  * 因此不会落到透明留白带或圆角外（spike 复现过 16 CSS px 越界）。
