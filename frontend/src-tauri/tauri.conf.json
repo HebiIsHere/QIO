@@ -27,6 +27,7 @@
       }
     },
     "resources": {
+      "resources/models.json": "models.json",
       "resources/python-runtime": "python-runtime",
       "resources/qio-uninstall-helper.exe": "qio-uninstall-helper.exe"
     },

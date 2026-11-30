@@ -107,6 +107,10 @@ try {
     Invoke-External "准备模型" { & $python "scripts\models\fetch_model.py" --from-dir $ModelSource --dest $modelDir }
   }
   Invoke-External "打模型包" { & $python "scripts\models\build_model_pack.py" --model-dir $modelDir --out-dir $DistDir }
+  # 清单要随安装包分发：壳据此判断用户数据目录里的模型是不是当前版本。
+  $packManifest = Join-Path $DistDir "models\models.json"
+  if (-not (Test-Path $packManifest)) { throw "模型包清单缺失：$packManifest" }
+  Copy-Item -Force $packManifest (Join-Path $root "frontend\src-tauri\resources\models.json")
 } finally {
   Pop-Location
 }
@@ -131,6 +135,19 @@ if ($LASTEXITCODE -ne 0) { throw "卸载帮助程序构建失败" }
 # 所以 frontend/src-tauri/build.rs 会先补占位（目录 / 空文件）。占位只为了让 cargo 过得去，
 # **绝不能**被打进安装包 —— 所以这里按体积/结构核对一遍，不合格就让构建停下来。
 Write-Host "== 5/6 打包前校验：运行时与帮助程序是真产物 =="
+
+# 模型包清单同理：build.rs 会补一个空文件，空文件被打进安装包 = 壳永远找不到模型包。
+$modelManifest = Join-Path $root "frontend\src-tauri\resources\models.json"
+if (-not (Test-Path $modelManifest)) { throw "缺 $modelManifest（第 1 步没跑？）" }
+try {
+  $modelJson = Get-Content -Raw $modelManifest | ConvertFrom-Json
+} catch {
+  throw "模型包清单不是合法 JSON：$modelManifest"
+}
+if (-not $modelJson.sha256 -or -not $modelJson.urls) {
+  throw "模型包清单不完整（缺 sha256 / urls）：$modelManifest"
+}
+Write-Host ("  模型包清单：{0} {1}（{2} 个下载地址）" -f $modelJson.name, $modelJson.version, @($modelJson.urls).Count)
 $helper = Join-Path $root "frontend\src-tauri\resources\qio-uninstall-helper.exe"
 $runtime = Join-Path $root "frontend\src-tauri\resources\python-runtime"
 if (-not (Test-Path $helper)) { throw "缺 $helper（build_uninstall_helper.ps1 没跑？）" }

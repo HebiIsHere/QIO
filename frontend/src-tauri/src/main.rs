@@ -27,6 +27,7 @@ mod backend_lifecycle;
 // 桌面全机单实例（R9 #46 Task 1）：Global 命名互斥 + 同会话激活 + 更新重启交接。
 // 必须在 main() 最前面、任何共享写操作（job/日志/令牌/窗口/后端）之前取锁。
 mod single_instance;
+mod model_pack;
 mod updater_net;
 // 0.3.2 窗口层是 Windows 专用实现（DWM / Win32 子窗 / WebView2 穿透）；
 // Linux CI 只做 \`cargo check\`，必须整体隔离，不能让 Windows API 参与 Linux 编译。
@@ -601,6 +602,33 @@ async fn qio_refresh_updater_proxy() -> Result<Option<String>, String> {
     })
     .await
     .map_err(|err| format!("代理探测任务失败：{err}"))
+}
+
+/// 模型包就绪状态（M2-1）：只读清单 + 本地 @BT@.ready@BT@，不联网、不改任何文件。
+///
+/// 清单由构建期打进资源（@BT@bundle.resources@BT@ 的 @BT@models.json@BT@）。这一条命令只回答
+/// 「用户数据目录里那一份是不是当前版本」，下载/解包在下一步接；
+/// 任何异常都只体现在返回值里，绝不 panic、不阻塞启动。
+#[tauri::command]
+fn qio_model_pack_status(app: tauri::AppHandle) -> model_pack::ModelPackStatus {
+    let manifest = app
+        .path()
+        .resolve("models.json", tauri::path::BaseDirectory::Resource)
+        .ok()
+        .and_then(|path| match std::fs::read_to_string(&path) {
+            Ok(text) => Some(text),
+            Err(err) => {
+                log::warn!("[qio] 读模型包清单失败（{}）：{err}", path.display());
+                None
+            }
+        });
+    let status = model_pack::status_from_json(&data_dir(), manifest.as_deref());
+    log::info!(
+        "[qio] 模型包状态：{}（{}）",
+        status.state,
+        status.detail
+    );
+    status
 }
 
 /// 更新重启交接：前端在调用 plugin-process 的 relaunch() **之前**调用（见 services/updater.ts）。
@@ -2508,6 +2536,8 @@ fn main() {
             qio_prepare_for_update,
             qio_restore_backend,
             qio_refresh_updater_proxy,
+            // 模型包就绪状态（M2-1）：只读清单与本地指纹，不联网。
+            qio_model_pack_status,
             // 更新重启交接：前端请求插件重启**之前**置位同会话交接事件（见 single_instance）。
             qio_arm_relaunch,
             // 附件：点击「附件」时的原生文件选择（Win32 对话框给真实路径；不新增 crate）
