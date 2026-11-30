@@ -55,10 +55,20 @@ const baseStatus = {
   app_version: "0.1.7",
   show_wizard: true,
   hint_dismissed: false,
+  required_setup_complete: false,
+  can_skip_credential: false,
 };
 
 function mountWizard(status: Record<string, unknown> = {}) {
   const merged = { ...baseStatus, ...status };
+  // 旧用例只给 has_content/done：按同一产品口径推导新的两个显式字段，
+  // 需要专门验证不一致状态的用例可以显式覆盖。
+  if (!("required_setup_complete" in status)) {
+    merged.required_setup_complete = Boolean(merged.has_content) || Boolean(merged.done);
+  }
+  if (!("can_skip_credential" in status)) {
+    merged.can_skip_credential = Boolean(merged.has_content) || Boolean(merged.done);
+  }
   vi.spyOn(api, "getOnboardingStatus").mockResolvedValue({ ...merged });
   vi.spyOn(api, "markOnboardingSeen").mockResolvedValue({ ...merged, wizard_seen: true });
   vi.spyOn(api, "submitOnboarding").mockResolvedValue({
@@ -462,5 +472,101 @@ describe("首次引导文案与关闭保护（#14 / #15 / #20）", () => {
     await flushPromises();
     expect(w.find(".onboarding-close-ask").exists()).toBe(false);
     expect(w.emitted("done")).toHaveLength(1);
+  });
+});
+
+/** #3 / #4：首次必需配置与「连接模型」草稿保护。 */
+describe("首次必需配置与凭据草稿（#3 / #4）", () => {
+  it("#3 空库（即使已有自动补的空话题）不能关闭，也不能跳过模型配置", async () => {
+    const w = mountWizard({
+      has_content: false,
+      has_credential: false,
+      required_setup_complete: false,
+      can_skip_credential: false,
+    });
+    await flushPromises();
+    expect(w.find(".onboarding-close").exists()).toBe(false);
+
+    await w.find(".onboarding-actions .primary").trigger("click");
+    expect(w.find(".onboarding-steps .step.current").text()).toContain("连接模型");
+    expect(w.find(".onboarding-actions .skip").exists()).toBe(false);
+    expect(w.find(".onboarding-actions .credential-primary").text()).toBe("保存");
+  });
+
+  it("#3 已有合法模型（即使还没有内容）可以关闭；凭据步骤不阻塞", async () => {
+    const w = mountWizard({
+      has_content: false,
+      has_credential: true,
+      required_setup_complete: true,
+      can_skip_credential: false,
+    });
+    await flushPromises();
+    expect(w.find(".onboarding-close").exists()).toBe(true);
+
+    await w.find(".onboarding-actions .primary").trigger("click");
+    expect(w.find(".onboarding-actions .credential-primary").text()).toBe("下一步");
+    expect(w.find(".onboarding-actions .skip").exists()).toBe(false);
+    await w.find(".onboarding-actions .credential-primary").trigger("click");
+    await flushPromises();
+    expect(w.find(".onboarding-steps .step.current").text()).toContain("认识你");
+  });
+
+  it("#4 填入 Key 后点关闭：先确认丢弃；取消保留输入与组件", async () => {
+    const w = mountWizard({ has_content: true, has_credential: true });
+    await flushPromises();
+    await w.find(".onboarding-actions .primary").trigger("click");
+    await w.find("#cred-secret").setValue("sk-fake-draft-r20-b-0001");
+
+    await w.find(".onboarding-close").trigger("click");
+    await flushPromises();
+    expect(w.find(".onboarding-close-ask").exists()).toBe(true);
+    // 关闭整场用「关闭引导？」文案，但确实先拦一道（不再静默丢掉 Key 草稿）
+    expect(w.find(".onboarding-close-ask").text()).toContain("关闭引导");
+    expect(w.find(".onboarding-close-ask").text()).toContain("已填写的内容不会保存");
+    expect(w.emitted("done")).toBeUndefined();
+
+    const keep = w.findAll("button").find((item) => item.text() === "继续填写");
+    expect(keep).toBeTruthy();
+    await keep!.trigger("click");
+    await flushPromises();
+    expect(w.find(".onboarding-close-ask").exists()).toBe(false);
+    expect(w.find(".onboarding-steps .step.current").text()).toContain("连接模型");
+    expect((w.find("#cred-secret").element as HTMLInputElement).value).toBe(
+      "sk-fake-draft-r20-b-0001",
+    );
+
+    await w.find(".onboarding-close").trigger("click");
+    await flushPromises();
+    const discard = w.findAll("button").find((item) => item.text() === "关闭并丢弃");
+    expect(discard).toBeTruthy();
+    await discard!.trigger("click");
+    await flushPromises();
+    expect(w.emitted("done")).toHaveLength(1);
+  });
+
+  it("#4 输入 Key 后点「上一步 / 跳过」：同一确认，取消不卸载表单", async () => {
+    const w = mountWizard({ has_content: true, has_credential: true });
+    await flushPromises();
+    await w.find(".onboarding-actions .primary").trigger("click");
+    await w.find("#cred-secret").setValue("sk-fake-draft-r20-b-0002");
+
+    await w.find(".onboarding-actions .back").trigger("click");
+    await flushPromises();
+    expect(w.find(".onboarding-close-ask").text()).toContain("放弃已填写的 API Key");
+    const keep = w.findAll("button").find((item) => item.text() === "继续填写");
+    await keep!.trigger("click");
+    await flushPromises();
+    expect(w.find(".onboarding-steps .step.current").text()).toContain("连接模型");
+    expect((w.find("#cred-secret").element as HTMLInputElement).value).toBe(
+      "sk-fake-draft-r20-b-0002",
+    );
+
+    await w.find(".onboarding-actions .skip").trigger("click");
+    await flushPromises();
+    const discard = w.findAll("button").find((item) => item.text() === "放弃并继续");
+    expect(discard).toBeTruthy();
+    await discard!.trigger("click");
+    await flushPromises();
+    expect(w.find(".onboarding-steps .step.current").text()).toContain("认识你");
   });
 });

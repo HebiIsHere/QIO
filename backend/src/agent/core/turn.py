@@ -130,7 +130,7 @@ PROVIDER_ERROR_NAMES = frozenset(
 # * retry：前端用「重发这条用户消息」实现（走现有发送接口）；
 # * resend：后端既有 /api/turns/{id}/resend（只认 journal 记成 interrupted 的行）；
 # * 预算 / 无进展 / 护栏 / 缺凭据：重发同样的请求会再次停下，或真正的入口不在对话里
-#   （设置 → 凭据）—— 一律不给按钮，原因写在 reason 里。
+#   （设置 → 模型与服务 / 添加 Key）—— 一律不给按钮，原因写在 reason 里。
 ACTIONS_BY_REASON: dict[str, tuple[str, ...]] = {
     "provider_error": ("retry",),
     "internal_error": ("retry",),
@@ -157,7 +157,9 @@ ACTIONS_BY_REASON: dict[str, tuple[str, ...]] = {
 # reason_code 都能回答「为什么停下来」，否则前端只能显示一个状态词。
 USER_STOPPED_REASON = "你按下了停止，这一轮不再继续生成。"
 INTERRUPTED_REASON = "程序在这次回答结束前中断了。"
-NO_CREDENTIAL_REASON = "还没有配置可用的模型凭据（设置 → 凭据），这一轮没有开始。"
+NO_CREDENTIAL_REASON = (
+    "还没有配置可用的模型凭据（设置 → 模型与服务 / 添加 Key），这一轮没有开始。"
+)
 
 # 人话原因的上限（plan §1.2：≤200 字）。
 REASON_MAX_CHARS = 200

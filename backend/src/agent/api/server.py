@@ -3736,7 +3736,11 @@ def create_app(
 
     @app.post("/api/onboarding/complete")
     async def onboarding_complete() -> dict:
-        return _onboarding().complete().to_dict()
+        """标记首次设置完成；服务端同样核对首次必需配置，不能只靠按钮显隐。"""
+        try:
+            return _onboarding().complete().to_dict()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/api/onboarding/submit")
     async def onboarding_submit(body: dict) -> dict:

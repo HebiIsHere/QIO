@@ -7,7 +7,7 @@
  * - **中途关闭 = 当没填过**：关掉再打开是空白，草稿不落任何地方；
  * - **新用户不能在密钥这一步跳过**（老用户主页已有内容，可以整场关闭）。
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { vQioScrollbar } from "../../composables/useQioScrollbars";
 import { useModalArbiterStore } from "../../stores/modalArbiter";
 import { useOnboardingStore } from "../../stores/onboarding";
@@ -18,6 +18,7 @@ import QConfirm from "../ui/QConfirm.vue";
 import QInput from "../ui/QInput.vue";
 import QIconButton from "../ui/QIconButton.vue";
 import { usageSummary } from "../../services/credentials";
+import { chromeContentBounds } from "../../utils/windowFrame";
 import { GOAL_EXAMPLES, ONBOARDING_STEPS, PREFERENCE_DIMENSIONS, type StepKey } from "./steps";
 
 const emit = defineEmits<{ done: [] }>();
@@ -38,6 +39,37 @@ const modalRegistered = ref(false);
  * 关闭询问等更高层触发器出现时只 v-show 隐藏：步骤、已填内容与焦点顺序都保留。
  */
 const layerActive = computed(() => modalRegistered.value && arbiter.isActive(ONBOARDING_MODAL_ID));
+
+/**
+ * #2：引导层顶部从**标题条实际底边**开始，不再按整个窗口内容面居中。
+ *
+ * 标题条是 fixed 的窗口层（拖窗口/关窗口的命中区）；引导层若盖住它，关闭按钮
+ * 的上缘（尤其是小窗里卡片顶到内容区顶时）会落在拖动面上，点击被解释成「关闭
+ * QIO 主窗口？」。这里消费 A 冻结的 chromeContentBounds()：top 含实际标题条高度，
+ * left/right/bottom 仍是窗口留白（CSS inset 继续负责），标题条高度 32↔70 或窗口
+ * 尺寸变化时重新读取。
+ */
+const topPx = ref(chromeContentBounds().top);
+let titlebarObserver: MutationObserver | null = null;
+function syncChromeBounds(): void {
+  topPx.value = chromeContentBounds().top;
+}
+function watchChromeBounds(): void {
+  syncChromeBounds();
+  window.addEventListener("resize", syncChromeBounds);
+  if (typeof MutationObserver !== "undefined") {
+    titlebarObserver = new MutationObserver(syncChromeBounds);
+    titlebarObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style", "data-window-frame", "data-window-state"],
+    });
+  }
+}
+function unwatchChromeBounds(): void {
+  window.removeEventListener("resize", syncChromeBounds);
+  titlebarObserver?.disconnect();
+  titlebarObserver = null;
+}
 
 function registerModal() {
   if (!arbiter.isOpen(ONBOARDING_MODAL_ID)) {
@@ -62,16 +94,31 @@ const step = computed<StepKey>(() => ONBOARDING_STEPS[index.value].key);
 const isFirst = computed(() => index.value === 0);
 const isLast = computed(() => index.value === ONBOARDING_STEPS.length - 1);
 /**
- * 老用户（主页已经有内容）才允许关掉整场引导。
+ * 老用户（主页已经有真实内容）或曾经完成过设置的人才允许关掉整场引导。
  *
- * 另外：曾经完成过设置的人再次运行助手，也随时可以关 —— 这份引导对他是"回看/修改"，
- * 不是"必须先过的新手门槛"。
+ * 注意：这里不再直接数 has_content —— 后端会排除程序自动补的空话题；同时
+ * required_setup_complete 还包含「已有可用模型」，避免新用户配好 Key 后仍被卡死。
  */
-const closable = computed(
-  () => Boolean(store.status?.has_content) || Boolean(store.status?.done),
-);
-/** 关闭前的草稿保护：只有真的填过东西时才提示会丢。 */
-const closeAsk = ref(false);
+const closable = computed(() => {
+  const status = store.status;
+  if (!status) return false;
+  if (typeof status.required_setup_complete === "boolean") {
+    return status.required_setup_complete;
+  }
+  return Boolean(status.has_content) || Boolean(status.done);
+});
+/**
+ * 没有可用模型时能否合法离开「连接模型」：只认真实内容 / 已完成设置。
+ * 它和 closable 共用后端 can_skip_credential，避免按钮显隐与服务端门禁不一致。
+ */
+const canSkipCredential = computed(() => {
+  const status = store.status;
+  if (!status) return false;
+  if (typeof status.can_skip_credential === "boolean") {
+    return status.can_skip_credential;
+  }
+  return Boolean(status.has_content) || Boolean(status.done);
+});
 /**
  * 「连接模型」这一步和设置页共用同一个表单（默认厂商、默认用途、保存与验证逻辑全一致）。
  * 这里只记最后一次结果：验证通过才算准备好了。
@@ -79,13 +126,18 @@ const closeAsk = ref(false);
 const credentialReport = ref<VerifyReport | null>(null);
 const credentialSaved = ref<CredentialMeta | null>(null);
 /** 共用表单的句柄：这一步的主按钮由引导页给，点了就提交它 */
-const credentialForm = ref<{ submit: () => Promise<void>; busy: boolean; touched: boolean } | null>(
-  null,
-);
+const credentialForm = ref<{
+  submit: () => Promise<void>;
+  busy: boolean;
+  touched: boolean;
+  hasUnsavedChanges: boolean;
+} | null>(null);
 const credentialReady = computed(
   () => credentialReport.value?.ok === true || Boolean(store.status?.has_credential),
 );
-const canLeaveCredential = computed(() => credentialReady.value || Boolean(store.status?.has_content));
+const canLeaveCredential = computed(
+  () => credentialReady.value || canSkipCredential.value,
+);
 /**
  * 「连接模型」这一步只有一个主按钮。
  *
@@ -107,7 +159,9 @@ const credentialPrimaryLabel = computed(() => {
  * 是同义重复（两个按钮做的是同一件事）；只有「确实有一份还没保存的填写」时，
  * 「保存」与「这次不配了，直接往下走」才是两件不同的事。
  */
-const showCredentialSkip = computed(() => closable.value && credentialNeedsSave.value);
+const showCredentialSkip = computed(
+  () => canSkipCredential.value && credentialNeedsSave.value,
+);
 const credentialHint = computed(() => {
   if (credentialReady.value && !credentialNeedsSave.value) {
     return "已有一把通过验证的密钥，点「下一步」继续就行；下面也可以再添加一把。";
@@ -115,7 +169,7 @@ const credentialHint = computed(() => {
   if (credentialReady.value) {
     return "下面可以直接再添加一把密钥；不想现在配就点「跳过」。";
   }
-  if (closable.value) {
+  if (canSkipCredential.value) {
     return "选厂商、填 API Key，然后点「保存」：QIO 会把它配成主对话用途，并真的调用一次来确认模型可用。不想现在配就点「跳过」，之后可以在设置里补。";
   }
   return "选厂商、填 API Key，然后点「保存」：QIO 会把它配成主对话用途，并真的调用一次来确认模型可用。没有可用密钥时 QIO 无法回答任何问题，所以这一步不能跳过。";
@@ -140,8 +194,29 @@ const draft = reactive({
 });
 
 /**
+ * 会卸载「连接模型」表单的动作（关闭整场 / 上一步 / 跳过）先统一走这里：
+ * 只有确有未保存的 Key 草稿才弹现有 QConfirm；取消后组件仍挂载、输入与焦点保留。
+ */
+type LeaveKind = "close" | "back" | "skip";
+const pendingLeave = ref<{ kind: LeaveKind; run: () => void } | null>(null);
+const closeAsk = computed(() => pendingLeave.value !== null);
+const leaveTitle = computed(() =>
+  pendingLeave.value?.kind === "close" ? "关闭引导？" : "放弃已填写的 API Key？",
+);
+const leaveDetail = computed(() =>
+  pendingLeave.value?.kind === "close"
+    ? "已填写的内容不会保存，下次打开是空白。"
+    : "这段 API Key 还没有保存；离开这一步后需要重新填写。",
+);
+const leaveConfirmText = computed(() =>
+  pendingLeave.value?.kind === "close" ? "关闭并丢弃" : "放弃并继续",
+);
+const credentialDraft = computed(() => Boolean(credentialForm.value?.hasUnsavedChanges));
+
+/**
  * 关闭前的草稿保护：欢迎页只说明「资料何时保存」，不再在正文里反复解释「中途关掉等于没填」。
  * 真正有内容会丢时，在关闭动作上当场说清楚（提示层只在已填过东西时出现）。
+ * 「连接模型」的未保存 Key 也必须算进来 —— 它只存在当前表单内存，卸载即丢失。
  */
 const hasDraft = computed(() => {
   const fields = [
@@ -157,21 +232,51 @@ const hasDraft = computed(() => {
   if (draft.goals.some((value) => value.trim())) return true;
   if (Object.values(draft.answers).some((value) => String(value ?? "").trim())) return true;
   if (Object.values(draft.preferences).some((value) => String(value ?? "").trim())) return true;
-  return Object.values(draft.customPreferences).some((value) => String(value ?? "").trim());
+  if (Object.values(draft.customPreferences).some((value) => String(value ?? "").trim())) return true;
+  return credentialDraft.value;
 });
 
 function requestClose() {
   if (!closable.value) return;
+  // 保存中按既有 busy 规则挡住所有会让表单消失的动作（请求还在跑，不是取消）。
+  if (credentialForm.value?.busy) return;
   if (hasDraft.value) {
-    closeAsk.value = true;
+    pendingLeave.value = { kind: "close", run: () => emit("done") };
     return;
   }
   emit("done");
 }
 
-function confirmClose() {
-  closeAsk.value = false;
-  emit("done");
+function confirmLeave() {
+  const pending = pendingLeave.value;
+  pendingLeave.value = null;
+  if (pending) pending.run();
+}
+
+function cancelLeave() {
+  pendingLeave.value = null;
+  // 取消 = 继续填写：把焦点放回密钥输入框，不丢输入。
+  if (step.value === "credential") {
+    void nextTick(() => document.getElementById("cred-secret")?.focus());
+  }
+}
+
+function requestBack() {
+  if (credentialForm.value?.busy) return;
+  if (step.value === "credential" && credentialDraft.value) {
+    pendingLeave.value = { kind: "back", run: back };
+    return;
+  }
+  back();
+}
+
+function requestSkip() {
+  if (credentialForm.value?.busy) return;
+  if (step.value === "credential" && credentialDraft.value) {
+    pendingLeave.value = { kind: "skip", run: skip };
+    return;
+  }
+  skip();
 }
 
 const goalInput = ref("");
@@ -233,10 +338,12 @@ const reviewItems = computed<ReviewItem[]>(() => {
 
 onMounted(() => {
   registerModal();
+  watchChromeBounds();
   void store.markSeen();
 });
 
 onBeforeUnmount(() => {
+  unwatchChromeBounds();
   arbiter.close(ONBOARDING_MODAL_ID);
 });
 
@@ -424,6 +531,7 @@ async function finish() {
     role="dialog"
     aria-modal="true"
     aria-label="首次引导"
+    :style="{ top: topPx + 'px' }"
     :aria-hidden="layerActive ? undefined : 'true'"
     :inert="layerActive ? undefined : true"
   >
@@ -437,6 +545,7 @@ async function finish() {
         description="关闭引导；本次填写不会写入（下次打开是空白）"
         size="sm"
         tone="quiet"
+        :disabled="Boolean(credentialForm?.busy)"
         @click="requestClose"
       />
       <!-- 关闭前的草稿提示：只在真的填过内容时出现；取消＝继续填写，确认才丢弃并关闭 -->
@@ -445,13 +554,13 @@ async function finish() {
           :open="closeAsk"
           variant="inline"
           tone="danger"
-          title="关闭引导？"
-          detail="已填写的内容不会保存，下次打开是空白。"
-          confirm-text="关闭并丢弃"
+          :title="leaveTitle"
+          :detail="leaveDetail"
+          :confirm-text="leaveConfirmText"
           cancel-text="继续填写"
           title-id="onboarding-close-ask-title"
-          @confirm="confirmClose"
-          @cancel="closeAsk = false"
+          @confirm="confirmLeave"
+          @cancel="cancelLeave"
         />
       </div>
       <nav class="onboarding-steps" aria-label="设置步骤">
@@ -632,14 +741,23 @@ async function finish() {
           v-if="step === 'credential' && showCredentialSkip"
           class="qio-btn quiet skip"
           type="button"
-          @click="skip"
+          :disabled="Boolean(credentialForm?.busy)"
+          @click="requestSkip"
         >
           跳过
         </button>
         <button v-if="step === 'followup'" class="qio-btn quiet skip-followup" type="button" @click="goNext">
           跳过
         </button>
-        <button v-if="!isFirst" class="qio-btn quiet back" type="button" @click="back">上一步</button>
+        <button
+          v-if="!isFirst"
+          class="qio-btn quiet back"
+          type="button"
+          :disabled="Boolean(credentialForm?.busy)"
+          @click="requestBack"
+        >
+          上一步
+        </button>
         <button
           v-if="step === 'credential'"
           class="qio-btn primary credential-primary"
@@ -681,6 +799,10 @@ async function finish() {
   flex-direction: column;
   width: min(780px, 100%);
   max-height: 100%;
+  /* 小窗里卡片按可用高度收缩：正文（flex:1; min-height:0）内部滚动，
+     步骤条与底部动作始终留在卡片内，关闭键也不会被挤出标题条。 */
+  min-height: 0;
+  overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: var(--qio-ui-radius);
   background: var(--bg-panel);

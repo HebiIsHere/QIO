@@ -2151,7 +2151,7 @@ class AppContext:
         """主对话没有可用适配器时的可读原因（有原因就说原因，不笼统说「没配置」）。"""
         exc = self.usage_unavailable.get("main-chat")
         if exc is None:
-            return "还没有配置可用的模型凭据：请在「设置 → 凭据」里添加一个 API Key 后再对话"
+            return "还没有配置可用的模型凭据：请在「设置 → 模型与服务」里点「添加 Key」后再对话"
         return f"主对话当前不可用：{exc.message}"
 
     # -- 能力与凭据状态广播 ------------------------------------------------
@@ -4789,7 +4789,12 @@ class AppContext:
         if topics:
             self._default_topic_id = topics[0].id
         else:
-            node = self.topics.nodes.create_topic("默认话题")
+            # 自动补的默认话题不是用户内容：打来源标记，首次引导据此不把空库
+            # 误判成「已有内容」（旧库没有标记的同类空壳在 onboarding 里按可证实
+            # 历史判断，仍不改写原节点）。
+            node = self.topics.nodes.create_topic(
+                "默认话题", meta={"origin": "system_default"}
+            )
             self._default_topic_id = node.id
         return self._default_topic_id
 

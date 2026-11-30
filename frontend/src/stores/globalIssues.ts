@@ -9,6 +9,7 @@
  * - 只收「持续/整体」的异常：单条回复未完成、用户主动停止、发送结果未知都不进这里。
  */
 import { defineStore } from "pinia";
+import type { SettingsCategoryId } from "../views/settings/types";
 
 export type GlobalIssueKind =
   | "sse_disconnected"
@@ -25,8 +26,15 @@ export type GlobalIssueKind =
 export interface GlobalIssueAction {
   label: string;
   kind: "settings" | "route" | "retry-connection" | "retry-restore";
-  /** 设置页真实分区 id（appearance/chat/model/tools/data/cred/advanced/about）。 */
-  section?: string;
+  /** 设置页真实分区 id（regular/models/memory/tools/about）。 */
+  section?: SettingsCategoryId;
+  /**
+   * 需要进一步定位到的 data-settings-key（例如缺凭据 → models.key.create）。
+   * 与 section 一起把「打开设置」升级为「打开并落在真正的控件上」。
+   */
+  revealKey?: string;
+  /** 目标控件所在折叠组（没有则不传）。 */
+  revealFold?: string | null;
   /** 真实路由名（settings / debug）。 */
   route?: string;
 }

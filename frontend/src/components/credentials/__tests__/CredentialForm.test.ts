@@ -526,3 +526,61 @@ describe("凭据表单 · 提示与编辑", () => {
     expect(w.find(".qio-feedback").text()).toContain("已保存，模型可用");
   });
 });
+
+/** #4：给引导页一个精确的「离开会丢稿」信号（不是模糊的 touched）。 */
+describe("凭据表单 · 未保存修改（#4）", () => {
+  type FormVm = { hasUnsavedChanges: boolean };
+
+  it("空表单不算草稿；开始填写、保存失败都算", async () => {
+    const { w, api } = await setup({ mode: "create" });
+    const vm = w.vm as unknown as FormVm;
+    expect(vm.hasUnsavedChanges).toBe(false);
+
+    await pickProvider(w, "DeepSeek");
+    await w.find("#cred-secret").setValue("sk-fake-draft-unsaved-01");
+    expect(vm.hasUnsavedChanges).toBe(true);
+
+    (api.createCredential as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("network down"));
+    await w.find(".btn-submit").trigger("click");
+    await flushPromises();
+    // 写入失败 = 什么都没保存，离开仍会丢
+    expect(vm.hasUnsavedChanges).toBe(true);
+  });
+
+  it("保存成功 / 已保存但验证失败：都不再提示丢弃（记录已在凭据库）", async () => {
+    const { w, api } = await setup({ mode: "create" });
+    const vm = w.vm as unknown as FormVm;
+    (api.createCredential as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true,
+      saved: true,
+      key_id: "k9",
+      version: 1,
+      credential: meta({ key_id: "k9", verify_state: "verified" }),
+      verify: report(true),
+    });
+    await pickProvider(w, "DeepSeek");
+    await w.find("#cred-secret").setValue("sk-fake-saved-good-001");
+    await w.find(".btn-submit").trigger("click");
+    await flushPromises();
+    expect(vm.hasUnsavedChanges).toBe(false);
+
+    // 用户又改了一个字段：重新算未保存
+    await w.find("#cred-secret").setValue("sk-fake-saved-good-002");
+    expect(vm.hasUnsavedChanges).toBe(true);
+    const w2 = (await setup({ mode: "create" })).w;
+    const api2 = (await import("../../../services/api")).api;
+    (api2.createCredential as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true,
+      saved: true,
+      key_id: "k10",
+      version: 1,
+      credential: meta({ key_id: "k10", verify_state: "failed" }),
+      verify: report(false),
+    });
+    await pickProvider(w2, "DeepSeek");
+    await w2.find("#cred-secret").setValue("sk-fake-saved-bad-001");
+    await w2.find(".btn-submit").trigger("click");
+    await flushPromises();
+    expect((w2.vm as unknown as FormVm).hasUnsavedChanges).toBe(false);
+  });
+});

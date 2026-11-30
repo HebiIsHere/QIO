@@ -448,7 +448,7 @@ export const useEventStore = defineStore("events", {
              */
           } else if (status === "unavailable" && !session.warning) {
             // 后端通常已经先发了一条人话 WARNING；兜底也不直接把错误码丢给用户
-            session.warning = "当前没有可用的模型凭据：请在「设置 → 凭据」里添加一个 API Key";
+            session.warning = "当前没有可用的模型凭据：请在「设置 → 模型与服务」里点「添加 Key」";
           }
           if (tid) session.forgetQueuedTurn(tid);
           session.endTurn(tid, endRevision);
@@ -564,7 +564,7 @@ export const useEventStore = defineStore("events", {
           const status = String(d.status ?? "");
           if (status === "unavailable") {
             const msg = String(d.message ?? "").trim();
-            this.credentialNotice = msg || "当前没有可用的模型凭据，请在「设置 → 凭据」里添加";
+            this.credentialNotice = msg || "当前没有可用的模型凭据，请在「设置 → 模型与服务」里点「添加 Key」";
             session.warning = this.credentialNotice;
           } else if (status === "paused") {
             // 全局问题面板只显示「暂停状态 + 打开凭据设置」，这里不再重复恢复入口文案。

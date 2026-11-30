@@ -9,17 +9,37 @@ import { useEventStore } from "../../stores/events";
 import { useGlobalIssuesStore, type GlobalIssueAction } from "../../stores/globalIssues";
 import { restoreRuntimeState } from "../../stores/restore";
 import { useUiStore } from "../../stores/ui";
+import { requestSettingsReveal } from "../../views/settings/reveal";
+import type { SettingsCategoryId } from "../../views/settings/types";
+
+/** 旧动作里写过的分区名：cred/model 都已并入「模型与服务」，不能静默回落到常规。 */
+const LEGACY_SECTIONS: Record<string, SettingsCategoryId> = {
+  cred: "models",
+  model: "models",
+};
+
+function normalizeSection(section: string | undefined): SettingsCategoryId | undefined {
+  if (!section) return undefined;
+  if (section in LEGACY_SECTIONS) return LEGACY_SECTIONS[section];
+  return section as SettingsCategoryId;
+}
 
 export async function runGlobalIssueAction(action: GlobalIssueAction): Promise<void> {
   if (!action) return;
   const issues = useGlobalIssuesStore();
   if (action.kind === "settings") {
+    const section = normalizeSection(action.section);
     try {
       const ui = useUiStore();
-      // 设置页真实分区 id（appearance/chat/model/tools/data/cred/advanced/about）
-      if (action.section) ui.settingsSection = action.section;
+      // 设置页真实分区 id（regular/models/memory/tools/about）
+      if (section) ui.settingsSection = section;
     } catch {
       // ui store 未初始化（单测）：仍然尝试跳转
+    }
+    // 先登记定位请求：设置页可能尚未挂载（首次进入），挂载后会消费同一个 token；
+    // 已经打开时由 SettingsView 的 watcher 立即消费。同一入口再点一次会换 token 重放。
+    if (action.revealKey) {
+      requestSettingsReveal(action.revealKey, action.revealFold ?? null, section);
     }
     issues.closePanel();
     try {

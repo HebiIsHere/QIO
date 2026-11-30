@@ -13,6 +13,8 @@ const baseStatus = {
   app_version: "0.1.6",
   show_wizard: true,
   hint_dismissed: false,
+  required_setup_complete: false,
+  can_skip_credential: false,
 };
 
 describe("onboarding store", () => {
@@ -35,6 +37,8 @@ describe("onboarding store", () => {
       wizard_seen: true,
       welcome_version: "0.1.6",
       show_wizard: false,
+      required_setup_complete: true,
+      can_skip_credential: true,
     });
     const store = useOnboardingStore();
     await store.load();
@@ -74,5 +78,50 @@ describe("onboarding store", () => {
     const store = useOnboardingStore();
     await store.setHintDismissed(true);
     expect(store.status?.hint_dismissed).toBe(true);
+  });
+
+  it("wizard_seen=true 但首次必需配置未完成：重启仍展开（#3）", async () => {
+    vi.spyOn(api, "getOnboardingStatus").mockResolvedValue({
+      ...baseStatus,
+      wizard_seen: true,
+      welcome_version: "0.3.5",
+      show_wizard: false,
+      required_setup_complete: false,
+      can_skip_credential: false,
+    });
+    const store = useOnboardingStore();
+    await store.load();
+    expect(store.showWizard).toBe(true);
+  });
+
+  it("首次必需配置已完成（例如已有合法模型）：show_wizard=false 就不展开", async () => {
+    vi.spyOn(api, "getOnboardingStatus").mockResolvedValue({
+      ...baseStatus,
+      has_credential: true,
+      wizard_seen: true,
+      welcome_version: "0.3.5",
+      show_wizard: false,
+      required_setup_complete: true,
+      can_skip_credential: false,
+    });
+    const store = useOnboardingStore();
+    await store.load();
+    expect(store.showWizard).toBe(false);
+  });
+
+  it("markSeen 响应里必需配置仍未完成时不会把向导关掉", async () => {
+    vi.spyOn(api, "getOnboardingStatus").mockResolvedValue({ ...baseStatus });
+    vi.spyOn(api, "markOnboardingSeen").mockResolvedValue({
+      ...baseStatus,
+      wizard_seen: true,
+      welcome_version: "0.3.5",
+      show_wizard: false,
+      required_setup_complete: false,
+      can_skip_credential: false,
+    });
+    const store = useOnboardingStore();
+    await store.load();
+    await store.markSeen();
+    expect(store.showWizard).toBe(true);
   });
 });

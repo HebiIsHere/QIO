@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import sqlite3
 
+import pytest
+
 from agent.knowledge.lifecycle import KnowledgeService
 from agent.services.onboarding import OnboardingService, goal_field_key
 from agent.tools.knowledge_correction import CorrectKnowledgeTool
@@ -26,6 +28,22 @@ def _payload(**overrides) -> dict:
     }
     base.update(overrides)
     return base
+
+
+@pytest.fixture(autouse=True)
+def _usable_credential(db_conn: sqlite3.Connection) -> None:
+    """#3 起 submit 要求首次必需配置已完成：给直接调 service 的用例一把 fake 可用凭据。"""
+    from agent.credentials.store import CredentialStore, MemoryKeyring
+
+    store = CredentialStore(db_conn, keyring_backend=MemoryKeyring())
+    store.create(
+        "k_rm_b_fake",
+        "sk-fake-rm-b-0123456789",
+        ["main-loop"],
+        endpoint="https://api.deepseek.com/v1",
+        default_model="deepseek-v4-flash",
+    )
+    store.set_verified("k_rm_b_fake", True, "fake provider: ok")
 
 
 def _service(conn: sqlite3.Connection) -> OnboardingService:

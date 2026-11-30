@@ -91,14 +91,14 @@ describe("全局异常入口：数量 + 逐项 + 诊断折叠", () => {
   it("处理动作指向设置页真实分区；动作后收起面板", async () => {
     const issues = useGlobalIssuesStore();
     const ui = useUiStore();
-    issues.upsert(issue({ id: "no_credentials", kind: "no_credentials", title: "没有可用的模型凭据", actions: [{ label: "打开凭据设置", kind: "settings", section: "cred" }] }));
+    issues.upsert(issue({ id: "no_credentials", kind: "no_credentials", title: "没有可用的模型凭据", actions: [{ label: "打开凭据设置", kind: "settings", section: "models" }] }));
     issues.openPanel();
     const w = mount(GlobalIssuePanel, { attachTo: document.body });
     await tick();
 
     await w.find('[data-test="global-issue-action-no_credentials"]').trigger("click");
     await tick();
-    expect(ui.settingsSection).toBe("cred");
+    expect(ui.settingsSection).toBe("models");
     expect(issues.panelOpen).toBe(false);
     w.unmount();
   });

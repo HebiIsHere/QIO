@@ -31,8 +31,13 @@ import {
 } from "./settings/types";
 import SettingsNav from "./settings/shell/SettingsNav.vue";
 import SettingsSearchPanel from "./settings/shell/SettingsSearchPanel.vue";
-import type { SettingsSearchEntry } from "./settings/searchIndex";
-import { requestSettingsReveal, clearSettingsReveal } from "./settings/reveal";
+import { SETTINGS_SEARCH_INDEX, type SettingsSearchEntry } from "./settings/searchIndex";
+import {
+  requestSettingsReveal,
+  clearSettingsReveal,
+  settingsReveal,
+  type RevealRequest,
+} from "./settings/reveal";
 import { resetEffectiveFacts } from "./settings/effectiveFacts";
 import { resetModelFacts } from "./settings/modelFacts";
 import RegularSection from "./settings/sections/RegularSection.vue";
@@ -47,9 +52,19 @@ const ui = useUiStore();
 function isCategoryId(value: unknown): value is SettingsCategoryId {
   return SETTINGS_CATEGORY_IDS.includes(value as SettingsCategoryId);
 }
-const activeCategory = ref<SettingsCategoryId>(
-  isCategoryId(ui.settingsSection) ? ui.settingsSection : "regular",
-);
+/** 旧调用方写过的 cred/model 已并入「模型与服务」，不能回落到「常规」。 */
+const LEGACY_CATEGORY_ALIASES: Record<string, SettingsCategoryId> = {
+  cred: "models",
+  model: "models",
+};
+function normalizeCategory(value: unknown): SettingsCategoryId | null {
+  if (isCategoryId(value)) return value;
+  if (typeof value === "string" && value in LEGACY_CATEGORY_ALIASES) {
+    return LEGACY_CATEGORY_ALIASES[value];
+  }
+  return null;
+}
+const activeCategory = ref<SettingsCategoryId>(normalizeCategory(ui.settingsSection) ?? "regular");
 watch(activeCategory, (value) => {
   ui.settingsSection = value;
 });
@@ -139,11 +154,22 @@ function nextFrame(): Promise<void> {
   });
 }
 
+/** 目标控件可能由集成方（模型面板）异步提供：等它真的挂上，找不到就不假装定位成功。 */
+async function waitForRevealTarget(key: string): Promise<HTMLElement | null> {
+  const deadline = Date.now() + 1500;
+  for (;;) {
+    const target = panelsRef.value?.querySelector<HTMLElement>(
+      `[data-settings-key="${key}"]`,
+    );
+    if (target) return target;
+    if (Date.now() >= deadline) return null;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 async function focusRevealed(key: string): Promise<void> {
-  const root = panelsRef.value;
-  if (!root) return;
-  const target = root.querySelector<HTMLElement>(`[data-settings-key="${key}"]`);
-  if (!target) return; // 目标控件可能由集成方（模型面板）提供：找不到就不假装定位成功
+  const target = await waitForRevealTarget(key);
+  if (!target) return;
   target.scrollIntoView?.({ block: "center" });
   clearHighlightTimer();
   target.classList.remove("is-revealed");
@@ -158,16 +184,34 @@ async function focusRevealed(key: string): Promise<void> {
   }, HIGHLIGHT_MS);
 }
 
+function revealCategory(target: RevealRequest): SettingsCategoryId | null {
+  if (target.category) return target.category;
+  return SETTINGS_SEARCH_INDEX.find((entry) => entry.key === target.key)?.category ?? null;
+}
+
+/**
+ * 外部定位请求（全局问题 / 其他页面）与搜索共用同一条路径：
+ * 切分类 → 触发折叠组展开（AdvGroup 监听同一个 token）→ 等 DOM → 滚动 + 高亮。
+ * 同一个 token 只应用一次（搜索选择会同时触发 watcher 与直接调用）。
+ */
+let revealAppliedToken = 0;
+async function applyReveal(target: RevealRequest | null = settingsReveal.target): Promise<void> {
+  if (!target || target.token === revealAppliedToken) return;
+  revealAppliedToken = target.token;
+  const category = revealCategory(target);
+  if (category) activeCategory.value = category;
+  await nextTick();
+  // 折叠组是 nextTick 里展开的；再等两帧让布局稳定后定位，避免滚动到旧位置
+  await nextFrame();
+  await nextFrame();
+  await focusRevealed(target.key);
+}
+
 async function onSearchSelect(entry: SettingsSearchEntry): Promise<void> {
   searchReturnScroll = rootRef.value?.scrollTop ?? 0;
   searchOpen.value = false;
-  activeCategory.value = entry.category;
-  requestSettingsReveal(entry.key, entry.fold ?? null);
-  // 折叠组是 nextTick 里展开的；再等两帧让布局稳定后定位，避免滚动到旧位置
-  await nextTick();
-  await nextFrame();
-  await nextFrame();
-  await focusRevealed(entry.key);
+  requestSettingsReveal(entry.key, entry.fold ?? null, entry.category);
+  await applyReveal();
 }
 
 function selectCategory(id: SettingsCategoryId): void {
@@ -200,16 +244,34 @@ const backDescription = backLabel === "返回互动"
   : "回到对话页（未保存的修改会丢弃）";
 
 /* ---------------- 生命周期 ---------------- */
+let revealMounted = false;
+
+/**
+ * 外部定位请求可能在两种时机到达：
+ * - 设置页尚未打开（动作先登记 target，再 router.push）→ 挂载后消费；
+ * - 设置页已经打开（同一入口再点一次）→ token 变化即重新定位。
+ */
+watch(
+  () => settingsReveal.target?.token,
+  () => {
+    if (revealMounted) void applyReveal();
+  },
+);
+
 onMounted(() => {
+  revealMounted = true;
   ui.settingsSection = activeCategory.value;
   // 只读事实表按「本次进入」重新建立，避免把上次会话的真值当当前值
   resetEffectiveFacts();
   resetModelFacts();
   syncViewport();
   window.addEventListener("resize", syncViewport);
+  // 首次进入：消费动作在跳转前登记的定位请求（例如缺凭据 → 添加 Key）
+  void applyReveal();
 });
 
 onUnmounted(() => {
+  revealMounted = false;
   window.removeEventListener("resize", syncViewport);
   clearHighlightTimer();
   ui.settingsSection = activeCategory.value;

@@ -26,11 +26,20 @@ export const GLOBAL_ISSUE_IDS = {
   restore: "restore_failed",
 } as const;
 
+/**
+ * 凭据问题的动作必须落到「模型与服务 → 添加 Key」这个真实控件：
+ * 旧目标 cred/model 会被设置页当成无效分区回落到「常规」，用户看不到添加入口。
+ */
 const SETTINGS_CRED: GlobalIssueAction[] = [
-  { label: "打开凭据设置", kind: "settings", section: "cred" },
+  {
+    label: "打开凭据设置",
+    kind: "settings",
+    section: "models",
+    revealKey: "models.key.create",
+  },
 ];
 const SETTINGS_MODEL: GlobalIssueAction[] = [
-  { label: "打开模型设置", kind: "settings", section: "model" },
+  { label: "打开模型设置", kind: "settings", section: "models" },
 ];
 
 /** 凭据提示 → 全局问题（同一时刻只保留一条凭据类问题；按真实文案分型）。 */
