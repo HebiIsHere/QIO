@@ -297,6 +297,71 @@ const ACTIONS: { action: string; label: string; title: string; format: InlineFor
   { action: "link", label: "插入链接", title: "把选中文字变成链接（[标题](地址)）", format: "link" },
 ];
 
+/* ------------------------------------------------------------------ */
+/* 小卡格式栏：一行 + 「更多格式」菜单（#7）                            */
+/* ------------------------------------------------------------------ */
+/**
+ * 为什么需要：默认 260×170 的卡片里，9 个格式按钮会换行成三排，
+ * 正文编辑区只剩约 5px —— 用户看不到自己正在写的字。
+ *
+ * 口径：第一行只摆**放得下**的动作 + 「更多格式」入口；放不下的动作全部进同一个菜单
+ * （同一批动作、同样的 data-im 钩子，能力一个都不少）。卡片足够宽时全部直接摆在第一行。
+ *
+ * 按卡片自身宽度决定（板面状态 card.w，与缩放无关：世界层的 transform 不改变布局宽度）：
+ * - ≥ 500px 可用宽度：全部动作 + 插入代码块直接可见；
+ * - ≥ 220px：加粗 / 斜体 / 行内代码 + 更多格式；
+ * - ≥ 154px：加粗 / 斜体 + 更多格式；
+ * - 更窄：只留更多格式（最小卡片 180px 时仍是一行）。
+ */
+const TOOLBAR_ALL_INLINE_WIDTH = 500;
+const TOOLBAR_THREE_INLINE_WIDTH = 220;
+const TOOLBAR_TWO_INLINE_WIDTH = 154;
+
+const toolbarBudget = computed(() => Math.max(0, (Number(props.card.w) || 0) - 24));
+const inlineCount = computed(() => {
+  const width = toolbarBudget.value;
+  if (width >= TOOLBAR_ALL_INLINE_WIDTH) return ACTIONS.length;
+  if (width >= TOOLBAR_THREE_INLINE_WIDTH) return 3;
+  if (width >= TOOLBAR_TWO_INLINE_WIDTH) return 2;
+  return 0;
+});
+const inlineActions = computed(() => ACTIONS.slice(0, inlineCount.value));
+const overflowActions = computed(() => ACTIONS.slice(inlineCount.value));
+/** 插入代码块只在最宽档直接可见；其余宽度收进菜单。 */
+const codeBlockInline = computed(() => toolbarBudget.value >= TOOLBAR_ALL_INLINE_WIDTH);
+const compactToolbar = computed(() => !codeBlockInline.value);
+const hasMoreFormats = computed(() => overflowActions.value.length > 0 || !codeBlockInline.value);
+
+const moreFormatsOpen = ref(false);
+
+function toggleMoreFormats(): void {
+  if (!hasMoreFormats.value) return;
+  moreFormatsOpen.value = !moreFormatsOpen.value;
+}
+
+function closeMoreFormats(): void {
+  moreFormatsOpen.value = false;
+}
+
+/** 菜单里的动作与第一行共用同一批实现：只是入口位置不同，不复制第二套格式逻辑。 */
+function runFormatFromMenu(format: InlineFormat): void {
+  closeMoreFormats();
+  runFormat(format);
+}
+
+function insertCodeBlockFromMenu(): void {
+  closeMoreFormats();
+  insertCodeBlock();
+}
+
+/** 卡片被拉宽 / 拉窄到菜单不再需要时收起它，避免一个看不见的入口继续占位。 */
+watch(
+  () => props.card.w,
+  () => {
+    if (!hasMoreFormats.value) moreFormatsOpen.value = false;
+  },
+);
+
 /**
  * 改文本 → emit change（输入即发，父组件负责草稿与提交）。
  *
@@ -456,30 +521,95 @@ function offsetOfLine(value: string, line: number): number {
     data-im="text-card-editor"
     data-qio-fit
   >
-    <div class="editor-toolbar" data-im="card-editor-toolbar" role="toolbar" aria-label="文字卡格式" @pointerdown.prevent>
-      <button
-        v-for="item in ACTIONS"
-        :key="item.action"
-        class="fmt"
-        type="button"
-        :data-im="'card-fmt-' + item.action"
-        :aria-label="item.title"
-        :aria-expanded="item.format === 'link' ? (linkRow.open ? 'true' : 'false') : undefined"
-        :disabled="readonly"
-        @click="runFormat(item.format)"
+    <div
+      class="editor-toolbar"
+      data-im="card-editor-toolbar"
+      role="toolbar"
+      aria-label="文字卡格式"
+      :data-compact="compactToolbar ? '1' : '0'"
+      :data-inline-count="inlineActions.length"
+      @pointerdown.prevent
+    >
+      <!-- 第一行：只放放得下的动作；菜单入口始终在行尾，绝不换行成多排 -->
+      <div class="fmt-row" data-im="card-fmt-row">
+        <button
+          v-for="item in inlineActions"
+          :key="item.action"
+          class="fmt"
+          type="button"
+          :data-im="'card-fmt-' + item.action"
+          :aria-label="item.title"
+          :aria-expanded="item.format === 'link' ? (linkRow.open ? 'true' : 'false') : undefined"
+          :disabled="readonly"
+          @click="runFormat(item.format)"
+        >
+          {{ item.label }}
+        </button>
+        <button
+          v-if="codeBlockInline"
+          class="fmt"
+          type="button"
+          data-im="card-fmt-codeblock"
+          aria-label="插入一对代码围栏（语言写在第一行围栏后面）"
+          :disabled="readonly"
+          @click="insertCodeBlock"
+        >
+          插入代码块
+        </button>
+        <button
+          v-if="hasMoreFormats"
+          class="fmt fmt-more"
+          type="button"
+          data-im="card-fmt-more"
+          aria-haspopup="menu"
+          :aria-expanded="moreFormatsOpen ? 'true' : 'false'"
+          aria-label="更多格式（当前卡片放不下的格式动作）"
+          :disabled="readonly"
+          @click="toggleMoreFormats"
+        >
+          更多格式
+        </button>
+      </div>
+
+      <!--
+        放不下的格式全部收在这里：同一批动作、同样的 data-im 钩子，能力一个都不少。
+        面板在文档流里展开（不浮动），小卡片也不会把菜单裁到卡片外面；
+        收起时 display:none，隐藏的按钮仍留在 DOM 里（读屏 / 键盘 / 既有测试都能到达）。
+      -->
+      <div
+        v-show="moreFormatsOpen"
+        class="fmt-more-panel"
+        data-im="card-fmt-more-panel"
+        role="menu"
+        aria-label="更多格式"
+        @keydown.esc.stop.prevent="closeMoreFormats"
       >
-        {{ item.label }}
-      </button>
-      <button
-        class="fmt"
-        type="button"
-        data-im="card-fmt-codeblock"
-        aria-label="插入一对代码围栏（语言写在第一行围栏后面）"
-        :disabled="readonly"
-        @click="insertCodeBlock"
-      >
-        插入代码块
-      </button>
+        <button
+          v-for="item in overflowActions"
+          :key="'more-' + item.action"
+          class="fmt"
+          type="button"
+          role="menuitem"
+          :data-im="'card-fmt-' + item.action"
+          :aria-label="item.title"
+          :disabled="readonly"
+          @click="runFormatFromMenu(item.format)"
+        >
+          {{ item.label }}
+        </button>
+        <button
+          v-if="!codeBlockInline"
+          class="fmt"
+          type="button"
+          role="menuitem"
+          data-im="card-fmt-codeblock"
+          aria-label="插入一对代码围栏（语言写在第一行围栏后面）"
+          :disabled="readonly"
+          @click="insertCodeBlockFromMenu"
+        >
+          插入代码块
+        </button>
+      </div>
     </div>
 
     <!--
@@ -560,11 +690,23 @@ function offsetOfLine(value: string, line: number): number {
   吃满卡片（fill）：这一层先吃满卡片正文区，输入框再吃满这一层剩下的高度。
   父级不是 flex 时这两条不生效，独立挂载的用法与既有行为一致。
 */
-.text-card-editor.is-fill { flex: 1 1 auto; min-height: 0; }
+/*
+  吃满卡片（fill）时的**最小可编辑高度**：工具栏一行 + 输入框至少两三行正文。
+  卡片比这个高度还小时，由卡片正文这一层滚动接住（文本仍能继续输入、继续滚），
+  不再出现“格式栏占满整张卡、正文只剩 5px”的退化。
+  只作用在 fill 档（板面里的文字卡编辑面）；独立挂载的基础档行为不变。
+*/
+.text-card-editor.is-fill { flex: 1 1 auto; min-height: 112px; }
 .text-card-editor.is-fill .editor { flex: 1 1 0%; min-height: 0; overflow: auto; resize: none; }
 
-.editor-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+/*
+  格式栏 = 第一行（fmt-row）+ 可展开的「更多格式」面板（fmt-more-panel）。
+  第一行只摆放得下的动作与菜单入口；放不下的动作全部进面板 —— 小卡片不再换三排。
+*/
+.editor-toolbar { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.fmt-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-width: 0; }
 .fmt {
+  flex: none;
   font: inherit;
   font-size: var(--fs-xs);
   color: var(--text-secondary);
@@ -574,6 +716,25 @@ function offsetOfLine(value: string, line: number): number {
   padding: 1px var(--sp-2);
   cursor: pointer;
   white-space: nowrap;
+}
+/* 小卡：按钮内边距收一档，保证「动作 + 更多格式」稳定落在一行里 */
+.editor-toolbar[data-compact="1"] .fmt { padding: 1px var(--sp-1); }
+.fmt-more { color: var(--text-strong); }
+.fmt-more[aria-expanded="true"] {
+  color: var(--text-strong);
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+.fmt-more-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--qio-ui-radius);
+  background: var(--bg-elevated);
 }
 .fmt:hover { color: var(--text-strong); border-color: var(--border-strong); }
 .fmt:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }

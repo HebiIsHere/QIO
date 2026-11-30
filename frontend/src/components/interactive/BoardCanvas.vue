@@ -84,6 +84,7 @@ import {
   safeScale,
   toBoardPoint,
   toScreenPoint,
+  VIEW_ALL_MIN_LEGIBLE_SCALE,
   visibleWorldRect,
   wheelDeltaY,
   wheelZoomFactor,
@@ -93,7 +94,13 @@ import {
   type Viewport,
   type WorldRect,
 } from "../../interactive/viewport";
-import { cardSizeLimits, DEFAULT_LAYOUT_GAP, NEW_CARD_SIZE, type LayoutRect } from "../../interactive/cardLayout";
+import {
+  cardSizeLimits,
+  DEFAULT_LAYOUT_GAP,
+  NEW_CARD_SIZE,
+  planNewCardAtPoint,
+  type LayoutRect,
+} from "../../interactive/cardLayout";
 import { resolvePlacement, type PlacementResult } from "../../interactive/geometry";
 // Phase 2 集成（task-14）：统一几何（Phase 2-A）/ 图片比例（Phase 2-C）/ 组端点（Phase 2-B）。
 // 显示矩形、组缩放、避让都走同一份纯函数，画布不再自己维护第二套坐标。
@@ -148,15 +155,6 @@ import BoardResizeLayer from "./BoardResizeLayer.vue";
 
   因此这里不再有 SURFACE_W / SURFACE_H / SURFACE_PAD，也不再有「按最远卡片分配 DOM」。
 */
-
-/**
- * 「查看全部」允许的最低适配比例。
- *
- * 正常滚轮缩放下限是 MIN_SCALE（0.25）；但两张相距很远的卡片要同屏时，
- * 适配比例可能远低于它。这里给一个很低的硬下限（只挡 0 与异常值），
- * 算出来的比例随后会成为**后续缩放的下限**，所以不会出现「下一次滚轮跳回 0.25」。
- */
-const FIT_MIN_SCALE = 0.02;
 
 /** 工具栏 / 提示与卡片之间的间距（屏幕像素）。 */
 const TOOLBAR_GAP = 10;
@@ -1453,46 +1451,106 @@ function contentWorldBounds(): WorldRect | null {
   return worldBoundsOf(rects);
 }
 
+/** 「查看全部」的四周留白（屏幕像素）：留出能辨认卡片边缘的余量。 */
+const VIEW_ALL_MARGIN = 48;
+
+/** 世界矩形 → 屏幕矩形（与视图换算同一条路径，用于提交视野前的复核）。 */
+function projectWorldRect(bounds: WorldRect, fitted: Viewport, origin: DOMRectLike): ScreenBox {
+  const topLeft = toScreenPoint(fitted, { x: bounds.x, y: bounds.y }, origin);
+  return {
+    left: topLeft.x,
+    top: topLeft.y,
+    right: topLeft.x + bounds.w * fitted.scale,
+    bottom: topLeft.y + bounds.h * fitted.scale,
+  };
+}
+
 /**
- * 「查看全部」：把当前可展示内容放进扣掉遮挡后的可用区。
+ * 「查看全部」：按**真实适配比例**把当前可展示内容放进扣掉遮挡后的可用区。
  *
  * - 空板：回到初始视野与 100%（不编造一个空包围盒）；
+ * - 量不到布局：保留当前视野并如实说明（不把「还没量到」当成空板）；
  * - 单卡：居中且不被异常放大（适配比例上限 1）；
- * - 两张远卡需要低于 25% 才能同屏时，如实给出那个比例，并把它记成
- *   **后续缩放的下限**（minScale），下一次滚轮不会跳回 0.25。
+ * - 两张远卡需要 1.4% 才能同屏时：如实给出 1.4%，并把它记成**后续缩放的下限**
+ *   （minScale），下一次滚轮不会跳回 0.25；
+ * - 内容远到比例低于可辨认下限：保留当前视野并提示用搜索 / 书签定位，
+ *   绝不把「算出一个比例」说成「全部内容已进入可用区」。
  *
- * 只改视图：卡片坐标、选中状态、连线记录一个字段都不改。
+ * 提交视野前用同一份换算（projectWorldRect）复核投影：包围盒四边必须真的落在
+ * 可用区内，否则不提交。只改视图：卡片坐标、选中状态、连线记录一个字段都不改。
  */
-function viewAll(): void {
+function viewAll(options: { quiet?: boolean } = {}): void {
+  const quiet = Boolean(options.quiet);
   const bounds = contentWorldBounds();
+  if (!bounds) {
+    // 空板：回到初始视野与 100%
+    minScale.value = MIN_SCALE;
+    view.value = { ...IDENTITY_VIEWPORT };
+    if (!quiet) notice.value = "板面还没有内容：已回到初始视野。";
+    return;
+  }
   const element = viewportEl.value;
   const box = viewportScreenBox();
   const usable = usableScreenBox();
-  if (!bounds || !element || !box || !usable) {
-    // 空板 / 量不到几何：回到初始视野与 100%
-    minScale.value = MIN_SCALE;
-    view.value = { ...IDENTITY_VIEWPORT };
-    notice.value = "板面还没有内容：已回到初始视野。";
+  if (!element || !box || !usable) {
+    // 量不到布局 ≠ 空板：不提交一个编造的视野，也不谎报成功
+    if (!quiet) {
+      showNotice("还量不到板面的可用区域（布局尚未就绪）：视野没有变化。可以先用滚轮缩放。", { tone: "error" });
+    }
     return;
   }
   const fitted = fitViewToBounds(bounds, containerSize(), {
     area: usable,
     rect: { left: box.left, top: box.top },
-    margin: 48,
+    margin: VIEW_ALL_MARGIN,
     maxScale: 1,
-    // 下限放到很低：两张远卡需要低于 25% 才能同屏时，这里必须如实给出那个比例
-    // （随后它会被记成后续缩放的下限，下一次滚轮才不会跳回 0.25）
-    minScale: FIT_MIN_SCALE,
+    // 真实适配比例：两张远卡需要 1.4% 时不能抬到 2%（否则包围盒中心平移后两侧都出界）
+    exact: true,
   });
-  if (!fitted) {
-    minScale.value = MIN_SCALE;
-    view.value = { ...IDENTITY_VIEWPORT };
+  if (!fitted || !Number.isFinite(fitted.scale) || !(fitted.scale > 0)) {
+    if (!quiet) {
+      showNotice(
+        "这次没能算出可靠的适配比例：视野没有变化。可以先用滚轮缩放，或用搜索 / 书签定位到具体卡片。",
+        { tone: "error" },
+      );
+    }
+    return;
+  }
+  if (fitted.scale < VIEW_ALL_MIN_LEGIBLE_SCALE) {
+    // 低于可辨认下限：内容只会变成一条细线，保留当前视野并给出可执行的退路
+    if (!quiet) {
+      showNotice(
+        "内容相距太远，全部显示会让每张卡缩到看不清：视野保持不变。可以用搜索或书签定位到具体卡片。",
+        { tone: "error" },
+      );
+    }
+    return;
+  }
+  // 提交前用同一换算复核投影：四边必须真的落在可用区内（容差只吸收浮点噪声）
+  const projected = projectWorldRect(bounds, fitted, { left: box.left, top: box.top });
+  const tolerance = 0.75;
+  if (
+    !Number.isFinite(projected.left) ||
+    !Number.isFinite(projected.top) ||
+    !Number.isFinite(projected.right) ||
+    !Number.isFinite(projected.bottom) ||
+    projected.left < usable.left - tolerance ||
+    projected.top < usable.top - tolerance ||
+    projected.right > usable.right + tolerance ||
+    projected.bottom > usable.bottom + tolerance
+  ) {
+    if (!quiet) {
+      showNotice(
+        "这次适配会把内容推到可用区之外：视野没有变化。可以先用滚轮缩放，或用搜索 / 书签定位到具体卡片。",
+        { tone: "error" },
+      );
+    }
     return;
   }
   // 适配比例可能低于 MIN_SCALE：把它作为后续缩放的下限，滚轮才不会跳回 0.25
   minScale.value = Math.min(MIN_SCALE, fitted.scale);
   view.value = fitted;
-  notice.value = "已把全部内容放进当前可用区域（只改查看位置，不改卡片）。";
+  if (!quiet) notice.value = "已把全部内容放进当前可用区域（只改查看位置，不改卡片）。";
 }
 
 /**
@@ -1504,12 +1562,16 @@ function viewAll(): void {
 function restoreViewForBoard(boardId: string): void {
   const cached = readCachedView(boardId);
   if (cached) {
-    minScale.value = Math.min(MIN_SCALE, cached.scale);
-    view.value = { ...cached };
+    // 缓存里的比例可能很小（查看全部适配过低比例）：恢复时仍走 safeScale，
+    // 非有限 / 非正一律不写进视图；并把实际比例记成后续缩放下限。
+    const scale = safeScale(cached.scale);
+    minScale.value = Math.min(MIN_SCALE, scale);
+    view.value = { x: finiteNumber(cached.x), y: finiteNumber(cached.y), scale };
     return;
   }
-  // 没有有效视野：用「查看全部」初始化（空板会回到初始视野与 100%）
-  viewAll();
+  // 没有有效视野：用「查看全部」初始化（空板会回到初始视野与 100%）。
+  // 初始化不打扰用户：量不到布局 / 内容过远时只保留当前视野，不弹错误提示。
+  viewAll({ quiet: true });
 }
 
 /**
@@ -1974,6 +2036,36 @@ function onSurfacePointerDown(event: PointerEvent) {
 const DBLCLICK_AFTER_DRAG_MS = 320;
 let suppressDblclickUntil = 0;
 
+/**
+ * 双击建卡的落点（#9）：**提交前只算一次**。
+ *
+ * 可用区域用与展开阅读 / 定位 / 添加菜单同一份口径（已扣标题栏、底部工具栏、
+ * 对话窗口、审批浮层）；已有卡片按当前显示矩形参与避让。
+ * 量不到几何时 planNewCardAtPoint 回落到双击坐标，与改动前逐字段一致。
+ */
+function planCardDropAt(point: { x: number; y: number }): ReturnType<typeof planNewCardAtPoint> {
+  const region = boardRegion.value;
+  return planNewCardAtPoint({
+    size: NEW_CARD_SIZE,
+    point,
+    area: { x: region.origin.x, y: region.origin.y, w: region.size.w, h: region.size.h },
+    cards: liveCards.value.map((card) => displayRect(card)),
+    gap: DEFAULT_LAYOUT_GAP,
+  });
+}
+
+/**
+ * 落点没有完整落在可用区（卡片比可用区大 / 空位搜索向可视区外延伸）：
+ * 只调视野把它带进来 —— 卡片坐标一个字段都不改（建卡位置已在提交前定死）。
+ */
+function revealNewCard(rect: LayoutRect): void {
+  const box = viewportScreenBox();
+  const area = usableScreenBox();
+  if (!box || !area) return;
+  const delta = revealDeltaInArea(rect, { left: box.left, top: box.top }, area, 24);
+  applyReveal(delta.dx, delta.dy);
+}
+
 function onSurfaceDoubleClick(event: MouseEvent) {
   if (event.button !== 0) return;
   if (isBoardInteractive(event.target) || insideScrollable(event.target)) return;
@@ -1990,6 +2082,10 @@ function onSurfaceDoubleClick(event: MouseEvent) {
   event.preventDefault();
   const point = boardPointOf(event);
   if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+  // #9：落点在提交前算一次（夹进可用区 / 压着已有卡片时找空位 / 太大时标记只调视野）
+  const placement = planCardDropAt(point);
+  const targetX = Math.round(placement.rect.x);
+  const targetY = Math.round(placement.rect.y);
   // 与工具栏「添加」同一份默认内容与默认尺寸（board.ts 的 defaultCardSeed / NEW_CARD_SIZE）
   const seed = defaultCardSeed("text");
   const before = new Set(current.cards.map((card) => card.id));
@@ -1999,8 +2095,8 @@ function onSurfaceDoubleClick(event: MouseEvent) {
     meta: seed.meta,
     // 新建文字卡默认提交给 QIO（与工具栏添加一致，可在卡片工具栏里取消）
     checked: true,
-    x: Math.round(point.x),
-    y: Math.round(point.y),
+    x: targetX,
+    y: targetY,
     w: NEW_CARD_SIZE.w,
     h: NEW_CARD_SIZE.h,
   });
@@ -2008,6 +2104,18 @@ function onSurfaceDoubleClick(event: MouseEvent) {
   if (!created) return;
   // 建卡 + 选中是**一次**提交：撤销一次就回到建卡前
   if (!commit(setBoardSelection(next, [created.id]), "双击空白处新建文字卡")) return;
+  /*
+    提交之后**不再改坐标**：落点没有完整落在可用区时，只调视野把它带进来
+    （revealDeltaInArea 只动 view；板面状态 / 撤销栈一个字段都不碰）。
+  */
+  if (placement.needsReveal) {
+    revealNewCard({ x: targetX, y: targetY, w: NEW_CARD_SIZE.w, h: NEW_CARD_SIZE.h });
+  }
+  /*
+    #7：等这张新卡挂载后进入编辑并聚焦正文首行。
+    画布只做「一次性目标 ID 交接」，真正的编辑入口与冲突 / 草稿恢复判断在 BoardCard 里。
+  */
+  requestCardFocus(created.id);
   showNotice("已新建一张文字卡：可以直接输入内容（板面会自动保存，不会调用 QIO）。", { tone: "success" });
   requestPlacement();
 }
@@ -2081,6 +2189,12 @@ function onSelect(cardId: string, additive: boolean) {
 interface BoardCardHandle {
   getCardElement: () => HTMLElement | null;
   getToolbarElement: () => HTMLElement | null;
+  /**
+   * 受控编辑入口（#7）：进入编辑态并聚焦正文首行。
+   * 双击建卡后画布按新卡 ID 找到实例并调用它 —— 不复制第二套「打开编辑器」逻辑，
+   * 冲突判断 / 草稿恢复 / 焦点落点全部复用 BoardCard 的既有路径。
+   */
+  openEditor?: () => void;
 }
 
 /** 工具栏宿主：本板面实例自己的 ref（绝不 querySelector 全局查找）。 */
@@ -2089,6 +2203,56 @@ const toolbarHostEl = ref<HTMLElement | null>(null);
 const cardHandles = new Map<string, BoardCardHandle>();
 /** v-for 的 :ref 必须是稳定函数，否则每次 patch 都会重新注册（见 registerCardHandle）。 */
 const cardRefHandlers = new Map<string, (instance: unknown) => void>();
+
+/*
+  双击建卡后的**一次性焦点交接**（#7）。
+
+  新卡要等这一轮渲染才挂载，所以不能在建卡那一刻直接 focus；这里只记下目标卡片 id，
+  等它的 BoardCard 实例注册进 cardHandles 时消费一次（或下一个 nextTick 时实例已经在了）。
+  边界：
+  - 只消费一次，消费后立刻清空（后续重渲染不会再抢焦点）；
+  - 切板 / 卸载 / 超过等待窗口一律丢弃 —— 不把焦点交给上一块板或别的卡片；
+  - 目标卡在 handle 出现前已经不在了：不产生任何副作用。
+*/
+const PENDING_FOCUS_TIMEOUT_MS = 2000;
+const pendingFocusCardId = ref<string | null>(null);
+let pendingFocusTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearPendingCardFocus(): void {
+  pendingFocusCardId.value = null;
+  if (pendingFocusTimer) {
+    clearTimeout(pendingFocusTimer);
+    pendingFocusTimer = null;
+  }
+}
+
+/** 请求「等这张卡挂载后聚焦正文」；同一时刻只保留一个目标。 */
+function requestCardFocus(cardId: string): void {
+  clearPendingCardFocus();
+  pendingFocusCardId.value = cardId;
+  pendingFocusTimer = setTimeout(() => {
+    // 超时没等到目标实例：作废请求，绝不在很久之后再突然抢焦点
+    if (pendingFocusCardId.value === cardId) clearPendingCardFocus();
+  }, PENDING_FOCUS_TIMEOUT_MS);
+  // 新卡可能在本次提交的渲染里已经挂载（handle 已注册）：下一拍再看一眼
+  void nextTick(() => {
+    if (pendingFocusCardId.value !== cardId) return;
+    const handle = cardHandles.get(cardId);
+    if (handle) consumePendingCardFocus(cardId, handle);
+  });
+}
+
+/** 目标实例出现了：消费这次请求（只调受控入口，不在这里改任何板面状态）。 */
+function consumePendingCardFocus(cardId: string, handle: BoardCardHandle): void {
+  if (pendingFocusCardId.value !== cardId) return;
+  clearPendingCardFocus();
+  handle.openEditor?.();
+}
+
+// 切板：上一块板还没挂载的焦点请求立即作废（绝不抢到新板的任何卡片上）
+watch(currentBoardId, () => {
+  if (pendingFocusCardId.value) clearPendingCardFocus();
+});
 
 /**
  * 工具栏所有者 = 选中列表的**最后一项**（与 BoardCard 的 isToolbarOwner 逐字同口径），
@@ -2115,8 +2279,11 @@ function registerCardHandle(cardId: string, instance: unknown): void {
   const handle = instance as BoardCardHandle | null;
   const usable = handle && typeof handle.getCardElement === "function" ? handle : null;
   const previous = cardHandles.get(cardId) ?? null;
-  if (usable) cardHandles.set(cardId, usable);
-  else {
+  if (usable) {
+    cardHandles.set(cardId, usable);
+    // 双击建卡的目标挂载了：把这一次焦点请求交给它（只消费一次）
+    if (pendingFocusCardId.value === cardId) consumePendingCardFocus(cardId, usable);
+  } else {
     cardHandles.delete(cardId);
     cardRefHandlers.delete(cardId);
   }
@@ -3721,6 +3888,7 @@ onBeforeUnmount(() => {
   unbindAnchor();
   cardHandles.clear();
   cardRefHandlers.clear();
+  clearPendingCardFocus();
   // 可用区域与缩放都是显示态桥：画布没了就清空，别的组件（添加菜单）回到既有兜底行为，
   // 提交路径也不再拿到上一块画布的 scale
   publishBoardArea(null);
