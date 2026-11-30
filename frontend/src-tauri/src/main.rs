@@ -24,6 +24,8 @@ use std::time::{Duration, Instant};
 
 mod attachment_picker;
 mod backend_lifecycle;
+// #12：ask 档关闭请求的单一状态机（request_id 复用/回执/超时/取消）。
+mod close_request;
 // 桌面全机单实例（R9 #46 Task 1）：Global 命名互斥 + 同会话激活 + 更新重启交接。
 // 必须在 main() 最前面、任何共享写操作（job/日志/令牌/窗口/后端）之前取锁。
 mod single_instance;
@@ -896,6 +898,36 @@ enum LaunchFailure {
     Lease { reason: String, pid: u32 },
 }
 
+/// 恢复后端的决策（纯函数：退出/更新/恢复互斥与「进程存活不重复启动」的唯一判定）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RestorePlan {
+    /// 后端进程确实还活着：不重复启动（前端仍要自己跑健康检查）
+    AlreadyRunning,
+    /// 进程已退出/句柄已死：清理旧连接并重新拉起同一实例一份后台
+    Relaunch,
+}
+
+/// 恢复后端前的闸门（#13）：生命周期转换中/正在退出时**不拉起**后端。
+///
+/// 与 prepare_for_update 共用同一组阶段语义：更新正在停后端、恢复已经在跑、
+/// 外壳正在退出都不允许再 spawn 第二个后台。
+fn restore_plan(phase: BackendPhase, backend_alive: bool) -> Result<RestorePlan, String> {
+    match phase {
+        BackendPhase::Exiting => Err("外壳正在退出，不再拉起后端".to_string()),
+        BackendPhase::Stopping | BackendPhase::Restoring => Err(format!(
+            "后端生命周期正在转换中（{}），请稍后再试",
+            phase.label()
+        )),
+        BackendPhase::Running | BackendPhase::Stopped | BackendPhase::Preparing => {
+            if backend_alive {
+                Ok(RestorePlan::AlreadyRunning)
+            } else {
+                Ok(RestorePlan::Relaunch)
+            }
+        }
+    }
+}
+
 /// 恢复后端的结果（前端据此决定要不要重置连接缓存）。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -953,6 +985,29 @@ impl QuitReport {
     }
 }
 
+/// ask 档回执/取消的结果（与 frontend/src/services/desktop.ts 的 ShellCloseResult 同构）。
+///
+/// 字段名保持 snake_case：前端 DTO 读的是 request_id（见冻结接口）。
+#[derive(Debug, Clone, Serialize)]
+struct ShellCloseResult {
+    /// false = 这个 request_id 已经不是当前等待中的请求（旧 ID 不能影响新请求）
+    accepted: bool,
+    /// 当前（被拒绝时）/已处理（被接受时）的请求 ID
+    request_id: Option<String>,
+    /// waiting-ack / dialog-shown / completed / cancelled / none
+    state: String,
+}
+
+impl From<close_request::Ack> for ShellCloseResult {
+    fn from(ack: close_request::Ack) -> Self {
+        Self {
+            accepted: ack.accepted,
+            request_id: ack.request_id,
+            state: ack.state.to_string(),
+        }
+    }
+}
+
 /// `request_close` 的返回值：前端据此决定「弹确认框 / 已隐藏 / 已在退出」。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -988,8 +1043,8 @@ struct ShellRuntime {
     /// 为什么壳要自己缓存/读设置：真机 E2E 实测前端在启动握手异常时会停在启动页，
     /// 若关闭行为只由前端决定，点 X 就变成「没有任何反应」。壳侧必须能独立执行。
     close_behavior: Mutex<Option<String>>,
-    /// ask 档：前端是否已确认收到关闭请求（收到后马上 invoke request_close("ask")）。
-    close_ack: AtomicBool,
+    /// ask 档的单一关闭请求状态机：request_id 复用、回执/取消/超时都只认当前请求。
+    close_requests: close_request::CloseCoordinator,
 }
 
 fn lock<'a, T>(mutex: &'a Mutex<T>) -> MutexGuard<'a, T> {
@@ -1180,6 +1235,15 @@ impl ShellRuntime {
         }
         if !cfg!(debug_assertions) {
             if let Some(install_dir) = ownership::shell_install_dir() {
+                // 0.3.5 及更早把按实例记录写在安装目录：升级之后退出时只清自己的那份。
+                match ownership::remove_legacy_instance_record_if_owned(
+                    &install_dir,
+                    std::process::id(),
+                ) {
+                    Ok(true) => log::info!("[qio] 已删除安装目录里的旧位置 sidecar lease（记的是本实例）"),
+                    Ok(false) => {}
+                    Err(err) => log::warn!("[qio] 删除旧位置 sidecar lease 失败：{err}"),
+                }
                 match ownership::remove_legacy_mirror_if_owned(&install_dir, std::process::id()) {
                     Ok(true) => log::info!("[qio] 已删除旧版 sidecar lease 镜像（记的是本实例）"),
                     Ok(false) => {}
@@ -1197,6 +1261,10 @@ impl ShellRuntime {
     fn begin_quit(&self) -> bool {
         if self.quitting.swap(true, Ordering::SeqCst) {
             return false;
+        }
+        // 退出之后任何在等的关闭询问都不再有意义：显式结束，旧回执/超时一律无效。
+        if let Some(request_id) = self.close_requests.finish_all(close_request::Phase::Cancelled) {
+            log::info!("[qio] 退出流程结束等待中的关闭请求：request_id {request_id}");
         }
         *lock(&self.phase) = BackendPhase::Exiting;
         log::info!("[qio] 进入真正退出流程：停止受理新工作、等待后端进程树退出");
@@ -1446,33 +1514,25 @@ impl ShellRuntime {
         log::info!("[qio] 收到恢复后端请求：当前阶段 {}", self.phase().label());
         {
             let mut phase = lock(&self.phase);
-            match *phase {
-                BackendPhase::Exiting => {
-                    return Err("外壳正在退出，不再拉起后端".to_string())
+            match restore_plan(*phase, self.is_backend_alive()) {
+                Err(err) => return Err(err),
+                Ok(RestorePlan::AlreadyRunning) => {
+                    // 没有重复启动：后端还在服务，前端只需要继续用（连接信息没变）。
+                    // 注意：进程存活 ≠ 健康 —— 前端仍会自己跑健康检查，失败时如实报错。
+                    *phase = BackendPhase::Running;
+                    return Ok(RestoreResult {
+                        restored: true,
+                        started: false,
+                        port: self.port,
+                        detail: "本实例后端仍在运行，未重复启动".to_string(),
+                    });
                 }
-                BackendPhase::Stopping | BackendPhase::Restoring => {
-                    return Err(format!(
-                        "后端生命周期正在转换中（{}），请稍后再试",
-                        phase.label()
-                    ))
+                Ok(RestorePlan::Relaunch) => {
+                    // 句柄在但进程已经没了：清掉，避免把死进程当成"在跑"
+                    let _ = lock(&self.child).take();
+                    *phase = BackendPhase::Restoring;
                 }
-                BackendPhase::Running => {}
-                // Stopped：更新时停掉了；Preparing：启动还没拉起后端，恢复流程接管
-                BackendPhase::Stopped | BackendPhase::Preparing => {}
             }
-            if self.is_backend_alive() {
-                // 没有重复启动：后端还在服务，前端只需要继续用（连接信息没变）
-                *phase = BackendPhase::Running;
-                return Ok(RestoreResult {
-                    restored: true,
-                    started: false,
-                    port: self.port,
-                    detail: "本实例后端仍在运行，未重复启动".to_string(),
-                });
-            }
-            // 句柄在但进程已经没了：清掉，避免把死进程当成"在跑"
-            let _ = lock(&self.child).take();
-            *phase = BackendPhase::Restoring;
         }
 
         // 上一次没杀干净的残留：按 pid 再清一遍（只按 pid，来自我们自己的后代快照）。
@@ -1772,15 +1832,16 @@ fn fatal_lease_failure(
     std::process::exit(1)
 }
 
-/// 写「本安装实例」的所有权记录（安装目录 = 外壳 exe 所在目录）。
+/// 写「本安装实例」的所有权记录。
 ///
 /// 按实例区分（2026-10-05 §7 修复）：
 /// * **权威记录** = `sidecar.lease.<shell_pid>.json`（本实例自己一份，别人覆盖不到，
-///   退出时也只删这一份）；
-/// * 另外写一份旧版单文件名的**兼容镜像**（NSIS 卸载钩子、e2e 脚本、老帮助程序都认它），
+///   退出时也只删这一份）；#14 起写在**当前用户可写**的记录目录
+///   （%LOCALAPPDATA%/QIO/ownership/<安装身份哈希>），安装目录不可写也能启动；
+/// * 另外在安装目录写一份旧版单文件名的**兼容镜像**（NSIS 卸载钩子、e2e 脚本、老帮助程序都认它），
 ///   但如果这个名字已被**另一个还活着的实例**占着就不覆盖（否则又退回"后写覆盖先写"）。
-/// * 旧版文件名写不下（安装目录不可写 / 被预建成目录）**仍然按"归属记录写不下"处理**：
-///   这是既有的 fail-closed 语义，也是验证脚本构造真实失败路径的方式，不许改成忽略。
+/// * 只有**权威记录**写不下才按"归属记录写不下"处理（fail-closed）。兼容镜像/指针写不下
+///   （安装目录只读，正是 #14 的场景）只记日志，不影响启动 —— 新权威记录已经写成功。
 fn write_install_lease(shell_pid: u32, backend_pid: u32) -> Result<PathBuf, String> {
     if cfg!(debug_assertions) {
         log::info!("[qio] 开发态（debug 构建）不写 sidecar lease");
@@ -1791,9 +1852,13 @@ fn write_install_lease(shell_pid: u32, backend_pid: u32) -> Result<PathBuf, Stri
         .ok_or_else(|| "拿不到外壳 exe 所在目录，无法确定安装目录".to_string())?;
     let lease = ownership::lease_for_current_processes(&install_dir, shell_pid, backend_pid, None)
         .map_err(|err| format!("读进程身份失败：{err}"))?;
-    let path = ownership::write_instance_lease(&install_dir, &lease)
+    // 权威记录：当前用户可写目录（#14）。这里失败才是 fail-closed 的起点。
+    let store = ownership::LeaseStore::for_install_dir(&install_dir);
+    let path = store
+        .write_instance(&lease)
         .map_err(|err| format!("写本实例记录失败：{err}"))?;
-    match ownership::write_legacy_mirror(&install_dir, &lease) {
+    // 兼容镜像：安装目录只读时写不下，**不是启动失败**（新权威记录已成功）。
+    match store.write_mirror(&lease) {
         Ok(Some(mirror)) => log::info!(
             "[qio] 已写 sidecar lease：shell pid {shell_pid} / backend pid {backend_pid} → {}（兼容镜像 {}）",
             path.display(),
@@ -1803,7 +1868,10 @@ fn write_install_lease(shell_pid: u32, backend_pid: u32) -> Result<PathBuf, Stri
             "[qio] 已写 sidecar lease：shell pid {shell_pid} / backend pid {backend_pid} → {}（旧版镜像已被另一个活实例占用，未覆盖）",
             path.display()
         ),
-        Err(err) => return Err(format!("写旧版 lease 镜像失败：{err}")),
+        Err(err) => log::warn!(
+            "[qio] 兼容镜像写不下（安装目录不可写；权威记录已在 {}，启动不受影响）：{err}",
+            path.display()
+        ),
     }
     Ok(path)
 }
@@ -2040,8 +2108,12 @@ fn handle_shell_close(app: tauri::AppHandle, runtime: Arc<ShellRuntime>) {
     let behavior = runtime.resolve_close_behavior();
     log::info!("[qio] 关闭请求：壳侧解析关闭行为 = {behavior}");
     match behavior.as_str() {
-        "tray" => hide_main_window(&app, "ui.close_behavior=tray"),
+        "tray" => {
+            runtime.close_requests.complete(close_request::Phase::Completed);
+            hide_main_window(&app, "ui.close_behavior=tray");
+        }
         "quit" => {
+            runtime.close_requests.complete(close_request::Phase::Completed);
             if !runtime.begin_quit() {
                 return;
             }
@@ -2062,20 +2134,44 @@ fn handle_shell_close(app: tauri::AppHandle, runtime: Arc<ShellRuntime>) {
             exit_app(&app, 0);
         }
         _ => {
-            runtime.close_ack.store(false, Ordering::SeqCst);
+            // 单一状态机（#12）：等待中的请求复用同一个 request_id，回执/超时/取消都只认它。
+            let ticket = runtime.close_requests.begin();
+            if ticket.duplicate {
+                log::info!(
+                    "[qio] 关闭请求仍在等待确认：复用 request_id {}（不重置兜底窗口；前端会聚焦已有确认框）",
+                    ticket.request_id
+                );
+            } else {
+                log::info!(
+                    "[qio] 新的关闭请求：request_id {}（{:?} 内等前端回执）",
+                    ticket.request_id,
+                    ASK_FALLBACK_WAIT
+                );
+            }
+            let request_id = ticket.request_id.clone();
             if let Some(window) = app.get_webview_window("main") {
                 // forcedBehavior 保留给真机脚本的进程级覆盖（正常用户路径恒为 null）。
+                // request_id 让前端只显示一个确认框、并用同一个 ID 回执/取消（A 接线）。
                 if let Err(err) = window.emit(
                     "qio://close-requested",
-                    serde_json::json!({ "forcedBehavior": close_behavior_override() }),
+                    serde_json::json!({
+                        "request_id": request_id.clone(),
+                        "forcedBehavior": close_behavior_override(),
+                    }),
                 ) {
                     log::warn!("[qio] 关闭请求事件发送失败：{err}");
                 }
             }
-            std::thread::sleep(ASK_FALLBACK_WAIT);
-            if !runtime.close_ack.load(Ordering::SeqCst) && !runtime.is_quitting() {
+            if ticket.duplicate {
+                // 重复请求由**第一次**请求的兜底计时负责：这里既不再睡一轮，也不重置超时。
+                return;
+            }
+            std::thread::sleep(runtime.close_requests.fallback());
+            // 只有「仍是 waiting-ack 的同一 ID」才会被这个回调结束（dialog-shown/completed/
+            // cancelled 或旧 ID 都返回 false）—— 确认框已经打开时不会再被误藏进托盘。
+            if runtime.close_requests.expire(&request_id) && !runtime.is_quitting() {
                 log::warn!(
-                    "[qio] 前端 {:?} 内没有确认收到关闭请求（启动握手/WebView 异常）：壳兜底隐藏到托盘",
+                    "[qio] 前端 {:?} 内没有确认收到关闭请求（request_id {request_id}；启动握手/WebView 异常）：壳兜底隐藏到托盘",
                     ASK_FALLBACK_WAIT
                 );
                 hide_main_window(&app, "前端未响应兜底");
@@ -2180,7 +2276,14 @@ async fn request_close(
     match action.as_str() {
         "ask" => {
             // 前端确认收到问询（壳在等这个 ACK 决定要不要走「隐藏到托盘」兜底）。
-            runtime.close_ack.store(true, Ordering::SeqCst);
+            // 旧前端不带 request_id：只在 waiting-ack 阶段接受（新前端走 qio_close_ack）。
+            let ack = runtime.close_requests.ack(None);
+            if !ack.accepted {
+                log::warn!(
+                    "[qio] request_close(ask) 没有对应的等待请求（当前状态 {}）：可能是重复/迟到的调用",
+                    ack.state
+                );
+            }
             Ok(CloseOutcome {
                 action: "ask".to_string(),
                 hidden: false,
@@ -2189,6 +2292,7 @@ async fn request_close(
             })
         }
         "tray" => {
+            runtime.close_requests.complete(close_request::Phase::Completed);
             let window = app
                 .get_webview_window("main")
                 .ok_or_else(|| "找不到主窗口，无法隐藏到托盘".to_string())?;
@@ -2204,6 +2308,7 @@ async fn request_close(
             })
         }
         "quit" => {
+            runtime.close_requests.complete(close_request::Phase::Completed);
             if !runtime.begin_quit() {
                 return Ok(CloseOutcome {
                     action: "quitting".to_string(),
@@ -2262,10 +2367,50 @@ fn qio_set_close_behavior(
 
 /// 前端确认收到关闭请求（ask 档）：壳 1.8s 内没等到就会走「隐藏到托盘」兜底。
 ///
-/// 正常 WebView 里前端会在收到 qio://close-requested 后立刻调用（见 WindowChrome）。
+/// 冻结接口：invoke('qio_close_ack', { requestId })。壳只接受**当前等待中**的 request_id：
+/// 旧 ID（确认框已取消/已执行/已超时）返回 accepted=false，绝不影响新请求。
+/// requestId 缺省只用于 0.3.5 旧前端兼容（仅在 waiting-ack 阶段接受一次）。
 #[tauri::command]
-fn qio_close_ack(state: tauri::State<'_, Arc<ShellRuntime>>) {
-    state.close_ack.store(true, Ordering::SeqCst);
+fn qio_close_ack(
+    state: tauri::State<'_, Arc<ShellRuntime>>,
+    request_id: Option<String>,
+) -> ShellCloseResult {
+    let result: ShellCloseResult = state.close_requests.ack(request_id.as_deref()).into();
+    if result.accepted {
+        log::info!(
+            "[qio] 关闭请求已确认：request_id {:?} → {}",
+            result.request_id, result.state
+        );
+    } else {
+        log::warn!(
+            "[qio] 忽略无效的关闭回执：request_id {:?}（当前状态 {}）",
+            request_id, result.state
+        );
+    }
+    result
+}
+
+/// 用户取消关闭询问：只结束当前这个 request_id；之后可以重新弹出确认框。
+///
+/// 冻结接口：invoke('qio_close_cancel', { requestId })。旧 ID 返回 accepted=false。
+#[tauri::command]
+fn qio_close_cancel(
+    state: tauri::State<'_, Arc<ShellRuntime>>,
+    request_id: Option<String>,
+) -> ShellCloseResult {
+    let result: ShellCloseResult = state.close_requests.cancel(request_id.as_deref()).into();
+    if result.accepted {
+        log::info!(
+            "[qio] 关闭询问已取消：request_id {:?}（下一次关闭会重新弹确认框）",
+            result.request_id
+        );
+    } else {
+        log::warn!(
+            "[qio] 忽略无效的关闭取消：request_id {:?}（当前状态 {}）",
+            request_id, result.state
+        );
+    }
+    result
 }
 
 /// 创建主窗口并按平台初始化窗口层：Windows 走 0.3.2 透明圆角/overlay/poll 实现，
@@ -2405,7 +2550,7 @@ fn main() {
         quitting: AtomicBool::new(false),
         // 壳侧关闭行为兜底：前端会同步一次；未同步时壳自己读后端设置。
         close_behavior: Mutex::new(None),
-        close_ack: AtomicBool::new(false),
+        close_requests: close_request::CloseCoordinator::new(ASK_FALLBACK_WAIT),
     });
     let runtime_for_setup = Arc::clone(&runtime);
 
@@ -2505,6 +2650,7 @@ fn main() {
             // 前端同步关闭行为给壳侧兜底 + ask 事件 ACK（壳侧不依赖 IPC 也能关窗）。
             qio_set_close_behavior,
             qio_close_ack,
+            qio_close_cancel,
             qio_prepare_for_update,
             qio_restore_backend,
             qio_refresh_updater_proxy,
@@ -2766,4 +2912,44 @@ mod tests {
 
     // 代理相关的测试（优先级、总预算、系统代理值解析、可达性、有界解析器）随实现一起
     // 挪到了 `updater_net`；跑命令的硬超时测试在 `qio_core::ownership`。
+
+    // ---------- #13：恢复后端的阶段闸门 ----------
+
+    #[test]
+    fn restore_plan_refuses_while_exiting_or_transitioning() {
+        // 退出/更新/恢复的互斥：这些阶段一律不许再拉起第二个后台。
+        assert!(restore_plan(BackendPhase::Exiting, true).is_err());
+        assert!(restore_plan(BackendPhase::Exiting, false).is_err());
+        assert!(restore_plan(BackendPhase::Stopping, true).is_err());
+        assert!(restore_plan(BackendPhase::Restoring, true).is_err());
+        let detail = restore_plan(BackendPhase::Restoring, true).unwrap_err();
+        assert!(detail.contains("转换中"), "{detail}");
+    }
+
+    #[test]
+    fn restore_plan_reuses_a_live_backend_and_relaunches_a_dead_one() {
+        // 进程存活：不重复启动（前端仍要自己等健康检查通过，进程存活不算界面恢复）。
+        assert_eq!(
+            restore_plan(BackendPhase::Running, true).unwrap(),
+            RestorePlan::AlreadyRunning
+        );
+        assert_eq!(
+            restore_plan(BackendPhase::Running, false).unwrap(),
+            RestorePlan::Relaunch
+        );
+        // 更新停掉之后 / 启动还没拉起时：恢复流程都接管并重新拉起同一实例一份后台。
+        assert_eq!(
+            restore_plan(BackendPhase::Stopped, false).unwrap(),
+            RestorePlan::Relaunch
+        );
+        assert_eq!(
+            restore_plan(BackendPhase::Preparing, false).unwrap(),
+            RestorePlan::Relaunch
+        );
+        // 极端时序：阶段还是 Running 但进程已经退出（崩溃/被外部结束）→ 必须重新拉起。
+        assert_eq!(
+            restore_plan(BackendPhase::Running, false).unwrap(),
+            RestorePlan::Relaunch
+        );
+    }
 }

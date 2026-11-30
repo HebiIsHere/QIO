@@ -9,14 +9,16 @@
 //! * 所有权判定必须与主程序同源 —— 这里只调用 qio_core::ownership（同一份实现），
 //!   本文件里没有任何"杀进程"的逻辑。
 //!
-//! 用法（两种模式二选一）：
+//! 用法（三种模式三选一）：
 //!   qio-uninstall-helper --close-installation --install-dir <DIR> [--timeout-ms 8000]
 //!                        [--allow-main-exe] [--json]
 //!   qio-uninstall-helper --check-only --install-dir <DIR> [--json]
+//!   qio-uninstall-helper --forget-installation --install-dir <DIR> [--json]
 //!
 //! 退出码：
 //!   0  --close-installation：本实例的进程已结束 / 已关闭；
 //!      --check-only：**本安装实例的壳正在运行**（可收）；
+//!      --forget-installation：已退出实例的记录已清理（幂等）；
 //!   3  无法确认归属 / 本实例没在运行 / 记录对不上 —— **不动任何进程**（--check-only 只读）；
 //!   2  参数错误（用法问题，什么都没做）。
 //!
@@ -33,10 +35,12 @@ const EXIT_OK: i32 = 0;
 const EXIT_USAGE: i32 = 2;
 const EXIT_UNCONFIRMED: i32 = 3;
 
+/// 卸载帮助程序的三种模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Close,
     Check,
+    Forget,
 }
 
 #[derive(Debug, Clone)]
@@ -46,6 +50,8 @@ struct Args {
     timeout_ms: u64,
     allow_main_exe: bool,
     json: bool,
+    /// 显式归属记录目录（隔离实例/测试）；None = 按安装身份解析当前用户 LOCALAPPDATA。
+    records_dir: Option<PathBuf>,
 }
 
 fn usage() -> String {
@@ -55,12 +61,15 @@ fn usage() -> String {
         "用法：",
         "  qio-uninstall-helper --close-installation --install-dir <目录> [--timeout-ms 8000] [--allow-main-exe] [--json]",
         "  qio-uninstall-helper --check-only --install-dir <目录> [--json]",
+        "  qio-uninstall-helper --forget-installation --install-dir <目录> [--json]",
         "",
-        "  --close-installation  扫 <目录>\\sidecar.lease*.json，确认归属后收掉本实例的进程（多实例逐个收）",
+        "  --close-installation  按安装身份扫归属记录，确认归属后收掉本实例的进程（多实例逐个收）",
         "  --check-only          只判定不动进程：0 = 本实例的壳正在运行（可收），3 = 无法确认",
-        "  --install-dir <目录>  安装目录（外壳 exe 所在目录；所有权记录必须就在这里）",
+        "  --forget-installation 删掉本安装身份下**已退出实例**的归属记录（有活实例就拒绝，幂等）",
+        "  --install-dir <目录>  安装目录（外壳 exe 所在目录；也是旧版记录的兼容读取位置）",
         "  --timeout-ms <毫秒>   先发 WM_CLOSE 等外壳自己退出的时间，默认 8000，上限 60000",
         "  --allow-main-exe      允许只凭壳的三要素收壳（backend 记录对不上也不碰它）",
+        "  --records-dir <目录>  显式归属记录目录（默认按安装身份找当前用户 LOCALAPPDATA 下的记录）",
         "  --json                stdout 只输出一行 JSON 诊断",
         "",
         "退出码：0 = 已处理 / 可收；3 = 无法确认（不动任何进程）；2 = 参数错误",
@@ -70,9 +79,9 @@ fn usage() -> String {
 
 fn set_mode(current: &mut Option<Mode>, next: Mode) -> Result<(), String> {
     match current {
-        Some(existing) if *existing != next => {
-            Err("--close-installation 与 --check-only 只能二选一".to_string())
-        }
+        Some(existing) if *existing != next => Err(
+            "--close-installation / --check-only / --forget-installation 只能三选一".to_string(),
+        ),
         _ => {
             *current = Some(next);
             Ok(())
@@ -86,6 +95,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     let mut timeout_ms = DEFAULT_TIMEOUT_MS;
     let mut allow_main_exe = false;
     let mut json = false;
+    let mut records_dir: Option<PathBuf> = None;
 
     let mut index = 0usize;
     while index < argv.len() {
@@ -107,9 +117,11 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         match name.as_str() {
             "--close-installation" => set_mode(&mut mode, Mode::Close)?,
             "--check-only" => set_mode(&mut mode, Mode::Check)?,
+            "--forget-installation" => set_mode(&mut mode, Mode::Forget)?,
             "--allow-main-exe" => allow_main_exe = true,
             "--json" => json = true,
             "--install-dir" => install_dir = Some(PathBuf::from(value_of(&mut index)?)),
+            "--records-dir" => records_dir = Some(PathBuf::from(value_of(&mut index)?)),
             "--timeout-ms" => {
                 let raw = value_of(&mut index)?;
                 let parsed: u64 = raw
@@ -128,10 +140,10 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     }
 
     let mode = mode.ok_or_else(|| {
-        "必须给出 --close-installation 或 --check-only 之一（本程序不会凭猜测动进程）".to_string()
+        "必须给出 --close-installation / --check-only / --forget-installation 之一（本程序不会凭猜测动进程）".to_string()
     })?;
     let install_dir = install_dir.ok_or_else(|| "--install-dir 是必需的".to_string())?;
-    if mode == Mode::Check && allow_main_exe {
+    if mode != Mode::Close && allow_main_exe {
         return Err("--allow-main-exe 只对 --close-installation 有意义".to_string());
     }
     Ok(Args {
@@ -140,6 +152,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         timeout_ms,
         allow_main_exe,
         json,
+        records_dir,
     })
 }
 
@@ -147,6 +160,7 @@ fn print_human(args: &Args, report: &CloseReport) {
     let mode = match args.mode {
         Mode::Close => "close-installation",
         Mode::Check => "check-only",
+        Mode::Forget => "forget-installation",
     };
     println!("[qio-uninstall-helper] 模式={mode} 安装目录={}", report.install_dir);
     println!(
@@ -187,10 +201,12 @@ fn main() {
         install_dir: args.install_dir.clone(),
         timeout: Duration::from_millis(args.timeout_ms),
         allow_main_exe: args.allow_main_exe,
+        records_dir: args.records_dir.clone(),
     };
     let report = match args.mode {
         Mode::Close => ownership::close_installation(&request),
         Mode::Check => ownership::check_installation(&request),
+        Mode::Forget => ownership::forget_installation(&request),
     };
 
     if args.json {

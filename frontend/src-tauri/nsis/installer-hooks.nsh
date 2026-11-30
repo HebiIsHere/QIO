@@ -62,12 +62,15 @@
   ; 别的目录旁边，整棵删会连带删掉不属于我们的东西），也绝不碰数据目录。
   RMDir /r "$INSTDIR\python-runtime"
   ; 外壳异常退出时可能留下的归属记录/诊断文件：不清掉同样会让目录删不掉
-  ; 归属记录现在按实例区分（sidecar.lease.<pid>.json，见 ownership.rs）——
-  ; 旧版单文件名仍然会写（兼容镜像），两种名字都要清。
+  ; #14 起权威归属记录写在**当前用户可写**的 %LOCALAPPDATA%\QIO\ownership\<安装身份哈希>\
+  ; （安装目录只读时也能启动）；安装目录里只剩旧版升级留下的记录与指针。这里把旧位置
+  ; 的名字全清掉，用户目录里的记录由 PREUNINSTALL 的 --forget-installation 清理。
   Delete "$INSTDIR\sidecar.lease.json"
   Delete "$INSTDIR\sidecar.lease.json.tmp*"
   Delete "$INSTDIR\sidecar.lease.*.json"
   Delete "$INSTDIR\sidecar.lease.*.json.tmp*"
+  Delete "$INSTDIR\ownership.json"
+  Delete "$INSTDIR\ownership.json.tmp*"
   Delete "$INSTDIR\qio-startup-error.txt"
   RMDir "$INSTDIR"
 !macroend
@@ -104,6 +107,15 @@
   Pop $0 ; nsExec 的返回（"ok" / "error" / "timeout"）
   Pop $1 ; 退出码
   Pop $2 ; 一行诊断（已脱敏，不含密钥）
-  ${EnableX64FSRedirection}
   DetailPrint "sidecar 归属检查：$2（exit=$1）"
+
+  ; #14：归属记录已搬到用户目录。close 只删**活实例**的记录；这里再清一次本安装身份下
+  ; 已退出实例留下的记录（有活实例会拒绝，宁可不删）。幂等：没有记录也返回 0。
+  ClearErrors
+  nsExec::ExecToStack '"$INSTDIR\qio-uninstall-helper.exe" --forget-installation --install-dir "$INSTDIR" --json'
+  Pop $3 ; nsExec 的返回
+  Pop $4 ; 退出码
+  Pop $5 ; 一行诊断（已脱敏）
+  DetailPrint "归属记录清理：$5（exit=$4）"
+  ${EnableX64FSRedirection}
 !macroend

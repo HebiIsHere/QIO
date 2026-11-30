@@ -137,6 +137,32 @@ export function noteShellQuit(): void {
   beginQuitGuard();
 }
 
+/**
+ * 启动页「重试」用：请壳把**本实例**后台恢复起来（#13）。
+ *
+ * 与「等待」是两件事：waitForBackend() 只重复等一个可能已经退出的进程；
+ * 后台失联时点「重试」必须让壳按自己的进程句柄与归属校验重新拉起同一实例的后台
+ * （shell 侧 = ShellRuntime::restore_backend，幂等：仍在跑就不重复启动）。
+ *
+ * 壳返回 restored=false 或抛错都表示恢复没有完成 —— 调用方据此展示真实原因，
+ * 并且**仍然要跑一次健康检查**：进程存活本身不等于界面可用。
+ * 浏览器预览没有壳，返回 null（调用方按既有开发模式继续等）。
+ */
+export interface BackendRestoreResult {
+  /** 本实例后端当前可用 */
+  restored: boolean;
+  /** 这次是否真的重新拉起（false = 本来就在跑/还在准备，没有重复启动） */
+  started: boolean;
+  port: number;
+  detail: string;
+}
+
+export async function restoreBackend(): Promise<BackendRestoreResult | null> {
+  if (!inTauriShell()) return null;
+  const { invoke } = await import("@tauri-apps/api/core");
+  return (await invoke("qio_restore_backend")) as BackendRestoreResult;
+}
+
 /* ------------------------------------------------------------------------- *
  * 0.3.2 窗口外框通道（壳侧 T2；契约由 Lead 定稿）
  *
