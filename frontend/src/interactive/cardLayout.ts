@@ -178,6 +178,111 @@ export interface NewCardSlotInput {
 }
 
 /**
+ * 双击空白处建卡：首选「指针位置作为左上角」，但必须落在**当前可用区域**里。
+ *
+ * 为什么不能直接用指针坐标：双击点靠近右下边缘时，卡片右下角会跑到视口外
+ * （856×656 窗口约 (777,483) 双击 → 260px 宽的卡只剩约 51px 可见，还压住底部操作区）。
+ *
+ * 规则（与 AddMenu 的「可用区域 + 空位搜索」同一条口径）：
+ * 1. 卡片投影（屏幕尺寸 = 板面尺寸 × 缩放）放得下：把首选左上角夹进
+ *    [area.x, area.x + area.w − size.w] / [area.y, area.y + area.h − size.h]；
+ * 2. 首选落点压着已有卡片 / 浮层：复用 {@link planNewCardSlot} 的空位搜索，
+ *    先用**可见区域内部**的零重叠落点，找不到才向可视区外延伸；
+ * 3. 卡片比可用区还大：**不缩小卡片**，保留真实尺寸与有符号坐标，
+ *    只标记 needsReveal（调用方接 revealDeltaInArea 调视野，不改坐标）；
+ * 4. 可用区域量不到（0 / NaN）：回落到双击坐标（调用方按既有口径处理），不伪造落点。
+ *
+ * 纯函数：不读 DOM、不读 store、不改输入；相同输入永远得到相同结果。
+ */
+export interface NewCardAtPointInput {
+  /** 新卡尺寸（板面坐标） */
+  size: { w: number; h: number };
+  /** 双击位置（板面坐标）：首选左上角 */
+  point: { x: number; y: number };
+  /** 当前可用区域（板面坐标，已扣标题栏 / 工具栏 / 对话窗口等浮层） */
+  area: LayoutRect;
+  /** 已有卡片（板面坐标；未删除的存活卡片） */
+  cards?: readonly LayoutRect[];
+  /** 额外禁区（板面坐标） */
+  overlays?: readonly LayoutRect[];
+  gap?: number;
+}
+
+export interface NewCardAtPointResult {
+  /** 最终落点（板面坐标） */
+  rect: LayoutRect;
+  /** 首选落点被已有对象占用，改用了空位搜索 */
+  relocated: boolean;
+  /** 落点没有完整落在可用区域内（调用方只调视野，不改坐标） */
+  needsReveal: boolean;
+}
+
+/** 矩形是否完整落在区域内（含边界；EPS 吸收浮点噪声）。 */
+function containsRect(area: LayoutRect, rect: LayoutRect): boolean {
+  const eps = 0.01;
+  return (
+    rect.x >= area.x - eps &&
+    rect.y >= area.y - eps &&
+    rect.x + rect.w <= area.x + area.w + eps &&
+    rect.y + rect.h <= area.y + area.h + eps
+  );
+}
+
+/** 首选左上角：放得下就夹进可用区；比可用区还大就保留指针坐标（不缩小卡片）。 */
+function preferredTopLeft(point: { x: number; y: number }, area: LayoutRect, size: { w: number; h: number }): LayoutRect {
+  const finite = (value: unknown, fallback: number) => {
+    const result = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(result) ? result : fallback;
+  };
+  // 逐轴判断：某一轴放得下就夹进可用区；放不下就保留指针坐标（交给调用方调视野）
+  const fitsX = size.w <= area.w;
+  const fitsY = size.h <= area.h;
+  const x = finite(point?.x, area.x);
+  const y = finite(point?.y, area.y);
+  return {
+    x: fitsX ? Math.max(area.x, Math.min(area.x + area.w - size.w, x)) : x,
+    y: fitsY ? Math.max(area.y, Math.min(area.y + area.h - size.h, y)) : y,
+    w: size.w,
+    h: size.h,
+  };
+}
+
+export function planNewCardAtPoint(input: NewCardAtPointInput): NewCardAtPointResult {
+  const size = {
+    w: Math.max(1, finite(input?.size?.w, 1)),
+    h: Math.max(1, finite(input?.size?.h, 1)),
+  };
+  const area: LayoutRect = {
+    x: finite(input?.area?.x, 0),
+    y: finite(input?.area?.y, 0),
+    w: finite(input?.area?.w, 0),
+    h: finite(input?.area?.h, 0),
+  };
+  const point = { x: finite(input?.point?.x, area.x), y: finite(input?.point?.y, area.y) };
+  // 量不到可用区域：沿用双击坐标（既有口径），不伪造一个「可见」落点
+  if (!(area.w > 0) || !(area.h > 0)) {
+    return { rect: { x: point.x, y: point.y, w: size.w, h: size.h }, relocated: false, needsReveal: false };
+  }
+  const obstacles = [...(input?.cards ?? []), ...(input?.overlays ?? [])].map((rect) => ({
+    x: finite(rect?.x, 0),
+    y: finite(rect?.y, 0),
+    w: Math.max(0, finite(rect?.w, 0)),
+    h: Math.max(0, finite(rect?.h, 0)),
+  }));
+  const preferred = preferredTopLeft(point, area, size);
+  if (!obstacles.some((item) => rectsOverlap(preferred, item))) {
+    return { rect: preferred, relocated: false, needsReveal: !containsRect(area, preferred) };
+  }
+  // 卡片比可用区大：空位搜索会把尺寸夹进区域（planNewCardSlot 的口径），
+  // 这里不能让它悄悄缩小卡片 —— 保留首选落点，交给调用方用视野处理。
+  if (size.w > area.w || size.h > area.h) {
+    return { rect: preferred, relocated: false, needsReveal: true };
+  }
+  const slot = planNewCardSlot({ size, area, cards: obstacles, gap: input?.gap });
+  return { rect: slot, relocated: true, needsReveal: !containsRect(area, slot) };
+}
+
+/**
  * 新卡片的落点：优先放在**当前可用区域的空白位置**，避开已有卡片与浮层。
  *
  * 走的是 F2 的 free 口径（`resize.findFreeSlot`，确定性顺序）：
