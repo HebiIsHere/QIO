@@ -58,6 +58,8 @@ def _gate_args(fixture: Path, history: Path) -> list[str]:
         '--dist', str(fixture / 'dist'),
         '--installer', str(fixture / 'dist' / INSTALLER),
         '--history-file', str(history),
+        # 合成夹具没有真实 Authenticode 证书链；真实发布绝不能用这个开关。
+        '--synthetic-fixture',
     ]
 
 

@@ -455,6 +455,14 @@ def _gate_authenticode(path: Path, trust_verifier=None) -> dict:
     )
 
 
+def _synthetic_trust(path: Path) -> tuple[int, str]:
+    """合成夹具没有真实证书链：结构检查仍然执行，信任验证明确标注为未评估。
+
+    只由 `--synthetic-fixture` 打开（离线测试夹具）；真实发布路径永远走 signtool verify /pa。
+    """
+    return 0, f"synthetic fixture: trust not evaluated for {Path(path).name}"
+
+
 def check_authenticode(gate: Gate, installer: Path, trust_verifier=None) -> None:
     """Authenticode：安装器 + 包里分发的主程序/ sidecar / 卸载助手。
 
@@ -1372,6 +1380,11 @@ def main() -> int:
     parser.add_argument("--installer", help="指定安装包；默认取 dist 里最新的 QIO_*_x64-setup.exe")
     parser.add_argument("--json", help="把机器可读结果写到这个文件")
     parser.add_argument("--selftest", action="store_true", help="用合成产物自检闸门本身")
+    parser.add_argument(
+        "--synthetic-fixture",
+        action="store_true",
+        help="仅给离线合成产物测试：跳过 Authenticode 信任验证（PE 结构仍检查）；真实发布不得使用",
+    )
     parser.add_argument("--history-file", help=f"发布历史 JSONL（默认 {DEFAULT_HISTORY}）")
     parser.add_argument("--no-history", action="store_true", help="只判定，不写历史")
     parser.add_argument("--history", action="store_true", help="读历史：最近几条 + 最近两条的差异")
@@ -1401,7 +1414,8 @@ def main() -> int:
     except (OSError, ValueError) as exc:
         gate.add("tauri.conf.json", FAIL, f"读不出/解析失败：{exc}")
 
-    digest = run_checks(gate, dist, installer, conf)
+    trust_verifier = _synthetic_trust if args.synthetic_fixture else None
+    digest = run_checks(gate, dist, installer, conf, trust_verifier=trust_verifier)
 
     print(gate.report())
     failures = gate.failed
