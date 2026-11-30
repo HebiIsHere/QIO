@@ -56,6 +56,11 @@ function openSettings() {
 
 <style scoped>
 /* 纯文字：没有胶囊、没有边框、没有底色；hover/focus 只做可读性提示。 */
+/*
+ * 命中（0.3.5 #6）：父层 .chrome-actions 是 pointer-events: none（让空白归拖动面），
+ * 这一层必须自己显式打开 —— 否则点击落到下面的 .drag-surface，文字中间变成拖窗，
+ * 「受限模式」看起来能点却进不了「工具与权限」。
+ */
 .perm-mode-text {
   appearance: none;
   background: none;
@@ -68,6 +73,7 @@ function openSettings() {
   line-height: 1;
   cursor: pointer;
   white-space: nowrap;
+  pointer-events: auto;
 }
 .perm-mode-text:hover { color: var(--text-strong); }
 .perm-mode-text:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

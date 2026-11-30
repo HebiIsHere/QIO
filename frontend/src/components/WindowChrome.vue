@@ -46,6 +46,7 @@ import { vQioTip } from "../composables/useQioTip";
 import { CLOSE_BEHAVIOR_OPTIONS, type CloseBehavior } from "../services/quitGuard";
 import {
   ackCloseRequest,
+  cancelCloseRequest,
   listenCaptionHover,
   listenShellEvent,
   listenWindowState,
@@ -82,6 +83,14 @@ const ui = useUiStore();
 
 /** 关闭确认框（仅在关闭行为 = ask 时出现）。 */
 const askOpen = ref(false);
+/**
+ * 壳当前等待答复的关闭请求 ID（0.3.5 冻结协议：qio://close-requested -> { request_id }）。
+ *
+ * 一个真实关闭请求只有一个稳定 ID：重复的 X / Alt+F4 复用同一个 ID，前端据此只显示
+ * 一个确认框；回执（ack）与取消（cancel）都必须带回同一个 ID，壳只接受当前等待的那个 ——
+ * 旧 ID 的 ACK/取消结果永远不能影响已经换上的新请求。旧壳没有该字段时为 null（兼容路径）。
+ */
+const currentCloseRequestId = ref<string | null>(null);
 const rememberChoice = ref(false);
 const busy = ref(false);
 
@@ -139,6 +148,9 @@ let unlistenWindowState: (() => void) | null = null;
 let unlistenCaptionHover: (() => void) | null = null;
 let chromeResizeObserver: ResizeObserver | null = null;
 let chromeMutationObserver: MutationObserver | null = null;
+/** 跨屏 DPI 监听（devicePixelRatio 变化 → 命中区必须按新换算重量）。 */
+let dpiMedia: MediaQueryList | null = null;
+let dpiMediaHandler: (() => void) | null = null;
 let disposed = false;
 /** 进入对话页前 documentElement 上的内联标题条高度（离开时原样恢复）。 */
 let previousTitlebarHeight: string | null = null;
@@ -257,11 +269,46 @@ async function requestWindowClose() {
   }
 }
 
-/** 壳发来 ask 问询：先 ACK（壳 1.8s 没收到会兜底隐藏到托盘），再弹确认框。 */
-async function onShellCloseRequested() {
-  if (busy.value || askOpen.value) return;
+/** 从壳事件 payload 里取 request_id；字段缺失/类型不对按旧壳处理（null）。 */
+function closeRequestIdOf(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const raw = (payload as { request_id?: unknown }).request_id;
+  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+}
+
+/** 把焦点拉回已打开的确认框（同一 ID 重复到达 / 新 ID 替换时用，不重复开框）。 */
+async function focusCloseAsk() {
+  await nextTick();
+  if (!askOpen.value) return;
+  askCancelRef.value?.focus();
+  const root = askDialogRef.value;
+  if (root && typeof root.scrollIntoView === "function") {
+    root.scrollIntoView({ block: "nearest" });
+  }
+}
+
+/**
+ * 壳发来 ask 问询：**先 ACK**（壳 1.8s 没收到会兜底隐藏到托盘），再决定界面。
+ *
+ * 0.3.5 回归：本函数以前是 `if (busy || askOpen) return` —— 对话框开着时再来一次真实
+ * 关闭请求，连 ACK 都被一起丢掉，壳等 1.8s 后按「无应答」兜底隐藏到托盘，用户按了 X
+ * 却什么都没发生。现在的硬约束是「每次到达都 ACK」，然后：
+ * - 同一 ID 重复到达：不重复开框，把焦点拉回已有的确认框；
+ * - 新 ID：替换当前请求 ID（旧 ID 之后到达的结果一律丢弃），仍然只有一个框；
+ * - busy（正在退出）：ACK 之后不再弹框。
+ *
+ * 由于下一个 ID 事件可能先于上一个 ID 的 ack 结果到达，这里**不读** ack 返回值做状态决策。
+ */
+async function onShellCloseRequested(payload?: unknown) {
+  const requestId = closeRequestIdOf(payload);
+  if (requestId) currentCloseRequestId.value = requestId;
+  void ackCloseRequest(requestId);
+  if (busy.value) return;
   chromeFailure.value = null;
-  void ackCloseRequest();
+  if (askOpen.value) {
+    await focusCloseAsk();
+    return;
+  }
   enterCloseAsk();
 }
 
@@ -269,6 +316,8 @@ async function onShellCloseRequested() {
 async function chooseTray() {
   if (busy.value) return;
   if (askOpen.value) leaveCloseAsk();
+  /* 这一次请求由「托盘」动作作答，壳侧不再等它 */
+  currentCloseRequestId.value = null;
   chromeFailure.value = null;
   try {
     await requestClose("tray");
@@ -286,6 +335,8 @@ async function chooseTray() {
 async function chooseQuit() {
   if (busy.value) return;
   if (askOpen.value) leaveCloseAsk();
+  /* 这一次请求由「退出」动作作答 */
+  currentCloseRequestId.value = null;
   chromeFailure.value = null;
   busy.value = true;
   // 有界等待：壳正常会在预算内退出（页面不再返回）；如果 10 秒后页面还在，
@@ -344,10 +395,23 @@ async function chooseClose(action: "tray" | "quit") {
   else await chooseQuit();
 }
 
-function cancelAsk() {
+/**
+ * 取消当前关闭请求：**先让壳确认取消**（cancelCloseRequest(当前 ID)），成功（或壳不可用的
+ * 等价结束）之后才关框 —— 否则界面显示「已取消」，壳却仍停在等待态。
+ *
+ * 旧 ID 的结果晚到时只丢弃：`currentCloseRequestId` 已经换成新请求，绝不能把新框关掉。
+ */
+async function cancelAsk() {
   if (busy.value) return;
+  const requestId = currentCloseRequestId.value;
   rememberChoice.value = false;
   chromeFailure.value = null;
+  if (requestId) {
+    await cancelCloseRequest(requestId);
+    /* 等待期间来了新请求：这次取消属于旧 ID，不能清掉新请求的等待态 */
+    if (currentCloseRequestId.value !== requestId) return;
+  }
+  currentCloseRequestId.value = null;
   leaveCloseAsk();
 }
 
@@ -442,7 +506,7 @@ function onKeydown(e: KeyboardEvent) {
   if (!askOpen.value) return;
   if (e.key === "Escape") {
     e.preventDefault();
-    if (!busy.value) cancelAsk();
+    if (!busy.value) void cancelAsk();
     return;
   }
   // 模态焦点限制：Tab 只在关闭询问内循环，不跑到后面的页面/业务弹窗上。
@@ -499,9 +563,24 @@ function reportHitRegions(): void {
   const collectHoles = (): WindowRectPx[] => {
     const root = chromeRoot.value;
     if (!root) return [];
-    /* 这些控件必须保持 WebView 可点；max 单独走 maxButton，不重复上报 */
+    /*
+     * 只上报**真实控件本体**（这些必须保持 WebView 可点；max 单独走 maxButton，不重复上报）：
+     * - 右侧动作：设置按钮 / 问题入口 / 权限模式文字；
+     * - 互动页顶栏：搜索输入框 / 保存失败重试（只有失败时才存在）。
+     *
+     * 为什么不再报 #qio-interactive-chrome-extra 容器：它是会随窗口伸缩的中间区，
+     * 把整块标成可点等于把那一带的拖动面挖掉一大片（0.3.5 #8：容器宽 380+，
+     * 里面的控件只占两百多），窗口在顶栏空白处就拖不动了。控件之间的距离
+     * 必须继续归拖动面（HTCAPTION），否则「点搜索框旁边也能拖窗」会失效。
+     */
     const nodes = root.querySelectorAll<HTMLElement>(
-      ".chrome-actions .chrome-btn, .chrome-mode, .uf-issue-entry, #qio-interactive-chrome-extra",
+      [
+        ".chrome-actions .chrome-btn",
+        ".chrome-actions .uf-issue-entry",
+        ".chrome-mode",
+        "#qio-interactive-chrome-extra [data-iw-chrome-search-field]",
+        "#qio-interactive-chrome-extra [data-iw-chrome-save-retry]",
+      ].join(", "),
     );
     const holes: WindowRectPx[] = [];
     for (const node of Array.from(nodes)) {
@@ -533,6 +612,55 @@ function reportHitRegions(): void {
   if (json === lastHitJson) return;
   lastHitJson = json;
   void setHitRegions(regions);
+}
+
+/**
+ * 监听 devicePixelRatio 变化（拖动窗口跨到另一块 DPI 不同的屏幕）。
+ *
+ * 命中区的单位是**物理像素**（rect × dpr）：dpr 变了还沿用旧矩形，洞会整体偏一半，
+ * 三键/设置/搜索框就点不准。qio://window-state 在 DPI 变化时也会来（主通道），
+ * 这里用 matchMedia 补一条兜底（旧壳不发事件、或 WebView2 自己缩放的情况）。
+ */
+function watchDevicePixelRatio(): void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+  stopDevicePixelRatioWatch();
+  try {
+    const query = window.matchMedia("(resolution: " + (window.devicePixelRatio || 1) + "dppx)");
+    dpiMedia = query;
+    dpiMediaHandler = () => {
+      scheduleHitRegions();
+      /* dppx 已经变了：挂到新的分辨率查询上，下一次跨屏还能收到 */
+      watchDevicePixelRatio();
+    };
+    if (typeof query.addEventListener === "function") {
+      query.addEventListener("change", dpiMediaHandler);
+    } else if (typeof query.addListener === "function") {
+      query.addListener(dpiMediaHandler);
+    }
+  } catch {
+    /* 旧 WebView / jsdom：没有 matchMedia 或 dppx 查询失败都不影响其它通道 */
+    dpiMedia = null;
+    dpiMediaHandler = null;
+  }
+}
+
+function stopDevicePixelRatioWatch(): void {
+  if (!dpiMedia || !dpiMediaHandler) {
+    dpiMedia = null;
+    dpiMediaHandler = null;
+    return;
+  }
+  try {
+    if (typeof dpiMedia.removeEventListener === "function") {
+      dpiMedia.removeEventListener("change", dpiMediaHandler);
+    } else if (typeof dpiMedia.removeListener === "function") {
+      dpiMedia.removeListener(dpiMediaHandler);
+    }
+  } catch {
+    /* 取消订阅失败不影响卸载 */
+  }
+  dpiMedia = null;
+  dpiMediaHandler = null;
 }
 
 function scheduleHitRegions(): void {
@@ -575,8 +703,8 @@ onMounted(async () => {
     }
     // 系统关闭（Alt+F4 / 任务栏关闭 / WM_CLOSE / 标题条 X）由壳按设置执行；
     // 只有 ask 档会发这个事件回来 —— 前端只负责 ACK + 渲染确认框。
-    unlistenClose = await listenShellEvent("qio://close-requested", () => {
-      void onShellCloseRequested();
+    unlistenClose = await listenShellEvent("qio://close-requested", (payload) => {
+      void onShellCloseRequested(payload);
     });
     // 壳侧退出（托盘菜单 / 系统关闭 quit）：前端只置守卫、断开 SSE 长连接，
     // 让后端 uvicorn 不必等这条连接就能在预算内退出（否则只能被超时强杀）。
@@ -610,10 +738,12 @@ onMounted(async () => {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ["class", "style", "hidden"],
+        /* 互动页搜索框展开/收起、保存状态变化都会改这些属性：矩形跟着变，必须重量 */
+        attributeFilter: ["class", "style", "hidden", "data-expanded", "data-tone"],
       });
     }
     scheduleHitRegions();
+    watchDevicePixelRatio();
     window.addEventListener("keydown", onKeydown, true);
   } catch (err) {
     console.error("[qio] 窗口标题条初始化失败", err);
@@ -639,11 +769,13 @@ onBeforeUnmount(() => {
   chromeResizeObserver = null;
   chromeMutationObserver?.disconnect();
   chromeMutationObserver = null;
+  stopDevicePixelRatioWatch();
   if (hitRaf) window.cancelAnimationFrame(hitRaf);
   hitRaf = 0;
   window.removeEventListener("resize", scheduleHitRegions);
   window.removeEventListener("keydown", onKeydown, true);
   if (askOpen.value) leaveCloseAsk();
+  currentCloseRequestId.value = null;
   shell = null;
   applyGlobalBarChrome(false);
 });
@@ -653,7 +785,11 @@ onBeforeUnmount(() => {
   <div
     ref="chromeRoot"
     class="window-chrome"
-    :class="{ 'conversation-bar': hasGlobalBar, 'interactive-bar': isInteractive }"
+    :class="{
+      'conversation-bar': hasGlobalBar,
+      'interactive-bar': isInteractive,
+      'with-controls': inShell,
+    }"
   >
     <!-- 拖拽面：双击由 Tauri 内置逻辑转成「最大化/还原」 -->
     <div ref="dragSurface" class="drag-surface" data-tauri-drag-region aria-hidden="true"></div>
@@ -714,7 +850,7 @@ onBeforeUnmount(() => {
     <div v-if="isInteractive" id="qio-interactive-chrome-extra" class="chrome-extra"></div>
 
     <!-- 设置入口：对话页 / 互动页出现，固定排在窗口按钮左边（最右仍是窗口控制）。 -->
-    <div v-if="hasGlobalBar" class="chrome-actions" :class="{ 'with-controls': inShell }">
+    <div v-if="hasGlobalBar" class="chrome-actions">
       <!-- 全局异常入口（B）：同一根因去重后的独立问题数量；无问题时不渲染、不占位 -->
       <GlobalIssueEntry />
       <!-- 权限模式：纯文字，常驻全局栏（对话页 / 互动页同一处）；不再用页面内胶囊徽标。 -->
@@ -738,11 +874,7 @@ onBeforeUnmount(() => {
     <!-- 非对话/互动页（设置/调试等）：全局异常入口仍然只能有一个；
          这里不渲染设置按钮（设置页本身就是设置），但连接/模型/更新等整体异常
          必须在任何页面都看得见，而不是只在对话页顶部栏。 -->
-    <div
-      v-if="!hasGlobalBar"
-      class="chrome-actions chrome-actions--minimal"
-      :class="{ 'with-controls': inShell }"
-    >
+    <div v-if="!hasGlobalBar" class="chrome-actions chrome-actions--minimal">
       <GlobalIssueEntry />
     </div>
 
@@ -845,6 +977,32 @@ onBeforeUnmount(() => {
   z-index: 240;
   user-select: none;
   -webkit-user-select: none;
+  /*
+   * 一条 flex 行（0.3.5 #8）：品牌 / 互动页控件 / 右侧动作不再是三个各自绝对定位的层。
+   * 旧实现里互动挂载点 left:0;right:0;margin:auto 独立居中、右侧动作独立右对齐 ——
+   * 窄窗（856x656）时两者争用同一片空间，「问题」按钮压住搜索框右侧几十像素。
+   * 现在它们是同一行的 flex 项：中间区 min-width: 0 先让位，右侧动作 flex: none
+   * 保持实际点击宽度，构造上不可能叠压。
+   */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 16px;
+  /*
+   * 窗口控制组的预留轨道：3 个按钮 + 组右外边距 + 与右侧动作之间的间隙。
+   * 三键仍然是绝对贴右的原生命中区（Snap Layouts / HTMAXBUTTON 依赖它保持满高条状），
+   * 右侧动作靠这条「按真实按钮宽度算出来」的轨道让位 —— 不再写 146 / 152 这类魔法数，
+   * 按钮尺寸一变（见下方普通 css 态）轨道自动跟着变，不会重新压到三键。
+   */
+  --wc-btn-w: 46px;
+  --wc-btn-height: 100%;
+  --wc-group-right: 0px;
+  --wc-group-gap: 8px;
+  --wc-reserve: calc(3 * var(--wc-btn-w) + var(--wc-group-right) + var(--wc-group-gap));
+}
+/* 只有壳里真的画了三键时才预留轨道；浏览器预览里整条栏仍归拖动面。 */
+.window-chrome.with-controls {
+  padding-right: var(--wc-reserve);
 }
 .drag-surface {
   position: absolute;
@@ -865,7 +1023,8 @@ onBeforeUnmount(() => {
 }
 .wc-btn {
   pointer-events: auto;
-  width: 46px;
+  /* 宽度是窗口控制组轨道与三键共用的唯一来源（见 .window-chrome 的 --wc-btn-w） */
+  width: var(--wc-btn-w);
   height: 100%;
   padding: 0;
   border: none;
@@ -908,15 +1067,42 @@ onBeforeUnmount(() => {
   color: var(--danger);
 }
 
-/* ---- 品牌字标 ---- */
+/*
+ * 普通 css 自绘窗口（设置等短标题条页）的右上角：窗口可见区有 20px 圆角，
+ * 而窗口层是独立 fixed 层、按钮组贴 top/right 0 —— hover/active/focus 的底色会画到
+ * 圆弧之外（0.3.5 复现：hover 时 41 个像素越出圆弧）。
+ * 几何依据：圆弧是圆心 (R,R)、半径 R 的 1/4 圆；点在弧内 ⇔ (dx-R)² + (dy-R)² ≤ R²。
+ * 取上/右内缩各 6px 时，(6-20)² + (6-20)² = 392 < 400 → 严格落在弧内（边界 5.72px）。
+ * 按钮同时从 46×32 收到 40×24、自身圆角 14 → 10：绘制区（含 10px 圆角与 -2px 内描边）
+ * 离弧线更远。最大化/贴靠/native/dwm 时圆角令牌归零、选择器不匹配 → 恢复满高三键。
+ */
+html[data-window-frame="css"][data-window-state="normal"] .window-chrome:not(.conversation-bar) {
+  --wc-btn-w: 40px;
+  --wc-btn-height: 24px;
+  --wc-btn-radius: 10px;
+  --wc-btn-inset-top: 6px;
+  --wc-group-right: 6px;
+  --wc-group-gap: 8px;
+}
+html[data-window-frame="css"][data-window-state="normal"] .window-chrome:not(.conversation-bar) .window-controls {
+  top: var(--wc-btn-inset-top);
+  right: var(--wc-group-right);
+  height: var(--wc-btn-height);
+}
+html[data-window-frame="css"][data-window-state="normal"] .window-chrome:not(.conversation-bar) .wc-btn {
+  width: var(--wc-btn-w);
+  height: var(--wc-btn-height);
+  border-radius: var(--wc-btn-radius, var(--qio-ui-radius));
+}
+
+/* ---- 品牌字标（同一行 flex 的第一项，不再是绝对定位） ---- */
 .brand {
-  position: absolute;
-  top: 0;
-  left: 16px;
   height: 100%;
   display: flex;
   align-items: center;
   gap: 7px;
+  flex: none;
+  min-width: 0;
   pointer-events: none;
   z-index: 1;
 }
@@ -936,25 +1122,21 @@ onBeforeUnmount(() => {
   opacity: 0.86;
 }
 
-/* ---- 设置入口（对话页 / 互动页出现，其他页保持原来的短标题条） ---- */
+/* ---- 设置入口（对话页 / 互动页出现，其他页保持原来的短标题条） ----
+   同一行 flex 的最后一段：flex: none —— 窗口变窄时让中间区先收缩，
+   这里的问题 / 权限 / 设置按钮保持实际点击宽度，不被挤没。 */
 .chrome-actions {
-  position: absolute;
-  top: 0;
-  right: 8px;
-  height: 100%;
   display: flex;
   align-items: center;
   gap: 4px;
+  flex: none;
   z-index: 1;
   pointer-events: none;
 }
-/* 窗口按钮占 3 × 46px：设置固定在它们左边，最右仍是窗口控制。 */
-.chrome-actions.with-controls {
-  right: 146px;
-}
-/* 非全局栏页面（设置/调试）：只放全局异常入口，位置与对话页同一套右对齐规则。 */
+/* 非全局栏页面（设置/调试）：只放全局异常入口，位置与对话页同一套右对齐规则
+   （靠 .window-chrome 的 flex + 右侧预留轨道右对齐，不再各写一个 right 值）。 */
 .chrome-actions--minimal {
-  right: 8px;
+  flex: none;
 }
 .chrome-btn {
   position: relative;
@@ -1045,8 +1227,13 @@ onBeforeUnmount(() => {
 .conversation-bar .drag-surface {
   border-radius: inherit;
 }
+.conversation-bar {
+  --wc-btn-w: 44px;
+  --wc-group-right: 8px;
+  --wc-group-gap: 12px;
+  padding-left: 18px;
+}
 .conversation-bar .brand {
-  left: 18px;
   gap: 9px;
 }
 .conversation-bar .brand-logo {
@@ -1081,19 +1268,11 @@ onBeforeUnmount(() => {
   color: var(--text-faint);
 }
 .conversation-bar .window-controls {
-  right: 8px;
   align-items: center;
 }
 .conversation-bar .wc-btn {
-  width: 44px;
   height: 38px;
   border-radius: var(--qio-ui-radius);
-}
-.conversation-bar .chrome-actions {
-  right: 20px;
-}
-.conversation-bar .chrome-actions.with-controls {
-  right: 152px;
 }
 .conversation-bar .chrome-btn {
   width: 30px;
@@ -1110,25 +1289,28 @@ onBeforeUnmount(() => {
 
 /* ---- 互动页顶栏挂载点（搜索 / 保存状态，由互动页 Teleport 注入） ---- */
 /*
- * 位置：品牌与设置之间 —— 左右都靠 0 + 内容宽 + 自动外边距居中。**不用 transform**：
+ * 位置：品牌与设置**之间的一条 flex 轨道**（.window-chrome 是 flex 容器，
+ * justify-content: space-between 把它放在品牌与右侧动作之间）。**不用 transform**：
  * transform 会让挂载点变成 fixed 子元素的包含块，B 若用 position: fixed 画搜索结果，
  * 位置与裁切都会跟着错。
+ * 宽度：只取内容（fit-content）且 min-width: 0 —— 窗口变窄时它先收缩，
+ * 里面的搜索输入在自己的分配宽度内收窄，右侧「问题/权限/设置」保持实际点击宽度。
+ * 0.3.5 #8 之前这里是「left:0;right:0;margin:auto 独立居中」+ 右侧动作独立右对齐，
+ * 两者在 856x656 下会叠压（「问题」按钮盖住搜索框右侧几十像素）。
  * 命中：它是拖动面的兄弟、z-index 压过拖动面，并显式 pointer-events: auto ——
- * 点搜索框 / 保存状态不会被窗口拖拽截走。宽度只取内容（fit-content），空容器与
- * 两侧留白仍然归拖动面，整条栏照样能拖。
+ * 点搜索框 / 保存状态不会被窗口拖拽截走；容器两侧的空白仍然归拖动面（命中区只报控件）。
  * 溢出：容器本身 overflow: visible，整条栏在互动路由也覆盖成 visible（见下），
  * 否则搜索结果 / 保存说明的浮层会被圆角栏裁掉。
  * 选择：全局栏整体关掉了文本选择，但挂载点里会放真实输入框，这里恢复可选中。
  */
 .chrome-extra {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
   width: fit-content;
   max-width: min(560px, 50vw);
+  /* 中间区：宽度不够时先收缩（min-width: 0 允许收到比内容更窄），
+     里面的搜索输入再在自己的分配宽度内收窄 —— 右侧动作不参与收缩。 */
+  min-width: 0;
+  flex: 0 1 auto;
   height: 100%;
-  margin: 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1152,8 +1334,10 @@ onBeforeUnmount(() => {
 
 /* 窄窗：品牌只留标志，副标与分隔线让位给搜索/保存；否则 480px 会互相压住。 */
 @media (max-width: 760px) {
+  .conversation-bar {
+    padding-left: 12px;
+  }
   .conversation-bar .brand {
-    left: 12px;
     gap: 6px;
   }
   .conversation-bar .brand-logo {
@@ -1165,9 +1349,6 @@ onBeforeUnmount(() => {
   }
   .conversation-bar .chrome-extra {
     max-width: min(160px, calc(100vw - 160px));
-  }
-  .conversation-bar .chrome-actions {
-    right: 12px;
   }
 }
 

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QIO 顶栏 / 窗口层视觉验证（A 组 #1 #6 #8）</title>
+    <!--
+      演示页（只在 vite.visual.config.ts 的 dev/预览里跑，不参与产品构建）。
+
+      为什么需要它：jsdom 没有布局、层叠样式与命中测试。要证明「悬停底色没有越出 20px
+      圆弧」「点『受限模式』命中的是按钮而不是 .drag-surface」「856x656 下搜索框与
+      『问题』按钮不重叠」，只能在真实浏览器里量。它挂的是**真实组件**（WindowChrome /
+      InteractiveChromeTools / PermissionModeText）+ 真实 tokens/base 样式，只是把壳
+      （__TAURI_INTERNALS__）换成一份最小假实现，让窗口三键在浏览器里也能渲染出来。
+
+      用法：
+        cd frontend
+        npx vite --config vite.visual.config.ts --port 5399
+        # 设置页（#1 圆角）
+        http://127.0.0.1:5399/chrome-demo.html?scene=settings
+        # 互动页窄窗 + 全局问题（#8 / #6）
+        http://127.0.0.1:5399/chrome-demo.html?scene=interactive&issues=1
+    -->
+    <script>
+      /*
+       * 最小的壳替身：只实现 WindowChrome 真正用到的 IPC。
+       * 键名与 @tauri-apps/api 的调用一致（plugin:event|listen / plugin:window|is_maximized ...）。
+       */
+      (function () {
+        var nextId = 1;
+        var callbacks = new Map();
+        window.__QIO_DEMO_CALLS__ = [];
+        window.__QIO_DEMO_HIT__ = null;
+        window.__TAURI_INTERNALS__ = {
+          /* @tauri-apps/api/window 的 getCurrentWindow() 读这里拿窗口 label */
+          metadata: {
+            currentWindow: { label: "main" },
+            currentWebview: { label: "main", windowLabel: "main" },
+          },
+          transformCallback: function (cb) {
+            var id = nextId++;
+            callbacks.set(id, cb);
+            return id;
+          },
+          unregisterCallback: function (id) {
+            callbacks.delete(id);
+          },
+          convertFileSrc: function (p) {
+            return p;
+          },
+          invoke: function (cmd, args) {
+            window.__QIO_DEMO_CALLS__.push({ cmd: cmd, args: args || {} });
+            if (cmd === "plugin:event|listen") return Promise.resolve(nextId++);
+            if (cmd === "plugin:event|unlisten") return Promise.resolve(null);
+            if (cmd === "plugin:window|is_maximized") return Promise.resolve(false);
+            if (cmd === "plugin:window|scale_factor") return Promise.resolve(1);
+            if (cmd === "qio_set_hit_regions") {
+              window.__QIO_DEMO_HIT__ = (args && args.regions) || null;
+              return Promise.resolve(true);
+            }
+            if (cmd === "qio_close_ack" || cmd === "qio_close_cancel") {
+              return Promise.resolve({
+                accepted: true,
+                request_id: (args && args.requestId) || null,
+                state: "pending",
+              });
+            }
+            if (cmd === "qio_get_window_frame") return Promise.resolve(null);
+            return Promise.resolve(null);
+          },
+        };
+      })();
+    </script>
+    <style>
+      /* 演示页：留白带外画成「桌面」色，圆弧外的像素因此有确定的底色可比。 */
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #191a1f;
+      }
+      /* 以下四条与 src/App.vue 的窗口外框一致（唯一实底/圆角/阴影来源）。 */
+      .window-frame {
+        position: fixed;
+        inset: 0;
+        padding: var(--window-frame-pad);
+        pointer-events: none;
+      }
+      .window-frame__surface {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        border-radius: var(--window-radius);
+        background: var(--bg-base);
+        box-shadow: var(--window-shadow);
+        overflow: hidden;
+        pointer-events: auto;
+      }
+      .app-shell {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        padding-top: var(--titlebar-height);
+      }
+      .demo-page {
+        height: 100%;
+        overflow: auto;
+        padding: 20px 24px;
+        color: var(--text-secondary);
+        font: 13px/1.7 var(--sans);
+      }
+      .demo-page h1 {
+        font-family: var(--serif);
+        font-size: 18px;
+        color: var(--text-strong);
+        margin: 0 0 6px;
+      }
+      .demo-page p {
+        margin: 0 0 10px;
+      }
+      .demo-card {
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--qio-ui-radius);
+        background: var(--bg-surface);
+        padding: 14px 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="window-frame">
+      <div class="window-frame__surface">
+        <div class="app-shell" id="app-shell">
+          <div class="demo-page" id="demo-page"></div>
+          <div id="chrome-host"></div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./chrome-demo.ts"></script>
+  </body>
+</html>
