@@ -16,6 +16,15 @@
  * 早就结束的 ID，真正在等待的新请求没人应答（用户按了取消，窗口却既不关也不响应）。
  * 回执结果只对「仍然是当前那一个请求」生效：已取消/已作答的 ID 有墓碑，ACK 晚到成功
  * 也不许复活；不同旧 ID 的 ACK 不许覆盖更新的请求。
+ *
+ * 0.3.5 第三轮 #12（本文件新增用例）：壳的 request_id 是 `<进程PID>-<递增序号>`
+ * （src-tauri/src/close_request.rs 的 begin()）。旧请求 4242-1 已超时，它的事件可能在新
+ * 请求 4242-2 之后才到达 —— 前端必须按**数值序号**判新旧（字符串排序会把 "4242-9" 判成
+ * 比 "4242-10" 新）。低代次事件仍必须 ACK，但不许覆盖最高代次、不许改当前 ID、不许弹框
+ * 或抢焦点；ACK 回来之后还要重新校验「该 ID 未结束 / 仍是最高代次 / accepted===true
+ * 且 result.request_id 指向它」。否则壳接受 4242-2 的有效回执会被丢弃，而壳已把 4242-2
+ * 标成 dialog-shown、停掉 1.8s 兜底 —— 新请求被彻底吞掉（用户按了关闭，既没弹框、
+ * 壳也不再兜底隐藏）。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
@@ -378,5 +387,124 @@ describe("#12 取消：取消当前 ID 成功后才是真的结束", () => {
     await flushPromises();
     expect(mocks.requestClose).toHaveBeenLastCalledWith("quit");
     expect(mocks.cancel).not.toHaveBeenCalled();
+  });
+});
+
+describe("#12 第三轮：迟到的旧关闭事件不能吞掉有效的新请求", () => {
+  it("旧事件 4242-1 在新请求 4242-2 之后到达：两次都 ACK，只显示 4242-2，取消也作用于 4242-2", async () => {
+    const w = await mountChrome();
+
+    // 壳里旧请求 4242-1 已经超时，但它的旧事件还在路上：新请求 4242-2 先到前端并 ACK。
+    mocks.ackState.deferred = true;
+    await emitAsk("4242-2");
+    expect(mocks.ack).toHaveBeenCalledTimes(1);
+    expect(mocks.ack).toHaveBeenLastCalledWith("4242-2");
+
+    // 旧事件 4242-1 随后才到：也必须 ACK，但绝不能覆盖「最高代次」。
+    await emitAsk("4242-1");
+    expect(mocks.ack).toHaveBeenCalledTimes(2);
+    expect(mocks.ack).toHaveBeenLastCalledWith("4242-1");
+    expect(mocks.ackState.resolvers).toHaveLength(2);
+    expect(dialog(w).exists()).toBe(false); // 两份回执都没回来，不能先开框
+    expect(currentIdOf(w)).toBe(null);
+
+    // 壳接受 4242-2：有效回执一到就显示唯一弹框（基线会因最新 ID 被改成 4242-1 而丢掉它）。
+    mocks.ackState.resolvers[0]?.({ accepted: true, request_id: "4242-2", state: "dialog-shown" });
+    await flushPromises();
+    expect(w.findAll('[role="dialog"]')).toHaveLength(1);
+    expect(currentIdOf(w)).toBe("4242-2");
+    const cancelButton = dialog(w).findAll("button")[2].element as HTMLButtonElement;
+    expect(document.activeElement).toBe(cancelButton);
+
+    // 焦点先被用户拿走，用来验证旧事件的拒绝回执不抢焦点。
+    const settingsButton = w.find('button[aria-label="设置"]').element as HTMLButtonElement;
+    settingsButton.focus();
+    expect(document.activeElement).toBe(settingsButton);
+
+    // 壳拒绝 4242-1，并指出当前等待的仍是 4242-2：已经显示的框不受影响。
+    mocks.ackState.resolvers[1]?.({ accepted: false, request_id: "4242-2", state: "dialog-shown" });
+    await flushPromises();
+    expect(w.findAll('[role="dialog"]')).toHaveLength(1);
+    expect(currentIdOf(w)).toBe("4242-2");
+    expect(document.activeElement).toBe(settingsButton);
+
+    // 用户点取消：取消的是壳里真正在等待的 4242-2。
+    await dialog(w).findAll("button")[2].trigger("click");
+    await flushPromises();
+    expect(mocks.cancel).toHaveBeenLastCalledWith("4242-2");
+    expect(dialog(w).exists()).toBe(false);
+  });
+
+  it("交换两份回执的返回顺序：先到 4242-1 的拒绝、后来 4242-2 的成功，仍然只显示 4242-2", async () => {
+    const w = await mountChrome();
+    mocks.ackState.deferred = true;
+    await emitAsk("4242-2");
+    await emitAsk("4242-1");
+    expect(mocks.ack).toHaveBeenCalledTimes(2);
+    expect(mocks.ackState.resolvers).toHaveLength(2);
+
+    // 旧请求的拒绝回执先回来：不许清掉新请求的排序状态，也不许开框。
+    mocks.ackState.resolvers[1]?.({ accepted: false, request_id: "4242-2", state: "waiting-ack" });
+    await flushPromises();
+    expect(dialog(w).exists()).toBe(false);
+    expect(currentIdOf(w)).toBe(null);
+
+    // 新请求的成功回执随后到：唯一弹框出现，取消作用于 4242-2。
+    mocks.ackState.resolvers[0]?.({ accepted: true, request_id: "4242-2", state: "dialog-shown" });
+    await flushPromises();
+    expect(w.findAll('[role="dialog"]')).toHaveLength(1);
+    expect(currentIdOf(w)).toBe("4242-2");
+
+    await dialog(w).findAll("button")[2].trigger("click");
+    await flushPromises();
+    expect(mocks.cancel).toHaveBeenLastCalledWith("4242-2");
+    expect(dialog(w).exists()).toBe(false);
+  });
+
+  it("序号按数值比较：4242-10 之后的 4242-9 是旧代次（字符串排序会判反）", async () => {
+    const w = await mountChrome();
+
+    // 新请求 4242-10 先到，回执未返回。
+    mocks.ackState.deferred = true;
+    await emitAsk("4242-10");
+    expect(mocks.ack).toHaveBeenLastCalledWith("4242-10");
+
+    // 迟到的 4242-9 才到：字符串排序会认为 "4242-9" > "4242-10"，从而把它当最新。
+    mocks.ackState.deferred = false;
+    await emitAsk("4242-9");
+    expect(mocks.ack).toHaveBeenLastCalledWith("4242-9");
+    expect(dialog(w).exists()).toBe(false); // 低代次即使回执「接受」也不能开框
+    expect(currentIdOf(w)).toBe(null);
+
+    // 4242-10 的有效回执回来：唯一弹框显示的是它，取消也作用于它。
+    mocks.ackState.resolvers.shift()?.({ accepted: true, request_id: "4242-10", state: "dialog-shown" });
+    await flushPromises();
+    expect(w.findAll('[role="dialog"]')).toHaveLength(1);
+    expect(currentIdOf(w)).toBe("4242-10");
+
+    await dialog(w).findAll("button")[2].trigger("click");
+    await flushPromises();
+    expect(mocks.cancel).toHaveBeenLastCalledWith("4242-10");
+    expect(dialog(w).exists()).toBe(false);
+  });
+
+  it("最高代次被拒绝后不回退：更低的 4242-1 无论回执说什么都不许补开框", async () => {
+    const w = await mountChrome();
+
+    // 最高代次 4242-2 到达，壳拒绝了它（例如它自己也已经结束）。
+    mocks.ackState.deferred = true;
+    await emitAsk("4242-2");
+    mocks.ackState.deferred = false;
+    mocks.ackState.resolvers.shift()?.({ accepted: false, request_id: "4242-2", state: "cancelled" });
+    await flushPromises();
+    expect(dialog(w).exists()).toBe(false);
+    expect(currentIdOf(w)).toBe(null);
+
+    // 更低的 4242-1 迟到，且回执（最坏情况）声称接受：仍不许成为当前请求。
+    mocks.ackState.results.push({ accepted: true, request_id: "4242-1", state: "dialog-shown" });
+    await emitAsk("4242-1");
+    expect(mocks.ack).toHaveBeenLastCalledWith("4242-1");
+    expect(dialog(w).exists()).toBe(false);
+    expect(currentIdOf(w)).toBe(null);
   });
 });
