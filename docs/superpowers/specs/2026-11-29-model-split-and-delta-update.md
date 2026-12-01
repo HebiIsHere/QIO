@@ -151,7 +151,6 @@ models.json                                      # 清单（随应用一起发�
   "version": "0.3.7",
   "min_from": "0.3.6",
   "notes_url": "https://.../v0.3.7.md",
-  "signature": "minisign(本清单)",
   "files": [
     {
       "path": "qio.exe",
@@ -168,6 +167,10 @@ models.json                                      # 清单（随应用一起发�
   ]
 }
 ```
+
+**签名是独立文件**：`qio-update.json` 旁边放 `qio-update.json.sig`（与安装包 .sig 同一形式：
+minisign 文本的 base64）。签名字段不能写进清单本身 —— 否则就是"签名覆盖包含签名自己的文件"。
+客户端取清单后按 `<url>.sig` 取签名，先验签、再解析。
 
 ### 2.4 客户端算法
 

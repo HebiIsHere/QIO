@@ -46,7 +46,6 @@ pub struct UpdateManifest {
     pub version: String,
     pub min_from: String,
     pub notes_url: String,
-    pub signature: String,
     pub files: Vec<UpdateFile>,
 }
 
@@ -183,11 +182,6 @@ pub fn parse_manifest(json: &str) -> Result<UpdateManifest, String> {
             .and_then(|v| v.as_str())
             .unwrap_or_default()
             .to_string(),
-        signature: value
-            .get("signature")
-            .and_then(|v| v.as_str())
-            .unwrap_or_default()
-            .to_string(),
         files,
     };
     manifest.validate()?;
@@ -195,6 +189,9 @@ pub fn parse_manifest(json: &str) -> Result<UpdateManifest, String> {
 }
 
 /// 用 tauri.conf 里内嵌的 updater 公钥验证清单签名。
+///
+/// 签名**不在清单里**（否则就是鸡生蛋）：随清单发布一个独立的 `qio-update.json.sig`，
+/// 内容与安装包的 .sig 同一形式（minisign 签名文件文本的 base64）。
 ///
 /// 与 tauri-plugin-updater 完全同一套流程（base64 → PublicKey::decode → Signature::decode →
 /// verify(data, sig, allow_legacy=true)）：**清单本身就带 sha256 表**，所以「先验清单、再按
@@ -329,7 +326,7 @@ mod tests {
 
     fn manifest_json(files: &str) -> String {
         format!(
-            "{{\"schema\":2,\"version\":\"0.3.7\",\"min_from\":\"0.3.6\",\"notes_url\":\"https://example.invalid/notes\",\"signature\":\"sig\",\"files\":[{files}]}}"
+            "{{\"schema\":2,\"version\":\"0.3.7\",\"min_from\":\"0.3.6\",\"notes_url\":\"https://example.invalid/notes\",\"files\":[{files}]}}"
         )
     }
 
@@ -437,6 +434,21 @@ mod tests {
         assert!(!plan.is_empty());
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 真实清单解析：只有设置了 QIO_TEST_UPDATE_MANIFEST 才会跑。
+    #[test]
+    #[ignore]
+    fn parses_generated_manifest_file() {
+        let Ok(path) = std::env::var("QIO_TEST_UPDATE_MANIFEST") else {
+            return;
+        };
+        let text = std::fs::read_to_string(&path).expect("读不到清单");
+        let manifest = parse_manifest(&text).expect("生成的清单必须能解析");
+        assert!(!manifest.files.is_empty());
+        assert!(manifest.files.iter().all(|f| !f.urls.is_empty()));
+        // 生成脚本必须产出无 BOM 的 UTF-8
+        assert!(!text.starts_with('﻿'), "清单不能带 BOM");
     }
 
     /// 真实产物验签：只有设置了 QIO_TEST_SIGNED_ARTIFACT 才会跑（默认不读 100MB 级文件）。

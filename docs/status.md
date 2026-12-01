@@ -6680,3 +6680,15 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 - 未完成：补丁生成与还原（FastCDC）；整包 NSIS 兜底路径的分流（现在增量失败即整包，已经是兜底）。
 - 打包：`scripts/build_update_helper.ps1` 产出 `resources/qio-update-helper.exe`（release 384KB），`build_installer.ps1` 增加 4b 步骤与「非空占位」校验，`tauri.conf.json` 把它列为资源、`build.rs` 补占位 —— 安装后 `<安装目录>\qio-update-helper.exe` 就位。
 - 边界：`update_swap` 只处理安装目录**顶层**文件（qio.exe / qio-backend.exe）；带子目录的运行时文件仍走整包。
+
+### P118 — 增量更新发布流水线：清单 v2 生成、独立签名与上传（2026-12-01）
+
+- **Status：** partial（生成与签名链路已实现并本地验证；**未执行任何发布**）
+- 协议修正：清单签名改为**独立文件** `qio-update.json.sig`（与安装包 .sig 同一形式），不再写进清单字段 —— 否则是"签名覆盖包含签名自己的文件"。
+- 已实现：
+  - `scripts/build_update_manifest.ps1`：从发布树（qio.exe / qio-backend.exe / 两个 helper / python-runtime）逐文件算 size+sha256，生成 `updates/qio-update.json`（无 BOM），再用 `npx tauri signer sign` 以**同一把私钥**签名，产物 `updates/qio-update.json.sig`。
+  - `scripts/publish_release.ps1`：闸门之后调用清单生成；OSS 上传阶段把 `.update-tree/<版本>/` 逐个文件传成 `app/<版本>/<相对路径>`，并上传清单与签名；探活阶段 HEAD 清单与签名。
+  - 壳侧：`update_apply.prepare/apply` 改为取 `<url>.sig` 验签、并把签名一并存进 staging（apply 时再验一次）。
+- 验证：用假树生成清单（4 个文件、无 BOM、路径与 URL 正确），再由 Rust 侧 `parse_manifest` 真实解析通过；两个脚本语法解析 0 错误；`cargo test --bin qio` 82 passed。
+- **未执行**：没有跑 `publish_release.ps1`、没有上传任何文件、没有签名真实清单（缺私钥口令）。因此线上仍无 v2 清单，客户端继续走整包。
+- 下一步：M3b（FastCDC 补丁）或先做一次真机端到端（发测试版 → 走增量 → 回滚演练）。

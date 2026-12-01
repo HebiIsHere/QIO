@@ -34,6 +34,13 @@ pub struct AppliedUpdate {
     pub version: String,
 }
 
+/// 取清单的签名（与清单同目录、同名 + .sig）。签名文件内容是 minisign 文本的 base64。
+fn fetch_signature(manifest_url: &str) -> Result<String, String> {
+    let url = format!("{manifest_url}.sig");
+    let bytes = http_get_bytes(&url, MANIFEST_LIMIT)?;
+    String::from_utf8(bytes).map_err(|e| format!("清单签名不是 UTF-8：{e}"))
+}
+
 fn staging_dir(data_dir: &Path, version: &str) -> PathBuf {
     data_dir.join("updates").join(version)
 }
@@ -47,9 +54,10 @@ pub fn prepare(
     on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<PreparedUpdate, String> {
     let bytes = http_get_bytes(manifest_url, MANIFEST_LIMIT)?;
+    let signature = fetch_signature(manifest_url)?;
+    update_manifest::verify_signature(&bytes, &signature, pubkey_base64)?;
     let text = std::str::from_utf8(&bytes).map_err(|e| format!("清单不是 UTF-8：{e}"))?;
     let manifest = update_manifest::parse_manifest(text)?;
-    update_manifest::verify_signature(&bytes, &manifest.signature, pubkey_base64)?;
 
     let plan = update_manifest::plan_update(install_dir, &manifest)?;
     if plan.is_empty() {
@@ -58,9 +66,11 @@ pub fn prepare(
 
     let staging = staging_dir(data_dir, &manifest.version);
     std::fs::create_dir_all(&staging).map_err(|e| format!("建 staging 失败：{e}"))?;
-    // 原样保存清单：apply 时重新验签一次，避免"准备"和"应用"之间被换掉。
+    // 原样保存清单与签名：apply 时重新验签一次，避免「准备」和「应用」之间被换掉。
     std::fs::write(staging.join("manifest.json"), &bytes)
         .map_err(|e| format!("保存清单失败：{e}"))?;
+    std::fs::write(staging.join("qio-update.json.sig"), &signature)
+        .map_err(|e| format!("保存清单签名失败：{e}"))?;
 
     let outcome = update_fetch::fetch_into_staging(&manifest, &plan, &staging, on_progress)?;
     Ok(PreparedUpdate {
@@ -104,9 +114,12 @@ pub fn apply(
     let manifest_path = staging.join("manifest.json");
     let bytes = std::fs::read(&manifest_path)
         .map_err(|e| format!("读不到已准备的清单（{}）：{e}", manifest_path.display()))?;
+    let sig_path = staging.join("qio-update.json.sig");
+    let signature = std::fs::read_to_string(&sig_path)
+        .map_err(|e| format!("读不到清单签名（{}）：{e}", sig_path.display()))?;
+    update_manifest::verify_signature(&bytes, &signature, pubkey_base64)?;
     let text = std::str::from_utf8(&bytes).map_err(|e| format!("清单不是 UTF-8：{e}"))?;
     let manifest = update_manifest::parse_manifest(text)?;
-    update_manifest::verify_signature(&bytes, &manifest.signature, pubkey_base64)?;
 
     let helper = install_dir.join("qio-update-helper.exe");
     if !helper.is_file() {

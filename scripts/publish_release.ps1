@@ -177,17 +177,52 @@ function Assert-PublicObject {
   Write-Host ("  可下载：" + $Url + "（" + $length + " 字节）")
 }
 
+# ---------------------------------------------------------------- 增量更新清单（v2）
+# 只有同时发布了 qio-update.json + .sig，客户端才会走增量；任何一步缺失都会自动回退整包。
+Write-Host "== 生成增量更新清单（v2） =="
+if ($SkipOss) {
+  Write-Warning "跳过 OSS：本次不生成/发布增量清单（客户端走整包）"
+} else {
+  & (Join-Path $PSScriptRoot "build_update_manifest.ps1") -Version $Version -OutDir $DistDir
+  if ($LASTEXITCODE -ne 0) { throw "增量更新清单生成失败" }
+}
+
 if (-not $SkipOss) {
   Write-Host "== 上传到 OSS =="
   Send-OssPut -Key ("qio/" + $Version + "/" + $exeName) -Path $exe -ContentType "application/octet-stream"
   Send-OssPut -Key ("qio/" + $Version + "/" + $exeName + ".sig") -Path $sig -ContentType "application/octet-stream"
   Send-OssPut -Key "updates/latest.json" -Path $manifest -ContentType "application/json"
 
+  if (-not $SkipOss) {
+    Write-Host "== 上传应用文件与增量清单 =="
+    $treeRoot = Join-Path $DistDir ".update-tree\$Version"
+    if (Test-Path $treeRoot) {
+      $count = 0
+      Get-ChildItem -Path $treeRoot -Recurse -File | ForEach-Object {
+        $relative = $_.FullName.Substring($treeRoot.Length).TrimStart('\', '/') -replace '\\', '/'
+        Send-OssPut -Key ("app/" + $Version + "/" + $relative) -Path $_.FullName -ContentType "application/octet-stream"
+        $count++
+      }
+      Write-Host ("  应用文件：" + $count + " 个")
+    } else {
+      throw "缺增量更新树目录：$treeRoot"
+    }
+    $v2 = Join-Path $DistDir "updates\qio-update.json"
+    $v2sig = Join-Path $DistDir "updates\qio-update.json.sig"
+    if (-not (Test-Path $v2) -or -not (Test-Path $v2sig)) { throw "缺增量清单或签名：$v2 / $v2sig" }
+    Send-OssPut -Key "updates/qio-update.json" -Path $v2 -ContentType "application/json"
+    Send-OssPut -Key "updates/qio-update.json.sig" -Path $v2sig -ContentType "application/octet-stream"
+  }
+
   # 匿名 HEAD：确认「客户端现在能不能下」，而不是「我们刚才上传成功没有」。
   Write-Host "== 校验 OSS 上的三件套（匿名访问） =="
   Assert-PublicObject -Url ($publicBase + "/qio/" + $Version + "/" + $exeName) -ExpectedBytes (Get-Item $exe).Length
   Assert-PublicObject -Url ($publicBase + "/qio/" + $Version + "/" + $exeName + ".sig") -ExpectedBytes (Get-Item $sig).Length
   Assert-PublicObject -Url ($publicBase + "/updates/latest.json") -ExpectedBytes (Get-Item $manifest).Length
+  if (Test-Path (Join-Path $DistDir "updates\qio-update.json")) {
+    Assert-PublicObject -Url ($publicBase + "/updates/qio-update.json") -ExpectedBytes (Get-Item (Join-Path $DistDir "updates\qio-update.json")).Length
+    Assert-PublicObject -Url ($publicBase + "/updates/qio-update.json.sig") -ExpectedBytes (Get-Item (Join-Path $DistDir "updates\qio-update.json.sig")).Length
+  }
 }
 
 # ---------------------------------------------------------------- GitHub Release
