@@ -304,6 +304,42 @@ function isEndedCloseRequest(requestId: string | null): boolean {
 }
 
 /**
+ * 壳侧关闭请求的代次：`begin()` 生成 `<进程 PID>-<递增序号>`（src-tauri/src/close_request.rs）。
+ *
+ * 只有同一进程前缀内的序号可以比较（壳进程重启后序号从 1 重新开始）。
+ */
+interface CloseRequestOrder {
+  prefix: string;
+  seq: number;
+}
+
+/** 从 request_id 里取代次；不是 `<前缀>-<数字>` 形状（旧壳 / 非标准 ID）时返回 null。 */
+function closeRequestOrderOf(requestId: string): CloseRequestOrder | null {
+  const matched = /^(.*)-(\d+)$/.exec(requestId);
+  if (!matched) return null;
+  const seq = Number(matched[2]);
+  return Number.isSafeInteger(seq) ? { prefix: matched[1], seq } : null;
+}
+
+/**
+ * 已收到的最高代次（**只增不减**：最高代次被壳拒绝也不回退到更低的代次）。
+ *
+ * 为什么需要它（0.3.5 第三轮 #12）：旧请求 4242-1 已经超时，它的事件仍可能在新请求
+ * 4242-2 **之后**才到达。只按「到达先后」记最新，4242-1 的旧事件就会把 4242-2 顶掉：
+ * 壳随后接受 4242-2 的有效回执被前端丢弃，而壳已经把 4242-2 标成 dialog-shown、
+ * 停掉 1.8s 兜底 —— 新请求被彻底吞掉（既不弹框，也不会兜底隐藏）。
+ *
+ * 比较必须用**数值序号**：字符串排序会把 "4242-9" 判成比 "4242-10" 新。
+ */
+let highestCloseRequest: CloseRequestOrder | null = null;
+
+/** 这次到达的代次是否比已收到的最高代次旧（进程前缀不同 = 换了一个壳进程，按最新处理）。 */
+function isOlderThanHighestCloseRequest(order: CloseRequestOrder): boolean {
+  if (highestCloseRequest === null || highestCloseRequest.prefix !== order.prefix) return false;
+  return order.seq < highestCloseRequest.seq;
+}
+
+/**
  * 最近一次到达、且当时还不算结束的关闭请求 ID（事件代次的最新项）。
  *
  * ACK 是异步的：一个旧 ID 的回执可能在更新的请求已经换了上来之后才返回。结果只有在
@@ -312,6 +348,21 @@ function isEndedCloseRequest(requestId: string | null): boolean {
  * 为 null 表示没有可比较的最新请求（例如最新一次是旧壳的无 ID 事件）。
  */
 let latestCloseRequestId: string | null = null;
+
+/**
+ * ACK 回来后重新校验：这个 ID 是否仍是「最高代次的那一个」。
+ *
+ * 等待期间可能已经有代次更高的请求到达（它才是当前该显示的），也可能这份回执属于
+ * 更低的旧代次 —— 两种都不许由这份回执推动界面。无法比较代次（旧壳 / 非标准 ID）
+ * 时退回「到达顺序」判定，与最高代次无关。
+ */
+function isStillNewestCloseRequest(requestId: string): boolean {
+  if (latestCloseRequestId !== requestId) return false;
+  const order = closeRequestOrderOf(requestId);
+  if (order === null) return true;
+  const highest = highestCloseRequest;
+  return highest !== null && highest.prefix === order.prefix && highest.seq === order.seq;
+}
 
 /** 把焦点拉回已打开的确认框（同一 ID 重复到达 / 新 ID 替换时用，不重复开框）。 */
 async function focusCloseAsk() {
@@ -338,26 +389,50 @@ async function focusCloseAsk() {
  * - 已结束（取消/作答）ID 的 ACK 即使晚到 accepted=true 也不复活界面（墓碑）；
  * - 旧壳（payload 没有 request_id）：保持原来的兼容行为，ACK(null) 之后照常开框；
  * - busy（正在退出）：ACK 之后不再弹框。
+ *
+ * 0.3.5 第三轮：新旧按**壳侧代次**判定，不按到达顺序（见上方 highestCloseRequest 说明）：
+ * 旧请求 4242-1 的超时事件可能晚于新请求 4242-2 到达。代次更低的事件仍然要 ACK，
+ * 但它不许覆盖最高代次、不许改当前 ID、不许弹框或抢焦点；回执回来后再校验
+ * 「未结束 / 仍是最高代次 / accepted===true 且 request_id 指向它」，全部通过才动界面。
+ * 最高代次被拒绝时也不回退到更低代次重放旧回执。
  */
 async function onShellCloseRequested(payload?: unknown) {
   const requestId = closeRequestIdOf(payload);
-  if (requestId !== null && !isEndedCloseRequest(requestId)) {
-    latestCloseRequestId = requestId;
+  /**
+   * 这次到达之后，它的回执还有没有资格改变界面。
+   * - 旧壳无 ID（requestId === null）：兼容路径，不参与代次比较；
+   * - 代次不低于已收到的最高代次：成为「最新」，回执回来后再校验；
+   * - 代次更低（迟到的旧请求）：照样 ACK，但界面到此为止。
+   */
+  let applies = false;
+  if (requestId === null) {
+    applies = true;
+  } else if (!isEndedCloseRequest(requestId)) {
+    const order = closeRequestOrderOf(requestId);
+    if (order === null) {
+      /* 无法解析代次（旧壳 / 非标准 ID）：沿用「到达即最新」的旧规则，不动最高代次。 */
+      latestCloseRequestId = requestId;
+      applies = true;
+    } else if (!isOlderThanHighestCloseRequest(order)) {
+      highestCloseRequest = order;
+      latestCloseRequestId = requestId;
+      applies = true;
+    }
   }
   /* 每次到达都 ACK；结果只用于判断「还能不能改变界面」，不影响 ACK 已经发出的事实。 */
   const result = await ackCloseRequest(requestId);
+  /* 迟到的低代次 / 已结束的 ID：ACK 已发，但不许覆盖最高代次、改当前 ID、弹框或抢焦点。 */
+  if (!applies) return;
   if (requestId !== null) {
     /* 已结束的 ID：回执晚到、哪怕 accepted=true 也不许把弹窗复活。 */
     if (isEndedCloseRequest(requestId)) return;
-    /* 更新的请求已经到达：这份结果不再适用，不能覆盖它。 */
-    if (latestCloseRequestId !== null && latestCloseRequestId !== requestId) return;
-    /* 旧壳没有该命令 / IPC 失败：拿不到「壳接受」这个事实，不能据此开框。 */
-    if (!result || result.accepted !== true) {
-      /* 这次事件本身无效（壳已经结束了它）：别让它继续挡住其它在飞的有效结果。 */
-      if (latestCloseRequestId === requestId) latestCloseRequestId = null;
-      return;
-    }
-    if (result.request_id && result.request_id !== requestId) return;
+    /* 等待期间已经有更新的请求到达，或这份回执属于更低的旧代次：不再适用。 */
+    if (!isStillNewestCloseRequest(requestId)) return;
+    /* 旧壳没有该命令 / IPC 失败：拿不到「壳接受」这个事实，不能据此开框。
+     * 这里也不清排序状态：最高代次被拒绝不回退到更低代次重放旧回执。 */
+    if (!result || result.accepted !== true) return;
+    /* 回执必须指向这个 ID（壳接受后一定带回当前等待中的 ID）。 */
+    if (result.request_id !== requestId) return;
     currentCloseRequestId.value = requestId;
   }
   if (busy.value) return;
