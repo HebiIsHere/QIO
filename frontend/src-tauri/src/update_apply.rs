@@ -191,6 +191,31 @@ mod tests {
         assert!(job["relaunch"].as_str().unwrap().ends_with("qio.exe"));
     }
 
+    /// 真机端到端（本地 HTTP + 临时密钥）：只有设置 QIO_TEST_UPDATE_URL 等环境变量才跑。
+    ///
+    /// 走的就是真实 `prepare`：取清单 → 验签 → 差分 → 下载/补丁 → staging。
+    #[test]
+    #[ignore]
+    fn prepare_end_to_end_from_local_server() {
+        let Ok(url) = std::env::var("QIO_TEST_UPDATE_URL") else {
+            return;
+        };
+        let pubkey = std::env::var("QIO_TEST_UPDATE_PUBKEY").expect("缺公钥");
+        let data = std::path::PathBuf::from(std::env::var("QIO_TEST_UPDATE_DATA").expect("缺 data"));
+        let install =
+            std::path::PathBuf::from(std::env::var("QIO_TEST_UPDATE_INSTALL").expect("缺 install"));
+        let version = std::env::var("QIO_TEST_UPDATE_VERSION").expect("缺 version");
+
+        let prepared = prepare(&data, &install, &url, &pubkey, &mut |_, _| {})
+            .expect("prepare 必须成功（状态码/验签/差分/下载/补丁任一失败都会报错）");
+        assert_eq!(prepared.version, version);
+        assert!(prepared.files > 0, "至少应该有一个文件需要更新");
+        assert!(
+            std::path::Path::new(&prepared.staging_dir).join("qio.exe").exists(),
+            "staging 里应当有 qio.exe"
+        );
+    }
+
     #[test]
     fn apply_refuses_when_helper_is_missing() {
         let dir = std::env::temp_dir().join(format!("qio-apply-{}", std::process::id()));

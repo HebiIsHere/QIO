@@ -246,6 +246,11 @@ fn run(job: &Job, timeout_ms: u32) -> Result<serde_json::Value, (i32, serde_json
         }
     }
 
+    // 只剩"全都成功了"这一条路：备份已经没用了，清掉（失败也不影响结果，下次启动自愈会再清）。
+    for note in update_swap::cleanup_backups(&job.install_dir, &job.files, &token()) {
+        log_line(&note);
+    }
+
     if let Some(exe) = &job.relaunch {
         match std::process::Command::new(exe).spawn() {
             Ok(_) => log_line("已重启外壳"),

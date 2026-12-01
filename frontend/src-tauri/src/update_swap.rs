@@ -142,7 +142,8 @@ pub fn swap_in(
     verify_file(&staged, entry)?;
 
     if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("建目录失败：{e}"))?;
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("建目录失败（{}）：{e}", parent.display()))?;
     }
     let pending = sibling(&target, &format!(".qio-new-{token}"));
     let backup = sibling(&target, &format!(".qio-old-{token}"));
@@ -194,6 +195,27 @@ pub fn rollback(install_dir: &Path, entries: &[SwapEntry], token: &str) -> Vec<S
             match fs::rename(&backup, &target) {
                 Ok(()) => notes.push(format!("已回滚 {}", entry.path)),
                 Err(err) => notes.push(format!("回滚 {} 失败：{err}", entry.path)),
+            }
+        }
+    }
+    notes
+}
+
+/// 替换全部成功之后清理备份（尽力而为）。
+///
+/// 备份是为了回滚；替换完成、注册表也写好之后它就没用了。
+/// 不删的话每次更新都会在安装目录里留一份与安装包同样大的旧文件。
+pub fn cleanup_backups(install_dir: &Path, entries: &[SwapEntry], token: &str) -> Vec<String> {
+    let mut notes = Vec::new();
+    for entry in entries {
+        let Ok(target) = safe_join(install_dir, &entry.path) else {
+            continue;
+        };
+        let backup = sibling(&target, &format!(".qio-old-{token}"));
+        if backup.exists() {
+            match fs::remove_file(&backup) {
+                Ok(()) => notes.push(format!("已清理备份 {}", entry.path)),
+                Err(err) => notes.push(format!("清理备份 {} 失败（下次启动会再试）：{err}", entry.path)),
             }
         }
     }
@@ -397,6 +419,27 @@ mod tests {
         let err = swap_in(&install, &staging, &entry, "t3").unwrap_err();
         assert!(err.contains("哈希不符") || err.contains("体积不符"), "实际：{err}");
         assert_eq!(fs::read(install.join("qio.exe")).unwrap(), b"OLD", "失败不能动旧文件");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cleanup_removes_backups_after_success() {
+        let dir = temp_dir("cleanup-backups");
+        let install = dir.join("install");
+        let staging = dir.join("staging");
+        fs::create_dir_all(&install).unwrap();
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(install.join("qio.exe"), b"OLD").unwrap();
+        fs::write(staging.join("qio.exe"), b"NEW").unwrap();
+
+        let entry = entry_for("qio.exe", b"NEW");
+        swap_in(&install, &staging, &entry, "c1").expect("swap");
+        assert!(install.join("qio.exe.qio-old-c1").exists());
+
+        let notes = cleanup_backups(&install, std::slice::from_ref(&entry), "c1");
+        assert_eq!(notes.len(), 1, "应当报告清理了一条备份：{notes:?}");
+        assert!(!install.join("qio.exe.qio-old-c1").exists());
+        assert_eq!(fs::read(install.join("qio.exe")).unwrap(), b"NEW");
         let _ = fs::remove_dir_all(&dir);
     }
 

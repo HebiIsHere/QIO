@@ -6707,3 +6707,13 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
   - 流水线：假树 + 上一版树生成，清单正确挂上 `patches`（并验证「补丁不划算就跳过」）。
 - 未执行：没有签名真实清单、没有上传、没有发版。线上仍无 v2 清单，客户端继续走整包。
 - 下一步：受控真机端到端（发测试版 → 增量 → 回滚演练）。
+
+### P120 — 增量更新受控端到端（本地 HTTP + 一次性密钥，未发布）（2026-12-01）
+
+- **Status：** completed（**没有碰线上**：本地 http.server + 临时 minisign 密钥 + 临时安装目录）
+- 目的：在真正发版之前，把「清单 → 验签 → 差分 → 补丁 → staging → helper 替换 → 注册表」整条链路跑一遍。
+- 做法：造两版假应用（334KB，两处内容变化 + 一个新目录），`build_update_manifest.ps1 -PreviousTree` 生成清单与补丁并签名（临时密钥），用 `python -m http.server` 模拟 OSS，再由真实 `update_apply::prepare` 抓取，最后用真实 `qio-update-helper.exe` 应用。
+- 结果：`prepare` 通过（清单 2,963 字节 / 签名 400 字节；两个改动文件走补丁，补丁体积 2.6% / 2.8%），helper 返回 `ok:true`，4 个文件（含新建的 `python-runtime/`）与目标版本**逐字节一致**，注册表 `DisplayVersion` 写成 `0.3.6-test`，安装目录**零残留**。
+- 过程中修掉一个真问题：helper 成功替换后不清理备份，等于每次更新都在安装目录里留一份与安装包同样大的旧文件（60MB 级）。新增 `update_swap::cleanup_backups`，全部成功后才清理；失败路径仍然保留备份供回滚。补了一条单测。
+- 未验证：跨版本（N-2）回退、断网中断续传在真实网络下的表现、真实签名密钥（未使用生产私钥）。
+- 证据：`D:\qio-dev\_e2e-delta`（跑完已清理）；`cargo test --bin qio` 87 passed / `--lib update_swap` 6 passed / `cargo check --all-targets` 0 warning。
