@@ -449,11 +449,14 @@ fn prepare_models(app: &tauri::AppHandle) -> Option<PathBuf> {
     };
     let bundled = bundled_root.join("bge-small-zh-v1.5");
     if !bundled.join("model_manifest.json").exists() {
+        // 2026-12-01 起安装包不再内置模型，改为「独立模型包」形态（见 docs 设计 §1.2）。
+        // 这里不阻塞启动：数据目录里已就绪就直接用；缺的话在后台下载，
+        // 装好后发事件给界面提示「重启后启用」，本轮仍可能退回关键词检索。
         eprintln!(
-            "[qio] 安装包里没有内置模型（{}）：语义检索将退回关键词检索",
+            "[qio] 安装包里没有内置模型（{}）：改为检查模型包",
             bundled.display()
         );
-        return None;
+        return ensure_model_pack_at_startup(app);
     }
     let models_dir = data_dir().join("models");
     let target = models_dir.join("bge-small-zh-v1.5");
@@ -469,6 +472,49 @@ fn prepare_models(app: &tauri::AppHandle) -> Option<PathBuf> {
             return None;
         }
     }
+    Some(models_dir)
+}
+
+/// 模型包形态的模型准备（M2）：就绪就直接用，未就绪就后台装，**绝不阻塞启动**。
+///
+/// 为什么不让后端等下载：模型包 55MB，弱网要几分钟；应用必须先可用
+/// （关键词检索仍然能工作），语义检索等模型就位后重启生效。
+fn ensure_model_pack_at_startup(app: &tauri::AppHandle) -> Option<PathBuf> {
+    let models_dir = data_dir().join("models");
+    let Some(json) = read_bundled_model_manifest(app) else {
+        log::warn!("[qio] 没有 models.json：本次构建未附带模型包，语义检索退回关键词检索");
+        return None;
+    };
+    let manifest = match model_pack::parse_manifest(&json) {
+        Ok(manifest) => manifest,
+        Err(err) => {
+            log::warn!("[qio] models.json 不合法，语义检索退回关键词检索：{err}");
+            return None;
+        }
+    };
+    if model_pack::is_ready(&data_dir(), &manifest) {
+        log::info!("[qio] 模型包已就绪：{} {}", manifest.name, manifest.variant);
+        return Some(models_dir);
+    }
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let data = data_dir();
+        let install_dir = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()));
+        match model_pack::ensure_model_pack(&data, install_dir.as_deref(), &manifest) {
+            Ok(outcome) => {
+                log::info!(
+                    "[qio] 模型包安装完成：{}（{} 字节，来源 {}）；重启后语义检索生效",
+                    outcome.reason,
+                    outcome.bytes_used,
+                    outcome.source
+                );
+                let _ = handle.emit("qio://model-pack-ready", &outcome);
+            }
+            Err(err) => log::warn!("[qio] 模型包安装失败（语义检索退回关键词检索）：{err}"),
+        }
+    });
     Some(models_dir)
 }
 
@@ -609,26 +655,60 @@ async fn qio_refresh_updater_proxy() -> Result<Option<String>, String> {
 /// 清单由构建期打进资源（@BT@bundle.resources@BT@ 的 @BT@models.json@BT@）。这一条命令只回答
 /// 「用户数据目录里那一份是不是当前版本」，下载/解包在下一步接；
 /// 任何异常都只体现在返回值里，绝不 panic、不阻塞启动。
-#[tauri::command]
-fn qio_model_pack_status(app: tauri::AppHandle) -> model_pack::ModelPackStatus {
-    let manifest = app
+/// 读安装包里随附的模型包清单（缺失只记一条 warn，返回 None）。
+fn read_bundled_model_manifest(app: &tauri::AppHandle) -> Option<String> {
+    let path = app
         .path()
         .resolve("models.json", tauri::path::BaseDirectory::Resource)
-        .ok()
-        .and_then(|path| match std::fs::read_to_string(&path) {
-            Ok(text) => Some(text),
-            Err(err) => {
-                log::warn!("[qio] 读模型包清单失败（{}）：{err}", path.display());
-                None
-            }
-        });
+        .ok()?;
+    match std::fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(err) => {
+            log::warn!("[qio] 读模型包清单失败（{}）：{err}", path.display());
+            None
+        }
+    }
+}
+
+#[tauri::command]
+fn qio_model_pack_status(app: tauri::AppHandle) -> model_pack::ModelPackStatus {
+    let manifest = read_bundled_model_manifest(&app);
     let status = model_pack::status_from_json(&data_dir(), manifest.as_deref());
-    log::info!(
-        "[qio] 模型包状态：{}（{}）",
-        status.state,
-        status.detail
-    );
+    log::info!("[qio] 模型包状态：{}（{}）", status.state, status.detail);
     status
+}
+
+/// 确保模型包就位（M2-2）：已就绪直接返回；安装目录里有旧模型就先迁移；否则下载。
+///
+/// 下载/解包/发布全在阻塞线程里做（几十分钟级的 I/O 不能占事件循环），
+/// 失败只返回错误字符串 —— 调用方决定是否提示，绝不影响应用启动。
+#[tauri::command]
+async fn qio_model_pack_install(
+    app: tauri::AppHandle,
+) -> Result<model_pack::ModelPackOutcome, String> {
+    let Some(json) = read_bundled_model_manifest(&app) else {
+        return Err("安装包里没有 models.json：本次构建未附带模型包清单".to_string());
+    };
+    let manifest = model_pack::parse_manifest(&json)?;
+    let data = data_dir();
+    let install_dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()));
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = model_pack::ensure_model_pack(&data, install_dir.as_deref(), &manifest);
+        match &result {
+            Ok(outcome) => log::info!(
+                "[qio] 模型包安装完成：{}（{} 字节，来源 {}）",
+                outcome.reason,
+                outcome.bytes_used,
+                outcome.source
+            ),
+            Err(err) => log::warn!("[qio] 模型包安装失败：{err}"),
+        }
+        result
+    })
+    .await
+    .map_err(|err| format!("模型包安装任务失败：{err}"))?
 }
 
 /// 更新重启交接：前端在调用 plugin-process 的 relaunch() **之前**调用（见 services/updater.ts）。
@@ -2538,6 +2618,8 @@ fn main() {
             qio_refresh_updater_proxy,
             // 模型包就绪状态（M2-1）：只读清单与本地指纹，不联网。
             qio_model_pack_status,
+            // 模型包安装（M2-2）：迁移 / 下载 / 解包 / 发布；失败只返回错误，不影响启动。
+            qio_model_pack_install,
             // 更新重启交接：前端请求插件重启**之前**置位同会话交接事件（见 single_instance）。
             qio_arm_relaunch,
             // 附件：点击「附件」时的原生文件选择（Win32 对话框给真实路径；不新增 crate）

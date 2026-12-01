@@ -5,7 +5,7 @@
 - 设计意图与分层 → `docs/architecture.md`
 - 安装与运行 → `docs/SETUP.md`
 - 协作约定 → `AGENTS.md`
-最后核对：2026-11-30（**模型拆分 M1 已在 `feat/model-split-and-delta-20261130` 落地（未合并 main、未发版）：安装包不再内置模型，改为内容寻址的独立模型包；发布闸门新增 `model_pack` 检查（缺包 / 包被改 / 下载地址用第三方加速节点都会变红）**。最近一次发布仍是 QIO 0.3.5：互动板面无限点阵画布合入 main、CI 10/10 全绿、发布闸门 18 PASS / 0 FAIL、tag v0.3.5 与 GitHub Release 已上传，公开 latest.json 实测 version=0.3.5**：main `4c2751eb`（无限画布 `0aae9931` + 换行符敏感断言修复 `56f36cb8` + 版本号与发布说明 `7303fedc` + 两条时序敏感用例修复 `a411408d` / `4c2751eb`）；签名安装包 129,384,366 字节 / SHA256 `63da0bae…`；CI run `45599564436` 10/10 job success（30m35s）；tag `v0.3.5` 与 GitHub Release 已发布，公开 latest.json 实测 version=0.3.5、安装包 HEAD 200 / 129,384,366 字节；跨账号 / 真实签名更新链路 / GUI 真机矩阵 / Authenticode 仍 UNVERIFIED）。
+最后核对：2026-12-01（**模型包下载器已落地（M2）：多源 + Range 续传 + 整包/逐文件 sha256 + 原子发布 + 安装目录迁移；真实 OSS 联调 32.9 秒跑通**。**模型拆分 M1 已在 `feat/model-split-and-delta-20261130` 落地（未合并 main、未发版）：安装包不再内置模型，改为内容寻址的独立模型包；发布闸门新增 `model_pack` 检查（缺包 / 包被改 / 下载地址用第三方加速节点都会变红）**。最近一次发布仍是 QIO 0.3.5：互动板面无限点阵画布合入 main、CI 10/10 全绿、发布闸门 18 PASS / 0 FAIL、tag v0.3.5 与 GitHub Release 已上传，公开 latest.json 实测 version=0.3.5**：main `4c2751eb`（无限画布 `0aae9931` + 换行符敏感断言修复 `56f36cb8` + 版本号与发布说明 `7303fedc` + 两条时序敏感用例修复 `a411408d` / `4c2751eb`）；签名安装包 129,384,366 字节 / SHA256 `63da0bae…`；CI run `45599564436` 10/10 job success（30m35s）；tag `v0.3.5` 与 GitHub Release 已发布，公开 latest.json 实测 version=0.3.5、安装包 HEAD 200 / 129,384,366 字节；跨账号 / 真实签名更新链路 / GUI 真机矩阵 / Authenticode 仍 UNVERIFIED）。
 
 ① **本轮发布内容**：互动板面从「有限滚动模型」换成「视口 + 世界层」——唯一视图状态 `Viewport { x, y, scale }`，视口自己裁切、世界层只做一次 `translate + scale`，空板四个方向都能连续平移；板面坐标有符号（拖 A 跨过原点只改 A，B 的坐标 / 更新时间 / 撤销记录都不变）；点阵铺满视口（100% 仍 24px，缩小时按 2 的倍数合并点，相位取模收口）；新增「查看全部」（包围盒含负坐标、收起组用折叠后外框、适配比例可低于 25% 并成为后续缩放下限）；工具栏「添加」与双击空白处建卡共用正式创建逻辑；视野按 boardId 缓存。详见 `docs/releases/v0.3.5.md` 与下方 2026-11-25 里程碑条目。
 
@@ -6625,7 +6625,7 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 - 边界：初始焦点仍按 #38 落在第一个可用控件，只抑制本次说明浮层；速度调整只改星球低频令牌，不改变缓动曲线与其他高频动效。
 - 证据：`_lead-logs/fix-20261124-planet-close/{manage/montage.png,manage/frames/,mode/interactive-{640,500,430}x600.png}`、`_lead-logs/fix-20261124-colors/shots/07-planet-open-no-tooltip.png`；改动文件见本轮提交。
 
-### P112 — 模型拆分 M1：安装包去模型 + 内容寻址模型包（2026-11-30）
+### P114 — 模型拆分 M1：安装包去模型 + 内容寻址模型包（2026-11-30）
 
 - **Status：** completed（仅 M1；客户端下载与增量更新未开始）
 - 目标：模型不再随安装包分发，改为可独立更新的产物；应用本体更新时不再重复下载 90.9MB 模型。
@@ -6638,3 +6638,15 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 - 验证：`python scripts/release_gate.py --selftest` 14/14 通过（含「缺模型包」「模型包被改」「下载地址用第三方加速节点」三个新反例）；模型包连跑两次 sha256 相同（`9e1a582d…`，55,370,028 字节）；`model.onnx` 的 sha256 与 `fetch_model.py` 钉死的 fp32 值一致；`build_installer.ps1` 与改动脚本语法解析 0 错误；`fetch_model.py --dest` + `build_model_pack.py` 串跑产出同哈希。
 - 未验证边界：**没有跑完整 `tauri build`**（缺更新签名口令），所以「安装包实际体积」与「安装目录里没有 models」仍是估算与配置推断；客户端首启下载（M2）未实现，本分支新装机器暂时只有 BM25；`licenses/third-party.json` 与 `THIRD-PARTY-NOTICES.md` 里「随安装包分发 / 见 resources/models」的措辞尚未随模型包重新生成（合规事实不变：许可证与 NOTICE 已打进模型包内）。
 - 证据：分支 `feat/model-split-and-delta-20261130`（worktree `D:\qio-dev\qio-msd`）；设计 `docs/superpowers/specs/2026-11-29-model-split-and-delta-update.md`；计划 `docs/superpowers/plans/2026-11-30-model-split-and-delta-update.md`。
+
+### P115 — 模型包下载器与首启安装（2026-12-01）
+
+- **Status：** completed（M2；前端设置入口未做）
+- 已实现：
+  - `frontend/src-tauri/src/model_pack.rs`：下载（多源依次尝试、Range 续传、失败保留断点）→ 整包 sha256 校验 → 解包（只写清单列出的文件，逐文件边写边校验，路径一律过 `safe_join`）→ 原子发布（旧目录先挪开再改名）→ 写 `.ready` 指纹。
+  - 安装目录迁移：0.3.x 升级上来的机器如果安装目录里还留着 `models/`，先按清单校验再复制，**不重新下载**。
+  - 命令 `qio_model_pack_status`、`qio_model_pack_install`；启动时后台装包（不阻塞启动），成功后发 `qio://model-pack-ready` 事件。
+  - `Cargo.toml` 增加 `reqwest`(blocking/rustls)、`zip`(deflate-flate2)、`flate2`(rust_backend)：三者本就在 `Cargo.lock` 里，第三方声明不变。
+- 验证：`cargo test --bin qio` 71 passed（新增解包 deflate、篡改内容、未列出条目被忽略、发布替换旧目录、`verify_dir` 双分支等用例）；`cargo check` 0 warning；**真实联调**：模型包 55,370,028 字节上传到 OSS 后，`real_download_from_oss`（`--ignored`）32.9 秒跑通：下载 → 整包校验 → 解包 → 发布 → `.ready`，落盘逐文件与清单一致。
+- 未验证边界：前端设置页入口与进度显示未做（M2-3）；下载完成后的「重启后端生效」只写了日志与事件，没有自动重启；多实例并发安装没做锁（依赖单实例互斥）。
+- 证据：分支 `feat/model-split-and-delta-20261130`；设计 `docs/superpowers/specs/2026-11-29-model-split-and-delta-update.md`。

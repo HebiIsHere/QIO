@@ -241,6 +241,464 @@ pub fn status_from_json(data_dir: &Path, manifest_json: Option<&str>) -> ModelPa
     }
 }
 
+// ---------------------------------------------------------------------------
+// 下载 / 解包 / 发布（M2-2）
+// ---------------------------------------------------------------------------
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use sha2::{Digest, Sha256};
+
+/// 一次安装的结果（给界面与日志用）。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ModelPackOutcome {
+    pub installed: bool,
+    /// `already-ready` / `migrated` / `downloaded`
+    pub reason: String,
+    /// 实际从网络读到的字节（0 = 没下载）
+    pub bytes_used: u64,
+    /// 成功的来源（URL 或 `install-dir`）
+    pub source: String,
+}
+
+fn next_seq() -> u64 {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    SEQ.fetch_add(1, Ordering::SeqCst)
+}
+
+fn outcome(installed: bool, reason: &str, bytes_used: u64, source: &str) -> ModelPackOutcome {
+    ModelPackOutcome {
+        installed,
+        reason: reason.to_string(),
+        bytes_used,
+        source: source.to_string(),
+    }
+}
+
+/// 文件的 sha256（十六进制小写）。
+pub fn sha256_of_file(path: &Path) -> Result<String, String> {
+    let mut file =
+        File::open(path).map_err(|e| format!("打开 {} 失败：{e}", path.display()))?;
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut file, &mut hasher)
+        .map_err(|e| format!("读 {} 失败：{e}", path.display()))?;
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+/// 目录里的文件是否与清单逐一对上（体积 + sha256）。
+pub fn verify_dir(root: &Path, manifest: &PackManifest) -> Result<(), String> {
+    for entry in &manifest.files {
+        let target = safe_join(root, &entry.path)?;
+        let meta = fs::metadata(&target)
+            .map_err(|_| format!("{} 不存在", entry.path))?;
+        if meta.len() != entry.size {
+            return Err(format!(
+                "{} 体积不符：期望 {} / 实际 {}",
+                entry.path,
+                entry.size,
+                meta.len()
+            ));
+        }
+        let actual = sha256_of_file(&target)?;
+        if !actual.eq_ignore_ascii_case(&entry.sha256) {
+            return Err(format!("{} 内容与清单哈希不符", entry.path));
+        }
+    }
+    Ok(())
+}
+
+fn verify_zip(path: &Path, manifest: &PackManifest) -> Result<(), String> {
+    let meta = fs::metadata(path).map_err(|e| format!("读不到模型包：{e}"))?;
+    if meta.len() != manifest.size {
+        return Err(format!(
+            "模型包体积不符：期望 {} / 实际 {}",
+            manifest.size,
+            meta.len()
+        ));
+    }
+    let actual = sha256_of_file(path)?;
+    if !actual.eq_ignore_ascii_case(&manifest.sha256) {
+        return Err(format!(
+            "模型包 sha256 不符：期望 {}… / 实际 {}…",
+            &manifest.sha256[..12],
+            &actual[..12]
+        ));
+    }
+    Ok(())
+}
+
+/// 建 HTTP 客户端：TLS 用依赖树里已有的 rustls(ring) + 系统证书校验。
+///
+/// 为什么不用 reqwest 自带的 rustls feature：它会拉进 aws-lc-rs（C 实现 + cmake，
+/// 16 个新 crate），而这两块本来就在依赖树里 —— 不该为一次下载扩依赖面。
+fn build_http_client() -> Result<reqwest::blocking::Client, String> {
+    use rustls_platform_verifier::BuilderVerifierExt;
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let tls = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| format!("TLS 协议版本初始化失败：{e}"))?
+        .with_platform_verifier()
+        .map_err(|e| format!("系统证书校验器初始化失败：{e}"))?
+        .with_no_client_auth();
+    reqwest::blocking::Client::builder()
+        .tls_backend_preconfigured(tls)
+        .connect_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(900))
+        .build()
+        .map_err(|e| format!("建 HTTP 客户端失败：{e}"))
+}
+
+/// 从单个 URL 拉取（支持 Range 续传）。文件落在 `partial`，成功后已校验整包。
+fn fetch_into(url: &str, partial: &Path, manifest: &PackManifest) -> Result<(), String> {
+    let mut offset = fs::metadata(partial).map(|m| m.len()).unwrap_or(0);
+    if offset > manifest.size {
+        let _ = fs::remove_file(partial);
+        offset = 0;
+    }
+    if offset == manifest.size {
+        return verify_zip(partial, manifest);
+    }
+
+    let client = build_http_client()?;
+    let mut request = client.get(url);
+    if offset > 0 {
+        request = request.header("Range", format!("bytes={offset}-"));
+    }
+    let mut response = request.send().map_err(|e| format!("请求失败：{e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+    // 服务器不认 Range（回 200）时从头写，不能接在旧字节后面。
+    let resumed = offset > 0 && response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+    if !resumed {
+        offset = 0;
+    }
+    let mut file = if resumed {
+        OpenOptions::new()
+            .append(true)
+            .open(partial)
+            .map_err(|e| format!("打开断点文件失败：{e}"))?
+    } else {
+        File::create(partial).map_err(|e| format!("创建下载文件失败：{e}"))?
+    };
+
+    let mut buffer = vec![0u8; 256 * 1024];
+    let mut written = offset;
+    let mut next_log = 32 * 1024 * 1024;
+    loop {
+        let read = response
+            .read(&mut buffer)
+            .map_err(|e| format!("读响应失败：{e}"))?;
+        if read == 0 {
+            break;
+        }
+        file.write_all(&buffer[..read])
+            .map_err(|e| format!("写下载文件失败：{e}"))?;
+        written += read as u64;
+        if written >= next_log {
+            log::info!("[qio] 模型包下载中：{written}/{} 字节", manifest.size);
+            next_log += 32 * 1024 * 1024;
+        }
+    }
+    file.sync_all().map_err(|e| format!("落盘失败：{e}"))?;
+    drop(file);
+
+    if written != manifest.size {
+        return Err(format!(
+            "下载不完整：期望 {} / 实际 {written}（保留断点供续传）",
+            manifest.size
+        ));
+    }
+    verify_zip(partial, manifest)
+}
+
+/// 依次尝试清单里的下载地址；失败的保留断点，下一个地址从断点续。
+fn download_pack(manifest: &PackManifest, models_root: &Path) -> Result<(std::path::PathBuf, String), String> {
+    let partial_dir = models_root.join(".partial");
+    fs::create_dir_all(&partial_dir).map_err(|e| format!("建断点目录失败：{e}"))?;
+    let partial = partial_dir.join(format!("{}.zip", manifest.sha256));
+    let mut last = String::from("清单里没有下载地址");
+    for url in &manifest.urls {
+        match fetch_into(url, &partial, manifest) {
+            Ok(()) => {
+                log::info!("[qio] 模型包下载完成：{url}");
+                return Ok((partial.clone(), url.clone()));
+            }
+            Err(err) => {
+                log::warn!("[qio] 模型包下载失败（{url}）：{err}");
+                last = format!("{url} => {err}");
+            }
+        }
+    }
+    Err(format!("全部下载地址都失败：{last}"))
+}
+
+/// 解包：只写清单列出的文件，逐个边写边校验（体积 + sha256），路径一律过 safe_join。
+pub fn extract_pack(zip_path: &Path, staging: &Path, manifest: &PackManifest) -> Result<(), String> {
+    let file = File::open(zip_path).map_err(|e| format!("打开模型包失败：{e}"))?;
+    let mut archive =
+        zip::ZipArchive::new(file).map_err(|e| format!("不是合法 zip：{e}"))?;
+    for entry in &manifest.files {
+        let target = safe_join(staging, &entry.path)?;
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("建目录失败：{e}"))?;
+        }
+        let mut source = archive
+            .by_name(&entry.path)
+            .map_err(|e| format!("包内缺少 {}：{e}", entry.path))?;
+        let mut out = File::create(&target).map_err(|e| format!("写 {} 失败：{e}", target.display()))?;
+        let mut hasher = Sha256::new();
+        let mut buffer = vec![0u8; 256 * 1024];
+        let mut total: u64 = 0;
+        loop {
+            let read = source.read(&mut buffer).map_err(|e| format!("解 {} 失败：{e}", entry.path))?;
+            if read == 0 {
+                break;
+            }
+            out.write_all(&buffer[..read]).map_err(|e| format!("写 {} 失败：{e}", target.display()))?;
+            hasher.update(&buffer[..read]);
+            total += read as u64;
+        }
+        drop(source);
+        if total != entry.size {
+            return Err(format!("{} 解包体积不符：期望 {} / 实际 {total}", entry.path, entry.size));
+        }
+        let actual = format!("{:x}", hasher.finalize());
+        if !actual.eq_ignore_ascii_case(&entry.sha256) {
+            return Err(format!("{} 解包后哈希不符", entry.path));
+        }
+    }
+    Ok(())
+}
+
+/// 原子发布：先把旧目录挪开，再把 staging 改名过去。
+fn publish(staging: &Path, target: &Path) -> Result<(), String> {
+    let name = target
+        .file_name()
+        .map(|v| v.to_string_lossy().to_string())
+        .unwrap_or_else(|| "model".to_string());
+    let backup = target.with_file_name(format!("{name}.old-{}", std::process::id()));
+    if target.exists() {
+        let _ = fs::remove_dir_all(&backup);
+        fs::rename(target, &backup).map_err(|e| format!("挪开旧模型目录失败：{e}"))?;
+    }
+    fs::rename(staging, target).map_err(|e| format!("发布模型目录失败：{e}"))?;
+    let _ = fs::remove_dir_all(&backup);
+    Ok(())
+}
+
+/// 从安装目录迁移（0.3.x 升级上来的机器：老安装包把模型解在了安装目录里）。
+fn try_migrate(data_dir: &Path, install_dir: &Path, manifest: &PackManifest) -> Result<bool, String> {
+    let source = install_dir.join("models").join(&manifest.name);
+    if !source.is_dir() {
+        return Ok(false);
+    }
+    if let Err(err) = verify_dir(&source, manifest) {
+        log::info!("[qio] 安装目录里的模型与当前清单不一致，改为下载：{err}");
+        return Ok(false);
+    }
+    let models_root = data_dir.join("models");
+    fs::create_dir_all(&models_root).map_err(|e| format!("建目录失败：{e}"))?;
+    let staging = models_root.join(format!(".staging-{}-{}", std::process::id(), next_seq()));
+    let _ = fs::remove_dir_all(&staging);
+    for entry in &manifest.files {
+        let from = safe_join(&source, &entry.path)?;
+        let to = safe_join(&staging, &entry.path)?;
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("建目录失败：{e}"))?;
+        }
+        fs::copy(&from, &to).map_err(|e| format!("复制 {} 失败：{e}", entry.path))?;
+    }
+    publish(&staging, &model_dir(data_dir, &manifest.name))?;
+    fs::write(ready_file(data_dir, &manifest.name), manifest.fingerprint())
+        .map_err(|e| format!("写 .ready 失败：{e}"))?;
+    log::info!("[qio] 已从安装目录迁移模型（不重新下载）");
+    Ok(true)
+}
+
+/// 确保模型包就位；已就绪或迁移成功时不联网。
+pub fn ensure_model_pack(
+    data_dir: &Path,
+    install_dir: Option<&Path>,
+    manifest: &PackManifest,
+) -> Result<ModelPackOutcome, String> {
+    if is_ready(data_dir, manifest) {
+        return Ok(outcome(false, "already-ready", 0, ""));
+    }
+    if let Some(dir) = install_dir {
+        if try_migrate(data_dir, dir, manifest)? {
+            return Ok(outcome(false, "migrated", 0, "install-dir"));
+        }
+    }
+    let models_root = data_dir.join("models");
+    fs::create_dir_all(&models_root).map_err(|e| format!("建模型目录失败：{e}"))?;
+    let (zip_path, source) = download_pack(manifest, &models_root)?;
+    let bytes = fs::metadata(&zip_path).map(|m| m.len()).unwrap_or(0);
+
+    let staging = models_root.join(format!(".staging-{}-{}", std::process::id(), next_seq()));
+    let _ = fs::remove_dir_all(&staging);
+    fs::create_dir_all(&staging).map_err(|e| format!("建暂存目录失败：{e}"))?;
+    if let Err(err) = extract_pack(&zip_path, &staging, manifest) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(err);
+    }
+    publish(&staging, &model_dir(data_dir, &manifest.name))?;
+    fs::write(ready_file(data_dir, &manifest.name), manifest.fingerprint())
+        .map_err(|e| format!("写 .ready 失败：{e}"))?;
+    let _ = fs::remove_file(&zip_path);
+    let _ = fs::remove_dir(&models_root.join(".partial"));
+    log::info!("[qio] 模型包已就位（{bytes} 字节，来源 {source}）");
+    Ok(outcome(true, "downloaded", bytes, &source))
+}
+
+#[cfg(test)]
+mod install_tests {
+    use super::*;
+    use zip::write::SimpleFileOptions;
+
+    fn manifest_for(files: &[(&str, &[u8])]) -> PackManifest {
+        let entries = files
+            .iter()
+            .map(|(path, data)| PackFile {
+                path: (*path).to_string(),
+                size: data.len() as u64,
+                sha256: format!("{:x}", Sha256::digest(data)),
+            })
+            .collect::<Vec<_>>();
+        PackManifest {
+            schema: 1,
+            name: "fake-model".to_string(),
+            variant: "fp32".to_string(),
+            version: "test".to_string(),
+            sha256: "a".repeat(64),
+            size: 1,
+            urls: vec!["https://example.invalid/x.zip".to_string()],
+            files: entries,
+        }
+    }
+
+    fn write_zip(path: &Path, entries: &[(&str, &[u8])], method: zip::CompressionMethod) {
+        let file = File::create(path).unwrap();
+        let mut writer = zip::ZipWriter::new(file);
+        let options = SimpleFileOptions::default().compression_method(method);
+        for (name, data) in entries {
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(data).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+
+    #[test]
+    fn extracts_deflated_entries_and_verifies() {
+        let dir = std::env::temp_dir().join(format!("qio-extract-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let zip_path = dir.join("pack.zip");
+        write_zip(&zip_path, &[("model.onnx", b"MODEL-BYTES")], zip::CompressionMethod::Deflated);
+
+        let manifest = manifest_for(&[("model.onnx", b"MODEL-BYTES")]);
+        let staging = dir.join("staging");
+        fs::create_dir_all(&staging).unwrap();
+        extract_pack(&zip_path, &staging, &manifest).expect("应当解包成功");
+        assert_eq!(fs::read(staging.join("model.onnx")).unwrap(), b"MODEL-BYTES");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_tampered_content() {
+        let dir = std::env::temp_dir().join(format!("qio-extract-bad-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let zip_path = dir.join("pack.zip");
+        write_zip(&zip_path, &[("model.onnx", b"TAMPERED")], zip::CompressionMethod::Stored);
+
+        let manifest = manifest_for(&[("model.onnx", b"ORIGINAL")]);
+        let staging = dir.join("staging");
+        fs::create_dir_all(&staging).unwrap();
+        let err = extract_pack(&zip_path, &staging, &manifest).unwrap_err();
+        assert!(err.contains("体积不符") || err.contains("哈希不符"), "实际：{err}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ignores_unlisted_entries() {
+        let dir = std::env::temp_dir().join(format!("qio-extract-extra-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let zip_path = dir.join("pack.zip");
+        write_zip(
+            &zip_path,
+            &[("model.onnx", b"OK"), ("../evil.txt", b"BAD")],
+            zip::CompressionMethod::Stored,
+        );
+
+        let manifest = manifest_for(&[("model.onnx", b"OK")]);
+        let staging = dir.join("staging");
+        fs::create_dir_all(&staging).unwrap();
+        extract_pack(&zip_path, &staging, &manifest).expect("未列出的条目应当被忽略");
+        assert!(staging.join("model.onnx").exists());
+        assert!(!dir.join("evil.txt").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn publish_replaces_previous_directory() {
+        let dir = std::env::temp_dir().join(format!("qio-publish-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let old = dir.join("model");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("stale.txt"), b"OLD").unwrap();
+
+        let staging = dir.join("staging");
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(staging.join("model.onnx"), b"NEW").unwrap();
+
+        publish(&staging, &old).expect("发布应当成功");
+        assert!(!old.join("stale.txt").exists(), "旧文件必须被清掉");
+        assert_eq!(fs::read(old.join("model.onnx")).unwrap(), b"NEW");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn verify_dir_reports_mismatch() {
+        let dir = std::env::temp_dir().join(format!("qio-verify-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let manifest = manifest_for(&[("model.onnx", b"RIGHT")]);
+        // 体积不符
+        fs::write(dir.join("model.onnx"), b"MUCH-LONGER-CONTENT").unwrap();
+        let err = verify_dir(&dir, &manifest).unwrap_err();
+        assert!(err.contains("体积不符"), "实际：{err}");
+        // 同体积、内容不同 → 必须由哈希挡住
+        fs::write(dir.join("model.onnx"), b"WRONG").unwrap();
+        let err = verify_dir(&dir, &manifest).unwrap_err();
+        assert!(err.contains("哈希不符"), "实际：{err}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// 真实下载联调：只有设置了 QIO_TEST_PACK_MANIFEST 才会跑（默认不联网）。
+    #[test]
+    #[ignore]
+    fn real_download_from_oss() {
+        let Ok(path) = std::env::var("QIO_TEST_PACK_MANIFEST") else {
+            return;
+        };
+        let json = fs::read_to_string(&path).expect("读不到清单");
+        let manifest = parse_manifest(&json).expect("清单解析失败");
+        let base = std::env::temp_dir().join(format!("qio-real-pack-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let outcome = ensure_model_pack(&base, None, &manifest).expect("下载/解包/发布失败");
+        assert_eq!(outcome.reason, "downloaded");
+        assert!(is_ready(&base, &manifest), "完成后应当是就绪状态");
+        verify_dir(&model_dir(&base, &manifest.name), &manifest).expect("落盘内容应当与清单一致");
+        let _ = fs::remove_dir_all(&base);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
