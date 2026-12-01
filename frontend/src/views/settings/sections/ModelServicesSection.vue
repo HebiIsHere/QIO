@@ -12,6 +12,7 @@
  */
 import { onErrorCaptured, ref } from "vue";
 import ModelServicesPanel from "../../../components/models/ModelServicesPanel.vue";
+import ModelPackCard from "../../../components/models/ModelPackCard.vue";
 import { settingsErrorText } from "../../../composables/useQioSettingsSave";
 import SearchConfigGroup from "./SearchConfigGroup.vue";
 
@@ -40,6 +41,17 @@ onErrorCaptured((error) => {
         </div>
       </div>
       <ModelServicesPanel v-else />
+    </div>
+
+    <div class="set-block" data-settings-key="models.pack">
+      <header class="set-section__head">
+        <h2>语义检索模型</h2>
+        <p class="set-section__desc">
+          用于话题与记忆的语义检索（本地 ONNX，不上传任何内容）。安装包不再内置模型，
+          首次使用时下载一次即可；换版本由 QIO 自己校验哈希。
+        </p>
+      </header>
+      <ModelPackCard />
     </div>
 
     <SearchConfigGroup />

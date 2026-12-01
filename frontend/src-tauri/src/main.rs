@@ -694,8 +694,25 @@ async fn qio_model_pack_install(
     let install_dir = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()));
+    let emitter = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let result = model_pack::ensure_model_pack(&data, install_dir.as_deref(), &manifest);
+        // 进度事件：200ms 节流，免得 256KB 一块就往 IPC 里塞一次。
+        let mut last = Instant::now() - Duration::from_secs(1);
+        let mut on_progress = |done: u64, total: u64| {
+            if done == total || last.elapsed() >= Duration::from_millis(200) {
+                last = Instant::now();
+                let _ = emitter.emit(
+                    "qio://model-pack-progress",
+                    serde_json::json!({ "downloaded": done, "total": total }),
+                );
+            }
+        };
+        let result = model_pack::ensure_model_pack_with_progress(
+            &data,
+            install_dir.as_deref(),
+            &manifest,
+            &mut on_progress,
+        );
         match &result {
             Ok(outcome) => log::info!(
                 "[qio] 模型包安装完成：{}（{} 字节，来源 {}）",

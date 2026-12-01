@@ -6641,12 +6641,13 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 
 ### P115 — 模型包下载器与首启安装（2026-12-01）
 
-- **Status：** completed（M2；前端设置入口未做）
+- **Status：** completed（M2 全部：壳侧下载 + 前端设置入口）
 - 已实现：
   - `frontend/src-tauri/src/model_pack.rs`：下载（多源依次尝试、Range 续传、失败保留断点）→ 整包 sha256 校验 → 解包（只写清单列出的文件，逐文件边写边校验，路径一律过 `safe_join`）→ 原子发布（旧目录先挪开再改名）→ 写 `.ready` 指纹。
   - 安装目录迁移：0.3.x 升级上来的机器如果安装目录里还留着 `models/`，先按清单校验再复制，**不重新下载**。
-  - 命令 `qio_model_pack_status`、`qio_model_pack_install`；启动时后台装包（不阻塞启动），成功后发 `qio://model-pack-ready` 事件。
+  - 命令 `qio_model_pack_status`、`qio_model_pack_install`；启动时后台装包（不阻塞启动），成功后发 `qio://model-pack-ready` 事件；下载过程每 200ms 发一次 `qio://model-pack-progress`（带已下载/总大小）。
+  - 前端：设置页「模型与服务 → 语义检索模型」卡片（状态 / 下载按钮 / 百分比进度 / 失败原文 / 重启后生效提示），服务层 `frontend/src/services/modelPack.ts`，设置搜索索引新增 `models.pack`。
   - `Cargo.toml` 增加 `reqwest`(blocking/rustls)、`zip`(deflate-flate2)、`flate2`(rust_backend)：三者本就在 `Cargo.lock` 里，第三方声明不变。
 - 验证：`cargo test --bin qio` 71 passed（新增解包 deflate、篡改内容、未列出条目被忽略、发布替换旧目录、`verify_dir` 双分支等用例）；`cargo check` 0 warning；**真实联调**：模型包 55,370,028 字节上传到 OSS 后，`real_download_from_oss`（`--ignored`）32.9 秒跑通：下载 → 整包校验 → 解包 → 发布 → `.ready`，落盘逐文件与清单一致。
-- 未验证边界：前端设置页入口与进度显示未做（M2-3）；下载完成后的「重启后端生效」只写了日志与事件，没有自动重启；多实例并发安装没做锁（依赖单实例互斥）。
+- 未验证边界：**没有做真机视觉检查**（前端只跑了 `vue-tsc` 与定向 vitest，没有起应用截图）；下载完成后的「重启后端生效」只写了日志与事件，没有自动重启；多实例并发安装没做锁（依赖单实例互斥）；进度事件只按大小节流，没有做「已完成」终态事件。
 - 证据：分支 `feat/model-split-and-delta-20261130`；设计 `docs/superpowers/specs/2026-11-29-model-split-and-delta-update.md`。

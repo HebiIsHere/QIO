@@ -352,7 +352,12 @@ fn build_http_client() -> Result<reqwest::blocking::Client, String> {
 }
 
 /// 从单个 URL 拉取（支持 Range 续传）。文件落在 `partial`，成功后已校验整包。
-fn fetch_into(url: &str, partial: &Path, manifest: &PackManifest) -> Result<(), String> {
+fn fetch_into(
+    url: &str,
+    partial: &Path,
+    manifest: &PackManifest,
+    on_progress: &mut dyn FnMut(u64, u64),
+) -> Result<(), String> {
     let mut offset = fs::metadata(partial).map(|m| m.len()).unwrap_or(0);
     if offset > manifest.size {
         let _ = fs::remove_file(partial);
@@ -387,6 +392,7 @@ fn fetch_into(url: &str, partial: &Path, manifest: &PackManifest) -> Result<(), 
 
     let mut buffer = vec![0u8; 256 * 1024];
     let mut written = offset;
+    on_progress(written, manifest.size);
     let mut next_log = 32 * 1024 * 1024;
     loop {
         let read = response
@@ -400,6 +406,7 @@ fn fetch_into(url: &str, partial: &Path, manifest: &PackManifest) -> Result<(), 
         written += read as u64;
         if written >= next_log {
             log::info!("[qio] 模型包下载中：{written}/{} 字节", manifest.size);
+            on_progress(written, manifest.size);
             next_log += 32 * 1024 * 1024;
         }
     }
@@ -416,13 +423,17 @@ fn fetch_into(url: &str, partial: &Path, manifest: &PackManifest) -> Result<(), 
 }
 
 /// 依次尝试清单里的下载地址；失败的保留断点，下一个地址从断点续。
-fn download_pack(manifest: &PackManifest, models_root: &Path) -> Result<(std::path::PathBuf, String), String> {
+fn download_pack(
+    manifest: &PackManifest,
+    models_root: &Path,
+    on_progress: &mut dyn FnMut(u64, u64),
+) -> Result<(std::path::PathBuf, String), String> {
     let partial_dir = models_root.join(".partial");
     fs::create_dir_all(&partial_dir).map_err(|e| format!("建断点目录失败：{e}"))?;
     let partial = partial_dir.join(format!("{}.zip", manifest.sha256));
     let mut last = String::from("清单里没有下载地址");
     for url in &manifest.urls {
-        match fetch_into(url, &partial, manifest) {
+        match fetch_into(url, &partial, manifest, on_progress) {
             Ok(()) => {
                 log::info!("[qio] 模型包下载完成：{url}");
                 return Ok((partial.clone(), url.clone()));
@@ -520,10 +531,24 @@ fn try_migrate(data_dir: &Path, install_dir: &Path, manifest: &PackManifest) -> 
 }
 
 /// 确保模型包就位；已就绪或迁移成功时不联网。
+/// 不带进度的入口（启动期用：只写日志）。
 pub fn ensure_model_pack(
     data_dir: &Path,
     install_dir: Option<&Path>,
     manifest: &PackManifest,
+) -> Result<ModelPackOutcome, String> {
+    if is_ready(data_dir, manifest) {
+        return Ok(outcome(false, "already-ready", 0, ""));
+    }
+    ensure_model_pack_with_progress(data_dir, install_dir, manifest, &mut |_, _| {})
+}
+
+/// 带进度回调的版本：`on_progress(已下载, 总大小)` 在下载过程中被调用（含续传起点）。
+pub fn ensure_model_pack_with_progress(
+    data_dir: &Path,
+    install_dir: Option<&Path>,
+    manifest: &PackManifest,
+    on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<ModelPackOutcome, String> {
     if is_ready(data_dir, manifest) {
         return Ok(outcome(false, "already-ready", 0, ""));
@@ -535,7 +560,7 @@ pub fn ensure_model_pack(
     }
     let models_root = data_dir.join("models");
     fs::create_dir_all(&models_root).map_err(|e| format!("建模型目录失败：{e}"))?;
-    let (zip_path, source) = download_pack(manifest, &models_root)?;
+    let (zip_path, source) = download_pack(manifest, &models_root, on_progress)?;
     let bytes = fs::metadata(&zip_path).map(|m| m.len()).unwrap_or(0);
 
     let staging = models_root.join(format!(".staging-{}-{}", std::process::id(), next_seq()));
