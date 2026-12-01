@@ -19,6 +19,8 @@
  * 测试不依赖 Tauri 运行时：纯函数直接测，插件实现用动态 import，只在使用时才加载。
  */
 
+import { requestClose } from "./desktop";
+
 export type UpdateErrorKind = "network" | "signature" | "installer" | "unknown";
 
 export interface UpdateInfo {
@@ -381,6 +383,78 @@ async function resetBackendConnectionCache(): Promise<void> {
  * 动态 import 是刻意的 —— 在浏览器（开发预览 / 单测）里没有 Tauri 运行时，
  * 静态 import 会让整个模块加载失败，而这一层本可以只做纯函数。
  */
+/** 壳侧增量更新准备完成后返回的东西（与 Rust 侧 PreparedUpdate 对齐）。 */
+interface PreparedUpdate {
+  version: string;
+  files: number;
+  bytes: number;
+  staging_dir: string;
+}
+
+const INCREMENTAL_PROGRESS_EVENT = "qio://update-progress";
+
+/**
+ * 先试增量更新（清单 v2 + 文件级替换）。
+ *
+ * 返回 true = 已经交给更新助手并进入退出流程，调用方**不要**再走整包；
+ * 返回 false = 增量不可用，调用方回退到 Tauri 的整包路径。
+ *
+ * 安全边界：apply 成功之后不再回退 —— 助手已经在等本进程退出，
+ * 这时若再跑整包安装器，两套安装机制会互相踩。宁可这次不更新，也不并发。
+ */
+async function tryIncrementalUpdate(
+  invoke: Invoke,
+  onProgress: (progress: UpdateProgress) => void,
+  onStage?: (stage: UpdateStage) => void,
+): Promise<boolean> {
+  let prepared: PreparedUpdate;
+  try {
+    prepared = await invoke<PreparedUpdate>("qio_update_prepare");
+  } catch (error) {
+    console.info("[qio] 增量更新不可用（回退整包）：", error);
+    return false;
+  }
+  if (!prepared || !prepared.version) {
+    console.info("[qio] 增量更新没有给出目标版本（回退整包）");
+    return false;
+  }
+
+  // 进度只是展示：拿不到监听也不影响更新本身
+  let unlisten: (() => void) | null = null;
+  try {
+    const { listen } = await import("@tauri-apps/api/event");
+    unlisten = await listen<{ downloaded: number; total: number }>(
+      INCREMENTAL_PROGRESS_EVENT,
+      (event) => {
+        const payload = event.payload;
+        if (!payload || !payload.total) return;
+        onProgress({
+          downloaded: payload.downloaded,
+          total: payload.total,
+          percent: Math.min(100, Math.round((payload.downloaded / payload.total) * 100)),
+        });
+      },
+    );
+  } catch (error) {
+    console.warn("[qio] 订阅增量更新进度失败（不影响更新）：", error);
+  }
+
+  try {
+    onStage?.("preparing");
+    await invoke("qio_update_apply", { version: prepared.version });
+  } catch (error) {
+    unlisten?.();
+    console.warn("[qio] 增量更新应用失败（回退整包）：", error);
+    return false;
+  }
+  unlisten?.();
+
+  onStage?.("installing");
+  // 助手在等本进程退出后才替换文件；退出走既有的 quit 流程（后端有界收尾）。
+  await requestClose("quit");
+  return true;
+}
+
 export async function tauriUpdaterApi(): Promise<UpdaterApi> {
   const [{ check }, { relaunch }, { getVersion }, { invoke }] = await Promise.all([
     import("@tauri-apps/plugin-updater"),
@@ -444,6 +518,11 @@ export async function tauriUpdaterApi(): Promise<UpdaterApi> {
       }
     },
     downloadAndInstall: async (onProgress, options) => {
+      // 0) 先试增量：成功就直接进入退出流程，失败再走下面的整包路径。
+      if (await tryIncrementalUpdate(invokeCommand, onProgress, options?.onStage)) {
+        return;
+      }
+
       // 1) 本次操作的代理上下文：检查得到的 Update 会带着它进入下载/安装
       const proxy = await resolveOperationProxy(invokeCommand);
       const update = await check(proxy ? { proxy } : undefined);
