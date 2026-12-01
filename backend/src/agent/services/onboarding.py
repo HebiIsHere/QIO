@@ -38,7 +38,8 @@ MIGRATION_VERSION = "0.1.7"
 # 话题来源标记（写在 nodes.meta.origin）：
 # - system_default：程序自动补的「默认话题」，空壳不算用户内容；
 # - user / onboarding：用户明确创建（或首次引导按用户目标创建）的话题。
-# 旧库没有标记时不做猜测，改用可证实历史（片段/消息/anchor/关联/板面/知识）判断。
+# system_default 与旧库无标记的话题都不做猜测，改用可证实历史（片段/消息/
+# anchor/关联/板面/知识）判断：默认话题也可能沿用了真实对话，空壳才按空库算。
 AUTO_TOPIC_ORIGIN = "system_default"
 USER_TOPIC_ORIGINS = frozenset({"user", "onboarding"})
 
@@ -213,8 +214,8 @@ class OnboardingService:
         """本机是否已经有真实内容（不是「表里有几行」）。
 
         排除：
-        - 程序自动补的 system_default 空话题（0.3.5 之前没有标记的同类空壳，
-          若也没有可证实历史，同样不算内容）；
+        - 程序自动补且没有可证实历史的 system_default 空话题（0.3.5 之前没有
+          标记的同类空壳同理）；挂过真实片段/anchor/关联/板面则算用过；
         - 空用户根节点（用户锚点由系统懒创建，本身不代表用过）。
         保留：实际消息、真实使用过/用户创建的话题、知识、实体卡、实体节点、
         板面提交（互动模式的真实产物）。
@@ -241,6 +242,11 @@ class OnboardingService:
                 meta = {}
             origin = self._topic_origin(meta)
             if origin == AUTO_TOPIC_ORIGIN:
+                # #3：程序自动补的默认话题也可能沿用了真实历史（隔离库里只剩它，
+                # 但下面已有有效片段/anchor/关联/板面）。空壳仍按空库处理；
+                # 有可证实历史就说明确实用过。只读判断：不改写节点、不改来源标记。
+                if self._topic_has_provable_history(row["id"]):
+                    return True
                 continue
             if origin in USER_TOPIC_ORIGINS:
                 return True

@@ -81,6 +81,54 @@ def test_auto_default_topic_is_not_content_and_is_not_mutated(client, db_conn):
     assert db_conn.execute("SELECT COUNT(*) AS n FROM nodes").fetchone()["n"] == 1
 
 
+def test_system_default_topic_with_real_history_counts_as_content(client, db_conn):
+    """#3：系统默认话题也可能是沿用了历史的老话题，有真实片段就不是空库。
+
+    回归场景：隔离库没有模型、消息或其他内容，只有一个 origin=system_default 的
+    默认话题，但下面已有一条有效历史片段。基线把「来源标记」判断放在历史查询之前
+    直接 continue，于是 /api/onboarding/status 错报 has_content=false；同样的片段
+    挂到无来源标记的旧话题上却返回 true。
+    """
+    topic_id = client.app.state.ctx.current_topic()
+    node = NodeService(db_conn).get(topic_id)
+    assert node is not None
+    assert node.meta == {"origin": "system_default"}
+    before = (node.name, dict(node.meta), node.updated_at)
+
+    _insert_fragment(db_conn, topic_id)
+
+    body = _status(client)
+    # 场景细节：这台机器没有可用模型，判定只能靠「确实用过」的历史
+    assert body["has_credential"] is False
+    assert body["has_content"] is True
+    assert body["can_skip_credential"] is True
+    assert body["required_setup_complete"] is True
+
+    # 只读判定：不改写来源标记，也不动节点本身
+    after = NodeService(db_conn).get(topic_id)
+    assert after is not None
+    assert (after.name, dict(after.meta), after.updated_at) == before
+
+
+def test_system_default_topic_with_only_init_placeholder_is_not_content(client, db_conn):
+    """对照：系统默认话题只有初始化占位（无片段/消息/anchor）→ 仍按空库处理。"""
+    topic_id = client.app.state.ctx.current_topic()
+    # 用户根节点同样由系统懒创建，属于初始化占位
+    NodeService(db_conn).get_or_create_user_root()
+
+    for table in ("fragments", "messages", "cursor"):
+        assert db_conn.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()["n"] == 0
+
+    body = _status(client)
+    assert body["has_content"] is False
+    assert body["can_skip_credential"] is False
+    assert body["required_setup_complete"] is False
+    assert body["show_wizard"] is True
+    node = NodeService(db_conn).get(topic_id)
+    assert node is not None
+    assert node.meta == {"origin": "system_default"}
+
+
 def test_legacy_isolated_empty_topic_is_not_content_and_stays_untouched(client, db_conn):
     """旧库没有来源标记的孤立空壳：无法判定「用户创建」，按未使用处理。
 
