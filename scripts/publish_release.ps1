@@ -60,9 +60,15 @@ Write-Utf8NoBom -Path $manifest -Text ($json | ConvertTo-Json -Depth 4)
 #  内置模型与清单是否逐字节一致……）。历史教训：包里带的是早一个多月的后端，
 # 装上去模型加载失败、静默退回 BM25，而包看起来是好的。
 # 不过闸门就绝不发 —— 这一条是有意做成硬阻断的，不要改成 continue-on-error。
+#
+# --formal 是**发布模式**：安装包内缺 qio.exe / qio-backend.exe /
+# qio-uninstall-helper.exe、找不到解包工具（7-Zip）、缺 signtool、安装器或任一
+# 随包程序的 Authenticode 不可信，都会是 FAIL 而不是 SKIP。普通本地诊断才允许
+# SKIP 说明"本机能力不足"；正式发布不能把"没查"当"通过"。
+# --installer 绑定本次要上传的那个安装包，避免 dist 里其它包被检查/被放行。
 # 每次运行还会往 docs/releases/release-history.jsonl 追加一条记录（--no-history 可关）。
-Write-Host "== 发布闸门 =="
-python (Join-Path $PSScriptRoot "release_gate.py") --repo $root --dist $DistDir
+Write-Host "== 发布闸门（正式模式） =="
+python (Join-Path $PSScriptRoot "release_gate.py") --repo $root --dist $DistDir --installer $exe --formal
 if ($LASTEXITCODE -ne 0) {
   throw "发布闸门未通过（见上面逐项结果）：不要发布。修好产物后重跑 scripts\build_installer.ps1。"
 }
