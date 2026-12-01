@@ -10,6 +10,12 @@
  *
  * 冻结协议：事件 payload { request_id }，回执 ackCloseRequest(requestId)，
  * 取消 cancelCloseRequest(requestId)。旧请求的 ack/cancel 结果不能清掉新请求。
+ *
+ * 0.3.5 第二轮 #12：壳会拒绝**已经结束**的旧请求回执（accepted=false）。迟到的旧事件
+ * 既不能重新弹框，也不能把当前 ID 换回旧请求 —— 否则用户下一次点取消，取消的是壳里
+ * 早就结束的 ID，真正在等待的新请求没人应答（用户按了取消，窗口却既不关也不响应）。
+ * 回执结果只对「仍然是当前那一个请求」生效：已取消/已作答的 ID 有墓碑，ACK 晚到成功
+ * 也不许复活；不同旧 ID 的 ACK 不许覆盖更新的请求。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
@@ -28,11 +34,22 @@ const mocks = vi.hoisted(() => {
     isMaximized: vi.fn(async () => false),
     onResized: vi.fn(async () => unlisten),
   };
-  const ack = vi.fn(async (requestId: string | null) => ({
-    accepted: true,
-    request_id: requestId,
-    state: "pending",
-  }));
+  /**
+   * ACK：默认接受当前请求。用例可以排队覆盖下一个 ACK 的结果（迟到的旧事件返回
+   * accepted:false），或改成手动 resolve 的 deferred（回执晚于取消才返回）。
+   */
+  const ackState: {
+    deferred: boolean;
+    resolvers: Array<(v: unknown) => void>;
+    results: unknown[];
+  } = { deferred: false, resolvers: [], results: [] };
+  const ack = vi.fn(async (requestId: string | null) => {
+    if (ackState.results.length) return ackState.results.shift();
+    if (ackState.deferred) {
+      return await new Promise((resolve) => ackState.resolvers.push(resolve));
+    }
+    return { accepted: true, request_id: requestId, state: "pending" };
+  });
   /** 取消：默认立即成功；用例可改成手动 resolve 的 deferred。 */
   const cancelState: { deferred: boolean; resolvers: Array<(v: unknown) => void> } = {
     deferred: false,
@@ -50,7 +67,7 @@ const mocks = vi.hoisted(() => {
     quitting: action === "quit",
     detail: "fake",
   }));
-  return { listeners, unlisten, win, ack, cancel, cancelState, requestClose };
+  return { listeners, unlisten, win, ack, ackState, cancel, cancelState, requestClose };
 });
 
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => mocks.win }));
@@ -113,11 +130,19 @@ function dialog(w: VueWrapper) {
   return w.find('[role="dialog"]');
 }
 
+/** 当前壳关闭请求 ID：直接读 setup 状态，用来验证旧 ID 没有「复活」。 */
+function currentIdOf(w: VueWrapper): string | null {
+  return (w.vm as unknown as { currentCloseRequestId: string | null }).currentCloseRequestId ?? null;
+}
+
 beforeEach(() => {
   mocks.listeners.clear();
   mocks.ack.mockClear();
   mocks.cancel.mockClear();
   mocks.requestClose.mockClear();
+  mocks.ackState.deferred = false;
+  mocks.ackState.resolvers.length = 0;
+  mocks.ackState.results.length = 0;
   mocks.cancelState.deferred = false;
   mocks.cancelState.resolvers.length = 0;
   resetQuitGuard();
@@ -193,6 +218,26 @@ describe("#12 关闭请求 ID：同一次请求只开一个框，但每次到达
     expect(mocks.ack).toHaveBeenCalledWith(null);
     expect(dialog(w).exists()).toBe(true);
   });
+
+  it("取消之后同一旧事件的迟到回执被壳拒绝（accepted:false）：不重新弹框、当前 ID 不复活", async () => {
+    const w = await mountChrome();
+    await emitAsk("req-old");
+    expect(dialog(w).exists()).toBe(true);
+    expect(currentIdOf(w)).toBe("req-old");
+
+    await dialog(w).findAll("button")[2].trigger("click");
+    await flushPromises();
+    expect(dialog(w).exists()).toBe(false);
+    expect(currentIdOf(w)).toBe(null);
+
+    // 壳在取消时已经结束这个请求：同一个旧事件这时才到，回执只能被拒绝
+    mocks.ackState.results.push({ accepted: false, request_id: "req-old", state: "cancelled" });
+    await emitAsk("req-old");
+
+    expect(mocks.ack).toHaveBeenLastCalledWith("req-old"); // 每次到达都要 ACK
+    expect(dialog(w).exists()).toBe(false); // 不重新弹框
+    expect(currentIdOf(w)).toBe(null); // 当前 ID 不复活
+  });
 });
 
 describe("#12 取消：取消当前 ID 成功后才是真的结束", () => {
@@ -233,6 +278,77 @@ describe("#12 取消：取消当前 ID 成功后才是真的结束", () => {
 
     // 新请求的取消仍然作用于新 ID
     mocks.cancelState.deferred = false;
+    await dialog(w).findAll("button")[2].trigger("click");
+    await flushPromises();
+    expect(mocks.cancel).toHaveBeenLastCalledWith("req-new");
+    expect(dialog(w).exists()).toBe(false);
+  });
+
+  it("取消旧请求后打开新请求，再收到迟到的旧事件：下一次取消作用于新请求", async () => {
+    const w = await mountChrome();
+    await emitAsk("req-old");
+    await dialog(w).findAll("button")[2].trigger("click");
+    await flushPromises();
+    expect(dialog(w).exists()).toBe(false);
+
+    await emitAsk("req-new");
+    expect(dialog(w).exists()).toBe(true);
+    expect(currentIdOf(w)).toBe("req-new");
+
+    // 迟到的旧事件：壳此刻等的是 req-new，所以对 req-old 的回执是 accepted:false
+    mocks.ackState.results.push({ accepted: false, request_id: "req-new", state: "dialog-shown" });
+    await emitAsk("req-old");
+    expect(mocks.ack).toHaveBeenLastCalledWith("req-old");
+    expect(dialog(w).exists()).toBe(true);
+    expect(currentIdOf(w)).toBe("req-new");
+
+    // 用户点取消：必须取消真正在等待的 req-new，并关掉它的框
+    await dialog(w).findAll("button")[2].trigger("click");
+    await flushPromises();
+    expect(mocks.cancel).toHaveBeenLastCalledWith("req-new");
+    expect(dialog(w).exists()).toBe(false);
+  });
+
+  it("ACK 在取消完成之后才返回（accepted:true）：不恢复已经结束的弹窗", async () => {
+    const w = await mountChrome();
+    await emitAsk("req-1");
+    expect(dialog(w).exists()).toBe(true);
+
+    // 同一次请求的重复事件：它的回执迟迟不返回
+    mocks.ackState.deferred = true;
+    await emitAsk("req-1");
+    expect(mocks.ackState.resolvers).toHaveLength(1);
+    expect(dialog(w).exists()).toBe(true);
+
+    // 用户取消并完成：这一轮已经结束
+    await dialog(w).findAll("button")[2].trigger("click");
+    await flushPromises();
+    expect(dialog(w).exists()).toBe(false);
+    expect(currentIdOf(w)).toBe(null);
+
+    // 迟到的回执此刻才确认「壳接受」：不能把已结束的请求重新弹出来
+    mocks.ackState.deferred = false;
+    mocks.ackState.resolvers.shift()?.({ accepted: true, request_id: "req-1", state: "dialog-shown" });
+    await flushPromises();
+    expect(dialog(w).exists()).toBe(false);
+    expect(currentIdOf(w)).toBe(null);
+  });
+
+  it("壳拒绝取消且回执指向另一个仍在等待的请求：不错误关框，改为处理那个有效请求", async () => {
+    const w = await mountChrome();
+    await emitAsk("req-old");
+    // 壳里真正等待的是 req-new（前端还停在旧 ID 上，例如回执晚到）
+    mocks.cancel.mockResolvedValueOnce({
+      accepted: false,
+      request_id: "req-new",
+      state: "dialog-shown",
+    });
+    await dialog(w).findAll("button")[2].trigger("click");
+    await flushPromises();
+    expect(mocks.cancel).toHaveBeenLastCalledWith("req-old");
+    expect(dialog(w).exists()).toBe(true); // 不能错误关闭仍在等待的有效请求
+    expect(currentIdOf(w)).toBe("req-new"); // 保留/聚焦该有效请求的处理入口
+
     await dialog(w).findAll("button")[2].trigger("click");
     await flushPromises();
     expect(mocks.cancel).toHaveBeenLastCalledWith("req-new");

@@ -276,6 +276,43 @@ function closeRequestIdOf(payload: unknown): string | null {
   return typeof raw === "string" && raw.trim() ? raw.trim() : null;
 }
 
+/**
+ * 已结束（取消 / 作答）的关闭请求 ID 墓碑：有界保留最近若干个。
+ *
+ * 壳对已经结束的请求一律回 accepted=false，但**回执与事件都可能晚到**：取消之后同一个
+ * 旧事件再到达时，不能因为这次 ACK 又把确认框打开，也不能把 currentCloseRequestId
+ * 换回那个旧 ID —— 否则用户下一次点取消，取消的是壳里早已结束的 ID，真正在等待的
+ * 新请求没人应答（0.3.5 第二轮 #12 的第二个现象）。
+ * 有界只留最近 ENDED_CLOSE_REQUEST_LIMIT 个，避免长期运行无限增长。
+ */
+const ENDED_CLOSE_REQUEST_LIMIT = 32;
+const endedCloseRequestIds: string[] = [];
+
+/** 记一条墓碑（重复记时移到最新，超出上限丢最旧的）。 */
+function rememberEndedCloseRequest(requestId: string | null): void {
+  if (!requestId) return;
+  const existing = endedCloseRequestIds.indexOf(requestId);
+  if (existing >= 0) endedCloseRequestIds.splice(existing, 1);
+  endedCloseRequestIds.push(requestId);
+  if (endedCloseRequestIds.length > ENDED_CLOSE_REQUEST_LIMIT) {
+    endedCloseRequestIds.splice(0, endedCloseRequestIds.length - ENDED_CLOSE_REQUEST_LIMIT);
+  }
+}
+
+function isEndedCloseRequest(requestId: string | null): boolean {
+  return requestId !== null && endedCloseRequestIds.includes(requestId);
+}
+
+/**
+ * 最近一次到达、且当时还不算结束的关闭请求 ID（事件代次的最新项）。
+ *
+ * ACK 是异步的：一个旧 ID 的回执可能在更新的请求已经换了上来之后才返回。结果只有在
+ * 「之后没有更新的请求到达」时才能改变界面 —— 不同旧 ID 的 ACK 不能覆盖更新的请求。
+ * 迟到的**已结束**事件不参与这个「最新」判定：它不该把仍在飞的有效结果顶掉。
+ * 为 null 表示没有可比较的最新请求（例如最新一次是旧壳的无 ID 事件）。
+ */
+let latestCloseRequestId: string | null = null;
+
 /** 把焦点拉回已打开的确认框（同一 ID 重复到达 / 新 ID 替换时用，不重复开框）。 */
 async function focusCloseAsk() {
   await nextTick();
@@ -292,17 +329,37 @@ async function focusCloseAsk() {
  *
  * 0.3.5 回归：本函数以前是 `if (busy || askOpen) return` —— 对话框开着时再来一次真实
  * 关闭请求，连 ACK 都被一起丢掉，壳等 1.8s 后按「无应答」兜底隐藏到托盘，用户按了 X
- * 却什么都没发生。现在的硬约束是「每次到达都 ACK」，然后：
- * - 同一 ID 重复到达：不重复开框，把焦点拉回已有的确认框；
- * - 新 ID：替换当前请求 ID（旧 ID 之后到达的结果一律丢弃），仍然只有一个框；
- * - busy（正在退出）：ACK 之后不再弹框。
+ * 却什么都没发生。硬约束始终是「每次到达都 ACK」。
  *
- * 由于下一个 ID 事件可能先于上一个 ID 的 ack 结果到达，这里**不读** ack 返回值做状态决策。
+ * 0.3.5 第二轮：ACK 的结果决定这次事件还能不能改变界面（壳会拒绝**已经结束**的旧请求：
+ * accepted=false）。迟到的旧事件不许重新弹框、不许改当前 ID、不许抢焦点：
+ * - 同一 ID 重复到达：不重复开框，把焦点拉回已有的确认框；
+ * - 新 ID：替换当前请求 ID，仍然只有一个框；旧 ID 之后到达的结果一律丢弃；
+ * - 已结束（取消/作答）ID 的 ACK 即使晚到 accepted=true 也不复活界面（墓碑）；
+ * - 旧壳（payload 没有 request_id）：保持原来的兼容行为，ACK(null) 之后照常开框；
+ * - busy（正在退出）：ACK 之后不再弹框。
  */
 async function onShellCloseRequested(payload?: unknown) {
   const requestId = closeRequestIdOf(payload);
-  if (requestId) currentCloseRequestId.value = requestId;
-  void ackCloseRequest(requestId);
+  if (requestId !== null && !isEndedCloseRequest(requestId)) {
+    latestCloseRequestId = requestId;
+  }
+  /* 每次到达都 ACK；结果只用于判断「还能不能改变界面」，不影响 ACK 已经发出的事实。 */
+  const result = await ackCloseRequest(requestId);
+  if (requestId !== null) {
+    /* 已结束的 ID：回执晚到、哪怕 accepted=true 也不许把弹窗复活。 */
+    if (isEndedCloseRequest(requestId)) return;
+    /* 更新的请求已经到达：这份结果不再适用，不能覆盖它。 */
+    if (latestCloseRequestId !== null && latestCloseRequestId !== requestId) return;
+    /* 旧壳没有该命令 / IPC 失败：拿不到「壳接受」这个事实，不能据此开框。 */
+    if (!result || result.accepted !== true) {
+      /* 这次事件本身无效（壳已经结束了它）：别让它继续挡住其它在飞的有效结果。 */
+      if (latestCloseRequestId === requestId) latestCloseRequestId = null;
+      return;
+    }
+    if (result.request_id && result.request_id !== requestId) return;
+    currentCloseRequestId.value = requestId;
+  }
   if (busy.value) return;
   chromeFailure.value = null;
   if (askOpen.value) {
@@ -316,7 +373,8 @@ async function onShellCloseRequested(payload?: unknown) {
 async function chooseTray() {
   if (busy.value) return;
   if (askOpen.value) leaveCloseAsk();
-  /* 这一次请求由「托盘」动作作答，壳侧不再等它 */
+  /* 这一次请求由「托盘」动作作答，壳侧不再等它：记墓碑，迟到的 ACK 不许复活弹窗 */
+  rememberEndedCloseRequest(currentCloseRequestId.value);
   currentCloseRequestId.value = null;
   chromeFailure.value = null;
   try {
@@ -335,7 +393,8 @@ async function chooseTray() {
 async function chooseQuit() {
   if (busy.value) return;
   if (askOpen.value) leaveCloseAsk();
-  /* 这一次请求由「退出」动作作答 */
+  /* 这一次请求由「退出」动作作答：记墓碑，迟到的 ACK 不许复活弹窗 */
+  rememberEndedCloseRequest(currentCloseRequestId.value);
   currentCloseRequestId.value = null;
   chromeFailure.value = null;
   busy.value = true;
@@ -399,17 +458,37 @@ async function chooseClose(action: "tray" | "quit") {
  * 取消当前关闭请求：**先让壳确认取消**（cancelCloseRequest(当前 ID)），成功（或壳不可用的
  * 等价结束）之后才关框 —— 否则界面显示「已取消」，壳却仍停在等待态。
  *
- * 旧 ID 的结果晚到时只丢弃：`currentCloseRequestId` 已经换成新请求，绝不能把新框关掉。
+ * 0.3.5 第二轮：
+ * - 旧 ID 在 await **之前**就记进墓碑：它的 ACK 晚到（哪怕 accepted=true）也不能把框重开；
+ * - await 之后只有「当前 ID 仍是它」且壳接受，才关框；旧取消结果不能关掉新请求的框；
+ * - 壳拒绝取消、且回执指向**另一个仍在等待**的有效请求时：不关框，改喂那个有效 ID
+ *   （用户下一次点取消/选择才是对壳里真正等待中的请求作答）。
  */
 async function cancelAsk() {
   if (busy.value) return;
   const requestId = currentCloseRequestId.value;
   rememberChoice.value = false;
   chromeFailure.value = null;
+  /* 先记墓碑：这个 ID 从这里起就算结束，之后到达的 ACK 不许再复活界面。 */
+  rememberEndedCloseRequest(requestId);
   if (requestId) {
-    await cancelCloseRequest(requestId);
+    const result = await cancelCloseRequest(requestId);
     /* 等待期间来了新请求：这次取消属于旧 ID，不能清掉新请求的等待态 */
     if (currentCloseRequestId.value !== requestId) return;
+    if (result && result.accepted !== true) {
+      const pendingId = result.request_id;
+      const stillWaiting =
+        typeof pendingId === "string" &&
+        pendingId.length > 0 &&
+        pendingId !== requestId &&
+        (result.state === "waiting-ack" || result.state === "dialog-shown");
+      if (stillWaiting) {
+        /* 壳真正在等的是另一个仍然有效的请求：保留这个入口（并聚焦），不错误关闭。 */
+        currentCloseRequestId.value = pendingId;
+        await focusCloseAsk();
+        return;
+      }
+    }
   }
   currentCloseRequestId.value = null;
   leaveCloseAsk();
