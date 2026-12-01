@@ -6676,5 +6676,6 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 - 验证：
   - 单测：`cargo test --bin qio` 80 passed；`cargo test --lib update_swap` 5 passed（新建、替换并留备份、哈希不符不动旧文件、回滚、自愈两种残留）；`cargo check --all-targets` 0 warning。
   - **真机 E2E**（`D:\qio-dev\_e2e-helper`）：① 父进程存活 2 秒后退出 → 文件替换成功、旧文件成为备份、注册表 `DisplayVersion` 写成 9.9.9-test、退出码 0；② 安装登记键不存在 → 只告警、文件照样替换、退出码 0；③ 第二个文件哈希故意写错 → 第一个已替换的文件被**回滚**回旧内容、无残留、退出码 3、结果 JSON 记录 `rolled_back`。
-- 未完成：补丁生成与还原（FastCDC）；前端接线（先试增量、失败回退整包）；把 `qio-update-helper.exe` 打进安装包（资源 + 构建脚本）；整包 NSIS 兜底路径的分流。
+- 未完成：补丁生成与还原（FastCDC）；前端接线（先试增量、失败回退整包）；整包 NSIS 兜底路径的分流。
+- 打包：`scripts/build_update_helper.ps1` 产出 `resources/qio-update-helper.exe`（release 384KB），`build_installer.ps1` 增加 4b 步骤与「非空占位」校验，`tauri.conf.json` 把它列为资源、`build.rs` 补占位 —— 安装后 `<安装目录>\qio-update-helper.exe` 就位。
 - 边界：`update_swap` 只处理安装目录**顶层**文件（qio.exe / qio-backend.exe）；带子目录的运行时文件仍走整包。

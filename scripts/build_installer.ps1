@@ -130,6 +130,10 @@ Write-Host "== 4/6 编译卸载帮助程序 =="
 & (Join-Path $PSScriptRoot "build_uninstall_helper.ps1")
 if ($LASTEXITCODE -ne 0) { throw "卸载帮助程序构建失败" }
 
+Write-Host "== 4b/6 编译增量更新帮助程序 =="
+& (Join-Path $PSScriptRoot "build_update_helper.ps1")
+if ($LASTEXITCODE -ne 0) { throw "更新帮助程序构建失败" }
+
 # 打包前的硬校验：确认这两项是**真产物**、不是 build.rs 补的占位。
 # 背景：bundle.resources 里列了构建产物，干净检出上不存在会让 tauri-build 编译期直接失败，
 # 所以 frontend/src-tauri/build.rs 会先补占位（目录 / 空文件）。占位只为了让 cargo 过得去，
@@ -137,6 +141,12 @@ if ($LASTEXITCODE -ne 0) { throw "卸载帮助程序构建失败" }
 Write-Host "== 5/6 打包前校验：运行时与帮助程序是真产物 =="
 
 # 模型包清单同理：build.rs 会补一个空文件，空文件被打进安装包 = 壳永远找不到模型包。
+$updateHelper = Join-Path $root "frontend\src-tauri\resources\qio-update-helper.exe"
+if (-not (Test-Path $updateHelper)) { throw "缺 $updateHelper（第 4b 步没跑？）" }
+if ((Get-Item $updateHelper).Length -lt 100KB) {
+  throw "更新帮助程序只有 $((Get-Item $updateHelper).Length) 字节 —— 这是 build.rs 的空占位，不是真产物。拒绝打包。"
+}
+
 $modelManifest = Join-Path $root "frontend\src-tauri\resources\models.json"
 if (-not (Test-Path $modelManifest)) { throw "缺 $modelManifest（第 1 步没跑？）" }
 try {
