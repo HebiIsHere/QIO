@@ -6651,3 +6651,15 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 - 验证：`cargo test --bin qio` 71 passed（新增解包 deflate、篡改内容、未列出条目被忽略、发布替换旧目录、`verify_dir` 双分支等用例）；`cargo check` 0 warning；**真实联调**：模型包 55,370,028 字节上传到 OSS 后，`real_download_from_oss`（`--ignored`）32.9 秒跑通：下载 → 整包校验 → 解包 → 发布 → `.ready`，落盘逐文件与清单一致。
 - 未验证边界：**没有做真机视觉检查**（前端只跑了 `vue-tsc` 与定向 vitest，没有起应用截图）；下载完成后的「重启后端生效」只写了日志与事件，没有自动重启；多实例并发安装没做锁（依赖单实例互斥）；进度事件只按大小节流，没有做「已完成」终态事件。
 - 证据：分支 `feat/model-split-and-delta-20261130`；设计 `docs/superpowers/specs/2026-11-29-model-split-and-delta-update.md`。
+
+### P116 — 增量更新 M3a-1：清单 v2、验签与 staging 下载（2026-12-01）
+
+- **Status：** partial（协议 / 验签 / 下载完成；补丁还原、helper 替换、回滚未做）
+- 已实现：
+  - `update_manifest.rs`：`qio-update.json`（schema 2）解析与校验（路径安全、路径唯一、sha256 格式、只接受 http(s)）；`plan_update` 按本地 sha256 产出「跳过 / 走补丁 / 整文件」三态与预计下载字节数，补丁只在 `base_sha256` 与本地完全一致时启用。
+  - `verify_signature`：与 tauri-plugin-updater 同一套流程（base64 → `PublicKey::decode` → `Signature::decode` → `verify(data, sig, allow_legacy=true)`），公钥用 tauri.conf 内嵌的那把。
+  - `update_fetch.rs`：按计划把文件抓到 staging，逐文件 sha256 校验，**校验失败删断点**（防止坏字节被续传）；`model_pack::http_get_to_file` 抽成共享的续传下载，模型包与更新共用一份。
+- 验证：`cargo test --bin qio` **80 passed**（新增清单 6 条 + 下载 3 条）；`cargo check` **0 warning**；`Cargo.lock` **新增 0 个 crate**（minisign-verify / base64 本就在依赖树里）；**真实产物验签**：0.3.5 安装包 + 它的 .sig + 内嵌公钥通过，改一个字节必须失败。
+- 未完成：补丁生成与还原（FastCDC）、helper 进程替换已安装文件、注册表 `DisplayVersion` 同步、失败回滚、与现有 Tauri 更新通道的合流。
+- 边界：`update_fetch` 与 `update_manifest` 目前只被测试覆盖，还没有接到任何命令或启动路径（接入前不会改变任何真实文件）。
+- 证据：分支 `feat/model-split-and-delta-20261130`；设计 §2.3–2.4。

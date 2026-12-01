@@ -334,7 +334,7 @@ fn verify_zip(path: &Path, manifest: &PackManifest) -> Result<(), String> {
 ///
 /// 为什么不用 reqwest 自带的 rustls feature：它会拉进 aws-lc-rs（C 实现 + cmake，
 /// 16 个新 crate），而这两块本来就在依赖树里 —— 不该为一次下载扩依赖面。
-fn build_http_client() -> Result<reqwest::blocking::Client, String> {
+pub(crate) fn build_http_client() -> Result<reqwest::blocking::Client, String> {
     use rustls_platform_verifier::BuilderVerifierExt;
     let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
     let tls = rustls::ClientConfig::builder_with_provider(provider)
@@ -351,20 +351,24 @@ fn build_http_client() -> Result<reqwest::blocking::Client, String> {
         .map_err(|e| format!("建 HTTP 客户端失败：{e}"))
 }
 
-/// 从单个 URL 拉取（支持 Range 续传）。文件落在 `partial`，成功后已校验整包。
-fn fetch_into(
+/// 把 http(s) 响应体拉进 `partial`（支持 Range 续传），并核对最终字节数。
+///
+/// 只负责「拿到 expected_size 个字节」；内容校验由调用方按自己的方式做
+/// （模型包校验整包 zip 的 sha256，增量更新逐文件校验 sha256）。
+pub(crate) fn http_get_to_file(
     url: &str,
     partial: &Path,
-    manifest: &PackManifest,
+    expected_size: u64,
     on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<(), String> {
     let mut offset = fs::metadata(partial).map(|m| m.len()).unwrap_or(0);
-    if offset > manifest.size {
+    if offset > expected_size {
         let _ = fs::remove_file(partial);
         offset = 0;
     }
-    if offset == manifest.size {
-        return verify_zip(partial, manifest);
+    if offset == expected_size {
+        on_progress(offset, expected_size);
+        return Ok(());
     }
 
     let client = build_http_client()?;
@@ -392,8 +396,8 @@ fn fetch_into(
 
     let mut buffer = vec![0u8; 256 * 1024];
     let mut written = offset;
-    on_progress(written, manifest.size);
     let mut next_log = 32 * 1024 * 1024;
+    on_progress(written, expected_size);
     loop {
         let read = response
             .read(&mut buffer)
@@ -405,20 +409,30 @@ fn fetch_into(
             .map_err(|e| format!("写下载文件失败：{e}"))?;
         written += read as u64;
         if written >= next_log {
-            log::info!("[qio] 模型包下载中：{written}/{} 字节", manifest.size);
-            on_progress(written, manifest.size);
+            log::info!("[qio] 下载中：{written}/{expected_size} 字节");
             next_log += 32 * 1024 * 1024;
         }
+        on_progress(written, expected_size);
     }
     file.sync_all().map_err(|e| format!("落盘失败：{e}"))?;
     drop(file);
 
-    if written != manifest.size {
+    if written != expected_size {
         return Err(format!(
-            "下载不完整：期望 {} / 实际 {written}（保留断点供续传）",
-            manifest.size
+            "下载不完整：期望 {expected_size} / 实际 {written}（保留断点供续传）"
         ));
     }
+    Ok(())
+}
+
+/// 从单个 URL 拉模型包：拿到字节后按整包 sha256 校验。
+fn fetch_into(
+    url: &str,
+    partial: &Path,
+    manifest: &PackManifest,
+    on_progress: &mut dyn FnMut(u64, u64),
+) -> Result<(), String> {
+    http_get_to_file(url, partial, manifest.size, on_progress)?;
     verify_zip(partial, manifest)
 }
 

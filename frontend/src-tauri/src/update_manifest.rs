@@ -194,6 +194,37 @@ pub fn parse_manifest(json: &str) -> Result<UpdateManifest, String> {
     Ok(manifest)
 }
 
+/// 用 tauri.conf 里内嵌的 updater 公钥验证清单签名。
+///
+/// 与 tauri-plugin-updater 完全同一套流程（base64 → PublicKey::decode → Signature::decode →
+/// verify(data, sig, allow_legacy=true)）：**清单本身就带 sha256 表**，所以「先验清单、再按
+/// sha256 收文件」等价于「每个文件都被这把私钥签过」。
+pub fn verify_signature(
+    json_bytes: &[u8],
+    signature_base64: &str,
+    public_key_base64: &str,
+) -> Result<(), String> {
+    use base64::Engine as _;
+    let engine = base64::engine::general_purpose::STANDARD;
+    let key_text = engine
+        .decode(public_key_base64.trim())
+        .map_err(|e| format!("公钥不是合法 base64：{e}"))?;
+    let key_text = String::from_utf8(key_text).map_err(|e| format!("公钥不是 UTF-8：{e}"))?;
+    let public_key = minisign_verify::PublicKey::decode(&key_text)
+        .map_err(|e| format!("公钥解析失败：{e}"))?;
+
+    let sig_text = engine
+        .decode(signature_base64.trim())
+        .map_err(|e| format!("签名不是合法 base64：{e}"))?;
+    let sig_text = String::from_utf8(sig_text).map_err(|e| format!("签名不是 UTF-8：{e}"))?;
+    let signature = minisign_verify::Signature::decode(&sig_text)
+        .map_err(|e| format!("签名解析失败：{e}"))?;
+
+    public_key
+        .verify(json_bytes, &signature, true)
+        .map_err(|e| format!("清单签名校验失败：{e}"))
+}
+
 /// 单个文件的处理方式。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlannedAction {
@@ -406,6 +437,36 @@ mod tests {
         assert!(!plan.is_empty());
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 真实产物验签：只有设置了 QIO_TEST_SIGNED_ARTIFACT 才会跑（默认不读 100MB 级文件）。
+    #[test]
+    #[ignore]
+    fn verifies_real_installer_signature() {
+        let Ok(exe) = std::env::var("QIO_TEST_SIGNED_ARTIFACT") else {
+            return;
+        };
+        // Tauri 产出的 .sig 文件内容**本身就是** base64（minisign 签名文件文本的 base64），
+        // 与 latest.json 里的 signature 字段同一份；这里直接用，不能再编码一次。
+        let sig_b64 = std::fs::read_to_string(format!("{exe}.sig")).expect("读不到 .sig");
+
+        let conf: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string("tauri.conf.json").expect("tauri.conf.json"))
+                .expect("tauri.conf.json 不是 JSON");
+        let pubkey = conf["plugins"]["updater"]["pubkey"]
+            .as_str()
+            .expect("tauri.conf.json 里没有 updater 公钥")
+            .to_string();
+
+        let data = std::fs::read(&exe).expect("读不到安装包");
+        verify_signature(&data, &sig_b64, &pubkey).expect("真实产物必须验签通过");
+
+        let mut tampered = data.clone();
+        tampered[0] ^= 0xff;
+        assert!(
+            verify_signature(&tampered, &sig_b64, &pubkey).is_err(),
+            "改一个字节必须验签失败"
+        );
     }
 
     #[test]

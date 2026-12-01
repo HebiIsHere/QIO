@@ -71,6 +71,9 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 # 直接开 reqwest 的 rustls feature 会拉进 aws-lc-rs（C 实现 + cmake，16 个新 crate、还要重生成第三方声明）。
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 rustls-platform-verifier = "0.7"
+# 增量更新清单的验签：与 tauri-plugin-updater 同一个库、同一把公钥（都在 Cargo.lock 里）。
+minisign-verify = "0.2"
+base64 = "0.22"
 # 只开 deflate：模型包是标准 deflate zip（build_model_pack.py 用 ZIP_DEFLATED）。
 zip = { version = "4", default-features = false, features = ["deflate-flate2"] }
 # zip 的 deflate-flate2 只打开 flate2 依赖、不选后端；显式选纯 Rust 后端（miniz_oxide），

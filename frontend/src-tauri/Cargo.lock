@@ -2498,8 +2498,10 @@ dependencies = [
 name = "qio"
 version = "0.3.5"
 dependencies = [
+ "base64 0.22.1",
  "flate2",
  "log",
+ "minisign-verify",
  "reqwest",
  "rustls",
  "rustls-platform-verifier",
