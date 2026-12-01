@@ -1,5 +1,7 @@
 # QIO 0.3.5 验收返修第二轮（#3 / #5 / #11 / #12 / #14）
 
+> 2026-12-01 第三轮返修（#12/#14）见 [qio035-regressions-r3-20261201.md](qio035-regressions-r3-20261201.md)。
+
 - 开工基线：`origin/fix/pm-qio035-regressions` = `42a8534b3ec6672801e56771180e8a1e9991b71f`（fetch 核对，远端无前进）
 - 修复分支：`fix/pm-qio035-regressions`
 - 最终受测 SHA：见本轮交付报告（推送后记录）
