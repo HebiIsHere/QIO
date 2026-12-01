@@ -56,7 +56,18 @@ const canInstall = computed(() => !busy.value && status.value?.state === "not-re
 
 async function refresh(): Promise<void> {
   try {
-    status.value = await readModelPackStatus();
+    const value = await readModelPackStatus();
+    // 浏览器预览（没有桌面壳）返回 null：如实说明，别停在一句「正在读取」上。
+    status.value =
+      value ??
+      {
+        ready: false,
+        state: "preview",
+        name: "",
+        variant: "",
+        version: "",
+        detail: "浏览器预览里没有桌面壳：模型包由安装版管理。",
+      };
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
   }
