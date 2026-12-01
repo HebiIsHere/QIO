@@ -104,18 +104,16 @@
   ${DisableX64FSRedirection}
   ClearErrors
   nsExec::ExecToStack '"$INSTDIR\qio-uninstall-helper.exe" --close-installation --install-dir "$INSTDIR" --timeout-ms 8000 --json'
-  Pop $0 ; nsExec 的返回（"ok" / "error" / "timeout"）
-  Pop $1 ; 退出码
-  Pop $2 ; 一行诊断（已脱敏，不含密钥）
-  DetailPrint "sidecar 归属检查：$2（exit=$1）"
+  Pop $0 ; 退出状态（0 = 已收 / 没在跑；3 = 无法确认；error / timeout = 没能执行）
+  Pop $1 ; 一行诊断输出（已脱敏，不含密钥）
+  DetailPrint "sidecar 归属检查：$1（exit=$0）"
 
   ; #14：归属记录已搬到用户目录。close 只删**活实例**的记录；这里再清一次本安装身份下
   ; 已退出实例留下的记录（有活实例会拒绝，宁可不删）。幂等：没有记录也返回 0。
   ClearErrors
   nsExec::ExecToStack '"$INSTDIR\qio-uninstall-helper.exe" --forget-installation --install-dir "$INSTDIR" --json'
-  Pop $3 ; nsExec 的返回
-  Pop $4 ; 退出码
-  Pop $5 ; 一行诊断（已脱敏）
-  DetailPrint "归属记录清理：$5（exit=$4）"
+  Pop $3 ; 退出状态（0 = 已清理 / 幂等；error / timeout = 没能执行）
+  Pop $4 ; 一行诊断输出（已脱敏，不含密钥）
+  DetailPrint "归属记录清理：$4（exit=$3）"
   ${EnableX64FSRedirection}
 !macroend

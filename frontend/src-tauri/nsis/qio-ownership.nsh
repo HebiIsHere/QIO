@@ -27,21 +27,21 @@
 !macro QIO_CloseMainExeIfOwned
   !define QIO_UID ${__LINE__}
   nsExec::ExecToStack '"$INSTDIR\qio-uninstall-helper.exe" --check-only --install-dir "$INSTDIR" --json'
-  Pop $9 ; nsExec 返回（ok / error / timeout）
-  Pop $8 ; 退出码（0 = 本安装实例的壳在跑；3 = 无法确认/没在跑）
-  Pop $7 ; 一行诊断
-  StrCmp $8 "0" 0 qio_main_skip_${QIO_UID}
+  ; nsExec::ExecToStack 只压两项（NSIS 官方文档）：先 Pop 退出状态，再 Pop 输出。
+  Pop $9 ; 退出状态（0 = 本安装实例的壳在跑；3 = 无法确认；error / timeout = 没能执行）
+  Pop $8 ; 一行诊断输出（已脱敏，不含密钥）
+  StrCmp $9 "0" 0 qio_main_skip_${QIO_UID}
     IfSilent qio_main_kill_${QIO_UID}
     ${IfThen} $PassiveMode != 1 ${|} MessageBox MB_OKCANCEL $R2 IDOK qio_main_kill_${QIO_UID} IDCANCEL qio_main_cancel_${QIO_UID} ${|}
   qio_main_kill_${QIO_UID}:
     nsExec::ExecToStack '"$INSTDIR\qio-uninstall-helper.exe" --close-installation --allow-main-exe --install-dir "$INSTDIR" --timeout-ms 8000 --json'
-    Pop $6 ; nsExec 返回（ok / error / timeout）
-    Pop $5 ; 退出码（0 = 本安装实例的进程已按归属收掉）
-    Pop $4 ; 一行诊断（已脱敏，不含密钥）
-    ; #14：StrCmp 相等时跳**第二个**操作数，而 0 / 空串是 NSIS 的「不跳」哨兵。
-    ; 旧写法 `StrCmp $5 "0" 0 qio_main_failed_` 把"成功"当成"不跳"，下一行又正好是失败
-    ; 标签 —— 助手明明收干净了，卸载仍然 Abort。成功与失败必须各给一个显式标签。
-    StrCmp $5 "0" qio_main_ok_${QIO_UID} qio_main_failed_${QIO_UID}
+    Pop $6 ; 退出状态（0 = 本安装实例的进程已按归属收掉；3 = 失败；error / timeout = 没能执行）
+    Pop $5 ; 一行诊断输出（已脱敏，不含密钥）
+    ; #14（第二轮 + 第三轮）：nsExec 只压两项，第一次 Pop 是退出状态、第二次是输出；
+    ; 旧写法多 Pop 一次，把 JSON 输出当退出码跟 "0" 比，永远不相等，于是成功也走失败分支。
+    ; 另外 StrCmp 相等时跳**第二个**操作数，0 / 空串是 NSIS 的「不跳」哨兵 ——
+    ; 成功与失败必须各给一个显式标签，成功路径不能再落进下一行的失败标签。
+    StrCmp $6 "0" qio_main_ok_${QIO_UID} qio_main_failed_${QIO_UID}
   qio_main_ok_${QIO_UID}:
     Goto qio_main_continue_${QIO_UID}
   qio_main_failed_${QIO_UID}:
