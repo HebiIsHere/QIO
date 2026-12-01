@@ -73,6 +73,7 @@ fn download_one(
 pub fn fetch_into_staging(
     manifest: &UpdateManifest,
     plan: &UpdatePlan,
+    install_dir: &Path,
     staging: &Path,
     on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<FetchOutcome, String> {
@@ -90,9 +91,6 @@ pub fn fetch_into_staging(
             .iter()
             .find(|f| f.path == planned.path)
             .ok_or_else(|| format!("计划里的 {} 不在清单里", planned.path))?;
-        if matches!(planned.action, PlannedAction::ApplyPatch { .. }) {
-            log::info!("[qio] {} 本可走补丁，但补丁还原尚未接入：按整文件下载", spec.path);
-        }
         let target = safe_join(staging, &spec.path)?;
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("建目录失败：{e}"))?;
@@ -101,9 +99,40 @@ pub fn fetch_into_staging(
             .file_name()
             .map(|v| v.to_string_lossy().to_string())
             .unwrap_or_else(|| "download".to_string());
-        let part = target.with_file_name(format!("{file_name}.part"));
-        let bytes = download_first(&spec.urls, &part, spec.size, &spec.sha256, on_progress)?;
-        fs::rename(&part, &target).map_err(|e| format!("就位 {} 失败：{e}", spec.path))?;
+
+        let bytes = match &planned.action {
+            PlannedAction::ApplyPatch { base_sha256, .. } => {
+                let patch = spec
+                    .patches
+                    .iter()
+                    .find(|item| item.base_sha256.eq_ignore_ascii_case(base_sha256))
+                    .ok_or_else(|| format!("{} 的补丁在清单里找不到", spec.path))?;
+                let patch_dir = staging.join(".patches");
+                fs::create_dir_all(&patch_dir).map_err(|e| format!("建补丁目录失败：{e}"))?;
+                let patch_path = patch_dir.join(format!("{}.qio-delta", patch.sha256));
+                let patch_bytes =
+                    download_first(&[patch.url.clone()], &patch_path, patch.size, &patch.sha256, on_progress)?;
+
+                // 旧文件必须在安装目录里；补丁应用后再按清单校验新文件
+                let base = safe_join(install_dir, &spec.path)?;
+                let part = target.with_file_name(format!("{file_name}.part"));
+                crate::update_patch::apply_patch(&base, &patch_path, &part)?;
+                let actual = sha256_of_file(&part)?;
+                if !actual.eq_ignore_ascii_case(&spec.sha256) {
+                    let _ = fs::remove_file(&part);
+                    return Err(format!("{} 补丁还原后哈希不符", spec.path));
+                }
+                fs::rename(&part, &target).map_err(|e| format!("就位 {} 失败：{e}", spec.path))?;
+                let _ = fs::remove_file(&patch_path);
+                patch_bytes
+            }
+            _ => {
+                let part = target.with_file_name(format!("{file_name}.part"));
+                let bytes = download_first(&spec.urls, &part, spec.size, &spec.sha256, on_progress)?;
+                fs::rename(&part, &target).map_err(|e| format!("就位 {} 失败：{e}", spec.path))?;
+                bytes
+            }
+        };
         done += bytes;
         on_progress(done, total);
         files.push(FetchedFile {
@@ -175,7 +204,7 @@ mod tests {
         let plan = crate::update_manifest::plan_update(&dir, &manifest).unwrap();
         let staging = dir.join("staging");
         let mut progress = Vec::new();
-        let outcome = fetch_into_staging(&manifest, &plan, &staging, &mut |done, total| {
+        let outcome = fetch_into_staging(&manifest, &plan, &dir, &staging, &mut |done, total| {
             progress.push((done, total))
         })
         .expect("应当下载成功");
@@ -200,7 +229,7 @@ mod tests {
         let manifest = manifest_for("qio.exe", &body, &url, true);
         let plan = crate::update_manifest::plan_update(&dir, &manifest).unwrap();
         let staging = dir.join("staging");
-        let err = fetch_into_staging(&manifest, &plan, &staging, &mut |_, _| {}).unwrap_err();
+        let err = fetch_into_staging(&manifest, &plan, &dir, &staging, &mut |_, _| {}).unwrap_err();
         handle.join().ok();
 
         assert!(err.contains("哈希不符"), "实际：{err}");
@@ -212,6 +241,64 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// 手工构造一个补丁（COPY 旧文件 [4,8) + 字面量 "XY"），走真实下载 + 应用 + 校验链路。
+    #[test]
+    fn applies_patch_when_base_matches() {
+        use flate2::write::DeflateEncoder;
+        use flate2::Compression;
+        use std::io::Write as _;
+
+        let dir = temp_dir("patch");
+        let install = dir.join("install");
+        fs::create_dir_all(&install).unwrap();
+        let base_bytes = b"AAAABBBB".to_vec();
+        fs::write(install.join("qio.exe"), &base_bytes).unwrap();
+
+        let target_bytes = b"BBBBXY".to_vec();
+        let mut ops = Vec::new();
+        ops.push(1u8); // OP_COPY
+        ops.extend_from_slice(&4u64.to_le_bytes());
+        ops.extend_from_slice(&4u64.to_le_bytes());
+        ops.push(2u8); // OP_LIT
+        ops.extend_from_slice(&2u32.to_le_bytes());
+        ops.push(0u8); // END
+        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(b"XY").unwrap();
+        let packed = encoder.finish().unwrap();
+        let mut patch = Vec::new();
+        patch.extend_from_slice(b"QIODELTA1");
+        patch.extend_from_slice(&(ops.len() as u32).to_le_bytes());
+        patch.extend_from_slice(&ops);
+        patch.extend_from_slice(&packed);
+
+        let (patch_url, handle) = serve_once(patch.clone(), 200);
+        let json = format!(
+            "{{\"schema\":2,\"version\":\"0.3.7\",\"min_from\":\"0.3.6\",\"notes_url\":\"\",\"files\":[{{\"path\":\"qio.exe\",\"size\":{},\"sha256\":\"{}\",\"urls\":[\"http://127.0.0.1:1/unused\"],\"patches\":[{{\"base_sha256\":\"{}\",\"url\":\"{}\",\"size\":{},\"sha256\":\"{}\"}}]}}]}}",
+            target_bytes.len(),
+            sha(&target_bytes),
+            sha(&base_bytes),
+            patch_url,
+            patch.len(),
+            sha(&patch)
+        );
+        let manifest = parse_manifest(&json).expect("manifest");
+        let plan = crate::update_manifest::plan_update(&install, &manifest).unwrap();
+        assert!(matches!(
+            plan.files[0].action,
+            PlannedAction::ApplyPatch { .. }
+        ));
+
+        let staging = dir.join("staging");
+        let outcome = fetch_into_staging(&manifest, &plan, &install, &staging, &mut |_, _| {})
+            .expect("补丁路径应当成功");
+        handle.join().ok();
+
+        assert_eq!(fs::read(staging.join("qio.exe")).unwrap(), target_bytes);
+        assert_eq!(outcome.downloaded_bytes, patch.len() as u64);
+        assert!(!staging.join(".patches").join(format!("{}.qio-delta", sha(&patch))).exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn reports_http_error() {
         let dir = temp_dir("404");
@@ -219,7 +306,7 @@ mod tests {
         let manifest = manifest_for("qio.exe", b"X", &url, false);
         let plan = crate::update_manifest::plan_update(&dir, &manifest).unwrap();
         let staging = dir.join("staging");
-        let err = fetch_into_staging(&manifest, &plan, &staging, &mut |_, _| {}).unwrap_err();
+        let err = fetch_into_staging(&manifest, &plan, &dir, &staging, &mut |_, _| {}).unwrap_err();
         handle.join().ok();
         assert!(err.contains("HTTP 404"), "实际：{err}");
         let _ = fs::remove_dir_all(&dir);

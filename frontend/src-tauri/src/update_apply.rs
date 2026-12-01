@@ -72,7 +72,7 @@ pub fn prepare(
     std::fs::write(staging.join("qio-update.json.sig"), &signature)
         .map_err(|e| format!("保存清单签名失败：{e}"))?;
 
-    let outcome = update_fetch::fetch_into_staging(&manifest, &plan, &staging, on_progress)?;
+    let outcome = update_fetch::fetch_into_staging(&manifest, &plan, install_dir, &staging, on_progress)?;
     Ok(PreparedUpdate {
         version: manifest.version,
         files: outcome.files.len(),

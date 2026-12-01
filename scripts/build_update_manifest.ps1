@@ -19,7 +19,9 @@ param(
   [string]$OutDir = "",
   [string]$TreeDir = "",
   [string]$BaseUrl = "https://qio-dl.oss-cn-beijing.aliyuncs.com",
-  [switch]$SkipSign
+  [switch]$SkipSign,
+  # 上一版的安装树（可选）：给了就为「两边都有、内容不同」的文件生成增量补丁
+  [string]$PreviousTree = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -76,6 +78,48 @@ Get-ChildItem -Path $TreeDir -Recurse -File | Sort-Object FullName | ForEach-Obj
   })
 }
 if ($files.Count -eq 0) { throw "树目录里没有文件：$TreeDir" }
+
+# ---------------------------------------------------------------- 增量补丁（可选）
+# 只对「上一版也有、但内容变了」的文件生成补丁。客户端只有本地哈希等于 base_sha256 时才会用，
+# 对不上就退回整文件 —— 所以这里宁可少生成，也不要把不同基线的补丁挂上去。
+if ($PreviousTree) {
+  if (-not (Test-Path $PreviousTree)) { throw "上一版树目录不存在：$PreviousTree" }
+  $deltaScript = Join-Path $PSScriptRoot "update_delta.py"
+  $patchDir = Join-Path $OutDir "patches\$Version"
+  New-Item -ItemType Directory -Force $patchDir | Out-Null
+  $made = 0
+  $skipped = 0
+  foreach ($entry in $files) {
+    $prevPath = Join-Path $PreviousTree ($entry.path -replace '/', '\')
+    if (-not (Test-Path $prevPath)) { continue }
+    $prevSha = Get-Sha256 $prevPath
+    if ($prevSha -eq $entry.sha256) { continue }
+    $patchName = (($entry.path -replace '[\\/]', '_') + "." + $prevSha.Substring(0, 12) + ".qio-delta")
+    $patchPath = Join-Path $patchDir $patchName
+    $currentPath = Join-Path $TreeDir ($entry.path -replace '/', '\')
+    & python $deltaScript make --base $prevPath --new $currentPath --out $patchPath 2>&1 | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+      Write-Warning ("补丁生成失败，跳过（客户端会走整文件）：{0}" -f $entry.path)
+      $skipped++
+      continue
+    }
+    # 补丁不比整文件小就别挂了：小文件/高熵文件的补丁会更大，白占带宽。
+    if ((Get-Item $patchPath).Length -ge ($entry.size * 0.9)) {
+      Write-Host ("  补丁不划算，改用整文件：{0}" -f $entry.path)
+      Remove-Item $patchPath -Force -ErrorAction SilentlyContinue
+      $skipped++
+      continue
+    }
+    $entry.patches = @([ordered]@{
+      base_sha256 = $prevSha
+      url = ("{0}/patches/{1}/{2}" -f $BaseUrl.TrimEnd('/'), $Version, $patchName)
+      size = (Get-Item $patchPath).Length
+      sha256 = Get-Sha256 $patchPath
+    })
+    $made++
+  }
+  Write-Host ("  增量补丁：{0} 个（跳过 {1}）" -f $made, $skipped)
+}
 
 $manifest = [ordered]@{
   schema = 2

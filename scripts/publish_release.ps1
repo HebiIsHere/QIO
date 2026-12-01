@@ -210,6 +210,15 @@ if (-not $SkipOss) {
     $v2 = Join-Path $DistDir "updates\qio-update.json"
     $v2sig = Join-Path $DistDir "updates\qio-update.json.sig"
     if (-not (Test-Path $v2) -or -not (Test-Path $v2sig)) { throw "缺增量清单或签名：$v2 / $v2sig" }
+    $patchDir = Join-Path $DistDir "patches\$Version"
+    if (Test-Path $patchDir) {
+      $patchCount = 0
+      Get-ChildItem -Path $patchDir -File | ForEach-Object {
+        Send-OssPut -Key ("patches/" + $Version + "/" + $_.Name) -Path $_.FullName -ContentType "application/octet-stream"
+        $patchCount++
+      }
+      Write-Host ("  增量补丁：" + $patchCount + " 个")
+    }
     Send-OssPut -Key "updates/qio-update.json" -Path $v2 -ContentType "application/json"
     Send-OssPut -Key "updates/qio-update.json.sig" -Path $v2sig -ContentType "application/octet-stream"
   }

@@ -6692,3 +6692,18 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 - 验证：用假树生成清单（4 个文件、无 BOM、路径与 URL 正确），再由 Rust 侧 `parse_manifest` 真实解析通过；两个脚本语法解析 0 错误；`cargo test --bin qio` 82 passed。
 - **未执行**：没有跑 `publish_release.ps1`、没有上传任何文件、没有签名真实清单（缺私钥口令）。因此线上仍无 v2 清单，客户端继续走整包。
 - 下一步：M3b（FastCDC 补丁）或先做一次真机端到端（发测试版 → 走增量 → 回滚演练）。
+
+### P119 — 增量更新 M3b：FastCDC 补丁的生成与应用（2026-12-01）
+
+- **Status：** completed（生成器 / 应用端 / 流水线接线都完成并本地联调；**未执行任何发布**）
+- 补丁格式（自有，小端）：`QIODELTA1` + u32 ops_len + ops（`COPY offset,len` / `LIT len` / `END`）+ 全部字面量的原始 deflate 流。应用端只需顺序执行指令，还原后由调用方按清单 sha256 校验。
+- 生成端 `scripts/update_delta.py`：FastCDC（min 2KB / avg 4KB / max 16KB，gear 散列）+ 旧文件分块索引 + 字节级比对确认命中；`make` 会自检「应用补丁后与目标逐字节一致」。
+- 应用端 `src/update_patch.rs`：引用越界、字面量不足、ops 截断、magic 不符都明确失败；不在这里验 sha256（由 `update_fetch` 按清单验）。
+- 客户端接线 `update_fetch`：`ApplyPatch` 分支 → 下补丁 → 校验补丁 size+sha256 → 对安装目录里的旧文件应用 → **校验新文件 sha256** → 落 staging；补丁被删/坏掉不会污染 staging。
+- 流水线：`build_update_manifest.ps1 -PreviousTree <上一版树>` 只对「两边都有且内容不同」的文件生成补丁，并挂到清单的 `patches[]`；**补丁体积 ≥ 整文件 90% 时直接跳过**（小文件/高熵文件补丁不划算）；`publish_release.ps1` 会把 `patches/<版本>/` 一并上传。
+- 验证：
+  - 真实文件联调：后端 `0.3.4 → 0.3.5`（63,353,344 → 63,355,170 字节），**补丁 606,962 字节 = 1.0%**；Python 生成、Rust 应用，还原结果与目标文件 sha256 一致。
+  - 单测：补丁应用 4 条（COPY+LIT 还原、越界拒绝、字面量不足拒绝、magic 不符）、`update_fetch` 补丁集成 1 条（真实 HTTP 下载 → 应用 → 校验 → staging）；`cargo test --bin qio` **87 passed**，`cargo check --all-targets` **0 warning**。
+  - 流水线：假树 + 上一版树生成，清单正确挂上 `patches`（并验证「补丁不划算就跳过」）。
+- 未执行：没有签名真实清单、没有上传、没有发版。线上仍无 v2 清单，客户端继续走整包。
+- 下一步：受控真机端到端（发测试版 → 增量 → 回滚演练）。

@@ -31,6 +31,7 @@ mod model_pack;
 mod update_apply;
 mod update_fetch;
 mod update_manifest;
+mod update_patch;
 mod updater_net;
 // 0.3.2 窗口层是 Windows 专用实现（DWM / Win32 子窗 / WebView2 穿透）；
 // Linux CI 只做 \`cargo check\`，必须整体隔离，不能让 Windows API 参与 Linux 编译。
