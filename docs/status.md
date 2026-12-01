@@ -6666,14 +6666,15 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 
 ### P117 — 增量更新 M3a-2：替换/回滚/自愈 + qio-update-helper（2026-12-01）
 
-- **Status：** partial（替换链路已跑通并真机验证；补丁还原、与壳的命令接线未做）
+- **Status：** partial（替换链路与壳侧命令已跑通；补丁还原、前端接线、助手入包未做）
 - 已实现：
   - `qio_core::update_swap`：`swap_in`（写 `.qio-new-<token>` 并校验 → `ReplaceFileW` 原子替换 + 留 `.qio-old` 备份；ReplaceFileW 不可用退回两次 rename，第二次失败立刻还原）、`rollback`、`recover`（目标缺失时把 `.qio-old` 改回去，清理未完成的 `.qio-new`）、`set_display_version_in`（键不存在返回 `KeyMissing`，不算失败）。
   - `src/bin/qio-update-helper.rs`：读 job JSON → 等父进程退出（超时可配）→ 自愈 → 逐文件替换 → 写 `DisplayVersion` → 可选重启；任何一步失败先回滚再退出 3；结果同时写 stdout(JSON) 与 `result_path`。
   - 壳启动最前面调用 `recover()`：上次更新中途失败留下的残留，启动时先自愈。
+  - `update_apply.rs` + 两条命令：`qio_update_prepare`（取清单 → 验签 → 差分 → 下载到 staging，**不动已安装文件**，进度走 `qio://update-progress`）与 `qio_update_apply`（重新验签 → 写 job → 拉起 helper，随后由调用方走既有 `request_close(quit)` 退出）。helper 缺失或任何一步失败都返回错误，交给前端回退整包。
   - `Cargo.toml` 增加 bin target 与 windows-sys 的 `Win32_Storage_FileSystem` / `Win32_System_Registry` feature（只加 feature，不新增 crate）。
 - 验证：
   - 单测：`cargo test --bin qio` 80 passed；`cargo test --lib update_swap` 5 passed（新建、替换并留备份、哈希不符不动旧文件、回滚、自愈两种残留）；`cargo check --all-targets` 0 warning。
   - **真机 E2E**（`D:\qio-dev\_e2e-helper`）：① 父进程存活 2 秒后退出 → 文件替换成功、旧文件成为备份、注册表 `DisplayVersion` 写成 9.9.9-test、退出码 0；② 安装登记键不存在 → 只告警、文件照样替换、退出码 0；③ 第二个文件哈希故意写错 → 第一个已替换的文件被**回滚**回旧内容、无残留、退出码 3、结果 JSON 记录 `rolled_back`。
-- 未完成：补丁生成与还原（FastCDC）；壳侧把 staging + 清单写成 job 并拉起 helper（还没有命令/启动路径调用它）；整包 NSIS 兜底路径的分流。
+- 未完成：补丁生成与还原（FastCDC）；前端接线（先试增量、失败回退整包）；把 `qio-update-helper.exe` 打进安装包（资源 + 构建脚本）；整包 NSIS 兜底路径的分流。
 - 边界：`update_swap` 只处理安装目录**顶层**文件（qio.exe / qio-backend.exe）；带子目录的运行时文件仍走整包。

@@ -351,6 +351,33 @@ pub(crate) fn build_http_client() -> Result<reqwest::blocking::Client, String> {
         .map_err(|e| format!("建 HTTP 客户端失败：{e}"))
 }
 
+/// 取一个小文件（清单）到内存；超过 `limit` 字节直接报错（防止被塞大文件）。
+pub(crate) fn http_get_bytes(url: &str, limit: u64) -> Result<Vec<u8>, String> {
+    let client = build_http_client()?;
+    let mut response = client
+        .get(url)
+        .send()
+        .map_err(|e| format!("请求失败：{e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+    let mut buffer = Vec::new();
+    let mut chunk = vec![0u8; 64 * 1024];
+    loop {
+        let read = response
+            .read(&mut chunk)
+            .map_err(|e| format!("读响应失败：{e}"))?;
+        if read == 0 {
+            break;
+        }
+        buffer.extend_from_slice(&chunk[..read]);
+        if buffer.len() as u64 > limit {
+            return Err(format!("响应超过 {limit} 字节上限：{url}"));
+        }
+    }
+    Ok(buffer)
+}
+
 /// 把 http(s) 响应体拉进 `partial`（支持 Range 续传），并核对最终字节数。
 ///
 /// 只负责「拿到 expected_size 个字节」；内容校验由调用方按自己的方式做
