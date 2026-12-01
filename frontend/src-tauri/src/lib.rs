@@ -13,3 +13,4 @@
 //! 主程序仍把 Tauri 应用放在 bin 里（不是 Tauri v2 常见的 lib 布局），这里不碰 Tauri。
 
 pub mod ownership;
+pub mod update_swap;

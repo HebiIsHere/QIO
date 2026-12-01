@@ -16,6 +16,12 @@ name = "qio"
 path = "src/main.rs"
 
 [[bin]]
+# 增量更新帮助程序：等壳退出后替换已安装文件、写版本号、必要时重启。
+# 必须是 console 子系统（默认），退出码 + 一行 JSON 给调用方判定。
+name = "qio-update-helper"
+path = "src/bin/qio-update-helper.rs"
+
+[[bin]]
 # 卸载帮助程序（被 NSIS 卸载段调用）：读 sidecar.lease.json、只收本安装实例的进程。
 # 必须是 **console 子系统** —— Rust 在 Windows 上默认就是 console，只要源文件里不写
 # #![windows_subsystem = "windows"]（本 target 的源文件里确实没有）。
@@ -115,6 +121,10 @@ windows-sys = { version = "0.61", features = [
   "Win32_System_LibraryLoader",
   "Win32_Graphics_Gdi",
   "Win32_UI_Input_KeyboardAndMouse",
+  # 增量更新：ReplaceFileW 做"原子替换+留备份"，注册表写 DisplayVersion。
+  # 只加 feature，不新增 crate。
+  "Win32_Storage_FileSystem",
+  "Win32_System_Registry",
 ] }
 
 [profile.release]

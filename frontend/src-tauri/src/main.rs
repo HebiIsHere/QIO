@@ -2457,6 +2457,21 @@ fn main() {
     // 后端进程随这份 job 的生死而生死：壳没了，系统负责清干净，不留孤儿。
     let job = backend_job::create().map(Arc::new);
 
+    // 自愈：上次增量更新可能中途失败（helper 被杀/掉电），留下 `.qio-old-*` 或 `.qio-new-*`。
+    // 规则：目标缺失时备份就是真相 —— 先把备份改回去，再清理没完成的副本。
+    // 放在最前面：必须在任何窗口/后端逻辑之前，避免带着半套文件继续跑。
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let report = qio_core::update_swap::recover(dir);
+            if !report.is_clean() {
+                eprintln!(
+                    "[qio] 启动自愈：恢复 {:?}，清理 {:?}，问题 {:?}",
+                    report.restored, report.removed, report.problems
+                );
+            }
+        }
+    }
+
     // 日志目录先探测一次可写性：**写不了日志不该让应用起不来**。
     // 2026-10-03 实测（安装版外壳）：tauri_plugin_log 的 setup 里 acquire_logger 一旦返回 Err，
     // 插件初始化就失败；而插件初始化失败会让 Builder::build() 直接 panic —— 用户看到的是
