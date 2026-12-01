@@ -105,15 +105,35 @@ function openSearch(): void {
  *
  * #67：Esc 关闭后焦点必须回到搜索入口 —— 否则焦点落在被隐藏的面板/输入框上，
  * 键盘用户会「丢焦点」（下一次 Tab 从文档开头重新数）。
+ *
+ * restoreScroll: false 用于「关闭搜索是为了去定位某个设置项」的情况：
+ * 此时滚动落点由定位流程决定，恢复搜索前的滚动位置会把目标顶回视野外。
  */
-function closeSearch(reason?: "escape" | "dismiss"): void {
+function closeSearch(
+  reason?: "escape" | "dismiss",
+  options: { restoreScroll?: boolean } = {},
+): void {
   if (!searchOpen.value) return;
   searchOpen.value = false;
   const restoreFocus = reason === "escape";
+  const restoreScroll = options.restoreScroll !== false;
   void nextTick(() => {
-    if (rootRef.value) rootRef.value.scrollTop = contentScroll;
+    if (restoreScroll && rootRef.value) rootRef.value.scrollTop = contentScroll;
     if (restoreFocus) focusSearchEntry();
   });
+}
+
+/**
+ * 搜索选择与外部定位请求共用：先离开搜索展示。
+ *
+ * 搜索面板与正文共用同一个滚动视口，搜索打开时正文容器被 v-show 收起 ——
+ * 不收起搜索就切分类，切完也只是一个看不见的分区。
+ * 结果面板的当前位置留给「返回搜索结果」；正文旧滚动位置不恢复（定位自己决定落点）。
+ */
+function exitSearchForReveal(): void {
+  if (!searchOpen.value) return;
+  searchReturnScroll = rootRef.value?.scrollTop ?? searchReturnScroll;
+  closeSearch(undefined, { restoreScroll: false });
 }
 
 /** 搜索入口按钮：Esc 关闭搜索的唯一合理焦点落点（在设置导航里常驻）。 */
@@ -154,15 +174,39 @@ function nextFrame(): Promise<void> {
   });
 }
 
-/** 目标控件可能由集成方（模型面板）异步提供：等它真的挂上，找不到就不假装定位成功。 */
+/** 设置页是否已挂载：定位的等待循环在卸载后要立刻放弃（组件已不在，等下去没有意义）。 */
+let revealMounted = false;
+
+/**
+ * 目标是否真的显示：自身或任一祖先被 v-show 收起（display:none）都不算。
+ *
+ * 「在 DOM 里」不等于「看得见」—— 正文容器与折叠组都用 v-show 保留 DOM，
+ * 对隐藏目标滚动/高亮会让调用方以为定位成功，而用户仍然找不到入口（#5）。
+ */
+function isShownInLayout(node: HTMLElement | null): boolean {
+  for (let el: HTMLElement | null = node; el; el = el.parentElement) {
+    if (el.style?.display === "none") return false;
+    const computed = typeof getComputedStyle === "function" ? getComputedStyle(el) : null;
+    if (computed?.display === "none") return false;
+    // 走到设置页根节点/文档体就不用再往上（再往上都是整页容器）
+    if (el === rootRef.value || el === document.body) break;
+  }
+  return node !== null;
+}
+
+/**
+ * 目标控件可能由集成方（模型面板）异步提供：等它真的挂上、且所在正文真的显示。
+ * 找不到或始终看不见就不假装定位成功（不高亮、不滚到隐藏位置）。
+ */
 async function waitForRevealTarget(key: string): Promise<HTMLElement | null> {
   const deadline = Date.now() + 1500;
   for (;;) {
     const target = panelsRef.value?.querySelector<HTMLElement>(
       `[data-settings-key="${key}"]`,
     );
-    if (target) return target;
-    if (Date.now() >= deadline) return null;
+    if (target && isShownInLayout(target)) return target;
+    // 页面已卸载就不要再等：调用方已经不在，接着等只会拖住测试/事件循环
+    if (!revealMounted || Date.now() >= deadline) return null;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
@@ -191,13 +235,17 @@ function revealCategory(target: RevealRequest): SettingsCategoryId | null {
 
 /**
  * 外部定位请求（全局问题 / 其他页面）与搜索共用同一条路径：
- * 切分类 → 触发折叠组展开（AdvGroup 监听同一个 token）→ 等 DOM → 滚动 + 高亮。
+ * 退出搜索展示 → 切分类 → 触发折叠组展开（AdvGroup 监听同一个 token）
+ * → 等正文可见 → 滚动 + 高亮实际入口。
  * 同一个 token 只应用一次（搜索选择会同时触发 watcher 与直接调用）。
  */
 let revealAppliedToken = 0;
 async function applyReveal(target: RevealRequest | null = settingsReveal.target): Promise<void> {
   if (!target || target.token === revealAppliedToken) return;
   revealAppliedToken = target.token;
+  // 搜索打开时正文容器被 v-show 收起：先收起搜索，否则切完分类也只是看不见的分区（#5）。
+  // 本次不恢复搜索前的滚动位置 —— 落点由下面的定位决定。
+  exitSearchForReveal();
   const category = revealCategory(target);
   if (category) activeCategory.value = category;
   await nextTick();
@@ -208,8 +256,7 @@ async function applyReveal(target: RevealRequest | null = settingsReveal.target)
 }
 
 async function onSearchSelect(entry: SettingsSearchEntry): Promise<void> {
-  searchReturnScroll = rootRef.value?.scrollTop ?? 0;
-  searchOpen.value = false;
+  exitSearchForReveal();
   requestSettingsReveal(entry.key, entry.fold ?? null, entry.category);
   await applyReveal();
 }
@@ -244,8 +291,6 @@ const backDescription = backLabel === "返回互动"
   : "回到对话页（未保存的修改会丢弃）";
 
 /* ---------------- 生命周期 ---------------- */
-let revealMounted = false;
-
 /**
  * 外部定位请求可能在两种时机到达：
  * - 设置页尚未打开（动作先登记 target，再 router.push）→ 挂载后消费；

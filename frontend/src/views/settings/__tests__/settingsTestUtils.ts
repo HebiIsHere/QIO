@@ -72,6 +72,26 @@ export async function chooseSelectOption(root: Queryable, label: string): Promis
   await nextTick();
 }
 
+/**
+ * 元素是否真的显示出来。
+ *
+ * jsdom 没有布局：offsetParent / getBoundingClientRect 都不能用来判断可见性，
+ * 而设置页的正文容器与折叠组都用 v-show 收起（内联 display:none）。
+ * 所以逐级检查元素与祖先的内联/computed display —— 这条链正好覆盖
+ * 「DOM 在、但被 v-show 藏着」这种「找不到入口」的真实故障形态。
+ */
+export function isDisplayed(node: Element | null): boolean {
+  for (let el: Element | null = node; el; el = el.parentElement) {
+    const inline = (el as HTMLElement).style?.display;
+    if (inline === "none") return false;
+    const computed =
+      typeof getComputedStyle === "function" ? getComputedStyle(el).display : "";
+    if (computed === "none") return false;
+    if (el === document.body || el === document.documentElement) break;
+  }
+  return node !== null;
+}
+
 export function settingKeys(root: Element): string[] {
   return Array.from(root.querySelectorAll<HTMLElement>("[data-settings-key]")).map(
     (node) => node.dataset.settingsKey ?? "",
