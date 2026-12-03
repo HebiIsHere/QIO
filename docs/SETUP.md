@@ -113,17 +113,30 @@ python scripts/models/fetch_model.py --from-dir "C:\Tools\models\bge-small-zh-v1
 python scripts/models/fetch_model.py --from-modelscope
 ```
 
-产物落在 `frontend/src-tauri/resources/models/bge-small-zh-v1.5/`（该目录已被 gitignore，90MB 二进制不进仓库），
-由 `tauri.conf.json` 的 `bundle.resources` 打进安装包。**构建时缺这份资源会直接失败**，不会静默少模型。
+2026-11-30 起**模型不再打进安装包**：`build_installer.ps1` 把模型先落到 `.build-tmp/models/`，
+再用 `scripts/models/build_model_pack.py` 打成内容寻址的模型包，产物在 `dist/models/`：
 
-打包命令与实测体积（2026-09-21 本机）：
+```text
+dist/models/<name>/<sha256>.zip     # 包名就是内容哈希
+dist/models/models.json             # 清单：体积 / 逐文件 sha256 / 下载地址
+```
+
+安装包因此从约 123MB 降到约 73MB。**构建时缺模型会让构建失败**，不会静默出一个没模型可发的版本。
+
+> 过渡说明：客户端「首启自动下载模型包」在下一个里程碑接入。在那之前，从本仓库构建出来的
+> 安装包**不含模型**，新装机器会退回 BM25；已有安装（数据目录里已有模型）不受影响。
+> 手动补救：把模型包解到 `<数据目录>\models\bge-small-zh-v1.5\`（数据目录默认 `%APPDATA%\qio`，
+> 设了 `QIO_DATA_DIR` 时以它为准）。
+
+打包命令：
 
 ```powershell
-# 一条命令按正确顺序做三件事：取模型 → 重建 sidecar → 打安装包
+# 一条命令按正确顺序：取模型 → 打模型包 → 重建 sidecar → 打安装包
 pwsh -File scripts/build_installer.ps1
-# → frontend/src-tauri/target/release/bundle/nsis/QIO_0.1.3_x64-setup.exe（约 107MB）
-#   生成的 installer.nsi 会把 model.onnx / tokenizer.json / 清单 / 许可证复制到
-#   $INSTDIR\models\bge-small-zh-v1.5\
+# 产物（默认都在检出同一层的 dist\ 下）：
+#   dist\QIO_x.y.z_x64-setup.exe       安装包（不含模型）
+#   dist\models\models.json            模型包清单
+#   dist\models\<name>\<sha256>.zip    模型包（内容寻址）
 ```
 
 **⚠️ 不要直接跑 `tauri build`**：它只用**已经存在**的 sidecar，不会重建后端。
@@ -187,17 +200,20 @@ powershell -File scripts\publish_release.ps1 -Version X.Y.Z
 | 需要 | 说明 |
 | --- | --- |
 | Windows 10/11 64 位 | 11 自带 WebView2；**10 上若没装 WebView2，安装包会在安装阶段联网下载**（`downloadBootstrapper`）。要完全离线安装就把它换成 `embedBootstrapper` 或 `offlineInstaller` |
-| 约 300MB 磁盘 | 安装目录（sidecar + 模型）+ 首次启动复制到 `%APPDATA%\qio\models`（90MB） |
+| 约 250MB 磁盘 | 安装目录（sidecar + 运行时，**不含模型**）+ 数据目录里的模型包（约 55MB 压缩 / 90MB 解压） |
 | 能访问你自己的模型服务 | BYOK：填 OpenAI / Anthropic / 其它兼容服务商的 API Key |
 | **不需要** | Python、Node、uv、任何其它运行时（后端是 PyInstaller 单文件 sidecar） |
 
-首次启动流程：安装 → 启动 → 壳把内置模型复制到 `%APPDATA%\qio\models\bge-small-zh-v1.5\`
+首次启动流程（目标形态）：安装 → 启动 → 壳把模型包就位到 `%APPDATA%\qio\models\bge-small-zh-v1.5\`
 （幂等，之后启动跳过）→ 后端加载 fp32 模型（日志 `loaded bge-small-zh-v1.5（model.onnx…）`）
 → 在「设置 → 凭据」填入 API Key 即可开始对话。
 
-内置档是 **fp32**（`model.onnx`，90.5MB，无量化损失）；想换成量化档就改清单里的 `default` 并换文件。
+> 现状（M1 之后、M2 之前）：安装包不再内置模型，壳启动时也没有模型包可拿 ——
+> 新装机器会退回 BM25（日志写明原因）。模型包的自动下载在 M2 落地。
 
-**运行时**：桌面壳启动时把内置模型复制到用户数据目录（幂等；内容指纹一致就跳过），
+只用 **fp32**（`model.onnx`，90.5MB，无量化损失）；2026-11-30 起不做档位切换。
+
+**运行时**：桌面壳启动时把模型就位到用户数据目录（幂等；内容指纹一致就跳过），
 并把 `QIO_MODELS_DIR` 与 `QIO_DATA_DIR` 一起注入后端：
 
 ```

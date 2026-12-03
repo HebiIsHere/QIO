@@ -1,9 +1,10 @@
-# 一条命令产出「内置 fp32 模型」的 Windows 安装包。
+# 一条命令产出 Windows 安装包 + 独立模型包。
 #
 # 顺序是有意的，每一步失败就停：
-#   1) fetch_model.py        —— 取模型（校验 sha256）放进 Tauri 资源目录；
-#                               没有它 `tauri build` 会直接失败（这是想要的行为：宁可构建失败，
-#                               也不要静默出一个没有模型的安装包）
+#   1) fetch_model.py + build_model_pack.py
+#                            —— 取模型（校验 sha256）打成内容寻址的模型包放进 dist；
+#                               模型**不再**打进安装包（2026-11-30 起），安装包因此从 123MB 降到 ~73MB；
+#                               模型包缺失就让构建失败：宁可失败，也不要出一个没模型可下的版本
 #   2) build_runtime         —— 生成安装包自带的 Python 运行时（resources/python-runtime）；
 #                               冻结后端不能拿 sys.executable 当解释器，依赖型工具靠它建环境。
 #                               缺失即构建失败：否则会出一个「依赖工具用不了」的包
@@ -63,6 +64,10 @@ $env:TEMP = $TempDir
 $env:TMP = $TempDir
 Write-Host "TEMP = $TempDir"
 
+# 产物目录要提前定：第 1 步就要把模型包写进去（后面 178 行那段保留，幂等）。
+if (-not $DistDir) { $DistDir = Join-Path (Split-Path $root -Parent) "dist" }
+New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
+
 # Windows PowerShell 5.1 会把原生命令写到 stderr 的正常输出当成终止性错误
 # （$ErrorActionPreference="Stop" 下尤其明显）。所有外部命令统一走这个包装：
 # 临时放宽、只看退出码、失败时抛出我们自己的消息。
@@ -86,14 +91,26 @@ function Write-Utf8NoBom {
   [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding($false)))
 }
 
-Write-Host "== 1/7 准备内置模型 =="
+Write-Host "== 1/7 准备模型包（安装包不再内置模型） =="
+# 2026-11-30 起模型是独立产物：
+#   * 不再放进 frontend/src-tauri/resources/models（否则又会被打进安装包）；
+#   * 先落到 .build-tmp/models，再由 build_model_pack.py 打成内容寻址的 zip + models.json；
+#   * 产物结构与 OSS 一致（models/<name>/<sha256>.zip），发布脚本可以整目录 sync。
+$modelStage = Join-Path $TempDir "models"
+$modelDir = Join-Path $modelStage "bge-small-zh-v1.5"
+if (Test-Path $modelDir) { Remove-Item -Recurse -Force $modelDir }
 Push-Location $root
 try {
   if ($FromModelScope) {
-    Invoke-External "准备内置模型" { & $python "scripts\models\fetch_model.py" --from-modelscope }
+    Invoke-External "准备模型" { & $python "scripts\models\fetch_model.py" --from-modelscope --dest $modelDir }
   } else {
-    Invoke-External "准备内置模型" { & $python "scripts\models\fetch_model.py" --from-dir $ModelSource }
+    Invoke-External "准备模型" { & $python "scripts\models\fetch_model.py" --from-dir $ModelSource --dest $modelDir }
   }
+  Invoke-External "打模型包" { & $python "scripts\models\build_model_pack.py" --model-dir $modelDir --out-dir $DistDir }
+  # 清单要随安装包分发：壳据此判断用户数据目录里的模型是不是当前版本。
+  $packManifest = Join-Path $DistDir "models\models.json"
+  if (-not (Test-Path $packManifest)) { throw "模型包清单缺失：$packManifest" }
+  Copy-Item -Force $packManifest (Join-Path $root "frontend\src-tauri\resources\models.json")
 } finally {
   Pop-Location
 }
@@ -113,11 +130,34 @@ Write-Host "== 4/6 编译卸载帮助程序 =="
 & (Join-Path $PSScriptRoot "build_uninstall_helper.ps1")
 if ($LASTEXITCODE -ne 0) { throw "卸载帮助程序构建失败" }
 
+Write-Host "== 4b/6 编译增量更新帮助程序 =="
+& (Join-Path $PSScriptRoot "build_update_helper.ps1")
+if ($LASTEXITCODE -ne 0) { throw "更新帮助程序构建失败" }
+
 # 打包前的硬校验：确认这两项是**真产物**、不是 build.rs 补的占位。
 # 背景：bundle.resources 里列了构建产物，干净检出上不存在会让 tauri-build 编译期直接失败，
 # 所以 frontend/src-tauri/build.rs 会先补占位（目录 / 空文件）。占位只为了让 cargo 过得去，
 # **绝不能**被打进安装包 —— 所以这里按体积/结构核对一遍，不合格就让构建停下来。
 Write-Host "== 5/6 打包前校验：运行时与帮助程序是真产物 =="
+
+# 模型包清单同理：build.rs 会补一个空文件，空文件被打进安装包 = 壳永远找不到模型包。
+$updateHelper = Join-Path $root "frontend\src-tauri\resources\qio-update-helper.exe"
+if (-not (Test-Path $updateHelper)) { throw "缺 $updateHelper（第 4b 步没跑？）" }
+if ((Get-Item $updateHelper).Length -lt 100KB) {
+  throw "更新帮助程序只有 $((Get-Item $updateHelper).Length) 字节 —— 这是 build.rs 的空占位，不是真产物。拒绝打包。"
+}
+
+$modelManifest = Join-Path $root "frontend\src-tauri\resources\models.json"
+if (-not (Test-Path $modelManifest)) { throw "缺 $modelManifest（第 1 步没跑？）" }
+try {
+  $modelJson = Get-Content -Raw $modelManifest | ConvertFrom-Json
+} catch {
+  throw "模型包清单不是合法 JSON：$modelManifest"
+}
+if (-not $modelJson.sha256 -or -not $modelJson.urls) {
+  throw "模型包清单不完整（缺 sha256 / urls）：$modelManifest"
+}
+Write-Host ("  模型包清单：{0} {1}（{2} 个下载地址）" -f $modelJson.name, $modelJson.version, @($modelJson.urls).Count)
 $helper = Join-Path $root "frontend\src-tauri\resources\qio-uninstall-helper.exe"
 $runtime = Join-Path $root "frontend\src-tauri\resources\python-runtime"
 if (-not (Test-Path $helper)) { throw "缺 $helper（build_uninstall_helper.ps1 没跑？）" }

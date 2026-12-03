@@ -5,7 +5,7 @@
 - 设计意图与分层 → `docs/architecture.md`
 - 安装与运行 → `docs/SETUP.md`
 - 协作约定 → `AGENTS.md`
-最后核对：2026-11-25（**QIO 0.3.5 已发布：互动板面无限点阵画布合入 main、CI 10/10 全绿、发布闸门 18 PASS / 0 FAIL、tag v0.3.5 与 GitHub Release 已上传，公开 latest.json 实测 version=0.3.5**：main `4c2751eb`（无限画布 `0aae9931` + 换行符敏感断言修复 `56f36cb8` + 版本号与发布说明 `7303fedc` + 两条时序敏感用例修复 `a411408d` / `4c2751eb`）；签名安装包 129,384,366 字节 / SHA256 `63da0bae…`；CI run `45599564436` 10/10 job success（30m35s）；tag `v0.3.5` 与 GitHub Release 已发布，公开 latest.json 实测 version=0.3.5、安装包 HEAD 200 / 129,384,366 字节；跨账号 / 真实签名更新链路 / GUI 真机矩阵 / Authenticode 仍 UNVERIFIED）。
+最后核对：2026-12-03（**模型包下载器已落地（M2）：多源 + Range 续传 + 整包/逐文件 sha256 + 原子发布 + 安装目录迁移；真实 OSS 联调 32.9 秒跑通**。**模型拆分 M1 已在 `feat/model-split-and-delta-20261130` 落地（未合并 main、未发版）：安装包不再内置模型，改为内容寻址的独立模型包；发布闸门新增 `model_pack` 检查（缺包 / 包被改 / 下载地址用第三方加速节点都会变红）**。最近一次发布仍是 QIO 0.3.5：互动板面无限点阵画布合入 main、CI 10/10 全绿、发布闸门 18 PASS / 0 FAIL、tag v0.3.5 与 GitHub Release 已上传，公开 latest.json 实测 version=0.3.5**：main `4c2751eb`（无限画布 `0aae9931` + 换行符敏感断言修复 `56f36cb8` + 版本号与发布说明 `7303fedc` + 两条时序敏感用例修复 `a411408d` / `4c2751eb`）；签名安装包 129,384,366 字节 / SHA256 `63da0bae…`；CI run `45599564436` 10/10 job success（30m35s）；tag `v0.3.5` 与 GitHub Release 已发布，公开 latest.json 实测 version=0.3.5、安装包 HEAD 200 / 129,384,366 字节；跨账号 / 真实签名更新链路 / GUI 真机矩阵 / Authenticode 仍 UNVERIFIED）。
 
 ① **本轮发布内容**：互动板面从「有限滚动模型」换成「视口 + 世界层」——唯一视图状态 `Viewport { x, y, scale }`，视口自己裁切、世界层只做一次 `translate + scale`，空板四个方向都能连续平移；板面坐标有符号（拖 A 跨过原点只改 A，B 的坐标 / 更新时间 / 撤销记录都不变）；点阵铺满视口（100% 仍 24px，缩小时按 2 的倍数合并点，相位取模收口）；新增「查看全部」（包围盒含负坐标、收起组用折叠后外框、适配比例可低于 25% 并成为后续缩放下限）；工具栏「添加」与双击空白处建卡共用正式创建逻辑；视野按 boardId 缓存。详见 `docs/releases/v0.3.5.md` 与下方 2026-11-25 里程碑条目。
 
@@ -2115,12 +2115,14 @@ npm test
   用户导航三条），并同步更新了 `test_turn_short_term.py`、
   `test_p7_message_uniqueness.py` 里原先把旧行为写死的断言。
 
-**向量模型（内置已落地）**：默认内置 **fp32** ONNX（`model.onnx`，约 90MB）。
-构建前用 `scripts/models/fetch_model.py` 把模型（含清单、许可证、声明）抓到
-`frontend/src-tauri/resources/models/`，由 `bundle.resources` 打进安装包；
-桌面壳启动时按内容指纹复制到 `%APPDATA%\qio\models\` 并注入 `QIO_MODELS_DIR`，
-失败不阻塞启动（退回 BM25 并在日志写明原因）。向量缓存按「身份 + 维度」过滤，
-换档位必须重新编码。清单生成：`scripts/models/write_manifest.py`；
+**向量模型（2026-11-30 起为独立模型包）**：只用 **fp32** ONNX（`model.onnx`，90.5MB），不做档位切换。
+构建前用 `scripts/models/fetch_model.py` 把模型（含清单、许可证、声明）落到 `.build-tmp/models/`，
+再由 `scripts/models/build_model_pack.py` 打成内容寻址的模型包（`models.json` + `<sha256>.zip`，
+产物目录结构与 OSS 一致）；安装包**不再内置模型**（`bundle.resources` 已无 `resources/models`），
+体积因此从约 123MB 降到约 73MB。客户端「首启下载模型包」属于 M2，尚未落地 ——
+在此之前从本分支构建的新装机器会退回 BM25，已有安装（数据目录里已有模型）不受影响。
+桌面壳仍按内容指纹把模型就位到数据目录并注入 `QIO_MODELS_DIR`，失败不阻塞启动（退回 BM25 并写日志）。
+向量缓存按「身份 + 维度」过滤。清单生成：`scripts/models/write_manifest.py`；
 自检与 fp32/int8 对比：`scripts/models/onnx_ab.py`。
 
 **已知限制（不粉饰）**
@@ -6480,7 +6482,7 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
   - \`opencode\`「OpenCode（API 调用）」：\`https://opencode.ai/inference/openai/v1\`，OpenCode Console 充值按量计费；免费模型仅 OpenCode 客户端可用。
   前端 \`ProviderPreset\` 类型补 \`billing\`/\`billing_label\` 可选字段；预设名称直接带「（套餐）/（API 调用）」后缀，下拉与说明沿用现有厂商提示，不新增硬编码列表。
 - 验证：后端 \`pytest tests/test_model_catalog.py tests/test_identify.py tests/test_credentials.py tests/test_credential_endpoint_api.py\` 全部通过（新增预设字段/地址/计费方式断言）；前端凭据表单与模型设置定向 vitest 通过；\`vue-tsc --noEmit\` 0；\`check_docs.py\` 通过。
-- 边界：未发版；「能否调用/额度」仍由保存后的一次真实请求验证，预设只给默认值；OpenCode Go 建议的 \`x-opencode-session\` 会话头 QIO 未发送（第三方客户端可用，但配额/路由统计以服务端为准）；Command Code 的 Provider 按量档位与模型可用性以服务端账单/目录为准，界面不写死价格。
+- 边界：未发版；「能否调用/额度」仍由保存后的一次真实请求验证，预设只给默认值；OpenCode Go 的 \`x-opencode-session\` 会话头当时被当成建议项、QIO 未发送，**这个判断已于 2026-12-03 更正**：网关自 2026-09-06 起对缺头请求直接 400，见 P125；Command Code 的 Provider 按量档位与模型可用性以服务端账单/目录为准，界面不写死价格。
 - 证据：\`backend/src/agent/credentials/providers.py\`、\`backend/tests/test_model_catalog.py\`、\`frontend/src/services/api.ts\`；提交见本轮 git log。
 
 ### P116 — v0.3.4 发布（2026-11-17）
@@ -6623,3 +6625,110 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 - 边界：初始焦点仍按 #38 落在第一个可用控件，只抑制本次说明浮层；速度调整只改星球低频令牌，不改变缓动曲线与其他高频动效。
 - 证据：`_lead-logs/fix-20261124-planet-close/{manage/montage.png,manage/frames/,mode/interactive-{640,500,430}x600.png}`、`_lead-logs/fix-20261124-colors/shots/07-planet-open-no-tooltip.png`；改动文件见本轮提交。
 
+### P114 — 模型拆分 M1：安装包去模型 + 内容寻址模型包（2026-11-30）
+
+- **Status：** completed（仅 M1；客户端下载与增量更新未开始）
+- 目标：模型不再随安装包分发，改为可独立更新的产物；应用本体更新时不再重复下载 90.9MB 模型。
+- 已实现：
+  - `scripts/models/build_model_pack.py`：把模型目录打成 `models/<name>/<sha256>.zip`（zip 条目按路径排序、时间戳固定 → 同输入同哈希）+ `models.json`（体积、逐文件 sha256、OSS 主源与 GitHub 兜底 URL）；构建完重新打开 zip 逐文件核对 sha256，不符即非零退出。
+  - `frontend/src-tauri/tauri.conf.json`：`bundle.resources` 移除 `resources/models`。
+  - `scripts/build_installer.ps1`：第 1 步改为「取模型 → `.build-tmp/models` → 打模型包到 dist」，不再往 Tauri 资源目录塞模型。
+  - `scripts/release_gate.py`：`check_models` → `check_model_pack`（清单与 zip 自洽、逐文件 sha256、拒绝第三方加速节点地址）；`bundle.config` 反过来要求 resources 里**没有** models；自检新增三个反例。
+  - `scripts/models/fetch_model.py` 文案、`docs/SETUP.md` 模型章节同步。
+- 验证：`python scripts/release_gate.py --selftest` 14/14 通过（含「缺模型包」「模型包被改」「下载地址用第三方加速节点」三个新反例）；模型包连跑两次 sha256 相同（`9e1a582d…`，55,370,028 字节）；`model.onnx` 的 sha256 与 `fetch_model.py` 钉死的 fp32 值一致；`build_installer.ps1` 与改动脚本语法解析 0 错误；`fetch_model.py --dest` + `build_model_pack.py` 串跑产出同哈希。
+- 未验证边界：**没有跑完整 `tauri build`**（缺更新签名口令），所以「安装包实际体积」与「安装目录里没有 models」仍是估算与配置推断；客户端首启下载（M2）未实现，本分支新装机器暂时只有 BM25；`licenses/third-party.json` 与 `THIRD-PARTY-NOTICES.md` 里「随安装包分发 / 见 resources/models」的措辞尚未随模型包重新生成（合规事实不变：许可证与 NOTICE 已打进模型包内）。
+- 证据：分支 `feat/model-split-and-delta-20261130`（worktree `D:\qio-dev\qio-msd`）；设计 `docs/superpowers/specs/2026-11-29-model-split-and-delta-update.md`；计划 `docs/superpowers/plans/2026-11-30-model-split-and-delta-update.md`。
+
+### P115 — 模型包下载器与首启安装（2026-12-01）
+
+- **Status：** completed（M2 全部：壳侧下载 + 前端设置入口）
+- 已实现：
+  - `frontend/src-tauri/src/model_pack.rs`：下载（多源依次尝试、Range 续传、失败保留断点）→ 整包 sha256 校验 → 解包（只写清单列出的文件，逐文件边写边校验，路径一律过 `safe_join`）→ 原子发布（旧目录先挪开再改名）→ 写 `.ready` 指纹。
+  - 安装目录迁移：0.3.x 升级上来的机器如果安装目录里还留着 `models/`，先按清单校验再复制，**不重新下载**。
+  - 命令 `qio_model_pack_status`、`qio_model_pack_install`；启动时后台装包（不阻塞启动），成功后发 `qio://model-pack-ready` 事件；下载过程每 200ms 发一次 `qio://model-pack-progress`（带已下载/总大小）。
+  - 前端：设置页「模型与服务 → 语义检索模型」卡片（状态 / 下载按钮 / 百分比进度 / 失败原文 / 重启后生效提示），服务层 `frontend/src/services/modelPack.ts`，设置搜索索引新增 `models.pack`。
+  - `Cargo.toml` 增加 `reqwest`(blocking/rustls)、`zip`(deflate-flate2)、`flate2`(rust_backend)：三者本就在 `Cargo.lock` 里，第三方声明不变。
+- 验证：`cargo test --bin qio` 71 passed（新增解包 deflate、篡改内容、未列出条目被忽略、发布替换旧目录、`verify_dir` 双分支等用例）；`cargo check` 0 warning；**真实联调**：模型包 55,370,028 字节上传到 OSS 后，`real_download_from_oss`（`--ignored`）32.9 秒跑通：下载 → 整包校验 → 解包 → 发布 → `.ready`，落盘逐文件与清单一致。
+- 未验证边界：**没有做真机视觉检查**（前端只跑了 `vue-tsc` 与定向 vitest，没有起应用截图）；下载完成后的「重启后端生效」只写了日志与事件，没有自动重启；多实例并发安装没做锁（依赖单实例互斥）；进度事件只按大小节流，没有做「已完成」终态事件。
+- 证据：分支 `feat/model-split-and-delta-20261130`；设计 `docs/superpowers/specs/2026-11-29-model-split-and-delta-update.md`。
+
+### P116 — 增量更新 M3a-1：清单 v2、验签与 staging 下载（2026-12-01）
+
+- **Status：** partial（协议 / 验签 / 下载完成；补丁还原、helper 替换、回滚未做）
+- 已实现：
+  - `update_manifest.rs`：`qio-update.json`（schema 2）解析与校验（路径安全、路径唯一、sha256 格式、只接受 http(s)）；`plan_update` 按本地 sha256 产出「跳过 / 走补丁 / 整文件」三态与预计下载字节数，补丁只在 `base_sha256` 与本地完全一致时启用。
+  - `verify_signature`：与 tauri-plugin-updater 同一套流程（base64 → `PublicKey::decode` → `Signature::decode` → `verify(data, sig, allow_legacy=true)`），公钥用 tauri.conf 内嵌的那把。
+  - `update_fetch.rs`：按计划把文件抓到 staging，逐文件 sha256 校验，**校验失败删断点**（防止坏字节被续传）；`model_pack::http_get_to_file` 抽成共享的续传下载，模型包与更新共用一份。
+- 验证：`cargo test --bin qio` **80 passed**（新增清单 6 条 + 下载 3 条）；`cargo check` **0 warning**；`Cargo.lock` **新增 0 个 crate**（minisign-verify / base64 本就在依赖树里）；**真实产物验签**：0.3.5 安装包 + 它的 .sig + 内嵌公钥通过，改一个字节必须失败。
+- 未完成：补丁生成与还原（FastCDC）、helper 进程替换已安装文件、注册表 `DisplayVersion` 同步、失败回滚、与现有 Tauri 更新通道的合流。
+- 边界：`update_fetch` 与 `update_manifest` 目前只被测试覆盖，还没有接到任何命令或启动路径（接入前不会改变任何真实文件）。
+- 证据：分支 `feat/model-split-and-delta-20261130`；设计 §2.3–2.4。
+
+### P117 — 增量更新 M3a-2：替换/回滚/自愈 + qio-update-helper（2026-12-01）
+
+- **Status：** partial（替换链路与壳侧命令已跑通；补丁还原、前端接线、助手入包未做）
+- 已实现：
+  - `qio_core::update_swap`：`swap_in`（写 `.qio-new-<token>` 并校验 → `ReplaceFileW` 原子替换 + 留 `.qio-old` 备份；ReplaceFileW 不可用退回两次 rename，第二次失败立刻还原）、`rollback`、`recover`（目标缺失时把 `.qio-old` 改回去，清理未完成的 `.qio-new`）、`set_display_version_in`（键不存在返回 `KeyMissing`，不算失败）。
+  - `src/bin/qio-update-helper.rs`：读 job JSON → 等父进程退出（超时可配）→ 自愈 → 逐文件替换 → 写 `DisplayVersion` → 可选重启；任何一步失败先回滚再退出 3；结果同时写 stdout(JSON) 与 `result_path`。
+  - 壳启动最前面调用 `recover()`：上次更新中途失败留下的残留，启动时先自愈。
+  - `update_apply.rs` + 两条命令：`qio_update_prepare`（取清单 → 验签 → 差分 → 下载到 staging，**不动已安装文件**，进度走 `qio://update-progress`）与 `qio_update_apply`（重新验签 → 写 job → 拉起 helper，随后由调用方走既有 `request_close(quit)` 退出）。helper 缺失或任何一步失败都返回错误，交给前端回退整包。
+  - `Cargo.toml` 增加 bin target 与 windows-sys 的 `Win32_Storage_FileSystem` / `Win32_System_Registry` feature（只加 feature，不新增 crate）。
+- 验证：
+  - 单测：`cargo test --bin qio` 80 passed；`cargo test --lib update_swap` 5 passed（新建、替换并留备份、哈希不符不动旧文件、回滚、自愈两种残留）；`cargo check --all-targets` 0 warning。
+  - **真机 E2E**（`D:\qio-dev\_e2e-helper`）：① 父进程存活 2 秒后退出 → 文件替换成功、旧文件成为备份、注册表 `DisplayVersion` 写成 9.9.9-test、退出码 0；② 安装登记键不存在 → 只告警、文件照样替换、退出码 0；③ 第二个文件哈希故意写错 → 第一个已替换的文件被**回滚**回旧内容、无残留、退出码 3、结果 JSON 记录 `rolled_back`。
+- 前端接线：`services/updater.ts` 的 `downloadAndInstall` 先调 `qio_update_prepare` —— 成功则 `qio_update_apply` 后走 `request_close(quit)` 退出；**任何一步失败自动回退** Tauri 整包路径。`apply` 成功之后不再回退（避免两套安装机制并发）。
+- 未完成：补丁生成与还原（FastCDC）；整包 NSIS 兜底路径的分流（现在增量失败即整包，已经是兜底）。
+- 打包：`scripts/build_update_helper.ps1` 产出 `resources/qio-update-helper.exe`（release 384KB），`build_installer.ps1` 增加 4b 步骤与「非空占位」校验，`tauri.conf.json` 把它列为资源、`build.rs` 补占位 —— 安装后 `<安装目录>\qio-update-helper.exe` 就位。
+- 边界：`update_swap` 只处理安装目录**顶层**文件（qio.exe / qio-backend.exe）；带子目录的运行时文件仍走整包。
+
+### P118 — 增量更新发布流水线：清单 v2 生成、独立签名与上传（2026-12-01）
+
+- **Status：** partial（生成与签名链路已实现并本地验证；**未执行任何发布**）
+- 协议修正：清单签名改为**独立文件** `qio-update.json.sig`（与安装包 .sig 同一形式），不再写进清单字段 —— 否则是"签名覆盖包含签名自己的文件"。
+- 已实现：
+  - `scripts/build_update_manifest.ps1`：从发布树（qio.exe / qio-backend.exe / 两个 helper / python-runtime）逐文件算 size+sha256，生成 `updates/qio-update.json`（无 BOM），再用 `npx tauri signer sign` 以**同一把私钥**签名，产物 `updates/qio-update.json.sig`。
+  - `scripts/publish_release.ps1`：闸门之后调用清单生成；OSS 上传阶段把 `.update-tree/<版本>/` 逐个文件传成 `app/<版本>/<相对路径>`，并上传清单与签名；探活阶段 HEAD 清单与签名。
+  - 壳侧：`update_apply.prepare/apply` 改为取 `<url>.sig` 验签、并把签名一并存进 staging（apply 时再验一次）。
+- 验证：用假树生成清单（4 个文件、无 BOM、路径与 URL 正确），再由 Rust 侧 `parse_manifest` 真实解析通过；两个脚本语法解析 0 错误；`cargo test --bin qio` 82 passed。
+- **未执行**：没有跑 `publish_release.ps1`、没有上传任何文件、没有签名真实清单（缺私钥口令）。因此线上仍无 v2 清单，客户端继续走整包。
+- 下一步：M3b（FastCDC 补丁）或先做一次真机端到端（发测试版 → 走增量 → 回滚演练）。
+
+### P119 — 增量更新 M3b：FastCDC 补丁的生成与应用（2026-12-01）
+
+- **Status：** completed（生成器 / 应用端 / 流水线接线都完成并本地联调；**未执行任何发布**）
+- 补丁格式（自有，小端）：`QIODELTA1` + u32 ops_len + ops（`COPY offset,len` / `LIT len` / `END`）+ 全部字面量的原始 deflate 流。应用端只需顺序执行指令，还原后由调用方按清单 sha256 校验。
+- 生成端 `scripts/update_delta.py`：FastCDC（min 2KB / avg 4KB / max 16KB，gear 散列）+ 旧文件分块索引 + 字节级比对确认命中；`make` 会自检「应用补丁后与目标逐字节一致」。
+- 应用端 `src/update_patch.rs`：引用越界、字面量不足、ops 截断、magic 不符都明确失败；不在这里验 sha256（由 `update_fetch` 按清单验）。
+- 客户端接线 `update_fetch`：`ApplyPatch` 分支 → 下补丁 → 校验补丁 size+sha256 → 对安装目录里的旧文件应用 → **校验新文件 sha256** → 落 staging；补丁被删/坏掉不会污染 staging。
+- 流水线：`build_update_manifest.ps1 -PreviousTree <上一版树>` 只对「两边都有且内容不同」的文件生成补丁，并挂到清单的 `patches[]`；**补丁体积 ≥ 整文件 90% 时直接跳过**（小文件/高熵文件补丁不划算）；`publish_release.ps1` 会把 `patches/<版本>/` 一并上传。
+- 验证：
+  - 真实文件联调：后端 `0.3.4 → 0.3.5`（63,353,344 → 63,355,170 字节），**补丁 606,962 字节 = 1.0%**；Python 生成、Rust 应用，还原结果与目标文件 sha256 一致。
+  - 单测：补丁应用 4 条（COPY+LIT 还原、越界拒绝、字面量不足拒绝、magic 不符）、`update_fetch` 补丁集成 1 条（真实 HTTP 下载 → 应用 → 校验 → staging）；`cargo test --bin qio` **87 passed**，`cargo check --all-targets` **0 warning**。
+  - 流水线：假树 + 上一版树生成，清单正确挂上 `patches`（并验证「补丁不划算就跳过」）。
+- 未执行：没有签名真实清单、没有上传、没有发版。线上仍无 v2 清单，客户端继续走整包。
+- 下一步：受控真机端到端（发测试版 → 增量 → 回滚演练）。
+
+### P120 — 增量更新受控端到端（本地 HTTP + 一次性密钥，未发布）（2026-12-01）
+
+- **Status：** completed（**没有碰线上**：本地 http.server + 临时 minisign 密钥 + 临时安装目录）
+- 目的：在真正发版之前，把「清单 → 验签 → 差分 → 补丁 → staging → helper 替换 → 注册表」整条链路跑一遍。
+- 做法：造两版假应用（334KB，两处内容变化 + 一个新目录），`build_update_manifest.ps1 -PreviousTree` 生成清单与补丁并签名（临时密钥），用 `python -m http.server` 模拟 OSS，再由真实 `update_apply::prepare` 抓取，最后用真实 `qio-update-helper.exe` 应用。
+- 结果：`prepare` 通过（清单 2,963 字节 / 签名 400 字节；两个改动文件走补丁，补丁体积 2.6% / 2.8%），helper 返回 `ok:true`，4 个文件（含新建的 `python-runtime/`）与目标版本**逐字节一致**，注册表 `DisplayVersion` 写成 `0.3.6-test`，安装目录**零残留**。
+- 过程中修掉一个真问题：helper 成功替换后不清理备份，等于每次更新都在安装目录里留一份与安装包同样大的旧文件（60MB 级）。新增 `update_swap::cleanup_backups`，全部成功后才清理；失败路径仍然保留备份供回滚。补了一条单测。
+- 未验证：跨版本（N-2）回退、断网中断续传在真实网络下的表现、真实签名密钥（未使用生产私钥）。
+- 证据：`D:\qio-dev\_e2e-delta`（跑完已清理）；`cargo test --bin qio` 87 passed / `--lib update_swap` 6 passed / `cargo check --all-targets` 0 warning。
+
+
+### P125 — OpenCode 网关会话头：添加模型不再被 400 MissingSessionID 拦住（2026-12-03）
+
+- **Status：** completed（未发版；修复进入下一次构建，已发布的 0.3.4 / 0.3.5 安装包仍是旧行为）
+- 现象（用户报障）：在 QIO 添加 OpenCode 模型后，保存那一下的真实请求被上游以 `400 MissingSessionID` 拒绝；界面把原因归到「请检查模型名称是否正确」，用户会去白改模型名。
+- 根因：OpenCode Go 自 2026-09-06 起对缺少 `x-opencode-session` 的文本请求直接 400（官方文档要求每个会话给一个稳定会话 id，并要求客户端用自己的 user-agent，而不是通用 SDK 名）。QIO 两样都没发：`services/verify.py` 与 `services/app.py` 各自 `AsyncOpenAI(...)`，只带 Key；`adapters/anthropic.py` 的头部也只有 x-api-key / anthropic-version。
+- 修复：
+  - 新增 `agent/adapters/opencode.py`：只按 host 认 `opencode.ai` 与子域（`opencode.ai.example.com`、`notopencode.ai` 都不算），给出会话头与 `qio/<版本>` user-agent；
+  - 新增 `agent/adapters/openai_client.py`：OpenAI 兼容客户端的唯一构造入口，验证与运行时都从这里建，避免以后只补一条链路；
+  - `services/verify.py`、`services/app.py` 改走该入口；`adapters/anthropic.py` 在同一地址的 Anthropic 协议下也带这个头；
+  - `services/verify.py` 的异常分类新增 `session_header_required`：缺会话头时说明「服务要求客户端会话标识」，不再提示改模型名。
+- 验证（不联网）：`backend/tests/test_opencode_session_header.py` 用真实 openai / anthropic SDK + `httpx.MockTransport` 覆盖端点识别（含仿冒域）、请求真带上会话头且同一客户端内稳定、非 OpenCode 地址一个头都不加、验证链路实际发送、缺失会话头的可读分类、Anthropic 协议同地址；后端全量 `scripts/run_backend_suite.py --workers 4`（并行组 + 串行组两阶段）全绿；`python scripts/check_docs.py` 通过。
+- 边界：会话粒度是「一个客户端实例 / 一次验证」，不是严格的「一个对话」——adapter 在多个对话之间共享，同一连接的多个对话共用一个会话 id；对网关稳定，只是 prompt cache 亲和粒度更粗。未用真实 OpenCode Key 联网验证（按项目规则，测试不得依赖真实 Key/联网）；`GET /models`（模型列表）不是文本请求，未加该头。
+- 证据：`backend/src/agent/adapters/opencode.py`、`backend/src/agent/adapters/openai_client.py`、`backend/src/agent/services/verify.py`、`backend/src/agent/services/app.py`、`backend/src/agent/adapters/anthropic.py`、`backend/tests/test_opencode_session_header.py`。

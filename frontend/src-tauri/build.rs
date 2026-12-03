@@ -44,6 +44,11 @@ fn ensure_build_placeholders() {
     ensure_dir(&resources.join("python-runtime"));
     // 卸载帮助程序是单个可执行文件：空文件占位。
     ensure_file(&resources.join("qio-uninstall-helper.exe"));
+    // 增量更新帮助程序（scripts/build_update_helper.ps1 生成）
+    ensure_file(&resources.join("qio-update-helper.exe"));
+    // 模型包清单（构建期由 build_installer.ps1 从 dist/models/models.json 复制进来）：
+    // 干净检出上不存在会让 tauri-build 编译期直接失败，所以先补空文件占位。
+    ensure_file(&resources.join("models.json"));
 }
 
 fn main() {

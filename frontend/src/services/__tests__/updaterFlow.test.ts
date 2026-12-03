@@ -119,6 +119,8 @@ describe("下载与校验完成之后才结束后端", () => {
     await api.downloadAndInstall(() => {});
 
     expect(order).toEqual([
+      // 2026-12-01 起：先试增量（这里会失败并回退），再走整包路径
+      "qio_update_prepare",
       "qio_refresh_updater_proxy",
       "check",
       "download",

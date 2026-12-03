@@ -166,6 +166,13 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: ["默认", "模型", "default", "model"],
   },
   {
+    key: "models.pack",
+    title: "语义检索模型",
+    category: "models",
+    description: "本地 ONNX 模型包的状态与下载（安装包不再内置模型）",
+    keywords: ["模型包", "语义", "检索", "embedding", "onnx", "下载", "model pack"],
+  },
+  {
     key: "models.usage.background",
     title: "后台用途（记忆整理 / 知识提炼 / 实体提炼）",
     category: "models",

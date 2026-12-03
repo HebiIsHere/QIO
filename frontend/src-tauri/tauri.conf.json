@@ -27,9 +27,10 @@
       }
     },
     "resources": {
-      "resources/models": "models",
+      "resources/models.json": "models.json",
       "resources/python-runtime": "python-runtime",
-      "resources/qio-uninstall-helper.exe": "qio-uninstall-helper.exe"
+      "resources/qio-uninstall-helper.exe": "qio-uninstall-helper.exe",
+      "resources/qio-update-helper.exe": "qio-update-helper.exe"
     },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"]
   },
