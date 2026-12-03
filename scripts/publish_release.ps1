@@ -252,8 +252,17 @@ if (-not $SkipOss) {
 # ---------------------------------------------------------------- GitHub Release
 # GitHub 是存档与兜底源：OSS/CDN 出事时客户端还能从这儿拿。
 Write-Host "== 创建或更新 release $tag =="
-gh release view $tag --repo $repo --json tagName 2>&1 | Out-Null
-if ($LASTEXITCODE -eq 0) {
+# gh 在「release 不存在」时把 "release not found" 写到 stderr；脚本的
+# ErrorActionPreference=Stop 会把它当成终止错误（2026-12-03 发布 0.3.6 就卡在这一行，
+# OSS 已传完却没建 Release）。这里吞掉 stderr，只看退出码。
+$releaseExists = $false
+try {
+  gh release view $tag --repo $repo --json tagName 2>$null | Out-Null
+  $releaseExists = ($LASTEXITCODE -eq 0)
+} catch {
+  $releaseExists = $false
+}
+if ($releaseExists) {
   Write-Host "  release $tag 已存在：覆盖上传资产"
   gh release upload $tag $exe $sig $manifest --repo $repo --clobber
   if ($LASTEXITCODE -ne 0) { throw "gh release upload 失败" }

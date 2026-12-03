@@ -586,6 +586,32 @@ def check_model_pack(gate: Gate, dist: Path) -> None:
         )
 
 
+def _resource_entries(resources: object):
+    """把 bundle.resources（映射或列表）摊平成路径字符串。"""
+    if isinstance(resources, dict):
+        for src, dst in resources.items():
+            yield str(src)
+            yield str(dst)
+    elif isinstance(resources, (list, tuple)):
+        for item in resources:
+            yield str(item)
+
+
+def bundles_models_dir(resources: object) -> bool:
+    """安装包会不会带上 `models/` **目录**。
+
+    只认目录段：`resources/models/bge…`、`resources/models/**` 算；
+    `resources/models.json`（独立模型包的清单，要随包分发）不算。
+    早先这里用 `"models" in json.dumps(resources)` 做子串判断，M1 把清单改名成
+    models.json 后它把清单误判成内置模型，导致发布闸门在正确的产物上报红。
+    """
+    for raw in _resource_entries(resources):
+        parts = [p for p in raw.replace("\\", "/").split("/") if p and p not in (".", "..")]
+        if any(p.strip().lower() == "models" for p in parts):
+            return True
+    return False
+
+
 def check_bundle_config(gate: Gate, conf: dict) -> None:
     bundle = conf.get("bundle") or {}
     problems: list[str] = []
@@ -593,9 +619,9 @@ def check_bundle_config(gate: Gate, conf: dict) -> None:
     if not any(str(x).endswith("qio-backend") for x in external):
         problems.append("externalBin 里没有 qio-backend")
     resources = bundle.get("resources") or {}
-    if "models" in json.dumps(resources, ensure_ascii=False):
+    if bundles_models_dir(resources):
         problems.append(
-            "resources 里仍有 models：安装包会重新带上内置模型（2026-11-30 起模型走独立模型包）"
+            "resources 里仍有 models 目录：安装包会重新带上内置模型（2026-11-30 起模型走独立模型包）"
         )
     if not bundle.get("createUpdaterArtifacts"):
         problems.append("createUpdaterArtifacts 未开启：更新包不会带签名")

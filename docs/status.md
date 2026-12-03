@@ -6736,11 +6736,11 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 
 ### P126 — v0.3.6 准备：合并 main、版本号与发布说明（2026-12-03）
 
-- **Status：** partial（合并、版本号、发布说明、离线闸门完成；**签名构建与发布未执行**）
+- **Status：** completed（2026-12-03 已签名构建并发布 v0.3.6；真机安装/升级/回滚仍未执行）
 - 合并：`fix/opencode-go-session-20261203`（OpenCode 会话头修复）以 `--no-ff` 合入 `origin/main`（基线 `86176819`），得到 `release/0.3.6`；本次一并进入 0.3.6 的还有 `feat/model-split-and-delta-20261130`：模型拆分 M1（安装包去模型 + 内容寻址模型包）、模型包下载器 M2（多源/Range 续传/原子发布/首启安装）、增量更新 M3a-1–M3a-5 与 M3b（清单 v2 + 验签 + staging + FastCDC 补丁 + helper 替换回滚 + 前端先试增量失败回退整包）、发布流水线改用自有 OSS 主源。
 - 版本号：7 处改为 0.3.6 —— `frontend/src-tauri/tauri.conf.json`、`frontend/src-tauri/Cargo.toml`、`frontend/src-tauri/Cargo.lock`（只改 `name = "qio"` 那一条）、`frontend/package.json`、`backend/pyproject.toml`、`backend/src/agent/__init__.py`、`backend/src/agent/api/server.py`（FastAPI title）。
 - 发布说明：新增 `docs/releases/v0.3.6.md`（模型拆分、模型包下载、增量更新、OpenCode 会话头、升级与限制）。
-- 未完成（阻塞）：带签名的安装包构建需要 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（私钥文件 `D:\qio-dev\dist\qio-updater.key` 在本机，口令不在本机），发布到自有 OSS 需要 OSS 写入凭据；两项都没有 → 本轮没有产出可发布的 `.sig` / `latest.json` / v2 清单，也没有调用 `gh release`。
+- 发布结果：签名构建 `QIO_0.3.6_x64-setup.exe`（86,158,606 字节）+ `.sig`；发布闸门本地可判定项全部通过；OSS 主源与 GitHub Release v0.3.6 均已上传，公开 `latest.json` 实测 version=0.3.6 且指向的安装包 HEAD 200 / 86,158,606 字节；v2 清单 `updates/qio-update.json`（732 个文件）与 732 个应用文件已在 OSS 上可匿名下载。
 - 边界：0.3.6 的增量客户端只对「之后发布的版本」有意义；0.3.5 及更早的客户端升级到 0.3.6 仍是整包。发布若走 `-SkipOss`，v2 清单不会上传，后续版本也只能整包。
 - 证据：分支 `release/0.3.6`（合并提交在前）、`docs/releases/v0.3.6.md`。
 
@@ -6763,3 +6763,13 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 - 验证（本机、不联网到 OSS 也不发版）：`Resolve-PreviousTree` 四条路径 —— 显式存在返回路径、显式缺失抛错、自动探测命中（本地 http.server 提供无 BOM 清单 + 本地已有树）、清单 404 / 树缺失返回空且不抛错；`build_update_manifest.ps1 -PreviousTree` 用两棵假树验证：400KB 文件改 16 字节 → 补丁 468 字节（0.1%），未变文件与新文件都没有 patches；三个脚本解析 0 错误。
 - 边界：没有跑真实 `publish_release.ps1`（需要签名产物）；自动探测依赖发布机保留 `dist\.update-tree\<版本>`，清理掉就退回文件级增量。首版（0.3.6）发布时 OSS 上还没有 v2 清单，探测会走 404 分支、不生成补丁（符合预期，0.3.6 也没有可打的基线）。
 - 证据：`scripts/lib/update_tree.ps1`、`scripts/publish_release.ps1`、`docs/SETUP.md`。
+
+
+### P129 — v0.3.6 发布完成；发布工具链两处缺陷（2026-12-03）
+
+- **Status：** completed
+- 发布：签名构建 `QIO_0.3.6_x64-setup.exe`（86,158,606 字节，sha256 `6f789555…`）+ `.sig`；发布闸门本地可判定项全部通过；CI 10/10 job 全绿（含 install e2e）；OSS 主源上传了安装包 / `updates/latest.json` / `app/0.3.6/`（732 个文件）/ `updates/qio-update.json`（v2，732 个文件）+ `.sig`；GitHub Release `v0.3.6` 已创建（tag 指向 `main`，资产 exe / .sig / latest.json）。公开探活：GitHub `latest.json` version=0.3.6，指向的 OSS 安装包 HEAD 200 / 86,158,606 字节；OSS v2 清单与首个应用文件均可匿名下载。
+- 缺陷 1（闸门误判）：`release_gate.py` 用 `"models" in json.dumps(resources)` 判断「是否内置模型」，M1 把随包清单改名成 `resources/models.json` 后被误判，正确的产物报 FAIL（`bundle.config`）。改为按**路径段**判断（`bundles_models_dir`）：`resources/models/**` 才算，`resources/models.json` 不算；六组正反例验证通过。
+- 缺陷 2（发布中断）：`publish_release.ps1` 的 `gh release view … 2>&1 | Out-Null` 在 `ErrorActionPreference=Stop` 下把 gh 的 "release not found" 当成终止错误，脚本在 OSS 上传完成后中止、没建 Release。已改成吞掉 stderr 只看退出码；本次先用 `gh release create` 补建了 `v0.3.6`。
+- 边界：安装包在 `a0e8b082` 上构建，两处工具链修复是之后提交（脚本改动不进安装包）；真机安装 / 升级 / 回滚 / 卸载仍未执行。
+- 证据：`dist\gate-0.3.6.json`、`docs\releases\v0.3.6.md`、`docs\releases\release-history.jsonl`、GitHub Release v0.3.6、OSS `updates/qio-update.json`。
