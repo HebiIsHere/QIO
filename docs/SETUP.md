@@ -180,11 +180,17 @@ $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "<你的口令>"
 #    删不掉自己的临时文件，报一堆与代码无关的假故障）：
 powershell -File scripts\build_installer.ps1 -TempDir "$env:LOCALAPPDATA\Temp\qio-build"
 
-# 4) 发布到 GitHub Releases（上传 exe / exe.sig / latest.json 三个资产）
+# 4) 发布（OSS 主源 + GitHub Releases：exe / exe.sig / latest.json / 增量清单 v2 / 应用文件树）
 powershell -File scripts\publish_release.ps1 -Version X.Y.Z
 ```
 
 （没装 PowerShell 7 就用系统自带的 `powershell`；两个脚本都已兼容 Windows PowerShell 5.1。）
+
+增量补丁是自动接线的：发布 X.Y.Z 时，`publish_release.ps1` 会读**已发布清单**里的 version，
+找本机 `dist\.update-tree\<那个版本>`，找到就传给 `build_update_manifest.ps1 -PreviousTree`
+生成 FastCDC 补丁；找不到就只发文件级增量（客户端跳过未变文件），**不会让发布失败**。
+所以每次发布后 `dist\.update-tree\<刚发布的版本>` 要保留，下一版生成补丁要用它；
+想指定别的基线就显式传 `-PreviousTree <目录>`。
 
 两条硬规则：
 

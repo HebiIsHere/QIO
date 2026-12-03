@@ -36,6 +36,9 @@ param(
   [string]$OssAccessKeySecret = "",
   # 应急开关：只发 GitHub、不碰 OSS（清单会退回 GitHub 原始地址）
   [switch]$SkipOss,
+  # 上一版安装树：给了就为「两边都有、内容不同」的文件生成增量补丁。
+  # 留空则自动探测：读已发布清单的 version，找 dist\.update-tree\<该版本>。
+  [string]$PreviousTree = "",
   # 演练：只跑到发布闸门为止，不上传、不发 Release（用来确认清单会写成什么地址）
   [switch]$DryRun
 )
@@ -43,6 +46,9 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $repo = "HebiIsHere/QIO"
+
+# 上一版树解析（单独文件，便于不起整套发布资产就能验证）。
+. (Join-Path $PSScriptRoot "lib\update_tree.ps1")
 
 # latest.json 会被 Rust 侧 serde_json 直接解析：必须无 BOM
 # （PowerShell 5.1 的 Set-Content -Encoding UTF8 会写 BOM）。
@@ -183,8 +189,17 @@ Write-Host "== 生成增量更新清单（v2） =="
 if ($SkipOss) {
   Write-Warning "跳过 OSS：本次不生成/发布增量清单（客户端走整包）"
 } else {
-  & (Join-Path $PSScriptRoot "build_update_manifest.ps1") -Version $Version -OutDir $DistDir
+  # 增量补丁是可选项：显式 -PreviousTree，或自动用「已发布版本」的安装树。
+  # 探测不到就只发文件级增量（客户端仍会跳过未变文件），绝不让发布失败。
+  $prevTree = Resolve-PreviousTree -Explicit $PreviousTree -DistDir $DistDir -ManifestUrl ($publicBase + "/updates/qio-update.json")
+  $manifestArgs = @{ Version = $Version; OutDir = $DistDir }
+  if ($prevTree) { $manifestArgs["PreviousTree"] = $prevTree }
+  & (Join-Path $PSScriptRoot "build_update_manifest.ps1") @manifestArgs
   if ($LASTEXITCODE -ne 0) { throw "增量更新清单生成失败" }
+  $treeForThisVersion = Join-Path $DistDir (".update-tree\" + $Version)
+  if (Test-Path $treeForThisVersion) {
+    Write-Host ("  保留这次的应用树：{0}（下一版生成补丁要用，别清理）" -f $treeForThisVersion)
+  }
 }
 
 if (-not $SkipOss) {

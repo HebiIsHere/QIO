@@ -6753,3 +6753,13 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 - 验证：用合成安装目录跑了三种情形（干净 / 仍有 models/ / 下载地址换成第三方加速节点），A-021/A-022 分别为 PASS / FAIL / FAIL（第三种只红 A-022）；脚本可导入、语法与逻辑自检通过。真实安装器 E2E 由 CI 的 install-e2e job 验证。
 - 边界：本机没有跑真实安装器（需要构建产物与可写注册表）；这次只证明契约本身与反例能红，不证明 Windows runner 上全绿。
 - 证据：`scripts/install_e2e.py`。
+
+
+### P128 — 增量补丁自动接线：发布时自动找上一版树（2026-12-03）
+
+- **Status：** completed
+- 问题：`publish_release.ps1` 调 `build_update_manifest.ps1` 时没有传 `-PreviousTree`，所以每次发布的 v2 清单里 `patches` 都是空的；客户端只能整文件下载变化的文件（例如每次都变的 `qio-backend.exe`），P119 实测的 ~1% 补丁拿不到。而且 publish 会重新生成并上传清单，手工先生成补丁清单会被覆盖，等于没有手动绕过路径。
+- 实现：新增 `scripts/lib/update_tree.ps1`（`Resolve-PreviousTree`）：显式 `-PreviousTree` 优先且目录不存在直接报错；否则读已发布清单（OSS `updates/qio-update.json`）的 version，找 `dist\.update-tree\<该版本>`；任何探测失败只记日志返回空，绝不让发布失败。`publish_release.ps1` 增加 `-PreviousTree` 参数、dot-source 该文件、按解析结果传参，并在生成后提示保留本次的应用树。
+- 验证（本机、不联网到 OSS 也不发版）：`Resolve-PreviousTree` 四条路径 —— 显式存在返回路径、显式缺失抛错、自动探测命中（本地 http.server 提供无 BOM 清单 + 本地已有树）、清单 404 / 树缺失返回空且不抛错；`build_update_manifest.ps1 -PreviousTree` 用两棵假树验证：400KB 文件改 16 字节 → 补丁 468 字节（0.1%），未变文件与新文件都没有 patches；三个脚本解析 0 错误。
+- 边界：没有跑真实 `publish_release.ps1`（需要签名产物）；自动探测依赖发布机保留 `dist\.update-tree\<版本>`，清理掉就退回文件级增量。首版（0.3.6）发布时 OSS 上还没有 v2 清单，探测会走 404 分支、不生成补丁（符合预期，0.3.6 也没有可打的基线）。
+- 证据：`scripts/lib/update_tree.ps1`、`scripts/publish_release.ps1`、`docs/SETUP.md`。
