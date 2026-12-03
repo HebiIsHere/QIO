@@ -6732,3 +6732,14 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 - 验证（不联网）：`backend/tests/test_opencode_session_header.py` 用真实 openai / anthropic SDK + `httpx.MockTransport` 覆盖端点识别（含仿冒域）、请求真带上会话头且同一客户端内稳定、非 OpenCode 地址一个头都不加、验证链路实际发送、缺失会话头的可读分类、Anthropic 协议同地址；后端全量 `scripts/run_backend_suite.py --workers 4`（并行组 + 串行组两阶段）全绿；`python scripts/check_docs.py` 通过。
 - 边界：会话粒度是「一个客户端实例 / 一次验证」，不是严格的「一个对话」——adapter 在多个对话之间共享，同一连接的多个对话共用一个会话 id；对网关稳定，只是 prompt cache 亲和粒度更粗。未用真实 OpenCode Key 联网验证（按项目规则，测试不得依赖真实 Key/联网）；`GET /models`（模型列表）不是文本请求，未加该头。
 - 证据：`backend/src/agent/adapters/opencode.py`、`backend/src/agent/adapters/openai_client.py`、`backend/src/agent/services/verify.py`、`backend/src/agent/services/app.py`、`backend/src/agent/adapters/anthropic.py`、`backend/tests/test_opencode_session_header.py`。
+
+
+### P126 — v0.3.6 准备：合并 main、版本号与发布说明（2026-12-03）
+
+- **Status：** partial（合并、版本号、发布说明、离线闸门完成；**签名构建与发布未执行**）
+- 合并：`fix/opencode-go-session-20261203`（OpenCode 会话头修复）以 `--no-ff` 合入 `origin/main`（基线 `86176819`），得到 `release/0.3.6`；本次一并进入 0.3.6 的还有 `feat/model-split-and-delta-20261130`：模型拆分 M1（安装包去模型 + 内容寻址模型包）、模型包下载器 M2（多源/Range 续传/原子发布/首启安装）、增量更新 M3a-1–M3a-5 与 M3b（清单 v2 + 验签 + staging + FastCDC 补丁 + helper 替换回滚 + 前端先试增量失败回退整包）、发布流水线改用自有 OSS 主源。
+- 版本号：7 处改为 0.3.6 —— `frontend/src-tauri/tauri.conf.json`、`frontend/src-tauri/Cargo.toml`、`frontend/src-tauri/Cargo.lock`（只改 `name = "qio"` 那一条）、`frontend/package.json`、`backend/pyproject.toml`、`backend/src/agent/__init__.py`、`backend/src/agent/api/server.py`（FastAPI title）。
+- 发布说明：新增 `docs/releases/v0.3.6.md`（模型拆分、模型包下载、增量更新、OpenCode 会话头、升级与限制）。
+- 未完成（阻塞）：带签名的安装包构建需要 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（私钥文件 `D:\qio-dev\dist\qio-updater.key` 在本机，口令不在本机），发布到自有 OSS 需要 OSS 写入凭据；两项都没有 → 本轮没有产出可发布的 `.sig` / `latest.json` / v2 清单，也没有调用 `gh release`。
+- 边界：0.3.6 的增量客户端只对「之后发布的版本」有意义；0.3.5 及更早的客户端升级到 0.3.6 仍是整包。发布若走 `-SkipOss`，v2 清单不会上传，后续版本也只能整包。
+- 证据：分支 `release/0.3.6`（合并提交在前）、`docs/releases/v0.3.6.md`。
