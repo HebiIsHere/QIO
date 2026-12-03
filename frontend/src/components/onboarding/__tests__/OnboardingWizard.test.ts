@@ -537,6 +537,52 @@ describe("追问答案的核对与最终提交", () => {
     expect(followupRow(w, "问题甲？")!.find(".review-value").text()).toBe("答案甲改");
   });
 
+  it("先点修改再删除同一行：行消失、「完成设置」恢复可用，提交里没有该条", async () => {
+    const w = mountWizard({ has_content: true, has_credential: true });
+    await toFollowup(w, ["问题甲？", "问题乙？"], ["答案甲", "答案乙"]);
+    await w.find(".onboarding-actions .primary").trigger("click");
+    await flushPromises();
+
+    const finish = () => w.find(".onboarding-actions .finish");
+    const row = followupRow(w, "问题甲？")!;
+    await row.find(".edit").trigger("click");
+    expect(finish().attributes("disabled")).toBeDefined();
+
+    // 同一行先修改再删除：editing 不能继续指向已不存在的行
+    await row.find(".remove").trigger("click");
+    await flushPromises();
+    expect(followupRow(w, "问题甲？")).toBeUndefined();
+    expect(finish().attributes("disabled")).toBeUndefined();
+
+    await finish().trigger("click");
+    await flushPromises();
+    const payload = (api.submitOnboarding as unknown as { mock: { calls: unknown[][] } }).mock
+      .calls[0][0] as { followup_answers?: { question: string; answer: string }[] };
+    expect(payload.followup_answers).toEqual([
+      { question: "问题乙？", answer: "答案乙" },
+    ]);
+  });
+
+  it("删除其它行时保留当前编辑，完成设置仍禁用直到保存", async () => {
+    const w = mountWizard({ has_content: true, has_credential: true });
+    await toFollowup(w, ["问题甲？", "问题乙？"], ["答案甲", "答案乙"]);
+    await w.find(".onboarding-actions .primary").trigger("click");
+    await flushPromises();
+
+    const first = followupRow(w, "问题甲？")!;
+    const second = followupRow(w, "问题乙？")!;
+    await first.find(".edit").trigger("click");
+    await first.find("input").setValue("答案甲改");
+    await second.find(".remove").trigger("click");
+    await flushPromises();
+
+    expect(w.find(".onboarding-actions .finish").attributes("disabled")).toBeDefined();
+    expect(first.find("input").exists()).toBe(true);
+    await first.find("button").trigger("click");
+    await flushPromises();
+    expect(w.find(".onboarding-actions .finish").attributes("disabled")).toBeUndefined();
+  });
+
   it("写入失败时在现有错误区域提示「保存失败，请重试」，清单与输入全部保留", async () => {
     const w = mountWizard({ has_content: true, has_credential: true });
     (api.submitOnboarding as ReturnType<typeof vi.fn>).mockRejectedValueOnce(

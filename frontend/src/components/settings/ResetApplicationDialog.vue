@@ -30,7 +30,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{ close: [] }>();
 
-type Phase = "scope" | "confirm" | "final" | "running" | "failed";
+type Phase = "scope" | "confirm" | "final" | "running" | "failed" | "preflight-failed";
 
 const phase = ref<Phase>("scope");
 const confirmText = ref("");
@@ -54,6 +54,8 @@ const title = computed(() => {
       return "正在重置 QIO";
     case "failed":
       return "重置尚未完成";
+    case "preflight-failed":
+      return "无法开始重置";
     default:
       return "重置 QIO";
   }
@@ -67,7 +69,9 @@ const failureDetail = computed(
   () => failure.value || status.value?.detail || "重置没有完成。请检查失败阶段后重试。",
 );
 
-const dismissible = computed(() => phase.value !== "running" && phase.value !== "failed");
+const dismissible = computed(
+  () => phase.value !== "running" && phase.value !== "failed",
+);
 const tone = computed(() => (phase.value === "final" ? "danger" : "normal"));
 
 async function subscribe(): Promise<void> {
@@ -173,6 +177,12 @@ async function runStart(): Promise<void> {
   try {
     const result = await startReset();
     status.value = result?.status ?? null;
+    if (result?.preflight) {
+      // 只读预检失败：没有写重置记录，也没有动凭据/文件；关闭后原应用继续可用。
+      phase.value = "preflight-failed";
+      failure.value = result.detail || "清理范围校验没有通过，未开始重置";
+      return;
+    }
     if (result?.status?.pending && result.status.state === "running") {
       // 壳仍在执行（正常情况下应用会直接重启，不会走到这里）。
       phase.value = "running";
@@ -240,6 +250,12 @@ async function retry(): Promise<void> {
       <p class="reset-note">请不要关闭应用或断电。完成后 QIO 会自动重启。</p>
     </div>
 
+    <div v-else-if="phase === 'preflight-failed'" class="reset-body" data-testid="reset-preflight-failed">
+      <p class="reset-lede">无法开始重置</p>
+      <p class="reset-note reset-error">{{ failureDetail }}</p>
+      <p class="reset-note">本次没有删除任何数据或凭据，关闭后可以继续使用 QIO。</p>
+    </div>
+
     <div v-else class="reset-body" data-testid="reset-failed">
       <p class="reset-stage" role="status">{{ status?.stageLabel || progress?.stageLabel || "重置未完成" }}</p>
       <p class="reset-note reset-error">{{ failureDetail }}</p>
@@ -274,6 +290,10 @@ async function retry(): Promise<void> {
             永久重置
           </button>
         </template>
+      <template v-else-if="phase === 'preflight-failed'">
+        <button class="qio-btn reset-close" type="button" @click="close">关闭</button>
+        <span class="reset-action-spacer" aria-hidden="true" />
+      </template>
       <template v-else>
         <button class="qio-btn primary reset-retry" type="button" @click="retry">
           继续重置
@@ -314,5 +334,12 @@ async function retry(): Promise<void> {
 }
 .reset-confirm-input {
   width: 100%;
+}
+/* 预检失败：按任务书把「关闭」放在底部左侧，右侧留等宽占位，不引入假按钮。 */
+.reset-action-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 200px;
+  height: 36px;
 }
 </style>

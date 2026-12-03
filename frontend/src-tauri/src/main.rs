@@ -1178,6 +1178,8 @@ struct ResetStartResult {
     started: bool,
     already: bool,
     ok: bool,
+    /// 首个不可逆动作前的只读预检失败：没有写重置记录，关闭后可继续使用原数据。
+    preflight: bool,
     status: reset::ResetStatus,
     detail: String,
 }
@@ -1868,39 +1870,123 @@ impl ShellRuntime {
         )
     }
 
-    /// 在数据库被删除之前，让后端删除当前数据域的全部系统凭据并核验结果。
+    /// 最小凭据清理：停止正常后端之后，用独立进程只读旧数据库并删除系统凭据。
     ///
-    /// 后端刚启动/正在重启时最多等 20 秒；任何无法核验的情况都返回可操作原因，
-    /// 绝不在「凭据可能还在」的状态下继续销毁数据库。
-    fn purge_credentials_for_reset(&self) -> Result<(), String> {
-        let deadline = Instant::now() + Duration::from_secs(20);
-        loop {
-            if let Some((status, response)) = self.backend_http(
-                "POST",
-                "/api/lifecycle/reset-credentials",
-                Some("{}"),
-                Duration::from_secs(10),
-            ) {
-                if status != 200 {
-                    return Err(format!("系统凭据清理接口返回 HTTP {status}，请稍后重试"));
-                }
-                let body = response.split("\r\n\r\n").nth(1).unwrap_or("");
-                let value: serde_json::Value = serde_json::from_str(body)
-                    .map_err(|err| format!("无法解析系统凭据清理结果：{err}"))?;
-                if value.get("ok").and_then(serde_json::Value::as_bool) == Some(true) {
-                    return Ok(());
-                }
-                let detail = value
-                    .get("detail")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or("系统凭据未能确认删除");
-                return Err(format!("{detail}；请关闭占用凭据存储的程序后重试"));
-            }
-            if Instant::now() >= deadline {
-                return Err("后台尚未就绪，无法确认系统凭据已删除；请稍等片刻再继续".to_string());
-            }
-            std::thread::sleep(Duration::from_millis(300));
+    /// 这条路径不会启动 uvicorn/FastAPI，也不进入审批恢复、互动任务恢复、
+    /// 记忆维护或自动化调度。成功/失败只由 stdout 的最后一行 JSON 判定。
+    fn purge_credentials_without_backend(&self) -> Result<(), String> {
+        let mut command = if cfg!(debug_assertions) {
+            let backend_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join("..")
+                .join("backend");
+            let python = std::env::var("PYTHON").unwrap_or_else(|_| "python".to_string());
+            let mut cmd = std::process::Command::new(python);
+            cmd.current_dir(&backend_dir)
+                .env("PYTHONPATH", backend_dir.join("src"))
+                .args(["-m", "agent.main", "--reset-credentials"]);
+            cmd
+        } else {
+            let exe = std::env::current_exe()
+                .map_err(|err| format!("拿不到当前程序路径：{err}"))?;
+            let dir = exe
+                .parent()
+                .ok_or_else(|| "拿不到安装目录".to_string())?;
+            let name = if cfg!(windows) {
+                "qio-backend.exe"
+            } else {
+                "qio-backend"
+            };
+            let mut cmd = std::process::Command::new(dir.join(name));
+            cmd.arg("--reset-credentials");
+            cmd
+        };
+        command
+            .env("QIO_DATA_DIR", data_dir().to_string_lossy().to_string())
+            .env("QIO_LOG", "ERROR")
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
         }
+        if let Ok(db) = std::env::var("QIO_DB") {
+            if !db.trim().is_empty() {
+                command.env("QIO_DB", db);
+            }
+        }
+        let output = command
+            .output()
+            .map_err(|err| format!("无法启动最小凭据清理进程：{err}"))?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let line = stdout
+            .lines()
+            .rev()
+            .find(|line| !line.trim().is_empty())
+            .ok_or_else(|| {
+                let tail = stderr
+                    .lines()
+                    .rev()
+                    .find(|line| !line.trim().is_empty())
+                    .unwrap_or("没有输出");
+                format!("最小凭据清理进程没有返回结果（{}）：{tail}", output.status)
+            })?;
+        let value: serde_json::Value = serde_json::from_str(line)
+            .map_err(|err| format!("无法解析最小凭据清理结果：{err}"))?;
+        if value.get("ok").and_then(serde_json::Value::as_bool) == Some(true) {
+            return Ok(());
+        }
+        let detail = value
+            .get("detail")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("系统凭据未能确认删除");
+        Err(format!(
+            "{}；请关闭占用凭据存储的程序后重试",
+            reset::clean_text(detail)
+        ))
+    }
+
+    /// 停止正常后端与记录里的旧进程树；文件清理必须等它们退出。
+    fn stop_backend_for_reset(&self, journal: &reset::ResetJournal) -> Result<(), String> {
+        let report = self.shell_quit();
+        if !report.verified {
+            return Err(format!("后台进程没有全部退出：{}", report.detail));
+        }
+        let mut pids: Vec<u32> = Vec::new();
+        if let Some(pid) = journal.backend_pid {
+            pids.push(pid);
+        }
+        // 旧版重置记录没有 backend_pid；安装态还可以从「外壳已退出但后端仍活着」
+        // 的 lease 里找到该实例的后端。debug 构建没有 lease，只依赖记录里的 pid。
+        if let Some(install_dir) = ownership::shell_install_dir() {
+            pids.extend(ownership::stale_instance_backend_pids(
+                &install_dir,
+                std::process::id(),
+            ));
+        }
+        pids.sort_unstable();
+        pids.dedup();
+        for pid in pids {
+            if !process_alive(pid) {
+                continue;
+            }
+            log::info!("[qio] 重置：继续结束记录里的旧后端进程树 pid {pid}");
+            match stop_tree_by_pid(pid, STOP_VERIFY_BUDGET) {
+                Ok(report) => log::info!("[qio] 旧后端进程树已结束：{}", report.detail),
+                Err(StopFailure { detail, survivors }) => {
+                    return Err(format!(
+                        "旧后端进程树没有结束（{detail}，幸存 {survivors:?}）"
+                    ))
+                }
+            }
+            if process_alive(pid) {
+                return Err(format!("旧后端进程 pid {pid} 仍在运行，暂停清理"));
+            }
+        }
+        Ok(())
     }
 
     fn fail_reset(
@@ -1921,6 +2007,7 @@ impl ShellRuntime {
             started: true,
             already: false,
             ok: false,
+            preflight: false,
             status: reset::status_from(Some(journal)),
             detail: detail.to_string(),
         }
@@ -1945,6 +2032,7 @@ impl ShellRuntime {
                 started: false,
                 already: true,
                 ok: true,
+                preflight: false,
                 status,
                 detail: "重置已经在进行中".to_string(),
             });
@@ -1959,9 +2047,10 @@ impl ShellRuntime {
 
         let path = reset::journal_path(&data_dir());
         let existing = reset::read_journal_at(&path)?;
+        let had_pending = matches!(&existing, Some(item) if item.state != reset::STATE_COMPLETE);
         let mut journal = match existing {
             Some(item) if item.state != reset::STATE_COMPLETE => item,
-            _ => reset::new_journal(reset::STAGE_CREDENTIALS, "开始重置 QIO"),
+            _ => reset::new_journal(reset::STAGE_PRECHECK, "准备重置 QIO"),
         };
 
         // 已经完成文件清理、只差 WebView 状态：当前进程正占用它，直接重启交给新进程。
@@ -1977,15 +2066,102 @@ impl ShellRuntime {
                 started: true,
                 already: false,
                 ok: true,
+                preflight: false,
                 status: self.reset_status(),
                 detail: "正在重启应用".to_string(),
             });
         }
 
+        let preflight_failure = |detail: String| ResetStartResult {
+            started: false,
+            already: false,
+            ok: false,
+            preflight: true,
+            status: reset::status_from(None),
+            detail,
+        };
+
+        // **首个不可逆动作之前**解析并校验完整清理范围。失败时：
+        // - 首次确认：不写进度、不动凭据/文件，关闭弹窗后原应用继续可用；
+        // - 中途恢复：暂停清理并写入失败原因，不按新路径删另一份数据。
+        let targets = match self.reset_targets() {
+            Ok(value) => value,
+            Err(detail) => {
+                if had_pending {
+                    return Ok(self.fail_reset(
+                        app,
+                        &path,
+                        &mut journal,
+                        reset::STAGE_PRECHECK,
+                        &detail,
+                    ));
+                }
+                return Ok(preflight_failure(detail));
+            }
+        };
+        let scope = targets.scope();
+        if had_pending {
+            if let Err(detail) = reset::verify_scope(&journal, &scope) {
+                return Ok(self.fail_reset(
+                    app,
+                    &path,
+                    &mut journal,
+                    reset::STAGE_PRECHECK,
+                    &detail,
+                ));
+            }
+        }
+        if let Err(detail) = reset::preflight_targets(&targets) {
+            if had_pending {
+                return Ok(self.fail_reset(
+                    app,
+                    &path,
+                    &mut journal,
+                    reset::STAGE_PRECHECK,
+                    &detail,
+                ));
+            }
+            return Ok(preflight_failure(detail));
+        }
+
+        let original_stage = journal.stage.clone();
+        if !had_pending {
+            journal = reset::new_journal(reset::STAGE_STOPPING, "开始重置 QIO");
+        }
+        journal.scope = Some(scope);
+        journal.backend_pid = self.backend_pid().or(journal.backend_pid);
+
+        // 进度先落盘，再关闭正常业务写入入口；从这一刻起才进入「待恢复」的重置状态。
+        reset::touch(
+            &mut journal,
+            reset::STATE_RUNNING,
+            reset::STAGE_STOPPING,
+            "正在结束后台任务与子进程",
+        );
+        reset::write_journal_at(&path, &journal)?;
+        send_reset_progress(
+            app,
+            reset::STATE_RUNNING,
+            reset::STAGE_STOPPING,
+            "正在结束后台任务与子进程",
+        );
         self.begin_reset_gate()?;
 
-        // 1) 系统凭据：必须在销毁旧数据库之前完成并核验。
-        if journal.stage == reset::STAGE_CREDENTIALS || journal.stage.is_empty() {
+        // 先停后端与记录里的旧进程树，等文件句柄释放后再动凭据/文件。
+        if let Err(detail) = self.stop_backend_for_reset(&journal) {
+            return Ok(self.fail_reset(
+                app,
+                &path,
+                &mut journal,
+                reset::STAGE_STOPPING,
+                &detail,
+            ));
+        }
+
+        // 凭据阶段只需读旧数据库：用独立最小进程处理系统凭据，不启动正常后端。
+        let need_credentials =
+            !(had_pending && original_stage == reset::STAGE_FILES);
+        if need_credentials {
             reset::touch(
                 &mut journal,
                 reset::STATE_RUNNING,
@@ -1999,7 +2175,7 @@ impl ShellRuntime {
                 reset::STAGE_CREDENTIALS,
                 "正在清除系统凭据",
             );
-            if let Err(detail) = self.purge_credentials_for_reset() {
+            if let Err(detail) = self.purge_credentials_without_backend() {
                 return Ok(self.fail_reset(
                     app,
                     &path,
@@ -2010,34 +2186,7 @@ impl ShellRuntime {
             }
         }
 
-        // 2) 收尾当前轮次、后台任务与子进程；等进程释放文件句柄之后再删文件。
-        // 即使从失败点（files）继续，也要重新确认后端已停：应用重开后后端会被再次拉起，
-        // 直接删正在使用的数据库只会得到「文件被占用」。
-        reset::touch(
-            &mut journal,
-            reset::STATE_RUNNING,
-            reset::STAGE_STOPPING,
-            "正在结束后台任务与子进程",
-        );
-        reset::write_journal_at(&path, &journal)?;
-        send_reset_progress(
-            app,
-            reset::STATE_RUNNING,
-            reset::STAGE_STOPPING,
-            "正在结束后台任务与子进程",
-        );
-        let report = self.shell_quit();
-        if !report.verified {
-            return Ok(self.fail_reset(
-                app,
-                &path,
-                &mut journal,
-                reset::STAGE_STOPPING,
-                &format!("后台进程没有全部退出：{}", report.detail),
-            ));
-        }
-
-        // 3) 文件与本地数据（WebView 目录留给重启后的新进程清理）。
+        // 文件与本地数据（WebView 目录留给重启后的新进程清理）。
         reset::touch(
             &mut journal,
             reset::STATE_RUNNING,
@@ -2051,18 +2200,6 @@ impl ShellRuntime {
             reset::STAGE_FILES,
             "正在清理本机数据",
         );
-        let targets = match self.reset_targets() {
-            Ok(value) => value,
-            Err(detail) => {
-                return Ok(self.fail_reset(
-                    app,
-                    &path,
-                    &mut journal,
-                    reset::STAGE_FILES,
-                    &detail,
-                ))
-            }
-        };
         if let Err(detail) = reset::cleanup_files(&targets) {
             return Ok(self.fail_reset(
                 app,
@@ -2073,7 +2210,7 @@ impl ShellRuntime {
             ));
         }
 
-        // 4) WebView 持久状态需要旧进程退出后才能删：交给重启后的新进程在建窗前完成。
+        // WebView 持久状态需要旧进程退出后才能删：交给重启后的新进程在建窗前完成。
         reset::touch(
             &mut journal,
             reset::STATE_RUNNING,
@@ -2100,6 +2237,7 @@ impl ShellRuntime {
             started: true,
             already: false,
             ok: true,
+            preflight: false,
             status: self.reset_status(),
             detail: "正在重启应用".to_string(),
         })
@@ -3168,6 +3306,7 @@ fn main() {
                     });
                 }
             }
+            let pending_reset_at_startup = startup_reset.is_some();
             *lock(&runtime_for_setup.startup_reset) = startup_reset;
 
             create_and_init_main_window(app.handle())?;
@@ -3182,8 +3321,18 @@ fn main() {
                     "[qio] 系统托盘创建失败（关闭到托盘的选项会降级为每次询问）：{err}"
                 );
             }
-            // 窗口先可用：代理探测、模型准备、拉起后端全部在后台完成（见函数注释）。
-            start_backend_in_background(app.handle().clone(), Arc::clone(&runtime_for_setup));
+            // 有未完成重置时**绝不**拉起正常后端：否则审批恢复、互动任务恢复、
+            // 记忆维护和自动化调度会在清理前重新跑起来，旧数据也会被再次打开。
+            // 先让 App 显示「重置尚未完成」；用户点「继续重置」时由 qio_reset_start
+            // 走最小凭据清理/文件清理路径，全部完成后自动重启进入首次引导。
+            if pending_reset_at_startup {
+                log::warn!(
+                    "[qio] 启动时存在未完成重置：跳过正常后端启动与后台恢复，等待用户继续重置"
+                );
+            } else {
+                // 窗口先可用：代理探测、模型准备、拉起后端全部在后台完成（见函数注释）。
+                start_backend_in_background(app.handle().clone(), Arc::clone(&runtime_for_setup));
+            }
             Ok(())
         })
         // R9 §11：标题条关闭 / 系统 CloseRequested / Alt+F4 统一进入壳侧处理。

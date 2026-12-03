@@ -76,9 +76,15 @@ def goal_field_key(goal: str) -> str:
 def normalize_question(question: str) -> str:
     """追问问题的规范化文本（前后端同一个身份口径）。
 
-    NFKC + 连续空白折叠：模型两次生成同一句话时，全角/半角、换行与多余空格
-    都不该让答案「换一条记录」。
+    NFKC + 去掉全部空白：全角/半角、换行、有无空格都不该让同一道题
+    「换一条记录」。实际展示的问题原文另存，不受这里影响。
     """
+    text = unicodedata.normalize("NFKC", str(question or ""))
+    return "".join(text.split())
+
+
+def legacy_normalize_question(question: str) -> str:
+    """本分支上一版的身份口径（NFKC + 连续空白折叠），只用于兼容旧记录。"""
     text = unicodedata.normalize("NFKC", str(question or ""))
     return " ".join(text.split())
 
@@ -89,6 +95,14 @@ def followup_field_key(question: str) -> str:
     同题 = 同一条知识；同题改答走版本链（新版本取代旧版本）；不同问题互不覆盖。
     """
     digest = hashlib.sha1(normalize_question(question).encode("utf-8")).hexdigest()
+    return f"followup:{digest}"
+
+
+def legacy_followup_field_key(question: str) -> str:
+    """上一版分支写入的追问 field_key（兼容查找用，不用于新写入）。"""
+    digest = hashlib.sha1(
+        legacy_normalize_question(question).encode("utf-8")
+    ).hexdigest()
     return f"followup:{digest}"
 
 
@@ -153,6 +167,67 @@ def _backfill_field_key(conn: sqlite3.Connection, knowledge_id: str, identity: s
     if not isinstance(prov, dict) or prov.get("field_key") == identity:
         return
     prov["field_key"] = identity
+    conn.execute(
+        "UPDATE knowledge SET provenance = ?, updated_at = ? WHERE id = ?",
+        (json.dumps(prov, ensure_ascii=False), _now(), knowledge_id),
+    )
+
+
+def _followup_question_of(item: KnowledgeItem) -> str | None:
+    """取一条追问知识里保存的问题原文（旧记录没有 provenance 时从正文解析）。"""
+    value = (item.provenance or {}).get("followup_question")
+    if isinstance(value, str):
+        return value
+    prefix = FOLLOWUP_PREFIX
+    if not item.content.startswith(prefix):
+        return None
+    rest = item.content[len(prefix) :]
+    marker = "\n回答："
+    index = rest.find(marker)
+    return rest if index < 0 else rest[:index]
+
+
+def _followup_answer_of(item: KnowledgeItem) -> str | None:
+    """取一条追问知识里**实际保存的答案**（兼容本分支旧记录）。
+
+    新记录把答案放在 provenance.followup_answer；旧记录没有这个字段，
+    只能从正文最后一个「）回答：」标记之后取。两处都按提交时的首尾空白处理，
+    多行内容原样保留。
+    """
+    value = (item.provenance or {}).get("followup_answer")
+    if isinstance(value, str):
+        return value
+    marker = "\n回答："
+    index = item.content.rfind(marker)
+    if index < 0:
+        return None
+    return item.content[index + len(marker) :]
+
+
+def _backfill_followup_provenance(
+    conn: sqlite3.Connection, knowledge_id: str, question: str, answer: str
+) -> None:
+    """给旧追问记录补上问题/答案身份；不改正文、不推进版本。"""
+    import json
+
+    row = conn.execute(
+        "SELECT provenance FROM knowledge WHERE id = ?", (knowledge_id,)
+    ).fetchone()
+    if row is None:
+        return
+    try:
+        prov = json.loads(row["provenance"] or "{}")
+    except (TypeError, ValueError):
+        prov = {}
+    if not isinstance(prov, dict):
+        prov = {}
+    if (
+        prov.get("followup_answer") == answer
+        and prov.get("followup_question") == question
+    ):
+        return
+    prov["followup_answer"] = answer
+    prov["followup_question"] = question
     conn.execute(
         "UPDATE knowledge SET provenance = ?, updated_at = ? WHERE id = ?",
         (json.dumps(prov, ensure_ascii=False), _now(), knowledge_id),
@@ -504,6 +579,8 @@ class OnboardingService:
                     f"{prefix}\n回答：{answer}",
                     [user_node_id],
                     field_key=followup_field_key(question),
+                    followup_question=question,
+                    followup_answer=answer,
                 )
             )
 
@@ -548,6 +625,8 @@ class OnboardingService:
         ended: bool = False,
         field_key: str | None = None,
         multi_value: bool = False,
+        followup_question: str | None = None,
+        followup_answer: str | None = None,
     ) -> dict:
         """写一条字段知识：同一「身份」的旧条目被取代（内容一样就复用）。
 
@@ -559,6 +638,9 @@ class OnboardingService:
           同身份的旧版本，旧行保留在链上（不删除、可追历史）；
         - 旧行没有 `field_key` 时退回前缀匹配，并顺手补上身份（兼容已有数据）；
         - 「已结束」标记只在本次显式要求时添加，**不会**被重复提交清掉。
+        - 追问路径（传 followup_answer）按 **field_key + 答案** 复用：问题标点/全半角/
+          空格变化但答案相同 → 原 ID、版本数不变；答案变化才创建新版本。这条比较
+          只在这一条路径启用，其他字段仍按整段正文比较。
         """
         identity = field_key or prefix
         knowledge = KnowledgeService(self.conn)
@@ -567,27 +649,67 @@ class OnboardingService:
             for item in knowledge.list_items(category=category)
             if item.state.value == "active"
         ]
-        same = [item for item in active if _same_field(item, prefix, identity)]
-        target = next((item for item in same if item.content == content), None)
+        if followup_answer is not None and followup_question is not None:
+            # 兼容本分支上一版用「折叠空白」算出的 field_key；旧记录还可能没有
+            # followup_question，只能从正文取原问题，再按新口径比较一次。
+            allowed = {identity, legacy_followup_field_key(followup_question)}
+            current_question = normalize_question(followup_question)
+            same = []
+            for item in active:
+                stored_key = str((item.provenance or {}).get("field_key") or "")
+                stored_question = _followup_question_of(item)
+                same_question = (
+                    stored_question is not None
+                    and normalize_question(stored_question) == current_question
+                )
+                if (
+                    stored_key in allowed
+                    or same_question
+                    or (not stored_key and item.content.startswith(prefix))
+                ):
+                    same.append(item)
+        else:
+            same = [item for item in active if _same_field(item, prefix, identity)]
+        if followup_answer is not None:
+            target = next(
+                (
+                    item
+                    for item in same
+                    if (_followup_answer_of(item) or "").strip() == followup_answer.strip()
+                ),
+                None,
+            )
+        else:
+            target = next((item for item in same if item.content == content), None)
         created = False
         superseded: str | None = None
         if target is None:
             # 多值字段：绝不取代别的目标；单值字段：取代同身份旧条目
             supersedes = None if multi_value else (same[0].id if same else None)
             superseded = supersedes
+            provenance = {"source": "onboarding", "field_key": identity}
+            if followup_question is not None:
+                provenance["followup_question"] = followup_question
+            if followup_answer is not None:
+                provenance["followup_answer"] = followup_answer
             new_item = knowledge.create(
                 category=category,
                 content=content,
                 node_ids=node_ids,
-                provenance={"source": "onboarding", "field_key": identity},
+                provenance=provenance,
                 supersedes_id=supersedes,
             )
             knowledge.submit(new_item.id)
             knowledge.verify(new_item.id, verified_by="user")
             target = knowledge.activate(new_item.id)
             created = True
-        elif (target.provenance or {}).get("field_key") != identity:
-            _backfill_field_key(self.conn, target.id, identity)
+        else:
+            if (target.provenance or {}).get("field_key") != identity:
+                _backfill_field_key(self.conn, target.id, identity)
+            if followup_answer is not None and followup_question is not None:
+                _backfill_followup_provenance(
+                    self.conn, target.id, followup_question, followup_answer
+                )
         if ended and target is not None and not (target.provenance or {}).get("ended_at"):
             target = knowledge.mark_ended(target.id, reason="onboarding")
         return {

@@ -36,6 +36,8 @@ export interface ResetStartResult {
   started: boolean;
   already: boolean;
   ok: boolean;
+  /** 首个不可逆操作之前的只读预检失败：没有进入待恢复的重置状态。 */
+  preflight?: boolean;
   status: ResetStatus;
   detail: string;
 }

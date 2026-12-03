@@ -262,6 +262,43 @@ describe("重置 QIO：三步确认与按键保护", () => {
     expect(modal()!.textContent).toContain("文件被占用，请重试");
   });
 
+  it("只读预检失败：留在弹窗显示「无法开始重置」与原因，底部左侧「关闭」；不进入待恢复状态", async () => {
+    resetMocks.startReset.mockResolvedValueOnce({
+      started: false,
+      already: false,
+      ok: false,
+      preflight: true,
+      status: { pending: false, state: "idle", stage: "", stageLabel: "", detail: "", canRetry: false },
+      detail: "归档目录不在 QIO 数据目录内，拒绝删除",
+    });
+    await openResetDialog();
+    buttonByText("继续").click();
+    await nextTick();
+    const input = modal()!.querySelector<HTMLInputElement>(".qio-modal-body input")!;
+    input.value = "重置 QIO";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await nextTick();
+    buttonByText("下一步").click();
+    await nextTick();
+    await flushPromises();
+    buttonByText("永久重置").click();
+    await flushPromises();
+    await nextTick();
+
+    expect(modalTitle()).toBe("无法开始重置");
+    expect(modal()!.textContent).toContain("归档目录不在 QIO 数据目录内，拒绝删除");
+    expect(modal()!.textContent).toContain("本次没有删除任何数据或凭据");
+    const buttons = modalButtons();
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual(["关闭"]);
+    expect(resetMocks.startReset).toHaveBeenCalledTimes(1);
+
+    buttons[0].click();
+    await flushPromises();
+    expect(modal()).toBeNull();
+    // 没有进入待恢复的重置状态：重新打开仍是第一步，且原应用可继续使用。
+    expect(resetMocks.getResetStatus).not.toHaveBeenCalled();
+  });
+
   it("执行失败后显示失败阶段与可操作原因；「继续重置」只重试，不重新走三步", async () => {
     resetMocks.startReset.mockRejectedValueOnce(new Error("凭据存储被占用，请重试"));
     await openResetDialog();

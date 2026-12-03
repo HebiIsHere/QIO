@@ -198,7 +198,7 @@ const editBuffer = ref("");
  * （NFKC + 连续空白折叠），后端据此生成 followup field_key。
  */
 function normalizeQuestion(question: string): string {
-  return String(question ?? "").normalize("NFKC").replace(/\s+/g, " ").trim();
+  return String(question ?? "").normalize("NFKC").replace(/\s+/g, "");
 }
 
 function followupKey(question: string): string {
@@ -413,6 +413,20 @@ function removeGoal(at: number) {
 function startEdit(item: ReviewItem) {
   editing.value = item.key;
   editBuffer.value = item.value;
+}
+
+/**
+ * 核对清单里的「删除」统一入口。
+ *
+ * 行消失后 editing 不能继续指向它，否则「完成设置」会被一条已不存在的
+ * 未保存修改永久禁用。删除其它行时保留当前编辑。
+ */
+function removeReviewItem(item: ReviewItem) {
+  removed[item.key] = true;
+  if (editing.value === item.key) {
+    editing.value = null;
+    editBuffer.value = "";
+  }
 }
 
 function applyEdit() {
@@ -705,7 +719,7 @@ async function finish() {
               <div class="review-actions">
                 <button v-if="editing === item.key" class="qio-btn mini" type="button" @click="applyEdit">保存</button>
                 <button v-else class="qio-btn mini quiet edit" type="button" @click="startEdit(item)">修改</button>
-                <button class="qio-btn mini quiet remove" type="button" @click="removed[item.key] = true">删除</button>
+                <button class="qio-btn mini quiet remove" type="button" @click="removeReviewItem(item)">删除</button>
               </div>
             </li>
           </ul>

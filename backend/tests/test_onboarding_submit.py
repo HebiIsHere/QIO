@@ -299,3 +299,82 @@ def test_old_payload_without_followup_answers_keeps_the_original_contract(client
     response = client.post("/api/onboarding/submit", json=_payload())
     assert response.status_code == 200
     assert _followup_rows(db_conn) == []
+
+def test_followup_same_answer_with_question_width_or_spacing_variants_reuses_the_record(client, db_conn):
+    first = client.post(
+        "/api/onboarding/submit",
+        json=_payload(
+            followup_answers=[
+                {"question": "你 最想先解决什么？", "answer": "先做 A\n第二行保持原样"}
+            ]
+        ),
+    ).json()
+    original = _followup_rows(db_conn)[0]
+    assert original.version == 1
+    assert "先做 A\n第二行保持原样" in original.content
+
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(
+            followup_answers=[
+                {"question": "你最想先解决什么?", "answer": "先做 A\n第二行保持原样"}
+            ]
+        ),
+    )
+
+    rows = _followup_rows(db_conn)
+    assert len(rows) == 1, "同题同答不应因为全角/半角或空格变化多出版本"
+    assert rows[0].id == original.id
+    assert rows[0].version == 1
+    assert first["written"]
+
+
+def test_followup_changing_only_the_answer_creates_exactly_one_new_version(client, db_conn):
+    question_a = "你最想先解决什么？"
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers=[{"question": question_a, "answer": "先做 A"}]),
+    )
+    old = _followup_rows(db_conn)[0]
+
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers=[{"question": question_a, "answer": "先做 B"}]),
+    )
+
+    rows = _followup_rows(db_conn)
+    assert len(rows) == 1
+    assert rows[0].id != old.id
+    assert rows[0].version == old.version + 1
+    assert old.id in rows[0].supersedes_id or rows[0].chain_id == old.id
+    assert "先做 B" in rows[0].content
+
+
+def test_followup_reuses_legacy_branch_records_without_answer_provenance(client, db_conn):
+    from agent.services.onboarding import legacy_followup_field_key
+
+    user_node_id = NodeService(db_conn).get_or_create_user_root().id
+    knowledge = KnowledgeService(db_conn)
+    legacy = knowledge.create(
+        category="user_profile",
+        content="追问：旧 问题？\n回答：旧答案",
+        node_ids=[user_node_id],
+        provenance={"source": "onboarding", "field_key": legacy_followup_field_key("旧 问题？")},
+    )
+    knowledge.submit(legacy.id)
+    knowledge.verify(legacy.id, verified_by="user")
+    knowledge.activate(legacy.id)
+
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(
+            followup_answers=[{"question": "旧问题?", "answer": "旧答案"}]
+        ),
+    )
+
+    rows = _followup_rows(db_conn)
+    assert len(rows) == 1
+    assert rows[0].id == legacy.id
+    assert rows[0].version == 1
+    # 兼容旧记录：复用后补齐答案身份，供后续比较答案使用。
+    assert rows[0].provenance.get("followup_answer") == "旧答案"

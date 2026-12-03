@@ -509,6 +509,44 @@ pub fn live_instances(install_dir: &Path, exclude_shell_pid: u32) -> Vec<LeaseCa
     }
 }
 
+/// 已退出外壳留下、但后端进程仍活着的 pid（按 lease 三要素核验）。
+///
+/// 重置恢复时，正常后端不会启动；这里用来确认旧实例的后端进程树真的结束了，
+/// 然后才允许删除正在被它占用的数据库/文件。
+pub fn stale_instance_backend_pids(install_dir: &Path, exclude_shell_pid: u32) -> Vec<u32> {
+    #[cfg(windows)]
+    {
+        let Ok(scan) = scan_leases(install_dir) else {
+            return Vec::new();
+        };
+        let mut out: Vec<u32> = Vec::new();
+        for candidate in scan.candidates {
+            if candidate.lease.shell.pid == exclude_shell_pid
+                || instance_is_running(&candidate.lease)
+            {
+                continue;
+            }
+            if let Probe::Ours(guard) = probe_process(
+                candidate.lease.backend.pid,
+                &candidate.lease.backend.created_filetime,
+                &candidate.lease.backend.exe,
+            ) {
+                if guard.is_alive() {
+                    out.push(candidate.lease.backend.pid);
+                }
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (install_dir, exclude_shell_pid);
+        Vec::new()
+    }
+}
+
 /// 删掉「外壳进程已经不存在」的实例记录（崩溃残留）。
 ///
 /// 只删**确定不存在**的：pid 还在（可能是复用）就一律保留 —— 宁可不删，也不误删活实例的记录。

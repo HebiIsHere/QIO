@@ -20,11 +20,23 @@ pub const STATE_RUNNING: &str = "running";
 pub const STATE_FAILED: &str = "failed";
 pub const STATE_COMPLETE: &str = "complete";
 
+pub const STAGE_PRECHECK: &str = "precheck";
 pub const STAGE_CREDENTIALS: &str = "credentials";
 pub const STAGE_STOPPING: &str = "stopping";
 pub const STAGE_FILES: &str = "files";
 pub const STAGE_WEBVIEW: &str = "webview";
 pub const STAGE_RESTART: &str = "restart";
+
+/// 一次已确认重置的数据范围。中途重启后按它核对当前配置，
+/// 防止数据目录/数据库/归档/WebView 被换掉后清理到另一份数据。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetScope {
+    pub data_dir: String,
+    pub db_path: String,
+    pub archive_dir: String,
+    pub webview_dir: String,
+}
 
 /// 可持久化的最小重置进度（不含任何密钥、业务正文或用户数据）。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -37,6 +49,12 @@ pub struct ResetJournal {
     pub detail: String,
     pub started_at: u64,
     pub updated_at: u64,
+    /// 进入文件清理前记录的本实例后端 pid；重开后用它确认旧进程树已结束。
+    #[serde(default)]
+    pub backend_pid: Option<u32>,
+    /// 首次确认时的清理范围；旧版本记录没有该字段时按当前范围继续。
+    #[serde(default)]
+    pub scope: Option<ResetScope>,
 }
 
 /// 前端启动/失败界面用的只读状态。
@@ -60,6 +78,7 @@ pub fn now_ms() -> u64 {
 
 pub fn label_for(stage: &str) -> &'static str {
     match stage {
+        STAGE_PRECHECK => "正在检查清理范围",
         STAGE_CREDENTIALS | STAGE_STOPPING => "正在停止后台任务",
         STAGE_FILES | STAGE_WEBVIEW => "正在清理本机数据",
         STAGE_RESTART => "正在重启",
@@ -77,6 +96,8 @@ pub fn new_journal(stage: &str, detail: &str) -> ResetJournal {
         detail: detail.to_string(),
         started_at: now,
         updated_at: now,
+        backend_pid: None,
+        scope: None,
     }
 }
 
@@ -185,11 +206,52 @@ pub fn clear_journal_at(path: &Path) -> Result<(), String> {
 pub struct ResetTargets {
     pub data_dir: PathBuf,
     pub workspace_dir: PathBuf,
+    pub archive_dir: PathBuf,
     pub db_files: Vec<PathBuf>,
     pub dirs: Vec<PathBuf>,
     pub backups: Vec<PathBuf>,
     pub loose_files: Vec<PathBuf>,
     pub webview_dir: PathBuf,
+}
+
+impl ResetTargets {
+    /// 本次确认的数据范围（用于中途重开后核对「还是不是原来那份数据」）。
+    pub fn scope(&self) -> ResetScope {
+        ResetScope {
+            data_dir: self.data_dir.to_string_lossy().to_string(),
+            db_path: self
+                .db_files
+                .first()
+                .map(|path| path.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            archive_dir: self.archive_dir.to_string_lossy().to_string(),
+            webview_dir: self.webview_dir.to_string_lossy().to_string(),
+        }
+    }
+}
+
+/// 中途重开时核对路径配置；不一致就暂停清理，不能按新路径删另一份数据。
+pub fn verify_scope(journal: &ResetJournal, current: &ResetScope) -> Result<(), String> {
+    let Some(confirmed) = journal.scope.as_ref() else {
+        // 旧版本记录没有 scope：按当前已解析的范围继续，并在下一次写进度时补齐。
+        return Ok(());
+    };
+    let same = |left: &str, right: &str| {
+        !left.is_empty()
+            && !right.is_empty()
+            && path_key(Path::new(left)) == path_key(Path::new(right))
+    };
+    if !same(&confirmed.data_dir, &current.data_dir)
+        || !same(&confirmed.db_path, &current.db_path)
+        || !same(&confirmed.archive_dir, &current.archive_dir)
+        || !same(&confirmed.webview_dir, &current.webview_dir)
+    {
+        return Err(
+            "数据目录、数据库、归档或 WebView 路径与已确认的清理范围不一致：已暂停清理，请恢复原配置后重试"
+                .to_string(),
+        );
+    }
+    Ok(())
 }
 
 fn lexical_absolute(path: &Path) -> PathBuf {
@@ -335,12 +397,16 @@ pub fn resolve_targets(
         companion(&db_path, "-journal"),
     ];
     let dirs = vec![
-        archive_dir,
+        archive_dir.clone(),
         data_dir.join("attachments"),
         data_dir.join("logs"),
         data_dir.join("models"),
         data_dir.join("updates"),
         data_dir.join("cache"),
+        // 后端实际使用的三个 QIO 管理目录（与用户 workspace 明确区分）。
+        data_dir.join("dev-workspaces"),
+        data_dir.join("tool-envs"),
+        data_dir.join("tmp"),
     ];
     let backups = vec![
         data_dir.join("rollback"),
@@ -355,6 +421,7 @@ pub fn resolve_targets(
     Ok(ResetTargets {
         data_dir,
         workspace_dir,
+        archive_dir,
         db_files,
         dirs,
         backups,
@@ -383,6 +450,43 @@ fn ensure_cleanable(path: &Path, targets: &ResetTargets) -> Result<(), String> {
     Ok(())
 }
 
+fn reparse_ancestor(path: &Path, root: &Path) -> Option<PathBuf> {
+    let mut current = path.parent();
+    while let Some(parent) = current {
+        if path_key(parent) == path_key(root) {
+            break;
+        }
+        if let Ok(meta) = fs::symlink_metadata(parent) {
+            if meta.file_type().is_symlink() || is_reparse_point(&meta) {
+                return Some(parent.to_path_buf());
+            }
+        }
+        current = parent.parent();
+    }
+    None
+}
+
+/// 只读预检：在第一个不可逆动作之前检查整份清理目标。
+///
+/// 规则与删除时完全一致：归属、保护目录、数据目录本身、链接边界。
+pub fn preflight_targets(targets: &ResetTargets) -> Result<(), String> {
+    let mut plan: Vec<&Path> = Vec::new();
+    plan.extend(targets.db_files.iter().map(PathBuf::as_path));
+    plan.extend(targets.dirs.iter().map(PathBuf::as_path));
+    plan.extend(targets.backups.iter().map(PathBuf::as_path));
+    plan.extend(targets.loose_files.iter().map(PathBuf::as_path));
+    for path in plan {
+        ensure_cleanable(path, targets)?;
+        if let Some(link) = reparse_ancestor(path, &targets.data_dir) {
+            return Err(format!(
+                "清理目标的上级目录是符号链接或目录联接，可能指向数据目录之外：{}",
+                link.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// 删除 QIO 管理的数据（不包含 WebView 目录，也不包含用户工作区）。
 pub fn cleanup_files(targets: &ResetTargets) -> Result<usize, String> {
     let mut plan: Vec<&Path> = Vec::new();
@@ -391,11 +495,11 @@ pub fn cleanup_files(targets: &ResetTargets) -> Result<usize, String> {
     plan.extend(targets.backups.iter().map(PathBuf::as_path));
     plan.extend(targets.loose_files.iter().map(PathBuf::as_path));
     // 先校验整份清理范围，再开始删除：任何一项不属于 QIO 就一个文件都不动。
-    for path in &plan {
-        ensure_cleanable(path, targets)?;
-    }
+    preflight_targets(targets)?;
     let mut removed = 0usize;
     for path in plan {
+        // 执行删除时再次核验目标（防止预检之后路径被替换）。
+        ensure_cleanable(path, targets)?;
         if remove_path_no_follow(path)? {
             removed += 1;
         }
@@ -591,6 +695,9 @@ mod tests {
         assert!(targets.dirs.contains(&canonical_data.join("attachments")));
         assert!(targets.dirs.contains(&canonical_data.join("archive")));
         assert!(targets.dirs.contains(&canonical_data.join("logs")));
+        assert!(targets.dirs.contains(&canonical_data.join("dev-workspaces")));
+        assert!(targets.dirs.contains(&canonical_data.join("tool-envs")));
+        assert!(targets.dirs.contains(&canonical_data.join("tmp")));
         assert!(!targets.dirs.contains(&canonical_data.join("workspace")));
         assert!(!targets.dirs.contains(&install));
         let _ = fs::remove_dir_all(&root);
@@ -645,6 +752,9 @@ mod tests {
         write(&data.join("archive").join("a.txt"), "archive");
         write(&data.join("attachments").join("hosted.bin"), "copy");
         write(&data.join("logs").join("qio.log"), "log");
+        write(&data.join("dev-workspaces").join("task").join("main.py"), "tool dev");
+        write(&data.join("tool-envs").join("venv").join("pyvenv.cfg"), "env");
+        write(&data.join("tmp").join("media").join("frame.bin"), "tmp");
         write(&data.join("config.toml"), "config");
         write(&workspace_file, "user original");
         write(&install.join("qio.exe"), "installed");
@@ -654,12 +764,15 @@ mod tests {
 
         let removed = cleanup_files(&targets).unwrap();
 
-        assert!(removed >= 6);
+        assert!(removed >= 9);
         assert!(!data.join("app.db").exists());
         assert!(!data.join("app.db-wal").exists());
         assert!(!data.join("archive").exists());
         assert!(!data.join("attachments").exists());
         assert!(!data.join("logs").exists());
+        assert!(!data.join("dev-workspaces").exists());
+        assert!(!data.join("tool-envs").exists());
+        assert!(!data.join("tmp").exists());
         assert!(!data.join("config.toml").exists());
         assert!(workspace_file.exists(), "用户工作区原始文件必须保留");
         assert!(install.join("qio.exe").exists(), "安装目录必须保留");
@@ -712,6 +825,84 @@ mod tests {
             "不得递归进入目录联接删除外部文件"
         );
         assert!(!link.exists(), "联接本身应当被删除");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn preflight_rejects_a_target_inside_the_user_workspace() {
+        let root = temp_dir("preflight-workspace");
+        let data = root.join("data");
+        fs::create_dir_all(data.join("workspace")).unwrap();
+        let mut targets =
+            resolve_targets(&data, None, None, None, &root.join("webview")).unwrap();
+        targets.dirs.push(data.join("workspace"));
+        let err = preflight_targets(&targets).unwrap_err();
+        assert!(err.contains("用户工作区"), "{err}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn preflight_rejects_a_database_under_a_reparse_ancestor() {
+        let root = temp_dir("preflight-link");
+        let data = root.join("data");
+        let outside = root.join("outside");
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let link = data.join("linked-db");
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .output();
+        let created = matches!(&status, Ok(value) if value.status.success());
+        if !created {
+            let _ = fs::remove_dir_all(&root);
+            return;
+        }
+        let targets = resolve_targets(
+            &data,
+            Some(&link.join("app.db")),
+            None,
+            None,
+            &root.join("webview"),
+        )
+        .unwrap();
+        let err = preflight_targets(&targets).unwrap_err();
+        assert!(err.contains("符号链接或目录联接"), "{err}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn verify_scope_pauses_when_the_confirmed_paths_change() {
+        let root = temp_dir("scope");
+        let data = root.join("data");
+        fs::create_dir_all(&data).unwrap();
+        let targets =
+            resolve_targets(&data, None, None, None, &root.join("webview")).unwrap();
+        let mut journal = new_journal(STAGE_CREDENTIALS, "开始");
+        journal.scope = Some(targets.scope());
+        assert!(verify_scope(&journal, &targets.scope()).is_ok());
+
+        let mut changed = targets.scope();
+        changed.archive_dir = root.join("another-archive").to_string_lossy().to_string();
+        let err = verify_scope(&journal, &changed).unwrap_err();
+        assert!(err.contains("暂停清理"), "{err}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn legacy_journal_without_scope_fields_still_loads_and_continues() {
+        let root = temp_dir("legacy-journal");
+        let path = root.join("reset-state.json");
+        write(
+            &path,
+            "{\"version\":1,\"state\":\"failed\",\"stage\":\"files\",\"stageLabel\":\"正在清理本机数据\",\"detail\":\"旧记录\",\"startedAt\":1,\"updatedAt\":2}",
+        );
+        let journal = read_journal_at(&path).unwrap().unwrap();
+        assert_eq!(journal.backend_pid, None);
+        assert_eq!(journal.scope, None);
+        assert!(verify_scope(&journal, &ResetScope::default()).is_ok());
         let _ = fs::remove_dir_all(&root);
     }
 }
