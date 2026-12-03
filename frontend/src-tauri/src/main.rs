@@ -28,6 +28,7 @@ mod backend_lifecycle;
 // 必须在 main() 最前面、任何共享写操作（job/日志/令牌/窗口/后端）之前取锁。
 mod single_instance;
 mod model_pack;
+mod reset;
 mod update_apply;
 mod update_fetch;
 mod update_manifest;
@@ -841,6 +842,24 @@ fn qio_arm_relaunch() -> bool {
     armed
 }
 
+/// 「重置 QIO」状态：未完成的重置优先于主页显示（前端启动前查询）。
+#[tauri::command]
+fn qio_reset_status(state: tauri::State<'_, Arc<ShellRuntime>>) -> reset::ResetStatus {
+    state.reset_status()
+}
+
+/// 「重置 QIO」唯一入口：幂等，只有失败/被拒绝时返回；成功会重启应用。
+#[tauri::command]
+async fn qio_reset_start(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Arc<ShellRuntime>>,
+) -> Result<ResetStartResult, String> {
+    let runtime = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || runtime.run_reset(&app))
+        .await
+        .map_err(|err| format!("重置任务失败：{err}"))?
+}
+
 // kill_tree_by_pid 已挪到 qio_core::ownership（卸载帮助程序也要用同一份实现）：
 // 只按 pid 杀我们自己拉起的这棵树（taskkill /PID <pid> /T /F），绝不按进程名批量杀 ——
 // 开发实例、测试实例、其它安装实例都不能被误伤。
@@ -1095,6 +1114,8 @@ enum BackendPhase {
     Stopped,
     /// 正在恢复后端
     Restoring,
+    /// 正在执行「重置 QIO」：不再拉起/恢复后端，也不再接受关闭动作
+    Resetting,
     /// 外壳正在退出：任何后台任务都不许再拉起后端
     Exiting,
 }
@@ -1107,6 +1128,7 @@ impl BackendPhase {
             BackendPhase::Stopping => "正在结束后端",
             BackendPhase::Stopped => "已结束",
             BackendPhase::Restoring => "正在恢复后端",
+            BackendPhase::Resetting => "正在重置",
             BackendPhase::Exiting => "正在退出",
         }
     }
@@ -1148,6 +1170,17 @@ const ASK_FALLBACK_WAIT: Duration = Duration::from_millis(1800);
 
 /// 壳侧退出时 POST /api/lifecycle/shutdown 的读超时（后端有界收尾 8s + 余量）。
 const SHUTDOWN_HTTP_TIMEOUT: Duration = Duration::from_secs(12);
+
+/// 「重置 QIO」命令的返回：只有失败/被拒绝时才会返回（成功后应用会重启）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ResetStartResult {
+    started: bool,
+    already: bool,
+    ok: bool,
+    status: reset::ResetStatus,
+    detail: String,
+}
 
 /// 真正退出时的进程收尾结果（只报告真实事实）。
 #[derive(Debug, Clone, Serialize)]
@@ -1214,6 +1247,12 @@ struct ShellRuntime {
     close_behavior: Mutex<Option<String>>,
     /// ask 档：前端是否已确认收到关闭请求（收到后马上 invoke request_close("ask")）。
     close_ack: AtomicBool,
+    /// 重置命令的幂等闸门：重复点击只产生一次重置。
+    reset_running: AtomicBool,
+    /// 启动时解析出的 WebView 持久数据目录（Tauri 按 bundle identifier 解析）。
+    webview_data_dir: Mutex<Option<PathBuf>>,
+    /// 启动时发现的未完成重置（读写进度失败时作为兜底状态）。
+    startup_reset: Mutex<Option<reset::ResetStatus>>,
 }
 
 fn lock<'a, T>(mutex: &'a Mutex<T>) -> MutexGuard<'a, T> {
@@ -1254,6 +1293,10 @@ impl ShellRuntime {
 
     fn is_quitting(&self) -> bool {
         self.quitting.load(Ordering::SeqCst)
+    }
+
+    fn is_resetting(&self) -> bool {
+        self.phase() == BackendPhase::Resetting
     }
 
     // -- 壳侧关闭行为（不依赖前端 IPC） ------------------------------------
@@ -1582,6 +1625,10 @@ impl ShellRuntime {
                 log::info!("[qio] 外壳正在退出，本次启动不再拉起后端");
                 return Ok(());
             }
+            BackendPhase::Resetting => {
+                log::info!("[qio] 正在重置 QIO，本次启动不再拉起后端");
+                return Ok(());
+            }
             other => {
                 return Err(LaunchFailure::Spawn(format!(
                     "非法生命周期转换：{} → 运行中",
@@ -1614,6 +1661,9 @@ impl ShellRuntime {
                 }
                 BackendPhase::Exiting => {
                     return Err("外壳正在退出，不再结束后端".to_string())
+                }
+                BackendPhase::Resetting => {
+                    return Err("正在重置 QIO，不能再执行更新".to_string())
                 }
                 BackendPhase::Stopping | BackendPhase::Restoring => {
                     return Err(format!(
@@ -1673,6 +1723,9 @@ impl ShellRuntime {
             match *phase {
                 BackendPhase::Exiting => {
                     return Err("外壳正在退出，不再拉起后端".to_string())
+                }
+                BackendPhase::Resetting => {
+                    return Err("正在重置 QIO，不再拉起后端".to_string())
                 }
                 BackendPhase::Stopping | BackendPhase::Restoring => {
                     return Err(format!(
@@ -1762,6 +1815,334 @@ impl ShellRuntime {
             detail: format!("已重新拉起后端 pid {pid}（端口 {}）", self.port),
         })
     }
+
+    // -- 「重置 QIO」 -----------------------------------------------------
+
+    /// 重置闸门：从此不再拉起/恢复后端，也不再接受窗口关闭动作。
+    ///
+    /// 重复调用是幂等的（已经处于重置阶段直接成功）；退出/恢复等冲突阶段拒绝。
+    fn begin_reset_gate(&self) -> Result<(), String> {
+        if self.is_quitting() {
+            return Err("应用正在退出，不能再开始重置".to_string());
+        }
+        let mut phase = lock(&self.phase);
+        match *phase {
+            BackendPhase::Resetting => Ok(()),
+            BackendPhase::Exiting => Err("应用正在退出，不能再开始重置".to_string()),
+            BackendPhase::Stopping | BackendPhase::Restoring => Err(format!(
+                "后端生命周期正在转换中（{}），请稍后重试",
+                phase.label()
+            )),
+            _ => {
+                *phase = BackendPhase::Resetting;
+                log::info!("[qio] 进入重置阶段：停止拉起/恢复后端，开始有界收尾");
+                Ok(())
+            }
+        }
+    }
+
+    fn webview_data_dir(&self) -> Option<PathBuf> {
+        lock(&self.webview_data_dir).clone()
+    }
+
+    /// 按受信任的配置解析清理目标：环境覆盖必须落在数据目录内，安装目录/工作区不动。
+    fn reset_targets(&self) -> Result<reset::ResetTargets, String> {
+        let install_dir = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf));
+        let db_override = std::env::var_os("QIO_DB")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from);
+        let archive_override = std::env::var_os("QIO_ARCHIVE")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from);
+        let webview = self
+            .webview_data_dir()
+            .ok_or_else(|| "没有解析出 WebView 数据目录，无法确认清理范围".to_string())?;
+        reset::resolve_targets(
+            &data_dir(),
+            db_override.as_deref(),
+            archive_override.as_deref(),
+            install_dir.as_deref(),
+            &webview,
+        )
+    }
+
+    /// 在数据库被删除之前，让后端删除当前数据域的全部系统凭据并核验结果。
+    ///
+    /// 后端刚启动/正在重启时最多等 20 秒；任何无法核验的情况都返回可操作原因，
+    /// 绝不在「凭据可能还在」的状态下继续销毁数据库。
+    fn purge_credentials_for_reset(&self) -> Result<(), String> {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Some((status, response)) = self.backend_http(
+                "POST",
+                "/api/lifecycle/reset-credentials",
+                Some("{}"),
+                Duration::from_secs(10),
+            ) {
+                if status != 200 {
+                    return Err(format!("系统凭据清理接口返回 HTTP {status}，请稍后重试"));
+                }
+                let body = response.split("\r\n\r\n").nth(1).unwrap_or("");
+                let value: serde_json::Value = serde_json::from_str(body)
+                    .map_err(|err| format!("无法解析系统凭据清理结果：{err}"))?;
+                if value.get("ok").and_then(serde_json::Value::as_bool) == Some(true) {
+                    return Ok(());
+                }
+                let detail = value
+                    .get("detail")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("系统凭据未能确认删除");
+                return Err(format!("{detail}；请关闭占用凭据存储的程序后重试"));
+            }
+            if Instant::now() >= deadline {
+                return Err("后台尚未就绪，无法确认系统凭据已删除；请稍等片刻再继续".to_string());
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
+    }
+
+    fn fail_reset(
+        &self,
+        app: &tauri::AppHandle,
+        path: &Path,
+        journal: &mut reset::ResetJournal,
+        stage: &str,
+        detail: &str,
+    ) -> ResetStartResult {
+        reset::touch(journal, reset::STATE_FAILED, stage, detail);
+        if let Err(err) = reset::write_journal_at(path, journal) {
+            log::error!("[qio] 重置进度写入失败：{err}");
+        }
+        send_reset_progress(app, reset::STATE_FAILED, stage, detail);
+        log::warn!("[qio] 重置停在阶段 {stage}：{detail}");
+        ResetStartResult {
+            started: true,
+            already: false,
+            ok: false,
+            status: reset::status_from(Some(journal)),
+            detail: detail.to_string(),
+        }
+    }
+
+    /// 通过现有单实例重启交接拉起新进程；新进程在建窗之前清理 WebView 持久状态。
+    fn relaunch_for_reset(&self, app: &tauri::AppHandle) -> Result<(), String> {
+        let armed = single_instance::arm_relaunch_handoff();
+        log::info!("[qio] 重置重启：交接事件置位={armed}");
+        let pid = reset::spawn_relaunch()?;
+        log::info!("[qio] 已拉起重置后的新进程 pid {pid}；本进程退出以释放 WebView/数据库句柄");
+        self.cleanup_instance_records();
+        exit_app(app, 0);
+        Ok(())
+    }
+
+    /// 真正执行重置。只有失败/被拒绝时返回；成功会退出并重启应用。
+    fn run_reset(self: &Arc<Self>, app: &tauri::AppHandle) -> Result<ResetStartResult, String> {
+        if self.reset_running.swap(true, Ordering::SeqCst) {
+            let status = self.reset_status();
+            return Ok(ResetStartResult {
+                started: false,
+                already: true,
+                ok: true,
+                status,
+                detail: "重置已经在进行中".to_string(),
+            });
+        }
+        struct ResetRunningGuard<'a>(&'a AtomicBool);
+        impl Drop for ResetRunningGuard<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        let _guard = ResetRunningGuard(&self.reset_running);
+
+        let path = reset::journal_path(&data_dir());
+        let existing = reset::read_journal_at(&path)?;
+        let mut journal = match existing {
+            Some(item) if item.state != reset::STATE_COMPLETE => item,
+            _ => reset::new_journal(reset::STAGE_CREDENTIALS, "开始重置 QIO"),
+        };
+
+        // 已经完成文件清理、只差 WebView 状态：当前进程正占用它，直接重启交给新进程。
+        if journal.stage == reset::STAGE_RESTART || journal.stage == reset::STAGE_WEBVIEW {
+            send_reset_progress(
+                app,
+                reset::STATE_RUNNING,
+                reset::STAGE_RESTART,
+                "正在重启以完成 WebView 状态清理",
+            );
+            self.relaunch_for_reset(app)?;
+            return Ok(ResetStartResult {
+                started: true,
+                already: false,
+                ok: true,
+                status: self.reset_status(),
+                detail: "正在重启应用".to_string(),
+            });
+        }
+
+        self.begin_reset_gate()?;
+
+        // 1) 系统凭据：必须在销毁旧数据库之前完成并核验。
+        if journal.stage == reset::STAGE_CREDENTIALS || journal.stage.is_empty() {
+            reset::touch(
+                &mut journal,
+                reset::STATE_RUNNING,
+                reset::STAGE_CREDENTIALS,
+                "正在清除系统凭据",
+            );
+            reset::write_journal_at(&path, &journal)?;
+            send_reset_progress(
+                app,
+                reset::STATE_RUNNING,
+                reset::STAGE_CREDENTIALS,
+                "正在清除系统凭据",
+            );
+            if let Err(detail) = self.purge_credentials_for_reset() {
+                return Ok(self.fail_reset(
+                    app,
+                    &path,
+                    &mut journal,
+                    reset::STAGE_CREDENTIALS,
+                    &detail,
+                ));
+            }
+        }
+
+        // 2) 收尾当前轮次、后台任务与子进程；等进程释放文件句柄之后再删文件。
+        // 即使从失败点（files）继续，也要重新确认后端已停：应用重开后后端会被再次拉起，
+        // 直接删正在使用的数据库只会得到「文件被占用」。
+        reset::touch(
+            &mut journal,
+            reset::STATE_RUNNING,
+            reset::STAGE_STOPPING,
+            "正在结束后台任务与子进程",
+        );
+        reset::write_journal_at(&path, &journal)?;
+        send_reset_progress(
+            app,
+            reset::STATE_RUNNING,
+            reset::STAGE_STOPPING,
+            "正在结束后台任务与子进程",
+        );
+        let report = self.shell_quit();
+        if !report.verified {
+            return Ok(self.fail_reset(
+                app,
+                &path,
+                &mut journal,
+                reset::STAGE_STOPPING,
+                &format!("后台进程没有全部退出：{}", report.detail),
+            ));
+        }
+
+        // 3) 文件与本地数据（WebView 目录留给重启后的新进程清理）。
+        reset::touch(
+            &mut journal,
+            reset::STATE_RUNNING,
+            reset::STAGE_FILES,
+            "正在清理本机数据",
+        );
+        reset::write_journal_at(&path, &journal)?;
+        send_reset_progress(
+            app,
+            reset::STATE_RUNNING,
+            reset::STAGE_FILES,
+            "正在清理本机数据",
+        );
+        let targets = match self.reset_targets() {
+            Ok(value) => value,
+            Err(detail) => {
+                return Ok(self.fail_reset(
+                    app,
+                    &path,
+                    &mut journal,
+                    reset::STAGE_FILES,
+                    &detail,
+                ))
+            }
+        };
+        if let Err(detail) = reset::cleanup_files(&targets) {
+            return Ok(self.fail_reset(
+                app,
+                &path,
+                &mut journal,
+                reset::STAGE_FILES,
+                &format!("{detail}；请关闭其它占用文件的程序后重试"),
+            ));
+        }
+
+        // 4) WebView 持久状态需要旧进程退出后才能删：交给重启后的新进程在建窗前完成。
+        reset::touch(
+            &mut journal,
+            reset::STATE_RUNNING,
+            reset::STAGE_RESTART,
+            "正在重启以清理 WebView 状态",
+        );
+        reset::write_journal_at(&path, &journal)?;
+        send_reset_progress(
+            app,
+            reset::STATE_RUNNING,
+            reset::STAGE_RESTART,
+            "正在重启以清理 WebView 状态",
+        );
+        if let Err(detail) = self.relaunch_for_reset(app) {
+            return Ok(self.fail_reset(
+                app,
+                &path,
+                &mut journal,
+                reset::STAGE_RESTART,
+                &detail,
+            ));
+        }
+        Ok(ResetStartResult {
+            started: true,
+            already: false,
+            ok: true,
+            status: self.reset_status(),
+            detail: "正在重启应用".to_string(),
+        })
+    }
+
+    /// 当前重置状态（启动时发现的未完成状态优先，其次读进度文件）。
+    fn reset_status(&self) -> reset::ResetStatus {
+        if let Some(status) = lock(&self.startup_reset).clone() {
+            if status.pending {
+                return status;
+            }
+        }
+        match reset::read_journal_at(&reset::journal_path(&data_dir())) {
+            Ok(Some(journal)) => reset::status_from(Some(&journal)),
+            Ok(None) => reset::status_from(None),
+            Err(err) => reset::ResetStatus {
+                pending: true,
+                state: reset::STATE_FAILED.to_string(),
+                stage: String::new(),
+                stage_label: "重置进度不可读".to_string(),
+                detail: err,
+                can_retry: true,
+            },
+        }
+    }
+}
+
+fn send_reset_progress(
+    app: &tauri::AppHandle,
+    state: &str,
+    stage: &str,
+    detail: &str,
+) {
+    let label = reset::label_for(stage);
+    let _ = app.emit(
+        "qio://reset-progress",
+        serde_json::json!({
+            "state": state,
+            "stage": stage,
+            "stageLabel": label,
+            "detail": reset::clean_text(detail),
+        }),
+    );
 }
 
 /// 收掉本次启动/恢复的后台（job 优先，否则按 pid 结束整棵树）。
@@ -2261,6 +2642,10 @@ fn exit_app(app: &tauri::AppHandle, code: i32) {
 /// * quit 直接在壳里走「POST 后端收尾 → 等/结束后端进程树 → app.exit」；
 /// * ask 才通知前端弹框；前端 1.8s 内没有 ACK 就隐藏到托盘兜底（可逆、不退出）。
 fn handle_shell_close(app: tauri::AppHandle, runtime: Arc<ShellRuntime>) {
+    if runtime.is_resetting() {
+        log::info!("[qio] 重置进行中：忽略窗口关闭请求（不可逆操作不能被误关）");
+        return;
+    }
     let behavior = runtime.resolve_close_behavior();
     log::info!("[qio] 关闭请求：壳侧解析关闭行为 = {behavior}");
     match behavior.as_str() {
@@ -2645,6 +3030,9 @@ fn main() {
         // 壳侧关闭行为兜底：前端会同步一次；未同步时壳自己读后端设置。
         close_behavior: Mutex::new(None),
         close_ack: AtomicBool::new(false),
+        reset_running: AtomicBool::new(false),
+        webview_data_dir: Mutex::new(None),
+        startup_reset: Mutex::new(None),
     });
     let runtime_for_setup = Arc::clone(&runtime);
 
@@ -2698,6 +3086,90 @@ fn main() {
             // 都以 main 窗口存在为前提；窗口 label 必须保持 "main"（capabilities 依赖）。
             // Windows 用窗口层（透明圆角 + overlay + poll）；其它平台只建普通主窗口，
             // 保证 Linux CI 的 \`cargo check\` 不触碰 Win32 API。
+            // 重置收尾：旧进程已退出、窗口还没创建，此刻才能安全删除 WebView 持久状态。
+            // 正常首次启动必须等这一步成功之后才继续（否则会把旧 WebView 状态带进新会话）。
+            let webview_dir = if cfg!(debug_assertions) {
+                std::env::var("QIO_WEBVIEW_DATA_DIR")
+                    .ok()
+                    .filter(|value| !value.trim().is_empty())
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| {
+                        app.path().app_local_data_dir().unwrap_or_else(|err| {
+                            log::warn!(
+                                "[qio] 解析 WebView 数据目录失败，退回数据目录下 webview：{err}"
+                            );
+                            data_dir().join("webview")
+                        })
+                    })
+            } else {
+                app.path().app_local_data_dir().unwrap_or_else(|err| {
+                    log::warn!("[qio] 解析 WebView 数据目录失败，退回数据目录下 webview：{err}");
+                    data_dir().join("webview")
+                })
+            };
+            *lock(&runtime_for_setup.webview_data_dir) = Some(webview_dir.clone());
+            let journal_path = reset::journal_path(&data_dir());
+            let mut startup_reset: Option<reset::ResetStatus> = None;
+            match reset::read_journal_at(&journal_path) {
+                Ok(Some(mut item)) => {
+                    if item.state != reset::STATE_COMPLETE
+                        && (item.stage == reset::STAGE_RESTART
+                            || item.stage == reset::STAGE_WEBVIEW)
+                    {
+                        log::info!(
+                            "[qio] 启动时发现待完成的 WebView 清理（阶段 {}）：先清理再决定正常启动",
+                            item.stage
+                        );
+                        match reset::cleanup_webview(&webview_dir) {
+                            Ok(removed) => {
+                                log::info!(
+                                    "[qio] WebView 持久状态已清理：{}（实际删除={removed}）",
+                                    webview_dir.display()
+                                );
+                                if let Err(err) = reset::clear_journal_at(&journal_path) {
+                                    log::warn!("[qio] 删除重置进度失败，改写为完成态：{err}");
+                                    reset::touch(
+                                        &mut item,
+                                        reset::STATE_COMPLETE,
+                                        reset::STAGE_RESTART,
+                                        "重置已完成",
+                                    );
+                                    let _ = reset::write_journal_at(&journal_path, &item);
+                                }
+                            }
+                            Err(detail) => {
+                                reset::touch(
+                                    &mut item,
+                                    reset::STATE_FAILED,
+                                    reset::STAGE_WEBVIEW,
+                                    &detail,
+                                );
+                                let _ = reset::write_journal_at(&journal_path, &item);
+                                startup_reset = Some(reset::status_from(Some(&item)));
+                                log::error!("[qio] WebView 持久状态清理失败：{detail}");
+                            }
+                        }
+                    } else if item.state != reset::STATE_COMPLETE {
+                        startup_reset = Some(reset::status_from(Some(&item)));
+                    } else {
+                        let _ = reset::clear_journal_at(&journal_path);
+                    }
+                }
+                Ok(None) => {}
+                Err(err) => {
+                    log::error!("[qio] 重置进度不可读：{err}");
+                    startup_reset = Some(reset::ResetStatus {
+                        pending: true,
+                        state: reset::STATE_FAILED.to_string(),
+                        stage: String::new(),
+                        stage_label: "重置进度不可读".to_string(),
+                        detail: err,
+                        can_retry: true,
+                    });
+                }
+            }
+            *lock(&runtime_for_setup.startup_reset) = startup_reset;
+
             create_and_init_main_window(app.handle())?;
             app.manage(Arc::clone(&runtime_for_setup));
             // 全机单实例：窗口已就绪 → 开始监听「同会话重复启动」的激活事件。
@@ -2756,6 +3228,9 @@ fn main() {
             qio_update_apply,
             // 更新重启交接：前端请求插件重启**之前**置位同会话交接事件（见 single_instance）。
             qio_arm_relaunch,
+            // 「重置 QIO」：状态查询（启动前先判定）+ 唯一执行入口（成功会重启应用）。
+            qio_reset_status,
+            qio_reset_start,
             // 附件：点击「附件」时的原生文件选择（Win32 对话框给真实路径；不新增 crate）
             attachment_picker::pick_attachment_file,
             // R9：源文件引用入口——一次性返回真实路径与元信息（文件卡/附件来源登记用）。

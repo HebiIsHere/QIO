@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -20,6 +21,8 @@ from agent.entities.cards import (
 )
 from agent.graph.nodes import NodeService
 from agent.knowledge.lifecycle import KnowledgeItem, KnowledgeService
+from agent.services.followups import MAX_QUESTION_CHARS, MAX_QUESTIONS
+from agent.storage.db import transaction
 from agent.storage.settings import SettingsStore
 
 DONE_KEY = "onboarding.done"
@@ -54,6 +57,7 @@ FIELD_PREFIX = {
 }
 PREFERENCE_PREFIX = "偏好（"
 GOAL_PREFIX = "目标："
+FOLLOWUP_PREFIX = "追问："
 
 PREFERENCE_LABELS = {
     "verbosity": "详略",
@@ -67,6 +71,62 @@ def goal_field_key(goal: str) -> str:
     """目标（多值字段）的稳定身份：同内容 = 同一条，不同目标互不覆盖。"""
     digest = hashlib.sha1(goal.strip().encode("utf-8")).hexdigest()
     return f"goal:{digest}"
+
+
+def normalize_question(question: str) -> str:
+    """追问问题的规范化文本（前后端同一个身份口径）。
+
+    NFKC + 连续空白折叠：模型两次生成同一句话时，全角/半角、换行与多余空格
+    都不该让答案「换一条记录」。
+    """
+    text = unicodedata.normalize("NFKC", str(question or ""))
+    return " ".join(text.split())
+
+
+def followup_field_key(question: str) -> str:
+    """追问答案的稳定身份：按规范化后的问题文本生成。
+
+    同题 = 同一条知识；同题改答走版本链（新版本取代旧版本）；不同问题互不覆盖。
+    """
+    digest = hashlib.sha1(normalize_question(question).encode("utf-8")).hexdigest()
+    return f"followup:{digest}"
+
+
+def _clean_followup_answers(raw: object) -> list[tuple[str, str]]:
+    """校验并规范化 followup_answers；空答案不写入，但也不报错。
+
+    整份提交先过这一关，再开始任何写入 —— 条数 / 问题长度沿用追问生成侧的上限。
+    """
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError("followup_answers must be a list")
+    cleaned: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise ValueError("each followup answer must be an object")
+        answer = str(entry.get("answer") or "").strip()
+        if not answer:
+            continue
+        question_raw = str(entry.get("question") or "").strip()
+        question_key = normalize_question(question_raw)
+        if not question_key:
+            raise ValueError("followup question must not be empty")
+        if len(question_raw) > MAX_QUESTION_CHARS:
+            raise ValueError(
+                f"followup question exceeds {MAX_QUESTION_CHARS} characters"
+            )
+        if len(cleaned) >= MAX_QUESTIONS:
+            raise ValueError(
+                f"at most {MAX_QUESTIONS} followup answers are allowed"
+            )
+        if question_key in seen:
+            raise ValueError("duplicate followup question")
+        seen.add(question_key)
+        # 正文保留用户看到的原问题；身份/查重才用规范化文本。
+        cleaned.append((question_raw, answer))
+    return cleaned
 
 
 def _same_field(item: KnowledgeItem, prefix: str, identity: str) -> bool:
@@ -296,7 +356,20 @@ class OnboardingService:
     # -- 一次性提交（v2）--------------------------------------------------
 
     def submit(self, payload: dict) -> dict:
-        """核对清单确认后的一次性写入。
+        """核对清单确认后的一次性写入（先校验整份提交，再原子落盘）。"""
+        name = str(payload.get("name") or "").strip()
+        if not name:
+            raise ValueError("name is required")
+        # 先校验整份提交（尤其是追问的条数 / 问题长度），再开始写入：
+        # 任何一条不合法都返回 400，且数据库里一个字都不写。
+        followups = _clean_followup_answers(payload.get("followup_answers"))
+        with transaction(self.conn):
+            return self._submit_locked(payload, followups)
+
+    def _submit_locked(
+        self, payload: dict, followups: list[tuple[str, str]]
+    ) -> dict:
+        """已通过校验、持有外层事务的写入实现。
 
         规则：
         - 用户自己填的 → 直接生效（verified_by="user"）；
@@ -419,6 +492,20 @@ class OnboardingService:
                 )
             )
             topics.append(self._topic_id(goal))
+
+        # 追问答案：问题与答案同时保留在正文里（知识页「用户画像」直接可读）。
+        # prefix 带上问题，旧行没有 field_key 时也只会匹配同一道题，不会误伤别题。
+        for question, answer in followups:
+            prefix = f"{FOLLOWUP_PREFIX}{question}"
+            written.append(
+                self._put_field(
+                    "user_profile",
+                    prefix,
+                    f"{prefix}\n回答：{answer}",
+                    [user_node_id],
+                    field_key=followup_field_key(question),
+                )
+            )
 
         pending: list[dict] = []
         for item in inferred:

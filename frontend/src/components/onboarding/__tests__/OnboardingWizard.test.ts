@@ -375,6 +375,218 @@ describe("首次引导向导 v2", () => {
 });
 
 /** #14 / #15 / #20：追问、核对页与欢迎页的文案，以及关闭前的草稿提示。 */
+async function toFollowup(
+  w: ReturnType<typeof mountWizard>,
+  questions: string[],
+  answers: string[] = [],
+): Promise<void> {
+  vi.spyOn(api, "suggestFollowUps").mockResolvedValue({ questions });
+  await flushPromises();
+  await toProfile(w);
+  const inputs = w.findAll("input.qio-input");
+  await inputs[0].setValue("祠莎");
+  await inputs[1].setValue("开发 QIO");
+  await w.find(".onboarding-actions .primary").trigger("click"); // → 偏好
+  await w.find(".onboarding-actions .primary").trigger("click"); // → 目标
+  await w.find(".onboarding-actions .primary").trigger("click"); // → 追问
+  await flushPromises();
+  const answerInputs = w.findAll('input[placeholder="可以留空"]');
+  for (let i = 0; i < answers.length; i += 1) {
+    if (answerInputs[i]) await answerInputs[i].setValue(answers[i]);
+  }
+}
+
+function followupRow(w: ReturnType<typeof mountWizard>, question: string) {
+  return w.findAll(".review-item").find((row) => row.text().includes(question));
+}
+
+describe("追问答案的核对与最终提交", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it("核对清单按「目标之后、每题一行」显示问答；修改一题、删除另一题后只提交保留的最终答案", async () => {
+    const w = mountWizard({ has_content: true, has_credential: true });
+    await toFollowup(w, ["你最想先解决什么？", "你希望我怎么表达？"], ["先做记忆", "先讲逻辑"]);
+    await w.find(".onboarding-actions .primary").trigger("click"); // 确认纳入 → 核对
+    await flushPromises();
+
+    // 目标之后是追问：两题各占一行，问题在上、答案在下
+    const rows = w.findAll(".review-item");
+    const goalIndex = rows.findIndex((row) => row.text().includes("目标"));
+    const firstIndex = rows.findIndex((row) => row.text().includes("你最想先解决什么？"));
+    const secondIndex = rows.findIndex((row) => row.text().includes("你希望我怎么表达？"));
+    expect(firstIndex).toBeGreaterThan(goalIndex);
+    expect(secondIndex).toBeGreaterThan(firstIndex);
+    const firstRow = followupRow(w, "你最想先解决什么？")!;
+    expect(firstRow.find(".review-question").text()).toBe("你最想先解决什么？");
+    expect(firstRow.find(".review-value").text()).toBe("先做记忆");
+
+    // 行内修改：答案变成输入框，「保存」占据「修改」的位置，保存后生效值立刻反映到清单
+    await firstRow.find(".edit").trigger("click");
+    expect(firstRow.find("input").exists()).toBe(true);
+    expect(firstRow.find(".edit").exists()).toBe(false);
+    expect(firstRow.findAll("button").map((b) => b.text())).toContain("保存");
+    await firstRow.find("input").setValue("先做完整重置");
+    await firstRow.find("button").trigger("click");
+    await flushPromises();
+    expect(followupRow(w, "你最想先解决什么？")!.find(".review-value").text()).toBe("先做完整重置");
+
+    // 删除另一题：只保留第一题
+    await followupRow(w, "你希望我怎么表达？")!.find(".remove").trigger("click");
+    expect(followupRow(w, "你希望我怎么表达？")).toBeUndefined();
+
+    await w.find(".onboarding-actions .finish").trigger("click");
+    await flushPromises();
+
+    const payload = (api.submitOnboarding as unknown as { mock: { calls: unknown[][] } }).mock
+      .calls[0][0] as { followup_answers?: { question: string; answer: string }[] };
+    expect(payload.followup_answers).toEqual([
+      { question: "你最想先解决什么？", answer: "先做完整重置" },
+    ]);
+    expect(w.emitted("done")).toHaveLength(1);
+  });
+
+  it("留空答案不进入清单，也不会出现在提交里", async () => {
+    const w = mountWizard({ has_content: true, has_credential: true });
+    await toFollowup(w, ["你最想先解决什么？", "你希望我怎么表达？"], ["", "先讲逻辑"]);
+    await w.find(".onboarding-actions .primary").trigger("click");
+    await flushPromises();
+
+    expect(followupRow(w, "你最想先解决什么？")).toBeUndefined();
+    expect(followupRow(w, "你希望我怎么表达？")).toBeTruthy();
+
+    await w.find(".onboarding-actions .finish").trigger("click");
+    await flushPromises();
+    const payload = (api.submitOnboarding as unknown as { mock: { calls: unknown[][] } }).mock
+      .calls[0][0] as { followup_answers?: { question: string; answer: string }[] };
+    expect(payload.followup_answers).toEqual([
+      { question: "你希望我怎么表达？", answer: "先讲逻辑" },
+    ]);
+  });
+
+  it("点「跳过」让本轮答案退出清单；返回追问页改完再点「下一步」会重新纳入", async () => {
+    const w = mountWizard({ has_content: true, has_credential: true });
+    await toFollowup(w, ["你最想先解决什么？"], ["先做记忆"]);
+    await w.find(".onboarding-actions .skip-followup").trigger("click");
+    await flushPromises();
+
+    expect(followupRow(w, "你最想先解决什么？")).toBeUndefined();
+    // 草稿还在：返回追问页时输入框仍有原答案，可以继续编辑
+    await w.find(".onboarding-actions .back").trigger("click"); // 核对 → 追问
+    const input = w.find('input[placeholder="可以留空"]');
+    expect((input.element as HTMLInputElement).value).toBe("先做记忆");
+    await input.setValue("先做完整重置");
+    await w.find(".onboarding-actions .primary").trigger("click");
+    await flushPromises();
+
+    expect(followupRow(w, "你最想先解决什么？")!.find(".review-value").text()).toBe("先做完整重置");
+    await w.find(".onboarding-actions .finish").trigger("click");
+    await flushPromises();
+    const payload = (api.submitOnboarding as unknown as { mock: { calls: unknown[][] } }).mock
+      .calls[0][0] as { followup_answers?: { question: string; answer: string }[] };
+    expect(payload.followup_answers).toEqual([
+      { question: "你最想先解决什么？", answer: "先做完整重置" },
+    ]);
+  });
+
+  it("返回上一步重新生成、题目换序后答案仍按问题身份对应，不会配错", async () => {
+    const w = mountWizard({ has_content: true, has_credential: true });
+    const firstOrder = ["问题甲？", "问题乙？"];
+    await toFollowup(w, firstOrder, ["答案甲", "答案乙"]);
+    await w.find(".onboarding-actions .primary").trigger("click");
+    await flushPromises();
+    expect(followupRow(w, "问题甲？")!.find(".review-value").text()).toBe("答案甲");
+    expect(followupRow(w, "问题乙？")!.find(".review-value").text()).toBe("答案乙");
+
+    // 回退到目标再前进：追问重新生成，且顺序反过来
+    vi.spyOn(api, "suggestFollowUps").mockResolvedValue({ questions: ["问题乙？", "问题甲？"] });
+    await w.find(".onboarding-actions .back").trigger("click"); // 核对 → 追问
+    await w.find(".onboarding-actions .back").trigger("click"); // 追问 → 目标
+    await w.find(".onboarding-actions .primary").trigger("click"); // 目标 → 追问（重新生成）
+    await flushPromises();
+
+    const inputs = w.findAll('input[placeholder="可以留空"]');
+    const values = inputs.map((item) => (item.element as HTMLInputElement).value);
+    expect(values).toEqual(["答案乙", "答案甲"]);
+
+    await w.find(".onboarding-actions .primary").trigger("click"); // 确认纳入
+    await flushPromises();
+    expect(followupRow(w, "问题甲？")!.find(".review-value").text()).toBe("答案甲");
+    expect(followupRow(w, "问题乙？")!.find(".review-value").text()).toBe("答案乙");
+    expect(w.findAll(".review-item").filter((row) => row.text().includes("问题"))).toHaveLength(2);
+  });
+
+  it("行内修改尚未保存时禁用「完成设置」，保存后恢复", async () => {
+    const w = mountWizard({ has_content: true, has_credential: true });
+    await toFollowup(w, ["问题甲？"], ["答案甲"]);
+    await w.find(".onboarding-actions .primary").trigger("click");
+    await flushPromises();
+
+    const finish = () => w.find(".onboarding-actions .finish");
+    expect(finish().attributes("disabled")).toBeUndefined();
+    const row = followupRow(w, "问题甲？")!;
+    await row.find(".edit").trigger("click");
+    expect(finish().attributes("disabled")).toBeDefined();
+    await row.find("input").setValue("答案甲改");
+    await row.find("button").trigger("click");
+    await flushPromises();
+    expect(finish().attributes("disabled")).toBeUndefined();
+    expect(followupRow(w, "问题甲？")!.find(".review-value").text()).toBe("答案甲改");
+  });
+
+  it("写入失败时在现有错误区域提示「保存失败，请重试」，清单与输入全部保留", async () => {
+    const w = mountWizard({ has_content: true, has_credential: true });
+    (api.submitOnboarding as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error("backend exploded"),
+    );
+    await toFollowup(w, ["问题甲？"], ["答案甲"]);
+    await w.find(".onboarding-actions .primary").trigger("click");
+    await flushPromises();
+
+    await w.find(".onboarding-actions .finish").trigger("click");
+    await flushPromises();
+
+    expect(w.find(".submit-error").text()).toBe("保存失败，请重试");
+    expect(followupRow(w, "问题甲？")!.find(".review-value").text()).toBe("答案甲");
+    expect(w.find(".onboarding-steps .step.current").text()).toContain("核对并完成");
+    expect(w.emitted("done")).toBeUndefined();
+
+    // 失败后原样重试：清单没丢，第二次成功才关闭
+    await w.find(".onboarding-actions .finish").trigger("click");
+    await flushPromises();
+    expect((api.submitOnboarding as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2);
+    expect(w.emitted("done")).toHaveLength(1);
+  });
+
+  it("写入成功但完成状态更新失败：保留清单，可原样重试且不会重复写入知识", async () => {
+    const w = mountWizard({ has_content: true, has_credential: true });
+    (api.completeOnboarding as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error("complete failed"),
+    );
+    await toFollowup(w, ["问题甲？"], ["答案甲"]);
+    await w.find(".onboarding-actions .primary").trigger("click");
+    await flushPromises();
+
+    await w.find(".onboarding-actions .finish").trigger("click");
+    await flushPromises();
+    expect(w.emitted("done")).toBeUndefined();
+    expect(followupRow(w, "问题甲？")).toBeTruthy();
+
+    await w.find(".onboarding-actions .finish").trigger("click");
+    await flushPromises();
+    expect((api.submitOnboarding as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2);
+    const first = (api.submitOnboarding as unknown as { mock: { calls: unknown[][] } }).mock
+      .calls[0][0];
+    const second = (api.submitOnboarding as unknown as { mock: { calls: unknown[][] } }).mock
+      .calls[1][0];
+    expect(second).toEqual(first);
+    expect(w.emitted("done")).toHaveLength(1);
+  });
+});
+
 describe("首次引导文案与关闭保护（#14 / #15 / #20）", () => {
   it("#20 欢迎页只说明个人资料「何时保存」", async () => {
     const w = mountWizard();

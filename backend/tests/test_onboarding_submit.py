@@ -131,3 +131,171 @@ def test_rename_keeps_a_single_self_card(client, db_conn):
 
 def test_submit_requires_name(client):
     assert client.post("/api/onboarding/submit", json={"name": "  "}).status_code == 400
+
+def _followup_rows(conn: sqlite3.Connection):
+    return [i for i in _active(conn, "user_profile") if i.content.startswith("追问：")]
+
+
+def test_followup_answers_become_active_user_profile_knowledge(client, db_conn):
+    user_node_id = NodeService(db_conn).get_or_create_user_root().id
+    body = client.post(
+        "/api/onboarding/submit",
+        json=_payload(
+            followup_answers=[
+                {"question": "你最想先解决什么？", "answer": "先把记忆问题做完"},
+                {"question": "你希望我怎么表达？", "answer": "先讲逻辑再给代码"},
+            ]
+        ),
+    ).json()
+
+    rows = _followup_rows(db_conn)
+    assert len(rows) == 2
+    for item in rows:
+        assert item.state.value == "active"
+        assert item.category == "user_profile"
+        assert item.node_ids == [user_node_id], "追问知识必须挂在「你」节点上"
+        assert "\n回答：" in item.content
+    contents = " ".join(item.content for item in rows)
+    assert "你最想先解决什么？" in contents and "先把记忆问题做完" in contents
+    assert "你希望我怎么表达？" in contents and "先讲逻辑再给代码" in contents
+    assert all(item["id"] for item in body["written"] if item.get("field", "").startswith("followup:"))
+
+
+def test_repeating_the_same_followup_answers_reuses_the_same_records(client, db_conn):
+    payload = _payload(
+        followup_answers=[{"question": "你最想先解决什么？", "answer": "先把记忆问题做完"}]
+    )
+    first = client.post("/api/onboarding/submit", json=payload).json()
+    ids_before = {i.id for i in _followup_rows(db_conn)}
+    count_before = len(_active(db_conn))
+
+    client.post("/api/onboarding/submit", json=payload)
+
+    assert {i.id for i in _followup_rows(db_conn)} == ids_before
+    assert len(_active(db_conn)) == count_before
+    assert first["written"]
+
+
+def test_changing_a_followup_answer_creates_a_new_version_and_supersedes_the_old(client, db_conn):
+    question = "你最想先解决什么？"
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers=[{"question": question, "answer": "先把记忆问题做完"}]),
+    )
+    old = _followup_rows(db_conn)[0]
+
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers=[{"question": question, "answer": "先做完整重置"}]),
+    )
+
+    rows = _followup_rows(db_conn)
+    assert len(rows) == 1, "同题改答应只保留一条生效版本"
+    assert rows[0].id != old.id
+    assert old.id in rows[0].supersedes_id or rows[0].chain_id == old.id
+    assert int(rows[0].version) == int(old.version) + 1
+    assert "先做完整重置" in rows[0].content
+    assert "先把记忆问题做完" not in rows[0].content
+
+
+def test_different_questions_are_saved_separately_and_reordering_is_safe(client, db_conn):
+    first_order = [
+        {"question": "问题甲？", "answer": "答案甲"},
+        {"question": "问题乙？", "answer": "答案乙"},
+    ]
+    client.post("/api/onboarding/submit", json=_payload(followup_answers=first_order))
+    ids_before = {i.id: i.content for i in _followup_rows(db_conn)}
+    assert len(ids_before) == 2
+
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers=list(reversed(first_order))),
+    )
+
+    after = {i.id: i.content for i in _followup_rows(db_conn)}
+    assert after == ids_before, "仅换序不应新建记录，也不应把答案配错"
+
+
+def test_blank_and_missing_followup_answers_do_not_write_knowledge(client, db_conn):
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(
+            followup_answers=[
+                {"question": "你最想先解决什么？", "answer": "   "},
+                {"question": "你希望我怎么表达？", "answer": ""},
+            ]
+        ),
+    )
+    assert _followup_rows(db_conn) == []
+
+
+def test_followup_validation_rejects_the_whole_submit_before_writing(client, db_conn):
+    user_node_id = NodeService(db_conn).get_or_create_user_root()
+    before_nodes = db_conn.execute("SELECT COUNT(*) AS n FROM nodes").fetchone()["n"]
+
+    too_many = [
+        {"question": "问题一？", "answer": "答案一"},
+        {"question": "问题二？", "answer": "答案二"},
+        {"question": "问题三？", "answer": "答案三"},
+    ]
+    assert (
+        client.post("/api/onboarding/submit", json=_payload(followup_answers=too_many)).status_code
+        == 400
+    )
+
+    long_question = "问" * 201
+    assert (
+        client.post(
+            "/api/onboarding/submit",
+            json=_payload(followup_answers=[{"question": long_question, "answer": "答"}]),
+        ).status_code
+        == 400
+    )
+
+    malformed = client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers={"question": "问题？", "answer": "答案"}),
+    )
+    assert malformed.status_code == 400
+
+    # 先校验整份提交：以上任一次失败都不能留下「称呼」等任何已写内容。
+    assert _active(db_conn, "user_profile") == []
+    assert db_conn.execute("SELECT COUNT(*) AS n FROM nodes").fetchone()["n"] == before_nodes
+    assert db_conn.execute("SELECT COUNT(*) AS n FROM nodes WHERE name = '祠莎'").fetchone()["n"] == 0
+
+
+def test_submit_rolls_back_every_write_when_a_later_item_fails(client, db_conn, monkeypatch):
+    from agent.services.onboarding import OnboardingService
+
+    original = OnboardingService._put_field
+    state = {"calls": 0}
+
+    def failing_put_field(self, *args, **kwargs):
+        state["calls"] += 1
+        if state["calls"] == 2:
+            raise RuntimeError("simulated disk failure")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(OnboardingService, "_put_field", failing_put_field)
+
+    with pytest.raises(RuntimeError):
+        client.post(
+            "/api/onboarding/submit",
+            json=_payload(
+                followup_answers=[{"question": "你最想先解决什么？", "answer": "先做完重置"}]
+            ),
+        )
+
+    # 第一条字段已经写进去过，但整次提交必须回滚：知识、目标、自我卡与称呼设置都不留。
+    assert _active(db_conn) == []
+    assert db_conn.execute("SELECT COUNT(*) AS n FROM nodes").fetchone()["n"] == 0
+    assert db_conn.execute("SELECT COUNT(*) AS n FROM entity_cards").fetchone()["n"] == 0
+    assert db_conn.execute(
+        "SELECT COUNT(*) AS n FROM settings WHERE key = 'onboarding.name'"
+    ).fetchone()["n"] == 0
+
+
+def test_old_payload_without_followup_answers_keeps_the_original_contract(client, db_conn):
+    response = client.post("/api/onboarding/submit", json=_payload())
+    assert response.status_code == 200
+    assert _followup_rows(db_conn) == []

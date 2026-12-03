@@ -1,0 +1,717 @@
+//! 「重置 QIO」的壳侧实现：可信路径解析、重置进度日志、分阶段清理与安全删除。
+//!
+//! 边界（与 docs/status.md、前端 services/reset.ts 对齐）：
+//! * WebView 只提交重置意图；路径全部由这里按受信任的应用配置和实际运行实例解析；
+//! * 首个不可逆步骤之前，把最小进度原子写到清理范围之外（默认 %LOCALAPPDATA%\\QIO）；
+//! * 只删除 QIO 自己管理的数据：数据库及伴随文件、归档、附件托管副本、缓存、日志、
+//!   本地备份与 WebView 持久状态；用户工作区、安装目录、外部导出文件一律不碰；
+//! * 递归删除不跟随符号链接/Windows 目录联接，遇到 reparse point 只删除链接本身。
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub const JOURNAL_VERSION: u32 = 1;
+
+pub const STATE_RUNNING: &str = "running";
+pub const STATE_FAILED: &str = "failed";
+pub const STATE_COMPLETE: &str = "complete";
+
+pub const STAGE_CREDENTIALS: &str = "credentials";
+pub const STAGE_STOPPING: &str = "stopping";
+pub const STAGE_FILES: &str = "files";
+pub const STAGE_WEBVIEW: &str = "webview";
+pub const STAGE_RESTART: &str = "restart";
+
+/// 可持久化的最小重置进度（不含任何密钥、业务正文或用户数据）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetJournal {
+    pub version: u32,
+    pub state: String,
+    pub stage: String,
+    pub stage_label: String,
+    pub detail: String,
+    pub started_at: u64,
+    pub updated_at: u64,
+}
+
+/// 前端启动/失败界面用的只读状态。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetStatus {
+    pub pending: bool,
+    pub state: String,
+    pub stage: String,
+    pub stage_label: String,
+    pub detail: String,
+    pub can_retry: bool,
+}
+
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|value| value.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+pub fn label_for(stage: &str) -> &'static str {
+    match stage {
+        STAGE_CREDENTIALS | STAGE_STOPPING => "正在停止后台任务",
+        STAGE_FILES | STAGE_WEBVIEW => "正在清理本机数据",
+        STAGE_RESTART => "正在重启",
+        _ => "正在重置 QIO",
+    }
+}
+
+pub fn new_journal(stage: &str, detail: &str) -> ResetJournal {
+    let now = now_ms();
+    ResetJournal {
+        version: JOURNAL_VERSION,
+        state: STATE_RUNNING.to_string(),
+        stage: stage.to_string(),
+        stage_label: label_for(stage).to_string(),
+        detail: detail.to_string(),
+        started_at: now,
+        updated_at: now,
+    }
+}
+
+pub fn touch(journal: &mut ResetJournal, state: &str, stage: &str, detail: &str) {
+    journal.state = state.to_string();
+    journal.stage = stage.to_string();
+    journal.stage_label = label_for(stage).to_string();
+    journal.detail = detail.to_string();
+    journal.updated_at = now_ms();
+}
+
+/// 把 Windows verbatim 路径前缀从用户可见文本里去掉（仅展示，不改变真实路径）。
+pub fn clean_text(text: &str) -> String {
+    text.replace("\\\\?\\", "")
+}
+
+pub fn status_from(journal: Option<&ResetJournal>) -> ResetStatus {
+    match journal {
+        Some(item) if item.state != STATE_COMPLETE => ResetStatus {
+            pending: true,
+            state: item.state.clone(),
+            stage: item.stage.clone(),
+            stage_label: item.stage_label.clone(),
+            detail: clean_text(&item.detail),
+            can_retry: true,
+        },
+        _ => ResetStatus {
+            pending: false,
+            state: "idle".to_string(),
+            stage: String::new(),
+            stage_label: String::new(),
+            detail: String::new(),
+            can_retry: false,
+        },
+    }
+}
+
+/// 进度日志落在 QIO 数据目录之外：数据目录/WebView 目录被清空时它仍然存在。
+///
+/// 文件名带上数据目录指纹：不同数据域（隔离安装/开发实例）的重置进度互不干扰，
+/// 也不会把 A 数据域的「未完成」误报给 B。
+pub fn journal_path(data_dir: &Path) -> PathBuf {
+    let base = std::env::var("LOCALAPPDATA")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| {
+            std::env::var("APPDATA")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+        })
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let mut digest = Sha256::new();
+    digest.update(path_key(&lexical_absolute(data_dir)).as_bytes());
+    let hash = format!("{:x}", digest.finalize());
+    base.join("QIO-reset")
+        .join(format!("reset-state-{}.json", &hash[..16]))
+}
+
+pub fn read_journal_at(path: &Path) -> Result<Option<ResetJournal>, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => {
+            let journal: ResetJournal = serde_json::from_str(&text)
+                .map_err(|err| format!("重置进度文件无法解析（{}）：{err}", path.display()))?;
+            Ok(Some(journal))
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(format!("读取重置进度失败（{}）：{err}", path.display())),
+    }
+}
+
+/// 原子写：先写同目录临时文件并 sync，再 rename 覆盖。
+pub fn write_journal_at(path: &Path, journal: &ResetJournal) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("重置进度路径没有目录：{}", path.display()))?;
+    fs::create_dir_all(parent)
+        .map_err(|err| format!("创建重置进度目录失败（{}）：{err}", parent.display()))?;
+    let data =
+        serde_json::to_vec_pretty(journal).map_err(|err| format!("序列化重置进度失败：{err}"))?;
+    let temp = parent.join(format!("reset-state.json.tmp-{}", std::process::id()));
+    {
+        let mut file = fs::File::create(&temp)
+            .map_err(|err| format!("写重置进度失败（{}）：{err}", temp.display()))?;
+        file.write_all(&data)
+            .and_then(|_| file.sync_all())
+            .map_err(|err| format!("写重置进度失败（{}）：{err}", temp.display()))?;
+    }
+    if let Err(err) = fs::rename(&temp, path) {
+        let _ = fs::remove_file(&temp);
+        return Err(format!("提交重置进度失败（{}）：{err}", path.display()));
+    }
+    Ok(())
+}
+
+pub fn clear_journal_at(path: &Path) -> Result<(), String> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(format!("清理重置进度失败（{}）：{err}", path.display())),
+    }
+}
+
+/// 一次重置要清理的路径集合（全部由壳按可信配置解析）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResetTargets {
+    pub data_dir: PathBuf,
+    pub workspace_dir: PathBuf,
+    pub db_files: Vec<PathBuf>,
+    pub dirs: Vec<PathBuf>,
+    pub backups: Vec<PathBuf>,
+    pub loose_files: Vec<PathBuf>,
+    pub webview_dir: PathBuf,
+}
+
+fn lexical_absolute(path: &Path) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| {
+        if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            std::env::current_dir()
+                .unwrap_or_else(|_| PathBuf::from("."))
+                .join(path)
+        }
+    })
+}
+
+/// 已有路径优先用真实路径（解开符号链接/目录联接），不存在才退回词法绝对路径。
+fn resolved(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| lexical_absolute(path))
+}
+
+fn path_key(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('/', "\\").to_lowercase();
+    text.strip_prefix("\\\\?\\")
+        .unwrap_or(text.as_str())
+        .to_string()
+}
+
+/// child 是否等于 parent 或位于其下（Windows 大小写不敏感；按路径边界比较）。
+fn is_within(child: &Path, parent: &Path) -> bool {
+    let child = path_key(child);
+    let parent = path_key(parent);
+    let parent = parent.trim_end_matches('\\');
+    child == parent || child.starts_with(&format!("{parent}\\"))
+}
+
+fn is_filesystem_root(path: &Path) -> bool {
+    path.parent().is_none()
+}
+
+fn is_system_location(path: &Path) -> bool {
+    let key = path_key(path);
+    let key = key.trim_end_matches('\\');
+    if key == "c:\\windows" || key.starts_with("c:\\windows\\") {
+        return true;
+    }
+    if key == "c:\\program files" || key.starts_with("c:\\program files\\") {
+        return true;
+    }
+    if key == "c:\\program files (x86)" || key.starts_with("c:\\program files (x86)\\") {
+        return true;
+    }
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        if !profile.trim().is_empty() {
+            let profile = PathBuf::from(profile);
+            if is_within(path, &profile)
+                && path_key(path).trim_end_matches('\\')
+                    == path_key(&profile).trim_end_matches('\\')
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn companion(path: &Path, suffix: &str) -> PathBuf {
+    let mut value = path.as_os_str().to_os_string();
+    value.push(suffix);
+    PathBuf::from(value)
+}
+
+/// 解析并校验清理目标。
+///
+/// * QIO_DB / QIO_ARCHIVE 覆盖路径必须位于 QIO_DATA_DIR 之内（否则拒绝删除）；
+/// * 数据目录不能是磁盘根目录、系统目录或安装目录（含互相包含）；
+/// * WebView 目录同样不能落在安装目录里；
+/// * 用户工作区永远不在目标集合中。
+pub fn resolve_targets(
+    data_dir: &Path,
+    db_override: Option<&Path>,
+    archive_override: Option<&Path>,
+    install_dir: Option<&Path>,
+    webview_dir: &Path,
+) -> Result<ResetTargets, String> {
+    if !data_dir.is_absolute() {
+        return Err("QIO 数据目录不是绝对路径，拒绝清理".to_string());
+    }
+    let data_dir = resolved(data_dir);
+    if is_filesystem_root(&data_dir) {
+        return Err("QIO 数据目录是磁盘根目录，拒绝清理".to_string());
+    }
+    if is_system_location(&data_dir) {
+        return Err("QIO 数据目录指向系统目录或用户主目录，拒绝清理".to_string());
+    }
+    if let Some(install) = install_dir {
+        let install = resolved(install);
+        if is_within(&data_dir, &install) || is_within(&install, &data_dir) {
+            return Err("QIO 数据目录与安装目录重叠，拒绝清理".to_string());
+        }
+    }
+
+    let db_path = match db_override {
+        Some(value) => {
+            if !value.is_absolute() {
+                return Err("QIO_DB 必须是绝对路径，拒绝删除".to_string());
+            }
+            let value = resolved(value);
+            if !is_within(&value, &data_dir) {
+                return Err("QIO_DB 不在 QIO 数据目录内，拒绝删除".to_string());
+            }
+            value
+        }
+        None => data_dir.join("app.db"),
+    };
+    let archive_dir = match archive_override {
+        Some(value) => {
+            if !value.is_absolute() {
+                return Err("QIO_ARCHIVE 必须是绝对路径，拒绝删除".to_string());
+            }
+            let value = resolved(value);
+            if !is_within(&value, &data_dir) {
+                return Err("QIO_ARCHIVE 不在 QIO 数据目录内，拒绝删除".to_string());
+            }
+            value
+        }
+        None => data_dir.join("archive"),
+    };
+    let webview_dir = resolved(webview_dir);
+    if is_filesystem_root(&webview_dir) {
+        return Err("WebView 数据目录是磁盘根目录，拒绝清理".to_string());
+    }
+    if let Some(install) = install_dir {
+        let install = resolved(install);
+        if is_within(&webview_dir, &install) || is_within(&install, &webview_dir) {
+            return Err("WebView 数据目录与安装目录重叠，拒绝清理".to_string());
+        }
+    }
+
+    let workspace_dir = data_dir.join("workspace");
+    let db_files = vec![
+        db_path.clone(),
+        companion(&db_path, "-wal"),
+        companion(&db_path, "-shm"),
+        companion(&db_path, "-journal"),
+    ];
+    let dirs = vec![
+        archive_dir,
+        data_dir.join("attachments"),
+        data_dir.join("logs"),
+        data_dir.join("models"),
+        data_dir.join("updates"),
+        data_dir.join("cache"),
+    ];
+    let backups = vec![
+        data_dir.join("rollback"),
+        data_dir.join("backups"),
+        data_dir.join("backup"),
+    ];
+    let loose_files = vec![
+        data_dir.join("config.toml"),
+        data_dir.join("updater-proxy.txt"),
+        data_dir.join("qio-startup-error.txt"),
+    ];
+    Ok(ResetTargets {
+        data_dir,
+        workspace_dir,
+        db_files,
+        dirs,
+        backups,
+        loose_files,
+        webview_dir,
+    })
+}
+
+fn ensure_cleanable(path: &Path, targets: &ResetTargets) -> Result<(), String> {
+    if !is_within(path, &targets.data_dir) {
+        return Err(format!(
+            "清理目标不在 QIO 数据目录内，拒绝删除：{}",
+            path.display()
+        ));
+    }
+    if is_within(path, &targets.workspace_dir) {
+        return Err(format!(
+            "清理目标位于用户工作区，拒绝删除：{}",
+            path.display()
+        ));
+    }
+    let data_key = path_key(&targets.data_dir);
+    if path_key(path).trim_end_matches('\\') == data_key.trim_end_matches('\\') {
+        return Err("拒绝把 QIO 数据目录本身作为删除目标".to_string());
+    }
+    Ok(())
+}
+
+/// 删除 QIO 管理的数据（不包含 WebView 目录，也不包含用户工作区）。
+pub fn cleanup_files(targets: &ResetTargets) -> Result<usize, String> {
+    let mut plan: Vec<&Path> = Vec::new();
+    plan.extend(targets.db_files.iter().map(PathBuf::as_path));
+    plan.extend(targets.dirs.iter().map(PathBuf::as_path));
+    plan.extend(targets.backups.iter().map(PathBuf::as_path));
+    plan.extend(targets.loose_files.iter().map(PathBuf::as_path));
+    // 先校验整份清理范围，再开始删除：任何一项不属于 QIO 就一个文件都不动。
+    for path in &plan {
+        ensure_cleanable(path, targets)?;
+    }
+    let mut removed = 0usize;
+    for path in plan {
+        if remove_path_no_follow(path)? {
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
+/// 启动早期清理 WebView 持久状态：旧进程已经退出，此时目录没有被占用。
+pub fn cleanup_webview(webview_dir: &Path) -> Result<bool, String> {
+    if is_filesystem_root(webview_dir) {
+        return Err("WebView 数据目录是磁盘根目录，拒绝清理".to_string());
+    }
+    remove_path_no_follow(webview_dir)
+}
+
+fn is_reparse_point(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = meta;
+        false
+    }
+}
+
+fn io_reason(path: &Path, err: std::io::Error) -> String {
+    let code = err.raw_os_error().unwrap_or(0);
+    let reason = if code == 32 || code == 33 {
+        "文件被其它进程占用".to_string()
+    } else if err.kind() == std::io::ErrorKind::PermissionDenied {
+        "没有删除权限".to_string()
+    } else {
+        format!("{:?} (os error {})", err.kind(), code)
+    };
+    format!("{}（{}）", path.display(), reason)
+}
+
+/// 删除一个路径；目录递归清理，但**不跟随**符号链接/目录联接。
+pub fn remove_path_no_follow(path: &Path) -> Result<bool, String> {
+    remove_path_inner(path, 0)
+}
+
+fn remove_path_inner(path: &Path, depth: u32) -> Result<bool, String> {
+    if depth > 64 {
+        return Err(format!(
+            "目录层级过深，拒绝继续递归删除：{}",
+            path.display()
+        ));
+    }
+    let meta = match fs::symlink_metadata(path) {
+        Ok(value) => value,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(io_reason(path, err)),
+    };
+    let file_type = meta.file_type();
+    if file_type.is_symlink() || is_reparse_point(&meta) {
+        // 只删除链接本身。符号链接/目录联接指向目录时 RemoveDirectory 才有效，
+        // 指向文件时 RemoveFile 才有效；链接损坏时两种都试一次，但绝不递归目标。
+        let target_is_dir = fs::metadata(path)
+            .map(|target| target.is_dir())
+            .unwrap_or_else(|_| file_type.is_dir());
+        let first = if target_is_dir {
+            fs::remove_dir(path)
+        } else {
+            fs::remove_file(path)
+        };
+        if first.is_ok() {
+            return Ok(true);
+        }
+        let second = if target_is_dir {
+            fs::remove_file(path)
+        } else {
+            fs::remove_dir(path)
+        };
+        return match second {
+            Ok(()) => Ok(true),
+            Err(err) => Err(io_reason(path, err)),
+        };
+    }
+    if file_type.is_dir() {
+        let entries = fs::read_dir(path).map_err(|err| io_reason(path, err))?;
+        let mut children: Vec<PathBuf> = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|err| io_reason(path, err))?;
+            children.push(entry.path());
+        }
+        for child in children {
+            remove_path_inner(&child, depth + 1)?;
+        }
+        return match fs::remove_dir(path) {
+            Ok(()) => Ok(true),
+            Err(err) => Err(io_reason(path, err)),
+        };
+    }
+    match fs::remove_file(path) {
+        Ok(()) => Ok(true),
+        Err(err) => Err(io_reason(path, err)),
+    }
+}
+
+/// 通过现有重启交接拉起新进程：新进程会在建窗之前完成 WebView 清理。
+pub fn spawn_relaunch() -> Result<u32, String> {
+    let exe = std::env::current_exe().map_err(|err| format!("拿不到当前程序路径：{err}"))?;
+    let child = std::process::Command::new(&exe)
+        .spawn()
+        .map_err(|err| format!("重新启动 QIO 失败（{}）：{err}", exe.display()))?;
+    Ok(child.id())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|value| value.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("qio-reset-{name}-{suffix}"));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write(path: &Path, body: &str) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, body).unwrap();
+    }
+
+    #[test]
+    fn stage_labels_are_the_three_user_visible_phases() {
+        assert_eq!(label_for(STAGE_CREDENTIALS), "正在停止后台任务");
+        assert_eq!(label_for(STAGE_STOPPING), "正在停止后台任务");
+        assert_eq!(label_for(STAGE_FILES), "正在清理本机数据");
+        assert_eq!(label_for(STAGE_WEBVIEW), "正在清理本机数据");
+        assert_eq!(label_for(STAGE_RESTART), "正在重启");
+    }
+
+    #[test]
+    fn journal_roundtrip_preserves_the_minimal_progress() {
+        let dir = temp_dir("journal");
+        let path = dir.join("reset-state.json");
+        let mut journal = new_journal(STAGE_CREDENTIALS, "正在删除系统凭据");
+        write_journal_at(&path, &journal).unwrap();
+        let loaded = read_journal_at(&path).unwrap().unwrap();
+        assert_eq!(loaded.state, STATE_RUNNING);
+        assert_eq!(loaded.stage_label, "正在停止后台任务");
+        assert_eq!(loaded.detail, "正在删除系统凭据");
+
+        touch(&mut journal, STATE_FAILED, STAGE_FILES, "文件被占用");
+        write_journal_at(&path, &journal).unwrap();
+        let failed = status_from(read_journal_at(&path).unwrap().as_ref());
+        assert!(failed.pending);
+        assert!(failed.can_retry);
+        assert_eq!(failed.stage, STAGE_FILES);
+        assert_eq!(failed.stage_label, "正在清理本机数据");
+        assert_eq!(failed.detail, "文件被占用");
+
+        clear_journal_at(&path).unwrap();
+        assert!(read_journal_at(&path).unwrap().is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn corrupted_journal_is_reported_not_silently_ignored() {
+        let dir = temp_dir("journal-bad");
+        let path = dir.join("reset-state.json");
+        write(&path, "{not json");
+        let err = read_journal_at(&path).unwrap_err();
+        assert!(err.contains("无法解析"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn targets_keep_database_companions_and_managed_dirs_only() {
+        let root = temp_dir("targets");
+        let data = root.join("data");
+        let install = root.join("install");
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(&install).unwrap();
+        let targets =
+            resolve_targets(&data, None, None, Some(&install), &root.join("webview")).unwrap();
+        let canonical_data = fs::canonicalize(&data).unwrap();
+        assert!(targets.db_files.contains(&canonical_data.join("app.db")));
+        assert!(targets.db_files.contains(&canonical_data.join("app.db-wal")));
+        assert!(targets.dirs.contains(&canonical_data.join("attachments")));
+        assert!(targets.dirs.contains(&canonical_data.join("archive")));
+        assert!(targets.dirs.contains(&canonical_data.join("logs")));
+        assert!(!targets.dirs.contains(&canonical_data.join("workspace")));
+        assert!(!targets.dirs.contains(&install));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn targets_reject_overlapping_install_dir_and_outside_overrides() {
+        let root = temp_dir("targets-guard");
+        let data = root.join("data");
+        let install = root.join("install");
+        fs::create_dir_all(&install).unwrap();
+        assert!(resolve_targets(
+            &install.join("data"),
+            None,
+            None,
+            Some(&install),
+            &root.join("wv")
+        )
+        .unwrap_err()
+        .contains("安装目录"));
+        fs::create_dir_all(&data).unwrap();
+        assert!(resolve_targets(
+            &data,
+            Some(&root.join("elsewhere.db")),
+            None,
+            Some(&install),
+            &root.join("wv")
+        )
+        .unwrap_err()
+        .contains("QIO_DB"));
+        assert!(resolve_targets(
+            &data,
+            None,
+            Some(&root.join("elsewhere")),
+            Some(&install),
+            &root.join("wv")
+        )
+        .unwrap_err()
+        .contains("QIO_ARCHIVE"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cleanup_removes_managed_data_but_keeps_workspace_and_install() {
+        let root = temp_dir("cleanup");
+        let data = root.join("data");
+        let install = root.join("install");
+        let workspace_file = data.join("workspace").join("original.md");
+        let outside = root.join("outside").join("export.pdf");
+        write(&data.join("app.db"), "db");
+        write(&data.join("app.db-wal"), "wal");
+        write(&data.join("archive").join("a.txt"), "archive");
+        write(&data.join("attachments").join("hosted.bin"), "copy");
+        write(&data.join("logs").join("qio.log"), "log");
+        write(&data.join("config.toml"), "config");
+        write(&workspace_file, "user original");
+        write(&install.join("qio.exe"), "installed");
+        write(&outside, "external");
+        let targets =
+            resolve_targets(&data, None, None, Some(&install), &root.join("webview")).unwrap();
+
+        let removed = cleanup_files(&targets).unwrap();
+
+        assert!(removed >= 6);
+        assert!(!data.join("app.db").exists());
+        assert!(!data.join("app.db-wal").exists());
+        assert!(!data.join("archive").exists());
+        assert!(!data.join("attachments").exists());
+        assert!(!data.join("logs").exists());
+        assert!(!data.join("config.toml").exists());
+        assert!(workspace_file.exists(), "用户工作区原始文件必须保留");
+        assert!(install.join("qio.exe").exists(), "安装目录必须保留");
+        assert!(outside.exists(), "数据目录之外的导出文件必须保留");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn webview_cleanup_removes_the_persistent_folder() {
+        let root = temp_dir("webview");
+        let webview = root.join("com.qio.app");
+        write(
+            &webview
+                .join("EBWebView")
+                .join("Default")
+                .join("Local Storage")
+                .join("x"),
+            "state",
+        );
+        assert!(cleanup_webview(&webview).unwrap());
+        assert!(!webview.exists());
+        assert!(!cleanup_webview(&webview).unwrap());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn cleanup_does_not_follow_directory_junctions() {
+        let root = temp_dir("junction");
+        let data = root.join("data");
+        let outside = root.join("outside");
+        write(&outside.join("keep.txt"), "must survive");
+        fs::create_dir_all(data.join("attachments")).unwrap();
+        let link = data.join("attachments").join("linked");
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .output();
+        let created = matches!(&status, Ok(value) if value.status.success());
+        if !created {
+            // 个别受限环境连目录联接也建不出来：这不是产品失败，跳过这条环境相关断言。
+            let _ = fs::remove_dir_all(&root);
+            return;
+        }
+        let targets = resolve_targets(&data, None, None, None, &root.join("webview")).unwrap();
+        cleanup_files(&targets).unwrap();
+        assert!(
+            outside.join("keep.txt").exists(),
+            "不得递归进入目录联接删除外部文件"
+        );
+        assert!(!link.exists(), "联接本身应当被删除");
+        let _ = fs::remove_dir_all(&root);
+    }
+}

@@ -316,6 +316,27 @@ fn build_window(app: &AppHandle, cfg: &FrameConfig) -> tauri::Result<WebviewWind
         builder = builder.background_color(tauri::webview::Color(23, 16, 21, 255));
     }
 
+    // 仅开发/自动化构建：显式给 WebView2 开 CDP 端口，便于在真实壳里做界面验收与截图。
+    // 安装版（release）不读这个变量，也不改变任何用户可见行为。
+    if cfg!(debug_assertions) {
+        if let Ok(port) = std::env::var("QIO_WEBVIEW_DEBUG_PORT") {
+            let port = port.trim();
+            if !port.is_empty() {
+                log::info!("[qio] WebView 调试端口已开启：{port}（仅调试构建）");
+                let args = format!("--remote-debugging-port={port}");
+                builder = builder.additional_browser_args(&args);
+            }
+        }
+        // 隔离验收：避免和同机安装版共用同一个 WebView2 用户数据目录。
+        if let Ok(dir) = std::env::var("QIO_WEBVIEW_DATA_DIR") {
+            let dir = dir.trim();
+            if !dir.is_empty() {
+                log::info!("[qio] WebView 数据目录被调试覆盖：{dir}（仅调试构建）");
+                builder = builder.data_directory(std::path::PathBuf::from(dir));
+            }
+        }
+    }
+
     let page_app = app.clone();
     builder = builder.on_page_load(move |window, payload| {
         if matches!(payload.event(), PageLoadEvent::Finished) {
