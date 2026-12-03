@@ -17,12 +17,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from openai import AsyncOpenAI
-
 from agent.adapters.anthropic import AnthropicAdapter, is_anthropic_endpoint, probe_anthropic
 from agent.adapters.base import AdapterMode, BaseAdapter
 from agent.adapters.model_context import ContextLengthRegistry
 from agent.adapters.native import NativeAdapter
+from agent.adapters.openai_client import create_client
 from agent.adapters.probe import ProbeCache, probe_adapter
 from agent.adapters.text import TextAdapter
 from agent.config import Settings
@@ -1858,7 +1857,8 @@ class AppContext:
             await self._ensure_anthropic_capability(secret, model, base_url, key_id, meta)
             adapter = AnthropicAdapter(api_key=secret, model=model, endpoint=base_url)
         else:
-            client = AsyncOpenAI(api_key=secret, base_url=base_url)
+            # 统一入口：OpenCode 这类要求会话头的上游，只有在这里才会被一致地加上。
+            client = create_client(api_key=secret, base_url=base_url)
             probe = await probe_adapter(
                 client, model, endpoint=base_url, cache=self.probe_cache,
             )

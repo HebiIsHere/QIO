@@ -29,6 +29,7 @@ REASON_INVALID_KEY = "invalid_key"
 REASON_MODEL_NOT_ALLOWED = "model_not_allowed"
 REASON_MODEL_NOT_FOUND = "model_not_found"
 REASON_MODEL_REJECTED = "model_rejected"
+REASON_SESSION_HEADER = "session_header_required"
 REASON_UNREACHABLE = "unreachable"
 REASON_TIMEOUT = "timeout"
 REASON_QUOTA = "quota"
@@ -43,6 +44,8 @@ REASON_MESSAGES = {
     REASON_MODEL_NOT_ALLOWED: "这个 API Key 没有该模型的权限，请换一个模型或在厂商后台开通",
     REASON_MODEL_NOT_FOUND: "服务地址里没有这个模型，请检查模型名称",
     REASON_MODEL_REJECTED: "服务拒绝了这次测试请求，请检查模型名称是否正确",
+    REASON_SESSION_HEADER: "这个服务要求客户端带上会话标识（x-opencode-session），"
+    "当前请求没有被接受；请稍后重试，仍失败时更新 QIO 后重试，或改用同一服务的其它接入地址",
     REASON_UNREACHABLE: "连不上这个服务地址，请检查地址、网络或代理设置",
     REASON_TIMEOUT: "服务响应超时，稍后可以重试验证",
     REASON_QUOTA: "账户额度不足或已欠费，请到厂商后台充值或换一把 Key",
@@ -103,6 +106,10 @@ def _classify(exc: BaseException) -> tuple[str, str]:
     name = type(exc).__name__
     text = str(exc)
     lowered = text.lower()
+    # 网关缺会话头（OpenCode Go 自 2026-09-06 起强制）：这既不是 Key 的问题，也不是
+    # 模型名的问题。先单独认出来，别再把用户送去改模型名。
+    if "missingsessionid" in lowered or "x-opencode-session" in lowered:
+        return REASON_SESSION_HEADER, text
     if name in {"AuthenticationError", "PermissionDeniedError", "UnauthorizedError"}:
         if "model" in lowered and any(
             token in lowered for token in ("permission", "not allowed", "does not have access")
@@ -169,9 +176,11 @@ async def _verify_openai(secret: str, base_url: str, model: str, timeout: float)
 
     client = None
     try:
-        from openai import AsyncOpenAI
+        from agent.adapters.openai_client import create_client
 
-        client = AsyncOpenAI(api_key=secret, base_url=base_url, timeout=timeout, max_retries=0)
+        client = create_client(
+            api_key=secret, base_url=base_url, timeout=timeout, max_retries=0
+        )
         # cache=None：验证结果绝不能复用另一把 Key 探出来的档位缓存。
         probe = await probe_adapter(client, model, endpoint=base_url, cache=None)
     except Exception as exc:  # noqa: BLE001 - 统一翻译成用户能读的分类

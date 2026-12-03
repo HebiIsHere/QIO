@@ -16,6 +16,7 @@ from typing import Any, AsyncIterator
 
 import httpx
 
+from agent.adapters import opencode
 from agent.adapters.base import (
     STREAM_DONE,
     STREAM_TEXT,
@@ -143,13 +144,16 @@ class AnthropicAdapter(BaseAdapter):
         self.endpoint = endpoint.rstrip("/")
         self.max_tokens = max_tokens
         self.parse_retries = parse_retries
+        headers = {
+            "x-api-key": api_key,
+            "anthropic-version": ANTHROPIC_VERSION,
+            "content-type": "application/json",
+        }
+        # OpenCode 的文本请求要带会话头（见 agent/adapters/opencode.py）；别的地址不加。
+        headers.update(opencode.session_headers(self.endpoint, opencode.new_session_id()))
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(120.0),
-            headers={
-                "x-api-key": api_key,
-                "anthropic-version": ANTHROPIC_VERSION,
-                "content-type": "application/json",
-            },
+            headers=headers,
         )
 
     async def close(self) -> None:

@@ -5,7 +5,7 @@
 - 设计意图与分层 → `docs/architecture.md`
 - 安装与运行 → `docs/SETUP.md`
 - 协作约定 → `AGENTS.md`
-最后核对：2026-12-01（**模型包下载器已落地（M2）：多源 + Range 续传 + 整包/逐文件 sha256 + 原子发布 + 安装目录迁移；真实 OSS 联调 32.9 秒跑通**。**模型拆分 M1 已在 `feat/model-split-and-delta-20261130` 落地（未合并 main、未发版）：安装包不再内置模型，改为内容寻址的独立模型包；发布闸门新增 `model_pack` 检查（缺包 / 包被改 / 下载地址用第三方加速节点都会变红）**。最近一次发布仍是 QIO 0.3.5：互动板面无限点阵画布合入 main、CI 10/10 全绿、发布闸门 18 PASS / 0 FAIL、tag v0.3.5 与 GitHub Release 已上传，公开 latest.json 实测 version=0.3.5**：main `4c2751eb`（无限画布 `0aae9931` + 换行符敏感断言修复 `56f36cb8` + 版本号与发布说明 `7303fedc` + 两条时序敏感用例修复 `a411408d` / `4c2751eb`）；签名安装包 129,384,366 字节 / SHA256 `63da0bae…`；CI run `45599564436` 10/10 job success（30m35s）；tag `v0.3.5` 与 GitHub Release 已发布，公开 latest.json 实测 version=0.3.5、安装包 HEAD 200 / 129,384,366 字节；跨账号 / 真实签名更新链路 / GUI 真机矩阵 / Authenticode 仍 UNVERIFIED）。
+最后核对：2026-12-03（**模型包下载器已落地（M2）：多源 + Range 续传 + 整包/逐文件 sha256 + 原子发布 + 安装目录迁移；真实 OSS 联调 32.9 秒跑通**。**模型拆分 M1 已在 `feat/model-split-and-delta-20261130` 落地（未合并 main、未发版）：安装包不再内置模型，改为内容寻址的独立模型包；发布闸门新增 `model_pack` 检查（缺包 / 包被改 / 下载地址用第三方加速节点都会变红）**。最近一次发布仍是 QIO 0.3.5：互动板面无限点阵画布合入 main、CI 10/10 全绿、发布闸门 18 PASS / 0 FAIL、tag v0.3.5 与 GitHub Release 已上传，公开 latest.json 实测 version=0.3.5**：main `4c2751eb`（无限画布 `0aae9931` + 换行符敏感断言修复 `56f36cb8` + 版本号与发布说明 `7303fedc` + 两条时序敏感用例修复 `a411408d` / `4c2751eb`）；签名安装包 129,384,366 字节 / SHA256 `63da0bae…`；CI run `45599564436` 10/10 job success（30m35s）；tag `v0.3.5` 与 GitHub Release 已发布，公开 latest.json 实测 version=0.3.5、安装包 HEAD 200 / 129,384,366 字节；跨账号 / 真实签名更新链路 / GUI 真机矩阵 / Authenticode 仍 UNVERIFIED）。
 
 ① **本轮发布内容**：互动板面从「有限滚动模型」换成「视口 + 世界层」——唯一视图状态 `Viewport { x, y, scale }`，视口自己裁切、世界层只做一次 `translate + scale`，空板四个方向都能连续平移；板面坐标有符号（拖 A 跨过原点只改 A，B 的坐标 / 更新时间 / 撤销记录都不变）；点阵铺满视口（100% 仍 24px，缩小时按 2 的倍数合并点，相位取模收口）；新增「查看全部」（包围盒含负坐标、收起组用折叠后外框、适配比例可低于 25% 并成为后续缩放下限）；工具栏「添加」与双击空白处建卡共用正式创建逻辑；视野按 boardId 缓存。详见 `docs/releases/v0.3.5.md` 与下方 2026-11-25 里程碑条目。
 
@@ -6482,7 +6482,7 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
   - \`opencode\`「OpenCode（API 调用）」：\`https://opencode.ai/inference/openai/v1\`，OpenCode Console 充值按量计费；免费模型仅 OpenCode 客户端可用。
   前端 \`ProviderPreset\` 类型补 \`billing\`/\`billing_label\` 可选字段；预设名称直接带「（套餐）/（API 调用）」后缀，下拉与说明沿用现有厂商提示，不新增硬编码列表。
 - 验证：后端 \`pytest tests/test_model_catalog.py tests/test_identify.py tests/test_credentials.py tests/test_credential_endpoint_api.py\` 全部通过（新增预设字段/地址/计费方式断言）；前端凭据表单与模型设置定向 vitest 通过；\`vue-tsc --noEmit\` 0；\`check_docs.py\` 通过。
-- 边界：未发版；「能否调用/额度」仍由保存后的一次真实请求验证，预设只给默认值；OpenCode Go 建议的 \`x-opencode-session\` 会话头 QIO 未发送（第三方客户端可用，但配额/路由统计以服务端为准）；Command Code 的 Provider 按量档位与模型可用性以服务端账单/目录为准，界面不写死价格。
+- 边界：未发版；「能否调用/额度」仍由保存后的一次真实请求验证，预设只给默认值；OpenCode Go 的 \`x-opencode-session\` 会话头当时被当成建议项、QIO 未发送，**这个判断已于 2026-12-03 更正**：网关自 2026-09-06 起对缺头请求直接 400，见 P125；Command Code 的 Provider 按量档位与模型可用性以服务端账单/目录为准，界面不写死价格。
 - 证据：\`backend/src/agent/credentials/providers.py\`、\`backend/tests/test_model_catalog.py\`、\`frontend/src/services/api.ts\`；提交见本轮 git log。
 
 ### P116 — v0.3.4 发布（2026-11-17）
@@ -6717,3 +6717,18 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 - 过程中修掉一个真问题：helper 成功替换后不清理备份，等于每次更新都在安装目录里留一份与安装包同样大的旧文件（60MB 级）。新增 `update_swap::cleanup_backups`，全部成功后才清理；失败路径仍然保留备份供回滚。补了一条单测。
 - 未验证：跨版本（N-2）回退、断网中断续传在真实网络下的表现、真实签名密钥（未使用生产私钥）。
 - 证据：`D:\qio-dev\_e2e-delta`（跑完已清理）；`cargo test --bin qio` 87 passed / `--lib update_swap` 6 passed / `cargo check --all-targets` 0 warning。
+
+
+### P125 — OpenCode 网关会话头：添加模型不再被 400 MissingSessionID 拦住（2026-12-03）
+
+- **Status：** completed（未发版；修复进入下一次构建，已发布的 0.3.4 / 0.3.5 安装包仍是旧行为）
+- 现象（用户报障）：在 QIO 添加 OpenCode 模型后，保存那一下的真实请求被上游以 `400 MissingSessionID` 拒绝；界面把原因归到「请检查模型名称是否正确」，用户会去白改模型名。
+- 根因：OpenCode Go 自 2026-09-06 起对缺少 `x-opencode-session` 的文本请求直接 400（官方文档要求每个会话给一个稳定会话 id，并要求客户端用自己的 user-agent，而不是通用 SDK 名）。QIO 两样都没发：`services/verify.py` 与 `services/app.py` 各自 `AsyncOpenAI(...)`，只带 Key；`adapters/anthropic.py` 的头部也只有 x-api-key / anthropic-version。
+- 修复：
+  - 新增 `agent/adapters/opencode.py`：只按 host 认 `opencode.ai` 与子域（`opencode.ai.example.com`、`notopencode.ai` 都不算），给出会话头与 `qio/<版本>` user-agent；
+  - 新增 `agent/adapters/openai_client.py`：OpenAI 兼容客户端的唯一构造入口，验证与运行时都从这里建，避免以后只补一条链路；
+  - `services/verify.py`、`services/app.py` 改走该入口；`adapters/anthropic.py` 在同一地址的 Anthropic 协议下也带这个头；
+  - `services/verify.py` 的异常分类新增 `session_header_required`：缺会话头时说明「服务要求客户端会话标识」，不再提示改模型名。
+- 验证（不联网）：`backend/tests/test_opencode_session_header.py` 用真实 openai / anthropic SDK + `httpx.MockTransport` 覆盖端点识别（含仿冒域）、请求真带上会话头且同一客户端内稳定、非 OpenCode 地址一个头都不加、验证链路实际发送、缺失会话头的可读分类、Anthropic 协议同地址；后端全量 `scripts/run_backend_suite.py --workers 4`（并行组 + 串行组两阶段）全绿；`python scripts/check_docs.py` 通过。
+- 边界：会话粒度是「一个客户端实例 / 一次验证」，不是严格的「一个对话」——adapter 在多个对话之间共享，同一连接的多个对话共用一个会话 id；对网关稳定，只是 prompt cache 亲和粒度更粗。未用真实 OpenCode Key 联网验证（按项目规则，测试不得依赖真实 Key/联网）；`GET /models`（模型列表）不是文本请求，未加该头。
+- 证据：`backend/src/agent/adapters/opencode.py`、`backend/src/agent/adapters/openai_client.py`、`backend/src/agent/services/verify.py`、`backend/src/agent/services/app.py`、`backend/src/agent/adapters/anthropic.py`、`backend/tests/test_opencode_session_header.py`。
