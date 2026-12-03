@@ -6743,3 +6743,13 @@ v0.2.0 里图片只能是 `image_unsupported`（"只登记元数据，不声称�
 - 未完成（阻塞）：带签名的安装包构建需要 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（私钥文件 `D:\qio-dev\dist\qio-updater.key` 在本机，口令不在本机），发布到自有 OSS 需要 OSS 写入凭据；两项都没有 → 本轮没有产出可发布的 `.sig` / `latest.json` / v2 清单，也没有调用 `gh release`。
 - 边界：0.3.6 的增量客户端只对「之后发布的版本」有意义；0.3.5 及更早的客户端升级到 0.3.6 仍是整包。发布若走 `-SkipOss`，v2 清单不会上传，后续版本也只能整包。
 - 证据：分支 `release/0.3.6`（合并提交在前）、`docs/releases/v0.3.6.md`。
+
+
+### P127 — 安装 E2E 契约跟上模型拆分（2026-12-03）
+
+- **Status：** completed
+- 现象：`feat/model-split-and-delta-20261130` 的 CI 在 `install e2e (windows-latest)` 红：A-021 要求安装目录里有 `models/bge-small-zh-v1.5/model.onnx`，而 M1 之后模型已改为独立模型包（数据目录），安装目录按设计不再有 `models/`。
+- 修复：`scripts/install_e2e.py` 的 A-021 改为核对应用本体与随包清单（`qio.exe` / `qio-backend.exe` / `uninstall.exe` / `qio-uninstall-helper.exe` / `qio-update-helper.exe` / `models.json`），并把「安装目录里仍有 models/」判为 FAIL（打包配置回退）；A-022 从「内置模型与清单一致」改为「模型包清单自洽」：核对 name / size / 整包 sha256 / 下载地址只允许自有 OSS 与 GitHub 兜底；数据目录里已有下载好的包时再按清单逐文件核对。
+- 验证：用合成安装目录跑了三种情形（干净 / 仍有 models/ / 下载地址换成第三方加速节点），A-021/A-022 分别为 PASS / FAIL / FAIL（第三种只红 A-022）；脚本可导入、语法与逻辑自检通过。真实安装器 E2E 由 CI 的 install-e2e job 验证。
+- 边界：本机没有跑真实安装器（需要构建产物与可写注册表）；这次只证明契约本身与反例能红，不证明 Windows runner 上全绿。
+- 证据：`scripts/install_e2e.py`。

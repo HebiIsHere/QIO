@@ -1293,42 +1293,102 @@ def step_install_files(args) -> bool:
     record("A-020", "安装目录内容", "PASS",
            "%d 个文件（%.1f MB）\n%s" % (len(files), sum(p.stat().st_size for p in install_dir.rglob("*") if p.is_file()) / 1048576, listing))
 
+    # 2026-11-30 起模型不再随安装包分发（M1：安装包去模型 + 独立模型包）：
+    # 关键文件只核对应用本体与随包清单；安装目录里**再出现** models/ 就是打包配置回退了。
     required = {"qio.exe": "主程序", "qio-backend.exe": "打包后端 sidecar",
                 "uninstall.exe": "卸载器",
-                "models/bge-small-zh-v1.5/model.onnx": "内置模型",
-                "models/bge-small-zh-v1.5/model_manifest.json": "模型清单"}
+                "qio-uninstall-helper.exe": "卸载帮助程序",
+                "qio-update-helper.exe": "更新帮助程序",
+                "models.json": "模型包清单"}
     missing = [k for k in required if not (install_dir / k).exists()]
-    record("A-021", "安装目录关键文件", "FAIL" if missing else "PASS",
-           "缺少：%s" % missing if missing else " / ".join("%s(%s)" % (k, v) for k, v in required.items()))
-    return not missing
+    problems = list(missing)
+    if (install_dir / "models").exists():
+        problems.append("安装目录里仍有 models/：模型应改为独立模型包，不随安装包分发")
+    if missing:
+        detail = "缺少：%s" % missing
+    else:
+        detail = " / ".join("%s(%s)" % (k, v) for k, v in required.items())
+    if (install_dir / "models").exists():
+        detail += "；" + problems[-1]
+    record("A-021", "安装目录关键文件", "FAIL" if problems else "PASS", detail)
+    return not problems
+
+
+# 模型包下载地址只允许自有主源与 GitHub 兜底（第三方加速节点随时会失效，2026-11-26 事故）。
+MODEL_PACK_ALLOWED_HOSTS = {"qio-dl.oss-cn-beijing.aliyuncs.com", "github.com"}
 
 
 def step_models(args) -> bool:
+    """模型包清单自洽（M1 起安装包不再内置模型）。
+
+    核对随包下发的 models.json：包名 / 体积 / 整包 sha256 / 下载地址（必须自有域名），
+    以及安装目录里**没有** models/。真正的模型文件在首启后下载到数据目录，整包与逐文件
+    校验由 model_pack.rs 负责；如果数据目录里已经有下载好的包（重装/升级场景），这里
+    顺带按清单再核一遍，避免「清单对、包不对」。
+    """
+    from urllib.parse import urlparse
+
     install_dir = Path(args.install_dir)
-    base = install_dir / "models" / "bge-small-zh-v1.5"
-    manifest_path = base / "model_manifest.json"
+    manifest_path = install_dir / "models.json"
     if not manifest_path.exists():
-        record("A-022", "内置模型与清单一致", "FAIL", "缺少 %s" % manifest_path)
+        record("A-022", "模型包清单", "FAIL", "缺少 %s" % manifest_path)
         return False
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    problems, checked, lines = [], 0, []
-    for entry in manifest.get("files") or []:
-        name = str(entry.get("file") or "")
-        target = base / name
-        if not target.exists():
-            problems.append("缺少 %s" % name)
-            continue
-        size = target.stat().st_size
-        digest = sha256_of(target)
-        ok = (int(entry.get("bytes") or -1) == size) and (not entry.get("sha256") or digest == entry["sha256"])
-        lines.append("%s  %s  bytes=%d  sha256=%s" % ("OK " if ok else "BAD", name, size, digest[:16]))
-        if ok:
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        record("A-022", "模型包清单", "FAIL", "解析失败：%r" % exc)
+        return False
+
+    problems, lines = [], []
+    name = str(manifest.get("name") or "")
+    digest = str(manifest.get("sha256") or "")
+    size = manifest.get("size")
+    urls = [str(item) for item in (manifest.get("urls") or [])]
+    if not name:
+        problems.append("缺 name")
+    if not (isinstance(size, int) and size > 0):
+        problems.append("size 非法：%r" % (size,))
+    if len(digest) != 64:
+        problems.append("整包 sha256 非法：%r" % (digest,))
+    if not urls:
+        problems.append("缺下载地址")
+    for url in urls:
+        host = (urlparse(url).hostname or "").lower()
+        lines.append("url  %s" % url)
+        if host not in MODEL_PACK_ALLOWED_HOSTS:
+            problems.append("下载地址不是自有域名：%s" % url)
+    if (install_dir / "models").exists():
+        problems.append("安装目录里仍有 models/（模型应在数据目录，不在安装目录）")
+
+    files = manifest.get("files") or []
+    data_dir = Path(getattr(args, "work_dir", "") or ".") / "data" / "models" / name
+    checked = 0
+    if name and data_dir.exists():
+        for entry in files:
+            rel = str(entry.get("path") or "")
+            target = data_dir / rel if rel else data_dir
+            if not rel or not target.exists():
+                problems.append("已下载的模型包缺 %s" % rel)
+                continue
+            actual = target.stat().st_size
+            if int(entry.get("size") or -1) != actual:
+                problems.append("%s 体积与清单不符" % rel)
+                continue
+            if entry.get("sha256") and sha256_of(target) != entry["sha256"]:
+                problems.append("%s 与清单 sha256 不符" % rel)
+                continue
             checked += 1
-        else:
-            problems.append("%s 与清单不符" % name)
-    evidence("installed-model-manifest", "\n".join(lines) + "\n\nmanifest: " + json.dumps(manifest, ensure_ascii=False))
-    record("A-022", "内置模型与清单一致", "FAIL" if problems else "PASS",
-           "；".join(problems) if problems else "%d 个文件逐一核对通过（bytes+sha256）" % checked)
+            lines.append("OK   %s  bytes=%d" % (rel, actual))
+    else:
+        lines.append("数据目录里还没有下载好的模型包（首启下载由 model_pack.rs 负责，本步骤不联网下载）")
+
+    evidence("model-pack-manifest", "\n".join(lines) + "\n\nmanifest: " + json.dumps(manifest, ensure_ascii=False))
+    if problems:
+        detail = "；".join(problems)
+    else:
+        detail = "%s 清单自洽（%d 个下载地址%s）" % (
+            name, len(urls), "，已下载 %d 个文件逐一核对" % checked if checked else "")
+    record("A-022", "模型包清单", "FAIL" if problems else "PASS", detail)
     return not problems
 
 
