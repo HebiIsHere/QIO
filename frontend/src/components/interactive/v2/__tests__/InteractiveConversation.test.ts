@@ -335,7 +335,7 @@ describe("互动绑定：props 可信传入，只做发送选项", () => {
 });
 
 describe("槽位与实例方法", () => {
-  it("工具在操作行右侧、leading 进输入区；模式切换由 BoardToolbar 的槽承载", () => {
+  it("工具在操作行右侧、leading 进输入区；模式切换由顶部全局栏承载（底部不再有第二份）", () => {
     const { wrapper: w } = mountConversation(
       {},
       {
@@ -344,8 +344,9 @@ describe("槽位与实例方法", () => {
         leading: '<span data-slot="leading">星球</span>',
       },
     );
-    // 2026-12-05：模式切换不再由对话壳渲染，改由 BoardToolbar 的 #mode-switch 槽
-    // 放在「添加」按钮左边（见 InteractiveView 接线与 bottom-action-area-layout 守卫）。
+    // 2026-12-05：模式切换不再由对话壳渲染，也不再进底部操作行 ——
+    // 它只在顶部全局栏（WindowChrome）的品牌右侧、搜索左侧出现一次
+    // （见 WindowChrome.vue 与 bottom-action-area-layout 守卫）。
     expect(w.find('[data-ic-rail] [data-slot="mode"]').exists()).toBe(false);
     expect(w.get('[data-ic-rail] .ic-rail-right [data-slot="toolbar"]').text()).toBe("工具");
     // leading 由 Composer 渲染：替身组件把它渲染在自己的根节点里

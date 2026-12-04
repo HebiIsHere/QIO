@@ -503,9 +503,12 @@ function reportHitRegions(): void {
   const collectHoles = (): WindowRectPx[] => {
     const root = chromeRoot.value;
     if (!root) return [];
-    /* 这些控件必须保持 WebView 可点；max 单独走 maxButton，不重复上报 */
+    /* 这些控件必须保持 WebView 可点；max 单独走 maxButton，不重复上报。
+       中区宿主本身不再上报（否则整段中区都拖不动窗口），只报里面真实可点的控件。 */
     const nodes = root.querySelectorAll<HTMLElement>(
-      ".chrome-actions .chrome-btn, .chrome-mode, .chrome-mode-switch .mode-btn, .uf-issue-entry, #qio-interactive-chrome-extra, #qio-settings-chrome-search .set-search__bar",
+      ".chrome-actions .chrome-btn, .chrome-mode, .chrome-mode-switch .mode-btn, .uf-issue-entry, " +
+        "#qio-interactive-chrome-extra .iw-search-field, #qio-interactive-chrome-extra .iw-search-toggle, " +
+        "#qio-interactive-chrome-extra .iw-save-retry, #qio-settings-chrome-search .set-search__bar",
     );
     const holes: WindowRectPx[] = [];
     for (const node of Array.from(nodes)) {
@@ -657,7 +660,11 @@ onBeforeUnmount(() => {
   <div
     ref="chromeRoot"
     class="window-chrome"
-    :class="{ 'conversation-bar': hasGlobalBar, 'interactive-bar': isInteractive }"
+    :class="{
+      'conversation-bar': hasGlobalBar,
+      'interactive-bar': isInteractive,
+      'with-window-controls': inShell && hasGlobalBar,
+    }"
   >
     <!-- 拖拽面：双击由 Tauri 内置逻辑转成「最大化/还原」 -->
     <div ref="dragSurface" class="drag-surface" data-tauri-drag-region aria-hidden="true"></div>
@@ -696,38 +703,43 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <!-- 对话页 / 互动页：左侧用轨道标志 + PERSONAL AGENT；其他页保持原来克制的 QIO 字标。
-         pointer-events 关掉，点在品牌区上仍可拖窗口。 -->
-    <div class="brand" aria-hidden="true">
-      <template v-if="hasGlobalBar">
-        <img class="brand-logo" :src="brandLogo" alt="" />
-        <span class="brand-sep"></span>
-        <span class="brand-caption">PERSONAL AGENT</span>
-      </template>
-      <template v-else>
-        <span class="brand-dot"></span>
-        <span class="brand-name">QIO</span>
-      </template>
+    <!--
+      左区：品牌 +（互动页）模式入口。两者是同一个真实 flex 组，宽度只由内容决定，
+      和右侧动作、中区搜索互不重叠。整组 pointer-events 关掉（品牌与组内间隙仍可拖窗口），
+      只有模式按钮自己重新打开命中；非全局栏路由保持原来克制的 QIO 字标。
+    -->
+    <div class="chrome-left">
+      <div class="brand" aria-hidden="true">
+        <template v-if="hasGlobalBar">
+          <img class="brand-logo" :src="brandLogo" alt="" />
+          <span class="brand-sep"></span>
+          <span class="brand-caption">PERSONAL AGENT</span>
+        </template>
+        <template v-else>
+          <span class="brand-dot"></span>
+          <span class="brand-name">QIO</span>
+        </template>
+      </div>
+
+      <!--
+      互动页：模式切换放在全局栏左区、品牌右侧、搜索左侧（PDF 05：入口只在全局栏一处）。
+      放在这里而不是底部操作行：底部附件菜单向上展开会盖住操作行左侧，
+      消息把手也占据操作行中央；顶栏没有这两个遮挡。
+      -->
+      <ConversationModeSwitch v-if="isInteractive" class="chrome-mode-switch" />
     </div>
 
     <!--
-    互动页：模式切换放在全局栏左侧、搜索框左边、贴近品牌区。
-    放在这里而不是底部操作行：底部附件菜单向上展开会盖住操作行左侧，
-    消息把手也占据操作行中央；顶栏没有这两个遮挡。
-    -->
-    <ConversationModeSwitch v-if="isInteractive" class="chrome-mode-switch" />
-
-    <!--
-      互动页：搜索 / 保存状态挂载点（互动页把控件 Teleport 到这里）。
-      位置在品牌与设置之间；拖动面是它的兄弟，pointer-events 在样式里显式打开，
-      点搜索框/保存状态不会被窗口拖拽吃掉。对话页不渲染它，现有视觉不回退。
+      中区：互动页的搜索 / 保存状态挂载点（互动页把控件 Teleport 到这里）。
+      它是网格的第 2 列（auto · minmax(0,1fr) · auto 的中间列），宽度就是真实可用宽度；
+      宿主自身 pointer-events: none（中区空白仍归拖动面），真实控件自己重新打开命中。
+      对话页不渲染中区列，现有视觉不回退。
     -->
     <div v-if="isInteractive" id="qio-interactive-chrome-extra" class="chrome-extra"></div>
 
     <!--
-      设置页：搜索框直接放在栏中部（由设置页 Teleport 进来）。
-      与互动页共用同一套 chrome-extra 命中规则：容器是拖动面的兄弟，只有真实
-      输入框 / 结果区域接收点击；空白仍归拖动面。
+      设置页：搜索框放在同一个中区列里（由设置页 Teleport 进来），宽窗居中、窄窗按
+      真实列宽收紧。与互动页共用同一套命中规则：宿主不吃点击，只有真实输入条接收。
     -->
     <div
       v-if="isSettings"
@@ -960,13 +972,13 @@ onBeforeUnmount(() => {
 }
 
 /* ---- 设置入口（对话页 / 互动页出现，其他页保持原来的短标题条） ---- */
-/* 互动页顶栏的模式切换：品牌右侧、搜索左侧；窄窗时贴近 logo。 */
+/* 互动页顶栏的模式切换：左区里品牌右侧（真实 flex 布局，位置不再写死 left）。 */
 .conversation-bar .chrome-mode-switch {
-  position: absolute;
-  left: 207px;
-  top: 50%;
-  transform: translateY(-50%);
+  position: static;
+  transform: none;
   z-index: 2;
+  flex: none;
+  /* 左区整组关掉命中（品牌区仍可拖窗口），模式按钮自己重新打开。 */
   pointer-events: auto;
 }
 .chrome-mode-switch :deep(.mode-btn) {
@@ -983,24 +995,44 @@ onBeforeUnmount(() => {
   color: var(--text-strong);
 }
 
+/* 左区：品牌 + 互动页模式入口。宽度只由内容决定；空白仍归拖动面（整组不吃点击）。 */
+.chrome-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.conversation-bar .chrome-left {
+  grid-column: 1;
+}
+
+/* 右区：问题入口 / 权限文字 / 设置。全局栏里是网格第 3 列的真实 flex 行；
+   窗口按钮是它的邻居（绝对贴右），宽度由容器 padding 让出。 */
 .chrome-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.conversation-bar .chrome-actions {
+  grid-column: 3;
+  justify-self: end;
+  height: 100%;
+}
+/* 非全局栏页面（设置/调试等旧标题条）：只放全局异常入口，保持原来的绝对右对齐。 */
+.chrome-actions--minimal {
   position: absolute;
   top: 0;
   right: 8px;
   height: 100%;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  z-index: 1;
-  pointer-events: none;
 }
-/* 窗口按钮占 3 × 46px：设置固定在它们左边，最右仍是窗口控制。 */
-.chrome-actions.with-controls {
+/* 非全局栏页里窗口按钮占 3 × 46px：异常入口固定在它们左边。 */
+.chrome-actions--minimal.with-controls {
   right: 146px;
-}
-/* 非全局栏页面（设置/调试）：只放全局异常入口，位置与对话页同一套右对齐规则。 */
-.chrome-actions--minimal {
-  right: 8px;
 }
 .chrome-btn {
   position: relative;
@@ -1087,12 +1119,29 @@ onBeforeUnmount(() => {
   background: var(--bg-surface);
   box-shadow: var(--shadow-1);
   overflow: hidden;
+  /* 真三分区：左 auto（品牌 + 互动页模式入口）· 中 minmax(0,1fr)（搜索/保存）·
+     右 auto（问题入口 / 权限 / 设置）。三区各占真实宽度，不再绝对定位互相压。 */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 0 20px 0 18px;
+}
+/* 壳里最右是三个真实窗口按钮（3×44px + 8px 右缘 + 12px 间隔）：从容器 padding 里
+   真实让出这一段，右区动作不会压到窗口按钮下面；浏览器预览没有按钮，不白让位。 */
+.window-chrome.conversation-bar.with-window-controls {
+  padding-right: 152px;
 }
 .conversation-bar .drag-surface {
   border-radius: inherit;
 }
 .conversation-bar .brand {
-  left: 18px;
+  /* 左区里的普通 flex 项：位置由 .chrome-left 排版，不再是绝对 left。 */
+  position: static;
+  left: auto;
+  top: auto;
+  height: auto;
+  flex: none;
   gap: 9px;
 }
 .conversation-bar .brand-logo {
@@ -1135,12 +1184,6 @@ onBeforeUnmount(() => {
   height: 38px;
   border-radius: var(--qio-ui-radius);
 }
-.conversation-bar .chrome-actions {
-  right: 20px;
-}
-.conversation-bar .chrome-actions.with-controls {
-  right: 152px;
-}
 .conversation-bar .chrome-btn {
   width: 30px;
   height: 30px;
@@ -1167,71 +1210,45 @@ onBeforeUnmount(() => {
  * 选择：全局栏整体关掉了文本选择，但挂载点里会放真实输入框，这里恢复可选中。
  */
 .chrome-extra {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  width: fit-content;
-  max-width: min(560px, 50vw);
-  height: 100%;
-  margin: 0 auto;
+  /* 中区：网格第 2 列，宽度就是真实可用宽度（不是 fit-content 的绝对居中）。 */
+  grid-column: 2;
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
+  height: 100%;
   z-index: 1;
-  pointer-events: auto;
+  /* 宿主自身不吃点击：中区空白仍归拖动面；真实控件各自重新打开命中。 */
+  pointer-events: none;
   user-select: text;
   -webkit-user-select: text;
   overflow: visible;
 }
 
-/* 设置页搜索：栏中部直接显示输入框（设置页 Teleport 进来）。
-   宽窗居中；窄窗改为「品牌右侧 → 右侧控件左侧」的可用带，避免压住权限状态 / 窗口按钮。 */
+/* 设置页搜索：只占中区列。宽窗居中 320px；窄窗跟着真实列宽收紧，不再用
+   绝对 left/right 人工让位（那正是和品牌/权限/窗口按钮互相压的来源）。 */
 .settings-chrome-search {
-  width: min(320px, 40vw);
-  max-width: 320px;
-  justify-content: center;
-  /* 只有真实输入框那一条接收点击 / 上报命中区；上下空白仍归拖动面。 */
-  pointer-events: none;
+  min-width: 0;
 }
 .settings-chrome-search :deep(.set-search__bar) {
-  width: 100%;
+  width: min(320px, 100%);
   min-width: 0;
+  /* 只有真实输入条接收点击 / 上报命中区；中区空白仍归拖动面。 */
   pointer-events: auto;
 }
 .settings-chrome-search :deep(.set-search__field) {
   width: 100%;
   min-width: 0;
 }
-@media (max-width: 900px) {
-  .settings-chrome-search {
-    /* 品牌区（标志 + PERSONAL AGENT）实际到 ~196px；从这里起排，避免压住字标。 */
-    left: 210px;
-    right: 300px;
-    width: auto;
-    max-width: none;
-    margin: 0;
-  }
-}
-@media (max-width: 760px) {
-  .settings-chrome-search {
-    /* 品牌副标题已隐藏，只留标志。 */
-    left: 72px;
-    right: 280px;
-  }
-}
-@media (max-width: 600px) {
-  .settings-chrome-search {
-    left: 64px;
-    /* 给「权限状态 + 三个窗口按钮」留出实际宽度，搜索框不压到它们。 */
-    right: 280px;
-  }
-}
 
 /* 全局栏里的权限模式文字：与设置按钮同一组，右对齐；纯文字，不加胶囊。 */
 .chrome-mode {
   margin-right: 10px;
   align-self: center;
+  /* 它是按钮（点进设置的「工具与权限」）：父级 .chrome-actions 关了命中，
+     这里必须自己打开，否则只「看得见、点不到」。 */
+  pointer-events: auto;
 }
 
 /* 互动路由：整条栏不裁剪挂载点里的浮层（对话页保持原来的圆角裁剪，视觉不回退）。 */
@@ -1239,31 +1256,13 @@ onBeforeUnmount(() => {
   overflow: visible;
 }
 
-/* 窄窗：品牌只留标志，副标与分隔线让位给搜索/保存；否则 480px 会互相压住。 */
-@media (max-width: 760px) {
-  .conversation-bar .brand {
-    left: 12px;
-    gap: 6px;
-  }
-  .conversation-bar .brand-logo {
-    height: 24px;
-  }
-  .conversation-bar .brand-caption,
-  .conversation-bar .brand-sep {
-    display: none;
-  }
-  .conversation-bar .chrome-extra {
-    max-width: min(160px, calc(100vw - 160px));
-  }
-  .conversation-bar .chrome-actions {
-    right: 12px;
-  }
-}
-
-/* 互动页顶栏：窄窗先隐藏品牌副标，给模式切换让位；模式切换贴近 logo。 */
+/* 窄窗只收容器内边距与品牌副标：中区宽度仍由网格列算出来，
+   不再给中区/右区写绝对 left/right（那会互相压，正是 PDF 05 要修的问题）。 */
 @media (max-width: 900px) {
+  .window-chrome.interactive-bar {
+    padding-left: 12px;
+  }
   .interactive-bar .brand {
-    left: 12px;
     gap: 6px;
   }
   .interactive-bar .brand-logo {
@@ -1273,26 +1272,45 @@ onBeforeUnmount(() => {
   .interactive-bar .brand-sep {
     display: none;
   }
-  .conversation-bar .chrome-mode-switch {
-    left: 64px;
-  }
 }
 @media (max-width: 760px) {
-  .conversation-bar .chrome-mode-switch {
-    left: 64px;
+  .window-chrome.conversation-bar {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+  .conversation-bar .brand {
+    gap: 6px;
+  }
+  .conversation-bar .brand-logo {
+    height: 24px;
+  }
+  .conversation-bar .brand-caption,
+  .conversation-bar .brand-sep {
+    display: none;
   }
 }
+/* 壳里最窄的一段（浏览器预览 640/600/560 实测也走这条）：右侧有三个月真实窗口按钮时，
+   空间先留给可点控件本身而不是文字 —— 模式入口只留圆点、问题入口只留图标 + 数字；
+   两者的可访问名称（aria-label）与锚点标识（data-*）都保持不变。 */
+@media (max-width: 640px) {
+  .window-chrome.conversation-bar.with-window-controls .chrome-mode-switch :deep(.mode-text) {
+    display: none;
+  }
+  .window-chrome.conversation-bar.with-window-controls .chrome-mode-switch :deep(.mode-btn) {
+    padding: 0 8px;
+  }
+  .window-chrome.conversation-bar.with-window-controls :deep(.uf-issue-entry__text) {
+    display: none;
+  }
+}
+
+/* 极窄：模式入口只留圆点（可访问名称仍由 aria-label 说清点它会去哪）。 */
 @media (max-width: 520px) {
   .chrome-mode-switch :deep(.mode-text) {
     display: none;
   }
   .chrome-mode-switch :deep(.mode-btn) {
     padding: 0 8px;
-  }
-}
-@media (max-width: 420px) {
-  .interactive-bar .chrome-extra {
-    max-width: min(120px, calc(100vw - 200px));
   }
 }
 
