@@ -4,7 +4,8 @@ import { vQioTip } from "../../composables/useQioTip";
  * 中央对话工作区（B 负责完整实现）。
  *
  * 结构（自上而下）：
- *   话题栏（常驻标题；点击展开完整说明：描述 / 关键词 / 规模 / 历史续接状态）
+ *   话题栏（常驻标题 + 展开能力；点击展开真实说明：描述 / 关键词 / 规模，全空只合成一条）
+ *   历史续接起点不在这里重复：它统一显示在输入框上方（ComposerEntries 的接续行）。
  *   全局状态区（历史读取失败 / 连接与同步异常 / 错误 / 警告 / 凭据 / 兼容模式 / 布局保存失败）
  *   消息流（MessageStream：虚拟列表、流式、工具详情、轮次状态、回到最新）
  *   底部候选（高影响知识候选，需要用户决定时才出现）
@@ -37,17 +38,6 @@ const shell = useConversationShellStore();
 const topicTitle = computed(
   () => session.topicName || (session.currentTopicId ? "当前话题" : "默认话题"),
 );
-const anchorTitle = computed(() => session.anchorFragment?.title ?? "");
-const hasAnchorPosition = computed(
-  () => session.anchorHistoric && Boolean(session.anchorFragmentId),
-);
-const continuationLine = computed(() => {
-  const pending = session.pendingContinuation;
-  if (!pending) return "";
-  return pending.sourceTitle
-    ? `下一条将从「${pending.sourceTitle}」继续`
-    : "下一条将从所选历史继续";
-});
 
 /** 话题完整说明：打开时才向后端读；读不到就如实说，绝不编造描述。 */
 const detailsOpen = ref(false);
@@ -121,6 +111,10 @@ const detailRows = computed(() => {
 });
 
 const detailSummary = computed(() => detail.value?.summary?.trim() ?? "");
+/** 真实摘要 / 记录都为空时只合成一条，不逐项写「暂无」。 */
+const detailEmpty = computed(
+  () => Boolean(detail.value) && !detailSummary.value && detailRows.value.length === 0,
+);
 
 /* ------------------------------------------------------------------ */
 /* 全局状态区                                                          */
@@ -304,17 +298,12 @@ onBeforeUnmount(() => {
         type="button"
         :aria-expanded="detailsOpen ? 'true' : 'false'"
         aria-controls="topic-details"
-        v-qio-tip="`${topicTitle}：点击查看话题说明与历史续接状态`"
+        v-qio-tip="`${topicTitle}：点击查看话题说明`"
         @click="toggleDetails"
       >
-        <span class="topic-mark mono" aria-hidden="true">TOPIC</span>
+        <!-- 话题栏只保留当前话题名与展开能力：TOPIC 装饰与重复的续接胶囊都已移除，
+             实际续接起点统一显示在输入框上方（见 ComposerEntries）。 -->
         <span class="topic-title serif" data-test="topic-title">{{ topicTitle }}</span>
-        <span v-if="continuationLine" class="topic-chip mono pending" data-test="topic-continuation">
-          {{ continuationLine }}
-        </span>
-        <span v-else-if="hasAnchorPosition" class="topic-chip mono" data-test="topic-anchor">
-          {{ anchorTitle ? `从「${anchorTitle}」继续` : "从选中的历史位置继续" }}
-        </span>
         <span class="chev" :class="{ open: detailsOpen }" aria-hidden="true">
           <QIcon name="chevron-down" :size="18" />
         </span>
@@ -330,50 +319,37 @@ onBeforeUnmount(() => {
       aria-label="话题说明"
       data-qio-fit
     >
-      <div class="td-head">
-        <span class="td-name serif">{{ detail?.name || topicTitle }}</span>
-        <!-- 文案 10：关闭提示只写「收起话题说明」，不再追加第二句解释。 -->
-        <QIconButton
-          class="td-close"
-          icon="close"
-          label="收起话题说明"
-          size="sm"
-          tone="quiet"
-          @click="detailsOpen = false"
-        />
-      </div>
+      <!-- 文案 10：关闭提示只写「收起话题说明」，不再追加第二句解释；
+           详情里不再重复话题标题（标题常驻在上方话题栏）。 -->
+      <QIconButton
+        class="td-close"
+        icon="close"
+        label="收起话题说明"
+        size="sm"
+        tone="quiet"
+        @click="detailsOpen = false"
+      />
       <p v-if="detailLoading" class="td-note" role="status">正在读取话题说明…</p>
       <template v-else-if="detailError">
         <p class="td-note err" role="status">{{ detailError }}</p>
         <button class="qio-btn mini quiet" type="button" @click="retryTopicDetail">重试</button>
       </template>
       <template v-else-if="detail">
-        <!-- 文案 17：没有摘要就直说「暂无话题说明」，不编造也不解释机制。 -->
-        <p class="td-summary" :class="{ empty: !detailSummary }">
-          {{ detailSummary || "暂无话题说明" }}
-        </p>
+        <!-- 真实摘要 / 记录按数据存在显示；全空时只合成一条，不编造也不逐项写「暂无」。 -->
+        <p v-if="detailSummary" class="td-summary">{{ detailSummary }}</p>
         <dl v-if="detailRows.length" class="td-rows">
           <div v-for="row in detailRows" :key="row.label" class="td-row">
             <dt class="mono">{{ row.label }}</dt>
             <dd>{{ row.value }}</dd>
           </div>
         </dl>
+        <p v-if="detailEmpty" class="td-note td-empty" data-test="topic-detail-empty">
+          暂无话题说明与记录
+        </p>
       </template>
       <p v-else-if="!session.currentTopicId" class="td-note">
         还没有话题：发出第一条消息后会建立话题。
       </p>
-      <!--
-        文案 18：常态（停在话题最新处）不另写说明；
-        只有选了历史片段 / 登记了续接时，才提示「下一条从哪里继续」。
-      -->
-      <div v-if="session.pendingContinuation || hasAnchorPosition" class="td-continuation">
-        <span class="td-label mono">历史续接</span>
-        <p v-if="session.pendingContinuation" class="td-line">{{ continuationLine }}</p>
-        <p v-else-if="hasAnchorPosition" class="td-line">
-          <template v-if="anchorTitle">下一条将从「{{ anchorTitle }}」继续。</template>
-          <template v-else>下一条将从所选历史位置继续。</template>
-        </p>
-      </div>
     </section>
 
     <!-- 全局状态区：只放影响整个对话的事项（轮次内部状态留在轮次里） -->
@@ -466,12 +442,6 @@ onBeforeUnmount(() => {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
-.topic-mark {
-  flex: none;
-  font-size: 9px;
-  letter-spacing: 0.1em;
-  color: var(--text-faint);
-}
 .topic-title {
   font-size: 15px;
   font-weight: 600;
@@ -480,23 +450,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.topic-chip {
-  flex: none;
-  max-width: min(340px, 42%);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 1px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-pill);
-  font-size: 10.5px;
-  color: var(--text-muted);
-  letter-spacing: 0.02em;
-}
-.topic-chip.pending {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 .topic-main .chev {
   flex: none;
@@ -529,39 +482,25 @@ onBeforeUnmount(() => {
   /* 纵向间距由 .chat-column 的 gap 统一提供（它是 chat-column 的子项，不再是 topic-bar 内部块）；
      这里不再写 margin-top，避免与 gap 叠加成 24px。 */
   margin: 0;
-  padding: 10px 14px;
+  /* 右侧多留出关闭按钮的位置（绝对定位，不另起一行标题）。 */
+  padding: 10px 40px 10px 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--qio-ui-radius);
   background: var(--bg-surface);
   box-shadow: var(--shadow-1);
   font-size: var(--fs-sm);
   min-width: 0;
-  /* 标题→描述 4 / 描述→元信息 10 / 元信息→分隔线 12 /
-     分隔线→小标签 12 / 小标签→段落 4 */
-  --td-gap-title-desc: 4px;
+  position: relative;
+  /* 内容首行→元信息 10 */
   --td-gap-desc-meta: 10px;
-  --td-gap-meta-rule: 12px;
-  --td-gap-rule-label: 12px;
-  --td-gap-label-line: 4px;
-}
-.td-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.td-name {
-  min-width: 0;
-  font-size: var(--fs-md);
-  color: var(--text-strong);
-  overflow-wrap: anywhere;
 }
 .td-close {
-  margin-left: auto;
+  position: absolute;
+  top: 8px;
+  right: 10px;
 }
 .td-note {
-  /* 下边距交给下一条块（分隔线 12px），这里只出与标题的 4px */
-  margin: var(--td-gap-title-desc) 0 0;
+  margin: 0;
   color: var(--text-secondary);
   font-size: var(--fs-xs);
   overflow-wrap: anywhere;
@@ -574,15 +513,11 @@ onBeforeUnmount(() => {
   margin-top: 8px;
 }
 .td-summary {
-  margin: var(--td-gap-title-desc) 0 0;
+  margin: 0;
   color: var(--text-primary);
   /* 正文行高：与页面正文一致，不另设更松的行高 */
   line-height: var(--lh-base);
   overflow-wrap: anywhere;
-}
-.td-summary.empty {
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
 }
 .td-rows {
   display: flex;
@@ -610,27 +545,11 @@ onBeforeUnmount(() => {
   font-size: var(--fs-xs);
   overflow-wrap: anywhere;
 }
-.td-continuation {
-  /* 分隔线上下对称：线上 margin、线下 padding，两边同值（12px） */
-  margin-top: var(--td-gap-meta-rule);
-  padding-top: var(--td-gap-rule-label);
-  border-top: 1px solid var(--border-subtle);
-  min-width: 0;
-}
-.td-label {
-  /* 块级：标签与下方段落之间的 4px 才是可量的固定值（行内元素会被行盒吃掉一半） */
-  display: block;
+/* 全空合成一条时的说明文字：与加载 / 失败说明同一套节奏。 */
+.td-empty {
+  margin: 0;
   color: var(--text-muted);
-  font-size: 10.5px;
-  letter-spacing: 0.05em;
-}
-.td-line {
-  margin: var(--td-gap-label-line) 0 0;
-  color: var(--text-secondary);
   font-size: var(--fs-xs);
-  /* 段落行高与正文一致（与 .td-summary 同一值） */
-  line-height: var(--lh-base);
-  overflow-wrap: anywhere;
 }
 /* ---- 全局状态区 ---- */
 .status-zone {

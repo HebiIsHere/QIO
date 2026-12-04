@@ -11,7 +11,7 @@ import { vQioTip } from "../../composables/useQioTip";
  *
  * 图标本身不自证用途：每个入口都有 title / aria-label / aria-expanded，键盘可聚焦。
  */
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useSessionStore } from "../../stores/session";
 import { useApprovalsStore } from "../../stores/approvals";
 import { useChatViewportStore } from "../../stores/chatViewport";
@@ -129,10 +129,36 @@ const showApprovalEntry = computed(
 const visibleEntries = computed(() =>
   entries.value
     .filter((entry) => entry.visible || (entry.id === "approvals" && showApprovalEntry.value))
+    // 对话页：接续起点改为输入框上方的**唯一**常显行（见下方 continuation-strip），
+    // 不再在图标行里放第二份「继续」入口；互动模式保持原有的入口 + 面板行为。
+    .filter((entry) => !(entry.id === "continuation" && props.context === "conversation"))
     .map((entry) =>
       entry.id === "approvals" ? { ...entry, visible: true, count: unified.count } : entry,
     ),
 );
+
+/* ------------------------------------------------------------------ */
+/* 输入框上方的接续起点行（对话页唯一显示处）                            */
+/* ------------------------------------------------------------------ */
+
+/** 已登记接续 / 当前位置停在历史上时才出现；互动模式不渲染（保持原入口行为）。 */
+const showContinuationStrip = computed(
+  () =>
+    props.context === "conversation" &&
+    (Boolean(session.pendingContinuation) || session.anchorHistoric),
+);
+const continuationStripPending = computed(() => Boolean(session.pendingContinuation));
+/**
+ * 实际续接起点：复用 entries.ts 的 continuationText（同一套措辞），
+ * 已登记接续优先；只有「停在历史片段」时用当前片段标题。
+ */
+const continuationStripText = computed(() => {
+  if (session.pendingContinuation) return continuationText(session.pendingContinuation);
+  if (session.anchorHistoric) {
+    return continuationText({ sourceTitle: session.anchorFragment?.title ?? null });
+  }
+  return "";
+});
 
 /**
  * 「回到最新消息」入口（§三）：
@@ -257,6 +283,24 @@ function onKeydown(event: KeyboardEvent) {
 const continuationBusy = ref(false);
 const continuationNotice = ref("");
 const continuationFailed = ref(false);
+let continuationNoticeTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 结果只在「需要确认」时短暂出现；状态本身由 store 与接续行呈现。 */
+function flashContinuationNotice(text: string, failed: boolean) {
+  continuationNotice.value = text;
+  continuationFailed.value = failed;
+  if (continuationNoticeTimer) clearTimeout(continuationNoticeTimer);
+  continuationNoticeTimer = setTimeout(() => {
+    continuationNoticeTimer = null;
+    continuationNotice.value = "";
+    continuationFailed.value = false;
+  }, 6000);
+}
+
+onBeforeUnmount(() => {
+  if (continuationNoticeTimer) clearTimeout(continuationNoticeTimer);
+  continuationNoticeTimer = null;
+});
 
 async function cancelContinuation() {
   if (continuationBusy.value) return;
@@ -267,10 +311,12 @@ async function cancelContinuation() {
     // R17-C（契约 §2.3）：取消结果区分「命令成功」与「响应被整份接受」，
     // 只有两者都成立（ok）才说「已取消」；其余情况起点未改变、提示保留。
     const result = await session.cancelPendingContinuation();
-    continuationNotice.value = result.ok
-      ? "已取消：下一条消息不再从所选历史继续"
-      : "没有取消：起点未改变（原因见上方提示）";
-    continuationFailed.value = !result.ok;
+    // 失败原因由 store 写进 session.lastError，并在对话顶部状态区显示；
+    // 这里只说清结果本身（起点未改变），不重复一段原因。
+    flashContinuationNotice(
+      result.ok ? "已取消这次接续登记：下一条消息不再从所选历史继续" : "没有取消：起点未改变",
+      !result.ok,
+    );
   } finally {
     continuationBusy.value = false;
   }
@@ -458,6 +504,64 @@ const panelTitle = computed(() => {
         <span v-if="viewport.unseen > 0" class="count mono" aria-hidden="true">{{ viewport.unseen }}</span>
       </button>
     </div>
+
+    <!--
+      输入框上方的**唯一**接续起点行（对话页）：
+      * 有已登记接续 / 当前位置停在历史上时才出现，说清「下一条消息从哪段历史继续」；
+      * 取消只在这里（与 store 的 cancelPendingContinuation 同一路径），
+        收起 / 其它面板不会取消已选位置；
+      * 互动模式保持原有「入口② + 面板」行为，不渲染这一行。
+    -->
+    <div
+      v-if="showContinuationStrip || continuationNotice"
+      class="continuation-layer"
+      data-qio-fit
+    >
+      <div
+        v-if="showContinuationStrip"
+        class="continuation-strip"
+        :class="{ pending: continuationStripPending }"
+        data-test="continuation-strip"
+        role="group"
+        aria-label="历史续接起点"
+        data-qio-fit
+      >
+        <svg class="cs-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 8a5 5 0 1 0 1.6-3.7" />
+          <path d="M2.2 2.4v3.4h3.4" />
+        </svg>
+        <span class="cs-text" data-test="continuation-text">{{ continuationStripText }}</span>
+        <button
+          v-if="continuationStripPending"
+          class="cs-cancel"
+          type="button"
+          data-test="continuation-cancel"
+          :disabled="continuationBusy"
+          :aria-label="
+            continuationBusy
+              ? '正在取消这次接续选择'
+              : '取消这次接续选择：下一条消息不再从所选历史继续'
+          "
+          v-qio-tip="
+            continuationBusy
+              ? '正在取消：等后端确认'
+              : '取消这次接续选择（不改变当前阅读位置）'
+          "
+          @click="cancelContinuation"
+        >
+          {{ continuationBusy ? "取消中…" : "取消" }}
+        </button>
+      </div>
+      <p
+        v-if="continuationNotice"
+        class="continuation-feedback"
+        :class="{ err: continuationFailed }"
+        role="status"
+        data-test="continuation-feedback"
+      >
+        {{ continuationNotice }}
+      </p>
+    </div>
   </div>
 </template>
 
@@ -558,6 +662,85 @@ const panelTitle = computed(() => {
   overflow-wrap: anywhere;
 }
 .feedback.err {
+  color: var(--danger);
+}
+/* ---- 输入框上方的接续起点行（对话页唯一显示处） ---- */
+/*
+  这一行与外层入口浮层共用同一块覆盖区：容器本身不接收点击（pointer-events:none），
+  只有接续行与取消按钮接收点击 —— 空白处仍然交给消息区滚动 / 选择正文。
+*/
+.continuation-layer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  pointer-events: none;
+}
+.continuation-strip {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(100%, 560px);
+  min-width: 0;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: var(--sans);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  box-shadow: var(--shadow-1);
+}
+.continuation-strip.pending {
+  border-color: var(--accent);
+}
+.continuation-strip.pending .cs-ico {
+  color: var(--accent);
+}
+.continuation-strip.pending .cs-text {
+  color: var(--text-strong);
+}
+.cs-ico {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+.cs-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cs-cancel {
+  flex: none;
+  border: none;
+  background: none;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font: inherit;
+  color: var(--link);
+  cursor: pointer;
+}
+.cs-cancel:hover:not(:disabled) {
+  background: var(--layer-hover);
+}
+.cs-cancel:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+.cs-cancel:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.continuation-feedback {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.continuation-feedback.err {
   color: var(--danger);
 }
 .entry-row {

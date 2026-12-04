@@ -8,7 +8,9 @@
  * - .stream 作为定位祖先（position: relative），空状态绝对铺满整个可视区并居中；
  * - 空状态脱离内容流：不再参与 spacer / 虚拟列表 / typing / ContinueBar 的横向分配，
  *   因此有消息时的虚拟列表与滚动行为完全不受影响；
- * - 三种真实状态文案（加载中 / 读取失败 / 真空）保持不变。
+ * - 三种真实状态文案（加载中 / 读取失败 / 真空）保持不变；
+ * - 真空态只保留一句开场：删除「输入在下方」「星球在右下」这类位置说明
+ *   （输入框 / 星球入口本来就在画面里，不需要文字重复一遍）。
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -57,10 +59,14 @@ describe("空状态布局：绝对铺满并居中（不再被内容流推到右�
     expect(w.find('.spacer [data-test="stream-empty"]').exists()).toBe(false);
     expect(empty.element.parentElement?.className).toContain("stream");
     expect(empty.text()).toContain("今天想聊点什么");
+    // 真空态只有一句开场：不再用第二行解释输入框 / 星球在哪
+    expect(empty.find(".sub").exists(), "真空态不该再有第二行位置说明").toBe(false);
+    expect(empty.text()).not.toContain("从下方输入框开始");
+    expect(empty.text()).not.toContain("话题星球在右下角");
     w.unmount();
   });
 
-  it("三种真实状态文案保持不变（加载 / 失败 / 真空）", async () => {
+  it("加载 / 失败两种状态仍保留各自的第二行说明（只有真空态被精简）", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const session = useSessionStore(pinia);
@@ -69,12 +75,14 @@ describe("空状态布局：绝对铺满并居中（不再被内容流推到右�
     let w = mount(MessageStream, { global: { plugins: [pinia] } });
     await nextTick();
     expect(w.get('[data-test="stream-empty"]').text()).toContain("正在读取历史");
+    expect(w.get('[data-test="stream-empty"]').find(".sub").exists()).toBe(true);
     w.unmount();
 
     session.history = { status: "error", error: "timeout" };
     w = mount(MessageStream, { global: { plugins: [pinia] } });
     await nextTick();
     expect(w.get('[data-test="stream-empty"]').text()).toContain("历史没有读取出来");
+    expect(w.get('[data-test="stream-empty"]').find(".sub").exists()).toBe(true);
     w.unmount();
   });
 });

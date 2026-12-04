@@ -2,7 +2,10 @@
  * 中央工作区（B）：话题栏 / 全局状态区 / 消息流空状态。
  *
  * 钉住的行为：
- * - 话题标题常驻，来自真实 session；点击才去读话题说明，读不到如实说、可重试、不编造描述；
+ * - 话题栏只保留「当前话题名 + 展开能力」：不再有 TOPIC 装饰、不再有第二份续接胶囊
+ *   （实际续接起点统一显示在输入框上方，见 ComposerEntries 的接续行）；
+ * - 点击才去读话题说明，读不到如实说、可重试、不编造描述；详情不重复标题，
+ *   摘要 / 记录按真实数据存在显示，全空只合成一条；
  * - 历史读取失败出现在话题栏下方（可重试），说明「暂时无法读取 + 已加载内容仍保留」，不使用全局空态；
  * - 全局错误 / 凭据 / 同步失败进顶部状态区，不塞进消息流；
  * - 消息流的空 / 加载 / 失败三态如实；「回到最新消息」的未读计数来自流内真实逻辑。
@@ -105,6 +108,9 @@ describe("话题栏：标题常驻 + 完整说明", () => {
     expect(details.text()).toContain("关于工具与记忆的讨论");
     expect(details.text()).toContain("工具 · 记忆");
     expect(details.text()).toContain("12 条");
+    // 详情里不再重复话题标题（标题常驻在上方话题栏）
+    expect(details.find(".td-head").exists()).toBe(false);
+    expect(details.find(".td-name").exists()).toBe(false);
     w.unmount();
   });
 
@@ -130,43 +136,47 @@ describe("话题栏：标题常驻 + 完整说明", () => {
     });
     await details.find(".qio-btn").trigger("click");
     await flushPromises();
-    // 重试成功但没有摘要：如实说「暂无话题说明」，不编一段（文案 17）
+    // 重试成功但摘要 / 记录全空：只合成一条如实说明，不编一段
     const detailsText = w.find("#topic-details").text();
-    expect(detailsText).toContain("暂无话题说明");
+    expect(detailsText).toContain("暂无话题说明与记录");
+    expect(w.find('[data-test="topic-detail-empty"]').exists()).toBe(true);
     expect(detailsText).not.toContain("还没有描述");
     w.unmount();
   });
 
-  it("常态历史续接不另写说明；选了历史片段才提示下一条从哪里继续（文案 18）", async () => {
+  it("话题栏只有标题与展开：不渲染 TOPIC 装饰，也不渲染第二份续接胶囊", async () => {
     const pinia = freshPinia();
     const session = useSessionStore();
     session.currentTopicId = "t1";
-    // 常态：停在话题最新处 → 说明卡里没有历史续接块，也不写「当前位置在最新处」这类说明
+    // 常态：停在话题最新处 → 没有任何附加胶囊
     const normal = mountColumn(pinia);
+    expect(normal.find(".topic-mark").exists()).toBe(false);
+    expect(normal.find(".topic-chip").exists()).toBe(false);
+    expect(normal.find('[data-test="topic-continuation"]').exists()).toBe(false);
+    expect(normal.find('[data-test="topic-anchor"]').exists()).toBe(false);
     await normal.find(".topic-main").trigger("click");
     await flushPromises();
-    expect(normal.find("#topic-details .td-continuation").exists()).toBe(false);
     expect(normal.find("#topic-details").text()).not.toContain("话题最新处");
     normal.unmount();
 
-    // 选了历史片段并登记续接 → 只提示「下一条从哪里继续」
+    // 选了历史片段并登记续接：话题栏仍然只有标题与展开（续接起点只出现在输入框上方）
     session.setAnchor("t1", "f13", "话题A", { id: "f13", title: "锚点片段" }, true);
     session.setPendingContinuation({ intentId: "intent_1", sourceTitle: "锚点片段" });
     const w = mountColumn(pinia);
-    expect(w.find('[data-test="topic-continuation"]').text()).toContain("下一条将从「锚点片段」继续");
+    expect(w.find(".topic-chip").exists()).toBe(false);
+    expect(w.find('[data-test="topic-continuation"]').exists()).toBe(false);
+    expect(w.find("#topic-details").exists()).toBe(false);
     await w.find(".topic-main").trigger("click");
     await flushPromises();
-    const block = w.find("#topic-details .td-continuation");
-    expect(block.exists()).toBe(true);
-    expect(block.text()).toContain("下一条将从「锚点片段」继续");
-    expect(block.text()).not.toContain("已经登记");
-    expect(block.text()).not.toContain("下一条消息时生效");
+    // 详情里也不再重复一份历史续接说明（唯一入口在输入框上方）
+    expect(w.find("#topic-details .td-continuation").exists()).toBe(false);
+    expect(w.find("#topic-details").text()).not.toContain("下一条消息将从");
     w.unmount();
   });
 });
 
 /**
- * 纵向节奏（视觉修复轮）：展开后整张卡只用一套间距值，分隔线上下对称。
+ * 纵向节奏（视觉修复轮）：展开后整张卡只用一套间距值，关闭按钮不另起一行标题。
  * jsdom 不计算样式表，所以这里静态扫描 SFC 的 scoped style（与 settings-visual.test.ts 同口径）。
  */
 describe("文案：关闭提示 / 空说明只说一句（文案 10、17）", () => {
@@ -187,18 +197,12 @@ describe("文案：关闭提示 / 空说明只说一句（文案 10、17）", ()
   });
 });
 
-describe("话题详情的纵向节奏：一套固定值 + 分隔线上下对称", () => {
+describe("话题详情的纵向节奏：一套固定值 + 关闭按钮不另起标题行", () => {
   const SFC = readFileSync(
     resolve(process.cwd(), "src/components/conversation/ChatColumn.vue"),
     "utf8",
   );
-  const RHYTHM = new Map([
-    ["--td-gap-title-desc", "4px"],
-    ["--td-gap-desc-meta", "10px"],
-    ["--td-gap-meta-rule", "12px"],
-    ["--td-gap-rule-label", "12px"],
-    ["--td-gap-label-line", "4px"],
-  ]);
+  const RHYTHM = new Map([["--td-gap-desc-meta", "10px"]]);
 
   it("间距值只在 .topic-details 上定义一次（整卡一套，不各写各的）", () => {
     for (const [name, value] of RHYTHM) {
@@ -208,13 +212,7 @@ describe("话题详情的纵向节奏：一套固定值 + 分隔线上下对称"
   });
 
   it("每个节奏点都真的用上了对应变量", () => {
-    const pairs: [string, string][] = [
-      [".td-summary", "--td-gap-title-desc"],
-      [".td-rows", "--td-gap-desc-meta"],
-      [".td-continuation", "--td-gap-meta-rule"],
-      [".td-continuation", "--td-gap-rule-label"],
-      [".td-line", "--td-gap-label-line"],
-    ];
+    const pairs: [string, string][] = [[".td-rows", "--td-gap-desc-meta"]];
     for (const [selector, name] of pairs) {
       const rule = new RegExp(`\\${selector}\\s*\\{([^}]*)\\}`).exec(SFC);
       expect(rule, selector).not.toBeNull();
@@ -222,23 +220,21 @@ describe("话题详情的纵向节奏：一套固定值 + 分隔线上下对称"
     }
   });
 
-  it("分隔线上下对称：线上 margin 与线下 padding 取同一档值", () => {
-    const rule = /\.td-continuation\s*\{([^}]*)\}/.exec(SFC)?.[1] ?? "";
-    const above = /margin-top:\s*var\((--td-gap-[^)]+)\)/.exec(rule)?.[1];
-    const below = /padding-top:\s*var\((--td-gap-[^)]+)\)/.exec(rule)?.[1];
-    expect(above, "分隔线上侧").toBeTruthy();
-    expect(below, "分隔线下侧").toBeTruthy();
-    expect(RHYTHM.get(above!), "分隔线上下必须同值").toBe(RHYTHM.get(below!));
+  it("关闭按钮绝对定位在卡片右上角：详情不再为「重复标题」单独占一行", () => {
+    expect(/\.topic-details\s*\{([^}]*)\}/.exec(SFC)?.[1] ?? "").toContain("position: relative");
+    const close = /\.td-close\s*\{([^}]*)\}/.exec(SFC)?.[1] ?? "";
+    expect(close).toContain("position: absolute");
+    expect(SFC).not.toMatch(/\.td-head\s*\{/);
+    expect(SFC).not.toMatch(/\.td-name\s*\{/);
   });
 
-  it("段落行高与正文一致：两处段落都走 var(--lh-base)，没有另设更松的行高", () => {
-    for (const selector of [".td-summary", ".td-line"]) {
-      const rule = new RegExp(`\\${selector}\\s*\\{([^}]*)\\}`).exec(SFC)?.[1] ?? "";
-      expect(rule, selector).toContain("line-height: var(--lh-base)");
-      expect(rule, selector).not.toMatch(/line-height:\s*1\.\d+/);
-    }
+  it("摘要段落行高与正文一致：走 var(--lh-base)，没有另设更松的行高", () => {
+    const rule = /\.td-summary\s*\{([^}]*)\}/.exec(SFC)?.[1] ?? "";
+    expect(rule).toContain("line-height: var(--lh-base)");
+    expect(rule).not.toMatch(/line-height:\s*1\.\d+/);
   });
 });
+
 
 describe("全局状态区：影响整个对话的异常在话题栏下方", () => {
   it("历史读取失败：可重试、明确不是没有历史，且不进消息流", async () => {
