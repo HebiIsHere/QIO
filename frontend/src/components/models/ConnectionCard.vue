@@ -129,7 +129,7 @@ watch(tab, (value) => {
 </script>
 
 <template>
-  <article class="conn">
+  <article class="conn" data-settings-key="models.key.detail">
     <header class="conn__head">
       <div class="conn__title">
         <span class="conn__name">{{ c.name }}</span>
@@ -154,6 +154,7 @@ watch(tab, (value) => {
         class="tab"
         :class="{ 'is-active': tab === item.id }"
         :aria-selected="tab === item.id"
+        :data-settings-key="item.id === 'models' ? 'models.key.models' : undefined"
         role="tab"
         @click="tab = item.id"
       >

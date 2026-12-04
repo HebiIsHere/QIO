@@ -25,7 +25,8 @@ export async function runGlobalIssueAction(action: GlobalIssueAction): Promise<v
        * 由设置页负责切分类、等 models.panel 真实出现后再滚动聚焦（SHARED_CONTRACT §2.5）。
        * 找不到时设置页不会假装定位成功，用户仍可手动进「模型与服务」。
        */
-      if (action.section === "models") requestSettingsReveal("models.panel", null);
+      if (action.revealKey) requestSettingsReveal(action.revealKey, null);
+      else if (action.section === "models") requestSettingsReveal("models.panel", null);
     } catch {
       // ui store 未初始化（单测）：仍然尝试跳转
     }

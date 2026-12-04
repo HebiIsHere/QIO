@@ -25,8 +25,10 @@ export type GlobalIssueKind =
 export interface GlobalIssueAction {
   label: string;
   kind: "settings" | "route" | "retry-connection" | "retry-restore";
-  /** 设置页真实分区 id（appearance/chat/model/tools/data/cred/advanced/about）。 */
+  /** 设置页真实分区 id（regular / models / memory / tools / about）。 */
   section?: string;
+  /** 设置页真实 data-settings-key：动作要定位到具体控件时使用（如 about.update）。 */
+  revealKey?: string;
   /** 真实路由名（settings / debug）。 */
   route?: string;
 }

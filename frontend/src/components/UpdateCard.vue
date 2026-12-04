@@ -136,7 +136,7 @@ function syncUpdateIssue(): void {
       title: "更新没有安装成功，后端仍未恢复",
       reason: updater.message,
       actions: [
-        { label: "打开「数据与维护」重新检查更新", kind: "settings", section: "data" },
+        { label: "打开「关于与更新」重新检查更新", kind: "settings", section: "about", revealKey: "about.update" },
       ],
       // 全局栏的诊断区同样按需展开：原始错误进这里，不占主界面
       diagnostics: [updater.errorDetail].filter((line) => Boolean(line)),

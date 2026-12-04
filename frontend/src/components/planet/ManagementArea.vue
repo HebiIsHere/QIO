@@ -23,6 +23,7 @@ import EntityPanel from "./EntityPanel.vue";
  */
 import PendingItems from "./PendingItems.vue";
 import MaintenanceRecords from "./MaintenanceRecords.vue";
+import type { ManagePanelState } from "./managePanelState";
 import GlobalSearchPanel from "./GlobalSearchPanel.vue";
 import { usePlanetPendingStore } from "../../stores/planetPending";
 import {
@@ -149,17 +150,11 @@ const memoryListTicket = ref(0);
  * 唯一来源是子组件自己的列表请求（它们 emit `state`）：父级**不再发一遍请求**，
  * 只消费同一份已有状态。没收到事件时页头只显示标题（保持旧行为，不编造数字）。
  */
-interface AuxListState {
-  status: "idle" | "loading" | "ok" | "error" | "unavailable";
-  total: number | null;
-  truncated?: boolean;
-  error?: string | null;
-}
-const auxState = reactive<Record<"pending" | "records", AuxListState>>({
-  pending: { status: "idle", total: null },
-  records: { status: "idle", total: null },
+const auxState = reactive<Record<"pending" | "records", ManagePanelState>>({
+  pending: { status: "idle", total: null, truncated: false, error: null },
+  records: { status: "idle", total: null, truncated: false, error: null },
 });
-function onAuxState(kind: "pending" | "records", state: AuxListState): void {
+function onAuxState(kind: "pending" | "records", state: ManagePanelState): void {
   if (!state || typeof state.status !== "string") return;
   auxState[kind] = {
     status: state.status,

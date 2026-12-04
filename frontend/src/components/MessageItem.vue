@@ -677,9 +677,9 @@ function removeOne(id: string) {
         data-qio-fit
         data-test="message-media-facts"
       >
-        <!-- 旧记录 / 卡片 id：没有对应附件 ID 的事实独立显示，按原样列出，不按文件名猜归属 -->
+        <!-- 旧记录 / 卡片 id / 元数据未加载：对不上附件记录的事实独立显示，按原样列出，不按文件名猜归属 -->
         <p class="media-facts-note" data-test="message-media-facts-note">
-          这些读取事实没有对应的附件 ID（旧记录）：按原样列出，不按文件名猜归属。
+          这些读取事实对不上附件记录（卡片 ID / 旧记录 / 附件元数据未加载）：按原样列出，不按文件名猜归属。
         </p>
         <p
           v-for="row in mediaFactRows"

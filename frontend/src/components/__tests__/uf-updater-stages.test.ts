@@ -131,7 +131,8 @@ describe("UpdateCard 如实展示阶段", () => {
     expect(issue).toBeTruthy();
     expect(issue?.severity).toBe("error");
     expect(issue?.actions[0]?.kind).toBe("settings");
-    expect(issue?.actions[0]?.section).toBe("data");
+    expect(issue?.actions[0]?.section).toBe("about");
+    expect(issue?.actions[0]?.revealKey).toBe("about.update");
 
     // 之后更新成功/进入新的检查：这一项自动移除（部分恢复只移除对应项）
     store.phase = "available";

@@ -75,7 +75,7 @@ function pick(target: { credentialId: string; modelId: string } | null) {
 </script>
 
 <template>
-  <section class="section" aria-labelledby="default-model-title">
+  <section class="section" aria-labelledby="default-model-title" data-settings-key="models.default-model">
     <header class="section__head">
       <div>
         <h3 id="default-model-title" class="section__title">默认模型</h3>

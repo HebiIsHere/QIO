@@ -835,9 +835,25 @@ function onFileInputCancel() {
   cancelPickIntent();
 }
 
+/**
+ * 在途标记：路径提交成功前输入框仍保留原值，快速回车/连点会把同一条路径登记两次。
+ * 只阻止重复提交，不改变失败保留输入、可原地重试的既有语义。
+ */
+const pathSubmitting = ref(false);
 async function submitPath() {
+  if (pathSubmitting.value) return;
+  pathSubmitting.value = true;
+  try {
+    await submitPathOnce();
+  } finally {
+    pathSubmitting.value = false;
+  }
+}
+
+async function submitPathOnce() {
   const value = pathDraft.value.trim().replace(/^"|"$/g, "");
   if (!value) return;
+  const draftSnapshot = pathDraft.value;
   // 「重新定位」模式：这条路径是某个待发附件的新位置，不是新附件
   if (relocateTargetId.value) {
     const target = relocateTargetId.value;
@@ -853,7 +869,8 @@ async function submitPath() {
       relocateCapture = null;
     } else if (alive && isCurrentTopic(owner)) {
       // 失败：**保留原始输入**与「重新定位」目标，改完可直接回车重试（不要求重敲整条路径）。
-      pathDraft.value = value;
+      // 若等待期间用户已经改了输入，不把旧路径盖回去（只保留目标与路径行）。
+      if (pathDraft.value === draftSnapshot) pathDraft.value = value;
       pathOpen.value = true;
     }
     return;
@@ -866,7 +883,7 @@ async function submitPath() {
     pathOpen.value = false;
   } else if (alive && isCurrentTopic(capture.topicId)) {
     // 验证 / 登记失败：保留原始输入并让路径行保持打开，用户可以就地修改后重试。
-    pathDraft.value = value;
+    if (pathDraft.value === draftSnapshot) pathDraft.value = value;
     pathOpen.value = true;
   }
 }
@@ -1560,8 +1577,8 @@ async function stopTurn() {
           "
           @keydown.enter.prevent="submitPath"
         />
-        <button class="path-btn primary" type="button" @click="submitPath">
-          {{ relocateTargetId ? "重新定位" : "添加" }}
+        <button class="path-btn primary" type="button" :disabled="pathSubmitting" @click="submitPath">
+          {{ pathSubmitting ? "处理中…" : relocateTargetId ? "重新定位" : "添加" }}
         </button>
         <button
           class="path-btn"

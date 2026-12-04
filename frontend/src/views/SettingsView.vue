@@ -192,7 +192,9 @@ function focusControl(target: HTMLElement, key: string): void {
  * 不能只等两帧：模型面板可能在网络返回前一直只有 loading。
  * 最多等 REVEAL_TIMEOUT_MS；超时就不假装定位成功（不滚动、不高亮）。
  */
-const REVEAL_TIMEOUT_MS = 5000;
+// 模型目录读取上限是 15s（services/api.ts read timeout）：定位等待不能短于它，
+// 否则冷启动/慢盘时用户看到点搜索结果「没反应」。超时仍不假装成功，只是多等真实数据。
+const REVEAL_TIMEOUT_MS = 16000;
 let revealRunId = 0;
 
 async function revealWhenReady(key: string): Promise<boolean> {

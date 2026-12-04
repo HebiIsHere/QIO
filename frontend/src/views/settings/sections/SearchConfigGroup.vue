@@ -463,6 +463,7 @@ onMounted(() => {
         <button
           type="button"
           class="qio-btn"
+          data-settings-key="models.search.check"
           data-testid="settings-search-check"
           :disabled="checking"
           :aria-busy="checking || undefined"

@@ -408,14 +408,14 @@ async function confirmAction() {
 </script>
 
 <template>
-  <section class="key-access" aria-labelledby="key-access-title">
-    <header class="head">
+  <section class="key-access" aria-labelledby="key-access-title" data-settings-key="models.key.list">
+    <header class="head" data-settings-key="models.key.create">
       <div>
         <h3 id="key-access-title" class="head__title">Key 接入与管理</h3>
       </div>
       <!-- 零连接时不在标题栏重复动作：唯一的主动作放在下方阻塞状态旁。 -->
       <button
-        v-if="connections.length"
+        v-if="connections.length || !catalog"
         type="button"
         class="qio-btn primary mini"
         @click="openCreate"
@@ -424,8 +424,19 @@ async function confirmAction() {
       </button>
     </header>
 
-    <!-- 零连接：先说清阻塞在什么上，再给唯一主「添加模型」；不摆五个 0 筛选。 -->
-    <div v-if="!connections.length" class="blocker" data-testid="key-access-blocker">
+    <!-- 目录没读到时不能断言「没有连接」：先如实说未知，仍允许添加 Key。 -->
+    <div v-if="!catalog" class="blocker" data-testid="key-access-unknown">
+      <p class="blocker__text">
+        连接状态未知：模型目录没有读出来。现在无法确认是否已有可用模型，也不会把
+        「没读到」说成「没有连接」；可以先用上方/面板的「重试」重新读取，或直接添加 Key。
+      </p>
+      <button type="button" class="qio-btn primary" data-testid="key-access-add-model" @click="openCreate">
+        添加模型
+      </button>
+    </div>
+
+    <!-- 零连接（目录已成功读取）：先说清阻塞在什么上，再给唯一主「添加模型」；不摆五个 0 筛选。 -->
+    <div v-else-if="!connections.length" class="blocker" data-testid="key-access-blocker">
       <p class="blocker__text">
         还没有可用的模型连接：日常对话还没有可实际调用的模型。
         添加一个连接（填写 API Key 并获取模型）后才会有「实际在用」与用途分配。

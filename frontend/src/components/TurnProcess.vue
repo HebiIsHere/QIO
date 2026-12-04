@@ -362,7 +362,37 @@ const modelProbeTarget = ref<{ credentialId: string; modelId: string; connection
   null,
 );
 let probeSeq = 0;
-let probeAbort: AbortController | null = null;
+
+/**
+ * 目录探测的模块级单飞 + 短 TTL：
+ * 同一屏可能有多条「未开始（缺凭据）」轮，虚拟列表来回滚动会反复挂载 TurnProcess；
+ * 每次挂载都打一次 /api/models/catalog 只会制造请求噪音与状态闪烁。15s 内的同一事实复用一份。
+ * 失败不缓存：用户点「重新检查」或下一条轮挂载时仍会重新读真实状态。
+ */
+const PROBE_CATALOG_TTL_MS = 15_000;
+let probeCatalogCache: { at: number; catalog: CatalogResponse } | null = null;
+let probeCatalogInFlight: Promise<CatalogResponse> | null = null;
+async function loadProbeCatalog(force = false): Promise<CatalogResponse> {
+  const now = Date.now();
+  if (force) probeCatalogCache = null;
+  if (!force && probeCatalogCache && now - probeCatalogCache.at < PROBE_CATALOG_TTL_MS) {
+    return probeCatalogCache.catalog;
+  }
+  if (!probeCatalogInFlight) {
+    probeCatalogInFlight = (async () => {
+      const { modelCatalogApi } = await import("../services/modelCatalog");
+      return modelCatalogApi.getCatalog({ usageKey: "main-chat" });
+    })()
+      .then((catalog) => {
+        probeCatalogCache = { at: Date.now(), catalog };
+        return catalog;
+      })
+      .finally(() => {
+        probeCatalogInFlight = null;
+      });
+  }
+  return probeCatalogInFlight;
+}
 
 /** 合并行的实际生效目标：effective 优先；缺字段才回退 resolved（与 ModelServicesPanel 同一口径）。 */
 function chatTargetOf(catalog: CatalogResponse): {
@@ -425,19 +455,15 @@ function chatTargetOf(catalog: CatalogResponse): {
  * 按需复核主对话现在到底能不能用（只读目录，不联网）。
  *
  * 读取失败或状态未知都**保留可重查**：不把「没读到」说成不可用，也不把上一次的结论当现在的事实。
- * 切换话题 / 轮次变化 / 组件卸载后，迟到的响应不再写入（请求代次 + abort）。
+ * 切换话题 / 轮次变化 / 组件卸载后，迟到的响应不再写入（请求代次）。
  */
-async function probeModelAvailability(): Promise<void> {
+async function probeModelAvailability(force = false): Promise<void> {
   if (!noCredential.value) return;
   const seq = ++probeSeq;
-  probeAbort?.abort();
-  const controller = new AbortController();
-  probeAbort = controller;
   modelProbe.value = "checking";
   modelProbeReason.value = "";
   try {
-    const { modelCatalogApi } = await import("../services/modelCatalog");
-    const catalog = await modelCatalogApi.getCatalog({ usageKey: "main-chat", signal: controller.signal });
+    const catalog = await loadProbeCatalog(force);
     if (seq !== probeSeq || !noCredential.value) return;
     const fact = chatTargetOf(catalog);
     modelProbeTarget.value = fact.target;
@@ -448,8 +474,6 @@ async function probeModelAvailability(): Promise<void> {
     modelProbe.value = "error";
     modelProbeReason.value =
       String((error as Error)?.message ?? "").trim() || "没有读到模型状态（可以重试）";
-  } finally {
-    if (seq === probeSeq) probeAbort = null;
   }
 }
 
@@ -462,9 +486,8 @@ watch(
   { immediate: true },
 );
 onBeforeUnmount(() => {
+  // 只作废本组件的写入；共享目录缓存不在这里清（其它轮仍可能复用真实读取结果）
   probeSeq += 1;
-  probeAbort?.abort();
-  probeAbort = null;
 });
 
 const modelProbeText = computed(() => {
@@ -1071,7 +1094,7 @@ onBeforeUnmount(() => {
             class="qio-btn quiet"
             type="button"
             data-test="turn-process-action-recheck"
-            @click="probeModelAvailability"
+            @click="probeModelAvailability(true)"
           >
             重新检查
           </button>
