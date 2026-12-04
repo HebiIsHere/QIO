@@ -10,6 +10,8 @@
  *   * 没有能力 / 没有转换程序时，把后端的具体原因原样带出来（不缩写成「不支持」）。
  */
 
+import { previewKindOf } from "./conversation/previewBridge";
+
 export type MediaKind = "image" | "audio" | "video";
 
 /** 五态词（契约 §5.1）：界面与文档统一用这五个词。 */
@@ -56,6 +58,26 @@ const VIDEO_EXTS = new Set([
   ".3gp",
 ]);
 
+/** 后端 classify_media_kind 认定的图片扩展名（与 backend/services/attachments.py 同一份口径）。 */
+const IMAGE_EXTS = new Set([
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".bmp",
+  ".tif",
+  ".tiff",
+  ".ico",
+]);
+
+/** 三类媒体的界面短标签（不写「多媒体」这种笼统词）。 */
+export const MEDIA_KIND_LABELS: Record<MediaKind, string> = {
+  image: "图片",
+  audio: "音频",
+  video: "视频",
+};
+
 /** 按扩展名认音视频；不是就返回 null（**不猜**文件类型）。 */
 export function mediaKindOfName(name: string | null | undefined): MediaKind | null {
   const value = String(name ?? "").trim().toLowerCase();
@@ -82,6 +104,82 @@ export const MEDIA_CAPABILITY_HINT: Record<MediaKind, string> = {
     "视频：按时间点抽样帧交付（抽样，不是逐帧读完）；本机没有可用的转换程序（ffmpeg）时如实说不能抽样",
 };
 
+/**
+ * 一个**真正有文件**的附件到底是哪类媒体：**先认后端 media_kind**（唯一权威），
+ * 没有才按扩展名归类。
+ *
+ * 不猜：后端没声明、扩展名也不在音视频 / 图片名单里 → null（非媒体附件，界面不出媒体事实）。
+ */
+export function mediaKindOfAttachment(input: {
+  name?: string | null;
+  mediaKind?: string | null;
+}): MediaKind | null {
+  const declared = String(input.mediaKind ?? "").trim().toLowerCase();
+  if (declared === "image" || declared === "audio" || declared === "video") return declared;
+  const byName = mediaKindOfName(input.name);
+  if (byName) return byName;
+  const value = String(input.name ?? "").trim().toLowerCase();
+  const dot = value.lastIndexOf(".");
+  if (dot < 0) return null;
+  return IMAGE_EXTS.has(value.slice(dot)) ? "image" : null;
+}
+
+/** 这种格式不能内联预览时的一句话（可打开副本 / 下载，不等于没读到内容）。 */
+export const MEDIA_PREVIEW_UNAVAILABLE: Record<MediaKind, string> = {
+  image: "这种图片格式不能内联预览（可以打开副本或下载）",
+  audio: "这种音频格式不能内联播放（可以打开副本或下载）",
+  video: "这种视频格式不能内联播放（可以打开副本或下载）",
+};
+
+/**
+ * **还没发出**时，一个真实附件已经知道的读取事实。
+ *
+ * 只陈述两件此刻就能确定的事：
+ *   1. 本地能不能直接预览（格式事实）；
+ *   2. 已知限制 / 会怎么读（由本次链路的真实能力决定，不承诺一定看见 / 听见）。
+ * 交付、转写、抽样一律**等本轮真实回执**——草稿阶段绝不说「已交付」。
+ */
+export interface AttachmentMediaPreparationFacts {
+  kind: MediaKind;
+  kindLabel: string;
+  /** 这种格式能不能在 QIO 里直接预览（与「模型实际收到」是两件事） */
+  previewable: boolean;
+  /** 放文件名旁的短事实 */
+  brief: string;
+  /** 展开后逐条说明的限制 / 会怎么读 */
+  limits: string[];
+}
+
+/**
+ * 草稿 / 待发附件：按它自己的媒体类型给出**逐文件**事实（不再在输入区列三条泛化说明）。
+ *
+ * `sendable` 由调用方按 AttachmentRef 的既有发送口径传入（ready 且未 unconfirmed）；
+ * 未就绪时只说「不会随下一条发出」，不假装它会发出去。
+ */
+export function attachmentMediaPreparationOf(
+  attachment: { name?: string | null; mediaKind?: string | null },
+  options: { sendable?: boolean } = {},
+): AttachmentMediaPreparationFacts | null {
+  const kind = mediaKindOfAttachment(attachment);
+  if (!kind) return null;
+  const kindLabel = MEDIA_KIND_LABELS[kind];
+  const previewable = mediaPreviewable(attachment.name);
+  const previewText = previewable ? "可本地预览" : "不能内联预览";
+  const sendable = options.sendable !== false;
+  const briefTail =
+    kind === "video"
+      ? "发出后按时间点抽样（不是逐帧）"
+      : kind === "audio"
+        ? "发出后才知道是否交付或转写"
+        : "发出后才知道是否交付";
+  const brief = sendable
+    ? kindLabel + " · " + previewText + " · " + briefTail
+    : kindLabel + " · " + previewText + " · 还没有准备好，不会随下一条发出";
+  const limits: string[] = [MEDIA_CAPABILITY_HINT[kind]];
+  if (!previewable) limits.push(MEDIA_PREVIEW_UNAVAILABLE[kind]);
+  return { kind, kindLabel, previewable, brief, limits };
+}
+
 export interface MediaFact {
   kind: MediaKind;
   /** 短事实（例如「视频：抽样帧已交付」） */
@@ -96,6 +194,28 @@ export interface MediaFact {
   engine: string;
   /** 这条材料的来源取值（未知时是空串） */
   source: string;
+}
+
+/** 一条消息上的媒体读取事实（与 stores/session 的 MessageMediaFact 同形：结构兼容即可，
+ * 组件层不依赖状态机类型；缺字段就是「没有这条事实」）。 */
+export interface MediaFactInput {
+  id?: string;
+  label?: string;
+  source?: string;
+  read?: boolean;
+  reason?: string;
+  transcript?: string | null;
+  range?: { start?: number | null; end?: number | null } | null;
+  frames?: { at?: number }[] | null;
+  engine?: { provider?: string; model?: string } | null;
+  bytes?: number;
+  at?: string;
+  notes?: string[];
+}
+
+/** 这种文件名对应的格式能不能在 QIO 里直接预览（只用于选择呈现方式，不代表能读内容）。 */
+export function mediaPreviewable(name: string | null | undefined): boolean {
+  return previewKindOf(String(name ?? "")) !== "unsupported";
 }
 
 const SOURCE_LABELS: Record<string, { kind: MediaKind; label: string; read: boolean }> = {

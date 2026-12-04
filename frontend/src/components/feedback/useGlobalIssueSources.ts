@@ -26,11 +26,18 @@ export const GLOBAL_ISSUE_IDS = {
   restore: "restore_failed",
 } as const;
 
+/**
+ * 真实设置分类 id 只有 regular / models / memory / tools / about（views/settings/types.ts）。
+ *
+ * 凭据（Key 接入）与模型分配都在 **models**（模型与服务）里：旧的 cred / model 都不是
+ * 真实分类，点了只会落到空分类 —— 所以这里的深链统一指向 models，并定位 models.panel
+ * （见 issueActions 的 settings 分支与 SHARED_CONTRACT §2.5）。
+ */
 const SETTINGS_CRED: GlobalIssueAction[] = [
-  { label: "打开凭据设置", kind: "settings", section: "cred" },
+  { label: "打开凭据设置", kind: "settings", section: "models" },
 ];
 const SETTINGS_MODEL: GlobalIssueAction[] = [
-  { label: "打开模型设置", kind: "settings", section: "model" },
+  { label: "打开模型设置", kind: "settings", section: "models" },
 ];
 
 /** 凭据提示 → 全局问题（同一时刻只保留一条凭据类问题；按真实文案分型）。 */

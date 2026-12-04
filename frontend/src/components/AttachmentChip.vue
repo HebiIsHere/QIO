@@ -19,11 +19,34 @@ import {
   REFERENCE_CAVEAT,
   attachmentActions,
   humanSize,
+  isSendable,
   stateText,
   type AttachmentRef,
 } from "../services/attachments";
+import {
+  MEDIA_KIND_LABELS,
+  attachmentMediaPreparationOf,
+  mediaFactsOf,
+  mediaKindOfAttachment,
+  mediaPreviewable,
+  type AttachmentMediaPreparationFacts,
+  type MediaFactInput,
+} from "./mediaFacts";
 
-const props = defineProps<{ attachment: AttachmentRef; busy?: boolean; previewable?: boolean }>();
+const props = defineProps<{
+  attachment: AttachmentRef;
+  busy?: boolean;
+  previewable?: boolean;
+  /**
+   * 这个 chip 在哪："draft"（输入区待发，默认）只陈述已经知道的准备 / 预览与不可用能力；
+   * "message"（已经在这条消息上的附件）只陈述真实回执，不猜交付。
+   */
+  context?: "draft" | "message";
+  /** 发出后后端回执的媒体读取事实（MessageItem 按**附件真实 ID**关联后传入） */
+  mediaFacts?: readonly MediaFactInput[];
+  /** 是否已随本轮发送（true/false；缺省 = 还不知道，不宣称） */
+  sentWithTurn?: boolean | null;
+}>();
 const emit = defineEmits<{
   (e: "remove", id: string): void;
   (e: "retry", id: string): void;
@@ -47,6 +70,88 @@ const title = computed(() => {
   if (props.attachment.error) parts.push(props.attachment.error);
   return parts.join("\n");
 });
+
+// -- 逐文件读取事实：草稿说「已经知道的」，消息说「真实回执」 --------------
+
+const isDraft = computed(() => (props.context ?? "draft") === "draft");
+/** 媒体类型：后端 media_kind 优先，缺字段才按扩展名（非媒体 = null，不出媒体事实） */
+const mediaKind = computed(() => mediaKindOfAttachment(props.attachment));
+
+/** 草稿：准备 / 预览 / 已知限制（不承诺交付） */
+const preparation = computed<AttachmentMediaPreparationFacts | null>(() =>
+  isDraft.value
+    ? attachmentMediaPreparationOf(props.attachment, { sendable: isSendable(props.attachment) })
+    : null,
+);
+
+/** 消息：按附件真实 ID 关联到的读取事实（可以多条；每一条都照原样呈现） */
+const receiptFacts = computed(() =>
+  (props.mediaFacts ?? []).map((raw) => ({ raw, fact: mediaFactsOf(raw) })),
+);
+/** 这种格式能不能本地预览（与「模型实际收到」是两件事；不要与 previewable 这个 prop 重名） */
+const canPreviewLocally = computed(() => mediaPreviewable(props.attachment.name));
+const sentText = computed(() =>
+  props.sentWithTurn === true
+    ? "已随本轮发送"
+    : props.sentWithTurn === false
+      ? "未随本轮发送"
+      : "",
+);
+
+/** 文件名旁的短状态：草稿是准备事实；消息是真实回执（含是否随本轮发送） */
+const briefText = computed(() => {
+  if (receiptFacts.value.length) {
+    const labels = receiptFacts.value.map((entry) => entry.fact.label);
+    return [sentText.value, ...labels].filter(Boolean).join(" · ");
+  }
+  if (isDraft.value) return preparation.value?.brief ?? "";
+  if (!mediaKind.value) return "";
+  return [sentText.value, MEDIA_KIND_LABELS[mediaKind.value], "这一轮没有媒体读取事实"]
+    .filter(Boolean)
+    .join(" · ");
+});
+
+/** 展开后的原有事实与原因：一行一条，不堆成一段 */
+const detailLines = computed<string[]>(() => {
+  const lines: string[] = [];
+  if (isDraft.value) {
+    const prep = preparation.value;
+    if (!prep) return lines;
+    lines.push(
+      canPreviewLocally.value
+        ? "本地预览：可用（只代表能在 QIO 里看，不代表模型收到）"
+        : "本地预览：不可用（这种格式不能内联查看）",
+    );
+    lines.push(...prep.limits);
+    lines.push("交付：还没有交付事实——发送后按本轮真实回执说明");
+    return lines;
+  }
+  if (props.sentWithTurn === true) {
+    lines.push("随本轮发送：已随本轮发送（后端受理回执确认了这次绑定）");
+  } else if (props.sentWithTurn === false) {
+    lines.push("随本轮发送：未随本轮发送");
+  }
+  lines.push(
+    canPreviewLocally.value
+      ? "本地预览：可用（与模型是否收到内容无关）"
+      : "本地预览：不可用（这种格式不能内联查看）",
+  );
+  if (!receiptFacts.value.length && mediaKind.value) {
+    lines.push("这一轮没有留下媒体读取事实（可能只加载了元数据），不据此推断是否交付");
+  }
+  return lines;
+});
+
+const hasFacts = computed(() => Boolean(briefText.value) || detailLines.value.length > 0);
+const factsSummary = computed(() => (isDraft.value ? "会怎么读" : "读取事实"));
+
+function formatFactTime(iso: string | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds());
+}
 </script>
 
 <template>
@@ -72,6 +177,52 @@ const title = computed(() => {
         <span class="dot" aria-hidden="true">·</span>
         <span class="state">{{ stateText(attachment) }}</span>
       </span>
+      <!--
+        逐文件读取事实（把输入区泛化的「QIO 会怎么读图片 / 音频 / 视频」挪到这里）：
+        草稿只陈述已经知道的准备 / 预览与不可用能力；消息只陈述真实回执。
+        短状态放在文件名旁；展开后是原有事实与原因。
+      -->
+      <template v-if="hasFacts">
+        <span
+          class="media-brief"
+          :data-kind="mediaKind ?? ''"
+          :data-preview="canPreviewLocally ? 'true' : 'false'"
+          :data-delivered="receiptFacts.some((entry) => entry.fact.read) ? 'true' : 'false'"
+          data-test="attach-media-brief"
+        >{{ briefText }}</span>
+        <details class="fact-more" data-test="attach-fact-more">
+          <summary class="fact-summary" data-test="attach-fact-summary">{{ factsSummary }}</summary>
+          <span class="fact-body" data-test="attach-fact-details">
+            <span
+              v-for="line in detailLines"
+              :key="line"
+              class="fact-line"
+              data-test="attach-fact-line"
+            >{{ line }}</span>
+            <!-- 真实回执：沿用消息区既有的 media-fact 事实口径（按附件真实 ID 关联） -->
+            <span
+              v-for="entry in receiptFacts"
+              :key="entry.raw.id || entry.raw.label || entry.fact.source"
+              class="media-fact"
+              data-test="media-fact"
+              :data-source="entry.fact.source"
+              :data-read="entry.fact.read ? 'true' : 'false'"
+            >
+              <span class="media-fact-head">
+                <span class="media-fact-name" data-test="media-fact-name">{{ attachment.name }}</span>
+                <span class="media-fact-state" data-test="media-fact-label">{{ entry.fact.label }}</span>
+                <span v-if="entry.raw.at" class="media-fact-at mono" data-test="media-fact-at">{{ formatFactTime(entry.raw.at) }}</span>
+              </span>
+              <span class="media-fact-detail" data-test="media-fact-detail">{{ entry.fact.detail }}</span>
+              <span
+                v-if="entry.fact.transcript"
+                class="media-fact-transcript"
+                data-test="media-fact-transcript"
+              >{{ entry.fact.transcript }}</span>
+            </span>
+          </span>
+        </details>
+      </template>
       <!-- 失败原因必须**用户可见**（契约 §1.4）：不能只留在服务端日志里 -->
       <span
         v-if="attachment.error"
@@ -295,6 +446,74 @@ const title = computed(() => {
   font-size: 10px;
   color: var(--text-muted);
   overflow-wrap: anywhere;
+}
+/* 逐文件读取事实：短状态挨着文件名；展开后是原有事实与原因 */
+.media-brief {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.fact-more {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 10px;
+}
+.fact-summary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--link);
+}
+.fact-summary::-webkit-details-marker {
+  display: none;
+}
+.fact-summary::after {
+  content: " ▸";
+  font-size: 9px;
+}
+.fact-more[open] .fact-summary::after {
+  content: " ▾";
+}
+.fact-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+.fact-line {
+  overflow-wrap: anywhere;
+}
+.fact-body .media-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 2px 0;
+  color: var(--text-secondary);
+}
+.media-fact-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: baseline;
+}
+.media-fact-name {
+  color: var(--text-primary);
+}
+.media-fact-state {
+  color: var(--text-secondary);
+}
+.media-fact-detail,
+.media-fact-transcript {
+  overflow-wrap: anywhere;
+}
+.media-fact-transcript {
+  white-space: pre-wrap;
+  color: var(--text-secondary);
 }
 .chip-actions {
   display: flex;

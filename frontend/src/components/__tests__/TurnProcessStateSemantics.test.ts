@@ -17,7 +17,7 @@
  * 运行：cd frontend; npx vitest run src/components/__tests__/TurnProcessStateSemantics.test.ts
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { nextTick } from "vue";
 import { readFileSync } from "node:fs";
@@ -30,16 +30,62 @@ import {
   type TurnStage,
 } from "../../stores/session";
 import { resetProcessState } from "../../stores/turnProcess";
+import { useUiStore } from "../../stores/ui";
+import { settingsReveal } from "../../views/settings/reveal";
 
-const { getTrace, respondApproval } = vi.hoisted(() => ({
+const { getTrace, respondApproval, getCatalog } = vi.hoisted(() => ({
   getTrace: vi.fn(async () => ({ turn_id: "turn_1", duration_ms: 0, phases: {} })),
   respondApproval: vi.fn(async () => ({ ok: true })),
+  getCatalog: vi.fn(),
 }));
 
 vi.mock("../../services/api", () => ({
   api: { getTrace, respondApproval, getUISettings: vi.fn() },
   ApiError: class ApiError extends Error {},
 }));
+
+// 主对话可用性复核只走这一条真实读取（按需触发：只有 credential_unavailable 终态才会用到）。
+vi.mock("../../services/modelCatalog", () => ({
+  modelCatalogApi: { getCatalog },
+}));
+
+function catalog(over: {
+  effective?: Record<string, unknown> | null;
+  resolved?: Record<string, unknown> | null;
+} = {}) {
+  return {
+    connections: [{ credentialId: "cred_1", name: "本机连接" }],
+    default: null,
+    usages: [
+      {
+        usageKey: "main-chat",
+        label: "主对话",
+        effective: over.effective ?? null,
+        resolved: over.resolved ?? null,
+      },
+    ],
+    discovery: {},
+  };
+}
+
+const CHAT_AVAILABLE = catalog({
+  effective: {
+    ok: true,
+    usable: true,
+    credentialId: "cred_1",
+    modelId: "model_main",
+    unavailableReason: "",
+  },
+});
+const CHAT_UNAVAILABLE = catalog({
+  effective: {
+    ok: false,
+    usable: false,
+    credentialId: null,
+    modelId: null,
+    unavailableReason: "连接已停用",
+  },
+});
 
 function msg(partial: Partial<StreamMessage> & { id: string; role: StreamMessage["role"] }): StreamMessage {
   return {
@@ -310,5 +356,176 @@ describe("§四.8：第一层状态与次级信息分层", () => {
       cssBlock(".tp-detail"),
       "长状态说明必须能任意位置折行（不能把状态与展开入口挤出可见区）",
     ).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+});
+
+// -- R27-C2：结构化终态 unavailable + credential_unavailable 的就地恢复 ----------
+
+function mountNoCredential(over: Partial<TurnFacts> = {}, props: Record<string, unknown> = {}) {
+  return mountProcess({
+    turnId: "turn_u",
+    facts: facts({
+      turnId: "turn_u",
+      status: "unavailable",
+      reasonCode: "credential_unavailable",
+      reason: "还没有配置可用的模型凭据（设置 → 凭据），这一轮没有开始。",
+      stoppedBy: "system",
+      actions: [],
+      ...over,
+    }),
+    ...props,
+  });
+}
+
+function attachment(): Record<string, unknown> {
+  return { id: "att_1", name: "纪要.txt", sizeBytes: 3, kind: "copy", display: "已保存副本", state: "ready", error: null };
+}
+
+function registerUserTurn(session: ReturnType<typeof useSessionStore>, turnId: string) {
+  session.messages.push(
+    msg({
+      id: "m_" + turnId,
+      role: "user",
+      content: "继续之前的对话",
+      turnId,
+      attachmentIds: ["att_1"],
+      attachments: [attachment() as never],
+    }),
+  );
+}
+
+describe("R27-C2：未开始（缺凭据）的就地恢复", () => {
+  beforeEach(() => {
+    getCatalog.mockReset();
+    getCatalog.mockResolvedValue(CHAT_UNAVAILABLE);
+    settingsReveal.target = null;
+  });
+
+  it("结构化 unavailable + credential_unavailable：显示「未开始」+ 警示图标 + 配置模型；总耗时只在按需详情里", async () => {
+    const { w } = mountNoCredential();
+    await flushPromises();
+    await nextTick();
+
+    const region = w.find("[data-test='turn-process']");
+    expect(region.attributes("data-state")).toBe("waiting");
+    const status = w.find("[data-test='turn-process-status']").text();
+    expect(status).toContain("未开始");
+    expect(status).not.toContain("未完成");
+    expect(w.find("[data-test='turn-process-warning']").exists(), "警示图标要在").toBe(true);
+    expect(w.find("[data-test='turn-process-action-configure-model']").exists()).toBe(true);
+    // 总耗时不在默认可见区（状态行），只保留在按需详情里
+    expect(w.find("[data-test='turn-process-duration']").exists()).toBe(false);
+    const detail = w.find("[data-test='turn-process-outcome-detail']");
+    expect(detail.exists()).toBe(true);
+    expect((detail.element as HTMLDetailsElement).open).toBe(false);
+    expect(detail.find("[data-test='turn-process-outcome-timing']").exists()).toBe(true);
+    // 旧提示里的菜单路径不再复述：动作已经直接给出真实入口
+    expect(w.find("[data-test='turn-process-reason']").text()).not.toContain("设置 → 凭据");
+    expect(w.find("[data-test='turn-process-reason']").text()).toContain("没有配置可用的模型凭据");
+    w.unmount();
+  });
+
+  it("配置模型走真实设置深链（models + models.panel），绝不自动重发", async () => {
+    const { w } = mountNoCredential();
+    await flushPromises();
+    const ui = useUiStore();
+    ui.settingsSection = null;
+
+    await w.find("[data-test='turn-process-action-configure-model']").trigger("click");
+    await flushPromises();
+
+    expect(ui.settingsSection).toBe("models");
+    expect(settingsReveal.target?.key).toBe("models.panel");
+    // 只有用户主动动作：没有自动发任何一轮
+    expect(getTrace).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("模型确认可用 + 原轮文本可恢复：出现用户主动「重新发送」，走 retryTurn 保留附件与 retryOfTurnId", async () => {
+    getCatalog.mockResolvedValue(CHAT_AVAILABLE);
+    const { w, session } = mountNoCredential();
+    await flushPromises();
+    registerUserTurn(session, "turn_u");
+    await nextTick();
+    const sendMock = vi.fn(async () => true);
+    session.send = sendMock as unknown as typeof session.send;
+
+    const probe = w.find("[data-test='turn-process-model-probe']").text();
+    expect(probe).toContain("主对话可用");
+    const resend = w.find("[data-test='turn-process-action-resend']");
+    expect(resend.exists()).toBe(true);
+    await resend.trigger("click");
+    await flushPromises();
+
+    expect(sendMock).toHaveBeenCalledTimes(1);
+    const call = sendMock.mock.calls[0] as unknown[];
+    expect(call[0]).toBe("继续之前的对话");
+    expect(call[1]).toEqual(["att_1"]);
+    expect((call[2] as { id: string }[])[0].id).toBe("att_1");
+    expect(call[3]).toEqual({ retryOfTurnId: "turn_u" });
+    w.unmount();
+  });
+
+  it("模型不可用 / 读不到：不出现「重新发送」，如实说原因并可重新检查", async () => {
+    getCatalog.mockResolvedValue(CHAT_UNAVAILABLE);
+    const { w, session } = mountNoCredential();
+    await flushPromises();
+    registerUserTurn(session, "turn_u");
+    await nextTick();
+    expect(w.find("[data-test='turn-process-model-probe']").text()).toContain("连接已停用");
+    expect(w.find("[data-test='turn-process-action-resend']").exists()).toBe(false);
+    expect(w.find("[data-test='turn-process-action-recheck']").exists()).toBe(true);
+
+    getCatalog.mockRejectedValueOnce(new Error("目录读不到"));
+    await w.find("[data-test='turn-process-action-recheck']").trigger("click");
+    await flushPromises();
+    expect(w.find("[data-test='turn-process-model-probe']").text()).toContain("没读到模型状态");
+    expect(w.find("[data-test='turn-process-model-probe']").text()).toContain("可以重新检查");
+    expect(w.find("[data-test='turn-process-action-resend']").exists()).toBe(false);
+
+    getCatalog.mockResolvedValue(CHAT_AVAILABLE);
+    await w.find("[data-test='turn-process-action-recheck']").trigger("click");
+    await flushPromises();
+    expect(w.find("[data-test='turn-process-action-resend']").exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("找不到原轮文本：不出现「重新发送」，给出可靠出口说明", async () => {
+    getCatalog.mockResolvedValue(CHAT_AVAILABLE);
+    const { w } = mountNoCredential();
+    await flushPromises();
+    expect(w.find("[data-test='turn-process-action-resend']").exists()).toBe(false);
+    expect(w.find("[data-test='turn-process-resend-missing']").text()).toContain("找不到");
+    w.unmount();
+  });
+
+  it("旧记录缺错误码：保持兼容「未完成」，不出配置模型、也不按中文关键词猜原因", async () => {
+    const { w } = mountNoCredential({ reasonCode: null, status: "unavailable" });
+    await flushPromises();
+    const status = w.find("[data-test='turn-process-status']").text();
+    expect(status).toContain("未完成");
+    expect(status).not.toContain("未开始");
+    expect(w.find("[data-test='turn-process-warning']").exists()).toBe(false);
+    expect(w.find("[data-test='turn-process-credential-fix']").exists()).toBe(false);
+    expect(getCatalog).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("其它终态语义不变：排队仍说「等待开始」，失败仍说「已失败」", async () => {
+    const queued = mountProcess({ turnId: "turn_q", facts: null, running: false, queued: true });
+    await nextTick();
+    expect(queued.w.find("[data-test='turn-process-status']").text()).toContain("等待开始");
+    expect(queued.w.find("[data-test='turn-process-credential-fix']").exists()).toBe(false);
+    queued.w.unmount();
+
+    const failed = mountProcess({
+      turnId: "turn_f",
+      facts: facts({ turnId: "turn_f", status: "failed", reason: "模型服务没有响应", reasonCode: "provider_error", actions: ["retry"] }),
+    });
+    await nextTick();
+    expect(failed.w.find("[data-test='turn-process-status']").text()).toContain("已失败");
+    expect(failed.w.find("[data-test='turn-process-credential-fix']").exists()).toBe(false);
+    expect(getCatalog).not.toHaveBeenCalled();
+    failed.w.unmount();
   });
 });

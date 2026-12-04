@@ -10,6 +10,7 @@ import GlobalIssuePanel from "../GlobalIssuePanel.vue";
 import { useGlobalIssuesStore, type GlobalIssue } from "../../../stores/globalIssues";
 import { useModalArbiterStore } from "../../../stores/modalArbiter";
 import { useUiStore } from "../../../stores/ui";
+import { settingsReveal } from "../../../views/settings/reveal";
 
 function issue(over: Partial<GlobalIssue> = {}): GlobalIssue {
   return {
@@ -88,17 +89,21 @@ describe("全局异常入口：数量 + 逐项 + 诊断折叠", () => {
     w.unmount();
   });
 
-  it("处理动作指向设置页真实分区；动作后收起面板", async () => {
+  it("处理动作指向真实设置分区 models，并请求定位 models.panel；动作后收起面板", async () => {
     const issues = useGlobalIssuesStore();
     const ui = useUiStore();
-    issues.upsert(issue({ id: "no_credentials", kind: "no_credentials", title: "没有可用的模型凭据", actions: [{ label: "打开凭据设置", kind: "settings", section: "cred" }] }));
+    settingsReveal.target = null;
+    issues.upsert(issue({ id: "no_credentials", kind: "no_credentials", title: "没有可用的模型凭据", actions: [{ label: "打开凭据设置", kind: "settings", section: "models" }] }));
     issues.openPanel();
     const w = mount(GlobalIssuePanel, { attachTo: document.body });
     await tick();
 
     await w.find('[data-test="global-issue-action-no_credentials"]').trigger("click");
     await tick();
-    expect(ui.settingsSection).toBe("cred");
+    expect(ui.settingsSection).toBe("models");
+    // 模型面板是异步挂载的：动作只发定位请求（切分类 / 等真实控件由设置页负责）
+    const reveal = settingsReveal.target as { key: string } | null;
+    expect(reveal?.key).toBe("models.panel");
     expect(issues.panelOpen).toBe(false);
     w.unmount();
   });

@@ -26,6 +26,7 @@ import {
   useApprovalsStore,
   type ApprovalBudget,
 } from "../stores/approvals";
+import type { CatalogResponse } from "../services/modelCatalog";
 import {
   currentStageOf,
   groupTurnItems,
@@ -40,6 +41,8 @@ import {
   fileReadFailureName,
   isFileReadFailureTool,
 } from "./toolFailureFacts";
+// 行内恢复动作复用全局问题的处理入口（同一套设置深链，不各写一份）
+import { runGlobalIssueAction } from "./feedback/issueActions";
 import {
   isProcessExpanded,
   isProcessManual,
@@ -319,6 +322,208 @@ const runningToolLabel = computed(
   () => runningTools.value[0]?.presentation?.title || runningTools.value[0]?.toolName || "",
 );
 
+// -- 结构化终态：缺凭据导致这一轮**没有开始**（unavailable + credential_unavailable） --
+
+/**
+ * 只认后端**结构化**事实：status === "unavailable" 且 reason_code === "credential_unavailable"。
+ *
+ * 旧记录没有错误码时一律保持兼容（继续按「未完成」呈现），**绝不用中文关键词猜原因**；
+ * 其它终态（incomplete / failed / cancelled / 已受理 / 排队 / 等待审批）各自语义不变。
+ */
+const noCredential = computed(
+  () =>
+    !!props.facts &&
+    props.facts.status === "unavailable" &&
+    props.facts.reasonCode === "credential_unavailable",
+);
+
+/** 菜单路径属于「旧提示」：结构化状态已经给了真实动作，就不再让用户去找菜单。 */
+function withoutMenuPathHints(text: string): string {
+  return text
+    .replace(/[（(][^（）()]*设置\s*(?:→|->|›|>)[^（）()]*[）)]/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/** 这类状态的短原因：清掉菜单路径，动作由下面的「配置模型」直接给。 */
+const noCredentialReason = computed(() => {
+  const raw = String(props.facts?.reason ?? "").trim();
+  const cleaned = withoutMenuPathHints(raw);
+  return cleaned || "还没有配置可用的模型凭据，这一轮没有开始。";
+});
+
+// -- 主对话模型可用性复核（按需；复用 ModelServicesPanel 的 effective/resolved 口径） --
+
+type ModelProbeState = "idle" | "checking" | "available" | "unavailable" | "error";
+const MERGED_CHAT_KEYS = ["main-chat", "general-chat"] as const;
+const modelProbe = ref<ModelProbeState>("idle");
+const modelProbeReason = ref("");
+const modelProbeTarget = ref<{ credentialId: string; modelId: string; connectionName: string } | null>(
+  null,
+);
+let probeSeq = 0;
+let probeAbort: AbortController | null = null;
+
+/** 合并行的实际生效目标：effective 优先；缺字段才回退 resolved（与 ModelServicesPanel 同一口径）。 */
+function chatTargetOf(catalog: CatalogResponse): {
+  available: boolean;
+  reason: string;
+  target: { credentialId: string; modelId: string; connectionName: string } | null;
+} {
+  const pick = (key: string) => catalog.usages.find((usage) => usage.usageKey === key) ?? null;
+  const primary = pick(MERGED_CHAT_KEYS[0]) ?? pick(MERGED_CHAT_KEYS[1]);
+  if (!primary) {
+    return { available: false, reason: "模型目录里没有主对话用途的记录", target: null };
+  }
+  const siblingKey = primary.usageKey === MERGED_CHAT_KEYS[0] ? MERGED_CHAT_KEYS[1] : MERGED_CHAT_KEYS[0];
+  const effective = primary.effective ?? pick(siblingKey)?.effective ?? null;
+  const connectionName = (credentialId: string | null) =>
+    catalog.connections.find((item) => item.credentialId === credentialId)?.name ||
+    credentialId ||
+    "";
+  if (effective) {
+    if (!effective.ok || !effective.usable || !effective.credentialId || !effective.modelId) {
+      return {
+        available: false,
+        reason: effective.unavailableReason || "运行时没有解析到可用的主对话模型",
+        target: null,
+      };
+    }
+    return {
+      available: true,
+      reason: "",
+      target: {
+        credentialId: effective.credentialId,
+        modelId: effective.modelId,
+        connectionName: connectionName(effective.credentialId),
+      },
+    };
+  }
+  const resolved = primary.resolved;
+  if (!resolved) {
+    return { available: false, reason: "还没有解析出主对话实际使用的模型", target: null };
+  }
+  if (!resolved.usable) {
+    return {
+      available: false,
+      reason: resolved.unavailableReason || "运行时解析到的模型当前不可用",
+      target: null,
+    };
+  }
+  return {
+    available: true,
+    reason: "",
+    target: {
+      credentialId: resolved.credentialId,
+      modelId: resolved.modelId,
+      connectionName: resolved.credentialName || connectionName(resolved.credentialId),
+    },
+  };
+}
+
+/**
+ * 按需复核主对话现在到底能不能用（只读目录，不联网）。
+ *
+ * 读取失败或状态未知都**保留可重查**：不把「没读到」说成不可用，也不把上一次的结论当现在的事实。
+ * 切换话题 / 轮次变化 / 组件卸载后，迟到的响应不再写入（请求代次 + abort）。
+ */
+async function probeModelAvailability(): Promise<void> {
+  if (!noCredential.value) return;
+  const seq = ++probeSeq;
+  probeAbort?.abort();
+  const controller = new AbortController();
+  probeAbort = controller;
+  modelProbe.value = "checking";
+  modelProbeReason.value = "";
+  try {
+    const { modelCatalogApi } = await import("../services/modelCatalog");
+    const catalog = await modelCatalogApi.getCatalog({ usageKey: "main-chat", signal: controller.signal });
+    if (seq !== probeSeq || !noCredential.value) return;
+    const fact = chatTargetOf(catalog);
+    modelProbeTarget.value = fact.target;
+    modelProbe.value = fact.available ? "available" : "unavailable";
+    modelProbeReason.value = fact.reason;
+  } catch (error) {
+    if (seq !== probeSeq) return;
+    modelProbe.value = "error";
+    modelProbeReason.value =
+      String((error as Error)?.message ?? "").trim() || "没有读到模型状态（可以重试）";
+  } finally {
+    if (seq === probeSeq) probeAbort = null;
+  }
+}
+
+/** 只在这类结构化状态出现时复核一次；后续由用户显式「重新检查」触发。 */
+watch(
+  noCredential,
+  (value) => {
+    if (value && modelProbe.value === "idle") void probeModelAvailability();
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => {
+  probeSeq += 1;
+  probeAbort?.abort();
+  probeAbort = null;
+});
+
+const modelProbeText = computed(() => {
+  const target = modelProbeTarget.value;
+  switch (modelProbe.value) {
+    case "checking":
+      return "正在检查主对话现在能不能用…";
+    case "available":
+      return target
+        ? "主对话可用：" + (target.connectionName || target.credentialId) + " / " + target.modelId
+        : "主对话可用";
+    case "unavailable":
+      return "主对话现在不可用：" + (modelProbeReason.value || "还没有可用的模型目标");
+    case "error":
+      return "没读到模型状态：" + modelProbeReason.value + "（可以重新检查）";
+    default:
+      return "";
+  }
+});
+
+/** 「重新发送」只在**模型确认可用**且这一轮的原文本还能找回时出现；是否发送由用户点。 */
+const retryText = computed(() => (props.turnId ? (session.userMessageFor(props.turnId)?.content ?? "").trim() : ""));
+const canResendAfterFix = computed(
+  () => noCredential.value && modelProbe.value === "available" && !!retryText.value,
+);
+const configureBusy = ref(false);
+const resendBusy = ref(false);
+const resendNotice = ref("");
+let resendSeq = 0;
+
+/** 设置深链：复用全局问题的处理动作（models 分类 + models.panel 锚点），不自动重发。 */
+async function configureModel(): Promise<void> {
+  if (configureBusy.value) return;
+  configureBusy.value = true;
+  try {
+    await runGlobalIssueAction({ label: "配置模型", kind: "settings", section: "models" });
+  } finally {
+    configureBusy.value = false;
+  }
+}
+
+async function resendAfterFix(): Promise<void> {
+  const turnId = props.turnId;
+  if (!turnId || !canResendAfterFix.value || resendBusy.value) return;
+  const seq = ++resendSeq;
+  resendBusy.value = true;
+  resendNotice.value = "";
+  try {
+    const ok = await session.retryTurn(turnId);
+    if (seq !== resendSeq) return;
+    if (!ok) {
+      resendNotice.value =
+        session.turnActionFeedback[turnId] || session.lastError || "重新发送没有成功（可以再试一次）";
+    }
+  } finally {
+    if (seq === resendSeq) resendBusy.value = false;
+  }
+}
+
 const STATUS_WORD: Record<string, string> = {
   /**
    * completed 只代表「这一轮回复流程正常结束」，不代表用户目标已完成，
@@ -418,6 +623,8 @@ const statusWord = computed(() => {
     return session.turnPhase === "generating" ? "运行中" : "正在处理";
   }
   if (props.queued) return "等待开始";
+  // 结构化事实：缺凭据导致这一轮**没有开始**（不是「未完成」，也不是「已失败」）。
+  if (noCredential.value) return "未开始";
   if (props.facts) {
     /**
      * 回复流程正常结束、但确实有「还在等用户确认」的结构化事实时，
@@ -495,6 +702,8 @@ const statusDetail = computed(() => {
 const dataState = computed(() => {
   if (props.running) return "running";
   if (props.queued) return "waiting";
+  // 未开始：用警示档（不是成功绿，也不是失败红）
+  if (noCredential.value) return "waiting";
   if (props.facts?.status === "failed") return "failed";
   if (props.facts?.status === "cancelled" || props.facts?.status === "stopped") return "stopped";
   // 不完整结束：既不是成功（绿），也不是失败（红）—— 它是「未完成」这一档
@@ -505,7 +714,9 @@ const dataState = computed(() => {
 // -- 问题 7：结束原因 + 确实可用的操作 ---------------------------------
 
 /** 后端给的一句话人话原因；没有就是空串（旧记录不伪造原因） */
-const reasonLine = computed(() => props.facts?.reason ?? "");
+const reasonLine = computed(() =>
+  noCredential.value ? noCredentialReason.value : (props.facts?.reason ?? ""),
+);
 /**
  * 渲染用的可用动作（K3.4 防御性归一）：
  * 历史或旧留痕里的 cancelled + resend 是一个点不通的死按钮（resend 只对 interrupted
@@ -553,7 +764,7 @@ const outcomeDetail = computed(() => {
   const facts = props.facts;
   if (!facts) return "";
   return [
-    facts.reason ? `原因：${facts.reason}` : "",
+    facts.reason ? `原因：${noCredential.value ? noCredentialReason.value : facts.reason}` : "",
     facts.errorText ? `错误：${facts.errorText}` : "",
     facts.reasonCode ? `原因码：${facts.reasonCode}` : "",
     facts.stoppedBy ? `由谁停止：${facts.stoppedBy === "user" ? "你" : "系统"}` : "",
@@ -564,7 +775,9 @@ const outcomeDetail = computed(() => {
 const hasActions = computed(
   () => actionButtons.value.length > 0 || !!actionNote.value || !!actionFeedback.value,
 );
-const hasOutcome = computed(() => !!reasonLine.value || hasActions.value || !!continueHint.value);
+const hasOutcome = computed(
+  () => !!reasonLine.value || hasActions.value || !!continueHint.value || noCredential.value,
+);
 
 function runAction(kind: "retry" | "resend") {
   const id = props.turnId;
@@ -773,6 +986,13 @@ onBeforeUnmount(() => {
         @click="toggleHistory"
       >
         <span class="tp-dot" aria-hidden="true"></span>
+        <!-- 未开始：结构化终态（缺凭据）用与审批一致的警示图标，不是成功绿 / 失败红 -->
+        <span
+          v-if="noCredential"
+          class="tp-warn"
+          aria-hidden="true"
+          data-test="turn-process-warning"
+        >!</span>
         <span class="tp-state">{{ statusWord }}</span>
         <span v-if="statusDetail" class="tp-detail">{{ statusDetail }}</span>
         <span v-if="hasDrawer" class="tp-chev" aria-hidden="true">{{ historyOpen ? "▾" : "▸" }}</span>
@@ -781,7 +1001,12 @@ onBeforeUnmount(() => {
         耗时入口：这里**不传 status** —— 状态词由过程区状态行唯一负责，面板只输出「耗时 X」。
         （注释里不写状态词本身：DOM 文本计数断言不该被注释污染。）
       -->
-      <span v-if="turnId && !running" class="tp-duration" data-test="turn-process-duration">
+      <!-- 未开始（缺凭据）：总耗时移入按需详情，状态行只留「未开始」与下一步 -->
+      <span
+        v-if="turnId && !running && !noCredential"
+        class="tp-duration"
+        data-test="turn-process-duration"
+      >
         <TurnTimingPanel
           :turn-id="turnId"
           :duration-ms="facts?.durationMs ?? null"
@@ -811,6 +1036,55 @@ onBeforeUnmount(() => {
           {{ actionNote }}
         </span>
       </div>
+      <!--
+        未开始（缺凭据）的就地恢复：配置模型走真实设置深链；模型可用且原轮文本可恢复时
+        才给用户主动的「重新发送」（走 session.retryTurn，保留附件与 retry_of_turn_id）。
+        设置返回不自动重发；读取失败 / 未知保留可重查。
+      -->
+      <div v-if="noCredential" class="tp-fix" data-qio-fit data-test="turn-process-credential-fix">
+        <p class="tp-fix-probe" role="status" data-test="turn-process-model-probe">
+          {{ modelProbeText }}
+        </p>
+        <div class="tp-outcome-actions" data-test="turn-process-fix-actions">
+          <button
+            class="qio-btn"
+            type="button"
+            data-test="turn-process-action-configure-model"
+            :disabled="configureBusy || actionBusy"
+            @click="configureModel"
+          >
+            配置模型
+          </button>
+          <button
+            v-if="canResendAfterFix"
+            class="qio-btn primary"
+            type="button"
+            data-test="turn-process-action-resend"
+            :disabled="resendBusy || actionBusy"
+            :aria-busy="resendBusy ? 'true' : undefined"
+            @click="resendAfterFix"
+          >
+            重新发送
+          </button>
+          <button
+            v-if="modelProbe === 'error' || modelProbe === 'unavailable'"
+            class="qio-btn quiet"
+            type="button"
+            data-test="turn-process-action-recheck"
+            @click="probeModelAvailability"
+          >
+            重新检查
+          </button>
+          <span
+            v-if="!retryText"
+            class="tp-outcome-note"
+            data-test="turn-process-resend-missing"
+          >找不到这一轮的用户消息：请从原话题重新发送</span>
+        </div>
+        <p v-if="resendNotice" class="tp-outcome-err" role="status" data-test="turn-process-resend-error">
+          {{ resendNotice }}
+        </p>
+      </div>
       <p
         v-if="continueHint"
         class="tp-outcome-hint"
@@ -823,14 +1097,26 @@ onBeforeUnmount(() => {
         {{ actionFeedback }}
       </p>
       <details
-        v-if="outcomeDetail"
+        v-if="outcomeDetail || noCredential"
         class="tp-outcome-detail"
         data-qio-fit
         data-test="turn-process-outcome-detail"
       >
         <summary>详情</summary>
         <!-- 不再套一层 160px 的小滚动窗口：详情在同一阅读区里自然展开 -->
-        <pre class="tp-outcome-pre mono" data-qio-fit>{{ outcomeDetail }}</pre>
+        <pre v-if="outcomeDetail" class="tp-outcome-pre mono" data-qio-fit>{{ outcomeDetail }}</pre>
+        <!-- 未开始：计时数据保留，但只在按需详情里出现（状态行不占位） -->
+        <div
+          v-if="noCredential && turnId"
+          class="tp-outcome-timing"
+          data-test="turn-process-outcome-timing"
+        >
+          <TurnTimingPanel
+            :turn-id="turnId"
+            :duration-ms="facts?.durationMs ?? null"
+            :queue-ms="facts?.queueMs ?? null"
+          />
+        </div>
       </details>
     </div>
 
@@ -1057,6 +1343,26 @@ onBeforeUnmount(() => {
   font-size: var(--fs-sm);
   color: var(--text-secondary);
 }
+/* 未开始（缺凭据）的警示图标：与审批卡的警示标记同一套（! + 警示色圆底） */
+.tp-warn {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--warning);
+  color: var(--bg-surface);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+.turn-process[data-state="waiting"] .tp-state {
+  color: var(--warning);
+}
 .turn-process[data-state="running"] .tp-state {
   color: var(--text-strong);
 }
@@ -1087,6 +1393,27 @@ onBeforeUnmount(() => {
 .tp-duration {
   display: inline-flex;
   align-items: baseline;
+}
+/* 未开始（缺凭据）的就地恢复：配置模型 / 重新发送 / 重新检查 */
+.tp-fix {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 2px 0 2px 4px;
+  padding-left: var(--sp-3);
+  border-left: 1px solid var(--border-warning, var(--warning));
+}
+.tp-fix-probe {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.tp-outcome-timing {
+  margin-top: var(--sp-2);
+  display: flex;
+  flex-direction: column;
 }
 /* 结束原因与可用操作：失败/停止时最该先看到的东西 */
 .tp-outcome {

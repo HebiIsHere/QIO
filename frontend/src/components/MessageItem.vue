@@ -10,7 +10,7 @@ import { fileReadFailureOf } from "./toolFailureFacts";
 import { splitSystemAnnotation, useSessionStore } from "../stores/session";
 import { useEventStore } from "../stores/events";
 import { useUiStore } from "../stores/ui";
-import type { MessageAttachment, StreamMessage } from "../stores/session";
+import type { MessageAttachment, MessageMediaFact, StreamMessage } from "../stores/session";
 import {
   hasExecutionTaskLocator,
   isExecutionTaskLocatable,
@@ -414,13 +414,48 @@ async function locateTask(): Promise<void> {
 // -- 多媒体附件的读取事实（契约 §4.4）：只显示已经发生的事 ------------------
 
 /**
- * 多媒体事实行（与附件行分开）：每一条都带**真实原因**与**时间位置**。
+ * 媒体读取事实按**附件真实 ID**关联（契约 §4.4）：
+ * * 对得上附件 id 的 → 挂到那一个 AttachmentChip 上（短状态在文件名旁，展开看原有事实）；
+ * * 对不上（卡片 id / 缺 id 的旧记录）→ 留在下面的兼容详情里独立显示；
+ * 绝不按重名文件猜归属，也绝不让两条同 ID 的附件互相串。
+ */
+const mediaFactsByAttachment = computed(() => {
+  const known = new Set(attachmentChips.value.map((item) => String(item.id)));
+  const map = new Map<string, MessageMediaFact[]>();
+  for (const raw of props.message.mediaFacts ?? []) {
+    const id = String(raw.id ?? "");
+    if (!id || !known.has(id)) continue;
+    const bucket = map.get(id) ?? [];
+    bucket.push(raw);
+    map.set(id, bucket);
+  }
+  return map;
+});
+function mediaFactsForAttachment(id: string): MessageMediaFact[] {
+  return mediaFactsByAttachment.value.get(String(id)) ?? [];
+}
+/**
+ * 「是否随本轮发送」这一真实回执：只有后端受理（拿到 turn_id / 已进入队列）才敢说已发送；
+ * 还没有受理时不宣称（发送中 / 结果未知各自有既有提示）。
+ */
+const sentWithTurn = computed<boolean | null>(() => {
+  const message = props.message;
+  if (message.queued) return true;
+  return message.turnId ? true : null;
+});
+
+/**
+ * 兼容详情：对不上附件 ID 的旧记录事实（卡片 id / 缺 id）独立列出。
  *
- * 五态词是分开报告的（附件已保存 → 预览可用 → 内容已处理 → 已交付模型 → 回答已完成）：
- * 这里只说「本次读到/没读到什么」，绝不把「已交付」说成「模型已理解」。
+ * 每一条都带**真实原因**与**时间位置**；五态词分开报告，
+ * 只说「本次读到/没读到什么」，绝不把「已交付」说成「模型已理解」。
  */
 const mediaFactRows = computed(() => {
-  const list = props.message.mediaFacts ?? [];
+  const known = new Set(attachmentChips.value.map((item) => String(item.id)));
+  const list = (props.message.mediaFacts ?? []).filter((raw) => {
+    const id = String(raw.id ?? "");
+    return !id || !known.has(id);
+  });
   return list.map((raw, index) => {
     const fact = mediaFactsOf({
       source: raw.source,
@@ -618,8 +653,11 @@ function removeOne(id: string) {
         >
           <AttachmentChip
             :attachment="a"
+            context="message"
             :busy="attachBusyId === a.id"
             :previewable="canPreview(a)"
+            :media-facts="mediaFactsForAttachment(a.id)"
+            :sent-with-turn="sentWithTurn"
             @open="openOne"
             @relocate="relocateOne"
             @retry="retryOne"
@@ -639,6 +677,10 @@ function removeOne(id: string) {
         data-qio-fit
         data-test="message-media-facts"
       >
+        <!-- 旧记录 / 卡片 id：没有对应附件 ID 的事实独立显示，按原样列出，不按文件名猜归属 -->
+        <p class="media-facts-note" data-test="message-media-facts-note">
+          这些读取事实没有对应的附件 ID（旧记录）：按原样列出，不按文件名猜归属。
+        </p>
         <p
           v-for="row in mediaFactRows"
           :key="row.key"
@@ -1013,6 +1055,12 @@ function removeOne(id: string) {
   margin: var(--sp-1) 0 0;
   padding-left: var(--sp-2);
   border-left: 2px solid var(--border-subtle);
+}
+.media-facts-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 .media-fact {
   display: flex;
