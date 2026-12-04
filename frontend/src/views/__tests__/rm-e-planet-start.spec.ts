@@ -163,9 +163,21 @@ async function openOverview(w: ReturnType<typeof mountView>, topicId = "t1") {
   await flushPromises();
 }
 
-/** 概览底部的「继续讨论 / 回到对话继续」 */
+/** 概览底部的「继续这个话题」（浏览的是别的话题时才出现） */
 async function clickOverviewContinue(w: ReturnType<typeof mountView>) {
   await w.find("[data-memory-overview] [data-memory-continue]").trigger("click");
+  await flushPromises();
+}
+
+/** 同话题停在历史位置时的显式「到最新位置」 */
+async function clickOverviewLatest(w: ReturnType<typeof mountView>) {
+  await w.find("[data-memory-overview] [data-memory-latest]").trigger("click");
+  await flushPromises();
+}
+
+/** 当前话题概览的「回到对话」：只关星球层 */
+async function clickOverviewReturnChat(w: ReturnType<typeof mountView>) {
+  await w.find("[data-memory-overview] [data-memory-return-chat]").trigger("click");
   await flushPromises();
 }
 
@@ -232,10 +244,13 @@ beforeEach(() => {
 });
 
 describe("明确改变起点时只发一个原子导航命令", () => {
-  it("进入话题最新位置：只发一次 setAnchor，取消命令 0 次，界面提示随即撤下", async () => {
+  it("同话题显式「到最新位置」：只发一次 setAnchor，取消命令 0 次，界面提示随即撤下", async () => {
     const pinia = newPinia();
     const session = useSessionStore();
     session.currentTopicId = "t1";
+    // 真实前提：对话当前正停在一段历史片段上（所以「到最新位置」才是有意义的动作）
+    session.anchorFragmentId = "f-old";
+    session.anchorHistoric = true;
     session.setPendingContinuation({ intentId: "intent_A", sourceTitle: "历史片段 A" });
 
     const w = mountView(pinia);
@@ -243,8 +258,8 @@ describe("明确改变起点时只发一个原子导航命令", () => {
     await openManagement(w);
     await openOverview(w);
 
-    // 概览底部的动作：话题最新位置（不是历史片段）
-    await clickOverviewContinue(w);
+    // 概览底部的独立动作：到最新位置（不是「回到对话」，也不是选历史片段）
+    await clickOverviewLatest(w);
 
     // R17-C：一次点击 = 一个 /api/anchor；旧的 registered 接续由后端同事务清理。
     expect(mocks.apiMock.cancelContinuation).not.toHaveBeenCalled();
@@ -308,13 +323,15 @@ describe("明确改变起点时只发一个原子导航命令", () => {
     const pinia = newPinia();
     const session = useSessionStore();
     session.currentTopicId = "t1";
+    session.anchorFragmentId = "f-old";
+    session.anchorHistoric = true;
     session.setPendingContinuation({ intentId: "intent_A", sourceTitle: "历史片段 A" });
 
     const w = mountView(pinia);
     await flushPromises();
     await openManagement(w);
     await openOverview(w);
-    await clickOverviewContinue(w);
+    await clickOverviewLatest(w);
 
     // 一次点击只发一个导航命令；失败整份保留原位置与原接续。
     expect(mocks.apiMock.cancelContinuation).not.toHaveBeenCalled();
@@ -349,19 +366,45 @@ describe("只浏览不取消用户的选择", () => {
     w.unmount();
   });
 
-  it("没有待落实的选择时：进入话题不产生取消请求（既有行为不变）", async () => {
+  it("没有待落实的选择时：继续另一个话题不产生取消请求（既有行为不变）", async () => {
     const pinia = newPinia();
     useSessionStore().currentTopicId = "t1";
 
     const w = mountView(pinia);
     await flushPromises();
     await openManagement(w);
-    await openOverview(w);
+    await openOverview(w, "t2");
     await clickOverviewContinue(w);
 
     expect(mocks.apiMock.cancelContinuation).not.toHaveBeenCalled();
     // R16：手动导航必须带显式身份（request_id）与依据（base_nav_version）。
-    expect(mocks.apiMock.setAnchor).toHaveBeenCalledWith("t1", null, expect.objectContaining({ requestId: expect.any(String), baseNavVersion: expect.any(Number) }));
+    expect(mocks.apiMock.setAnchor).toHaveBeenCalledWith("t2", null, expect.objectContaining({ requestId: expect.any(String), baseNavVersion: expect.any(Number) }));
+    w.unmount();
+  });
+
+  it("当前话题概览「回到对话」：只关星球层，0 次导航，历史锚点与待接续都保留", async () => {
+    const pinia = newPinia();
+    const session = useSessionStore();
+    session.currentTopicId = "t1";
+    session.anchorFragmentId = "f-old";
+    session.anchorHistoric = true;
+    session.setPendingContinuation({ intentId: "intent_A", sourceTitle: "历史片段 A" });
+
+    const w = mountView(pinia);
+    await flushPromises();
+    await openManagement(w);
+    await openOverview(w);
+    document.documentElement.setAttribute("data-motion", "reduced");
+    await clickOverviewReturnChat(w);
+    document.documentElement.removeAttribute("data-motion");
+
+    expect(mocks.apiMock.setAnchor).not.toHaveBeenCalled();
+    expect(mocks.apiMock.continueFromHistory).not.toHaveBeenCalled();
+    expect(mocks.apiMock.cancelContinuation).not.toHaveBeenCalled();
+    expect(session.anchorFragmentId).toBe("f-old");
+    expect(session.anchorHistoric).toBe(true);
+    expect(session.pendingContinuation).toMatchObject({ intentId: "intent_A" });
+    expect(w.emitted("close")).toBeTruthy();
     w.unmount();
   });
 });

@@ -153,7 +153,7 @@ describe("记忆标签页：话题概览", () => {
     expect(w.find(".mt-facts").text()).toContain("42 条消息");
   });
 
-  it("明确区分「正在浏览」与「对话当前话题」，并说明浏览不改位置", async () => {
+  it("浏览其他话题：话题名只出现一处，并按需交代对话当前话题", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const session = useSessionStore();
@@ -164,17 +164,21 @@ describe("记忆标签页：话题概览", () => {
     await w.find('[data-topic-id="t1"]').trigger("click");
     await flushPromises();
 
-    const identity = w.find(".mt-identity").text();
-    expect(identity).toContain("正在浏览");
-    expect(identity).toContain("话题 A");
+    const overview = w.find("[data-memory-overview]");
+    // 顶部只有一个话题名（旧的「正在浏览」重复行已经去掉）
+    expect(overview.findAll(".mt-title").map((n) => n.text())).toEqual(["话题 A"]);
+    expect(overview.text().split("话题 A").length - 1).toBe(1);
+    // 不是当前对话：没有状态标记，但要把真实起点写清
+    expect(overview.find("[data-memory-current]").exists()).toBe(false);
+    const identity = overview.find(".mt-identity").text();
     expect(identity).toContain("对话当前话题");
     expect(identity).toContain("选课");
     // 浏览不是换话题：没有提交任何锚点
     expect(w.emitted("continue")).toBeFalsy();
-    expect(w.find(".mt-action-hint").text()).toContain("继续讨论会把对话起点切换");
+    expect(overview.find(".mt-action-hint").text()).toContain("继续这个话题");
   });
 
-  it("对话当前话题就是它时，文案改成「回到对话继续」", async () => {
+  it("对话当前话题：名字后标「当前对话」，主按钮只关星球层（不发导航）", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     useSessionStore().currentTopicId = "t1";
@@ -182,16 +186,69 @@ describe("记忆标签页：话题概览", () => {
     await flushPromises();
     await w.find('[data-topic-id="t1"]').trigger("click");
     await flushPromises();
-    expect(w.find("[data-memory-overview] [data-memory-continue]").text()).toContain("回到对话继续");
-    expect(w.find(".mt-action-hint").text()).toContain("这是对话当前的话题");
+
+    const overview = w.find("[data-memory-overview]");
+    expect(overview.find("[data-memory-current]").text()).toBe("当前对话");
+    expect(overview.find(".mt-identity").exists()).toBe(false);
+    // 主按钮不再是「继续/enter_topic」，而是独立的「回到对话」
+    const back = overview.find("[data-memory-return-chat]");
+    expect(back.exists()).toBe(true);
+    expect(back.text()).toBe("回到对话");
+    expect(overview.find("[data-memory-continue]").exists()).toBe(false);
+    expect(overview.find(".mt-action-hint").text()).toContain("回到对话");
+
+    await back.trigger("click");
+    expect(w.emitted("return-to-chat")?.length).toBe(1);
+    expect(w.emitted("continue")).toBeFalsy();
+    expect(mocks.apiMock.endTopic).not.toHaveBeenCalled();
   });
 
-  it("「继续讨论」只 emit 真实 topicId + 空 fragment（锚点切换由父级执行）", async () => {
-    const w = mountTab();
+  it("同话题停在历史位置：另有独立的显式「到最新位置」", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const session = useSessionStore();
+    session.currentTopicId = "t1";
+    session.anchorFragmentId = "f10";
+    session.anchorHistoric = true;
+    const w = mount(MemoryTab, { global: { plugins: [pinia] } });
     await flushPromises();
     await w.find('[data-topic-id="t1"]').trigger("click");
     await flushPromises();
-    await w.find("[data-memory-overview] [data-memory-continue]").trigger("click");
+
+    const latest = w.find("[data-memory-overview] [data-memory-latest]");
+    expect(latest.exists()).toBe(true);
+    expect(latest.text()).toBe("到最新位置");
+    // 「回到对话」与「到最新位置」是两条不同的动作
+    expect(w.find("[data-memory-overview] [data-memory-return-chat]").exists()).toBe(true);
+    await latest.trigger("click");
+    expect(w.emitted("continue")?.[0]).toEqual([{ topicId: "t1", fragmentId: null, historic: false }]);
+    expect(w.emitted("return-to-chat")).toBeFalsy();
+
+    // 不在历史位置时不需要这个动作（已经在最新处）
+    const pinia2 = createPinia();
+    setActivePinia(pinia2);
+    const session2 = useSessionStore();
+    session2.currentTopicId = "t1";
+    session2.anchorHistoric = false;
+    const w2 = mount(MemoryTab, { global: { plugins: [pinia2] } });
+    await flushPromises();
+    await w2.find('[data-topic-id="t1"]').trigger("click");
+    await flushPromises();
+    expect(w2.find("[data-memory-overview] [data-memory-latest]").exists()).toBe(false);
+    w2.unmount();
+  });
+
+  it("浏览其他话题时「继续这个话题」只 emit 真实 topicId + 空 fragment（锚点切换由父级执行）", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    useSessionStore().currentTopicId = "t2";
+    const w = mount(MemoryTab, { global: { plugins: [pinia] } });
+    await flushPromises();
+    await w.find('[data-topic-id="t1"]').trigger("click");
+    await flushPromises();
+    const btn = w.find("[data-memory-overview] [data-memory-continue]");
+    expect(btn.text()).toContain("继续这个话题");
+    await btn.trigger("click");
     expect(w.emitted("continue")?.[0]).toEqual([{ topicId: "t1", fragmentId: null, historic: false }]);
     expect(mocks.apiMock.endTopic).not.toHaveBeenCalled();
   });
@@ -239,6 +296,44 @@ describe("记忆标签页：话题概览", () => {
     await w.find('[data-rel-entity-id="n1"]').trigger("click");
     expect(w.emitted("focus-knowledge")?.[0]).toEqual(["kn_1"]);
     expect(w.emitted("focus-entity")?.[0]).toEqual(["n1"]);
+  });
+
+  it("三组从真实 TopicDetail 派生数量与预览，只画有数据的组", async () => {
+    const w = mountTab();
+    await flushPromises();
+    await w.find('[data-topic-id="t1"]').trigger("click");
+    await flushPromises();
+
+    const groups = w.findAll("[data-memory-group]").map((n) => n.attributes("data-memory-group"));
+    expect(groups).toEqual(["fragments", "knowledge", "entities"]);
+    const titles = w.findAll("[data-memory-overview] .mt-section-title").map((n) => n.text());
+    expect(titles).toEqual(["讨论记录（2 个片段）", "关联知识（1）", "关联实体（1）"]);
+    // 预览来自真实最新片段
+    expect(w.find(".mt-preview").text()).toContain("最近一段讨论");
+    // 有数据时不应出现合并空态
+    expect(w.find("[data-memory-empty]").exists()).toBe(false);
+  });
+
+  it("三组全空：合并成一条空态，不再逐组写「还没有…」", async () => {
+    mocks.apiMock.getTopicDetail.mockResolvedValue({
+      ...DETAIL,
+      fragments: [],
+      entities: [],
+      knowledge: [],
+    });
+    const w = mountTab();
+    await flushPromises();
+    await w.find('[data-topic-id="t1"]').trigger("click");
+    await flushPromises();
+
+    expect(w.findAll("[data-memory-group]").length).toBe(0);
+    const empty = w.find("[data-memory-empty]");
+    expect(empty.exists()).toBe(true);
+    expect(empty.text()).toContain("还没有讨论记录、关联知识或关联实体");
+    // 不再有「讨论记录/关联知识/关联实体」三段各自的空提示
+    expect(w.findAll("[data-memory-overview] .mt-section-title").length).toBe(0);
+    // 话题名仍然只出现一次（空态不重复标题）
+    expect(w.find("[data-memory-overview] .mt-title").text()).toBe("话题 A");
   });
 });
 
@@ -336,5 +431,98 @@ describe("记忆标签页：外部定位", () => {
     expect(w.find("[data-memory-overview]").exists()).toBe(true);
     expect(mocks.apiMock.getTopicDetail).toHaveBeenCalledWith("t1");
     expect(w.emitted("continue")).toBeFalsy();
+  });
+
+  it("「打开话题列表」ticket：从旧话题详情回到列表层（只切标签页不够）", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const w = mount(MemoryTab, {
+      props: { focusTopicId: "t1", focusTicket: 1 },
+      attachTo: document.body,
+      global: { plugins: [pinia] },
+    });
+    await flushPromises();
+    expect(w.find("[data-memory-overview]").isVisible()).toBe(true);
+    // 再点开完整记录，停在更深的层
+    await w.find(".mt-open-record").trigger("click");
+    await flushPromises();
+    expect(w.find("[data-memory-record]").isVisible()).toBe(true);
+
+    await w.setProps({ listTicket: 1 });
+    await flushPromises();
+    expect(w.find("[data-memory-topics]").isVisible()).toBe(true);
+    expect(w.find("[data-memory-record]").isVisible()).toBe(false);
+    expect(w.find("[data-memory-overview]").isVisible()).toBe(false);
+    w.unmount();
+    document.body.innerHTML = "";
+  });
+});
+
+describe("记忆标签页：换话题时分页隔离", () => {
+  it("上一个话题迟到的分页响应不得出现在新话题的记录里", async () => {
+    let resolveOld!: (value: {
+      fragment_id: string;
+      topic_id: string;
+      total: number;
+      offset: number;
+      limit: number;
+      messages: { id: string; role: string; content: string; content_type: string; created_at: string }[];
+    }) => void;
+    mocks.apiMock.getTopicDetail.mockImplementation(async (id: string) =>
+      id === "t1"
+        ? { ...DETAIL, fragments: [FRAG_OLD] }
+        : { ...DETAIL, topic_id: "t2", name: "选课", fragments: [{ ...FRAG_NEW, fragment_id: "g2", summary: "t2 的片段" }] },
+    );
+    mocks.apiMock.fragmentMessages.mockImplementation((id: string) => {
+      if (id === "f10") {
+        return new Promise((resolve) => {
+          resolveOld = resolve;
+        }) as never;
+      }
+      return Promise.resolve({
+        fragment_id: id,
+        topic_id: "t2",
+        total: 0,
+        offset: 0,
+        limit: 20,
+        messages: [],
+      }) as never;
+    });
+
+    const w = mountTab();
+    await flushPromises();
+    await w.find('[data-topic-id="t1"]').trigger("click");
+    await flushPromises();
+    await w.find(".mt-open-record").trigger("click");
+    await flushPromises();
+    // t1 的分页请求还在飞：回到列表，换到 t2
+    await w.find("[data-memory-record] .mt-back").trigger("click");
+    await flushPromises();
+    await w.find("[data-memory-overview] .mt-back").trigger("click");
+    await flushPromises();
+    await w.find('[data-topic-id="t2"]').trigger("click");
+    await flushPromises();
+    // t1 的旧分页此刻才回来
+    resolveOld({
+      fragment_id: "f10",
+      topic_id: "t1",
+      total: 1,
+      offset: 0,
+      limit: 20,
+      messages: [
+        {
+          id: "old-1",
+          role: "user",
+          content: "旧话题的迟到消息",
+          content_type: "text",
+          created_at: "2026-09-10T07:00:00Z",
+        },
+      ],
+    });
+    await flushPromises();
+    await w.find(".mt-open-record").trigger("click");
+    await flushPromises();
+    // 新话题的记录层只显示它自己的分页，旧话题迟到响应被序号挡掉
+    expect(w.find("[data-memory-record]").text()).not.toContain("旧话题的迟到消息");
   });
 });

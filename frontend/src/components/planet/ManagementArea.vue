@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 /**
  * 管理区（契约 §3.5）—— 记忆 / 知识 / 实体三个标签页 + 待处理 / 整理记录两条辅助入口，
  * 全部占据**同一块**管理内容区域（不是额外侧栏、不是抽屉）。
@@ -11,7 +11,7 @@
  * 3. **定位靠真实 id**：知识 / 实体 / 待处理都用 B 组件的 `focusId` prop 打开对应条目，
  *    这里只负责切标签页与传 id（不猜、不构造假条目）。
  */
-import { nextTick, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import QIconButton from "../ui/QIconButton.vue";
 import MemoryTab from "./MemoryTab.vue";
 import KnowledgePanel from "./KnowledgePanel.vue";
@@ -44,6 +44,16 @@ interface KnowledgePanelApi {
   requestOpenKnowledge?: (id: string) => Promise<boolean>;
 }
 
+/**
+ * 待处理 / 整理记录的跨分支接口（D2 用 defineExpose 提供，这里写成**可选**方法，
+ * 不产生编译期依赖）：面板内部在详情态时，导航返回 / Esc 先退它的详情回列表，
+ * 再按一次才离开这个子页。
+ */
+interface AuxPanelApi {
+  /** true = 已退到面板自己的列表层；false = 本来就在列表层，交给父级 */
+  escapeLayer?: () => boolean;
+}
+
 const props = withDefaults(
   defineProps<{
     /** 管理区是否展开（= C 的 progress 目标态）；关闭时不渲染内容焦点也不刷新数据 */
@@ -61,6 +71,11 @@ const props = withDefaults(
     /** 锚点切换的进行中 / 失败原因（来自 PlanetView 的唯一状态） */
     continueBusy?: boolean;
     continueError?: string;
+    /**
+     * 外部（星球 WebGL 降级的「打开话题列表」）要求回到话题列表的请求代号。
+     * 只切标签页不够：记忆页可能正停在旧话题详情里，所以这一层必须再往下传。
+     */
+    listTicket?: number;
   }>(),
   {
     open: false,
@@ -71,6 +86,7 @@ const props = withDefaults(
     focusedTopicId: null,
     continueBusy: false,
     continueError: "",
+    listTicket: 0,
   },
 );
 
@@ -81,6 +97,13 @@ const emit = defineEmits<{
   "topic-select": [topicId: string];
   /** 继续讨论 / 从这里继续 → 由 PlanetView 走既有锚点切换机制（historic 决定是否先取消旧接续） */
   continue: [payload: { topicId: string; fragmentId: string | null; historic: boolean }];
+  /**
+   * 当前话题概览的「回到对话」：独立事件，只关星球层。
+   * 与 continue 严格分开 —— 它不得触发任何导航、不得清待接续。
+   */
+  "return-to-chat": [];
+  /** 搜索已关闭（返回按钮与 Esc 走同一条恢复链）：父级把焦点交还真实搜索入口 */
+  "search-closed": [];
   /** 话题结束/恢复后：星球侧的数据也要跟着刷新 */
   "topics-changed": [];
   /** 管理区当前状态（供页面根元素上的只读验收属性 data-tab / data-view 使用） */
@@ -109,11 +132,42 @@ const searchReturn = ref(false);
 const knowledgeFocusId = ref<string | null>(null);
 /** 已挂载的知识面板实例（面板首次激活才挂载；未挂载时 ref 为 null） */
 const knowledgePanelRef = ref<KnowledgePanelApi | null>(null);
+/** 待处理 / 整理记录面板实例：返回 / Esc 先交给面板内部退一层（详情 → 列表） */
+const pendingPanelRef = ref<AuxPanelApi | null>(null);
+const recordsPanelRef = ref<AuxPanelApi | null>(null);
 const entityFocusId = ref<string | null>(null);
 const entityNodeId = ref<string | null>(null);
 const pendingFocusId = ref<string | null>(null);
 const memoryFocusTopicId = ref<string | null>(null);
 const memoryFocusTicket = ref(0);
+/** 回到话题列表的请求代号：与「定位某个话题」是两条不同的信号 */
+const memoryListTicket = ref(0);
+
+/**
+ * 「整理记录 / 待处理」子页页头的真实状态。
+ *
+ * 唯一来源是子组件自己的列表请求（它们 emit `state`）：父级**不再发一遍请求**，
+ * 只消费同一份已有状态。没收到事件时页头只显示标题（保持旧行为，不编造数字）。
+ */
+interface AuxListState {
+  status: "idle" | "loading" | "ok" | "error" | "unavailable";
+  total: number | null;
+  truncated?: boolean;
+  error?: string | null;
+}
+const auxState = reactive<Record<"pending" | "records", AuxListState>>({
+  pending: { status: "idle", total: null },
+  records: { status: "idle", total: null },
+});
+function onAuxState(kind: "pending" | "records", state: AuxListState): void {
+  if (!state || typeof state.status !== "string") return;
+  auxState[kind] = {
+    status: state.status,
+    total: typeof state.total === "number" ? state.total : null,
+    truncated: Boolean(state.truncated),
+    error: state.error ?? null,
+  };
+}
 
 /**
  * 同一个 id 再次定位也要生效：先把 prop 清空，等一帧再写入。
@@ -192,12 +246,18 @@ function onAuxChanged() {
   void pending.refresh();
 }
 
-/** 返回：从辅助视图回原标签页；从搜索回进入搜索前的上下文 */
+/**
+ * 返回：先给当前子面板一次「退自己内部一层」的机会（详情 → 列表），
+ * 它说已经退了就停在本层；再按一次才回原标签页 / 退出搜索。
+ * 视觉返回按钮与 Esc 走的是同一条恢复链。
+ */
 function backFromView() {
   if (view.value === "search") {
     closeSearch();
     return;
   }
+  const panel = view.value === "pending" ? pendingPanelRef.value : view.value === "records" ? recordsPanelRef.value : null;
+  if (panel?.escapeLayer?.() === true) return;
   view.value = "tabs";
   tab.value = tabBeforeAux.value;
   mountedTabs[tabBeforeAux.value] = true;
@@ -210,12 +270,18 @@ function openSearch() {
   view.value = "search";
 }
 
-/** 关闭搜索（不是「返回上一个视图」，而是恢复进入搜索前的管理上下文） */
+/**
+ * 关闭搜索（不是「返回上一个视图」，而是恢复进入搜索前的管理上下文）。
+ *
+ * 视觉上只有**一个**入口（子页导航返回），Esc 走的是同一条恢复链；
+ * 关闭后通知父级把焦点还给真实搜索按钮（不伪造焦点）。
+ */
 function closeSearch() {
   view.value = viewBeforeSearch.value.view;
   tab.value = viewBeforeSearch.value.tab;
   if (view.value === "tabs") mountedTabs[viewBeforeSearch.value.tab] = true;
   searchReturn.value = false;
+  emit("search-closed");
 }
 
 function returnToSearch() {
@@ -274,6 +340,20 @@ watch(
   { immediate: true },
 );
 
+/**
+ * 星球降级入口的「打开话题列表」：先切回记忆标签页，再把「回到列表」的信号
+ * 交给记忆页 —— 它可能正停在某个话题的概览/讨论记录里。
+ */
+watch(
+  () => props.listTicket,
+  (ticket) => {
+    if (ticket <= 0) return;
+    activateTab("memory");
+    memoryListTicket.value += 1;
+  },
+  { immediate: true },
+);
+
 watch(
   () => props.open,
   (open) => {
@@ -322,8 +402,55 @@ function escapeLayer(): boolean {
     backFromView();
     return true;
   }
+  // 从搜索结果打开过条目：Esc 先回搜索结果，再按一次才退搜索（逐级返回）
+  if (searchReturn.value) {
+    returnToSearch();
+    return true;
+  }
   return false;
 }
+
+/** 子页页标题：层级由「导航返回 + 一个页标题」交代，不再重复写父页名 */
+const contextTitle = computed(() => {
+  if (view.value === "pending") return "待处理";
+  if (view.value === "records") return "整理记录";
+  return "全局搜索";
+});
+
+/**
+ * 子页页头计数：只用已有状态，绝不为了数字再发请求。
+ * - 待处理：planetPending store（父级展开时本来就会 refresh）；
+ * - 整理记录：子组件 `state` 事件（它自己的列表请求）；
+ * - 搜索：结果面板自己显示真实总数，这里不重复。
+ */
+const contextCount = computed(() => {
+  if (view.value === "pending") {
+    const state = auxState.pending;
+    // 面板优先：它回传的就是自己那次真实请求的状态（不再另发请求）
+    if (state.status === "loading") return "读取中…";
+    if (state.status === "error") return "读取失败";
+    if (state.status === "unavailable") return "暂不提供";
+    if (state.status === "ok" && typeof state.total === "number") return String(state.total);
+    // 面板还没上报（旧版本 / 未挂载）时退回既有 store 的真实数量
+    const storeStatus = pending.status;
+    const count = pending.count;
+    if (storeStatus === "loading" && pending.loadedAt === null) return "读取中…";
+    if (storeStatus === "error") return "读取失败";
+    if (typeof count === "number" && (storeStatus === "ready" || storeStatus === "partial")) {
+      return String(count);
+    }
+    return "";
+  }
+  if (view.value === "records") {
+    const state = auxState.records;
+    if (state.status === "loading") return "读取中…";
+    if (state.status === "error") return "读取失败";
+    if (state.status === "unavailable") return "暂不提供";
+    if (state.status === "ok" && typeof state.total === "number") return String(state.total);
+    return "";
+  }
+  return "";
+});
 
 /** 供父级在收起管理区时保留现场：重新展开时不清空任何状态 */
 defineExpose({ selectTab, escapeLayer });
@@ -370,14 +497,17 @@ defineExpose({ selectTab, escapeLayer });
           实体
         </button>
       </div>
+      <!-- 子页：导航返回 + 一个页标题（+ 真实计数）。视觉上只有一个退出入口，Esc 同一条链 -->
       <div v-else class="ma-context">
         <button class="qio-btn quiet mini ma-back" type="button" data-mp-context-back @click="backFromView">← 返回</button>
-        <span class="ma-context-title serif">{{ view === "pending" ? "待处理" : view === "records" ? "整理记录" : "全局搜索" }}</span>
+        <span class="ma-context-title serif">{{ contextTitle }}</span>
+        <span v-if="contextCount" class="ma-context-count mono" data-mp-context-count>{{ contextCount }}</span>
       </div>
       <span class="spacer"></span>
-      <div class="ma-aux">
+      <!-- 待处理 / 整理记录只在上层出现；子页不重复摆同一组入口 -->
+      <div v-if="view === 'tabs'" class="ma-aux">
         <button
-          v-if="searchReturn && view === 'tabs'"
+          v-if="searchReturn"
           class="ma-aux-btn return-search"
           type="button"
           data-mp-search-return
@@ -390,8 +520,6 @@ defineExpose({ selectTab, escapeLayer });
           type="button"
           data-mp-aux="pending"
           :data-mp-pending-count="pending.count"
-          :class="{ active: view === 'pending' }"
-          :aria-pressed="view === 'pending'"
           @click="openAux('pending')"
         >
           待处理<span v-if="pending.count > 0" class="count mono">{{ pending.count }}</span>
@@ -400,19 +528,17 @@ defineExpose({ selectTab, escapeLayer });
           class="ma-aux-btn aux-records"
           type="button"
           data-mp-aux="records"
-          :class="{ active: view === 'records' }"
-          :aria-pressed="view === 'records'"
           @click="openAux('records')"
         >
           整理记录
         </button>
         <QIconButton
           data-mp-close
-          :icon="view === 'search' ? 'close' : 'collapse'"
-          :label="view === 'search' ? '关闭搜索' : '收起管理'"
-          :description="view === 'search' ? '关闭搜索并回到之前的管理内容' : '收起管理区，回到星球中央浏览'"
+          icon="collapse"
+          label="收起管理"
+          description="收起管理区，回到星球中央浏览"
           size="sm"
-          @click="view === 'search' ? closeSearch() : emit('close')"
+          @click="emit('close')"
         />
       </div>
     </header>
@@ -426,8 +552,10 @@ defineExpose({ selectTab, escapeLayer });
           :focus-ticket="memoryFocusTicket"
           :continue-busy="continueBusy"
           :continue-error="continueError"
+          :list-ticket="memoryListTicket"
           @topic-select="emit('topic-select', $event)"
           @continue="emit('continue', $event)"
+          @return-to-chat="emit('return-to-chat')"
           @topics-changed="emit('topics-changed')"
           @focus-knowledge="openKnowledgeHit"
           @focus-entity="focusEntity"
@@ -452,10 +580,22 @@ defineExpose({ selectTab, escapeLayer });
       </div>
       <!-- 待处理 / 整理记录：同一块管理内容区域内的两个辅助视图（不新开侧栏/抽屉） -->
       <div v-show="view === 'pending'" class="ma-view" data-view-panel="pending">
-        <PendingItems v-if="mountedAux.pending" :focus-id="pendingFocusId" @changed="onAuxChanged" />
+        <PendingItems
+          v-if="mountedAux.pending"
+          ref="pendingPanelRef"
+          :focus-id="pendingFocusId"
+          @state="onAuxState('pending', $event)"
+          @changed="onAuxChanged"
+        />
       </div>
       <div v-show="view === 'records'" class="ma-view" data-view-panel="records">
-        <MaintenanceRecords v-if="mountedAux.records" @changed="onAuxChanged" />
+        <!-- state 是子组件自己的列表请求状态：父页头只消费它，绝不另发请求 -->
+        <MaintenanceRecords
+          v-if="mountedAux.records"
+          ref="recordsPanelRef"
+          @state="onAuxState('records', $event)"
+          @changed="onAuxChanged"
+        />
       </div>
       <div v-show="view === 'search'" class="ma-view" data-view-panel="search">
         <GlobalSearchPanel
@@ -527,6 +667,14 @@ defineExpose({ selectTab, escapeLayer });
 .ma-context-title {
   font-size: var(--fs-md);
   color: var(--text-strong);
+}
+/* 子页页头计数：等宽「数据」声部，失败/读取中同样是真实状态而不是造数 */
+.ma-context-count {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
 }
 .ma-back {
   padding-left: 0;

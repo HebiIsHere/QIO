@@ -44,13 +44,14 @@ const entityStub = defineComponent({
 const pendingStub = defineComponent({
   name: "PendingItems",
   props: { focusId: { type: String, default: null } },
-  emits: ["changed"],
+  emits: ["changed", "state"],
   setup: () => () => null,
 });
 const recordsStub = defineComponent({
   name: "MaintenanceRecords",
   props: { focusBatchId: { type: String, default: null } },
-  emits: ["changed"],
+  // state：D2 记录面板用既有列表请求状态回传真实计数/状态（父页头只消费，不再发请求）
+  emits: ["changed", "state"],
   setup: () => () => null,
 });
 const searchStub = defineComponent({
@@ -186,6 +187,159 @@ describe("管理区：待处理 / 整理记录", () => {
     expect(w.attributes("data-view")).toBe("tabs");
     expect(w.attributes("data-tab")).toBe("knowledge");
   });
+
+  it("待处理 / 整理记录入口只在上层出现，子页用返回 + 一个页标题交代层级", async () => {
+    const w = mountArea();
+    await flushPromises();
+    expect(w.findAll("[data-mp-aux]").length).toBe(2);
+
+    await w.find('[data-mp-aux="records"]').trigger("click");
+    await flushPromises();
+    // 子页不再摆同一组入口，也不再来一个「收起管理」按钮
+    expect(w.findAll("[data-mp-aux]").length).toBe(0);
+    expect(w.find("[data-mp-close]").exists()).toBe(false);
+    expect(w.find("[data-mp-context-back]").exists()).toBe(true);
+    expect(w.find(".ma-context-title").text()).toBe("整理记录");
+
+    await w.find("[data-mp-context-back]").trigger("click");
+    await flushPromises();
+    expect(w.findAll("[data-mp-aux]").length).toBe(2);
+  });
+
+  it("记录面板详情态：返回 / Esc 先退面板内部一层，再按才离开子页", async () => {
+    const panelEscape = vi.fn((): boolean => true);
+    const recordsLayerStub = defineComponent({
+      name: "MaintenanceRecords",
+      props: { focusBatchId: { type: String, default: null } },
+      emits: ["changed", "state"],
+      setup(_props, { expose }) {
+        expose({ escapeLayer: () => panelEscape() });
+        return () => null;
+      },
+    });
+    const w = mountArea({}, { MaintenanceRecords: recordsLayerStub });
+    await flushPromises();
+    await w.find('[data-mp-aux="records"]').trigger("click");
+    await flushPromises();
+    expect(w.attributes("data-view")).toBe("records");
+
+    // 面板内部详情态：返回按钮先交还面板，子页停留
+    await w.find("[data-mp-context-back]").trigger("click");
+    await flushPromises();
+    expect(panelEscape).toHaveBeenCalledTimes(1);
+    expect(w.attributes("data-view")).toBe("records");
+
+    // 面板已回列表：再按才离开子页（同一条恢复链）
+    panelEscape.mockReturnValue(false);
+    await w.find("[data-mp-context-back]").trigger("click");
+    await flushPromises();
+    expect(panelEscape).toHaveBeenCalledTimes(2);
+    expect(w.attributes("data-view")).toBe("tabs");
+
+    // Esc 走同一链：再进子页，escapeLayer 返回 true 时管理区不收起
+    panelEscape.mockReturnValue(true);
+    await w.find('[data-mp-aux="records"]').trigger("click");
+    await flushPromises();
+    expect((w.vm as unknown as { escapeLayer: () => boolean }).escapeLayer()).toBe(true);
+    expect(w.attributes("data-view")).toBe("records");
+  });
+
+  it("整理记录页头计数只消费记录面板的 state 事件（不额外发请求）", async () => {
+    const w = mountArea();
+    await flushPromises();
+    const before = {
+      topics: mocks.apiMock.listTopics.mock.calls.length,
+      pending: mocks.apiMock.listMemoryPending.mock.calls.length,
+    };
+    await w.find('[data-mp-aux="records"]').trigger("click");
+    await flushPromises();
+    expect(w.find("[data-mp-context-count]").exists()).toBe(false);
+
+    w.findComponent(recordsStub).vm.$emit("state", {
+      status: "loading",
+      total: 12,
+      truncated: false,
+      error: null,
+    });
+    await flushPromises();
+    expect(w.find("[data-mp-context-count]").text()).toBe("读取中…");
+
+    w.findComponent(recordsStub).vm.$emit("state", {
+      status: "ok",
+      total: 12,
+      truncated: false,
+      error: null,
+    });
+    await flushPromises();
+    expect(w.find("[data-mp-context-count]").text()).toBe("12");
+
+    w.findComponent(recordsStub).vm.$emit("state", {
+      status: "error",
+      total: null,
+      truncated: false,
+      error: "listMaintenanceBatches -> 503",
+    });
+    await flushPromises();
+    expect(w.find("[data-mp-context-count]").text()).toBe("读取失败");
+
+    w.findComponent(recordsStub).vm.$emit("state", {
+      status: "unavailable",
+      total: null,
+      truncated: false,
+      error: null,
+    });
+    await flushPromises();
+    expect(w.find("[data-mp-context-count]").text()).toBe("暂不提供");
+
+    // 父页头没有为了这个数字发任何新请求
+    expect(mocks.apiMock.listTopics.mock.calls.length).toBe(before.topics);
+    expect(mocks.apiMock.listMemoryPending.mock.calls.length).toBe(before.pending);
+  });
+
+  it("待处理页头计数优先消费面板 state（同一请求），面板未上报才退回 store", async () => {
+    const w = mountArea();
+    await flushPromises();
+    await w.find('[data-mp-aux="pending"]').trigger("click");
+    await flushPromises();
+
+    w.findComponent(pendingStub).vm.$emit("state", {
+      status: "ok",
+      total: 5,
+      truncated: false,
+      error: null,
+    });
+    await flushPromises();
+    expect(w.find("[data-mp-context-count]").text()).toBe("5");
+
+    w.findComponent(pendingStub).vm.$emit("state", {
+      status: "error",
+      total: null,
+      truncated: false,
+      error: "listMemoryPending -> 503",
+    });
+    await flushPromises();
+    expect(w.find("[data-mp-context-count]").text()).toBe("读取失败");
+  });
+
+  it("待处理页头计数来自既有 planetPending store（同一份真实数量）", async () => {
+    const w = mountArea();
+    await flushPromises();
+    await w.find('[data-mp-aux="pending"]').trigger("click");
+    // 计数直接读 store 的同一份真实数量：读取完成前显示「读取中…」，完成后是真实数
+    await vi.waitFor(() => {
+      expect(w.find("[data-mp-context-count]").text()).toBe("3");
+    });
+    expect(w.find(".ma-context-title").text()).toBe("待处理");
+  });
+
+  it("记忆页「回到对话」经管理区原样透传（不改导航、不动起点的独立事件）", async () => {
+    const w = mountArea();
+    await flushPromises();
+    w.findComponent({ name: "MemoryTab" }).vm.$emit("return-to-chat");
+    await flushPromises();
+    expect(w.emitted("return-to-chat")?.length).toBe(1);
+    expect(w.emitted("continue")).toBeFalsy();
+  });
 });
 
 describe("管理区：搜索结果与定位", () => {
@@ -227,7 +381,7 @@ describe("管理区：搜索结果与定位", () => {
     expect(w.findComponent(knowledgeStub).props("focusId")).toBe("kn_1");
   });
 
-  it("关闭搜索恢复进入搜索前的管理上下文", async () => {
+  it("关闭搜索恢复进入搜索前的管理上下文（唯一入口 = 子页导航返回）", async () => {
     const w = mountArea();
     await flushPromises();
     await w.find('[data-mp-tab="entity"]').trigger("click");
@@ -236,10 +390,42 @@ describe("管理区：搜索结果与定位", () => {
     await flushPromises();
     expect(w.attributes("data-view")).toBe("search");
 
-    await w.find('[aria-label="关闭搜索"]').trigger("click");
+    // 搜索子页只有一个退出入口：导航返回；辅助入口与「收起管理」都不在这一层重复
+    expect(w.find("[data-mp-context-back]").exists()).toBe(true);
+    expect(w.find("[data-mp-close]").exists()).toBe(false);
+    expect(w.findAll("[data-mp-aux]").length).toBe(0);
+    expect(w.find(".ma-context-title").text()).toBe("全局搜索");
+
+    await w.find("[data-mp-context-back]").trigger("click");
     await flushPromises();
     expect(w.attributes("data-view")).toBe("tabs");
     expect(w.attributes("data-tab")).toBe("entity");
+    // 关闭走同一条恢复链，并通知父级把焦点交还真实搜索入口
+    expect(w.emitted("search-closed")?.length).toBe(1);
+  });
+
+  it("进入条目详情后逐级返回：先回搜索结果，再退搜索，最后才交给父级收起", async () => {
+    const w = mountArea({ searchTicket: 1 });
+    await flushPromises();
+    expect(w.attributes("data-view")).toBe("search");
+    w.findComponent(searchStub).vm.$emit("open", { kind: "knowledge", id: "k1", title: "知识", note: "" });
+    await flushPromises();
+    expect(w.attributes("data-view")).toBe("tabs");
+    expect(w.find("[data-mp-search-return]").exists()).toBe(true);
+
+    // 第一层：Esc 回到搜索结果（不是直接收起管理区）
+    expect((w.vm as unknown as { escapeLayer: () => boolean }).escapeLayer()).toBe(true);
+    await flushPromises();
+    expect(w.attributes("data-view")).toBe("search");
+
+    // 第二层：Esc 关闭搜索、恢复进入搜索前的管理上下文
+    expect((w.vm as unknown as { escapeLayer: () => boolean }).escapeLayer()).toBe(true);
+    await flushPromises();
+    expect(w.attributes("data-view")).toBe("tabs");
+    expect(w.find("[data-mp-search-return]").exists()).toBe(false);
+
+    // 第三层：标签页层返回 false，由父级收起管理区
+    expect((w.vm as unknown as { escapeLayer: () => boolean }).escapeLayer()).toBe(false);
   });
 });
 

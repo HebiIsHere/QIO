@@ -183,6 +183,38 @@ describe("验收钩子：只读 data-* 属性", () => {
   });
 });
 
+describe("星球页：WebGL 降级与关闭态（D1）", () => {
+  it("降级卡给可点的「打开话题列表」，管理区展开时给面板让位（不遮管理内容）", () => {
+    expect(PLANET).toContain("data-mp-fallback-topic-list");
+    expect(PLANET).toContain("打开话题列表");
+    expect(ruleBody(PLANET, ".planet-view.managing:not(.stacked) .webgl-fallback")).toContain(
+      "right: calc(var(--window-frame-inset) + var(--mp-w))",
+    );
+    expect(ruleBody(PLANET, ".webgl-fallback")).toContain(
+      "inset: var(--chrome-top) var(--window-frame-inset) var(--window-frame-inset) var(--window-frame-inset)",
+    );
+    expect(ruleBody(PLANET, ".planet-view.managing.stacked .webgl-fallback")).toContain(
+      "height: clamp(240px, 40vh, 360px)",
+    );
+  });
+
+  it("降级卡整块不拦点击，只有按钮局部可命中", () => {
+    expect(ruleBody(PLANET, ".webgl-fallback")).toContain("pointer-events: none");
+    expect(ruleBody(PLANET, ".webgl-fallback .wf-card")).toContain("pointer-events: none");
+    expect(ruleBody(PLANET, ".webgl-fallback .wf-action")).toContain("pointer-events: auto");
+  });
+
+  it("关闭后的常驻渲染层不可聚焦、不拦对话点击（inert + 指针样式）", () => {
+    // 关闭态整层穿透：只有真正进入（.entered）才接收指针事件
+    expect(ruleBody(PLANET, ".planet-view")).toContain("pointer-events: none");
+    expect(PLANET).toContain(".planet-view.entered { pointer-events: auto; }");
+    // 关闭后子树不可聚焦：根层用 inert（打开时移除）
+    expect(PLANET).toContain(':inert="open ? undefined : true"');
+    // 降级卡只在打开时出现，不压在对话页上
+    expect(PLANET).toContain("v-if=\"!webglOK && !ballMode && open\"");
+  });
+});
+
 describe("本页圆角统一 var(--qio-ui-radius)（契约 §2）", () => {
   const files = [
     "views/PlanetView.vue",
