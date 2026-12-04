@@ -346,6 +346,26 @@ fn resolved(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| lexical_absolute(path))
 }
 
+/// 把 path 里「与 lexically 构建时相同的根前缀」换成已解析的真实根。
+///
+/// 这不是可有可无的美化：Windows 的 8.3 短名（例如 TEMP 下的 `QIO-SH~1`）
+/// 会让同一个目录出现两种写法。数据目录本身能 canonicalize 成长名，而词法拼出来的
+/// 数据库/归档路径仍是短名，直接比较会把它们误判成「不在数据目录内」。
+/// 这里只替换根前缀，**不** canonicalize 整条路径：目录联接必须保持原样，
+/// 交给 preflight 明确拒绝，否则链接会被静默跟到数据目录之外。
+fn anchor_under(path: &Path, lexical_root: &Path, canonical_root: &Path) -> PathBuf {
+    let absolute = lexical_absolute(path);
+    let root = lexical_absolute(lexical_root);
+    match absolute.strip_prefix(&root) {
+        Ok(rest) => {
+            let mut anchored = canonical_root.to_path_buf();
+            anchored.push(rest);
+            anchored
+        }
+        Err(_) => resolved(&absolute),
+    }
+}
+
 fn path_key(path: &Path) -> String {
     let text = path.to_string_lossy().replace('/', "\\").to_lowercase();
     text.strip_prefix("\\\\?\\")
@@ -616,6 +636,9 @@ pub fn resolve_targets(
     if !data_dir.is_absolute() {
         return Err("QIO 数据目录不是绝对路径，拒绝清理".to_string());
     }
+    // 词法写法（可能是 8.3 短名）与解析后的真实路径都保留：前者用于和调用方
+    // 自己拼出来的路径比较，后者用于和安装目录/用户目录这种真实路径比较。
+    let data_lexical = lexical_absolute(data_dir);
     let data_dir = resolved(data_dir);
     if is_filesystem_root(&data_dir) {
         return Err("QIO 数据目录是磁盘根目录，拒绝清理".to_string());
@@ -624,8 +647,13 @@ pub fn resolve_targets(
         return Err("QIO 数据目录指向系统目录或用户主目录，拒绝清理".to_string());
     }
     if let Some(install) = install_dir {
+        let install_lexical = lexical_absolute(install);
         let install = resolved(install);
-        if is_within(&data_dir, &install) || is_within(&install, &data_dir) {
+        if is_within(&data_dir, &install)
+            || is_within(&install, &data_dir)
+            || is_within(&data_lexical, &install_lexical)
+            || is_within(&install_lexical, &data_lexical)
+        {
             return Err("QIO 数据目录与安装目录重叠，拒绝清理".to_string());
         }
     }
@@ -635,11 +663,13 @@ pub fn resolve_targets(
             if !value.is_absolute() {
                 return Err("QIO_DB 必须是绝对路径，拒绝删除".to_string());
             }
-            let value = resolved(value);
-            if !is_within(&value, &data_dir) {
+            // 先按真实路径判断（能解开链接）；真实路径与词法路径都不在数据域内才拒绝。
+            if !is_within(&resolved(value), &data_dir)
+                && !is_within(&lexical_absolute(value), &data_lexical)
+            {
                 return Err("QIO_DB 不在 QIO 数据目录内，拒绝删除".to_string());
             }
-            value
+            anchor_under(value, &data_lexical, &data_dir)
         }
         None => data_dir.join("app.db"),
     };
@@ -648,26 +678,33 @@ pub fn resolve_targets(
             if !value.is_absolute() {
                 return Err("QIO_ARCHIVE 必须是绝对路径，拒绝删除".to_string());
             }
-            let value = resolved(value);
-            if !is_within(&value, &data_dir) {
+            if !is_within(&resolved(value), &data_dir)
+                && !is_within(&lexical_absolute(value), &data_lexical)
+            {
                 return Err("QIO_ARCHIVE 不在 QIO 数据目录内，拒绝删除".to_string());
             }
-            value
+            anchor_under(value, &data_lexical, &data_dir)
         }
         None => data_dir.join("archive"),
     };
-    let webview_dir = resolved(webview_dir);
+    let webview_lexical = lexical_absolute(webview_dir);
+    let webview_dir = anchor_under(webview_dir, &data_lexical, &data_dir);
     if is_filesystem_root(&webview_dir) {
         return Err("WebView 数据目录是磁盘根目录，拒绝清理".to_string());
     }
     if let Some(install) = install_dir {
+        let install_lexical = lexical_absolute(install);
         let install = resolved(install);
-        if is_within(&webview_dir, &install) || is_within(&install, &webview_dir) {
+        if is_within(&webview_dir, &install)
+            || is_within(&install, &webview_dir)
+            || is_within(&webview_lexical, &install_lexical)
+            || is_within(&install_lexical, &webview_lexical)
+        {
             return Err("WebView 数据目录与安装目录重叠，拒绝清理".to_string());
         }
     }
     // WebView 清理是**整目录删除**：它绝不能覆盖 QIO 数据目录（否则会连用户工作区一起删）。
-    if is_within(&data_dir, &webview_dir) {
+    if is_within(&data_dir, &webview_dir) || is_within(&data_lexical, &webview_lexical) {
         return Err("WebView 数据目录包含 QIO 数据目录，拒绝清理".to_string());
     }
 
@@ -713,20 +750,27 @@ pub fn resolve_targets(
 }
 
 fn ensure_cleanable(path: &Path, targets: &ResetTargets) -> Result<(), String> {
-    if !is_within(path, &targets.data_dir) {
+    // 词法与真实路径都接受：测试/旧记录里可能用 8.3 短名拼出目标。
+    // 只要有一种写法能证明目标在数据域内即可；落在用户工作区仍然拒绝。
+    let resolved_path = resolved(path);
+    if !is_within(path, &targets.data_dir) && !is_within(&resolved_path, &targets.data_dir) {
         return Err(format!(
             "清理目标不在 QIO 数据目录内，拒绝删除：{}",
             path.display()
         ));
     }
-    if is_within(path, &targets.workspace_dir) {
+    if is_within(path, &targets.workspace_dir) || is_within(&resolved_path, &targets.workspace_dir)
+    {
         return Err(format!(
             "清理目标位于用户工作区，拒绝删除：{}",
             path.display()
         ));
     }
     let data_key = path_key(&targets.data_dir);
-    if path_key(path).trim_end_matches('\\') == data_key.trim_end_matches('\\') {
+    let data_key = data_key.trim_end_matches('\\');
+    if path_key(path).trim_end_matches('\\') == data_key
+        || path_key(&resolved_path).trim_end_matches('\\') == data_key
+    {
         return Err("拒绝把 QIO 数据目录本身作为删除目标".to_string());
     }
     Ok(())
