@@ -2,7 +2,7 @@
  * 四类内容（常规 / 记忆与整理 / 工具与权限 / 关于与更新）的覆盖与关键交互：
  * 迁移清单里的每一项都必须有位置；只读区只显示已保存的值；危险操作走 QConfirm。
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { resetFloatPositions } from "../../../composables/floatingState";
 import {
@@ -188,7 +188,7 @@ describe("迁移清单覆盖：每一项都有稳定 key 与位置", () => {
     w.unmount();
   });
 
-  it("工具与权限：权限模式复用既有组件、工作区、两个保留天数、只读生效参数", async () => {
+  it("工具与权限：权限模式复用既有组件、工作区、两个保留期限、只读生效参数", async () => {
     const w = await mountSettings();
     await openCategory(w, "tools");
     const tools = sectionById(w, "tools");
@@ -196,12 +196,68 @@ describe("迁移清单覆盖：每一项都有稳定 key 与位置", () => {
     expect(tools.text()).toContain("工作区根目录");
     expect(tools.text()).toContain("输出保留天数");
     expect(tools.text()).toContain("记录保留天数");
-    // 只读区：真实生效值（来自其它分区的「已保存」值）
+    // PDF 13-14：两个保留期限各自有「永久保留 / 保留指定天数」草稿式选择（保存前不写）
+    for (const field of ["output", "record"]) {
+      const root = tools.find(`[data-retention-field="${field}"]`);
+      expect(root.exists(), field).toBe(true);
+      expect(root.findAll('[role="radio"]').map((item) => item.text()), field).toEqual([
+        "永久保留",
+        "保留指定天数",
+      ]);
+      expect(root.find('[data-retention-saved]').text()).toContain("当前已保存");
+    }
+    // 只读区：真实生效值（来自其它分区的「已保存」值），默认收进按需诊断
     const raw = tools.find('[data-settings-key="tools.effective"]');
+    expect(raw.element.tagName).toBe("DETAILS");
+    expect((raw.element as HTMLDetailsElement).open).toBe(false);
+    expect(raw.attributes("data-im")).toBe("tools-diagnostics");
     expect(raw.text()).toContain("4096");
     expect(raw.text()).toContain("128");
     expect(raw.text()).toContain("51200");
     expect(raw.text()).toContain("尚未读取");
+    w.unmount();
+  });
+
+  it("搜索定位保留期限：展开到「工具与权限」并高亮真实控件（data-settings-key 契约）", async () => {
+    const w = await mountSettings();
+    await w.find('[data-testid="settings-search-entry"]').trigger("click");
+    await nextTick();
+    await w.find('[data-testid="settings-search-input"]').setValue("保留天数");
+    await nextTick();
+    const hit = w.find('[data-search-hit="tools.records.output-retention"]');
+    expect(hit.exists()).toBe(true);
+    await hit.trigger("click");
+    await flushFrames();
+
+    expect(w.find('[data-testid="settings-page"]').attributes("data-settings-page")).toBe("tools");
+    const row = sectionById(w, "tools").find(
+      '[data-settings-key="tools.records.output-retention"]',
+    );
+    expect(row.exists()).toBe(true);
+    expect(row.classes()).toContain("is-revealed");
+    // 高亮的就是真实控件：两种保留方式在同一行里
+    expect(row.findAll('[role="radio"]').map((item) => item.text())).toEqual([
+      "永久保留",
+      "保留指定天数",
+    ]);
+    w.unmount();
+  });
+
+  it("搜索「当前生效参数」：定位到诊断区并自动展开（只读事实可读）", async () => {
+    const w = await mountSettings();
+    await w.find('[data-testid="settings-search-entry"]').trigger("click");
+    await nextTick();
+    await w.find('[data-testid="settings-search-input"]').setValue("生效参数");
+    await nextTick();
+    const hit = w.find('[data-search-hit="tools.effective"]');
+    expect(hit.exists()).toBe(true);
+    await hit.trigger("click");
+    await flushFrames();
+
+    const diag = sectionById(w, "tools").find('[data-settings-key="tools.effective"]');
+    expect(diag.element.tagName).toBe("DETAILS");
+    expect((diag.element as HTMLDetailsElement).open).toBe(true);
+    expect(diag.classes()).toContain("is-revealed");
     w.unmount();
   });
 
@@ -276,6 +332,60 @@ describe("迁移清单覆盖：每一项都有稳定 key 与位置", () => {
     const notices = about.get('[data-testid="third-party-notices"]').text();
     expect(notices).toContain("QIO 第三方开源组件声明");
     expect(notices.length).toBeGreaterThan(10000);
+    w.unmount();
+  });
+});
+
+describe("当前生效参数：按需诊断，可按需复制脱敏事实", () => {
+  const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  afterEach(() => {
+    if (clipboardDescriptor) Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
+    else Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+  });
+
+  it("默认收起；打开后一次复制只含本页已展示的事实，不含密钥", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const w = await mountSettings();
+    await openCategory(w, "tools");
+    const tools = sectionById(w, "tools");
+    const diag = tools.get('[data-im="tools-diagnostics"]');
+    expect((diag.element as HTMLDetailsElement).open).toBe(false);
+
+    await diag.find("summary").trigger("click");
+    await nextTick();
+    await diag.find('[data-settings-action="copy-diagnostics"]').trigger("click");
+    await flushFrames();
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const text = String(writeText.mock.calls[0][0]);
+    // 真实已展示事实（来自 store/各分区已保存值），不是重新读一遍完整参数
+    expect(text).toContain("当前生效参数");
+    expect(text).toContain("权限模式");
+    expect(text).toContain("工作区根目录");
+    expect(text).toContain("工具记录");
+    expect(text).toContain("输出保留");
+    // 不带密钥原文 / Key 字段
+    expect(text).not.toMatch(/sk-[A-Za-z0-9]/);
+    expect(text).not.toContain("api_key");
+    expect(text).not.toContain("Bearer");
+    expect(diag.find('[data-settings-action="copy-diagnostics"]').text()).toBe("已复制");
+    w.unmount();
+  });
+
+  it("剪贴板不可用：如实显示复制失败与手动复制退路，不冒充已复制", async () => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    const w = await mountSettings();
+    await openCategory(w, "tools");
+    const tools = sectionById(w, "tools");
+    const diag = tools.get('[data-im="tools-diagnostics"]');
+    await diag.find("summary").trigger("click");
+    await nextTick();
+    await diag.find('[data-settings-action="copy-diagnostics"]').trigger("click");
+    await flushFrames();
+
+    expect(diag.find('[data-settings-action="copy-diagnostics"]').text()).toContain("复制失败");
+    expect(diag.text()).toContain("剪贴板不可用");
     w.unmount();
   });
 });

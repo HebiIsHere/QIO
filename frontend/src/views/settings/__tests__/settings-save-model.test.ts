@@ -300,6 +300,93 @@ describe("迟到的旧响应不覆盖新修改（即时保存）", () => {
   });
 });
 
+
+/* ------------------------------------------------------------------ *
+ * 保留期限（PDF 13-14）的公共操作：全部走真实交互（选方式 → 填天数 → 保存 → 确认）
+ * ------------------------------------------------------------------ */
+
+function retentionRoot(tools: ReturnType<typeof sectionById>, field: "output" | "record") {
+  return tools.find('[data-retention-field="' + field + '"]');
+}
+
+function retentionInput(tools: ReturnType<typeof sectionById>, field: "output" | "record") {
+  const label = field === "output" ? "输出保留（天）" : "记录保留（天）";
+  return tools.find('input[aria-label="' + label + '"]');
+}
+
+async function chooseRetentionMode(
+  root: ReturnType<typeof retentionRoot>,
+  choice: "forever" | "days",
+): Promise<void> {
+  const label = choice === "forever" ? "永久保留" : "保留指定天数";
+  const option = root.findAll('[role="radio"]').find((item) => item.text().includes(label));
+  if (!option) throw new Error("找不到保留方式：" + label);
+  await option.trigger("click");
+  await nextTick();
+}
+
+async function clickRetentionSave(
+  tools: ReturnType<typeof sectionById>,
+  field: "output" | "record",
+): Promise<void> {
+  await retentionRoot(tools, field).find('[data-settings-action="save-retention"]').trigger("click");
+  await flushFrames();
+}
+
+/** 确认层关闭走 Transition：等它的离场动画结束再卸载，避免跨用例的残留 DOM 回调。 */
+async function settleDialogClose(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 220));
+  await flushFrames();
+}
+
+async function confirmRetentionDialog(): Promise<void> {
+  const confirm = document.querySelector<HTMLElement>('[data-qio-confirm-action="confirm"]');
+  if (!confirm) throw new Error("没有出现保留期限确认框");
+  confirm.click();
+  await flushFrames();
+  await settleDialogClose();
+}
+
+async function cancelRetentionDialog(): Promise<void> {
+  const cancel = document.querySelector<HTMLElement>('[data-qio-confirm-action="cancel"]');
+  if (!cancel) throw new Error("没有出现保留期限确认框");
+  cancel.click();
+  await flushFrames();
+  await settleDialogClose();
+}
+
+async function submitRetention(
+  tools: ReturnType<typeof sectionById>,
+  field: "output" | "record",
+  choice: "forever" | "days",
+  days?: number,
+): Promise<void> {
+  await chooseRetentionMode(retentionRoot(tools, field), choice);
+  if (choice === "days") {
+    await retentionInput(tools, field).setValue(String(days));
+    await nextTick();
+  }
+  await clickRetentionSave(tools, field);
+  await confirmRetentionDialog();
+}
+
+async function typeOnly(
+  input: { element: Element; trigger: (event: string) => Promise<void> },
+  value: string,
+): Promise<void> {
+  (input.element as HTMLInputElement).value = value;
+  await input.trigger("input");
+  await nextTick();
+}
+
+async function mountTools() {
+  const { api } = await import("../../../services/api");
+  const w = await mountSettings();
+  await openCategory(w, "tools");
+  const tools = sectionById(w, "tools");
+  return { api, w, tools };
+}
+
 describe("即时保存失败回滚", () => {
   it("工具记录开关失败：控件回到真实值并给出分区内联错误", async () => {
     const { api } = await import("../../../services/api");
@@ -320,7 +407,7 @@ describe("即时保存失败回滚", () => {
     w.unmount();
   });
 
-  it("工具记录有两个保留天数（输出 vs 整条记录），分别提交", async () => {
+  it("工具记录有两个保留期限（输出 vs 整条记录），各自保存且只写自己那个字段", async () => {
     const { api } = await import("../../../services/api");
     const w = await mountSettings();
     await openCategory(w, "tools");
@@ -330,41 +417,37 @@ describe("即时保存失败回滚", () => {
     expect(tools.text()).toContain("记录保留天数");
     expect(tools.text()).toContain("删除整条工具记录");
 
-    await tools.find('input[aria-label="输出保留（天）"]').setValue("30");
-    await tools.find('input[aria-label="输出保留（天）"]').trigger("blur");
-    await flushFrames();
+    // 输出：指定 30 天 → 保存 → 确认框先说清将应用的期限与清理后果
+    await chooseRetentionMode(retentionRoot(tools, "output"), "days");
+    await retentionInput(tools, "output").setValue("30");
+    await nextTick();
+    await clickRetentionSave(tools, "output");
+    const outputDialog = document.querySelector('[role="dialog"]')?.textContent ?? "";
+    expect(outputDialog).toContain("保留 30 天");
+    expect(outputDialog).toContain("只清空输出全文");
+    await confirmRetentionDialog();
     expect(api.updateToolHistorySettings).toHaveBeenCalledWith({ output_retention_days: 30 });
+    expect(api.updateToolHistorySettings).toHaveBeenCalledTimes(1);
 
-    await tools.find('input[aria-label="记录保留（天）"]').setValue("120");
-    await tools.find('input[aria-label="记录保留（天）"]').trigger("blur");
-    await flushFrames();
+    // 记录：指定 120 天 → 保存 → 确认；只写 record_retention_days
+    await chooseRetentionMode(retentionRoot(tools, "record"), "days");
+    await retentionInput(tools, "record").setValue("120");
+    await nextTick();
+    await clickRetentionSave(tools, "record");
+    const recordDialog = document.querySelector('[role="dialog"]')?.textContent ?? "";
+    expect(recordDialog).toContain("保留 120 天");
+    expect(recordDialog).toContain("删除已超期的整条工具记录");
+    await confirmRetentionDialog();
     expect(api.updateToolHistorySettings).toHaveBeenCalledWith({ record_retention_days: 120 });
     w.unmount();
   });
 });
-describe("#63 非法文本不保存 / 显式 0 是合法值", () => {
-  /**
-   * 真实浏览器的「打字」只有 input 事件；VTU 的 setValue 会顺带触发 change（提交），
-   * 会把「编辑过程中」和「离开输入框」两步揉成一步。这里显式分开。
-   */
-  async function typeOnly(input: { element: Element; trigger: (event: string) => Promise<void> }, value: string) {
-    (input.element as HTMLInputElement).value = value;
-    await input.trigger("input");
-    await nextTick();
-  }
 
-  async function mountTools() {
-    const { api } = await import("../../../services/api");
-    const w = await mountSettings();
-    await openCategory(w, "tools");
-    const tools = sectionById(w, "tools");
-    return { api, w, tools };
-  }
-
-  it("输出保留期输入 abc / 1e / -1：不发保存请求、有可读提示、显示保留最近保存值 90", async () => {
+describe("#63 非法文本不保存 / 永久保留只在明确选择并提交后写 0", () => {
+  it("输出保留期输入 abc / 1e / -1：不发保存请求、有可读提示、显示最近保存值 90", async () => {
     const { api, w, tools } = await mountTools();
     const update = api.updateToolHistorySettings as ReturnType<typeof vi.fn>;
-    const input = tools.find('input[aria-label="输出保留（天）"]');
+    const input = retentionInput(tools, "output");
 
     for (const bad of ["abc", "1e", " -1"]) {
       await typeOnly(input, bad);
@@ -380,56 +463,57 @@ describe("#63 非法文本不保存 / 显式 0 是合法值", () => {
     w.unmount();
   });
 
-  it("显式输入 0：发出保存请求且后端落库为 0，重新进入设置后仍是 0", async () => {
+  it("旧的 0 = 永久：进入设置显示「永久保留」被选中，不出现天数输入，也不自动写", async () => {
+    const { api } = await import("../../../services/api");
+    (api.getToolHistorySettings as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      record_outputs: true,
+      output_retention_days: 0,
+      record_retention_days: 0,
+      record_count: 3,
+    });
+    const w = await mountSettings();
+    await openCategory(w, "tools");
+    const tools = sectionById(w, "tools");
+    const root = retentionRoot(tools, "output");
+    const modes = root.findAll('[role="radio"]');
+    expect(modes[0].text()).toContain("永久保留");
+    expect(modes[0].attributes("aria-checked")).toBe("true");
+    expect(tools.find('input[aria-label="输出保留（天）"]').exists()).toBe(false);
+    expect(root.find('[data-retention-saved]').text()).toContain("永久保留");
+    expect(retentionRoot(tools, "record").find('[data-retention-saved]').text()).toContain(
+      "当前共 3 条记录",
+    );
+    expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("从「指定天数」明确改成永久保留并确认：只写一个字段（值为 0），保留真实清理结果", async () => {
     const { api } = await import("../../../services/api");
     (api.updateToolHistorySettings as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       record_outputs: true,
       output_retention_days: 0,
       record_retention_days: 0,
-      purged: 0,
+      purged: 2,
     });
-
     const w = await mountSettings();
     await openCategory(w, "tools");
     const tools = sectionById(w, "tools");
-    const input = tools.find('input[aria-label="输出保留（天）"]');
-    await input.setValue("0");
-    await input.trigger("blur");
-    await flushFrames();
 
+    await submitRetention(tools, "output", "forever");
+    expect(api.updateToolHistorySettings).toHaveBeenCalledTimes(1);
     expect(api.updateToolHistorySettings).toHaveBeenCalledWith({ output_retention_days: 0 });
-    expect((input.element as HTMLInputElement).value).toBe("0");
+    expect(tools.find(".set-notice.ok").text()).toContain("清理了 2 条旧输出");
+    expect(retentionRoot(tools, "output").findAll('[role="radio"]')[0].attributes("aria-checked")).toBe(
+      "true",
+    );
     w.unmount();
-
-    // 重新进入设置（等价于刷新后的重新读取）：与后端保存的 0 一致，不显示旧的 90
-    (api.getToolHistorySettings as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      record_outputs: true,
-      output_retention_days: 0,
-      record_retention_days: 0,
-    });
-    const again = await mountSettings();
-    await openCategory(again, "tools");
-    expect(
-      (sectionById(again, "tools").find('input[aria-label="输出保留（天）"]').element as HTMLInputElement)
-        .value,
-    ).toBe("0");
-    again.unmount();
   });
 });
 
-describe("#64 清空只是编辑过程：离开回显 / 刷新后与后端一致，不出现假 0", () => {
-  async function typeOnly(input: { element: Element; trigger: (event: string) => Promise<void> }, value: string) {
-    (input.element as HTMLInputElement).value = value;
-    await input.trigger("input");
-    await nextTick();
-  }
-
-  it("清空输出保留期后失焦：提示必填、回显 90、不发请求；重新进入仍是 90", async () => {
-    const { api } = await import("../../../services/api");
-    const w = await mountSettings();
-    await openCategory(w, "tools");
-    const tools = sectionById(w, "tools");
-    const input = tools.find('input[aria-label="输出保留（天）"]');
+describe("#64 清空 / 离开 / 只切模式都只是草稿：不写入、回显真实保存值", () => {
+  it("清空输出保留天数后失焦：提示必填、回显 90、不发请求；不出现假 0", async () => {
+    const { api, w, tools } = await mountTools();
+    const input = retentionInput(tools, "output");
 
     await typeOnly(input, "");
     // 编辑过程中：输入框为空，但父级没被写成 0（不能出现「后端是 90、界面显示 0」）
@@ -442,19 +526,112 @@ describe("#64 清空只是编辑过程：离开回显 / 刷新后与后端一致
     expect((input.element as HTMLInputElement).value).toBe("90");
     expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
     w.unmount();
+  });
+
+  it("只切到「永久保留」但不保存：0 次写入；离开再进来仍是 90 天", async () => {
+    const { api } = await import("../../../services/api");
+    const w = await mountSettings();
+    await openCategory(w, "tools");
+    const tools = sectionById(w, "tools");
+    const root = retentionRoot(tools, "output");
+
+    await chooseRetentionMode(root, "forever");
+    expect(root.findAll('[role="radio"]')[0].attributes("aria-checked")).toBe("true");
+    expect(root.find('[data-retention-next]').text()).toContain("永久保留");
+    expect(root.find('[data-retention-next]').attributes("data-retention-dirty")).toBe("1");
+    await flushFrames();
+    expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
+    w.unmount();
+    document.body.innerHTML = "";
 
     const again = await mountSettings();
     await openCategory(again, "tools");
+    const againTools = sectionById(again, "tools");
     expect(
-      (sectionById(again, "tools").find('input[aria-label="输出保留（天）"]').element as HTMLInputElement)
-        .value,
+      (retentionInput(againTools, "output").element as HTMLInputElement).value,
     ).toBe("90");
+    expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
     again.unmount();
   });
 });
 
-describe("#65 保存失败：回到实际生效值、可关闭、可重试、旧回执不覆盖新状态", () => {
-  it("503 失败：控件回 90、错误简短可关闭、技术详情可展开；重试成功后显示真正成功", async () => {
+describe("保留期限：确认前不写入（取消 / Esc / 载入未完成）", () => {
+  it("选了指定天数并点保存，取消确认：0 次写入，草稿保留但标未保存", async () => {
+    const { api, w, tools } = await mountTools();
+    const root = retentionRoot(tools, "output");
+    await retentionInput(tools, "output").setValue("30");
+    await nextTick();
+
+    await clickRetentionSave(tools, "output");
+    expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
+    await cancelRetentionDialog();
+
+    expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(root.find('[data-retention-next]').attributes("data-retention-dirty")).toBe("1");
+    expect((retentionInput(tools, "output").element as HTMLInputElement).value).toBe("30");
+    w.unmount();
+  });
+
+  it("确认框按 Esc：0 次写入，模式与草稿不变", async () => {
+    const { api, w, tools } = await mountTools();
+    await retentionInput(tools, "output").setValue("30");
+    await nextTick();
+    await clickRetentionSave(tools, "output");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await flushFrames();
+    await settleDialogClose();
+
+    expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect((retentionInput(tools, "output").element as HTMLInputElement).value).toBe("30");
+    w.unmount();
+  });
+
+  it("载入完成前不能保存（也不会写默认天数）；读到真实值后才可编辑提交", async () => {
+    const { api } = await import("../../../services/api");
+    let resolveLoad: (value: unknown) => void = () => {};
+    (api.getToolHistorySettings as ReturnType<typeof vi.fn>).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve;
+        }),
+    );
+    const w = await mountSettings();
+    await openCategory(w, "tools");
+    const tools = sectionById(w, "tools");
+
+    expect(tools.find('[data-im="tools-records-status"]').text()).toContain("正在读取工具记录设置");
+    expect(
+      retentionRoot(tools, "output")
+        .find('[data-settings-action="save-retention"]')
+        .attributes("disabled"),
+    ).toBeDefined();
+    expect(
+      retentionRoot(tools, "output").findAll('[role="radio"]')[1].attributes("disabled"),
+    ).toBeDefined();
+
+    resolveLoad({ record_outputs: true, output_retention_days: 90, record_retention_days: 0 });
+    await flushFrames();
+    expect(tools.find('[data-im="tools-records-status"]').exists()).toBe(false);
+    expect(
+      retentionRoot(tools, "output").findAll('[role="radio"]')[1].attributes("disabled"),
+    ).toBeUndefined();
+
+    await retentionInput(tools, "output").setValue("30");
+    await nextTick();
+    expect(
+      retentionRoot(tools, "output")
+        .find('[data-settings-action="save-retention"]')
+        .attributes("disabled"),
+    ).toBeUndefined();
+    expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
+    w.unmount();
+  });
+});
+
+describe("#65 保存失败：回到实际生效值、可关闭、可重试、旧错误不残留", () => {
+  it("503 失败：控件回 90、错误简短可关闭、技术详情可展开；重新保存成功后显示真正成功", async () => {
     const { api } = await import("../../../services/api");
     const update = api.updateToolHistorySettings as ReturnType<typeof vi.fn>;
     update.mockRejectedValueOnce(new Error("PUT /api/settings/tool-history -> 503: upstream overloaded"));
@@ -468,28 +645,24 @@ describe("#65 保存失败：回到实际生效值、可关闭、可重试、旧
     const w = await mountSettings();
     await openCategory(w, "tools");
     const tools = sectionById(w, "tools");
-    const input = tools.find('input[aria-label="输出保留（天）"]');
-    await input.setValue("30");
-    await input.trigger("blur");
-    await flushFrames();
+    await submitRetention(tools, "output", "days", 30);
+    const input = retentionInput(tools, "output");
 
     expect((input.element as HTMLInputElement).value).toBe("90");
     const error = tools.find(".set-notice.err");
     expect(error.text()).toContain("保存输出保留期失败");
     // 错误简短：不把整段 URL/状态码塞进主提示
     expect(error.text()).not.toContain("503");
-    // 技术诊断按需查看
-    expect(tools.find("details").text()).toContain("技术详情");
-    expect(tools.find("details").text()).toContain("503");
+    // 技术诊断按需查看（只在分区提示的 details 里，不混进诊断区）
+    expect(tools.find('[data-settings-notice="tools"] details').text()).toContain("技术详情");
+    expect(tools.find('[data-settings-notice="tools"] details').text()).toContain("503");
     // 可关闭
     await tools.find('button[aria-label="关闭这项提示"]').trigger("click");
     await nextTick();
     expect(tools.find(".set-notice.err").exists()).toBe(false);
 
-    // 关闭后重新输入同一个值再失焦：仍能真正保存（不是只能靠「重试」按钮）
-    await input.setValue("30");
-    await input.trigger("blur");
-    await flushFrames();
+    // 关闭后重新输入同一个值再保存：仍能真正保存（不是只能靠「重试」按钮）
+    await submitRetention(tools, "output", "days", 30);
     expect((input.element as HTMLInputElement).value).toBe("30");
     expect(tools.find(".set-notice.ok").text()).toContain("输出保留期已保存");
     w.unmount();
@@ -508,10 +681,8 @@ describe("#65 保存失败：回到实际生效值、可关闭、可重试、旧
     const w = await mountSettings();
     await openCategory(w, "tools");
     const tools = sectionById(w, "tools");
-    const input = tools.find('input[aria-label="输出保留（天）"]');
-    await input.setValue("40");
-    await input.trigger("blur");
-    await flushFrames();
+    await submitRetention(tools, "output", "days", 40);
+    const input = retentionInput(tools, "output");
     expect((input.element as HTMLInputElement).value).toBe("90");
 
     await tools.find('[data-settings-action="retry"]').trigger("click");
@@ -524,39 +695,172 @@ describe("#65 保存失败：回到实际生效值、可关闭、可重试、旧
     w.unmount();
   });
 
-  it("迟到失败不覆盖新操作：第一次失败晚回、第二次成功 → 显示第二次的 40，无旧错误", async () => {
+  it("失败后再保存新值成功：旧错误被这次成功清掉，控件显示新值", async () => {
     const { api } = await import("../../../services/api");
     const update = api.updateToolHistorySettings as ReturnType<typeof vi.fn>;
-    let rejectFirst: (e: Error) => void = () => {};
-    update.mockImplementationOnce(
-      () => new Promise((_resolve, reject) => { rejectFirst = reject; }),
-    );
+    update.mockRejectedValueOnce(new Error("503 boom"));
     update.mockResolvedValueOnce({
       record_outputs: true,
-      output_retention_days: 40,
+      output_retention_days: 30,
       record_retention_days: 0,
       purged: 0,
     });
     const w = await mountSettings();
     await openCategory(w, "tools");
     const tools = sectionById(w, "tools");
-    const input = tools.find('input[aria-label="输出保留（天）"]');
 
-    await input.setValue("30");
-    await input.trigger("blur");
-    await flushFrames();
-    await input.setValue("40");
-    await input.trigger("blur");
-    await flushFrames();
-    expect(update).toHaveBeenCalledTimes(1); // 同一设置串行
+    await submitRetention(tools, "output", "days", 30);
+    expect(tools.find(".set-notice.err").exists()).toBe(true);
+    await submitRetention(tools, "output", "days", 30);
 
-    rejectFirst(new Error("503 boom"));
-    await flushFrames();
-    expect(update).toHaveBeenCalledTimes(2);
-    expect((input.element as HTMLInputElement).value).toBe("40");
-    // 旧失败回执被隔离：既不覆盖新值，也不留下一条指向旧操作的错误
+    expect((retentionInput(tools, "output").element as HTMLInputElement).value).toBe("30");
     expect(tools.find(".set-notice.err").exists()).toBe(false);
     expect(tools.find(".set-notice.ok").text()).toContain("输出保留期已保存");
+    w.unmount();
+  });
+});
+
+describe("保留期限：读取失败可重试 / 清理结果如实显示", () => {
+  it("工具记录设置读取失败：分区内联报错并可重试；重试成功后恢复真实已保存期限", async () => {
+    const { api } = await import("../../../services/api");
+    const load = api.getToolHistorySettings as ReturnType<typeof vi.fn>;
+    load.mockRejectedValueOnce(new Error("network down"));
+    load.mockResolvedValueOnce({
+      record_outputs: true,
+      output_retention_days: 45,
+      record_retention_days: 0,
+    });
+    const w = await mountSettings();
+    await openCategory(w, "tools");
+    const tools = sectionById(w, "tools");
+
+    expect(tools.find(".set-notice.err").text()).toContain("加载工具调用历史设置失败");
+    expect(tools.find('[data-im="tools-records-status"]').text()).toContain("尚未读取");
+    // 暂未读取不能提交任何天数
+    expect(
+      retentionRoot(tools, "output")
+        .find('[data-settings-action="save-retention"]')
+        .attributes("disabled"),
+    ).toBeDefined();
+
+    await tools.find('[data-settings-action="retry"]').trigger("click");
+    await flushFrames();
+    expect(tools.find('[data-im="tools-records-status"]').exists()).toBe(false);
+    expect((retentionInput(tools, "output").element as HTMLInputElement).value).toBe("45");
+    expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("整条记录按天到期删除：成功提示保留真实删除条数", async () => {
+    const { api } = await import("../../../services/api");
+    (api.updateToolHistorySettings as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      record_outputs: true,
+      output_retention_days: 90,
+      record_retention_days: 30,
+      records_purged: 4,
+    });
+    const w = await mountSettings();
+    await openCategory(w, "tools");
+    const tools = sectionById(w, "tools");
+
+    await submitRetention(tools, "record", "days", 30);
+    expect(api.updateToolHistorySettings).toHaveBeenCalledWith({ record_retention_days: 30 });
+    expect(tools.find(".set-notice.ok").text()).toContain("删除了 4 条整条记录");
+    expect(
+      retentionRoot(tools, "record").find('[data-retention-saved]').text(),
+    ).toContain("保留 30 天");
+    w.unmount();
+  });
+});
+
+describe("保留期限：双字段并发 / 关闭输出全文不改期限 / 待确认期间重新读取", () => {
+  it("双字段并发保存：各自在途、各自成功；响应只回填自己那个字段", async () => {
+    const { api } = await import("../../../services/api");
+    const update = api.updateToolHistorySettings as ReturnType<typeof vi.fn>;
+    const calls: Array<{ body: Record<string, number>; resolve: (value: unknown) => void }> = [];
+    update.mockImplementation(
+      (body: Record<string, number>) =>
+        new Promise((resolve) => {
+          calls.push({ body, resolve });
+        }),
+    );
+    const w = await mountSettings();
+    await openCategory(w, "tools");
+    const tools = sectionById(w, "tools");
+
+    await chooseRetentionMode(retentionRoot(tools, "output"), "days");
+    await retentionInput(tools, "output").setValue("30");
+    await nextTick();
+    await clickRetentionSave(tools, "output");
+    await confirmRetentionDialog();
+
+    await chooseRetentionMode(retentionRoot(tools, "record"), "days");
+    await retentionInput(tools, "record").setValue("120");
+    await nextTick();
+    await clickRetentionSave(tools, "record");
+    await confirmRetentionDialog();
+
+    expect(update).toHaveBeenCalledTimes(2);
+    const outputCall = calls.find((call) => typeof call.body.output_retention_days === "number");
+    const recordCall = calls.find((call) => typeof call.body.record_retention_days === "number");
+    expect(outputCall, "输出字段的请求").toBeTruthy();
+    expect(recordCall, "记录字段的请求").toBeTruthy();
+
+    // 输出先结算：记录字段的已保存事实不能被它的响应（可能更旧）改掉
+    outputCall!.resolve({ record_outputs: true, output_retention_days: 30, record_retention_days: 0 });
+    await flushFrames();
+    expect((retentionInput(tools, "output").element as HTMLInputElement).value).toBe("30");
+    expect(retentionRoot(tools, "record").find('[data-retention-saved]').text()).toContain("永久保留");
+
+    recordCall!.resolve({ record_outputs: true, output_retention_days: 30, record_retention_days: 120 });
+    await flushFrames();
+    expect((retentionInput(tools, "record").element as HTMLInputElement).value).toBe("120");
+    expect(retentionRoot(tools, "record").find('[data-retention-saved]').text()).toContain("保留 120 天");
+    w.unmount();
+  });
+
+  it("关闭输出全文不改动此前保留期限：只提交 record_outputs，天数草稿与已保存事实不变", async () => {
+    const { api } = await import("../../../services/api");
+    const w = await mountSettings();
+    await openCategory(w, "tools");
+    const tools = sectionById(w, "tools");
+    const root = retentionRoot(tools, "output");
+
+    expect(root.find('[data-retention-saved]').text()).toContain("保留 90 天");
+    await tools.find('button[aria-label="保存工具输出全文开关"]').trigger("click");
+    await flushFrames();
+
+    expect(api.updateToolHistorySettings).toHaveBeenCalledWith({ record_outputs: false });
+    expect(api.updateToolHistorySettings).toHaveBeenCalledTimes(1);
+    expect(root.find('[data-retention-saved]').text()).toContain("保留 90 天");
+    expect((retentionInput(tools, "output").element as HTMLInputElement).value).toBe("90");
+    w.unmount();
+  });
+
+  it("待确认期间重新读取到别的已保存期限：这次确认取消，0 次写入", async () => {
+    const { api } = await import("../../../services/api");
+    const w = await mountSettings();
+    await openCategory(w, "tools");
+    const tools = sectionById(w, "tools");
+    await retentionInput(tools, "output").setValue("30");
+    await nextTick();
+    await clickRetentionSave(tools, "output");
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+    // 确认期间权威读取返回了另一个已保存值：不能按旧结论写入
+    (api.getToolHistorySettings as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      record_outputs: true,
+      output_retention_days: 120,
+      record_retention_days: 0,
+    });
+    await tools.find('[data-im="tools-diagnostics"] summary').trigger("click");
+    await nextTick();
+    await tools.find('[data-im="tools-records-reload"]').trigger("click");
+    await flushFrames();
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
+    expect((retentionInput(tools, "output").element as HTMLInputElement).value).toBe("120");
     w.unmount();
   });
 });
