@@ -35,6 +35,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { registerEscapeLayer } from "../../composables/useEscapeLayer";
 import { useInteractiveStore } from "../../stores/interactive";
 import {
+  RAIL_TOOLBAR_FULL_MIN,
   railToolbarMode,
   toolbarAvailableWidth,
   toolbarBand,
@@ -109,8 +110,19 @@ const isRailMore = computed(() => props.rail && railMode.value === "more");
 /** full 档才显示「添加 / 详情」文字；icons / more 档由图标 + aria-label 承担可访问名称。 */
 const railIconOnly = computed(() => props.rail && railMode.value !== "full");
 
+/**
+ * 范围指示（PDF 02）在操作行里要多占 28px 胶囊 + 4px 间隙 + 一点余量。
+ * 行宽是按 300 / 344px 校准过的（interactive/toolbarLayout.ts），所以只有 rail full 档
+ * 再富余出这段宽度时才显示；量不到（jsdom / 首帧）一律不显示，绝不按 0 宽度猜。
+ */
+const RAIL_RANGE_CHIP_ROOM = 44;
+const railRangeChip = ref(false);
+
 function syncRailMode(): void {
-  if (!props.rail) return;
+  if (!props.rail) {
+    railRangeChip.value = false;
+    return;
+  }
   const el = root.value;
   if (!el) return;
   let width = 0;
@@ -121,6 +133,7 @@ function syncRailMode(): void {
     width = 0;
   }
   railMode.value = railToolbarMode({ available: width, previous: railMode.value });
+  railRangeChip.value = width >= RAIL_TOOLBAR_FULL_MIN + RAIL_RANGE_CHIP_ROOM;
 }
 
 let observer: ResizeObserver | null = null;
@@ -250,10 +263,17 @@ function moreToggleBookmarks(): void {
   emit("toggle-bookmarks");
   closeMore(true);
 }
+/**
+ * 「更多」里的提交详情：与行上「详情」按钮是**同一个**开合控件（SubmitCluster.toggleDetails），
+ * 不另开第二条数据 / 状态路径。more 档 hideDetails 已隐藏行上按钮，所以同一屏只有这一个入口。
+ * aria-expanded 跟着真实展开态走；菜单收起后，面板自己的「收起」按钮与 Esc 仍然可用。
+ */
 function moreOpenSubmitDetails(): void {
-  submitRef.value?.openDetails?.();
+  submitRef.value?.toggleDetails?.();
   closeMore(true);
 }
+/** 同一个开合入口的真实展开态（行上按钮在 more 档不渲染，入口只在这里）。 */
+const submitDetailsOpen = computed(() => Boolean(submitRef.value?.detailsOpen));
 /** 「查看全部」：只发事件，视野由画布自己算（工具栏不碰任何几何）。 */
 function viewAll(): void {
   emit("view-all");
@@ -389,6 +409,8 @@ function viewAll(): void {
           ref="submitRef"
           :compact="isRail ? isRailIcons : floating"
           :hide-details="isRailMore"
+          :dense="isRail"
+          :range-chip="railRangeChip"
           @panel-open="emit('panel-open')"
         />
       </div>
@@ -461,7 +483,8 @@ function viewAll(): void {
             class="tb-more-item"
             type="button"
             data-im="board-more-details"
-            v-qio-tip="'提交详情'"
+            :aria-expanded="submitDetailsOpen"
+            v-qio-tip="'本次提交范围与改动（同一个开合入口）'"
             @click="moreOpenSubmitDetails"
           >提交详情</button>
         </div>
@@ -782,7 +805,20 @@ function viewAll(): void {
 [data-tb-rail="true"] :deep(.actions) {
   gap: var(--sp-1);
   justify-self: auto;
+  /* 操作行永远单行：提交区自己的换行规则在这里收掉，行高稳定 32px */
+  flex-wrap: nowrap;
 }
+/*
+ * 提交范围在操作行里只留图标 + 可访问名称（PDF 02：窄窗允许压成图标，
+ * 但可访问名称与展开核对必须保留）。是否渲染由 BoardToolbar 按实测宽度决定
+ * （railRangeChip），这里只负责「不占额外宽度」。
+ */
+[data-tb-rail="true"] :deep(.sc-range-chip) {
+  height: 28px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--qio-ui-radius);
+}
+[data-tb-rail="true"] :deep(.sc-range-chip .sc-range-count) { display: none; }
 [data-tb-rail="true"] :deep(.actions .details) {
   display: inline-flex;
   align-items: center;

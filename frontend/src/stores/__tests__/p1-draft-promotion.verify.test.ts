@@ -449,7 +449,8 @@ describe("(4) 提交区的用户可见说明", () => {
     expect(wrapper.find('[data-im="submit-draft-promoted"]').exists()).toBe(false);
     expect(wrapper.find('[data-im="submit-draft-not-promoted"]').exists()).toBe(false);
     // 提交区里所有既有可见文案逐字保留（提交结果本身照常变化，不在比较范围内）
-    expect(wrapper.find('[data-im="visible-range"]').text()).toBe("本次可见：材料 0 项 · 注释 1 条");
+    // R27-B（PDF 02）：范围行改成按对象说清「将发送什么」，本条改为同一事实的新措辞
+    expect(wrapper.find('[data-im="visible-range"]').text()).toBe("将发送 1 文字卡");
     expect(wrapper.find('[data-im="submit-cluster"]').text()).toContain("已提交");
     expect(wrapper.find('[data-im="submit"]').text()).toBe("提交给 QIO");
     wrapper.unmount();

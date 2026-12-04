@@ -42,14 +42,15 @@ import {
 } from "../../interactive/approval";
 import type { BoardStateResponse, Expression, Intent } from "../../interactive/types";
 import {
+  deliveryFactText,
   draftHintText,
-  localVisibleRange,
   saveStateText,
+  sendRangeCounts,
+  sendRangeText,
   submitFailureBrief,
   submitStateLabel,
   submitStatusText,
   summarizeChanges,
-  visibleRangeCounts,
   visibleRangeText,
   type SubmitStatusLike,
 } from "../../interactive/submission";
@@ -68,8 +69,19 @@ const props = withDefaults(
      * 默认 false 时详情按钮照旧渲染，其它行为不变。
      */
     hideDetails?: boolean;
+    /**
+     * 窄形态（互动页底部操作行）：主栏没有位置放整行统计，
+     * 三类事实改由「详情」面板与主提交按钮的可访问名称承载。
+     */
+    dense?: boolean;
+    /**
+     * 是否在提交按钮旁放一个压缩的范围指示（图标 + 可访问名称）。
+     * 由 BoardToolbar 按 rail 实测宽度决定：操作行宽度是按 300/344px 校准过的，
+     * 放不下时宁可不显示，也绝不把按钮挤出行外。
+     */
+    rangeChip?: boolean;
   }>(),
-  { compact: false, hideDetails: false },
+  { compact: false, hideDetails: false, dense: false, rangeChip: false },
 );
 const emit = defineEmits<{ (e: "panel-open"): void }>();
 const store = useInteractiveStore();
@@ -82,17 +94,44 @@ const store = useInteractiveStore();
  */
 type PanelKind = "result" | "details" | "process";
 const openPanel = ref<PanelKind | null>(null);
+/** 「详情」开合按钮：面板收起后焦点回到这里（退出的元素不留在 Tab 序列里）。 */
+const detailsToggleEl = ref<HTMLElement | null>(null);
+
 function togglePanel(kind: PanelKind): void {
   openPanel.value = openPanel.value === kind ? null : kind;
 }
-function closePanel(): void {
-  openPanel.value = null;
-}
+
 /**
- * 打开提交详情面板（供 rail 的「更多」菜单调用）：只开不 toggle ——
- * 用户从「更多」里选「提交详情」时目标就是看见详情；已打开时保持打开，不因重复点而收起。
- * 数据仍由面板自身的读取逻辑负责，这里不改任何板面 / 提交状态。
+ * 收起面板。
+ *
+ * 键盘可达（PDF 02）：面板打开后可以 Tab 到「收起」按钮；Esc 走共用层级栈**只**收面板
+ * （不清草稿、不停止回复）。收起时若焦点还在面板里，就还给打开它的那个入口
+ * （行上「详情」按钮；rail「更多」档退回「更多」按钮），不掉到 body 上。
  */
+function closePanel(): void {
+  const panel = panelEl.value;
+  const focusWasInside =
+    Boolean(panel) && typeof document !== "undefined" && panel!.contains(document.activeElement);
+  openPanel.value = null;
+  if (!focusWasInside) return;
+  void nextTick(() => {
+    const target =
+      detailsToggleEl.value ??
+      (document.querySelector('[data-im="board-more"]') as HTMLElement | null);
+    target?.focus();
+  });
+}
+
+/**
+ * 同一个「范围与改动」开合入口：行上「详情」按钮、rail「更多」菜单、键盘都调这里。
+ * 同一屏幕不摆第二份入口 —— 更多档只是把**同一个**控件放到菜单里（行上按钮此时不渲染）。
+ */
+function toggleDetails(): void {
+  if (openPanel.value === "details") closePanel();
+  else togglePanel("details");
+}
+
+/** 打开提交详情面板（供 rail 的「更多」菜单调用）：只开不 toggle。 */
 function openDetails(): void {
   if (openPanel.value !== "details") togglePanel("details");
 }
@@ -521,7 +560,11 @@ const showUnderstanding = computed(
 const hasNotes = computed(
   () =>
     promotedCount.value > 0 ||
-    ["submitting", "unknown", "empty", "duplicate"].includes(store.submitStatus) ||
+    /**
+     * 主状态那一行本身就在说明区第一行：任何非 idle 状态
+     * 都必须让这一行出现，否则「发送中 / 无内容可提交」会没有任何可见反馈。
+     */
+    store.submitStatus !== "idle" ||
     isFailed.value ||
     refreshFailed.value ||
     removalConflicts.value.length > 0 ||
@@ -653,6 +696,9 @@ const canSubmit = computed(() => {
 });
 const submitBlockedReason = computed(() => submitState.value.submitBlockedReason || "");
 const submitTip = computed(() => {
+  if (upToDate.value) {
+    return "已是最新：本次没有新改动，点提交不会重复发送（原受理记录会保留）。改动后按钮会恢复。";
+  }
   if (canSubmit.value) return failure.value?.nextStep ?? "";
   return submitBlockedReason.value || "没有可提交的有效改动：空白卡不算，先填写文字卡或建立关系 / 删除";
 });
@@ -667,6 +713,18 @@ const primaryStatusLabel = computed(() => {
   return stateLabel.value;
 });
 const roundStatusDetail = computed(() => submitState.value.roundStatusDetail || "");
+/**
+ * 主状态的语气（颜色只做辅助，文字本身已经说清状态）。
+ * 只从**现有真实状态**派生：发送中 / 已提交 / 理解中 / 待确认 / 失败 / 结果待核实。
+ */
+const statusTone = computed(() => {
+  if (isFailed.value || store.submitStatus === "unknown") return "problem";
+  if (busy.value) return "waiting";
+  if (pendingApprovals.value.length > 0 || uOutcome.value === "clarification") return "waiting";
+  if (store.submitStatus === "succeeded") return "active";
+  if (store.submitStatus === "duplicate" || store.submitStatus === "empty") return "settled";
+  return "plain";
+});
 
 /*
  * #41：提交详情里的「上次结果」读取三态（i-state 字段；基线回退为 ok，不影响既有展示）：
@@ -746,17 +804,16 @@ const statusText = computed(() => {
     retention: failure.value?.retention,
   });
 });
-const range = computed(() => localVisibleRange(store.board));
-const rangeText = computed(() => visibleRangeText(range.value));
-/**
- * 常态只留一行**简短**范围（契约 §10.8）：完整排除清单与说明放进「详情」，
- * 不再靠父组件 :deep() 压缩多段文字来维持高度。
+/*
+ * §2.4 唯一口径：提交范围只读 store 的 participationRange（它又来自 participationVisibleRange），
+ * 不在组件里另算一份 —— 否则界面上说的范围和真正会交出去的东西会漂移。
  */
-const rangeShort = computed(() => {
-  const counts = visibleRangeCounts(range.value);
-  if (!range.value) return "本次可见：还没有可提交的内容";
-  return `本次可见：材料 ${counts.materials} 项 · 注释 ${counts.notes} 条`;
-});
+const range = computed(() => store.participationRange);
+const rangeText = computed(() => visibleRangeText(range.value));
+/** 宽窗按钮旁那一行：按对象计数（文字卡 / 材料 / 结果卡 / 组 / 关系），不把材料条数当改动条数。 */
+const sendRange = computed(() => sendRangeText(range.value));
+/** 窄形态压成总数：完整清单仍在可访问名称（aria-label / sr-only）里。 */
+const sendRangeCount = computed(() => sendRangeCounts(range.value).total);
 /**
  * 是不是**本次**失败：只看当前请求的状态。
  * 不再看 lastSubmission —— 上一次的失败结果不该在成功之后继续显示成失败。
@@ -841,6 +898,22 @@ const removalConflicts = computed(() => Object.values(store.boardRemovalConflict
 function resolveRemovalConflict(id: string, choice: "keep-deleted" | "restore-server"): void {
   store.resolveBoardRemovalConflict(id, choice);
 }
+/**
+ * 提交后**真实交付**（与「提交前范围」「可提交改动」并列的第三类事实）。
+ * 只读回执：delivered === true 才说已收到；没有记录时不编造「后端没有记录」。
+ */
+const deliveryText = computed(() =>
+  deliveryFactText(store.lastSubmission, { acceptedByLookup: store.submitAcceptedByLookup }),
+);
+/**
+ * 「已是最新」：与 submit() 的重复短路**同一个**判据（store.wouldShortCircuitAsDuplicate），
+ * 证明没有新改动才显示一次，并且点提交不会真的再发一次 POST（store 层已拦住）。
+ */
+const upToDate = computed(() => store.wouldShortCircuitAsDuplicate);
+const upToDateText = computed(() =>
+  upToDate.value ? "已是最新：本次没有新改动，点提交也不会重复发送" : "",
+);
+
 const draftText = draftHintText();
 /**
  * P1：这一次提交**真的**把几条「未点完成编辑」的文字提升成了正文。
@@ -871,12 +944,22 @@ function onSubmit() {
   void store.submit();
 }
 
+/** 主提交按钮的可访问名称：文案 + 本次状态；已最新时明说不会重复发送。 */
+const submitAriaLabel = computed(() => {
+  if (upToDate.value) return submitLabel.value + "（已是最新：没有新改动，不会重复发送）";
+  return submitLabel.value;
+});
+
 /** 供页面壳 / 工具栏调用（#05 窄窗切换、#40 Esc 层级）：只关面板，不改数据。 */
 defineExpose({
   closePanel,
   isPanelOpen: () => openPanel.value !== null,
   /** rail「更多」菜单用：打开提交详情面板（只开不 toggle）。 */
   openDetails,
+  /** rail「更多」菜单用：同一个「范围与改动」开合入口（再点一次收起）。 */
+  toggleDetails,
+  /** 同一个开合入口的展开态（菜单文案 / aria-expanded 用）。 */
+  detailsOpen: computed(() => openPanel.value === "details"),
 });
 </script>
 
@@ -924,11 +1007,22 @@ defineExpose({
       </button>
     </div>
 
-    <!-- 第二行左：本次可见统计 + 未提交改动数量（悬浮模式收进详情面板） -->
-    <div v-if="!compact" class="sc-stats" data-im="submit-stats">
-      <span class="sc-stat" data-im="visible-range">{{ rangeShort }}</span>
-      <span class="sc-pill" data-im="submit-pending">{{ pendingLabel }}</span>
-    </div>
+    <!--
+      第二行左：三类事实分开站（PDF 02），不混成一句模糊的「统计」：
+      ① 提交前范围（将发送多少、哪些对象）② 可提交的有效改动条数 ③ 提交后真实交付。
+      计数一律写清对象：材料条数 ≠ 改动条数。
+    -->
+    <template v-if="!compact">
+      <!-- 窄形态（rail 操作行）没有第二行：统计改由 .actions 的范围胶囊 + 详情面板承载 -->
+      <div v-if="!dense" class="sc-stats" data-im="submit-stats">
+        <span class="sc-stat" data-im="visible-range" data-im-range-scope="send">{{ sendRange }}</span>
+        <span class="sc-pill" data-im="submit-pending">{{ pendingLabel }}</span>
+        <span v-if="deliveryText" class="sc-stat" data-im="submit-delivery">{{ deliveryText }}</span>
+        <span v-if="upToDate" class="sc-pill" data-im="submit-uptodate" role="status">
+          {{ upToDateText }}
+        </span>
+      </div>
+    </template>
 
     <!--
       说明区：失败 / 未知 / 被挡 / 理解补充说明与阶段说明都**默认可见**（不进面板）；
@@ -936,12 +1030,15 @@ defineExpose({
     -->
     <div v-if="hasNotes" class="sc-notes" data-im="submit-notes">
       <!--
-        常态（idle）不重复第二行那句「未提交 N 项改动」；只有提交真的在进行/有结论/被挡时
-        才在这里说「本次提交：<状态>」，避免同一条事实在一屏里说两遍。
+        主状态：本次提交的唯一主状态（整个提交区只有这一处状态行）。
+        它就在提交区里、紧挨提交按钮那一行（rail 形态下浮在操作行正上方）：
+        发送中 / 已提交 / 理解中 / 待确认 / 失败 / 结果待核实都从这里读，
+        tone 只做辅助，文字本身已经说清状态。
       -->
       <p
         v-if="store.submitStatus !== 'idle'"
         class="line state-line"
+        :data-state-tone="statusTone"
         data-im="submit-status"
         role="status"
       >本次提交：{{ primaryStatusLabel }}</p>
@@ -1222,10 +1319,38 @@ defineExpose({
       </p>
     </div>
 
-    <!-- 第二行右：详情 + 提交给 QIO（主提交按钮用强调色；其余一律低强调） -->
+    <!--
+      第二行右：范围（窄形态）+ 详情 + 提交给 QIO。
+
+      状态紧贴主提交控制：主状态是说明区的第一行（下面 .sc-notes 里的那一条状态行），
+      它和提交按钮同属一个提交区、在 rail 形态下浮在操作行正上方；
+      在**行内**不再重复一份文字状态 —— 操作行宽度已按 300/344px 校准，多一块文字会挤坏按钮。
+      主提交按钮自己也带着本次状态（文案 + 可访问名称），是最近的那一处。
+    -->
     <div class="actions" data-im="submit-actions">
+      <!--
+        窄形态（互动页底部操作行）且有富余宽度时：范围压成一个图标，完整对象清单进
+        可访问名称（aria-label / sr-only）。展开核对仍走同一个「范围与改动」入口
+        （行上「详情」或「更多」里的同一项），这里**不**再提供第二个开合按钮。
+      -->
+      <span
+        v-if="rangeChip"
+        class="sc-range-chip"
+        data-im="submit-range-chip"
+        role="note"
+        :aria-label="sendRange"
+        :title="sendRange"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <rect x="2.4" y="3.4" width="11.2" height="9.2" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" />
+          <path d="M5.2 6.6h5.6M5.2 9.4h3.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+        </svg>
+        <span class="sc-range-count" aria-hidden="true">{{ sendRangeCount }} 项</span>
+        <span class="qio-sr-only">{{ sendRange }}</span>
+      </span>
       <button
         v-if="!hideDetails"
+        ref="detailsToggleEl"
         class="details"
         :class="{ 'sc-details-icon': compact }"
         type="button"
@@ -1235,7 +1360,7 @@ defineExpose({
         :aria-expanded="openPanel === 'details'"
         aria-controls="submit-details-panel"
         v-qio-tip="'提交详情'"
-        @click="togglePanel('details')"
+        @click="toggleDetails()"
       >
         <template v-if="compact">
           <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -1250,6 +1375,8 @@ defineExpose({
         class="submit"
         type="button"
         data-im="submit"
+        :data-submit-state="store.submitStatus"
+        :aria-label="submitAriaLabel"
         v-qio-tip="submitTip"
         :disabled="busy || !canSubmit"
         @click="onSubmit"
@@ -1276,6 +1403,19 @@ defineExpose({
         data-qio-fit
         @wheel.stop
       >
+        <!--
+          键盘可达（PDF 02 / §2.9）：面板展开后可以 Tab 到这里收起；
+          sticky 顶栏保证内容再长也不用滚回顶部才能关。
+        -->
+        <div class="sc-panel-bar">
+          <button
+            class="details"
+            type="button"
+            data-im="submit-panel-close"
+            v-qio-tip="'收起面板（Esc 也可以；只收面板，不改任何数据）'"
+            @click="closePanel()"
+          >收起</button>
+        </div>
         <!-- ① 上次提交结果：只来自上次提交 / 理解记录，绝不掺入本次未提交改动 -->
         <div
           v-if="openPanel === 'result'"
@@ -1312,7 +1452,16 @@ defineExpose({
           data-im="submit-details-box"
         >
           <p class="sc-panel-head" data-im="submit-details-head">本次提交范围与改动</p>
+          <!-- ① 提交前范围：对象口径的一句话 + 完整范围与被排除的说明 -->
+          <p class="sc-panel-text" data-im="submit-details-send-range">{{ sendRange }}</p>
           <p class="sc-panel-text" data-im="submit-details-range">{{ rangeText }}</p>
+          <!-- ③ 提交后真实交付：窄形态（操作行没有位置）在这里给出同一条事实 -->
+          <p v-if="dense && deliveryText" class="sc-panel-text" data-im="submit-details-delivery">
+            {{ deliveryText }}
+          </p>
+          <p v-if="dense && upToDate" class="sc-panel-note" data-im="submit-details-uptodate" role="status">
+            {{ upToDateText }}
+          </p>
           <p v-if="roundStatusDetail" class="sc-panel-text" data-im="submit-round-detail">{{ roundStatusDetail }}</p>
           <!-- #41：上次结果的读取失败 / 上次结果 / 成功读取为空分开说；失败处可重试。 -->
           <p
@@ -1691,15 +1840,39 @@ defineExpose({
   它只报告一件已经发生的事实，需要用户行动的情况由失败区承担。
 */
 .promoted { overflow-wrap: anywhere; }
-/* 第二行右：详情 + 提交（窄档的右对齐由 BoardToolbar 统一给，这里不写 justify-self） */
+/* 第二行右：主状态 + 范围（窄形态）+ 详情 + 提交（右对齐由 BoardToolbar 的栅格统一给） */
 .actions {
   grid-area: actions;
   display: flex;
   align-items: center;
   flex: none;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--sp-2);
+  gap: var(--sp-1) var(--sp-2);
 }
+/* 主状态行的语气：颜色只做辅助（文字本身已经说清状态） */
+.state-line[data-state-tone="active"] { color: var(--accent); }
+.state-line[data-state-tone="waiting"] { color: var(--warning); }
+.state-line[data-state-tone="problem"] { color: var(--danger); }
+/*
+  窄形态的范围胶囊：图标 + 总数；完整对象清单在 aria-label / sr-only 里。
+  它**不是**开合入口（同一屏不摆第二份），点击行为与普通文字一致。
+*/
+.sc-range-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: none;
+  height: 28px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--qio-ui-radius);
+  font-size: var(--fs-xs);
+  line-height: 1;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.sc-range-chip svg { width: 14px; height: 14px; flex: none; }
 .details {
   font: inherit;
   font-size: var(--fs-xs);
@@ -1792,6 +1965,19 @@ defineExpose({
   font-family: var(--sans);
   user-select: text;
 }
+/*
+  面板顶栏：唯一的「收起」按钮。sticky 在面板自己的唯一滚动层里，
+  内容再长也不用滚回顶部才能关（Esc 仍走共用层级栈）。
+*/
+.sc-panel-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  margin: calc(-1 * var(--sp-1)) 0 0;
+  background: var(--bg-elevated);
+}
 .sc-panel {
   display: flex;
   flex-direction: column;
@@ -1879,6 +2065,8 @@ defineExpose({
 .sc-fade-leave-active { transition: opacity var(--dur-menu) var(--ease-1); }
 .sc-fade-enter-from,
 .sc-fade-leave-to { opacity: 0; }
+/* 退出动画期间不拦截点击（面板下方的按钮仍可点）；点击目标也不会是「已经关掉」的面板 */
+.sc-fade-leave-active { pointer-events: none; }
 
 /*
   视口兜底（老窗口尺寸下的小屏）：只压内边距与间距，**不缩字号、不隐藏任何说明**。
