@@ -92,8 +92,8 @@ describe("迁移清单覆盖：每一项都有稳定 key 与位置", () => {
     // 旧行为被本项否定（#39）：两个贴靠隐藏开关已删，常规里只剩「开发者模式」一个开关
     expect(regular.findAll('button[role="switch"]').length).toBe(1);
     expect(regular.text()).toMatch(/继续设置|重新运行设置助手/);
-    // #47：还原默认布局恢复（还原的是对话页布局偏好，不是已移除的浮动入口位置）
-    expect(regular.text()).toContain("还原默认布局");
+    // #47：还原对话布局恢复（还原的是对话页布局偏好，不是已移除的浮动入口位置）
+    expect(regular.text()).toContain("还原对话布局");
     for (const label of ["每次询问", "最小化到托盘", "直接退出"]) {
       expect(regular.text()).toContain(label);
     }
@@ -142,6 +142,49 @@ describe("迁移清单覆盖：每一项都有稳定 key 与位置", () => {
     (dialog!.querySelector('[data-qio-confirm-action="confirm"]') as HTMLElement).click();
     await flushFrames();
     expect(api.runMaintenance).toHaveBeenCalledTimes(1);
+    w.unmount();
+  });
+
+  it("后台整理：开关旁不重复「开启/关闭」；关闭后间隔保留并就地禁用", async () => {
+    const { api } = await import("../../../services/api");
+    const w = await mountSettings();
+    await openCategory(w, "memory");
+    const memory = sectionById(w, "memory");
+    const row = memory.find('[data-settings-key="memory.maintenance.enabled"]');
+    // 选中态由 role=switch + aria-checked + 视觉状态表达，不再在控件旁重复一个词
+    expect(row.find('button[role="switch"]').attributes("aria-checked")).toBe("true");
+    expect(row.text()).not.toContain("开启");
+    expect(row.text()).not.toContain("关闭");
+
+    await row.find('button[role="switch"]').trigger("click");
+    await flushFrames();
+    expect(api.updateMaintenanceSettings).toHaveBeenCalledWith({ enabled: false });
+
+    const interval = memory.find('input[aria-label="整理间隔（小时）"]');
+    expect(interval.attributes("disabled")).toBeDefined();
+    expect((interval.element as HTMLInputElement).value).toBe("24"); // 值保留，不清空
+    expect(memory.text()).toContain("间隔值保留");
+    // 搜索 key 与行仍在（关闭不等于删掉这项设置）
+    expect(memory.find('[data-settings-key="memory.maintenance.interval"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("设置助手是单行入口：未完成显示「继续设置」，完成后可重新运行", async () => {
+    const { useOnboardingStore } = await import("../../../stores/onboarding");
+    const w = await mountSettings();
+    let row = sectionById(w, "regular").find('[data-settings-key="regular.onboarding"]');
+    // 引导状态还没加载 → needsSetup：一行里只出现一次「继续设置」（标题 + 按钮不重复）
+    expect(row.text()).toContain("设置助手");
+    expect(row.text().split("继续设置").length - 1).toBe(1);
+    expect(row.findAll("button").length).toBe(1);
+
+    // 完成引导后：同一行变成可重新运行助手，入口仍然只有一个
+    const onboarding = useOnboardingStore();
+    onboarding.status = { done: true } as never;
+    await nextTick();
+    row = sectionById(w, "regular").find('[data-settings-key="regular.onboarding"]');
+    expect(row.text()).toContain("重新运行设置助手");
+    expect(row.findAll("button").length).toBe(1);
     w.unmount();
   });
 
@@ -273,7 +316,7 @@ describe("常规分区的即时保存语义", () => {
     w.unmount();
   });
 
-  it("窗口行为：贴靠隐藏开关仍移除（#39）；还原默认布局恢复并说明保留标签/位置（#47）", async () => {
+  it("窗口行为：贴靠隐藏开关仍移除（#39）；还原对话布局恢复并说明保留标签/位置（#47）", async () => {
     const w = await mountSettings();
     const regular = sectionById(w, "regular");
     // 旧行为被本项否定：入口固定在输入区/全局顶栏后，这两项设置保存的是一个不存在的效果
@@ -282,10 +325,10 @@ describe("常规分区的即时保存语义", () => {
     for (const key of ["regular.window.planet-hide", "regular.window.settings-hide"]) {
       expect(regular.find(`[data-settings-key="${key}"]`).exists(), key).toBe(false);
     }
-    // #47：还原默认布局重新可用，且明确它保留预览标签与阅读位置
+    // #47：还原对话布局重新可用，且明确它保留预览标签与阅读位置
     const row = regular.find('[data-settings-key="regular.window.reset-layout"]');
     expect(row.exists()).toBe(true);
-    expect(row.find("button").text()).toBe("还原默认布局");
+    expect(row.find("button").text()).toBe("还原对话布局");
     expect(row.text()).toContain("预览标签");
     expect(row.text()).toContain("阅读位置");
     // 关闭主窗口行为仍在这里（不受 #39 / #47 影响）
@@ -293,22 +336,30 @@ describe("常规分区的即时保存语义", () => {
     w.unmount();
   });
 
-  it("关闭主窗口行为：三档与契约一致，保存到后端设置", async () => {
+  it("关闭主窗口行为：三档与契约一致，就地说明有效后果并显示当前生效值", async () => {
     const { api } = await import("../../../services/api");
     const w = await mountSettings();
     const regular = sectionById(w, "regular");
     const text = regular.text();
     for (const label of ["每次询问", "最小化到托盘", "直接退出"]) expect(text).toContain(label);
-    // 文案 #16：只交代托盘时继续运行、退出后有效待审批事项的去向
-    expect(text).toContain("继续运行");
-    expect(text).toContain("待审批");
-    expect(text).toContain("保留到下次启动");
+    // 三项的「有效标签」就地显示（分段控件不渲染 hint，这里用一行标注 + 当前生效值）
+    const hints = regular.find('[data-testid="close-behavior-hints"]');
+    expect(hints.text()).toContain("到托盘 · 继续运行");
+    expect(hints.text()).toContain("退出 QIO");
+    expect(hints.text()).toContain("继续运行");
+    expect(hints.text()).toContain("待审批");
+    expect(hints.text()).toContain("保留到下次启动");
     expect(text).not.toContain("有界收尾");
     expect(text).not.toContain("可从系统托盘恢复");
+    const effective = regular.find('[data-testid="close-behavior-effective"]');
+    expect(effective.text()).toContain("当前生效：每次询问");
     await chooseSelectLabel(regular, "最小化到托盘");
     await flushFrames();
     expect(api.updateCloseBehavior).toHaveBeenCalledWith("tray");
     expect(regular.find(".set-notice").text()).toContain("已保存");
+    expect(regular.find('[data-testid="close-behavior-effective"]').text()).toContain(
+      "当前生效：到托盘 · 继续运行",
+    );
     w.unmount();
   });
 

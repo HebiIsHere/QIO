@@ -11,7 +11,8 @@
  *   每组独立反馈，失败保留原值并把原因写在分区里；迟到的旧响应不覆盖新状态
  *   （每次写带自增 seq，只有 seq 仍是最新才落 UI）。
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
+import QIcon from "../ui/QIcon.vue";
 import KeyAccessSection from "./KeyAccessSection.vue";
 import DefaultModelSection from "./DefaultModelSection.vue";
 import UsageAssignmentSection from "./UsageAssignmentSection.vue";
@@ -29,6 +30,9 @@ import {
 } from "../../services/modelCatalog";
 // A 的「工具与权限 → 当前生效参数」只读区的数据入口（跨分区共享的真实值，不是草稿）。
 import { setModelFacts } from "../../views/settings/modelFacts";
+// 设置搜索的定位请求：搜索命中某个用途时必须先展开这里的「用途分配」折叠，
+// 否则目标行虽然存在（v-show 隐藏）但用户看不到真正的定位结果。
+import { settingsReveal } from "../../views/settings/reveal";
 
 const loading = ref(true);
 const loadError = ref("");
@@ -45,6 +49,14 @@ const defaultRetry = ref<{ credentialId: string; modelId: string } | null>(null)
 const usageRetry = ref<Record<string, { keys: string[]; target: { credentialId: string; modelId: string } | null }>>({});
 /** #22：用途分配默认收起，按需展开（渐进披露） */
 const usageOpen = ref(false);
+
+/** 搜索命中用途行（models.usage.*）时展开真实折叠；保留 settingsReveal token 语义。 */
+function expandUsageForReveal(): void {
+  const target = settingsReveal.target;
+  if (target && target.key.startsWith("models.usage.")) usageOpen.value = true;
+}
+// immediate：深链请求可能先于本面板挂载（从其他页面直接进设置），挂载时也要展开。
+watch(() => settingsReveal.target?.token, expandUsageForReveal, { immediate: true });
 /** 正在提交的用途改动指向哪些连接：删连接前也要把这些「未完成的引用」算进去 */
 const pendingRefs = ref<string[]>([]);
 
@@ -122,6 +134,11 @@ const actualChat = computed(() => {
       credentialId: effective.credentialId,
       modelId: effective.modelId,
       connectionName: connectionOf(effective.credentialId)?.name || effective.credentialId,
+      // 真实回退来源（后端与运行时同一份规则算出来的，不是前端猜的）
+      source: effective.source,
+      matchedUsageKey: effective.matchedUsageKey,
+      degraded: effective.degraded === true,
+      degradeReason: effective.degradeReason || "",
     };
   }
   const resolved = merged.resolved;
@@ -137,8 +154,26 @@ const actualChat = computed(() => {
     credentialId: resolved.credentialId,
     modelId: resolved.modelId,
     connectionName: resolved.credentialName || connectionOf(resolved.credentialId)?.name || resolved.credentialId,
+    source: resolved.source,
+    matchedUsageKey: merged.usageKey,
+    degraded: false,
+    degradeReason: "",
   };
 });
+
+/** 实际在用的来源（后端 source 原值的中文短标签，仅展示）。 */
+const ACTUAL_SOURCE_LABELS: Record<string, string> = {
+  explicit: "显式指定",
+  default: "跟随默认模型",
+  policy: "基线回退",
+};
+
+function sourceLabel(source: string): string {
+  return ACTUAL_SOURCE_LABELS[source] ?? (source || "运行时解析");
+}
+
+/** 初次读取失败时不能把「还不知道」说成「没有可用模型」。 */
+const actualReadFailed = computed(() => Boolean(loadError.value) && !catalog.value);
 
 function publishModelFacts() {
   const current = catalog.value;
@@ -375,16 +410,34 @@ function retryUsage(keys: string[]): void {
 
     <template v-else>
       <!-- #22 首页第一事实：当前对话实际在用的模型（不是「默认模型设置」本身）。 -->
-      <section class="actual" data-testid="models-actual-chat">
+      <section class="actual" data-testid="models-actual-chat" aria-label="当前对话实际在用">
         <h3 class="actual__title">当前对话实际在用</h3>
-        <p v-if="actualChat && actualChat.available" class="actual__target">
-          <span class="actual__name">{{ actualChat.connectionName }}</span>
-          <span class="actual__model mono">{{ actualChat.modelId }}</span>
+        <p
+          v-if="actualReadFailed"
+          class="actual__target"
+          data-testid="models-actual-read-error"
+          role="alert"
+        >
+          读取失败，暂时无法确认当前实际在用的模型：{{ loadError }}
         </p>
+        <template v-else-if="actualChat && actualChat.available">
+          <p class="actual__target">
+            <span class="actual__name">{{ actualChat.connectionName }}</span>
+            <span class="actual__model mono">{{ actualChat.modelId }}</span>
+            <span class="qio-state quiet" data-testid="models-actual-source">
+              来源：{{ sourceLabel(actualChat.source) }}
+            </span>
+          </p>
+          <p v-if="actualChat.degraded && actualChat.degradeReason" class="muted" data-testid="models-actual-degraded">
+            默认模型当前不可用，已回退到可用配置：{{ actualChat.degradeReason }}
+          </p>
+        </template>
         <p v-else-if="actualChat" class="actual__target" data-testid="models-actual-unavailable">
           当前实际生效目标不可用：{{ actualChat.reason }}
         </p>
-        <p v-else class="muted">还没有可用的对话模型；先在下面接入一把 Key 并获取模型。</p>
+        <p v-else class="muted">
+          还没有可用的连接；先在下面接入一把 Key 并获取模型。
+        </p>
       </section>
 
       <hr class="divider" />
@@ -410,14 +463,16 @@ function retryUsage(keys: string[]): void {
       <section class="usage-block" data-testid="models-usage-block">
         <button
           type="button"
-          class="qio-btn mini quiet"
+          class="qio-btn mini quiet usage-toggle"
           data-testid="models-usage-toggle"
+          aria-controls="models-usage-body"
           :aria-expanded="usageOpen"
           @click="usageOpen = !usageOpen"
         >
-          {{ usageOpen ? "收起用途分配" : "用途分配（按需展开）" }}
+          <QIcon class="usage-toggle__chev" :name="usageOpen ? 'chevron-up' : 'chevron-down'" :size="14" />
+          <span>{{ usageOpen ? "收起用途分配" : "用途分配（按需展开）" }}</span>
         </button>
-        <div v-show="usageOpen" data-testid="models-usage-body">
+        <div id="models-usage-body" v-show="usageOpen" data-testid="models-usage-body">
           <UsageAssignmentSection
             :connections="connections"
             :catalog="catalog"
@@ -446,5 +501,6 @@ function retryUsage(keys: string[]): void {
 .actual__model { color: var(--text-secondary); overflow-wrap: anywhere; }
 .muted { margin: 0; font-size: 10.5px; color: var(--text-muted); }
 .usage-block { display: flex; flex-direction: column; gap: 8px; }
+.usage-toggle { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
 .qio-feedback.err { color: var(--danger); }
 </style>

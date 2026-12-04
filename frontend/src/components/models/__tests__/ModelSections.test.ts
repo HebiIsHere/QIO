@@ -197,7 +197,7 @@ describe("候选列表 · 不可用原因", () => {
 });
 
 describe("默认模型 · 跟随默认与恢复", () => {
-  it("没有默认模型时只在「默认模型」项里提示，并说明现在实际在用什么", () => {
+  it("没有默认模型时只在「默认模型」项里提示，并说明实际在用什么", () => {
     const wrapper = mountIt(DefaultModelSection, {
       connections: [connection()],
       catalog: catalog({
@@ -217,10 +217,11 @@ describe("默认模型 · 跟随默认与恢复", () => {
       busy: false,
       error: "",
     });
+    expect(wrapper.text()).toContain("尚无默认"); // 明确「没有默认」是一件事，连接可用是另一件事
     expect(wrapper.text()).toContain("还没有设置默认模型");
     expect(wrapper.text()).toContain("沿用现有可用配置");
-    // 能对话但没设默认模型：在「默认模型」一项里说明现在实际在用的目标
-    expect(wrapper.text()).toContain("现在实际在用");
+    // 能对话但没设默认模型：在「默认模型」一项里说明实际在用的目标
+    expect(wrapper.text()).toContain("实际在用");
     expect(wrapper.text()).toContain("工作用 DeepSeek · m1");
   });
 
@@ -386,6 +387,46 @@ describe("用途分配 · 合并日常入口 / 恢复跟随默认 / 沿用现有
     expect(embeddingRow!.text()).not.toContain("历史配置（未生效）：这个用途没有独立的模型调用路径");
     await buttonByText(embeddingRow!, "清除历史覆盖").trigger("click");
     expect(wrapper.emitted("assign")).toEqual([[["embedding"], null]]);
+  });
+});
+
+describe("Key 管理 · 零连接阻塞态", () => {
+  it("零连接：不摆五个 0 筛选，唯一主「添加模型」在阻塞状态旁，并复用真实添加弹窗", async () => {
+    const wrapper = mountIt(KeyAccessSection, {
+      connections: [],
+      credentials: [],
+      catalog: catalog({ connections: [], default: null, usages: [] }),
+      providers: [],
+      draftRefs: [],
+    });
+    expect(wrapper.find(".filters").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("已撤销");
+    const blocker = wrapper.find('[data-testid="key-access-blocker"]');
+    expect(blocker.exists()).toBe(true);
+    expect(blocker.text()).toContain("还没有可用的模型连接");
+    const add = wrapper.find('[data-testid="key-access-add-model"]');
+    expect(add.text()).toBe("添加模型");
+    // 标题栏不再重复第二个添加按钮
+    expect(wrapper.findAll(".head button").length).toBe(0);
+    await add.trigger("click");
+    await flushPromises();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    wrapper.unmount();
+  });
+
+  it("有连接后：展示真实筛选、数量与空态，标题栏恢复「添加 Key」", async () => {
+    const wrapper = mountIt(KeyAccessSection, {
+      connections: [connection()],
+      credentials: [meta()],
+      catalog: catalog({ usages: [] }),
+      providers: [],
+      draftRefs: [],
+    });
+    expect(wrapper.find(".filters").exists()).toBe(true);
+    expect(wrapper.find(".filters").text()).toContain("全部");
+    expect(wrapper.find(".filters").text()).toContain("1");
+    expect(wrapper.findAll(".head button")[0].text()).toBe("添加 Key");
+    wrapper.unmount();
   });
 });
 

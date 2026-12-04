@@ -32,7 +32,12 @@ import {
 import SettingsNav from "./settings/shell/SettingsNav.vue";
 import SettingsSearchPanel from "./settings/shell/SettingsSearchPanel.vue";
 import type { SettingsSearchEntry } from "./settings/searchIndex";
-import { requestSettingsReveal, clearSettingsReveal } from "./settings/reveal";
+import {
+  requestSettingsReveal,
+  clearSettingsReveal,
+  settingsReveal,
+} from "./settings/reveal";
+import { findSettingsSearchEntry } from "./settings/searchIndex";
 import { resetEffectiveFacts } from "./settings/effectiveFacts";
 import { resetModelFacts } from "./settings/modelFacts";
 import RegularSection from "./settings/sections/RegularSection.vue";
@@ -134,11 +139,79 @@ function nextFrame(): Promise<void> {
   });
 }
 
-async function focusRevealed(key: string): Promise<void> {
+/**
+ * 定位真正的控件。
+ *
+ * 「模型与服务」面板是**异步**挂载的：包装容器一出现就有 data-settings-key，
+ * 但里面的真实控件要等目录接口返回。在 loading 期间滚动到空容器等于假装定位成功，
+ * 所以 models.panel 必须等面板初始化结束（成功或失败都算结束）才返回目标。
+ */
+function findRevealTarget(key: string): HTMLElement | null {
   const root = panelsRef.value;
-  if (!root) return;
+  if (!root) return null;
   const target = root.querySelector<HTMLElement>(`[data-settings-key="${key}"]`);
-  if (!target) return; // 目标控件可能由集成方（模型面板）提供：找不到就不假装定位成功
+  if (!target) return null;
+  if (key === "models.panel" && !modelsPanelSettled(target)) return null;
+  return target;
+}
+
+/** 模型面板是否已经走完初始化（loading 不算「可见」，失败态也算初始化结束）。 */
+function modelsPanelSettled(target: HTMLElement): boolean {
+  const panel = target.querySelector<HTMLElement>('[data-testid="models-panel"]');
+  if (!panel) {
+    // 面板渲染异常时容器里是自绘错误提示：那也是真实状态，可以定位。
+    return target.querySelector('[data-testid="settings-models-error"]') !== null;
+  }
+  return panel.querySelector('.loading[role="status"]') === null;
+}
+
+/** 目标里第一个可聚焦控件（没有就聚焦目标自身，不伪造焦点）。 */
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function focusControl(target: HTMLElement, key: string): void {
+  if (typeof (target as { focus?: unknown }).focus !== "function") return;
+  if (key === "models.panel") {
+    // 面板本身是结论区；先聚焦容器（tabindex=-1），不替用户按到某个动作按钮上。
+    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+    return;
+  }
+  const control = target.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+  if (control) {
+    control.focus({ preventScroll: true });
+    return;
+  }
+  if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
+}
+
+/**
+ * 等真实控件出现再滚动 / 高亮 / 聚焦。
+ *
+ * 不能只等两帧：模型面板可能在网络返回前一直只有 loading。
+ * 最多等 REVEAL_TIMEOUT_MS；超时就不假装定位成功（不滚动、不高亮）。
+ */
+const REVEAL_TIMEOUT_MS = 5000;
+let revealRunId = 0;
+
+async function revealWhenReady(key: string): Promise<boolean> {
+  const run = ++revealRunId;
+  const deadline = Date.now() + REVEAL_TIMEOUT_MS;
+  for (;;) {
+    if (run !== revealRunId) return false;
+    const target = findRevealTarget(key);
+    if (target) {
+      revealTarget(key, target);
+      return true;
+    }
+    if (Date.now() >= deadline) return false;
+    await nextFrame();
+    await nextTick();
+  }
+}
+
+function revealTarget(key: string, target: HTMLElement): void {
   target.scrollIntoView?.({ block: "center" });
   clearHighlightTimer();
   target.classList.remove("is-revealed");
@@ -146,6 +219,7 @@ async function focusRevealed(key: string): Promise<void> {
   void target.offsetWidth;
   target.classList.add("is-revealed");
   highlightedKey.value = key;
+  focusControl(target, key);
   highlightTimer = setTimeout(() => {
     target.classList.remove("is-revealed");
     if (highlightedKey.value === key) highlightedKey.value = null;
@@ -158,12 +232,46 @@ async function onSearchSelect(entry: SettingsSearchEntry): Promise<void> {
   searchOpen.value = false;
   activeCategory.value = entry.category;
   requestSettingsReveal(entry.key, entry.fold ?? null);
-  // 折叠组是 nextTick 里展开的；再等两帧让布局稳定后定位，避免滚动到旧位置
+  // 折叠组（含模型面板的用途分配）在 settingsReveal 变化后展开；等真实控件出现再定位。
   await nextTick();
-  await nextFrame();
-  await nextFrame();
-  await focusRevealed(entry.key);
+  await revealWhenReady(entry.key);
 }
+
+/**
+ * 深链定位（C2 的全局问题动作等外部调用）：
+ * - 外部只改 ui.settingsSection：切分类；
+ * - 外部再调 requestSettingsReveal(key)：切到 key 所属分类、等真实控件出现、滚动并聚焦。
+ * 两者都不动搜索的返回现场（关键词/结果滚动位置），返回结果仍回到原来那一屏。
+ */
+async function revealFromExternal(key: string, category: SettingsCategoryId): Promise<void> {
+  if (searchOpen.value) closeSearch();
+  if (activeCategory.value !== category) activeCategory.value = category;
+  await nextTick();
+  await revealWhenReady(key);
+}
+
+function onRevealRequest(): void {
+  const request = settingsReveal.target;
+  if (!request) return;
+  const entry = findSettingsSearchEntry(request.key);
+  const category = entry?.category ?? activeCategory.value;
+  void revealFromExternal(request.key, category);
+}
+
+watch(
+  () => settingsReveal.target?.token,
+  () => onRevealRequest(),
+);
+
+/** 外部（其他页面/全局问题动作）改 ui.settingsSection：设置页已挂载时也要真的切过去。 */
+watch(
+  () => ui.settingsSection,
+  (section) => {
+    if (!isCategoryId(section)) return;
+    if (section === activeCategory.value) return;
+    activeCategory.value = section;
+  },
+);
 
 function selectCategory(id: SettingsCategoryId): void {
   if (id === activeCategory.value) {
@@ -202,11 +310,16 @@ onMounted(() => {
   resetModelFacts();
   syncViewport();
   window.addEventListener("resize", syncViewport);
+  // 从其他页面带过来的深链请求（先 requestSettingsReveal、再导航到设置）：
+  // 等本次挂载的分区把真实控件渲染出来后再定位，不等就等于丢了这次请求。
+  if (settingsReveal.target) void nextTick().then(onRevealRequest);
 });
 
 onUnmounted(() => {
   window.removeEventListener("resize", syncViewport);
   clearHighlightTimer();
+  // 作废还在等待异步控件的定位循环：卸载后不许再滚动/聚焦旧节点
+  revealRunId += 1;
   ui.settingsSection = activeCategory.value;
   clearSettingsReveal();
   // 注意：这里**不**保存任何草稿、也不发写请求 —— 离开即丢弃未保存修改（§5）

@@ -413,26 +413,47 @@ async function confirmAction() {
       <div>
         <h3 id="key-access-title" class="head__title">Key 接入与管理</h3>
       </div>
-      <button type="button" class="qio-btn primary mini" @click="openCreate">添加 Key</button>
+      <!-- 零连接时不在标题栏重复动作：唯一的主动作放在下方阻塞状态旁。 -->
+      <button
+        v-if="connections.length"
+        type="button"
+        class="qio-btn primary mini"
+        @click="openCreate"
+      >
+        添加 Key
+      </button>
     </header>
 
-    <div class="filters" role="group" aria-label="筛选连接">
-      <button
-        v-for="item in filters"
-        :key="item.id"
-        type="button"
-        class="filter"
-        :class="{ 'is-on': filter === item.id }"
-        :aria-pressed="filter === item.id"
-        @click="filter = item.id"
-      >
-        {{ item.label }}
-        <span class="filter__count">{{ counts[item.id] }}</span>
+    <!-- 零连接：先说清阻塞在什么上，再给唯一主「添加模型」；不摆五个 0 筛选。 -->
+    <div v-if="!connections.length" class="blocker" data-testid="key-access-blocker">
+      <p class="blocker__text">
+        还没有可用的模型连接：日常对话还没有可实际调用的模型。
+        添加一个连接（填写 API Key 并获取模型）后才会有「实际在用」与用途分配。
+      </p>
+      <button type="button" class="qio-btn primary" data-testid="key-access-add-model" @click="openCreate">
+        添加模型
       </button>
     </div>
 
+    <template v-else>
+      <div class="filters" role="group" aria-label="筛选连接">
+        <button
+          v-for="item in filters"
+          :key="item.id"
+          type="button"
+          class="filter"
+          :class="{ 'is-on': filter === item.id }"
+          :aria-pressed="filter === item.id"
+          @click="filter = item.id"
+        >
+          {{ item.label }}
+          <span class="filter__count">{{ counts[item.id] }}</span>
+        </button>
+      </div>
+    </template>
+
     <p v-if="notice" class="qio-feedback" :class="notice.tone" role="status">{{ notice.text }}</p>
-    <p v-if="!filtered.length" class="empty">
+    <p v-if="connections.length && !filtered.length" class="empty">
       {{ filter === "all" ? "还没有连接。先点「添加 Key」接入一把 API Key。" : "这个筛选下没有连接。" }}
     </p>
 
@@ -512,6 +533,11 @@ async function confirmAction() {
 .filter.is-on::before { opacity: 1; transform: scale(1); }
 .filter__count { font-size: 10px; color: var(--text-muted); font-weight: 400; }
 .empty { margin: 0; font-size: var(--fs-xs); color: var(--text-muted); }
+.blocker {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  padding: 10px 0 2px;
+}
+.blocker__text { margin: 0; font-size: var(--fs-xs); color: var(--text-secondary); line-height: 1.6; }
 .qio-feedback.ok { color: var(--success); }
 .qio-feedback.warn { color: var(--warning); }
 .qio-feedback.err { color: var(--danger); }

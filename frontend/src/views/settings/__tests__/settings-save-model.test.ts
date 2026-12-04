@@ -256,7 +256,7 @@ describe("搜索配置组：按组保存与「留空不等于清除」", () => {
 });
 
 describe("迟到的旧响应不覆盖新修改（即时保存）", () => {
-  it("维护间隔：先发的请求晚回来，不回填覆盖后改的值", async () => {
+  it("维护间隔：同一设置连改两次，旧响应晚回来不覆盖后改的值", async () => {
     const { api } = await import("../../../services/api");
     const update = api.updateMaintenanceSettings as ReturnType<typeof vi.fn>;
     let releaseFirst: (value: unknown) => void = () => {};
@@ -274,23 +274,26 @@ describe("迟到的旧响应不覆盖新修改（即时保存）", () => {
     const w = await mountSettings();
     await openCategory(w, "memory");
     const memory = sectionById(w, "memory");
-
-    // 第一次修改：后台整理开关（请求挂起）
-    await memory.find('button[aria-label="后台整理开关"]').trigger("click");
-    await nextTick();
-    // 第二次修改：间隔改成 30（后发先至）
     const interval = memory.find('input[aria-label="整理间隔（小时）"]');
+
+    // 第一次修改：间隔改成 30（请求挂起）
     await interval.setValue("30");
     await interval.trigger("blur");
     await flushFrames();
-    expect(update).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenCalledTimes(1);
 
-    // 旧请求此刻才返回，带着过期值
-    releaseFirst({ enabled: true, interval_hours: 24 });
+    // 第二次修改：间隔再改成 40；同一设置串行，第二次在前一次结算后才发出
+    await interval.setValue("40");
+    await interval.trigger("blur");
     await flushFrames();
+    expect(update).toHaveBeenCalledTimes(1);
 
+    // 旧请求此刻才返回，带着过期值 30：不得把界面改回 30
+    releaseFirst({ enabled: true, interval_hours: 30 });
+    await flushFrames();
+    expect(update).toHaveBeenCalledTimes(2);
     expect((memory.find('input[aria-label="整理间隔（小时）"]').element as HTMLInputElement).value).toBe(
-      "30",
+      "40",
     );
     expect(memory.find('button[aria-label="后台整理开关"]').attributes("aria-checked")).toBe("true");
     w.unmount();

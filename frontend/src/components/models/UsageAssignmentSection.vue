@@ -370,11 +370,26 @@ const usageError = computed(() => props.errors ?? {});
     </p>
     <p v-for="note in sharedNotes" :key="note" class="list__note">{{ note }}</p>
 
-    <div v-for="group in groupedRows" :key="group.group" class="group">
+    <div
+      v-for="group in groupedRows"
+      :key="group.group"
+      class="group"
+      :data-settings-key="group.group === 'background' ? 'models.usage.background' : null"
+    >
       <h4 class="group__title">{{ group.label }}</h4>
-      <div v-for="row in group.rows" :key="row.keys[0]" class="row">
+      <div
+        v-for="row in group.rows"
+        :key="row.keys[0]"
+        class="row"
+        :data-settings-key="'models.usage.' + row.keys[0]"
+      >
         <div class="row__main">
-          <div class="row__label">
+          <!-- 合并行（主对话 / 通用对话）是一个真实行：两个搜索 key 都必须落到这一行上；
+               第二个 key 挂在可见的标题区，定位时高亮整段标题而不是某段小字。 -->
+          <div
+            class="row__label"
+            :data-settings-key="row.keys[1] ? 'models.usage.' + row.keys[1] : null"
+          >
             <span class="row__name">{{ displayLabel(row) }}</span>
             <span v-if="row.subtitle" class="row__sub">{{ row.subtitle }}</span>
             <span v-if="isFollowing(row)" class="qio-state quiet">跟随默认</span>
@@ -449,7 +464,12 @@ const usageError = computed(() => props.errors ?? {});
       <p v-if="hasEmbeddingRow" class="list__note" data-test="usage-embedding-note">
         嵌入模型使用 QIO 当前内置配置（不能在这里换成外部嵌入模型）；历史覆盖只保留可见性与清除入口。
       </p>
-      <div v-for="row in readonlyRows" :key="row.keys[0]" class="row row--readonly">
+      <div
+        v-for="row in readonlyRows"
+        :key="row.keys[0]"
+        class="row row--readonly"
+        :data-settings-key="'models.usage.' + row.keys[0]"
+      >
         <div class="row__main">
           <div class="row__label">
             <span class="row__name">{{ displayLabel(row) }}</span>
