@@ -203,7 +203,29 @@ describe("顶部全局栏布局", () => {
     w.unmount();
   });
 
-  it("设置页也使用同一条全局栏：不显示设置入口，但标志 / 权限 / 窗口按钮与中部搜索挂载点都在", async () => {
+  it("互动页：模式切换在全局栏左侧、搜索挂载点之前；对话/设置页不渲染", async () => {
+  setRouteName("interactive");
+  const w = await mountChrome();
+  const sw = w.find(".chrome-mode-switch");
+  expect(sw.exists()).toBe(true);
+  expect(sw.attributes("id")).toBe("composer-mode-switch");
+  const html = w.html();
+  expect(html.indexOf('class="brand"')).toBeLessThan(html.indexOf("chrome-mode-switch"));
+  expect(html.indexOf("chrome-mode-switch")).toBeLessThan(html.indexOf("qio-interactive-chrome-extra"));
+  w.unmount();
+
+  setRouteName("conversation");
+  const c = await mountChrome();
+  expect(c.find(".chrome-mode-switch").exists()).toBe(false);
+  c.unmount();
+
+  setRouteName("settings");
+  const s = await mountChrome();
+  expect(s.find(".chrome-mode-switch").exists()).toBe(false);
+  s.unmount();
+});
+
+it("设置页也使用同一条全局栏：不显示设置入口，但标志 / 权限 / 窗口按钮与中部搜索挂载点都在", async () => {
     const w = await mountChrome();
     expect(w.find('button[aria-label="设置"]').exists()).toBe(true);
     setRouteName("settings");

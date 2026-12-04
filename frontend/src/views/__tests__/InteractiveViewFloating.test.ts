@@ -8,6 +8,7 @@ const conversation = readFileSync(
   resolve(SRC, "components/interactive/v2/InteractiveConversation.vue"),
   "utf8",
 );
+const chrome = readFileSync(resolve(SRC, "components/WindowChrome.vue"), "utf8");
 
 describe("互动页：悬浮对话与操作行", () => {
   it("对话不再放在 workspace 的 composer 槽里，板面不会被抬高", () => {
@@ -26,11 +27,13 @@ describe("互动页：悬浮对话与操作行", () => {
     expect(composer).toBeGreaterThan(rail);
   });
 
-  it("操作行由对话卡的 mode-switch / toolbar 槽承载，提交仍与聊天发送分离", () => {
-    expect(view).toContain("<template #mode-switch>");
+  it("操作行由对话卡的 #toolbar 槽承载；模式切换改由全局栏承载，提交仍与聊天发送分离", () => {
+    expect(view).not.toContain("<template #mode-switch>");
+    expect(view).not.toContain("ConversationModeSwitch");
     expect(view).toContain("<template #toolbar>");
     expect(view).toMatch(/<BoardToolbar[\s\S]{0,200}rail/);
     expect(view).toContain("BoardToolbar");
     expect(view).toContain("InteractiveConversation");
+    expect(chrome).toContain('<ConversationModeSwitch v-if="isInteractive" class="chrome-mode-switch" />');
   });
 });
