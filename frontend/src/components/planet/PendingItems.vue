@@ -38,9 +38,10 @@ import QSelect from "../ui/QSelect.vue";
 import QIcon from "../ui/QIcon.vue";
 import { vQioScrollbar } from "../../composables/useQioScrollbars";
 import { useActionFeedback } from "../../composables/useActionFeedback";
+import type { ManagePanelState, ManagePanelStatus } from "./managePanelState";
 
 const props = withDefaults(defineProps<{ focusId?: string | null }>(), { focusId: null });
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: []; state: [state: ManagePanelState] }>();
 
 type PendingKind = "knowledge_proposal" | "maintenance_question" | "entity_candidate";
 
@@ -100,6 +101,8 @@ interface SourceState {
   warnings: string[];
   /** 维护事项存储不可用时后端如实返回 false（只有记忆待确认来源有这个概念） */
   available: boolean;
+  /** 服务端一次只返回了一部分（本批不是全部） */
+  truncated: boolean;
 }
 
 const SOURCE_ORDER: SourceKey[] = ["memory", "candidates"];
@@ -110,8 +113,8 @@ const SOURCE_LABELS: Record<SourceKey, string> = {
 
 /** 每个来源各自的真实状态：一个来源失败不影响另一来源展示与状态。 */
 const sources = reactive<Record<SourceKey, SourceState>>({
-  memory: { status: "idle", error: "", warnings: [], available: true },
-  candidates: { status: "idle", error: "", warnings: [], available: true },
+  memory: { status: "idle", error: "", warnings: [], available: true, truncated: false },
+  candidates: { status: "idle", error: "", warnings: [], available: true, truncated: false },
 });
 /** 每个来源各自的数据：读取失败只清空该来源，成功来源的数据照常展示。 */
 const memoryItems = ref<PendingItemView[]>([]);
@@ -122,7 +125,6 @@ const sourceToken: Record<SourceKey, number> = { memory: 0, candidates: 0 };
 const rows = ref<PendingRow[]>([]);
 const memoryTotal = ref(0);
 const candidateTotal = ref(0);
-const truncated = ref(false);
 const feedback = useActionFeedback();
 const pendingStore = getActivePinia() ? usePlanetPendingStore() : null;
 function refreshPendingCount() {
@@ -208,6 +210,48 @@ const sourceWarnings = computed(() => {
   return out;
 });
 
+// -- 真实状态（父页头计数 / 读取中 / 失败 / 暂不提供；父页不重复请求） ---------
+
+/** 已成功读取过的来源（只有这些来源的 total 是真实值）。 */
+const loadedSources = computed(() => SOURCE_ORDER.filter((key) => sources[key].status === "success"));
+const anySourceLoaded = computed(() => loadedSources.value.length > 0);
+/** 服务端只返回了一部分：任一来源最近一次成功读取被截断，或真实总数大于本批展示数。 */
+const truncated = computed(() => SOURCE_ORDER.some((key) => sources[key].truncated));
+const partiallyShown = computed(
+  () => truncated.value || (anySourceLoaded.value && totalCount.value > rows.value.length),
+);
+
+/**
+ * 面板状态：未读取 / 读取中 / 读取失败（含部分失败）/ 后端暂不提供 / 已读到真实数据。
+ * 只有全部来源成功且维护事项可用、确实为空，才允许出现总空态。
+ */
+const panelStatus = computed<ManagePanelStatus>(() => {
+  if (loading.value) return "loading";
+  if (failedSources.value.length) return "error";
+  if (!anySourceLoaded.value) return "idle";
+  if (!maintenanceAvailable.value) return "unavailable";
+  if (allSourcesSucceeded.value) return "ok";
+  return "idle";
+});
+
+/** total 只用真实读到的次数（一个来源都没成功 = null，父页不得显示 0）。 */
+const panelTotal = computed<number | null>(() => (anySourceLoaded.value ? totalCount.value : null));
+const panelError = computed<string | null>(() =>
+  failedSources.value.length ? failedSources.value.map((source) => source.error).join(" ") : null,
+);
+
+const panelState = computed<ManagePanelState>(() => ({
+  status: panelStatus.value,
+  total: panelTotal.value,
+  truncated: partiallyShown.value,
+  error: panelError.value,
+}));
+watch(
+  panelState,
+  (state) => emit("state", { ...state }),
+  { immediate: true },
+);
+
 function shortText(value: unknown): string {
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean") return String(value);
@@ -285,13 +329,13 @@ async function loadMemorySource() {
     memoryTotal.value = Number.isFinite(listing.total) ? listing.total : listing.items.length;
     sources.memory.available = listing.maintenance_available !== false;
     sources.memory.warnings = listing.warnings || [];
-    truncated.value = Boolean(listing.truncated);
+    sources.memory.truncated = Boolean(listing.truncated);
     sources.memory.status = "success";
   } catch (error) {
     if (token !== sourceToken.memory) return;
     memoryItems.value = [];
     sources.memory.warnings = [];
-    truncated.value = false;
+    sources.memory.truncated = false;
     sources.memory.status = "error";
     sources.memory.error =
       "暂时读不到待处理事项（" + SOURCE_LABELS.memory + "）：" + failureReason(error);
@@ -313,10 +357,12 @@ async function loadCandidateSource() {
     if (token !== sourceToken.candidates) return;
     candidateItems.value = listing.candidates;
     candidateTotal.value = Number.isFinite(listing.total) ? listing.total : listing.candidates.length;
+    sources.candidates.truncated = Boolean(listing.truncated);
     sources.candidates.status = "success";
   } catch (error) {
     if (token !== sourceToken.candidates) return;
     candidateItems.value = [];
+    sources.candidates.truncated = false;
     sources.candidates.status = "error";
     sources.candidates.error =
       "暂时读不到待处理事项（" + SOURCE_LABELS.candidates + "）：" + failureReason(error);
@@ -365,6 +411,17 @@ function backToList() {
   const top = listScrollTop;
   void nextTick(() => scrollRootTo(top));
 }
+
+/**
+ * 层级返回（供父页 ManagementArea 的 Esc / 返回按钮逐层退）：
+ * 在事项详情就先回列表并返回 true；已经在列表则返回 false，交给父级收起整个辅助视图。
+ */
+function escapeLayer(): boolean {
+  if (view.value !== "detail") return false;
+  backToList();
+  return true;
+}
+defineExpose({ escapeLayer });
 
 /** 完成一条后：回列表并保留原来的位置（不把用户弹到顶部）。 */
 async function afterDone(message: string) {
@@ -670,17 +727,15 @@ onBeforeUnmount(() => {
   >
     <!-- 列表 -->
     <div v-show="view === 'list'" class="p-list-view" data-pending-list>
-      <div class="p-head">
-        <span class="p-title serif">待处理</span>
-        <span class="p-count mono">{{ totalCount }} 项</span>
-        <span class="spacer"></span>
+      <!-- 标题由父页头统一交代（不重复同名标题）；这里只保留筛选与刷新等列表操作。 -->
+      <div class="p-tools">
+        <div class="row p-filters">
+          <QSelect v-model="kindFilter" :options="kindOptions" class="grow p-kind-filter" />
+          <QSelect v-model="sourceFilter" :options="sourceOptions" class="grow p-source-filter" />
+        </div>
         <button class="qio-btn mini quiet p-refresh" type="button" :disabled="loading" @click="load">
           {{ loading ? "刷新中…" : "刷新" }}
         </button>
-      </div>
-      <div class="row p-filters">
-        <QSelect v-model="kindFilter" :options="kindOptions" class="grow p-kind-filter" />
-        <QSelect v-model="sourceFilter" :options="sourceOptions" class="grow p-source-filter" />
       </div>
 
       <p v-if="notice" class="p-notice" role="status">{{ notice }}</p>
@@ -705,11 +760,13 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <p v-if="sourceWarnings.length" class="p-warn" role="status">{{ sourceWarnings.join(" ") }}</p>
-      <p v-if="truncated" class="hint">服务端一次只返回一部分，列表可能不是全部。</p>
+      <p v-if="partiallyShown" class="hint" data-pending-truncated>
+        服务端只返回了一部分：本批展示 {{ rows.length }} 项，服务端报告总数 {{ totalCount }} 项。
+      </p>
 
-      <div v-if="loading && !rows.length && !failedSources.length" class="hint">加载中…</div>
+      <div v-if="loading && !rows.length && !failedSources.length" class="hint" data-pending-state="loading">加载中…</div>
       <template v-else>
-        <ul class="p-list">
+        <ul v-if="rows.length" class="p-list">
           <li
             v-for="row in filtered"
             :key="row.key"
@@ -738,15 +795,32 @@ onBeforeUnmount(() => {
               <span class="p-value candidate">{{ formatValue(row.candidate.candidate_value) }}</span>
             </p>
           </li>
-          <li v-if="!filtered.length" class="hint p-empty" data-pending-empty>
-            <template v-if="rows.length && hasFilters">
-              没有匹配当前筛选的待处理事项。
-              <button class="link p-clear-filters" type="button" @click="clearFilters">清除筛选</button>
-            </template>
-            <!-- 只有全部来源都成功读到、且确实为空，才说总空态。 -->
-            <template v-else-if="allSourcesSucceeded">暂无待处理事项。</template>
-          </li>
         </ul>
+        <!-- 空态只在「全部来源成功读到 + 后端提供数据 + 确实为空」时出现；
+             没读到 / 部分失败 / 后端暂不提供 各自说明，不写「暂无」 -->
+        <div v-if="!filtered.length" class="p-empty">
+          <template v-if="rows.length && hasFilters">
+            <span>没有匹配当前筛选的待处理事项。</span>
+            <button class="link p-clear-filters" type="button" @click="clearFilters">清除筛选</button>
+          </template>
+          <template v-else-if="allSourcesSucceeded && maintenanceAvailable">
+            <span data-pending-empty>暂无待处理事项。</span>
+          </template>
+          <template v-else-if="allSourcesSucceeded">
+            <span data-pending-unavailable>
+              已读取的待处理来源为空；后端暂不提供维护事项，无法确认是否还有待回答的问题。
+            </span>
+            <button class="qio-btn mini quiet" type="button" data-pending-retry :disabled="loading" @click="load">
+              重新读取
+            </button>
+          </template>
+          <template v-else>
+            <span data-pending-unread>还有来源没有读到，不能确认是否为空。</span>
+            <button class="qio-btn mini quiet" type="button" data-pending-retry :disabled="loading" @click="load">
+              重试
+            </button>
+          </template>
+        </div>
         <p v-if="hiddenCount > 0" class="hint p-hidden">当前筛选隐藏了 {{ hiddenCount }} 项。</p>
       </template>
     </div>
@@ -972,15 +1046,16 @@ onBeforeUnmount(() => {
 }
 .p-list-view, .p-detail { display: flex; flex-direction: column; gap: 8px; }
 .p-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.p-head .spacer { flex: 1; }
 .p-detail-head { display: flex; align-items: center; gap: 8px; }
 .p-detail-head .spacer { flex: 1; }
-.p-title { font-size: 15px; color: var(--text-strong); }
 .p-detail-title { font-size: 14px; color: var(--text-secondary); }
-.p-count { font-size: 11.5px; color: var(--text-muted); }
+/* 列表工具行：父页头已有标题与计数，这里只留筛选与刷新等列表操作。 */
+.p-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.p-tools .p-refresh { flex: none; }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .qio-btn.mini { height: auto; padding: 4px 10px; font-size: 11px; }
 .grow { flex: 1; }
+.p-filters { flex: 1 1 220px; min-width: 0; }
 .p-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 /* 列表卡是列方向：显式 stretch，避免全局行式类把内容水平居中/缩窄。 */
 .p-item {

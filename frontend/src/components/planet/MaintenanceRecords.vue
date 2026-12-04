@@ -22,11 +22,12 @@ import QIcon from "../ui/QIcon.vue";
 import MaintenanceRestoreDialog, { type RestoreDialogItem } from "./MaintenanceRestoreDialog.vue";
 import { useModalArbiterStore } from "../../stores/modalArbiter";
 import { vQioScrollbar } from "../../composables/useQioScrollbars";
+import type { ManagePanelState, ManagePanelStatus } from "./managePanelState";
 
 const props = withDefaults(defineProps<{ focusBatchId?: string | null }>(), {
   focusBatchId: null,
 });
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: []; state: [state: ManagePanelState] }>();
 
 const BATCH_STATUS_LABELS: Record<string, string> = {
   running: "进行中",
@@ -157,6 +158,41 @@ async function loadBatches() {
   }
 }
 
+// -- 列表读取状态（本地面板与父页头共用同一份判断，父页不重复请求） -------------
+
+/**
+ * 列表状态：未读取 / 读取中 / 读取失败 / 后端暂不提供 / 已读到真实数据。
+ * 只有 ok 才允许出现「暂无整理记录」；未读取、失败、不可用各说各的状态。
+ */
+const listStatus = computed<ManagePanelStatus>(() => {
+  if (listLoading.value) return "loading";
+  if (listLoaded.value) {
+    if (listError.value) return "error";
+    if (!listAvailable.value) return "unavailable";
+    return "ok";
+  }
+  if (listError.value) return "error";
+  return "idle";
+});
+
+/**
+ * 向上报告父页头需要的真实状态（父页头只消费这次请求的结果，绝不额外发请求）。
+ * total 只在「成功后端可用」时给真实值；刷新失败保留上次真实值，未知就是 null。
+ */
+const panelState = computed<ManagePanelState>(() => ({
+  status: listStatus.value,
+  total: listLoaded.value && listAvailable.value ? listTotal.value : null,
+  truncated:
+    Boolean(listTruncated.value) ||
+    (listLoaded.value && listAvailable.value && listTotal.value > batches.value.length),
+  error: listError.value || null,
+}));
+watch(
+  panelState,
+  (state) => emit("state", { ...state }),
+  { immediate: true },
+);
+
 async function loadDetail(batchId: string) {
   detailLoading.value = true;
   detailError.value = "";
@@ -194,6 +230,17 @@ function backToList() {
   const top = listScrollTop;
   void nextTick(() => scrollRootTo(top));
 }
+
+/**
+ * 层级返回（供父页 ManagementArea 的 Esc / 返回按钮逐层退）：
+ * 在详情就先回列表并返回 true；已经在列表则返回 false，交给父级收起整个辅助视图。
+ */
+function escapeLayer(): boolean {
+  if (view.value !== "detail") return false;
+  backToList();
+  return true;
+}
+defineExpose({ escapeLayer });
 
 /** 点受影响条目才展开修改前后对比（默认折叠；不展示原始日志）。 */
 const expandedItemId = ref<string | null>(null);
@@ -322,6 +369,16 @@ const previewError = ref("");
 const restoreLoading = ref(false);
 const restoreError = ref("");
 const restoreResult = ref<MaintenanceRestoreResult | null>(null);
+/** 取消 / 成功的面板级回执：取消也必须让用户看到「没有执行任何写入」。 */
+const restoreNotice = ref("");
+let restoreNoticeTimer: ReturnType<typeof setTimeout> | null = null;
+function announceRestore(text: string) {
+  restoreNotice.value = text;
+  if (restoreNoticeTimer) clearTimeout(restoreNoticeTimer);
+  restoreNoticeTimer = setTimeout(() => {
+    restoreNotice.value = "";
+  }, 6000);
+}
 
 function previewOf(): Record<string, unknown> | null {
   return previewData.value;
@@ -378,10 +435,12 @@ function openRestoreDialog(
 
 function closeRestoreDialog() {
   if (restoreLoading.value) return;
+  const wasOpen = restoreDialogOpen.value;
   restoreDialogOpen.value = false;
   restoreError.value = "";
   restoreBlocked.value = "";
   restoreTarget.value = null;
+  if (wasOpen) announceRestore("已取消：这次恢复没有执行任何写入，其他记录不受影响。");
 }
 
 async function confirmRestore() {
@@ -392,9 +451,10 @@ async function confirmRestore() {
   try {
     restoreResult.value = await api.restoreMaintenance({ ...target, confirm: true });
     emit("changed");
+    restoreDialogOpen.value = false;
+    announceRestore("恢复已执行：下面是服务端返回的真实结果。");
     await loadBatches();
     if (activeBatchId.value) await loadDetail(activeBatchId.value);
-    restoreDialogOpen.value = false;
   } catch (error) {
     // 失败留在弹窗里：真实原因 + 可重试，不静默、也不假装恢复完成。
     restoreError.value = "恢复没有完成：" + ((error as Error).message || "未知原因");
@@ -791,12 +851,9 @@ async function bootstrap() {
 void bootstrap();
 
 onBeforeUnmount(() => {
-  if (restoreDialogOpen.value && restoreTarget.value) {
-    const target = restoreTarget.value;
-    restoreArbiter.close(
-      target.batch_id ? "memory-batch-restore:" + target.batch_id : "memory-item-restore:" + (target.item_id || ""),
-    );
-  }
+  if (restoreNoticeTimer) clearTimeout(restoreNoticeTimer);
+  // 用打开时确定的稳定身份注销：关闭过程中 restoreTarget 会先变空，按它算 id 会把旧 id 留在仲裁器里。
+  if (restoreDialogOpen.value && restoreModalId.value) restoreArbiter.close(restoreModalId.value);
 });
 </script>
 
@@ -808,61 +865,92 @@ onBeforeUnmount(() => {
     data-qio-fit
     data-scroll="records-list"
   >
+    <!-- 恢复回执（取消 / 已执行）：取消也必须让用户看到「没有执行任何写入」 -->
+    <p v-if="restoreNotice" class="mr-notice" role="status" data-records-notice>{{ restoreNotice }}</p>
+
     <!-- 列表 -->
     <div v-show="view === 'list'" class="mr-list-view" data-records-list>
-      <div class="mr-head">
-        <span class="mr-title serif">整理记录</span>
-        <span class="mr-count mono">{{ listTotal }} 次</span>
+      <!-- 标题由父页头统一交代（不重复同名标题）；这里只保留列表操作。 -->
+      <div class="mr-tools">
+        <p class="hint mr-hint">后台整理的真实运行记录；恢复前先预览影响。</p>
         <span class="spacer"></span>
         <button class="qio-btn mini quiet mr-refresh" type="button" :disabled="listLoading" @click="loadBatches">
           {{ listLoading ? "刷新中…" : "刷新" }}
         </button>
       </div>
-      <p class="hint">整理批次是后台整理的真实运行记录；恢复前先预览影响。</p>
 
       <p v-if="restoreBlocked" class="mr-warn" role="status">{{ restoreBlocked }}</p>
 
-      <div v-if="listLoading && !listLoaded" class="hint">正在加载整理记录…</div>
-      <div v-else-if="listError" class="mr-error" role="alert">
-        <span>{{ listError }}</span>
-        <button class="qio-btn mini" type="button" @click="loadBatches">重试</button>
+      <!-- 未读取：如实说「还没读」，绝不提前写「没有」 -->
+      <div v-if="listLoading && !listLoaded" class="hint" data-records-state="loading">
+        正在读取整理记录…
       </div>
-      <p v-else-if="!listAvailable" class="mr-warn" role="status">
-        {{ listWarnings[0] || "整理记录不可用：没有可展示的批次，也不伪造数据。" }}
-      </p>
+      <div v-else-if="!listLoaded && listStatus === 'error'" class="mr-error" role="alert" data-records-state="error">
+        <span>{{ listError }}</span>
+        <button class="qio-btn mini" type="button" data-records-retry @click="loadBatches">重试</button>
+      </div>
+      <div v-else-if="!listLoaded" class="hint" data-records-state="idle">还没有读取整理记录。</div>
       <template v-else>
-        <p v-if="listTruncated" class="hint">
-          共 {{ listTotal }} 个批次，当前只显示 {{ batches.length }} 个（服务端已截断）。
+        <!-- 读取失败：真实原因 + 真实重试；total 保留上次真实值，列表继续展示上次真实结果 -->
+        <div v-if="listStatus === 'error'" class="mr-error" role="alert" data-records-state="error">
+          <span>{{ listError }}</span>
+          <button class="qio-btn mini" type="button" data-records-retry @click="loadBatches">重试</button>
+        </div>
+        <!-- 后端暂不提供：不伪造批次，也不说「暂无」 -->
+        <p
+          v-else-if="listStatus === 'unavailable'"
+          class="mr-warn mr-unavailable"
+          role="status"
+          data-records-state="unavailable"
+        >
+          <span>{{ listWarnings[0] || "整理记录暂不提供：服务端没有可读的整理记录存储。" }}</span>
+          <button class="qio-btn mini quiet" type="button" data-records-retry @click="loadBatches">重新读取</button>
         </p>
-        <p v-if="!batches.length" class="hint mr-empty">
-          尚无整理批次：后台整理还没有运行过，或运行记录不可用。
-        </p>
-        <ul class="mr-batches">
-          <li
-            v-for="batch in batches"
-            :key="batch.id"
-            class="mr-batch qio-card qio-card--quiet"
-            :data-record-id="batch.id"
-            role="button"
-            tabindex="0"
-            :class="batch.status"
-            @click="openBatch(batch.id)"
-            @keydown.enter.prevent="openBatch(batch.id)"
-            @keydown.space.prevent="openBatch(batch.id)"
-          >
-            <!-- 层级：状态 + 触发原因（左）/ 时间（右）→ 统计一行 → 错误（有才显示），全部左对齐 -->
-            <div class="mr-batch-head">
-              <span class="qio-state mr-batch-status" :class="[batch.status, batchTone(batch.status)]">
-                {{ statusLabel(batch.status) }}
-              </span>
-              <span class="mr-batch-trigger">{{ triggerLabel(batch.trigger) }}</span>
-              <span class="mr-batch-spacer"></span>
-              <span class="mr-batch-time mono">{{ batchTimes(batch) }}</span>
-            </div>
-            <span class="mr-batch-stats">{{ statsText(batch) }}</span>
-            <p v-if="batch.error" class="mr-item-error" role="alert">批次错误：{{ batch.error }}</p>
-          </li>
-        </ul>
+        <p v-if="listStatus === 'error'" class="hint">下面仍是上次成功读取的整理记录，不是本次结果。</p>
+        <template v-if="listAvailable">
+          <p v-if="listWarnings.length && listStatus !== 'unavailable'" class="mr-warn" role="status">
+            {{ listWarnings.join(" ") }}
+          </p>
+          <p v-if="listTruncated" class="hint" data-records-truncated>
+            服务端已截断：共 {{ listTotal }} 个整理批次，本批显示 {{ batches.length }} 个。
+          </p>
+          <p v-else-if="listTotal > batches.length" class="hint" data-records-partial>
+            本批显示 {{ batches.length }} 个整理批次，共 {{ listTotal }} 个。
+          </p>
+          <p v-if="!batches.length && !listError && listTotal > 0" class="hint mr-empty" role="status" data-records-inconsistent>
+            服务端报告共 {{ listTotal }} 个整理批次，但这次没有返回任何条目；可以重试。
+          </p>
+          <p v-else-if="!batches.length && !listError" class="hint mr-empty" data-records-empty>
+            暂无整理记录：后台维护还没有运行过。
+          </p>
+          <p v-else-if="!batches.length" class="hint mr-empty">上次成功读取时也没有整理批次。</p>
+          <ul v-if="batches.length" class="mr-batches">
+            <li
+              v-for="batch in batches"
+              :key="batch.id"
+              class="mr-batch qio-card qio-card--quiet"
+              :data-record-id="batch.id"
+              role="button"
+              tabindex="0"
+              :class="batch.status"
+              @click="openBatch(batch.id)"
+              @keydown.enter.prevent="openBatch(batch.id)"
+              @keydown.space.prevent="openBatch(batch.id)"
+            >
+              <!-- 层级：状态 + 触发原因（左）/ 时间（右）→ 统计一行 → 错误（有才显示），全部左对齐 -->
+              <div class="mr-batch-head">
+                <span class="qio-state mr-batch-status" :class="[batch.status, batchTone(batch.status)]">
+                  {{ statusLabel(batch.status) }}
+                </span>
+                <span class="mr-batch-trigger">{{ triggerLabel(batch.trigger) }}</span>
+                <span class="mr-batch-spacer"></span>
+                <span class="mr-batch-time mono">{{ batchTimes(batch) }}</span>
+              </div>
+              <span class="mr-batch-stats">{{ statsText(batch) }}</span>
+              <p v-if="batch.error" class="mr-item-error" role="alert">批次错误：{{ batch.error }}</p>
+            </li>
+          </ul>
+        </template>
       </template>
     </div>
 
@@ -885,6 +973,10 @@ onBeforeUnmount(() => {
         <button class="qio-btn mini" type="button" @click="activeBatchId && loadDetail(activeBatchId)">重试</button>
       </div>
       <template v-else-if="detail">
+        <!-- 详情可用性：后端如实返回 available=false 时说明，不当成「这次整理没影响」 -->
+        <p v-if="!detail.available" class="mr-warn" role="status" data-records-detail-unavailable>
+          这次整理的详情暂不提供（服务端没有可读的记录存储），下面只展示已读到的批次摘要。
+        </p>
         <!-- 整理摘要 -->
         <section class="mr-summary qio-card" aria-label="整理摘要">
           <div class="mr-head">
@@ -1074,10 +1166,12 @@ onBeforeUnmount(() => {
 .mr-head .spacer { flex: 1; }
 .mr-detail-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mr-detail-head .spacer { flex: 1; }
-.mr-title { font-size: 15px; color: var(--text-strong); }
 .mr-detail-title { font-size: 14px; color: var(--text-secondary); }
-.mr-count { font-size: 11.5px; color: var(--text-muted); }
 .mr-id { font-size: 11px; color: var(--text-faint); }
+/* 列表工具行：父页头已有标题与计数，这里只留说明与列表操作（刷新）。 */
+.mr-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mr-tools .spacer { flex: 1; min-width: 0; }
+.mr-hint { margin: 0; min-width: 0; }
 .qio-btn.mini { height: auto; padding: 4px 10px; font-size: 11px; }
 .hint { font-size: 12px; color: var(--text-muted); }
 .mr-batches, .mr-items, .mr-result-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -1100,6 +1194,12 @@ onBeforeUnmount(() => {
   border: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger);
 }
 .mr-warn { margin: 0; font-size: 12px; line-height: 1.6; color: var(--warning); }
+.mr-unavailable { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mr-notice {
+  margin: 0; padding: 6px 10px; border-radius: var(--qio-ui-radius);
+  font-size: 12px; line-height: 1.6;
+  border: 1px solid var(--border-subtle); background: var(--bg-inset); color: var(--text-secondary);
+}
 .mr-empty { margin: 0; }
 .mr-summary { display: flex; flex-direction: column; gap: 8px; padding: var(--sp-4); }
 .mr-trigger { font-size: 13px; color: var(--text-primary); }
