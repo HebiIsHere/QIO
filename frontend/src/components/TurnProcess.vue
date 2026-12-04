@@ -185,31 +185,81 @@ const looseLiveNote = computed(
 );
 
 /**
+ * 阶段名与一条说明的关系（04）。
+ *
+ * 后端未给阶段名时，阶段名就是本条说明（两者完全相同）；给了名字但被截断时，
+ * 阶段名可能是说明的前缀。展示层只做去重，不改数据：
+ * - exact：阶段名与说明文字相同 → 只显示一次；
+ * - truncated：名字是长说明的截短版 → 折叠态可以只显示名字，但展开后的完整说明仍在。
+ * 20 字的下限避免把「分析」这类短阶段名误判成「分析日志…」的截短版。
+ */
+type StageNameRelation = "none" | "exact" | "truncated";
+function stageNameRelation(stage: TurnStage | null | undefined, text: string): StageNameRelation {
+  const name = String(stage?.name ?? "").trim();
+  const note = String(text ?? "").trim();
+  if (!name || !note) return "none";
+  if (name === note) return "exact";
+  if (name.length >= 20 && note.length > name.length && note.startsWith(name)) return "truncated";
+  return "none";
+}
+
+/** 当前阶段默认可见的最新说明：被阶段名完全覆盖时不再重复。 */
+const currentStageVisibleNote = computed(() => {
+  const stage = currentStage.value;
+  if (!stage || !stage.notes.length) return "";
+  const latest = stage.notes[stage.notes.length - 1];
+  if (stageNameRelation(stage, latest.text) === "none") return latest.text;
+  // 被名字覆盖：折叠态只留阶段名；完整说明（以及更早的说明）在展开后的历史里。
+  return "";
+});
+
+/**
  * 当前说明（默认可见的那一句）：当前阶段的最新说明与「未归属的生成中文字」谁更新就显示谁。
  * 两者都可能出现（先实时到达、后补 stage_id），所以按到达顺序比一次，不做猜测。
  */
 const currentNote = computed(() => {
   const stage = currentStage.value;
   const note = stage?.notes.length ? stage.notes[stage.notes.length - 1] : null;
+  const visibleNote = currentStageVisibleNote.value;
   const loose = unassignedInterims.value[unassignedInterims.value.length - 1];
   if (!note) return loose?.content.trim() ?? "";
-  if (!loose) return note.text;
+  if (!loose) return visibleNote;
   const noteIndex = props.items.findIndex((m) => m.id === note.narrativeId);
   const looseIndex = props.items.indexOf(loose);
   if (noteIndex === -1) return loose.content.trim();
-  return looseIndex > noteIndex ? loose.content.trim() : note.text;
+  return looseIndex > noteIndex ? loose.content.trim() : visibleNote;
 });
 /**
  * 当前阶段**更早的说明**（最新一条已经在当前阶段块里突出显示）。
  *
  * 没有它时，运行中的用户只能看到本阶段的最后一句；前几句要等转阶段后才进历史。
  * 这里把它们放进可展开历史，且与当前块不重复（同一段文字只出现一次）。
+ * 只去掉**完全相同**的阶段名；截短版保留全文，展开后仍能读到完整说明。
  */
 const currentStageEarlierNotes = computed(() => {
   const stage = currentStage.value;
-  if (!stage || stage.notes.length <= 1) return [];
-  return stage.notes.slice(0, -1);
+  if (!stage || !stage.notes.length) return [];
+  const latest = stage.notes[stage.notes.length - 1];
+  const kept = stage.notes.filter((note) => stageNameRelation(stage, note.text) !== "exact");
+  // 最新一条仍然在折叠态可见时，历史抽屉只放更早的；被阶段名覆盖 /
+  // 只显示了截短版时，完整说明要留在展开后的历史里。
+  if (currentStageVisibleNote.value) return kept.filter((note) => note !== latest);
+  return kept;
 });
+
+/** 抽屉里这一组说明的标题：可能包含当前阶段的完整说明（04）。 */
+const currentStageEarlierLabel = computed(() => {
+  const stage = currentStage.value;
+  if (!stage || !stage.notes.length) return "更早的说明";
+  return stageNameRelation(stage, stage.notes[stage.notes.length - 1].text) === "truncated"
+    ? "当前阶段的完整说明"
+    : "更早的说明";
+});
+
+/** 历史抽屉里的阶段说明：完全相同的第一条不再重复；截短版保留全文。 */
+function notesForStage(stage: TurnStage): typeof stage.notes {
+  return stage.notes.filter((note) => stageNameRelation(stage, note.text) !== "exact");
+}
 
 /** legacy（没有阶段）：运行中把最后一句中间话当作「当前说明」，但不给它编一个阶段名 */
 const lastLooseLine = computed(() => {
@@ -886,7 +936,7 @@ onBeforeUnmount(() => {
               </div>
               <!-- 阶段说明（含 STAGE.text 与工具轮中间话）：一个阶段一个列表，各出现一次 -->
               <p
-                v-for="note in stage.notes"
+                v-for="note in notesForStage(stage)"
                 :key="note.narrativeId || note.text"
                 class="tp-note"
                 :data-kind="note.kind"
@@ -901,7 +951,7 @@ onBeforeUnmount(() => {
               <div class="tp-stage-head">
                 <span v-if="currentStage" class="tp-stage-index mono">{{ currentStage.index }}</span>
                 <span class="tp-stage-name serif">{{ currentStage?.name || "当前阶段" }}</span>
-                <span class="tp-stage-state mono" data-state="running">更早的说明</span>
+                <span class="tp-stage-state mono" data-state="running">{{ currentStageEarlierLabel }}</span>
               </div>
               <p
                 v-for="note in currentStageEarlierNotes"
@@ -1019,7 +1069,8 @@ onBeforeUnmount(() => {
 .tp-detail {
   font-family: var(--sans);
   font-size: var(--fs-sm);
-  color: var(--text-muted);
+  /* 05：调用次数属于必须读清的事实；仍比主状态低一级（字号 / 字重），不用浅灰。 */
+  color: var(--text-secondary);
   /* 长工具名 / 长结论在窄窗口任意位置折行：状态与展开入口不被挤出可见区 */
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1030,7 +1081,8 @@ onBeforeUnmount(() => {
 }
 .tp-count {
   font-size: var(--fs-xs);
-  color: var(--text-faint);
+  /* 05：阶段数 / 调用数可读，但因字号更小仍低于主状态。 */
+  color: var(--text-secondary);
 }
 .tp-duration {
   display: inline-flex;
@@ -1163,7 +1215,7 @@ onBeforeUnmount(() => {
   padding: 2px 0;
   font: inherit;
   font-size: var(--fs-xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   cursor: pointer;
   border-radius: var(--qio-ui-radius);
 }
@@ -1263,7 +1315,7 @@ onBeforeUnmount(() => {
 }
 .tp-stage-index {
   font-size: var(--fs-xs);
-  color: var(--text-faint);
+  color: var(--text-secondary);
 }
 .tp-stage-name {
   font-size: var(--fs-sm);
@@ -1271,7 +1323,8 @@ onBeforeUnmount(() => {
 }
 .tp-stage-state {
   font-size: var(--fs-xs);
-  color: var(--text-faint);
+  /* 05：已完成 / 进行中必须能直接读清；失败 / 等待由上面的过程状态行负责。 */
+  color: var(--text-secondary);
 }
 .tp-stage-state[data-state="running"] {
   color: var(--link);

@@ -268,6 +268,45 @@ describe("同一内容只出现一次 / legacy 平铺", () => {
     w.unmount();
   });
 
+  it("04：阶段名与第一条说明相同 → 只显示一次，展开历史也不重复", async () => {
+    const text = "正在读取仓库结构";
+    const same = stage({
+      ...RUNNING_STAGE,
+      name: text,
+      notes: [{ narrativeId: "m1", text, kind: "progress", at: "" }],
+    });
+    const { w } = mountProcess({ items: [], stages: [same], running: true });
+    await nextTick();
+    const current = w.find(".tp-current");
+    expect(current.text()).toContain(text);
+    expect(current.text().split(text).length - 1).toBe(1);
+
+    await w.find("[data-test='turn-process-toggle']").trigger("click");
+    expect(w.html().split(text).length - 1).toBe(1);
+    w.unmount();
+  });
+
+  it("04：阶段名只是说明的截短版 → 折叠态显示名字，展开后能读到完整说明", async () => {
+    const full = "正在读取仓库结构并核对所有入口文件与历史记录，确认没有遗漏";
+    const name = full.slice(0, 20);
+    const truncated = stage({
+      ...RUNNING_STAGE,
+      name,
+      notes: [{ narrativeId: "m1", text: full, kind: "progress", at: "" }],
+    });
+    const { w } = mountProcess({ items: [], stages: [truncated], running: true });
+    await nextTick();
+    const current = w.find(".tp-current");
+    expect(current.text()).toContain(name);
+    expect(current.text()).not.toContain(full);
+
+    await w.find("[data-test='turn-process-toggle']").trigger("click");
+    const history = w.find("[data-test='turn-process-history']");
+    expect(history.exists()).toBe(true);
+    expect(history.text()).toContain(full);
+    w.unmount();
+  });
+
   it("当前阶段的历次说明：最新一条突出显示，更早的进可展开历史（每句只出现一次）", async () => {
     const multi = stage({
       ...RUNNING_STAGE,

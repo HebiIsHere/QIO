@@ -134,7 +134,8 @@ describe("#67 设置搜索 Esc：焦点交还入口；输入法组字优先", ()
     await input.trigger("keydown", { key: "Escape" });
     await flushFrames();
     expect(panel.isVisible()).toBe(false);
-    expect(document.activeElement).toBe(entry.element);
+    // 12：搜索入口就是全局栏里的输入框，Esc 后焦点回到它（不是旧的外层容器）。
+    expect(document.activeElement).toBe(input.element);
     w.unmount();
   });
 });

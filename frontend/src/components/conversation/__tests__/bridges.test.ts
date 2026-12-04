@@ -7,12 +7,13 @@
  * 断言容器已声明数据属性与 overflow-x: clip，而不是脆弱的像素值）。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   hasExecutionTaskLocator,
+  isExecutionTaskLocatable,
   locateExecutionTask,
   registerExecutionTaskLocator,
 } from "../taskLocator";
@@ -35,35 +36,87 @@ beforeEach(() => {
 });
 
 describe("执行记录 → 左侧任务栏定位桥", () => {
-  it("没有注册时不渲染按钮、定位返回 false（不出现点不动的假按钮）", () => {
+  it("没有注册时不渲染按钮、定位返回 false（不出现点不动的假按钮）", async () => {
     expect(hasExecutionTaskLocator()).toBe(false);
-    expect(locateExecutionTask({ source: "tool", sourceId: "call_1", turnId: null })).toBe(false);
+    expect(isExecutionTaskLocatable({ source: "tool", sourceId: "call_1", turnId: null })).toBe(false);
+    await expect(
+      locateExecutionTask({ source: "tool", sourceId: "call_1", turnId: null }),
+    ).resolves.toMatchObject({ ok: false, message: "未找到对应任务" });
   });
 
-  it("注册后按 callId 精确定位；定位结果原样返回", () => {
+  it("注册后按 callId 精确定位；异步定位结果原样返回", async () => {
     const calls: unknown[] = [];
-    registerExecutionTaskLocator((ref) => {
+    registerExecutionTaskLocator(async (ref) => {
       calls.push(ref);
+      await Promise.resolve();
       return ref.sourceId === "call_1";
     });
     expect(hasExecutionTaskLocator()).toBe(true);
-    expect(locateExecutionTask({ source: "tool", sourceId: "call_1", turnId: "turn_1" })).toBe(true);
+    await expect(
+      locateExecutionTask({ source: "tool", sourceId: "call_1", turnId: "turn_1" }),
+    ).resolves.toMatchObject({ ok: true, message: "" });
     expect(calls).toEqual([{ source: "tool", sourceId: "call_1", turnId: "turn_1" }]);
-    expect(locateExecutionTask({ source: "tool", sourceId: "call_404", turnId: null })).toBe(false);
+    await expect(
+      locateExecutionTask({ source: "tool", sourceId: "call_404", turnId: null }),
+    ).resolves.toMatchObject({ ok: false });
   });
 
-  it("定位函数抛错时返回 false（不让一个坏接线把消息流弄崩）", () => {
+  it("定位函数抛错时返回 false（不让一个坏接线把消息流弄崩）", async () => {
     registerExecutionTaskLocator(() => {
       throw new Error("left rail exploded");
     });
-    expect(locateExecutionTask({ source: "subagent", sourceId: "task_1", turnId: null })).toBe(false);
+    await expect(
+      locateExecutionTask({ source: "subagent", sourceId: "task_1", turnId: null }),
+    ).resolves.toMatchObject({ ok: false });
   });
 
-  it("工具卡上出现定位按钮，点击把 callId 交给接线函数", async () => {
+  it("可定位信息按真实任务条目判断：memory_search 有执行记录也没有按钮", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
-    const seen = vi.fn(() => true);
-    registerExecutionTaskLocator(seen);
+    registerExecutionTaskLocator(
+      () => true,
+      (ref) => ref.sourceId === "tr_read_file",
+    );
+    expect(
+      isExecutionTaskLocatable({ source: "tool", sourceId: "tr_read_file", turnId: null }),
+    ).toBe(true);
+    expect(
+      isExecutionTaskLocatable({ source: "tool", sourceId: "tr_memory", turnId: null }),
+    ).toBe(false);
+
+    const memory: StreamMessage = {
+      id: "m_mem",
+      role: "tool",
+      content: "命中 3 条",
+      contentType: "text",
+      createdAt: new Date().toISOString(),
+      callId: "call_mem",
+      toolRecordId: "tr_memory",
+      toolName: "memory_search",
+      turnId: "turn_1",
+      presentation: { title: "检索记忆", tool: "memory_search", summary: "命中 3 条" } as never,
+    };
+    const w = mount(MessageItem, { props: { message: memory }, global: { plugins: [pinia] } });
+    await w.vm.$nextTick();
+    expect(w.find(".task-locate").exists()).toBe(false);
+    // 执行记录本身仍然可见、可展开
+    expect(w.find(".tool-card").exists()).toBe(true);
+    await w.find(".tool-head").trigger("click");
+    expect(w.find(".tool-detail").text()).toContain("命中 3 条");
+    w.unmount();
+  });
+
+  it("工具卡上出现定位按钮，点击把真实记录 id 交给接线函数并等待结果", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const pendingLocates: Array<(ok: boolean) => void> = [];
+    const seen = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          pendingLocates.push(resolve);
+        }),
+    );
+    registerExecutionTaskLocator(seen, () => true);
     const message: StreamMessage = {
       id: "m1",
       role: "tool",
@@ -71,6 +124,7 @@ describe("执行记录 → 左侧任务栏定位桥", () => {
       contentType: "text",
       createdAt: new Date().toISOString(),
       callId: "call_1",
+      toolRecordId: "tr1",
       toolName: "read_file",
       turnId: "turn_1",
       presentation: { title: "读取文件", tool: "read_file", summary: "输出" } as never,
@@ -80,7 +134,86 @@ describe("执行记录 → 左侧任务栏定位桥", () => {
     const button = w.find(".task-locate");
     expect(button.exists()).toBe(true);
     await button.trigger("click");
-    expect(seen).toHaveBeenCalledWith({ source: "tool", sourceId: "call_1", turnId: "turn_1", title: "读取文件" });
+    // 查找未结束前不写任何「已定位」提示；成功也不在卡面重复写一遍。
+    expect(w.find(".task-locate-note").exists()).toBe(false);
+    expect(seen).toHaveBeenCalledWith({
+      source: "tool",
+      sourceId: "tr1",
+      turnId: "turn_1",
+      title: "读取文件",
+    });
+    pendingLocates.shift()?.(true);
+    await flushPromises();
+    expect(w.find(".task-locate-note").exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("任务列表暂不可用：消息卡显示定位流程给的准确原因，不笼统说未找到", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    registerExecutionTaskLocator(
+      () => ({ ok: false, message: "任务列表暂不可用：现在无法定位这 1 项任务。" }),
+      () => true,
+    );
+    const message: StreamMessage = {
+      id: "m3",
+      role: "tool",
+      content: "输出",
+      contentType: "text",
+      createdAt: new Date().toISOString(),
+      callId: "call_3",
+      toolRecordId: "tr3",
+      toolName: "read_file",
+      turnId: "turn_1",
+      presentation: { title: "读取文件", tool: "read_file", summary: "输出" } as never,
+    };
+    const w = mount(MessageItem, { props: { message }, global: { plugins: [pinia] } });
+    await w.vm.$nextTick();
+    await w.find(".task-locate").trigger("click");
+    await flushPromises();
+    expect(w.find(".task-locate-note").text()).toContain("任务列表暂不可用");
+    expect(w.find(".task-locate-note").text()).not.toContain("未找到对应任务");
+    w.unmount();
+  });
+
+  it("未命中：消息卡只显示一处「未找到对应任务」，连续点击以最后一次为准", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const pendingLocates: Array<(ok: boolean) => void> = [];
+    const seen = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          pendingLocates.push(resolve);
+        }),
+    );
+    registerExecutionTaskLocator(seen, () => true);
+    const message: StreamMessage = {
+      id: "m2",
+      role: "tool",
+      content: "输出",
+      contentType: "text",
+      createdAt: new Date().toISOString(),
+      callId: "call_2",
+      toolRecordId: "tr2",
+      toolName: "read_file",
+      turnId: "turn_1",
+      presentation: { title: "读取文件", tool: "read_file", summary: "输出" } as never,
+    };
+    const w = mount(MessageItem, { props: { message }, global: { plugins: [pinia] } });
+    await w.vm.$nextTick();
+    const button = w.find(".task-locate");
+
+    await button.trigger("click");
+    await button.trigger("click");
+    // 较早的失败结果迟到：不能覆盖最后一次（仍在进行）的点击。
+    pendingLocates.shift()?.(false);
+    await flushPromises();
+    expect(w.find(".task-locate-note").exists()).toBe(false);
+
+    pendingLocates.shift()?.(false);
+    await flushPromises();
+    expect(w.find(".task-locate-note").text()).toBe("未找到对应任务");
+    expect(w.findAll(".task-locate-note")).toHaveLength(1);
     w.unmount();
   });
 });

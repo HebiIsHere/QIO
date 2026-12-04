@@ -245,8 +245,7 @@ describe("uf2 通知落点：失败必须说出来，不静默成功", () => {
     const result = await openTaskNoticeTargets(["tool:gone"]);
     expect(result.ok).toBe(false);
     expect(result.reason).toBe("navigation-failed");
-    expect(result.message).toContain("没有找到");
-    expect(result.message).toContain("任务列表");
+    expect(result.message).toBe("未找到对应任务");
   });
 
   it("uf2- 没有页面宿主时兜底检查左栏：宽窗可见照常定位；窄窗收起则如实失败", async () => {

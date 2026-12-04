@@ -13,6 +13,7 @@ import { useUiStore } from "../stores/ui";
 import type { MessageAttachment, StreamMessage } from "../stores/session";
 import {
   hasExecutionTaskLocator,
+  isExecutionTaskLocatable,
   locateExecutionTask,
 } from "./conversation/taskLocator";
 import {
@@ -370,9 +371,9 @@ const locateAvailable = hasExecutionTaskLocator();
 const locateNotice = ref("");
 const locateRef = computed(() => {
   if (props.message.role === "tool") {
-    // 任务栏的工具执行身份是 tool_records.id（不是 callId）；优先用真实记录 id，
-    // 没有记录 id 时才退回 callId（定位会如实显示「没有找到」，不假装成功）。
-    const sourceId = props.message.toolRecordId || props.message.callId || props.message.id;
+    // 任务栏的工具执行身份**只能是** tool_records.id（不是 callId / 消息 id）。
+    // 没有真实记录 id 时不显示按钮：宁可晚一步出现，也不给一个注定找不到的入口。
+    const sourceId = String(props.message.toolRecordId ?? "").trim();
     return sourceId
       ? { source: "tool" as const, sourceId, turnId: props.message.turnId ?? null, title: toolTitle.value }
       : null;
@@ -385,14 +386,28 @@ const locateRef = computed(() => {
   }
   return null;
 });
-const canLocate = computed(() => locateAvailable && Boolean(locateRef.value));
-function locateTask(): void {
+/**
+ * 按钮显示条件：不是「有执行记录 ID」就显示，而是这条记录**真的在任务栏条目里**。
+ * memory_search 等后端不会生成任务条目的调用因此没有按钮；执行记录本身仍可展开阅读。
+ */
+const canLocate = computed(
+  () => locateAvailable && isExecutionTaskLocatable(locateRef.value),
+);
+/**
+ * 定位请求序号：快速连续点击时，较早的查找即使晚返回也不能覆盖最后一次点击的提示。
+ */
+let locateRequestSeq = 0;
+async function locateTask(): Promise<void> {
   const ref = locateRef.value;
   if (!ref) return;
-  const ok = locateExecutionTask(ref);
-  locateNotice.value = ok
-    ? "已在左侧任务栏定位这条执行记录"
-    : "左侧任务栏里没有找到这条执行记录（它可能已经被清理）";
+  const seq = ++locateRequestSeq;
+  // 新的一次点击先清掉上一次的成功/失败状态，避免旧提示留在卡面上。
+  locateNotice.value = "";
+  const result = await locateExecutionTask(ref);
+  if (seq !== locateRequestSeq) return;
+  // 成功以左侧条目高亮为反馈，不在消息卡再写一遍；失败只在这里说一处，
+  // 文案由定位流程给出（列表不可用 / 未找到是两件不同的事）。
+  locateNotice.value = result.ok ? "" : (result.message || "未找到对应任务");
 }
 
 
@@ -727,8 +742,6 @@ function removeOne(id: string) {
           >
             {{ toolStateLabel }}
           </span>
-          <span v-if="durationText" class="tool-duration mono">{{ durationText }}</span>
-          <span class="tool-time mono">{{ formatTime(message.createdAt) }}</span>
           <span class="tool-chev">{{ open ? "▾" : "▸" }}</span>
         </button>
         <!-- 执行记录 → 左侧任务栏定位（A/Lead 注册后才出现） -->
@@ -764,6 +777,11 @@ function removeOne(id: string) {
         <div class="tool-detail-wrap" :class="{ open }">
           <div class="tool-detail-clip">
             <div class="tool-detail" data-qio-fit>
+              <!-- 06/10：调用时间与耗时只在展开后出现；收起态保持短卡片。 -->
+              <p v-if="open" class="tool-detail-meta mono" data-test="tool-detail-meta">
+                <span>调用时间 {{ formatTime(message.createdAt) || "未记录" }}</span>
+                <span v-if="durationText">耗时 {{ durationText }}</span>
+              </p>
               <!-- 参数与输出分开：参数是「它想做什么」，输出是「结果是什么」 -->
               <div v-if="toolArgsText" class="tool-detail-sec" data-qio-fit>
                 <div class="sec-label mono">参数</div>
@@ -1231,6 +1249,10 @@ function removeOne(id: string) {
 /* 卡片家族共用契约：`.qio-card`（底/边/圆角/层级）+ `data-state`（running/waiting/ready/failed）。
    工具卡是紧凑行式卡片，所以在这里覆盖内边距并把圆角对齐到家族值。 */
 .tool-card {
+  /* 06/10：收起态按「工具名 + 状态 + 操作」所需宽度显示，不铺满消息列；
+     展开后才用整列宽度承载结果与调用时间。长内容仍在卡片内换行。 */
+  width: fit-content;
+  max-width: 100%;
   margin: 4px 0;
   padding: 0;
   border-radius: var(--qio-ui-radius);
@@ -1238,6 +1260,9 @@ function removeOne(id: string) {
      程序性滚动也做不到，不存在「看不见但能左右滚」的路径。 */
   overflow: clip;
   font-size: 12.5px;
+}
+.tool-card.open {
+  width: 100%;
 }
 .tool-card.fail {
   border-color: var(--border-danger);
@@ -1258,7 +1283,8 @@ function removeOne(id: string) {
   flex-wrap: wrap;
   row-gap: 4px;
   gap: 10px;
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   min-width: 0;
   padding: 8px 12px;
   background: transparent;
@@ -1312,9 +1338,15 @@ function removeOne(id: string) {
 .tool-status.awaiting {
   color: var(--warning);
 }
-.tool-duration {
-  font-size: 10px;
-  color: var(--text-muted);
+/* 展开后的调用事实：与标题 / 按钮同一左对齐线，水平内边距一致。 */
+.tool-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 10.5px;
+  color: var(--text-secondary);
   letter-spacing: 0.04em;
 }
 .tool-fail-line {
@@ -1392,11 +1424,18 @@ function removeOne(id: string) {
   flex-shrink: 0;
   transition: transform var(--mo-1-state) var(--ease-1);
 }
+.tool-card.open .tool-head {
+  width: 100%;
+}
 .tool-card.open .tool-chev { transform: rotate(90deg); }
 /* 展开/收起：真实高度过渡（0fr → 1fr），收起后不占位、不拦截点击 */
 .tool-detail-wrap {
   display: grid;
   grid-template-rows: 0fr;
+  width: 100%;
+  min-width: 0;
+  /* 收起态不参与卡片的「短宽度」计算：长结果在展开后才占满消息列。 */
+  contain: inline-size;
   transition: grid-template-rows var(--mo-2-in) var(--ease-2);
 }
 .tool-detail-wrap.open { grid-template-rows: 1fr; }
@@ -1520,6 +1559,13 @@ function removeOne(id: string) {
   font-size: 11px;
   line-height: 1.6;
   overflow-wrap: anywhere;
+}
+/* 工具卡片没有外层内边距：按钮 / 反馈与标题共用 12px 左对齐线。 */
+.tool-card > .task-locate {
+  margin: 6px 12px 0;
+}
+.tool-card > .task-locate-note {
+  margin: 4px 12px 8px;
 }
 .preview-open {
   flex: none;

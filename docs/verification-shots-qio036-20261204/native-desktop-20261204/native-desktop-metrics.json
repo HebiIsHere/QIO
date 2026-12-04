@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "date": "2026-12-04",
+  "candidate": "integrate/qio036-conversation-settings-20261204",
+  "testedCodeSha": "94808cdb120646bd99a566f0eafd09442b4c9288",
+  "environment": {
+    "app": "Tauri dev shell (debug), WebView2, CDP 9222",
+    "os": "Windows (session 1)",
+    "display": "2560x1440 @ 96dpi",
+    "window": {
+      "width": 1200,
+      "height": 800,
+      "left": 286,
+      "top": 286
+    },
+    "dataDir": "D:\\QIO-data"
+  },
+  "settingsChrome": {
+    "1200x800": {
+      "bar": {
+        "left": 440,
+        "right": 760,
+        "width": 320
+      },
+      "brandRight": 232,
+      "permissionLeft": 944,
+      "minimizeLeft": 1023,
+      "chromeHeight": 52
+    },
+    "800x700": {
+      "bar": {
+        "left": 247,
+        "right": 463,
+        "width": 216
+      },
+      "brandRight": 232,
+      "permissionLeft": 544,
+      "minimizeLeft": 623,
+      "chromeHeight": 52
+    },
+    "1440x900": {
+      "bar": {
+        "left": 560,
+        "right": 880,
+        "width": 320
+      },
+      "brandRight": 232,
+      "permissionLeft": 1184,
+      "minimizeLeft": 1263,
+      "chromeHeight": 52
+    }
+  },
+  "interactions": {
+    "nativeClickFocusesSearchInput": true,
+    "typedText": "主题",
+    "searchResults": 1,
+    "resultLocated": "常规 → 主题 is-revealed",
+    "blankTitleBarDrag": {
+      "beforeLeft": 286,
+      "afterLeft": 396,
+      "delta": 110,
+      "requested": 120
+    },
+    "searchInputDragWindowMoved": false,
+    "minimize": {
+      "iconic": true
+    },
+    "maximize": {
+      "zoomed": true,
+      "rect": [
+        -8,
+        -8,
+        2568,
+        1400
+      ]
+    },
+    "restore": {
+      "iconic": false,
+      "zoomed": false,
+      "rect": [
+        286,
+        286,
+        1486,
+        1086
+      ]
+    },
+    "close": {
+      "processExited": true,
+      "backendGraceful": true,
+      "survivors": []
+    },
+    "backNavigation": {
+      "fromConversation": {
+        "label": "返回对话",
+        "hash": "#/"
+      },
+      "fromInteractive": {
+        "label": "返回互动",
+        "hash": "#/interactive"
+      }
+    }
+  },
+  "screenshots": [
+    "01-settings-native-wide-1200.png",
+    "02-settings-native-narrow-800.png",
+    "03-settings-native-wide-1440.png",
+    "04-native-typed-search.png"
+  ],
+  "boundaries": [
+    "未在安装版（NSIS）上重复本组验收；本组为 Tauri 开发壳原生窗口 + WebView2。",
+    "未测试 125% DPI 缩放与跨屏；本轮窗口按钮/标题栏验收在 96dpi、单屏。",
+    "关闭按钮最终以 DOM click 触发（原生坐标点击在 hover overlay 下未命中）；最小化/最大化由原生坐标点击触发。"
+  ]
+}

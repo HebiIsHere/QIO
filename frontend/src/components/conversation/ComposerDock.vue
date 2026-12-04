@@ -1,34 +1,89 @@
 <script setup lang="ts">
 /**
- * 输入区外壳（v4）：入口行 / 模式切换 / 输入胶囊 / 记忆星球入口。
+ * 输入区外壳（v5）：模式切换 / 输入胶囊 / 记忆星球入口 + **浮在消息上**的辅助入口行。
  *
- * 结构（本轮统一辅助入口）：
- *   入口行（与输入胶囊**同一列**；在胶囊外、向上生长）
- *   [模式切换]  [附件图标 · 输入框 · 发送圆钮]  [记忆星球固定槽]
+ * 结构：
+ *   [模式切换]  [输入胶囊]  [记忆星球固定槽]
+ *                 ↑ 上方浮层：ComposerEntries（按钮行 / 展开面板）
  *
- * 对齐规则：
- * - 入口行、模式切换、输入胶囊、星球入口共用一个 grid；入口行放在**胶囊所在列**
- *   （第 2 列），所以整行以真实输入胶囊为基准居中，而不是按包含左右控件的整行居中；
- * - 入口行出现 / 换行只让整块向上长，不推动输入胶囊；模式与星球仍与胶囊同一条垂直中心线；
- * - 展开事项面板时向上生长，入口行与胶囊位置稳定，不需要滚动跳转；
- * - 没有任何入口时入口行高度为 0，整行收起。
+ * 对齐与布局规则（本轮修复 03/11）：
+ * - 入口行不再占输入区网格的高度：它绝对定位，锚点取**输入胶囊的真实上缘**，
+ *   所以消息区可以一直画到输入框顶边；
+ * - 浮层容器本身 pointer-events:none，只有真实按钮 / 打开的面板接收点击，
+ *   空白处继续交给消息区滚动与选择文字；
+ * - 入口行出现 / 消失 / 换行 / 展开面板时只改变浮层自身高度，输入胶囊与消息区高度不动；
+ * - 消息流通过 composerMetrics 的 entriesHeight 补底部滚动余量（见 MessageStream）。
  */
+import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import Composer from "../Composer.vue";
 import ComposerEntries from "./ComposerEntries.vue";
 import ConversationModeSwitch from "./ConversationModeSwitch.vue";
+
+const dockRef = ref<HTMLElement | null>(null);
+/**
+ * 浮层底边距 dock 底边的像素值：让浮层底边停在输入胶囊顶边上方 8px。
+ * 输入框多行变高 / 窗口缩放时重新量；不依赖固定胶囊高度。
+ */
+const entriesBottom = ref(0);
+const ENTRY_GAP_PX = 8;
+let resizeObserver: ResizeObserver | null = null;
+let raf = 0;
+
+function measureEntriesAnchor(): void {
+  raf = 0;
+  const dock = dockRef.value;
+  if (!dock) return;
+  const pill = dock.querySelector<HTMLElement>(".input-pill");
+  if (!pill) return;
+  const dockRect = dock.getBoundingClientRect();
+  const pillRect = pill.getBoundingClientRect();
+  // 浮层 bottom 是相对 dock 的：dock 底边 - 胶囊顶边 + 间距。
+  entriesBottom.value = Math.max(0, dockRect.bottom - pillRect.top + ENTRY_GAP_PX);
+}
+
+function scheduleMeasure(): void {
+  if (raf) return;
+  raf = requestAnimationFrame(measureEntriesAnchor);
+}
+
+onMounted(() => {
+  scheduleMeasure();
+  void nextTick(scheduleMeasure);
+  if (typeof ResizeObserver !== "undefined" && dockRef.value) {
+    resizeObserver = new ResizeObserver(scheduleMeasure);
+    resizeObserver.observe(dockRef.value);
+    const pill = dockRef.value.querySelector<HTMLElement>(".input-pill");
+    if (pill) resizeObserver.observe(pill);
+  }
+  window.addEventListener("resize", scheduleMeasure);
+});
+
+onBeforeUnmount(() => {
+  if (raf) cancelAnimationFrame(raf);
+  raf = 0;
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  window.removeEventListener("resize", scheduleMeasure);
+});
 </script>
 
 <template>
-  <div class="composer-dock">
+  <div ref="dockRef" class="composer-dock">
     <div class="composer-grid">
-      <!-- 入口行：与输入胶囊同一列（第 2 列），出现时向上生长 -->
-      <div class="composer-entries">
-        <ComposerEntries />
-      </div>
       <div class="composer-mode-cell">
         <ConversationModeSwitch />
       </div>
       <div class="composer-stack">
+        <!--
+          辅助入口浮层：不参与 grid 排版，锚到输入胶囊上缘。
+          空白区域 pointer-events:none（见 ComposerEntries），只有按钮和面板可点。
+        -->
+        <div
+          class="composer-entries-layer"
+          :style="entriesBottom ? { bottom: entriesBottom + 'px' } : undefined"
+        >
+          <ComposerEntries />
+        </div>
         <Composer />
       </div>
       <div v-if="$slots.planet" class="composer-planet-cell">
@@ -51,16 +106,14 @@ import ConversationModeSwitch from "./ConversationModeSwitch.vue";
   --planet-size: var(--composer-pill-h, 54px);
 }
 /*
- * 一个 grid 同时排「入口行」与「输入行」：
- * 列 = 模式 | 胶囊（≤860px） | 星球；入口行固定放在胶囊列，
- * 所以它的水平中心与胶囊完全一致，不受左侧模式、右侧星球宽度影响。
+ * 一个 grid 排「模式 | 胶囊（≤860px） | 星球」。
+ * 入口行不在 grid 里：它是 .composer-stack 内绝对定位的浮层，
+ * 所以出现 / 换行 / 展开面板都不会推动输入胶囊或改变 dock 高度。
  */
 .composer-grid {
   display: grid;
-  /* 左右控件宽度不等（mode 79 / 星球 54）时优先保证两侧 gap 相等：
-     mode 左贴、星球右贴，胶囊会因此比消息列中心右移约 12.5px（P122 的取舍，居中版见证据）。 */
   grid-template-columns: auto minmax(0, 860px) var(--planet-size, 54px);
-  grid-template-rows: auto auto;
+  grid-template-rows: auto;
   column-gap: 12px;
   align-items: center;
   justify-content: center;
@@ -69,33 +122,45 @@ import ConversationModeSwitch from "./ConversationModeSwitch.vue";
   margin: 0 auto;
   min-width: 0;
 }
-.composer-entries {
-  grid-column: 2;
-  grid-row: 1;
-  width: 100%;
-  min-width: 0;
-}
-/* 只有真的有入口时才占一行的高度（没有事项时完全收起，不留空白）。
-   上下间距由 .entry-row 的对称内边距提供：按钮在消息区底边与输入胶囊顶边之间垂直居中。 */
-.composer-entries:has(.entry-row) {
-  margin-bottom: 0;
-}
-.composer-mode-cell {
-  grid-column: 1;
-  grid-row: 2;
-  align-self: center;
-  min-width: 0;
-}
 .composer-stack {
   grid-column: 2;
-  grid-row: 2;
+  grid-row: 1;
+  position: relative;
   width: 100%;
   max-width: 860px;
   min-width: 0;
 }
+/* 浮层：底边由脚本量到输入胶囊顶边上方 8px；绝对定位，不占 dock 高度。 */
+/* 只给**外层定位层**用独立类名：如果也叫 .composer-entries，Vue 会把父作用域
+   样式同时命中子组件根节点，子组件就会再绝对定位一次（实测按钮被顶高 96px）。 */
+.composer-entries-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--composer-pill-h, 54px) + 8px);
+  z-index: 13;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  pointer-events: none;
+}
+.composer-entries-layer :deep(.entry-row) {
+  /* 与胶囊的间距由浮层定位统一给；这里不再额外占一条底边距。 */
+  padding-bottom: 0;
+}
+.composer-entries-layer :deep(.panel) {
+  /* 打开的面板是真实交互区：整块接收点击（空白按钮行仍然穿透）。 */
+  pointer-events: auto;
+}
+.composer-mode-cell {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  min-width: 0;
+}
 .composer-planet-cell {
   grid-column: 3;
-  grid-row: 2;
+  grid-row: 1;
   width: var(--planet-size, 54px);
   display: flex;
   align-items: center;

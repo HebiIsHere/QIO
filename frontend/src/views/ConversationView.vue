@@ -120,10 +120,18 @@ function previewFallbackFocus(collapsed: boolean): HTMLElement | null {
 
 // 接线桥必须在**本组件 setup 期间**注册：消息流/任务栏子组件在 setup 时读取
 // 「有没有接线」决定是否渲染按钮（放到 onMounted 会晚于子组件 setup，按钮永远不出现）。
-registerExecutionTaskLocator((ref) => {
-  void tasks.focusTask(`${ref.source}:${ref.sourceId}`);
-  return true;
-});
+registerExecutionTaskLocator(
+  async (ref) => {
+    // 必须等**现有**查找流程（快照刷新 / 历史补读 / 展开 / 高亮）结束再返回；
+    // 消息卡以这个结果决定反馈，不能发起后立刻假装成功。
+    const result = await tasks.focusTask(`${ref.source}:${ref.sourceId}`, {
+      // 消息卡自己给唯一一处失败提示，任务栏不再重复同一条。
+      surfaceError: false,
+    });
+    return { ok: result.ok, message: result.message };
+  },
+  (ref) => tasks.hasTask(`${ref.source}:${ref.sourceId}`),
+);
 registerConversationPreviewOpener((target) => {
   void preview.openPreview(target);
 });

@@ -50,7 +50,9 @@ describe("SettingsView 信息架构（五类）", () => {
       "关于与更新",
     ]);
     expect(w.find(".set-nav__tab.active").text()).toBe("常规");
-    expect(w.find("h1").exists()).toBe(false);
+    // 12：全局栏下方有设置标题与分类导航；设置页仍不画自己的标题栏。
+    expect(w.find("h1").text()).toBe("设置");
+    expect(w.find('[data-testid="settings-page"] > header').exists()).toBe(false);
     expect(w.find('[data-testid="settings-back"]').exists()).toBe(true);
     expect(visibleSection(w).dataset.settingsSection).toBe("regular");
     w.unmount();
