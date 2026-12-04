@@ -255,6 +255,32 @@ describe("MessageItem 工具卡呈现", () => {
     w.unmount();
   });
 
+  it("06/10：收起态不显示调用时间；展开后才显示结果与调用时间", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const w = mountItem(
+      makeMessage({
+        role: "tool",
+        toolName: "read_file",
+        content: "文件内容",
+        toolOk: true,
+        toolRecordId: "tr1",
+        toolRecordLoaded: true,
+        toolDurationMs: 1234,
+      }),
+      pinia,
+    );
+    expect(w.find(".tool-time").exists()).toBe(false);
+    expect(w.find("[data-test='tool-detail-meta']").exists()).toBe(false);
+    await w.find(".tool-head").trigger("click");
+    const meta = w.find("[data-test='tool-detail-meta']");
+    expect(meta.exists()).toBe(true);
+    expect(meta.text()).toContain("调用时间");
+    expect(meta.text()).toContain("耗时 1.2s");
+    expect(w.find(".tool-detail").text()).toContain("文件内容");
+    w.unmount();
+  });
+
   it("已有全文时展开显示参数段，且不再请求", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);

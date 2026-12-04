@@ -6,9 +6,9 @@
  * 内容区 DOM 完全不动（各分区一直挂载，仅 v-show 切换），所以切换宽窄不会重建
  * 表单、不会丢草稿、滚动位置与展开状态也都在。
  *
- * 页头说明：设置页**不画自己的标题栏**（全局栏由 WindowChrome 负责）。
- * 只有一个紧凑的「返回对话」图标按钮与「搜索设置」图标按钮 —— 都是图标按钮，
- * 带自绘提示（QIconButton 内置 v-qio-tip）与 aria-label，不构成整行页头。
+ * 页头说明：设置页**不画自己的标题栏**（全局栏由 WindowChrome 负责）；
+ * 「设置」标题与分类导航留在全局栏下方。搜索入口已迁到全局栏中部，
+ * 这里只保留紧凑的「返回对话」图标按钮与「返回搜索结果」。
  */
 import QIconButton from "../../../components/ui/QIconButton.vue";
 import type { SettingsCategory, SettingsCategoryId } from "../types";
@@ -19,7 +19,6 @@ const props = withDefaults(
     active: SettingsCategoryId;
     /** 窄窗：导航容器从左侧竖排变成顶部标签页（内容 DOM 不变） */
     narrow: boolean;
-    searchOpen: boolean;
     /** 搜索过且当前不在搜索面板：显示「返回搜索结果」 */
     canReturnToSearch: boolean;
     /** 返回目标文案（#48：从互动进入时是「返回互动」，直达设置默认「返回对话」） */
@@ -36,7 +35,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   select: [id: SettingsCategoryId];
   back: [];
-  toggleSearch: [];
   returnToResults: [];
 }>();
 
@@ -66,6 +64,10 @@ function onTabKey(event: KeyboardEvent, index: number, id: SettingsCategoryId): 
 
 <template>
   <nav class="set-nav" :class="{ 'is-top': narrow }" :data-settings-nav="narrow ? 'top' : 'side'" aria-label="设置分类导航">
+    <!-- 12：设置标题与分类导航留在全局栏下方；搜索入口已迁到栏中部。 -->
+    <header class="set-nav__head">
+      <h1 class="set-nav__title">设置</h1>
+    </header>
     <div class="set-nav__tools">
       <QIconButton
         icon="chevron-left"
@@ -84,17 +86,6 @@ function onTabKey(event: KeyboardEvent, index: number, id: SettingsCategoryId): 
       >
         返回搜索结果
       </button>
-      <span class="set-nav__spacer"></span>
-      <QIconButton
-        icon="search"
-        label="搜索设置"
-        description="搜索设置项、用途名称与高级参数"
-        size="sm"
-        :expanded="searchOpen"
-        data-testid="settings-search-entry"
-        :data-settings-search-open="searchOpen ? '1' : '0'"
-        @click="emit('toggleSearch')"
-      />
     </div>
     <div class="set-nav__tabs" role="tablist" aria-label="设置分类">
       <button

@@ -18,6 +18,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { nextTick } from "vue";
 import { createPinia, setActivePinia } from "pinia";
 import WindowChrome from "../WindowChrome.vue";
@@ -201,12 +203,18 @@ describe("顶部全局栏布局", () => {
     w.unmount();
   });
 
-  it("离开共用全局栏的页面后不再显示设置入口", async () => {
+  it("设置页也使用同一条全局栏：不显示设置入口，但标志 / 权限 / 窗口按钮与中部搜索挂载点都在", async () => {
     const w = await mountChrome();
     expect(w.find('button[aria-label="设置"]').exists()).toBe(true);
     setRouteName("settings");
     await flushPromises();
     expect(w.find('button[aria-label="设置"]').exists()).toBe(false);
+    // 12：标志与权限状态沿用对话 / 互动模式；窗口按钮仍在最右。
+    expect(w.find(".brand-logo").exists()).toBe(true);
+    expect(w.find(".brand-caption").text()).toBe("PERSONAL AGENT");
+    expect(w.find(".chrome-mode").exists()).toBe(true);
+    expect(w.find(".window-controls").exists()).toBe(true);
+    expect(w.find("#qio-settings-chrome-search").exists()).toBe(true);
     w.unmount();
   });
 
@@ -390,13 +398,37 @@ describe("WindowChrome ask 确认框（壳侧判定，前端只做 UI）", () =>
   });
 });
 
-describe("标题条高度只在共用全局栏的路由生效", () => {
-  it("对话页把标题条加高，离开后恢复，不波及其他页面", async () => {
+describe("12：设置页搜索框的标题栏命中区", () => {
+  const SOURCE = readFileSync(
+    resolve(process.cwd(), "src/components/WindowChrome.vue"),
+    "utf8",
+  );
+
+  it("只把真实输入条上报为可点区域，空白仍归拖动面", () => {
+    // 命中区选择器必须指向输入条，而不是整个 50px 高的宿主（否则标题条中段拖不动）。
+    expect(SOURCE).toContain("#qio-settings-chrome-search .set-search__bar");
+    expect(SOURCE).toContain("pointer-events: none");
+    expect(SOURCE).toContain("pointer-events: auto");
+  });
+
+  it("窄窗口为品牌与右侧权限 / 窗口按钮留出间距", () => {
+    expect(SOURCE).toMatch(/@media \(max-width: 900px\)[\s\S]*?left: 210px/);
+    expect(SOURCE).toMatch(/@media \(max-width: 760px\)[\s\S]*?left: 72px/);
+  });
+});
+
+describe("标题条高度在共用全局栏的路由保持一致", () => {
+  it("对话 / 互动 / 设置共用 70px，离开到普通页才恢复原值", async () => {
     document.documentElement.style.setProperty(TITLEBAR_PROPERTY, "56px");
     const w = await mountChrome();
     expect(document.documentElement.style.getPropertyValue(TITLEBAR_PROPERTY)).toBe("70px");
 
+    // 12：设置页纳入同一条全局栏，高度不回落，内容区不会被标题条压住。
     setRouteName("settings");
+    await flushPromises();
+    expect(document.documentElement.style.getPropertyValue(TITLEBAR_PROPERTY)).toBe("70px");
+
+    setRouteName("debug");
     await flushPromises();
     expect(document.documentElement.style.getPropertyValue(TITLEBAR_PROPERTY)).toBe("56px");
 

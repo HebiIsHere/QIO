@@ -26,6 +26,12 @@ export interface ComposerMetrics {
   /** 输入面板中线的视口坐标（px）：与对话内容列同一条列，用作水平对齐的兜底 */
   centerX: number;
   /**
+   * 输入框上方**浮层**（ComposerEntries 的按钮行 / 已展开面板）的真实高度（px）。
+   * 它是覆盖在消息上的，不参与输入区布局；消息流据此补底部滚动余量，
+   * 让滚到底时最后一行仍露在按钮上方。没有入口时为 0。
+   */
+  entriesHeight: number;
+  /**
    * 局部像素 → 视口像素的比例（CSS `zoom` 场景）。
    * `getBoundingClientRect()` 给的是视口像素，而 `position: fixed` 的 `top/left/bottom` 写在
    * 缩放子树里是**局部像素**；不换算的话页面缩放后位置会整体偏掉（实测 zoom=0.8 时
@@ -40,6 +46,7 @@ const EMPTY: ComposerMetrics = {
   top: 0,
   inputTop: 0,
   centerX: 0,
+  entriesHeight: 0,
   scale: 1,
 };
 const subscribers = new Set<(metrics: ComposerMetrics) => void>();
@@ -71,6 +78,9 @@ export function measureComposer(): ComposerMetrics {
   // 「回到最新消息」要跟输入胶囊中心对齐，而不是跟包含模式/星球的整行中心。
   const stack = panel.querySelector<HTMLElement>(".composer-stack");
   const centerRect = stack?.getBoundingClientRect() ?? rect;
+  // 浮层定位层（不是子组件根节点）：高度包含按钮行与打开的面板。
+  const entries = panel.querySelector<HTMLElement>(".composer-entries-layer");
+  const entriesHeight = entries ? Math.max(0, entries.getBoundingClientRect().height) : 0;
   // 局部像素 → 视口像素：offsetHeight 是布局像素，rect.height 是视口像素
   const scale = panel.offsetHeight > 0 ? rect.height / panel.offsetHeight : 1;
   return {
@@ -79,6 +89,7 @@ export function measureComposer(): ComposerMetrics {
     top: rect.top,
     inputTop,
     centerX: centerRect.left + centerRect.width / 2,
+    entriesHeight,
     scale: scale > 0 ? scale : 1,
   };
 }
@@ -106,6 +117,10 @@ function ensureObserver(): void {
   }
   observer = new ResizeObserver(schedule);
   observer.observe(target);
+  // 浮层是绝对定位：它展开 / 换行时不会改变 dock 高度，必须单独观察，
+  // 否则消息流的底部余量会停在旧高度。
+  const entries = target.querySelector<HTMLElement>(".composer-entries-layer");
+  if (entries) observer.observe(entries);
 }
 
 function startListening(): void {

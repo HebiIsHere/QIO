@@ -139,8 +139,8 @@ describe("搜索面板与定位", () => {
     expect(hit.find(".set-search__hit-cat").exists()).toBe(false);
     // 分类用分组标题区分（同分类的多条结果共用一个标题）
     expect(w.find(".set-search__group").text()).toBe("常规");
-    // 搜索入口没有替代全局栏：页面里仍然没有 h1
-    expect(w.find("h1").exists()).toBe(false);
+    // 搜索输入框已迁到全局栏；设置页只保留栏下方的标题与分类导航。
+    expect(w.find("h1").text()).toBe("设置");
     w.unmount();
   });
 
@@ -259,7 +259,7 @@ describe("搜索面板与定位", () => {
     expect(
       (w.find('[data-testid="settings-search-panel"]').element as HTMLElement).style.display,
     ).toBe("none");
-    expect(document.activeElement).toBe(w.find('[data-testid="settings-search-entry"]').element);
+    expect(document.activeElement).toBe(w.find('[data-testid="settings-search-input"]').element);
     w.unmount();
   });
 
@@ -276,8 +276,24 @@ describe("搜索面板与定位", () => {
     expect(
       (w.find('[data-testid="settings-search-panel"]').element as HTMLElement).style.display,
     ).toBe("none");
-    expect(document.activeElement).toBe(w.find('[data-testid="settings-search-entry"]').element);
+    expect(document.activeElement).toBe(w.find('[data-testid="settings-search-input"]').element);
     w.unmount();
+  });
+
+  it("12：设置路由存在全局栏挂载点时，搜索框直接显示在栏中部", async () => {
+    const host = document.createElement("div");
+    host.id = "qio-settings-chrome-search";
+    document.body.appendChild(host);
+    const w = await mountSettings();
+    await flushFrames();
+    const input = host.querySelector<HTMLInputElement>('[data-testid="settings-search-input"]');
+    expect(input).not.toBeNull();
+    expect(input?.getAttribute("placeholder")).toBe("搜索设置");
+    await input!.click();
+    await flushFrames();
+    expect(w.find('[data-testid="settings-search-panel"]').isVisible()).toBe(true);
+    w.unmount();
+    host.remove();
   });
 
   it("中文输入法组字中按 Esc 只取消选字，不关闭搜索（#67）", async () => {

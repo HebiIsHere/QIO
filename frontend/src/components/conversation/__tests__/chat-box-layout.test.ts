@@ -53,31 +53,35 @@ describe("消息框：消息流 + 底部输入块同一个框", () => {
     expect(stage).toMatch(/background:\s*transparent/);
   });
 
-  it("入口按钮行与输入胶囊同一列（出现时向上长，不推动输入胶囊）", () => {
+  it("入口按钮行浮在输入胶囊上方：绝对定位，不占输入区高度", () => {
     const gridAt = dock.indexOf('class="composer-grid"');
-    const entriesAt = dock.indexOf('class="composer-entries"');
     const stackAt = dock.indexOf('class="composer-stack"');
+    const entriesAt = dock.indexOf('class="composer-entries-layer"');
     expect(gridAt, "composer-grid").toBeGreaterThan(-1);
-    expect(entriesAt, "composer-entries").toBeGreaterThan(-1);
-    expect(stackAt, "composer-stack").toBeGreaterThan(entriesAt);
-    // 入口行在胶囊行之外（不参与模式/胶囊/星球那一条垂直中心线）
-    const modeAt = dock.indexOf('class="composer-mode-cell"');
-    const planetAt = dock.indexOf('class="composer-planet-cell"');
-    expect(modeAt).toBeGreaterThan(entriesAt);
-    expect(planetAt).toBeGreaterThan(stackAt);
-    // 同一个 grid：入口行与胶囊都在第 2 列 → 以真实胶囊为基准居中
+    expect(stackAt, "composer-stack").toBeGreaterThan(-1);
+    // 03/11：入口行在 stack 内部、Composer 之前，绝对定位成为浮层。
+    expect(entriesAt).toBeGreaterThan(stackAt);
+    expect(entriesAt).toBeLessThan(dock.indexOf("<Composer />"));
+    const entries = block(dock, ".composer-entries-layer");
+    expect(entries).toMatch(/position:\s*absolute/);
+    expect(entries).toMatch(/pointer-events:\s*none/);
+    expect(entries).toMatch(/bottom:/);
+    expect(block(dock, ".composer-stack")).toMatch(/position:\s*relative/);
+    // 输入胶囊仍在第 2 列；浮层不参与 grid 行高。
     const grid = block(dock, ".composer-grid");
     // 2026-11-24：左右控件宽度不等（mode 79 / 星球 54）时优先保证两侧 gap 相等
     //（12px）；取舍是胶囊中心右移约 12.5px，居中版见 P122 证据。
     expect(grid).toMatch(/grid-template-columns:\s*auto minmax\(0,\s*860px\) var\(--planet-size/);
     expect(grid).toMatch(/column-gap:\s*12px/);
     expect(grid).toMatch(/align-items:\s*center/);
-    expect(block(dock, ".composer-entries")).toMatch(/grid-column:\s*2/);
     expect(block(dock, ".composer-stack")).toMatch(/grid-column:\s*2/);
     expect(block(dock, ".composer-mode-cell")).toMatch(/grid-column:\s*1/);
     expect(block(dock, ".composer-planet-cell")).toMatch(/grid-column:\s*3/);
-    // 没有入口时整行收起；有入口时才占高度
-    expect(dock).toMatch(/\.composer-entries:has\(\.entry-row\)/);
+    // 浮层只让真实按钮 / 面板接收点击。
+    const entriesComp = read("components/conversation/ComposerEntries.vue");
+    expect(block(entriesComp, ".entry-row")).toMatch(/pointer-events:\s*none/);
+    expect(block(entriesComp, ".entry-btn")).toMatch(/pointer-events:\s*auto/);
+    expect(block(entriesComp, ".panel")).toMatch(/pointer-events:\s*auto/);
   });
 
   it("星球入口直径 = 输入胶囊单行高度（同一个令牌）", () => {
@@ -99,6 +103,9 @@ describe("消息框：消息流 + 底部输入块同一个框", () => {
     const stream = read("components/MessageStream.vue");
     expect(stream).toMatch(/var\(--chat-pad-inline/);
     expect(dock).toMatch(/var\(--chat-pad-inline/);
+    // 09：右侧预留滚动条操作区（轨道命中带 + 内缩）。
+    expect(stream).toMatch(/--chat-scrollbar-gutter/);
+    expect(stream).toMatch(/var\(--scroll-indicator-hit/);
   });
 
   it("卡片间距只在 .chat-column gap 上定义一次（topic-bar / chat-box 不再各写 margin 叠加）", () => {
@@ -109,6 +116,7 @@ describe("消息框：消息流 + 底部输入块同一个框", () => {
     // 横向内容内缩统一 12px：话题文字与消息/输入区共用 --sp-3。
     expect(block(chat, ".topic-main")).toMatch(/padding:\s*10px var\(--sp-3\)/);
     const stream = read("components/MessageStream.vue");
-    expect(stream).toMatch(/padding:\s*12px var\(--chat-pad-inline/);
+    // 09：右侧是固定预留区，左 / 上 / 下仍用 12px 阅读节奏。
+    expect(stream).toMatch(/padding:\s*12px var\(--chat-scrollbar-gutter\) 12px var\(--chat-pad-inline/);
   });
 });

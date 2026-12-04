@@ -154,6 +154,15 @@ function sameInstance(previous: TaskViewState, page: TaskFeedPage): boolean {
   return nextInstance === null || prevInstance === null || nextInstance === prevInstance;
 }
 
+/** 一次定位的结果：调用方（消息卡）据此给唯一一处准确反馈。 */
+export interface TaskFocusResult {
+  ok: boolean;
+  requested: number;
+  found: number;
+  /** 可直接展示的中文说明；全部命中时为空。 */
+  message: string;
+}
+
 export const useConversationTasksStore = defineStore("conversationTasks", {
   state: () => ({
     current: emptyView(),
@@ -185,6 +194,8 @@ export const useConversationTasksStore = defineStore("conversationTasks", {
     connection: "unknown" as "unknown" | "online" | "offline",
     _seq: { current: 0, history: 0 } as Record<TaskView, number>,
     _focusSeq: 0,
+    /** 定位请求序号：快速连续点击时只有最后一次能写结果（旧响应不覆盖新点击）。 */
+    _focusRequestSeq: 0,
     _bound: false,
     _stops: [] as WatchStopHandle[],
     _refreshTimer: 0 as ReturnType<typeof setTimeout> | 0,
@@ -700,20 +711,48 @@ export const useConversationTasksStore = defineStore("conversationTasks", {
     // ── 定位（中央执行记录 / 通知 → 左侧任务） ────────────────────────
 
     /**
+     * 这条执行记录是否已经在任务栏的**真实条目**里。
+     *
+     * 消息卡只凭「有 toolRecordId」就显示定位按钮是不对的：后端会把
+     * memory_search、外壳类工具、被过滤的瞬时失败排除在任务栏之外。这里复用
+     * 任务栏已经拿到的权威快照（当前 / 历史 / 完成停留 / 恢复事项）做同步判断，
+     * 不复制后端排除清单，也不会因为调用不存在而给出一个注定失败的按钮。
+     */
+    hasTask(taskId: string): boolean {
+      const id = String(taskId ?? "").trim();
+      if (!id) return false;
+      // 恢复事项的 id 是 "recovery:<record_id>"：中央按 record_id 发过来时也要能匹配。
+      const candidates = id.indexOf(":") >= 0 ? [id] : [id, "recovery:" + id];
+      if (this.displayItems("current").some((item) => candidates.includes(item.id))) return true;
+      if (this.displayItems("history").some((item) => candidates.includes(item.id))) return true;
+      return this.retained.some((entry) => candidates.includes(entry.item.id));
+    },
+
+    /**
      * 展开并定位**一组**任务（通知合并了多个失败任务时用；单个任务也走这里）。
      *
      * - 去空/去重/保序，不截断任何目标；
      * - 当前/历史两个视图里命中的目标都展开（切换视图后仍是展开态）；
      * - 可见列表优先当前视图（失败通知基本都在当前），否则历史；
-     * - 失败原因写进 focusError（可直接展示），绝不静默成功。
+     * - 返回可展示的结果；默认把失败原因写进 focusError（通知路径），
+     *   消息卡自己反馈时传 { surfaceError: false }，保证同一失败只有一处提示。
      */
-    async focusTasks(taskIds: string[]): Promise<void> {
+    async focusTasks(
+      taskIds: string[],
+      opts: { surfaceError?: boolean } = {},
+    ): Promise<TaskFocusResult> {
       const requested: string[] = [];
       for (const raw of Array.isArray(taskIds) ? taskIds : []) {
         const id = String(raw ?? "").trim();
         if (id && !requested.includes(id)) requested.push(id);
       }
-      if (!requested.length) return;
+      if (!requested.length) {
+        return { ok: false, requested: 0, found: 0, message: "" };
+      }
+      // 快速连续点击：较早的异步查找可以继续读完数据，但不得再改写定位状态。
+      const requestSeq = ++this._focusRequestSeq;
+      const surfaceError = opts.surfaceError !== false;
+      this.focusError = "";
       // 恢复事项的 id 是 "recovery:<record_id>"：中央按 record_id 发过来时也要能定位。
       const candidates = (id: string): string[] =>
         id.indexOf(":") >= 0 ? [id] : [id, "recovery:" + id];
@@ -731,7 +770,6 @@ export const useConversationTasksStore = defineStore("conversationTasks", {
         return { current, history };
       };
 
-      this.focusError = "";
       let hits = collect();
       const foundCount = (target: { current: string[]; history: string[] }): number =>
         requested.filter((id) =>
@@ -744,17 +782,24 @@ export const useConversationTasksStore = defineStore("conversationTasks", {
           this.refresh("current", { silent: true }),
           this.history.loaded ? Promise.resolve() : this.refresh("history", { silent: true }),
         ]);
+        if (requestSeq !== this._focusRequestSeq) {
+          return { ok: false, requested: requested.length, found: 0, message: "" };
+        }
         hits = collect();
+      }
+      if (requestSeq !== this._focusRequestSeq) {
+        return { ok: false, requested: requested.length, found: 0, message: "" };
       }
 
       if (!hits.current.length && !hits.history.length) {
         this.focusTarget = null;
         this.focusTargets = [];
-        this.focusError =
+        const message =
           !this.current.loaded && !this.history.loaded
             ? "任务列表暂不可用：现在无法定位这 " + requested.length + " 项任务。"
-            : "没有找到这 " + requested.length + " 项任务：它们可能已经被清理，或不在当前后端实例的记录里。仍可在左侧任务列表里逐条查看。";
-        return;
+            : "未找到对应任务";
+        if (surfaceError) this.focusError = message;
+        return { ok: false, requested: requested.length, found: 0, message };
       }
 
       // 全部目标都展开：当前/历史分别记账，切换视图后不会丢失展开态。
@@ -769,25 +814,47 @@ export const useConversationTasksStore = defineStore("conversationTasks", {
         const actual = visibleHits.find((entry) => candidates(id).includes(entry));
         if (actual && !visibleOrdered.includes(actual)) visibleOrdered.push(actual);
       }
-      this.focusTargets = visibleOrdered;
-      this.focusTarget = { id: visibleOrdered[0], seq: ++this._focusSeq };
+      if (visibleOrdered.length) {
+        this.focusTargets = visibleOrdered;
+        this.focusTarget = { id: visibleOrdered[0], seq: ++this._focusSeq };
+      }
 
       const matchedRequested = foundCount(hits);
       const missing = requested.length - matchedRequested;
-      if (missing > 0) {
-        this.focusError =
-          "有 " + missing + " 项任务没有找到（可能已经被清理，或不在当前后端实例的记录里）；其余 " + visibleOrdered.length + " 项已经在列表里展开定位。仍可在左侧任务列表里逐条查看。";
-      }
+      const message =
+        missing > 0
+          ? "有 " +
+            missing +
+            " 项任务没有找到；其余 " +
+            visibleOrdered.length +
+            " 项已经在列表里展开定位。"
+          : "";
+      if (message && surfaceError) this.focusError = message;
+      return {
+        ok: missing === 0,
+        requested: requested.length,
+        found: matchedRequested,
+        message,
+      };
     },
 
     /** 兼容：单目标定位等价 focusTasks([id])。 */
-    async focusTask(taskId: string): Promise<void> {
-      await this.focusTasks([typeof taskId === "string" ? taskId : String(taskId ?? "")]);
+    async focusTask(
+      taskId: string,
+      opts: { surfaceError?: boolean } = {},
+    ): Promise<TaskFocusResult> {
+      return this.focusTasks(
+        [typeof taskId === "string" ? taskId : String(taskId ?? "")],
+        opts,
+      );
     },
 
     /** 供 B / Lead 在中央执行记录里直接调用的别名。 */
-    async focus(taskId: string): Promise<void> {
-      await this.focusTask(taskId);
+    async focus(
+      taskId: string,
+      opts: { surfaceError?: boolean } = {},
+    ): Promise<TaskFocusResult> {
+      return this.focusTask(taskId, opts);
     },
 
     // ── 应用级生命周期（GlobalFeedbackHost 挂载/卸载） ──────────────────

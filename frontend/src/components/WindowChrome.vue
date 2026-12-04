@@ -122,14 +122,17 @@ const settingsLabel = computed(() =>
   updateAvailable.value ? "设置（有可用更新）" : "设置",
 );
 
-/** 是否共用这条全局栏：对话页与互动页（其他页的页眉保持原样）。 */
+/** 是否共用这条全局栏：对话页、互动页与设置页（其余页的页眉保持原样）。 */
 const hasGlobalBar = computed(() => {
   const name = router.currentRoute.value.name;
-  return name === "conversation" || name === "interactive";
+  return name === "conversation" || name === "interactive" || name === "settings";
 });
 
 /** 互动页专属：搜索 / 保存状态的顶栏挂载点，对话页不渲染（现有视觉不回退）。 */
 const isInteractive = computed(() => router.currentRoute.value.name === "interactive");
+
+/** 设置页专属：顶栏中部的「搜索设置」输入框挂载点。 */
+const isSettings = computed(() => router.currentRoute.value.name === "settings");
 
 let shell: ShellWindow | null = null;
 let unlisten: (() => void) | null = null;
@@ -214,7 +217,7 @@ watch(
   },
 );
 watch(
-  isInteractive,
+  [isInteractive, isSettings],
   () => {
     void nextTick(() => scheduleHitRegions());
   },
@@ -501,7 +504,7 @@ function reportHitRegions(): void {
     if (!root) return [];
     /* 这些控件必须保持 WebView 可点；max 单独走 maxButton，不重复上报 */
     const nodes = root.querySelectorAll<HTMLElement>(
-      ".chrome-actions .chrome-btn, .chrome-mode, .uf-issue-entry, #qio-interactive-chrome-extra",
+      ".chrome-actions .chrome-btn, .chrome-mode, .uf-issue-entry, #qio-interactive-chrome-extra, #qio-settings-chrome-search .set-search__bar",
     );
     const holes: WindowRectPx[] = [];
     for (const node of Array.from(nodes)) {
@@ -713,6 +716,17 @@ onBeforeUnmount(() => {
     -->
     <div v-if="isInteractive" id="qio-interactive-chrome-extra" class="chrome-extra"></div>
 
+    <!--
+      设置页：搜索框直接放在栏中部（由设置页 Teleport 进来）。
+      与互动页共用同一套 chrome-extra 命中规则：容器是拖动面的兄弟，只有真实
+      输入框 / 结果区域接收点击；空白仍归拖动面。
+    -->
+    <div
+      v-if="isSettings"
+      id="qio-settings-chrome-search"
+      class="chrome-extra settings-chrome-search"
+    ></div>
+
     <!-- 设置入口：对话页 / 互动页出现，固定排在窗口按钮左边（最右仍是窗口控制）。 -->
     <div v-if="hasGlobalBar" class="chrome-actions" :class="{ 'with-controls': inShell }">
       <!-- 全局异常入口（B）：同一根因去重后的独立问题数量；无问题时不渲染、不占位 -->
@@ -720,6 +734,7 @@ onBeforeUnmount(() => {
       <!-- 权限模式：纯文字，常驻全局栏（对话页 / 互动页同一处）；不再用页面内胶囊徽标。 -->
       <PermissionModeText class="chrome-mode" />
       <button
+        v-if="!isSettings"
         class="chrome-btn"
         type="button"
         :aria-label="settingsLabel"
@@ -1137,6 +1152,49 @@ onBeforeUnmount(() => {
   user-select: text;
   -webkit-user-select: text;
   overflow: visible;
+}
+
+/* 设置页搜索：栏中部直接显示输入框（设置页 Teleport 进来）。
+   宽窗居中；窄窗改为「品牌右侧 → 右侧控件左侧」的可用带，避免压住权限状态 / 窗口按钮。 */
+.settings-chrome-search {
+  width: min(320px, 40vw);
+  max-width: 320px;
+  justify-content: center;
+  /* 只有真实输入框那一条接收点击 / 上报命中区；上下空白仍归拖动面。 */
+  pointer-events: none;
+}
+.settings-chrome-search :deep(.set-search__bar) {
+  width: 100%;
+  min-width: 0;
+  pointer-events: auto;
+}
+.settings-chrome-search :deep(.set-search__field) {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .settings-chrome-search {
+    /* 品牌区（标志 + PERSONAL AGENT）实际到 ~196px；从这里起排，避免压住字标。 */
+    left: 210px;
+    right: 300px;
+    width: auto;
+    max-width: none;
+    margin: 0;
+  }
+}
+@media (max-width: 760px) {
+  .settings-chrome-search {
+    /* 品牌副标题已隐藏，只留标志。 */
+    left: 72px;
+    right: 280px;
+  }
+}
+@media (max-width: 600px) {
+  .settings-chrome-search {
+    left: 64px;
+    /* 给「权限状态 + 三个窗口按钮」留出实际宽度，搜索框不压到它们。 */
+    right: 280px;
+  }
 }
 
 /* 全局栏里的权限模式文字：与设置按钮同一组，右对齐；纯文字，不加胶囊。 */
