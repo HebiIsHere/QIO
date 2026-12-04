@@ -82,6 +82,19 @@ const arbiter = useModalArbiterStore();
  * 被更高优先级窗口盖住时同样让位（只说「暂不显示」）；DOM、展开状态与滚动位置都保留。
  */
 const layerVisible = computed(() => props.open && arbiter.isVisible(props.modalId));
+/**
+ * 弹窗真实阶段（父组件与验收脚本据此读状态，不用猜按钮文案）：
+ * 预览读取中 → 预览失败 → 待确认；撤回中 → 撤回失败；只读历史单独一档。
+ */
+const phase = computed(() => {
+  if (props.restoring) return "restoring";
+  if (props.restoreError) return "restore-error";
+  if (props.previewLoading) return "preview-loading";
+  if (props.previewError) return "preview-error";
+  if (props.readOnly) return "read-only";
+  return "ready";
+});
+defineExpose({ phase });
 const rootRef = ref<HTMLElement | null>(null);
 const cancelRef = ref<HTMLButtonElement | null>(null);
 /** 展开「修改前后内容」的条目（按条目身份，不按索引） */
@@ -204,6 +217,7 @@ onBeforeUnmount(() => {
         aria-modal="true"
         aria-labelledby="qio-restore-dialog-title"
         :data-restore-readonly="readOnly ? 'true' : undefined"
+        :data-restore-phase="phase"
       >
         <!-- 标题栏三列等宽：左槽只占位，中间标题严格居中，右槽关闭按钮不会挤偏标题 -->
         <div class="qio-modal-head restore-dialog__head">
@@ -291,6 +305,11 @@ onBeforeUnmount(() => {
 
         <p v-if="restoreError" class="restore-dialog__error" role="alert">
           {{ restoreError }}
+        </p>
+
+        <!-- 影响说明紧邻确认：确认才会写入；取消/关闭不写任何数据 -->
+        <p class="restore-dialog__confirm-note">
+          {{ readOnly ? "只读历史：不会执行任何写入。" : "确认后才会执行恢复；取消或关闭不会写入任何数据。" }}
         </p>
 
         <!-- 动作：居中、同高、配对同宽；窄窗纵排（共享 .qio-modal-actions 契约） -->
@@ -480,6 +499,13 @@ onBeforeUnmount(() => {
   color: var(--danger);
   text-align: center;
   overflow-wrap: anywhere;
+}
+.restore-dialog__confirm-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  text-align: center;
 }
 .restore-dialog__actions { flex: none; margin-top: 6px; }
 .restore-dialog__retry-preview {

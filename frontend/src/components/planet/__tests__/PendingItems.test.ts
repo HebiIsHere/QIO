@@ -5,6 +5,7 @@ import { nextTick } from "vue";
 import PendingItems from "../PendingItems.vue";
 import type { PendingItemView } from "../../../services/api";
 import type { EntityCandidateView } from "../../../services/entityCandidatesApi";
+import type { ManagePanelState } from "../managePanelState";
 
 const mocks = vi.hoisted(() => ({
   refreshPending: vi.fn(async () => {}),
@@ -182,7 +183,7 @@ describe("PendingItems 合并两类真实来源", () => {
     expect(w.find('[data-pending-id="kn_1"]').attributes("data-pending-kind")).toBe("knowledge_proposal");
     expect(w.find('[data-pending-id="mq_1"]').attributes("data-pending-kind")).toBe("maintenance_question");
     expect(w.find('[data-pending-id="pc_1"]').attributes("data-pending-kind")).toBe("entity_candidate");
-    expect(w.find(".p-count").text()).toBe("3 项");
+    expect(lastState(w)).toMatchObject({ total: 3 });
     w.unmount();
   });
 
@@ -422,6 +423,150 @@ describe("PendingItems 实体更新候选动作（采纳 / 丢弃）", () => {
     await openRow(w, "pc_1");
     expect(w.find('[data-pending-action="accept"]').attributes("disabled")).toBeDefined();
     expect(w.find('[data-pending-action="discard"]').attributes("disabled")).toBeUndefined();
+    w.unmount();
+  });
+});
+
+/** 父页头契约：组件只报告自己那次请求的真实状态。 */
+function lastState(w: ReturnType<typeof mountPanel>): ManagePanelState | undefined {
+  const events = w.emitted("state") as ManagePanelState[][] | undefined;
+  return events && events.length ? events[events.length - 1]![0] : undefined;
+}
+
+describe("PendingItems 列表不再重复父页头标题，列表操作保留", () => {
+  it("没有本地同名标题；筛选与刷新仍在", async () => {
+    const w = mountPanel();
+    await flushPromises();
+    expect(w.find(".p-title").exists()).toBe(false);
+    expect(w.find(".p-refresh").exists()).toBe(true);
+    expect(w.find(".p-kind-filter").exists()).toBe(true);
+    expect(w.find(".p-source-filter").exists()).toBe(true);
+    w.unmount();
+  });
+});
+
+describe("PendingItems 空态：只有全部来源成功且后端提供数据才说「暂无」", () => {
+  it("后端暂不提供维护事项且已读来源为空：不写总空态，给不可用说明与重试", async () => {
+    mocks.listMemoryPending.mockResolvedValueOnce({
+      items: [],
+      total: 0,
+      truncated: false,
+      maintenance_available: false,
+      warnings: ["维护事项存储不可用（迁移 47 未应用）"],
+    });
+    mocks.listAllCandidates.mockResolvedValueOnce(candidateListing([]));
+    const w = mountPanel();
+    await flushPromises();
+    expect(w.text()).not.toContain("暂无待处理事项");
+    const box = w.find("[data-pending-unavailable]");
+    expect(box.text()).toContain("暂不提供");
+    expect(w.find("[data-pending-retry]").exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("一个来源失败、另一来源为空：说明还有来源没读到，不给总空态", async () => {
+    mocks.listMemoryPending.mockRejectedValueOnce(new Error("offline"));
+    mocks.listAllCandidates.mockResolvedValueOnce(candidateListing([]));
+    const w = mountPanel();
+    await flushPromises();
+    expect(w.text()).not.toContain("暂无待处理事项");
+    expect(w.find("[data-pending-unread]").text()).toContain("还有来源没有读到");
+    w.unmount();
+  });
+
+  it("两个来源都成功且确实为空：显示总空态", async () => {
+    mocks.listMemoryPending.mockResolvedValueOnce(listing([]));
+    mocks.listAllCandidates.mockResolvedValueOnce(candidateListing([]));
+    const w = mountPanel();
+    await flushPromises();
+    expect(w.find("[data-pending-empty]").text()).toContain("暂无待处理事项");
+    w.unmount();
+  });
+});
+
+describe("PendingItems 数量与截断：本批展示数和服务端总数分开", () => {
+  it("服务端截断时说明本批条数与真实总数", async () => {
+    mocks.listMemoryPending.mockResolvedValueOnce({
+      items: [KNOWLEDGE_ITEM],
+      total: 9,
+      truncated: true,
+      maintenance_available: true,
+      warnings: [],
+    });
+    mocks.listAllCandidates.mockResolvedValueOnce(candidateListing([CANDIDATE]));
+    const w = mountPanel();
+    await flushPromises();
+    const note = w.find("[data-pending-truncated]").text();
+    expect(note).toContain("本批展示 2 项");
+    expect(note).toContain("服务端报告总数 10 项");
+    w.unmount();
+  });
+});
+
+describe("PendingItems 向上报告真实状态（父页头计数，不重复请求）", () => {
+  it("两个来源都成功：status=ok、total=真实总数，且仍只各读一次", async () => {
+    const w = mountPanel();
+    await flushPromises();
+    expect(mocks.listMemoryPending).toHaveBeenCalledTimes(1);
+    expect(mocks.listAllCandidates).toHaveBeenCalledTimes(1);
+    expect(lastState(w)).toMatchObject({ status: "ok", total: 3, truncated: false, error: null });
+    w.unmount();
+  });
+
+  it("一个来源失败：status=error、error 带真实原因、total 只用已读到的真实数量", async () => {
+    mocks.listMemoryPending.mockResolvedValueOnce(listing([KNOWLEDGE_ITEM]));
+    mocks.listAllCandidates.mockRejectedValueOnce(new Error("offline"));
+    const w = mountPanel();
+    await flushPromises();
+    expect(lastState(w)).toMatchObject({
+      status: "error",
+      total: 1,
+      error: expect.stringContaining("offline"),
+    });
+    w.unmount();
+  });
+
+  it("维护事项存储不可用：status=unavailable", async () => {
+    mocks.listMemoryPending.mockResolvedValueOnce({
+      items: [KNOWLEDGE_ITEM],
+      total: 1,
+      truncated: false,
+      maintenance_available: false,
+      warnings: ["维护事项存储不可用"],
+    });
+    mocks.listAllCandidates.mockResolvedValueOnce(candidateListing([]));
+    const w = mountPanel();
+    await flushPromises();
+    expect(lastState(w)).toMatchObject({ status: "unavailable", total: 1 });
+    w.unmount();
+  });
+
+  it("任一来源被截断：truncated=true", async () => {
+    mocks.listMemoryPending.mockResolvedValueOnce({
+      items: [],
+      total: 0,
+      truncated: true,
+      maintenance_available: true,
+      warnings: [],
+    });
+    mocks.listAllCandidates.mockResolvedValueOnce(candidateListing([]));
+    const w = mountPanel();
+    await flushPromises();
+    expect(lastState(w)?.truncated).toBe(true);
+    w.unmount();
+  });
+});
+
+describe("PendingItems 层级返回", () => {
+  it("escapeLayer：详情先回列表，列表层交给父级", async () => {
+    const w = mountPanel();
+    await openRow(w, "kn_1");
+    const vm = w.vm as unknown as { escapeLayer: () => boolean };
+    expect(vm.escapeLayer()).toBe(true);
+    await flushPromises();
+    await nextTick();
+    expect(listVisible(w)).toBe(true);
+    expect(vm.escapeLayer()).toBe(false);
     w.unmount();
   });
 });

@@ -243,3 +243,58 @@ describe("整理记录的整批撤回中央弹窗", () => {
     w.unmount();
   });
 });
+
+describe("恢复弹窗：真实阶段、影响说明与确认约束", () => {
+  it("预览读取中：阶段 preview-loading 且确认不可点", async () => {
+    let release!: (value: unknown) => void;
+    mocks.apiMock.previewMaintenanceRestore.mockImplementationOnce(
+      () => new Promise((resolve) => { release = resolve; }),
+    );
+    const w = mountPanel();
+    await flushPromises();
+    await w.find('[data-record-id="mb_1"]').trigger("click");
+    await flushPromises();
+    await w.find(".mr-preview-batch").trigger("click");
+    await flushPromises();
+    const dialog = w.find(".restore-dialog");
+    expect(dialog.attributes("data-restore-phase")).toBe("preview-loading");
+    expect(dialog.find(".restore-dialog__confirm").attributes("disabled")).toBeDefined();
+    release(preview);
+    await flushPromises();
+    expect(w.find(".restore-dialog").attributes("data-restore-phase")).toBe("ready");
+    expect(w.find(".restore-dialog__confirm").attributes("disabled")).toBeUndefined();
+    w.unmount();
+  });
+
+  it("预览失败：阶段 preview-error、禁用确认并提供重试预览", async () => {
+    mocks.apiMock.previewMaintenanceRestore.mockRejectedValueOnce(new Error("preview offline"));
+    const w = mountPanel();
+    await openDialog(w);
+    const dialog = w.find(".restore-dialog");
+    expect(dialog.attributes("data-restore-phase")).toBe("preview-error");
+    expect(dialog.find(".restore-dialog__confirm").attributes("disabled")).toBeDefined();
+    expect(dialog.find(".restore-dialog__retry-preview").exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("确认按钮旁说明取消不写入任何数据", async () => {
+    const w = mountPanel();
+    await openDialog(w);
+    const note = w.find(".restore-dialog__confirm-note").text();
+    expect(note).toContain("取消");
+    expect(note).toContain("不会");
+    w.unmount();
+  });
+
+  it("撤回失败：阶段标 restore-error，按钮变成重试", async () => {
+    mocks.apiMock.restoreMaintenance.mockRejectedValueOnce(new Error("409 已被用户修改"));
+    const w = mountPanel();
+    await openDialog(w);
+    await w.find(".restore-dialog__confirm").trigger("click");
+    await flushPromises();
+    const dialog = w.find(".restore-dialog");
+    expect(dialog.attributes("data-restore-phase")).toBe("restore-error");
+    expect(dialog.find(".restore-dialog__confirm").text()).toContain("重试撤回");
+    w.unmount();
+  });
+});

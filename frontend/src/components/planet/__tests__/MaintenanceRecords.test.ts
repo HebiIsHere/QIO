@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { nextTick } from "vue";
 import MaintenanceRecords from "../MaintenanceRecords.vue";
 import { useModalArbiterStore } from "../../../stores/modalArbiter";
+import type { ManagePanelState } from "../managePanelState";
 
 const mocks = vi.hoisted(() => ({
   listBatches: vi.fn(),
@@ -302,6 +303,230 @@ describe("MaintenanceRecords 撤回 / 恢复：预览与确认复用中央弹窗
     expect(w.find(".restore-dialog").exists()).toBe(false);
     expect(w.text()).toContain("另一个中央弹窗正在处理");
     arbiter.reset();
+    w.unmount();
+  });
+});
+
+/** 父页头契约：组件只报告自己那次请求的真实状态。 */
+function lastState(w: ReturnType<typeof mountPanel>): ManagePanelState | undefined {
+  const events = w.emitted("state") as ManagePanelState[][] | undefined;
+  return events && events.length ? events[events.length - 1]![0] : undefined;
+}
+
+describe("MaintenanceRecords 列表状态：未读取 / 读取中 / 不可用 / 失败 / 空 / 截断", () => {
+  it("列表不再重复父页头标题，刷新与详情操作保留", async () => {
+    const w = mountPanel();
+    await flushPromises();
+    expect(w.find(".mr-title").exists()).toBe(false);
+    expect(w.find(".mr-refresh").exists()).toBe(true);
+    await openBatch(w);
+    expect(w.find("[data-record-detail]").text()).toContain("整理详情");
+    w.unmount();
+  });
+
+  it("读取中如实说明，不提前写「暂无整理记录」", async () => {
+    let release!: (value: unknown) => void;
+    mocks.listBatches.mockImplementationOnce(
+      () => new Promise((resolve) => { release = resolve; }),
+    );
+    const w = mountPanel();
+    await nextTick();
+    expect(w.find('[data-records-state="loading"]').text()).toContain("正在读取整理记录");
+    expect(w.text()).not.toContain("暂无整理记录");
+    release({ batches: [], total: 0, truncated: false, available: true, warnings: [] });
+    await flushPromises();
+    expect(w.find("[data-records-empty]").text()).toContain("暂无整理记录");
+    w.unmount();
+  });
+
+  it("成功读取且服务端可用、确实为空才写「暂无整理记录」", async () => {
+    mocks.listBatches.mockResolvedValueOnce({
+      batches: [],
+      total: 0,
+      truncated: false,
+      available: true,
+      warnings: [],
+    });
+    const w = mountPanel();
+    await flushPromises();
+    expect(w.find("[data-records-empty]").text()).toContain("暂无整理记录");
+    w.unmount();
+  });
+
+  it("后端暂不提供：说明不可用与真实重试，不写成「本来就没有」", async () => {
+    mocks.listBatches.mockResolvedValueOnce({
+      batches: [],
+      total: 0,
+      truncated: false,
+      available: false,
+      warnings: ["整理记录存储不可用（迁移 48 未应用）"],
+    });
+    const w = mountPanel();
+    await flushPromises();
+    const box = w.find('[data-records-state="unavailable"]');
+    expect(box.text()).toContain("整理记录存储不可用");
+    expect(w.text()).not.toContain("暂无整理记录");
+    expect(w.find("[data-records-retry]").exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("listTotal 大于本批展示数：分别说明本批条数与总数", async () => {
+    mocks.listBatches.mockResolvedValueOnce({
+      batches: [batch],
+      total: 7,
+      truncated: false,
+      available: true,
+      warnings: [],
+    });
+    const w = mountPanel();
+    await flushPromises();
+    const note = w.find("[data-records-partial]").text();
+    expect(note).toContain("本批显示 1 个");
+    expect(note).toContain("共 7 个");
+    w.unmount();
+  });
+
+  it("截断时明确说明服务端只返回了一部分", async () => {
+    mocks.listBatches.mockResolvedValueOnce({
+      batches: [batch],
+      total: 7,
+      truncated: true,
+      available: true,
+      warnings: [],
+    });
+    const w = mountPanel();
+    await flushPromises();
+    const note = w.find("[data-records-truncated]").text();
+    expect(note).toContain("服务端已截断");
+    expect(note).toContain("本批显示 1 个");
+    w.unmount();
+  });
+
+  it("刷新失败：给真实原因与重试，不把「没读到」当成空列表", async () => {
+    const w = mountPanel();
+    await flushPromises();
+    mocks.listBatches.mockRejectedValueOnce(new Error("offline"));
+    await w.find(".mr-refresh").trigger("click");
+    await flushPromises();
+    expect(w.find('[data-records-state="error"]').text()).toContain("offline");
+    expect(w.find("[data-records-retry]").exists()).toBe(true);
+    expect(w.text()).not.toContain("暂无整理记录");
+    w.unmount();
+  });
+});
+
+describe("MaintenanceRecords 向上报告真实状态（父页头计数，不重复请求）", () => {
+  it("挂载后报告 ok + 真实 total，且只读一次列表", async () => {
+    const w = mountPanel();
+    await flushPromises();
+    expect(mocks.listBatches).toHaveBeenCalledTimes(1);
+    expect(lastState(w)).toMatchObject({ status: "ok", total: 1, truncated: false, error: null });
+    w.unmount();
+  });
+
+  it("初次读取失败：status=error、total=null、error 是真实原因", async () => {
+    mocks.listBatches.mockRejectedValueOnce(new Error("offline"));
+    const w = mountPanel();
+    await flushPromises();
+    expect(lastState(w)).toMatchObject({
+      status: "error",
+      total: null,
+      error: expect.stringContaining("offline"),
+    });
+    w.unmount();
+  });
+
+  it("刷新失败保留上次真实 total 并标记 error", async () => {
+    const w = mountPanel();
+    await flushPromises();
+    mocks.listBatches.mockRejectedValueOnce(new Error("offline"));
+    await w.find(".mr-refresh").trigger("click");
+    await flushPromises();
+    expect(lastState(w)).toMatchObject({
+      status: "error",
+      total: 1,
+      error: expect.stringContaining("offline"),
+    });
+    w.unmount();
+  });
+
+  it("后端不可用：status=unavailable，total 不用 0 冒充", async () => {
+    mocks.listBatches.mockResolvedValueOnce({
+      batches: [],
+      total: 0,
+      truncated: false,
+      available: false,
+      warnings: [],
+    });
+    const w = mountPanel();
+    await flushPromises();
+    expect(lastState(w)).toMatchObject({ status: "unavailable", total: null });
+    w.unmount();
+  });
+});
+
+describe("MaintenanceRecords 恢复确认的回执", () => {
+  it("取消恢复：不发恢复请求，并明确本次没有执行写入", async () => {
+    const w = mountPanel();
+    await openBatch(w);
+    await w.find(".mr-preview-batch").trigger("click");
+    await flushPromises();
+    await w.find(".restore-dialog__cancel").trigger("click");
+    await flushPromises();
+    expect(mocks.restore).not.toHaveBeenCalled();
+    expect(w.find("[data-records-notice]").text()).toContain("没有执行任何写入");
+    w.unmount();
+  });
+
+  it("确认成功：弹窗关闭并给出真实结果回执", async () => {
+    const w = mountPanel();
+    await openBatch(w);
+    await w.find(".mr-preview-batch").trigger("click");
+    await flushPromises();
+    await w.find(".restore-dialog__confirm").trigger("click");
+    await flushPromises();
+    expect(w.find(".restore-dialog").exists()).toBe(false);
+    expect(w.find("[data-restore-result]").text()).toContain("恢复已完成");
+    w.unmount();
+  });
+});
+
+describe("MaintenanceRecords 列表现场与层级返回", () => {
+  it("详情返回列表保留滚动位置", async () => {
+    const w = mountPanel();
+    await flushPromises();
+    const root = w.find('[data-scroll="records-list"]').element as HTMLElement;
+    root.scrollTop = 120;
+    await w.find('[data-record-id="mb_1"]').trigger("click");
+    await flushPromises();
+    await w.find("[data-records-back]").trigger("click");
+    await flushPromises();
+    await nextTick();
+    expect(detailVisible(w)).toBe(false);
+    expect(root.scrollTop).toBe(120);
+    w.unmount();
+  });
+
+  it("刷新失败时保留上次真实列表并说明不是本次结果", async () => {
+    const w = mountPanel();
+    await flushPromises();
+    mocks.listBatches.mockRejectedValueOnce(new Error("offline"));
+    await w.find(".mr-refresh").trigger("click");
+    await flushPromises();
+    expect(w.find('[data-record-id="mb_1"]').exists()).toBe(true);
+    expect(w.text()).toContain("下面仍是上次成功读取的整理记录");
+    w.unmount();
+  });
+
+  it("escapeLayer：详情先回列表，列表层交给父级", async () => {
+    const w = mountPanel();
+    await openBatch(w);
+    const vm = w.vm as unknown as { escapeLayer: () => boolean };
+    expect(vm.escapeLayer()).toBe(true);
+    await flushPromises();
+    await nextTick();
+    expect(detailVisible(w)).toBe(false);
+    expect(vm.escapeLayer()).toBe(false);
     w.unmount();
   });
 });
