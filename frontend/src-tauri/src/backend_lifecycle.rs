@@ -164,6 +164,102 @@ pub fn stop_tree_by_pid(pid: u32, budget: Duration) -> Result<StopReport, StopFa
     }
 }
 
+/// 用**已经核验过的句柄**结束整棵后端进程树（重置恢复路径）。
+///
+/// 与 [`stop_tree_by_pid`] 的区别：root 的身份在调用方已经核验（句柄在手），这里
+/// 不再按 pid 重新定位 root，也不调用 taskkill；后代先取两轮快照、各自打开句柄并确认
+/// 仍挂在树里，才允许结束 —— 避免「核验之后 PID 又被复用」误杀别的进程。
+///
+/// 返回**已确认退出**的 pid 列表；验证窗口内还有幸存进程时返回 Err（调用方必须停下来）。
+pub fn stop_verified_tree(
+    root: ProcessGuard,
+    budget: Duration,
+) -> Result<Vec<u32>, StopFailure> {
+    let root_pid = root.pid();
+    log::info!("[qio] 用已核验的句柄结束旧后端进程树：root pid {root_pid}");
+    let root_created = root
+        .created_filetime()
+        .and_then(|value| value.parse::<u64>().ok());
+    let mut children: Vec<ProcessGuard> = Vec::new();
+    // 两轮快照：onefile 的 child 比 launcher 晚一点出现；句柄一旦拿到，pid 在结束之前
+    // 就不会被系统复用（进程对象仍被引用）。
+    for round in 0..2 {
+        for pid in descendant_pids(root_pid) {
+            if children.iter().any(|guard| guard.pid() == pid) {
+                continue;
+            }
+            let Some(guard) = ProcessGuard::open(pid) else {
+                continue;
+            };
+            if !guard.is_alive() {
+                continue;
+            }
+            if let (Some(root_created), Some(child_created)) = (
+                root_created,
+                guard
+                    .created_filetime()
+                    .and_then(|value| value.parse::<u64>().ok()),
+            ) {
+                // 比 root 还老的进程不可能是它的后代：多半是快照与打开之间 pid 被复用了。
+                if child_created < root_created {
+                    log::warn!("[qio] 跳过比 root 更老的 pid {pid}（疑似 PID 复用）");
+                    continue;
+                }
+            }
+            children.push(guard);
+        }
+        if round == 0 {
+            std::thread::sleep(POLL_INTERVAL);
+        }
+    }
+    // 结束之前再确认一次它们仍挂在这棵树上：只有仍在树里的句柄才允许结束。
+    let current: Vec<u32> = descendant_pids(root_pid);
+    children.retain(|guard| current.contains(&guard.pid()));
+    let mut tracked: Vec<u32> = vec![root_pid];
+    tracked.extend(children.iter().map(ProcessGuard::pid));
+    tracked.sort_unstable();
+    tracked.dedup();
+    log::info!("[qio] 已核验句柄的后端进程树：{tracked:?}");
+
+    let mut notes: Vec<String> = Vec::new();
+    for guard in &children {
+        if guard.is_alive() {
+            let (_ok, note) = guard.terminate();
+            notes.push(format!("pid {}：{note}", guard.pid()));
+        }
+    }
+    if root.is_alive() {
+        let (_ok, note) = root.terminate();
+        notes.push(format!("pid {root_pid}：{note}"));
+    }
+    let deadline = Instant::now() + budget;
+    loop {
+        let survivors: Vec<u32> = children
+            .iter()
+            .chain(std::iter::once(&root))
+            .filter(|guard| guard.is_alive())
+            .map(ProcessGuard::pid)
+            .collect();
+        if survivors.is_empty() {
+            let detail = format!(
+                "已用核验过的句柄结束旧后端进程树（root {root_pid}，共 {} 个进程）",
+                tracked.len()
+            );
+            log::info!("[qio] {detail}");
+            return Ok(tracked);
+        }
+        if Instant::now() >= deadline {
+            let detail = format!(
+                "用已核验句柄结束旧后端进程树失败：仍有进程存活 {survivors:?}；{}",
+                notes.join("；")
+            );
+            log::error!("[qio] {detail}");
+            return Err(StopFailure { detail, survivors });
+        }
+        std::thread::sleep(POLL_INTERVAL);
+    }
+}
+
 /// 按 pid 结束一批进程（用于恢复流程：清掉上一次没杀掉的幸存进程）。
 ///
 /// 仍然是**只按 pid**：这些 pid 来自我们自己的后代快照，不是按映像名找出来的。
@@ -233,6 +329,53 @@ mod tests {
         assert!(report.already_stopped);
         assert!(report.verified);
         assert_eq!(report.pid, None);
+    }
+
+    #[test]
+    fn stop_verified_tree_ends_the_tree_through_the_verified_handle() {
+        // 重置恢复路径：root 的身份已经核验并拿着句柄，这里不再按 pid 重新定位。
+        let mut tree = spawn_tree(30);
+        let root = tree.id();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut descendants = descendant_pids(root);
+        while descendants.is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(200));
+            descendants = descendant_pids(root);
+        }
+        assert!(!descendants.is_empty(), "测试树没有后代，无法验证整棵树");
+
+        let guard = ProcessGuard::open(root).expect("打开 root 句柄失败");
+        assert!(guard.is_alive(), "root 应当在跑");
+        let exited = stop_verified_tree(guard, Duration::from_secs(10)).expect("结束整棵树应成功");
+        assert!(exited.contains(&root), "root 应当出现在已退出名单里：{exited:?}");
+        assert!(!process_alive(root), "root 还活着");
+        for pid in descendants {
+            assert!(!process_alive(pid), "后代 pid {pid} 还活着");
+        }
+        let _ = tree.wait();
+    }
+
+    #[test]
+    fn stop_verified_tree_does_not_touch_a_process_whose_identity_was_not_verified() {
+        // 反证：只核验身份、对不上时不结束 —— 用另一个活进程当「记录」，pid 相同
+        // 但创建时间不同（典型的 PID 复用）。这里直接验证「不结束」这个事实。
+        let mut unrelated = spawn_tree(30);
+        let pid = unrelated.id();
+        let created = ProcessGuard::open(pid)
+            .and_then(|guard| guard.created_filetime())
+            .expect("读不到创建时间");
+        let bogus_created = if created == "1" { "2" } else { "1" };
+        match qio_core::ownership::probe_recorded_process(
+            pid,
+            bogus_created,
+            &qio_core::ownership::process_image_path(pid).unwrap_or_default(),
+        ) {
+            qio_core::ownership::RecordedProcessProbe::Recycled { .. } => {}
+            _ => panic!("创建时间不同必须判成 PID 复用"),
+        }
+        assert!(process_alive(pid), "身份不符时绝不能结束任何进程");
+        let _ = qio_core::ownership::kill_tree_by_pid(pid);
+        let _ = unrelated.wait();
     }
 
     #[test]

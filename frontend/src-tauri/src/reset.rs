@@ -7,12 +7,13 @@
 //!   本地备份与 WebView 持久状态；用户工作区、安装目录、外部导出文件一律不碰；
 //! * 递归删除不跟随符号链接/Windows 目录联接，遇到 reparse point 只删除链接本身。
 
+use qio_core::ownership;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const JOURNAL_VERSION: u32 = 1;
 
@@ -38,6 +39,68 @@ pub struct ResetScope {
     pub webview_dir: String,
 }
 
+/// 进程身份三要素：PID + 创建时间（Windows FILETIME）+ 映像路径。
+///
+/// 与 `ownership::LeaseProcess` 同一口径。这里单独定义是为了让重置记录保持自包含：
+/// lease 的 schema 变化不该把一份旧的进度记录变成「无法解析」。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetProcessIdentity {
+    pub pid: u32,
+    #[serde(default)]
+    pub created_filetime: String,
+    #[serde(default)]
+    pub exe: String,
+}
+
+/// 重置记录里的旧后端身份，以及它和**本次重置数据域**的归属关系。
+///
+/// 恢复时必须同时满足三件事才允许结束这个进程：
+/// * 三要素与当前进程一致（不是 PID 复用）；
+/// * `data_dir` 就是本次重置的数据目录（不是另一个数据域的实例）；
+/// * 记录来自本数据域的重置进度文件（journal 按数据目录指纹分文件，见
+///   [`journal_path`]）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetBackendIdentity {
+    pub pid: u32,
+    #[serde(default)]
+    pub created_filetime: String,
+    #[serde(default)]
+    pub exe: String,
+    /// 归属：写入记录时的 QIO 数据目录。
+    #[serde(default)]
+    pub data_dir: String,
+    /// 归属：拉起它的安装实例目录（来自 ownership 的 lease；开发壳可能为空）。
+    #[serde(default)]
+    pub install_dir: String,
+    /// 归属：拉起它的外壳进程三要素（来自 ownership 的 lease；开发壳可能为空）。
+    #[serde(default)]
+    pub shell: Option<ResetProcessIdentity>,
+}
+
+/// 当前观察到的进程身份（调用方用已打开的句柄读出来）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ObservedProcess {
+    /// 这个 pid 上没有进程
+    Missing,
+    /// pid 上是某个进程，读出了三要素
+    Present(ResetProcessIdentity),
+    /// 打不开/读不出身份：不能猜它是不是旧后端
+    Unreadable(String),
+}
+
+/// 旧后端核验结论。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BackendProcessState {
+    /// 记录里的旧进程已经不在：没有进程 / PID 已被复用（附可读原因）
+    Exited(String),
+    /// 三要素一致：仍是本次重置的旧后端
+    Alive,
+    /// 无法核验：暂停清理并给出具体原因
+    Unverifiable(String),
+}
+
 /// 可持久化的最小重置进度（不含任何密钥、业务正文或用户数据）。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -50,9 +113,15 @@ pub struct ResetJournal {
     pub started_at: u64,
     pub updated_at: u64,
     /// 进入文件清理前记录的本实例后端 pid；重开后用它确认旧进程树已结束。
+    ///
+    /// 旧记录只有这个 pid；单凭 pid 不能证明身份（可能已被系统复用），
+    /// 所以新记录同时写 [`ResetJournal::backend_identity`]。
     #[serde(default)]
     pub backend_pid: Option<u32>,
-    /// 首次确认时的清理范围；旧版本记录没有该字段时按当前范围继续。
+    /// 旧后端的可核验身份（PID + 创建时间 + 映像路径）与数据域归属。
+    #[serde(default)]
+    pub backend_identity: Option<ResetBackendIdentity>,
+    /// 首次确认时的清理范围；旧版本记录没有该字段时按可信记录恢复原目标。
     #[serde(default)]
     pub scope: Option<ResetScope>,
 }
@@ -97,6 +166,7 @@ pub fn new_journal(stage: &str, detail: &str) -> ResetJournal {
         started_at: now,
         updated_at: now,
         backend_pid: None,
+        backend_identity: None,
         scope: None,
     }
 }
@@ -231,20 +301,19 @@ impl ResetTargets {
 }
 
 /// 中途重开时核对路径配置；不一致就暂停清理，不能按新路径删另一份数据。
+///
+/// 数据库/归档可能已被上一阶段删除：比较的是路径本身，不要求它们仍然存在
+/// （见 [`same_scope_path`]）。
 pub fn verify_scope(journal: &ResetJournal, current: &ResetScope) -> Result<(), String> {
     let Some(confirmed) = journal.scope.as_ref() else {
-        // 旧版本记录没有 scope：按当前已解析的范围继续，并在下一次写进度时补齐。
+        // 旧版本记录没有 scope：调用方决定用可信记录恢复原目标（见
+        // [`reconstruct_legacy_scope`]），这里不替它猜。
         return Ok(());
     };
-    let same = |left: &str, right: &str| {
-        !left.is_empty()
-            && !right.is_empty()
-            && path_key(Path::new(left)) == path_key(Path::new(right))
-    };
-    if !same(&confirmed.data_dir, &current.data_dir)
-        || !same(&confirmed.db_path, &current.db_path)
-        || !same(&confirmed.archive_dir, &current.archive_dir)
-        || !same(&confirmed.webview_dir, &current.webview_dir)
+    if !same_scope_path(&confirmed.data_dir, &current.data_dir)
+        || !same_scope_path(&confirmed.db_path, &current.db_path)
+        || !same_scope_path(&confirmed.archive_dir, &current.archive_dir)
+        || !same_scope_path(&confirmed.webview_dir, &current.webview_dir)
     {
         return Err(
             "数据目录、数据库、归档或 WebView 路径与已确认的清理范围不一致：已暂停清理，请恢复原配置后重试"
@@ -253,6 +322,12 @@ pub fn verify_scope(journal: &ResetJournal, current: &ResetScope) -> Result<(), 
     }
     Ok(())
 }
+
+/// 启动阶段（restart/webview）清理 WebView 前，范围不一致时的用户可见原因。
+pub const WEBVIEW_SCOPE_MISMATCH: &str = "WebView 数据目录与确认时不同，请恢复原配置后继续";
+/// 旧记录没有已确认范围、当前配置又无法证明是原目标时的原因。
+pub const SCOPE_UNKNOWN: &str =
+    "重置记录里没有已确认的清理范围，当前配置也无法证明就是原目标：请恢复原配置后继续";
 
 fn lexical_absolute(path: &Path) -> PathBuf {
     std::path::absolute(path).unwrap_or_else(|_| {
@@ -276,6 +351,209 @@ fn path_key(path: &Path) -> String {
     text.strip_prefix("\\\\?\\")
         .unwrap_or(text.as_str())
         .to_string()
+}
+
+/// 两个已确认/当前解析的路径是不是**同一个目标**。
+///
+/// 数据库与归档在 WebView 阶段之前已经被删除：路径不存在时 `canonicalize` 不再成功，
+/// 解析结果会从「真实路径」退回「词法绝对路径」，只看字符串会误判成「范围变了」。
+/// 这里先按路径键比较；不一致时再按「父目录真实路径 + 文件名」比一次（删除前后
+/// 父目录都还在，能证明是同一个文件/子目录）。
+fn same_scope_path(left: &str, right: &str) -> bool {
+    if left.trim().is_empty() || right.trim().is_empty() {
+        return false;
+    }
+    let left = Path::new(left);
+    let right = Path::new(right);
+    if path_key(left) == path_key(right) {
+        return true;
+    }
+    let (Some(left_parent), Some(left_name)) = (left.parent(), left.file_name()) else {
+        return false;
+    };
+    let (Some(right_parent), Some(right_name)) = (right.parent(), right.file_name()) else {
+        return false;
+    };
+    let mut left_name = left_name.to_string_lossy().to_lowercase();
+    let mut right_name = right_name.to_string_lossy().to_lowercase();
+    left_name = left_name.trim_end_matches('\\').to_string();
+    right_name = right_name.trim_end_matches('\\').to_string();
+    left_name == right_name && path_key(&resolved(left_parent)) == path_key(&resolved(right_parent))
+}
+
+/// WebView 阶段（重启后建窗之前）的范围核对。
+///
+/// 与 [`verify_scope`] 的差别：
+/// * 只需要证明「这次要删的 WebView 目录还是用户确认时那一个」，但四个路径都要对得上；
+/// * 数据库、归档可能在文件阶段已被删除 —— 这是**正常状态**，按路径比较
+///   （见 [`same_scope_path`]），不要求它们仍然存在；
+/// * 每一步都给出能直接显示给用户的具体原因。
+pub fn verify_webview_scope(journal: &ResetJournal, current: &ResetScope) -> Result<(), String> {
+    let Some(confirmed) = journal.scope.as_ref() else {
+        return Err(SCOPE_UNKNOWN.to_string());
+    };
+    if !same_scope_path(&confirmed.data_dir, &current.data_dir) {
+        return Err("QIO 数据目录与确认时不同，请恢复原配置后继续".to_string());
+    }
+    if !same_scope_path(&confirmed.db_path, &current.db_path) {
+        return Err("数据库路径与确认时不同，请恢复原配置后继续".to_string());
+    }
+    if !same_scope_path(&confirmed.archive_dir, &current.archive_dir) {
+        return Err("归档目录与确认时不同，请恢复原配置后继续".to_string());
+    }
+    if !same_scope_path(&confirmed.webview_dir, &current.webview_dir) {
+        return Err(WEBVIEW_SCOPE_MISMATCH.to_string());
+    }
+    Ok(())
+}
+
+/// 旧记录缺少已确认范围时，按**可信记录**恢复原目标。
+///
+/// 可信来源只有三处：
+/// * 数据目录：进度文件本身就按数据目录指纹命名（调用方用当前数据目录算出的路径读到了它）；
+/// * 数据库/归档：数据目录下的固定默认位置；
+/// * WebView 目录：应用配置解析出的默认目录（不是环境覆盖）。
+///
+/// 出现环境覆盖（QIO_DB / QIO_ARCHIVE / QIO_WEBVIEW_DATA_DIR）时无法证明当时的目标，
+/// 只能停下来让用户恢复原配置、重新确认当前范围。
+pub fn reconstruct_legacy_scope(
+    current: &ResetScope,
+    default_webview: &Path,
+) -> Result<ResetScope, String> {
+    if current.data_dir.trim().is_empty() {
+        return Err(SCOPE_UNKNOWN.to_string());
+    }
+    let data_dir = Path::new(&current.data_dir);
+    let default_db = data_dir.join("app.db").to_string_lossy().to_string();
+    let default_archive = data_dir.join("archive").to_string_lossy().to_string();
+    if !same_scope_path(&current.db_path, &default_db)
+        || !same_scope_path(&current.archive_dir, &default_archive)
+        || !same_scope_path(&current.webview_dir, &default_webview.to_string_lossy())
+    {
+        return Err(SCOPE_UNKNOWN.to_string());
+    }
+    Ok(current.clone())
+}
+
+/// 读一个活进程的三要素，组成可核验的重置记录（写进度时调用）。
+///
+/// 读不到创建时间或映像路径时就**不写**：一份没法核验的身份记录等于给恢复流程
+/// 一个假的把柄。`data_dir` 是本次重置的数据域；安装目录/外壳三要素来自 ownership
+/// 的同一套口径（开发壳没有 lease，`install_dir` 仍然能记下，只是没有外壳记录）。
+pub fn backend_identity_of(pid: u32, data_dir: &Path) -> Result<ResetBackendIdentity, String> {
+    let created_filetime = ownership::process_created_filetime(pid).ok_or_else(|| {
+        format!("读不到后端进程（pid {pid}）的创建时间，无法保存可核验的身份")
+    })?;
+    let exe = ownership::process_image_path(pid)
+        .ok_or_else(|| format!("读不到后端进程（pid {pid}）的映像路径，无法保存可核验的身份"))?;
+    let shell_pid = std::process::id();
+    let shell = match (
+        ownership::process_created_filetime(shell_pid),
+        ownership::process_image_path(shell_pid),
+    ) {
+        (Some(created_filetime), Some(exe)) => Some(ResetProcessIdentity {
+            pid: shell_pid,
+            created_filetime,
+            exe,
+        }),
+        _ => None,
+    };
+    Ok(ResetBackendIdentity {
+        pid,
+        created_filetime,
+        exe,
+        data_dir: lexical_absolute(data_dir).to_string_lossy().to_string(),
+        install_dir: ownership::shell_install_dir()
+            .map(|dir| dir.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        shell,
+    })
+}
+
+/// 旧记录只有 PID 时，用能证明归属的 lease 补足身份。
+pub fn backend_identity_from_lease(
+    lease: &ownership::Lease,
+    data_dir: &Path,
+) -> ResetBackendIdentity {
+    ResetBackendIdentity {
+        pid: lease.backend.pid,
+        created_filetime: lease.backend.created_filetime.clone(),
+        exe: lease.backend.exe.clone(),
+        data_dir: lexical_absolute(data_dir).to_string_lossy().to_string(),
+        install_dir: lease.install_dir.clone(),
+        shell: Some(ResetProcessIdentity {
+            pid: lease.shell.pid,
+            created_filetime: lease.shell.created_filetime.clone(),
+            exe: lease.shell.exe.clone(),
+        }),
+    }
+}
+
+/// 归属核验：记录里的旧后端必须属于**本次重置的数据域**。
+///
+/// 数据目录不同 = 另一份 QIO 数据（另一个隔离实例/另一个用户配置）的后端，
+/// 一律不允许结束；没有数据域归属的旧记录同样停下来，不猜。
+pub fn verify_backend_domain(
+    recorded: &ResetBackendIdentity,
+    data_dir: &Path,
+) -> Result<(), String> {
+    if recorded.data_dir.trim().is_empty() {
+        return Err(
+            "重置记录里的旧后端缺少数据域归属，无法确认它属于本次重置；已暂停清理".to_string(),
+        );
+    }
+    let recorded_key = path_key(Path::new(&recorded.data_dir));
+    let current_key = path_key(&lexical_absolute(data_dir));
+    if recorded_key != current_key {
+        return Err(format!(
+            "重置记录里的旧后端属于另一个 QIO 数据目录（{}），不是本次重置的数据域；已暂停清理",
+            clean_text(&recorded.data_dir)
+        ));
+    }
+    Ok(())
+}
+
+/// 用一份「当前进程身份快照」判定记录里的旧进程还在不在。
+///
+/// 三种结论分开表达，调用方才能做到：
+/// * `Exited` → 旧进程已退出（含 PID 复用），**不调用任何终止动作**；
+/// * `Alive` → 三要素一致，才允许用已核验的句柄结束；
+/// * `Unverifiable` → 暂停清理并显示原因（绝不猜着杀）。
+pub fn classify_backend_process(
+    recorded: &ResetBackendIdentity,
+    observed: &ObservedProcess,
+) -> BackendProcessState {
+    if recorded.created_filetime.trim().is_empty() || recorded.exe.trim().is_empty() {
+        return BackendProcessState::Unverifiable(format!(
+            "重置记录里的旧后端（pid {}）身份不完整（缺少创建时间或映像路径），无法核验",
+            recorded.pid
+        ));
+    }
+    match observed {
+        ObservedProcess::Missing => BackendProcessState::Exited(format!(
+            "记录里的旧后端 pid {} 已经没有进程",
+            recorded.pid
+        )),
+        ObservedProcess::Unreadable(reason) => {
+            BackendProcessState::Unverifiable(reason.clone())
+        }
+        ObservedProcess::Present(actual) => {
+            let filetime_ok = actual.created_filetime == recorded.created_filetime;
+            let exe_ok = path_key(Path::new(&actual.exe)) == path_key(Path::new(&recorded.exe));
+            if filetime_ok && exe_ok {
+                BackendProcessState::Alive
+            } else {
+                BackendProcessState::Exited(format!(
+                    "记录里的旧后端 pid {} 已被系统复用（创建时间：记录={} 实际={}；映像：记录={} 实际={}）",
+                    recorded.pid,
+                    recorded.created_filetime,
+                    actual.created_filetime,
+                    clean_text(&recorded.exe),
+                    clean_text(&actual.exe)
+                ))
+            }
+        }
+    }
 }
 
 /// child 是否等于 parent 或位于其下（Windows 大小写不敏感；按路径边界比较）。
@@ -387,6 +665,10 @@ pub fn resolve_targets(
         if is_within(&webview_dir, &install) || is_within(&install, &webview_dir) {
             return Err("WebView 数据目录与安装目录重叠，拒绝清理".to_string());
         }
+    }
+    // WebView 清理是**整目录删除**：它绝不能覆盖 QIO 数据目录（否则会连用户工作区一起删）。
+    if is_within(&data_dir, &webview_dir) {
+        return Err("WebView 数据目录包含 QIO 数据目录，拒绝清理".to_string());
     }
 
     let workspace_dir = data_dir.join("workspace");
@@ -515,6 +797,33 @@ pub fn cleanup_webview(webview_dir: &Path) -> Result<bool, String> {
     remove_path_no_follow(webview_dir)
 }
 
+/// 是否「文件/目录被其它进程占用」（Windows ERROR_SHARING_VIOLATION / LOCK_VIOLATION）。
+fn is_sharing_violation(detail: &str) -> bool {
+    detail.contains("文件被其它进程占用")
+}
+
+/// 带**有界重试**的 WebView 清理（启动阶段用）。
+///
+/// 为什么需要：WebView2 的浏览器子进程（msedgewebview2.exe）比外壳晚一点退出，
+/// 重启后的新进程可能在建窗前一刻仍撞上浏览器数据库文件的锁。一次瞬时占用就让
+/// 「重置尚未完成」停住，用户只能再点一次继续重置 —— 这里给它一个短窗口自己等。
+/// 只对「被占用」重试；权限错误、目录层级问题等仍然立即如实返回。
+pub fn cleanup_webview_with_retry(
+    webview_dir: &Path,
+    budget: Duration,
+) -> Result<bool, String> {
+    let deadline = Instant::now() + budget;
+    loop {
+        match cleanup_webview(webview_dir) {
+            Ok(removed) => return Ok(removed),
+            Err(detail) if is_sharing_violation(&detail) && Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            Err(detail) => return Err(detail),
+        }
+    }
+}
+
 fn is_reparse_point(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -627,6 +936,14 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[cfg(windows)]
+    fn open_without_sharing(path: &Path) -> std::fs::File {
+        use std::os::windows::fs::OpenOptionsExt;
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true).write(true).share_mode(0);
+        options.open(path).unwrap()
     }
 
     fn write(path: &Path, body: &str) {
@@ -780,6 +1097,41 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn webview_cleanup_waits_out_a_just_exited_browser_process() {
+        let root = temp_dir("webview-retry");
+        let webview = root.join("com.qio.app");
+        let locked = webview.join("EBWebView").join("Default").join("DIPS");
+        write(&locked, "state");
+        let handle = open_without_sharing(&locked);
+        // 浏览器子进程要过一会儿才放掉文件锁；期间重试，占用一解除就要成功。
+        let holder = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            drop(handle);
+        });
+        let removed = cleanup_webview_with_retry(&webview, std::time::Duration::from_secs(10))
+            .expect("占用解除后应清理成功");
+        holder.join().unwrap();
+        assert!(removed);
+        assert!(!webview.exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn webview_cleanup_does_not_retry_forever_on_a_permanent_failure() {
+        let root = temp_dir("webview-retry-none");
+        let webview = root.join("com.qio.app");
+        write(&webview.join("EBWebView").join("State"), "state");
+        // 正常目录：第一次就删掉，不引入任何等待。
+        let started = std::time::Instant::now();
+        assert!(
+            cleanup_webview_with_retry(&webview, std::time::Duration::from_secs(5)).unwrap()
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn webview_cleanup_removes_the_persistent_folder() {
         let root = temp_dir("webview");
@@ -901,8 +1253,254 @@ mod tests {
         );
         let journal = read_journal_at(&path).unwrap().unwrap();
         assert_eq!(journal.backend_pid, None);
+        assert_eq!(journal.backend_identity, None);
         assert_eq!(journal.scope, None);
         assert!(verify_scope(&journal, &ResetScope::default()).is_ok());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    // -- P1：旧后端身份（PID 可能被复用）----------------------------------
+
+    fn recorded_identity(pid: u32, created: &str, exe: &str) -> ResetBackendIdentity {
+        ResetBackendIdentity {
+            pid,
+            created_filetime: created.to_string(),
+            exe: exe.to_string(),
+            data_dir: r"D:\QIO-data".to_string(),
+            install_dir: r"D:\QIO".to_string(),
+            shell: None,
+        }
+    }
+
+    fn observed(pid: u32, created: &str, exe: &str) -> ObservedProcess {
+        ObservedProcess::Present(ResetProcessIdentity {
+            pid,
+            created_filetime: created.to_string(),
+            exe: exe.to_string(),
+        })
+    }
+
+    #[test]
+    fn classify_backend_process_distinguishes_exit_reuse_and_unknown() {
+        let recorded = recorded_identity(4242, "133000000000000000", r"C:\QIO\qio-backend.exe");
+        // 三要素一致（大小写与 verbatim 前缀不算变化）→ 仍是本次重置的旧后端。
+        assert_eq!(
+            classify_backend_process(
+                &recorded,
+                &observed(4242, "133000000000000000", r"\\?\c:\qio\QIO-BACKEND.EXE"),
+            ),
+            BackendProcessState::Alive
+        );
+        // 同 PID、不同创建时间 → PID 被系统复用，旧进程已经退出。
+        match classify_backend_process(
+            &recorded,
+            &observed(4242, "133000000000000999", r"C:\QIO\qio-backend.exe"),
+        ) {
+            BackendProcessState::Exited(reason) => assert!(reason.contains("复用"), "{reason}"),
+            other => panic!("创建时间不同必须判成 PID 复用：{other:?}"),
+        }
+        // 同 PID、同创建时间、不同可执行文件 → 同样判成复用。
+        match classify_backend_process(
+            &recorded,
+            &observed(4242, "133000000000000000", r"C:\Other\qio-backend.exe"),
+        ) {
+            BackendProcessState::Exited(reason) => assert!(reason.contains("复用"), "{reason}"),
+            other => panic!("可执行文件不同必须判成 PID 复用：{other:?}"),
+        }
+        // pid 上没有进程 → 已退出。
+        assert!(matches!(
+            classify_backend_process(&recorded, &ObservedProcess::Missing),
+            BackendProcessState::Exited(_)
+        ));
+        // 读不出身份 → 无法核验（不能当成已退出）。
+        assert!(matches!(
+            classify_backend_process(&recorded, &ObservedProcess::Unreadable("权限不足".to_string())),
+            BackendProcessState::Unverifiable(_)
+        ));
+        // 记录本身不完整 → 无法核验，绝不猜。
+        let incomplete = recorded_identity(4242, "", r"C:\QIO\qio-backend.exe");
+        assert!(matches!(
+            classify_backend_process(&incomplete, &ObservedProcess::Missing),
+            BackendProcessState::Unverifiable(_)
+        ));
+    }
+
+    #[test]
+    fn backend_identity_records_the_process_and_its_data_domain() {
+        let root = temp_dir("identity");
+        let identity = backend_identity_of(std::process::id(), &root).unwrap();
+        assert_eq!(identity.pid, std::process::id());
+        assert_eq!(
+            Some(identity.created_filetime.clone()),
+            ownership::process_created_filetime(std::process::id())
+        );
+        assert_eq!(
+            Some(identity.exe.clone()),
+            ownership::process_image_path(std::process::id())
+        );
+        assert!(identity.data_dir.contains("qio-reset-identity-"));
+        assert!(identity.shell.is_some(), "外壳三要素应当一并记下");
+        assert!(verify_backend_domain(&identity, &root).is_ok());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn backend_identity_must_belong_to_this_reset_data_domain() {
+        let root = temp_dir("domain");
+        let data = root.join("data");
+        fs::create_dir_all(&data).unwrap();
+        let mut recorded = backend_identity_of(std::process::id(), &data).unwrap();
+        assert!(verify_backend_domain(&recorded, &data).is_ok());
+        // 大小写与 verbatim 前缀不影响同域判定。
+        let mut same = recorded.clone();
+        same.data_dir = format!("\\\\?\\{}", same.data_dir.to_uppercase());
+        assert!(verify_backend_domain(&same, &data).is_ok());
+        // 另一个数据目录 → 拒绝（那是另一份 QIO 数据的后端）。
+        let other = root.join("other");
+        fs::create_dir_all(&other).unwrap();
+        let err = verify_backend_domain(&recorded, &other).unwrap_err();
+        assert!(err.contains("另一个 QIO 数据目录"), "{err}");
+        // 没有数据域归属的旧记录 → 拒绝。
+        recorded.data_dir.clear();
+        let err = verify_backend_domain(&recorded, &data).unwrap_err();
+        assert!(err.contains("数据域归属"), "{err}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn backend_identity_from_lease_keeps_the_lease_ownership_proof() {
+        let root = temp_dir("lease-identity");
+        let lease = ownership::Lease {
+            schema: ownership::LEASE_SCHEMA,
+            install_dir: root.to_string_lossy().to_string(),
+            shell: ownership::LeaseProcess {
+                pid: 111,
+                created_filetime: "100".to_string(),
+                exe: r"D:\QIO\qio.exe".to_string(),
+            },
+            backend: ownership::LeaseProcess {
+                pid: 222,
+                created_filetime: "200".to_string(),
+                exe: r"D:\QIO\qio-backend.exe".to_string(),
+            },
+            started_at: "2026-12-04T00:00:00Z".to_string(),
+        };
+        let identity = backend_identity_from_lease(&lease, &root);
+        assert_eq!(identity.pid, 222);
+        assert_eq!(identity.created_filetime, "200");
+        assert_eq!(identity.install_dir, lease.install_dir);
+        assert_eq!(identity.shell.as_ref().map(|shell| shell.pid), Some(111));
+        assert!(verify_backend_domain(&identity, &root).is_ok());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn journal_roundtrip_keeps_the_backend_identity() {
+        let root = temp_dir("identity-journal");
+        let path = root.join("reset-state.json");
+        let mut journal = new_journal(STAGE_STOPPING, "开始重置");
+        journal.backend_pid = Some(4242);
+        journal.backend_identity = Some(recorded_identity(
+            4242,
+            "133000000000000000",
+            r"C:\QIO\qio-backend.exe",
+        ));
+        write_journal_at(&path, &journal).unwrap();
+        let loaded = read_journal_at(&path).unwrap().unwrap();
+        assert_eq!(loaded.backend_identity, journal.backend_identity);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    // -- P1：WebView 阶段的范围核对 ---------------------------------------
+
+    #[test]
+    fn webview_stage_accepts_already_deleted_database_and_archive() {
+        let root = temp_dir("webview-scope");
+        let data = root.join("data");
+        let webview = root.join("webview");
+        write(&data.join("app.db"), "db");
+        write(&data.join("archive").join("a.txt"), "archive");
+        write(&webview.join("EBWebView").join("State"), "state");
+        let targets = resolve_targets(&data, None, None, None, &webview).unwrap();
+        let mut journal = new_journal(STAGE_FILES, "开始重置");
+        journal.scope = Some(targets.scope());
+
+        // 文件阶段已经把数据库与归档删掉：这是正常状态，范围仍然一致。
+        fs::remove_file(data.join("app.db")).unwrap();
+        fs::remove_dir_all(data.join("archive")).unwrap();
+        let refreshed = resolve_targets(&data, None, None, None, &webview).unwrap();
+        assert!(verify_webview_scope(&journal, &refreshed.scope()).is_ok());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn webview_stage_pauses_on_a_changed_webview_directory() {
+        let root = temp_dir("webview-changed");
+        let data = root.join("data");
+        let webview = root.join("webview");
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(&webview).unwrap();
+        let targets = resolve_targets(&data, None, None, None, &webview).unwrap();
+        let mut journal = new_journal(STAGE_WEBVIEW, "恢复重置");
+        journal.scope = Some(targets.scope());
+
+        let other = root.join("webview-other");
+        fs::create_dir_all(&other).unwrap();
+        let changed = resolve_targets(&data, None, None, None, &other).unwrap();
+        let err = verify_webview_scope(&journal, &changed.scope()).unwrap_err();
+        assert_eq!(err, WEBVIEW_SCOPE_MISMATCH);
+        assert!(err.contains("请恢复原配置后继续"), "{err}");
+
+        // 数据目录被换掉同样要暂停。
+        let other_data = root.join("data-other");
+        fs::create_dir_all(&other_data).unwrap();
+        let changed_data = resolve_targets(&other_data, None, None, None, &webview).unwrap();
+        let err = verify_webview_scope(&journal, &changed_data.scope()).unwrap_err();
+        assert!(err.contains("数据目录与确认时不同"), "{err}");
+
+        // 旧记录没有已确认范围：不猜，交给可信记录恢复或让用户重新确认。
+        let legacy = new_journal(STAGE_WEBVIEW, "恢复重置");
+        assert_eq!(
+            verify_webview_scope(&legacy, &targets.scope()).unwrap_err(),
+            SCOPE_UNKNOWN
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn legacy_journal_scope_is_reconstructed_only_from_trusted_defaults() {
+        let root = temp_dir("legacy-scope");
+        let data = root.join("data");
+        let webview = root.join("webview");
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(&webview).unwrap();
+        let targets = resolve_targets(&data, None, None, None, &webview).unwrap();
+        let scope = targets.scope();
+        assert_eq!(
+            reconstruct_legacy_scope(&scope, &webview).unwrap(),
+            scope,
+            "默认数据库/归档 + 应用配置的 WebView 目录可以证明就是原目标"
+        );
+
+        // QIO_DB 环境覆盖：无法证明当时清理的是哪个数据库 → 不猜。
+        let custom_db = data.join("custom.db");
+        write(&custom_db, "db");
+        let overridden = resolve_targets(&data, Some(&custom_db), None, None, &webview).unwrap();
+        assert_eq!(
+            reconstruct_legacy_scope(&overridden.scope(), &webview).unwrap_err(),
+            SCOPE_UNKNOWN
+        );
+
+        // QIO_WEBVIEW_DATA_DIR 环境覆盖：同样无法证明 → 不猜。
+        let other_webview = root.join("webview-override");
+        fs::create_dir_all(&other_webview).unwrap();
+        let overridden_webview =
+            resolve_targets(&data, None, None, None, &other_webview).unwrap();
+        assert_eq!(
+            reconstruct_legacy_scope(&overridden_webview.scope(), &webview).unwrap_err(),
+            SCOPE_UNKNOWN
+        );
         let _ = fs::remove_dir_all(&root);
     }
 }

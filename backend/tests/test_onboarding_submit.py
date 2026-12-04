@@ -378,3 +378,149 @@ def test_followup_reuses_legacy_branch_records_without_answer_provenance(client,
     assert rows[0].version == 1
     # 兼容旧记录：复用后补齐答案身份，供后续比较答案使用。
     assert rows[0].provenance.get("followup_answer") == "旧答案"
+
+
+def _legacy_followup(conn, content: str, question: str):
+    """按上一版分支的写法直接落一条追问知识（没有 followup_answer provenance）。"""
+    from agent.services.onboarding import legacy_followup_field_key
+
+    user_node_id = NodeService(conn).get_or_create_user_root().id
+    knowledge = KnowledgeService(conn)
+    item = knowledge.create(
+        category="user_profile",
+        content=content,
+        node_ids=[user_node_id],
+        provenance={"source": "onboarding", "field_key": legacy_followup_field_key(question)},
+    )
+    knowledge.submit(item.id)
+    knowledge.verify(item.id, verified_by="user")
+    knowledge.activate(item.id)
+    return item
+
+
+def test_followup_resubmit_after_knowledge_page_revision_reuses_that_version(client, db_conn):
+    """知识页把答案改成 B 后，再从引导提交 B：必须复用知识页当前版本的 ID。
+
+    回归现场：revise_atomic() 更新正文时继承旧 provenance，其中的
+    followup_answer 还是 A；按旧实现会把「正文已经是 B」误判成「答案还是 A」，
+    于是同题同答又多建一个版本。
+    """
+    question = "你最想先解决什么？"
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers=[{"question": question, "answer": "先做 A"}]),
+    )
+    first = _followup_rows(db_conn)[0]
+
+    revised = client.post(
+        f"/api/knowledge/{first.id}/revise",
+        json={
+            "content": f"追问：{question}\n回答：先做 B",
+            "expected_version": first.version,
+        },
+    ).json()
+    current = _followup_rows(db_conn)[0]
+    assert current.id == revised["knowledge_id"]
+    assert int(current.version) == int(first.version) + 1
+    # 知识页保存会继承旧 provenance：这正是多建版本的触发条件。
+    assert current.provenance.get("followup_answer") == "先做 A"
+
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers=[{"question": question, "answer": "先做 B"}]),
+    )
+
+    rows = _followup_rows(db_conn)
+    assert len(rows) == 1, "同题同答不应因为知识页改过答案而多建版本"
+    assert rows[0].id == current.id, "必须复用知识页当前版本的 ID"
+    assert int(rows[0].version) == int(current.version), "版本数不应增加"
+    assert "先做 B" in rows[0].content
+    assert rows[0].provenance.get("followup_answer") == "先做 B", "复用后应刷新过期元数据"
+
+    # 再提交不同答案：只新增一个版本。
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers=[{"question": question, "answer": "先做 C"}]),
+    )
+    rows = _followup_rows(db_conn)
+    assert len(rows) == 1
+    assert rows[0].id not in {first.id, current.id}
+    assert int(rows[0].version) == int(current.version) + 1
+    assert "先做 C" in rows[0].content
+
+
+def test_followup_legacy_multiline_answer_keeps_internal_answer_marker(client, db_conn):
+    """旧版多行答案里另有一行「回答：」：原样提交要复用原 ID，正文完整保留。"""
+    question = "你最想先解决什么？"
+    answer = "先做 A\n回答：这一行属于答案正文\n最后一行"
+    legacy = _legacy_followup(
+        db_conn, f"追问：{question}\n回答：{answer}", question
+    )
+
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers=[{"question": question, "answer": answer}]),
+    )
+
+    rows = _followup_rows(db_conn)
+    assert len(rows) == 1
+    assert rows[0].id == legacy.id, "同题同答应复用原 ID"
+    assert int(rows[0].version) == 1
+    assert rows[0].content == legacy.content, "正文（含多行与重复的「回答：」）必须完整保留"
+    assert answer in rows[0].content
+    assert rows[0].provenance.get("followup_answer") == answer
+
+
+def test_followup_free_rewritten_content_does_not_hide_the_change_behind_stale_provenance(
+    client, db_conn
+):
+    """正文被自由改写后，旧 provenance 里的答案不能当作「同答」的依据。"""
+    question = "你最想先解决什么？"
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers=[{"question": question, "answer": "先做 A"}]),
+    )
+    first = _followup_rows(db_conn)[0]
+    client.post(
+        f"/api/knowledge/{first.id}/revise",
+        json={"content": "这条知识已在知识页被整段改写", "expected_version": first.version},
+    )
+
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers=[{"question": question, "answer": "先做 A"}]),
+    )
+
+    rows = _followup_rows(db_conn)
+    assert len(rows) == 1
+    assert rows[0].id != first.id, "正文已经改写，不能沿用旧元数据判定为同答"
+    assert int(rows[0].version) == int(first.version) + 2
+    # 改写后的那条留在版本链里但不再是当前版本。
+    rewritten = KnowledgeService(db_conn).get(first.id)
+    assert rewritten is not None and rewritten.state.value != "active"
+
+
+def test_followup_content_rewritten_to_the_answer_itself_is_still_the_answer(client, db_conn):
+    """知识页把正文改成纯答案时，正文本身仍是事实来源：原样提交复用当前版本。"""
+    question = "你最想先解决什么？"
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers=[{"question": question, "answer": "先做 A"}]),
+    )
+    first = _followup_rows(db_conn)[0]
+    revised = client.post(
+        f"/api/knowledge/{first.id}/revise",
+        json={"content": "先做 B", "expected_version": first.version},
+    ).json()
+
+    client.post(
+        "/api/onboarding/submit",
+        json=_payload(followup_answers=[{"question": question, "answer": "先做 B"}]),
+    )
+
+    current = KnowledgeService(db_conn).get(revised["knowledge_id"])
+    assert current is not None
+    assert current.state.value == "active", "同题同答应复用当前版本，而不是再建一版"
+    assert int(current.version) == int(first.version) + 1
+    assert current.content == "先做 B"
+

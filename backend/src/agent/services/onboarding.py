@@ -173,35 +173,82 @@ def _backfill_field_key(conn: sqlite3.Connection, knowledge_id: str, identity: s
     )
 
 
+FOLLOWUP_ANSWER_MARKER = "\n回答："
+
+
 def _followup_question_of(item: KnowledgeItem) -> str | None:
-    """取一条追问知识里保存的问题原文（旧记录没有 provenance 时从正文解析）。"""
+    """取一条追问知识里保存的问题原文（旧记录没有 provenance 时从正文解析）。
+
+    正文里第一个「回答：」才是问答分隔符；答案正文里自己的「回答：」不参与这里。
+    """
     value = (item.provenance or {}).get("followup_question")
     if isinstance(value, str):
         return value
     prefix = FOLLOWUP_PREFIX
-    if not item.content.startswith(prefix):
+    content = str(item.content or "")
+    if not content.startswith(prefix):
         return None
-    rest = item.content[len(prefix) :]
-    marker = "\n回答："
-    index = rest.find(marker)
+    rest = content[len(prefix) :]
+    index = rest.find(FOLLOWUP_ANSWER_MARKER)
     return rest if index < 0 else rest[:index]
 
 
-def _followup_answer_of(item: KnowledgeItem) -> str | None:
-    """取一条追问知识里**实际保存的答案**（兼容本分支旧记录）。
+def _followup_answer_start(content: str, question: str | None) -> int | None:
+    """在追问正文里找出**真正的**问答分隔位置（返回答案起点）。
 
-    新记录把答案放在 provenance.followup_answer；旧记录没有这个字段，
-    只能从正文最后一个「）回答：」标记之后取。两处都按提交时的首尾空白处理，
-    多行内容原样保留。
+    正文格式是「追问：<问题原文>\n回答：<答案>」。答案本身可以多行，也允许其中
+    有一行以「回答：」开头 —— 所以不能取最后一个标记（旧实现用 rfind，会把答案
+    正文里的「回答：」当分隔符，截掉前面的内容）。
+
+    这里逐个候选标记核对：标记之前的部分必须就是这道题（按问题身份规范化比较，
+    全角/半角、空白差异不影响）。找不到 → None，表示正文已被自由改写、无法可靠
+    识别答案。
     """
-    value = (item.provenance or {}).get("followup_answer")
-    if isinstance(value, str):
-        return value
-    marker = "\n回答："
-    index = item.content.rfind(marker)
-    if index < 0:
+    text = str(content or "")
+    expected = normalize_question(question or "")
+    if not text.startswith(FOLLOWUP_PREFIX) or not expected:
         return None
-    return item.content[index + len(marker) :]
+    start = len(FOLLOWUP_PREFIX)
+    while True:
+        index = text.find(FOLLOWUP_ANSWER_MARKER, start)
+        if index < 0:
+            return None
+        if normalize_question(text[len(FOLLOWUP_PREFIX) : index]) == expected:
+            return index + len(FOLLOWUP_ANSWER_MARKER)
+        start = index + len(FOLLOWUP_ANSWER_MARKER)
+
+
+def _followup_answer_of(
+    item: KnowledgeItem, question: str | None = None
+) -> str | None:
+    """取一条追问知识里**当前正文表达的答案**（正文是唯一事实来源）。
+
+    为什么不优先 provenance：知识页的 revise_atomic() 更新正文时会继承旧
+    provenance，其中的 followup_answer 可能还是上一版答案；拿它比较会把「正文
+    已经是 B」误判成「答案还是 A」，于是同题同答又多建一个版本。
+
+    provenance 里的问答只做辅助识别：
+    * 问题用于定位真正的问答分隔位置（旧记录没有 provenance 时从正文取问题原文）；
+    * 答案只在**与当前正文一致**时才有比较价值 —— 正文被自由改写成纯答案时，
+      整段正文就是答案；其它无法可靠识别的情况返回 None（显式表示「不确定」，
+      绝不沿用过期元数据判定为同答）。
+
+    首尾空白按提交时的口径处理，答案内部的换行与内容原样保留。
+    """
+    content = str(item.content or "")
+    for candidate in (question, _followup_question_of(item)):
+        start = _followup_answer_start(content, candidate)
+        if start is not None:
+            return content[start:].strip()
+    # 正文里已经看不出问答结构，但整段就是一个答案（知识页只留下了答案）：
+    # 正文仍是事实来源。带「追问：/回答：」却对不上问题的正文一律不猜。
+    if (
+        content.strip()
+        and not content.startswith(FOLLOWUP_PREFIX)
+        and FOLLOWUP_ANSWER_MARKER not in content
+    ):
+        return content.strip()
+    return None
 
 
 def _backfill_followup_provenance(
@@ -638,9 +685,11 @@ class OnboardingService:
           同身份的旧版本，旧行保留在链上（不删除、可追历史）；
         - 旧行没有 `field_key` 时退回前缀匹配，并顺手补上身份（兼容已有数据）；
         - 「已结束」标记只在本次显式要求时添加，**不会**被重复提交清掉。
-        - 追问路径（传 followup_answer）按 **field_key + 答案** 复用：问题标点/全半角/
-          空格变化但答案相同 → 原 ID、版本数不变；答案变化才创建新版本。这条比较
-          只在这一条路径启用，其他字段仍按整段正文比较。
+        - 追问路径（传 followup_answer）按 **field_key + 当前正文里的答案** 复用：
+          问题标点/全半角/空格变化但答案相同 → 原 ID、版本数不变；答案变化才创建
+          新版本。比较以知识**当前生效正文**为准（知识页改过答案后 provenance 可能
+          是旧值）；正文无法可靠识别答案时按「不同答」处理，不沿用过期元数据。
+          这条比较只在追问路径启用，其他字段仍按整段正文比较。
         """
         identity = field_key or prefix
         knowledge = KnowledgeService(self.conn)
@@ -671,11 +720,14 @@ class OnboardingService:
         else:
             same = [item for item in active if _same_field(item, prefix, identity)]
         if followup_answer is not None:
+            # 以**当前生效正文**为准比较答案：知识页改过答案后 provenance 可能是旧的，
+            # 那一版正文里的答案才是用户现在认可的答案。
             target = next(
                 (
                     item
                     for item in same
-                    if (_followup_answer_of(item) or "").strip() == followup_answer.strip()
+                    if (_followup_answer_of(item, followup_question) or "").strip()
+                    == followup_answer.strip()
                 ),
                 None,
             )
