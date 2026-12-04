@@ -134,7 +134,9 @@ describe("全局搜索：分源状态（loading / ok / error）", () => {
     await flushPromises();
     await w.find("input").setValue("薄荷");
     await flushPromises();
-    expect(w.find(".gs-status").text()).toContain("正在搜索「薄荷」");
+    // 查询词只留在输入框里：状态行不回显关键词
+    expect(w.find(".gs-status").text()).toBe("正在搜索…");
+    expect(w.find(".gs-status").text()).not.toContain("薄荷");
     topics.resolve({ topics: [TOPIC] });
     await flushPromises();
     expect(w.find(".gs-status").exists()).toBe(false);
@@ -183,14 +185,15 @@ describe("全局搜索：分源状态（loading / ok / error）", () => {
     expect(w.find(".gs-hint").exists()).toBe(false);
   });
 
-  it("全部来源成功且命中为 0 才显示总空态", async () => {
+  it("全部来源成功且命中为 0 才显示总空态（只写「没有匹配结果」）", async () => {
     mocks.apiMock.listTopics.mockResolvedValue({ topics: [] });
     mocks.apiMock.listKnowledge.mockResolvedValue({ knowledge: [] });
     mocks.apiMock.listEntities.mockResolvedValue({ entities: [] });
     const w = mountSearch();
     await flushPromises();
     await search(w, "不存在");
-    expect(w.find(".gs-hint").text()).toContain("没有匹配");
+    // 空状态只说结论，不回显查询词、不重复解释搜索范围
+    expect(w.find(".gs-hint").text()).toBe("没有匹配结果");
     w.unmount();
 
     // 有一个来源失败时：即使其余来源命中为 0，也不能说「没有匹配」
@@ -303,6 +306,69 @@ describe("全局搜索：顶部刷新", () => {
     expect(mocks.apiMock.listEntities).toHaveBeenCalledTimes(2);
     expect(w.find('[data-search-id="t1"]').exists()).toBe(true);
     expect(w.find(".gs-summary").text()).toContain("共 3 项结果");
+  });
+});
+
+describe("全局搜索：查询词只留在输入框 / 清除动作", () => {
+  it("结果摘要与分组标题都不回显查询词", async () => {
+    const w = mountSearch();
+    await flushPromises();
+    await search(w, "薄荷");
+    expect(w.find(".gs-summary").text()).toBe("共 3 项结果");
+    const titles = w.findAll(".gs-group-title").map((n) => n.text());
+    expect(titles).toEqual(["话题（1）", "知识（1）", "实体（1）"]);
+    // 状态 / 摘要 / 空态这些「说明文字」不再回显查询词（结果条目本身当然包含命中词）
+    const chrome = [w.find(".gs-status"), w.find(".gs-summary"), w.find(".gs-hint")]
+      .filter((node) => node.exists())
+      .map((node) => node.text())
+      .join(" ");
+    expect(chrome).not.toContain("薄荷");
+  });
+
+  it("同一行清除：清空输入、取消待执行的防抖、恢复输入焦点", async () => {
+    const w = mount(GlobalSearchPanel, {
+      props: { active: true, debounceMs: 0 },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    // 用真实防抖窗口：输入后立即清除，旧关键词的检索根本不该发出
+    await w.setProps({ debounceMs: 220 });
+    await w.find("input").setValue("薄荷");
+    const clear = w.find("[data-mp-search-clear]");
+    expect(clear.exists()).toBe(true);
+    // 清除动作与输入框在同一行
+    expect(w.find(".gs-bar").find("[data-mp-search-clear]").exists()).toBe(true);
+
+    await clear.trigger("click");
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    await flushPromises();
+
+    expect((w.find("input").element as HTMLInputElement).value).toBe("");
+    expect(w.find(".gs-summary").exists()).toBe(false);
+    expect(w.find(".gs-group").exists()).toBe(false);
+    expect(mocks.apiMock.listTopics).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(w.find("input").element);
+    w.unmount();
+    document.body.innerHTML = "";
+  });
+
+  it("清除立即作废在途的旧查询：迟到响应不得再落到界面", async () => {
+    const stale = deferred<{ topics: unknown[] }>();
+    mocks.apiMock.listTopics.mockImplementationOnce(() => stale.promise);
+    const w = mountSearch();
+    await flushPromises();
+    await w.find("input").setValue("薄荷");
+    await flushPromises();
+    expect(w.find(".gs-status").text()).toBe("正在搜索…");
+
+    await w.find("[data-mp-search-clear]").trigger("click");
+    await flushPromises();
+    stale.resolve({ topics: [{ ...TOPIC, topic_id: "t-stale", title: "旧结果" }] });
+    await flushPromises();
+
+    expect(w.find('[data-search-id="t-stale"]').exists()).toBe(false);
+    expect(w.find(".gs-summary").exists()).toBe(false);
+    expect(w.find(".gs-hint").exists()).toBe(false);
   });
 });
 

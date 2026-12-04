@@ -17,7 +17,7 @@
  * 结果点击只上报 hit（kind + 真实 id）：切哪个标签页、打开哪个条目由管理区决定，
  * 这样「搜索 → 打开条目 → 返回搜索结果」的上下文留在同一处。
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { api } from "../../services/api";
 import QInput from "../ui/QInput.vue";
 import QIconButton from "../ui/QIconButton.vue";
@@ -215,7 +215,31 @@ function scheduleSearch(raw: string): void {
   timer = window.setTimeout(() => void runSearch(raw), wait);
 }
 
-watch(query, (value) => scheduleSearch(value));
+watch(query, (value) => {
+  // 清空不是「换一个关键词」：立即作废旧查询（不等待防抖），也不给空搜索排新的计时器
+  if (!value.trim()) {
+    window.clearTimeout(timer);
+    void runSearch(value);
+    return;
+  }
+  scheduleSearch(value);
+});
+
+/** 输入框 DOM（清除后要把焦点还回去） */
+function inputEl(): HTMLInputElement | null {
+  return (inputRef.value as { $el?: HTMLInputElement } | null)?.$el ?? null;
+}
+
+/**
+ * 同一行里的清除动作：清空关键词 + 取消在途防抖 + 作废旧查询/旧来源请求 + 焦点回输入框。
+ * 三项都必须立即发生 —— 只把输入框置空的话，慢的旧响应还会落到界面上。
+ */
+function clearQuery(): void {
+  window.clearTimeout(timer);
+  if (query.value) query.value = "";
+  void runSearch("");
+  void nextTick(() => inputEl()?.focus?.());
+}
 
 /** 顶部刷新：用当前关键词重跑**全部**来源（不是只补失败的那一个） */
 function retry(): void {
@@ -239,10 +263,8 @@ watch(
 );
 
 async function nextTickFocus() {
-  const { nextTick } = await import("vue");
   await nextTick();
-  const el = (inputRef.value as { $el?: HTMLInputElement } | null)?.$el;
-  el?.focus?.();
+  inputEl()?.focus?.();
 }
 
 onMounted(() => {
@@ -261,6 +283,15 @@ onBeforeUnmount(() => window.clearTimeout(timer));
         placeholder="搜索话题、知识、实体…"
         aria-label="全局搜索"
       />
+      <!-- 清除与重新搜索在同一行：清除立刻取消防抖并作废旧查询，焦点留在输入框 -->
+      <QIconButton
+        v-if="hasQuery"
+        icon="close"
+        label="清除搜索"
+        data-mp-search-clear
+        size="sm"
+        @click="clearQuery"
+      />
       <QIconButton
         icon="refresh"
         label="重新搜索"
@@ -271,10 +302,11 @@ onBeforeUnmount(() => window.clearTimeout(timer));
       />
     </div>
 
-    <p v-if="loading" class="gs-status" role="status">正在搜索「{{ searchedFor }}」…</p>
+    <!-- 查询词只留在输入框里：这里只说状态，不回显关键词 -->
+    <p v-if="loading" class="gs-status" role="status">正在搜索…</p>
 
     <div class="gs-scroll" v-qio-scrollbar data-qio-fit data-mp-search-results data-scroll="search-results">
-      <p v-if="searchedFor && totalHits > 0" class="gs-summary mono">「{{ searchedFor }}」共 {{ totalHits }} 项结果</p>
+      <p v-if="searchedFor && totalHits > 0" class="gs-summary mono">共 {{ totalHits }} 项结果</p>
       <!-- 按来源「就地」呈现：失败来源只影响自己（错误 + 单源重试），其余结果照常可点 -->
       <template v-for="block in blocks" :key="block.key">
         <div
@@ -325,9 +357,7 @@ onBeforeUnmount(() => window.clearTimeout(timer));
           </button>
         </section>
       </template>
-      <p v-if="showEmpty" class="gs-hint">
-        「{{ searchedFor }}」没有匹配的话题、知识或实体。换个说法试试。
-      </p>
+      <p v-if="showEmpty" class="gs-hint" data-mp-search-empty>没有匹配结果</p>
     </div>
   </div>
 </template>

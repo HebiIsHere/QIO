@@ -386,6 +386,13 @@ const requestView = ref<PlanetTab | null>(null);
 const requestFocusId = ref<string | null>(null);
 const requestSeq = ref(0);
 const searchTicket = ref(0);
+/**
+ * 「回到话题列表」请求代号（星球 WebGL 降级的入口用）。
+ *
+ * 只把管理区切到记忆标签页还不够：记忆页可能正停在某个旧话题的概览/讨论记录里，
+ * 所以用独立代号要求它真的回到列表层（与定位某个话题是两条不同的信号）。
+ */
+const listTicket = ref(0);
 /** 用户**真的点了话题点**时同步给记忆页的话题 id（自动聚焦/重开都不算，避免无请求地展开） */
 const focusedTopicId = ref<string | null>(null);
 /** 管理区状态回传给根元素的只读验收属性（data-tab / data-view），不参与布局 */
@@ -872,6 +879,23 @@ function openSearch() {
   searchTicket.value += 1;
 }
 
+/**
+ * WebGL 降级卡的「打开话题列表」：走既有 request/intent 展开管理区并落到记忆标签页，
+ * 再用独立 ticket 要求记忆页回到列表（不是切完标签页还停在旧详情）。
+ */
+function openTopicList() {
+  requestManagement("topic", null);
+  listTicket.value += 1;
+}
+
+/**
+ * 搜索已关闭（返回按钮 / Esc 同一条恢复链）：把焦点交还页面工具行里真实的搜索入口。
+ * 这是「恢复焦点」的唯一落点，不在组件里伪造焦点。
+ */
+function onSearchClosed() {
+  pageToolsRef.value?.focusSearch?.();
+}
+
 /** 话题结束/恢复后刷新星球侧的话题清单（展示窗口 pin 用得到）；失败不清空已有列表 */
 async function refreshTopics() {
   try {
@@ -1237,11 +1261,9 @@ function onKeydown(e: KeyboardEvent) {
   // 最上层优先：管理区是用户刚打开的一层，Esc 先退它，再按才收起整个星球。
   // 管理区内部还有一层（搜索 / 待处理 / 整理记录）：先退到进入前的标签页，再退整个管理区。
   if (managementOpen.value) {
-    const wasSearch = manageView.value === "search";
     const handled = managementRef.value?.escapeLayer?.() ?? false;
     if (handled) {
-      // 退出搜索后焦点回到页面工具行里**真实的**搜索入口按钮（键盘用户不用重新摸路）
-      if (wasSearch) pageToolsRef.value?.focusSearch?.();
+      // 关搜索的焦点恢复由管理区的 search-closed 事件统一处理（返回按钮与 Esc 同一条链）
       return;
     }
     manage.setExpanded(false);
@@ -1679,6 +1701,7 @@ async function close() {
     :aria-hidden="open ? undefined : 'true'"
     :tabindex="open ? -1 : undefined"
     :data-planet-overlay="open ? '' : undefined"
+    :inert="open ? undefined : true"
     :class="{ entered, closing, settling, layers: layersIn, armed: stageArmed, curtain: curtainOn, ball: ballMode, tail: tailMode, managing: managingActive, stacked }"
     :style="[demoStyle, ballMode ? { opacity: String(ballOpacity) } : null]"
     :data-tab="manageTab"
@@ -1717,10 +1740,13 @@ async function close() {
             :focused-topic-id="focusedTopicId"
             :continue-busy="anchorBusy"
             :continue-error="anchorError"
+            :list-ticket="listTicket"
             @close="manage.setExpanded(false)"
             @state="onManageState"
             @topic-select="selectTopic"
             @continue="continueFrom"
+            @return-to-chat="close"
+            @search-closed="onSearchClosed"
             @topics-changed="refreshTopics"
           />
         </div>
@@ -1756,17 +1782,19 @@ async function close() {
       <span v-if="webglOK">WebGL · {{ fpsText }} fps · 视角: {{ cameraStateText }}</span>
       <span v-else>WebGL 不可用</span>
     </div>
-    <!-- WebGL 不可用时不白屏/黑屏：给一段可读的降级说明，管理功能仍可用 -->
+    <!-- WebGL 不可用时不白屏/黑屏：给一段可读的降级说明，并给一个可点的真实入口 -->
     <!-- 只有星球真正打开时才显示这段说明：球态（关着星球）下它压在对话页上，
          会变成「文字叠在聊天内容上」的观感问题（实测截图 planet-70-webgl-fallback） -->
-    <div v-if="!webglOK && !ballMode" class="webgl-fallback" role="alert">
+    <div v-if="!webglOK && !ballMode && open" class="webgl-fallback" role="alert">
       <div class="wf-card qio-card">
         <div class="wf-title serif">无法启用 3D 星球</div>
         <p class="wf-text">
           当前环境不支持 WebGL（或显卡驱动不可用），所以球面视图用不了。
-          话题数据不受影响：右侧面板里仍然可以查看话题、片段原文、知识与实体，
-          收起星球后也能继续对话。
+          话题数据不受影响：打开话题列表仍然可以查看话题、片段原文、知识与实体。
         </p>
+        <button class="qio-btn wf-action" type="button" data-mp-fallback-topic-list @click="openTopicList">
+          打开话题列表
+        </button>
       </div>
     </div>
     <!-- 首次数据加载失败：说明 + 重试，不拿空球冒充完整内容 -->
@@ -1807,10 +1835,15 @@ async function close() {
   background: transparent;
   /* 默认不可见：只有两种状态允许出现在屏幕上 —— 球态（入口小球）或已经进入的星球层。 */
   opacity: 0;
+  /* 关闭后常驻的渲染层不能拦对话页的点击：只有真正进入（.entered）才允许命中；
+     球态与关闭态一律穿透（球态另有规则，见下）。 */
+  pointer-events: none;
   transition: opacity var(--dur-exit) var(--ease-1-out);
 }
 .planet-view.ball,
 .planet-view.entered { opacity: 1; }
+/* 进入后才接收指针事件；球态 / 关闭态保持穿透（后者还要配合根层 inert 不接收焦点） */
+.planet-view.entered { pointer-events: auto; }
 /* ---- 球态（对话页常驻的入口小球）---- */
 .planet-view.ball {
   z-index: 10;
@@ -2059,23 +2092,40 @@ async function close() {
   border-radius: var(--qio-ui-radius);
 }
 .webgl-fallback {
-  position: absolute; inset: 0;
+  /* 与 .planet-content 同源：落在可见内容区（标题条之下、圆角窗之内），
+     不再用整窗 inset —— 否则卡片（尤其窄窗上下排布时）上半截会顶进标题条被裁掉。 */
+  position: absolute;
+  inset: var(--chrome-top) var(--window-frame-inset) var(--window-frame-inset) var(--window-frame-inset);
   /* 必须压在画布之上（.planet-stage 是 z-index: 2）：
      否则这段说明虽然存在、也有底色，但会被画布盖住，屏幕上什么都看不到。 */
   z-index: 60;
   display: flex; align-items: center; justify-content: center; padding: 0 24px;
+  /* 降级说明整块不拦星球/管理区的点击；只有它自己那颗真实按钮允许命中。 */
   pointer-events: none;
+}
+/* 管理区展开时给面板让位：右侧左右排布只占左半边，上下排布只占上方星球区，
+   降级卡永远不盖住已经展开的管理内容。 */
+.planet-view.managing:not(.stacked) .webgl-fallback {
+  right: calc(var(--window-frame-inset) + var(--mp-w));
+}
+.planet-view.managing.stacked .webgl-fallback {
+  inset: var(--chrome-top) var(--window-frame-inset) auto var(--window-frame-inset);
+  height: clamp(240px, 40vh, 360px);
 }
 /* 说明自己是一块有底色的卡片：不透明底 + 内边距 + 阴影。
    之前它只是一段裸文字，直接叠在对话内容上，看起来像界面坏了。 */
 .webgl-fallback .wf-card {
-  display: flex; flex-direction: column; gap: 10px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
   max-width: 440px; padding: 22px 24px; border-radius: var(--qio-ui-radius);
   background: var(--bg-elevated); border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-2);
+  /* 卡片本身不命中：只有下面的动作按钮可点，其余点击穿透到星球/对话页 */
+  pointer-events: none;
 }
 .webgl-fallback .wf-title { font-size: 19px; color: var(--text-strong); }
 .webgl-fallback .wf-text { font-size: 13px; color: var(--text-secondary); line-height: 1.75; }
+/* 降级卡里唯一可交互的局部：真实入口，键盘可达 */
+.webgl-fallback .wf-action { pointer-events: auto; }
 .load-error {
   /* #36：标题条实际底边用 --chrome-top；宽度按可见内容区收，不按整个客户区 */
   position: absolute; top: calc(var(--chrome-top) + 14px); left: 50%; transform: translateX(-50%);

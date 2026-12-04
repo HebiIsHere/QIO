@@ -605,6 +605,95 @@ describe("记忆星球页布局（本轮改版：内容区域 + 管理区）", (
     expect(w.find(".planet-content aside.panel").exists()).toBe(true);
     w.unmount();
   });
+
+  it("WebGL 降级卡给可点的「打开话题列表」：落到记忆页并真的回到列表（不是旧详情）", async () => {
+    const w = mountView(newPinia());
+    await flushPromises();
+    currentFake!.webglOK.value = false;
+    await nextTick();
+    const action = w.find("[data-mp-fallback-topic-list]");
+    expect(action.exists()).toBe(true);
+    expect(action.text()).toBe("打开话题列表");
+
+    // 先在管理区里停在某个话题详情
+    await toggleManagement(w);
+    await w.find('[data-topic-id="t1"]').trigger("click");
+    await flushPromises();
+    expect((w.find("[data-memory-overview]").element as HTMLElement).style.display).not.toBe("none");
+
+    await withReducedMotion(async () => {
+      await action.trigger("click");
+      await flushPromises();
+    });
+    expect(w.classes()).toContain("managing");
+    expect(w.attributes("data-tab")).toBe("memory");
+    // 列表层回来，旧话题详情不再是当前层
+    expect(w.find("[data-memory-topics]").attributes("style") ?? "").not.toContain("display: none");
+    expect((w.find("[data-memory-overview]").element as HTMLElement).style.display).toBe("none");
+    // 只是浏览入口：不发任何导航
+    expect(mocks.apiMock.setAnchor).not.toHaveBeenCalled();
+    expect(mocks.apiMock.continueFromHistory).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("降级卡只在星球打开时出现（关闭态不压在对话页上）", async () => {
+    const open = mountView(newPinia());
+    await flushPromises();
+    currentFake!.webglOK.value = false;
+    await nextTick();
+    expect(open.find(".webgl-fallback").exists()).toBe(true);
+    open.unmount();
+
+    const closed = mount(PlanetView, { props: { open: false }, global: { plugins: [newPinia()] } });
+    await flushPromises();
+    currentFake!.webglOK.value = false;
+    await nextTick();
+    expect(closed.find(".webgl-fallback").exists()).toBe(false);
+    closed.unmount();
+  });
+
+  it("关闭后的常驻渲染层不可聚焦、不再接收指针事件；重新打开才恢复", async () => {
+    const outside = document.createElement("button");
+    outside.textContent = "对话页控件";
+    document.body.appendChild(outside);
+    outside.focus();
+
+    const w = mount(PlanetView, { props: { open: false }, attachTo: document.body, global: { plugins: [newPinia()] } });
+    await flushPromises();
+    expect((w.element as HTMLElement).hasAttribute("inert")).toBe(true);
+    expect(document.activeElement).toBe(outside);
+
+    await w.setProps({ open: true });
+    await flushPromises();
+    expect((w.element as HTMLElement).hasAttribute("inert")).toBe(false);
+    w.unmount();
+    document.body.innerHTML = "";
+  });
+
+  it("管理区「回到对话」：只关星球层，不发导航、不动待接续", async () => {
+    const pinia = newPinia();
+    const session = useSessionStore();
+    session.currentTopicId = "t1";
+    session.anchorFragmentId = "f-old";
+    session.anchorHistoric = true;
+    session.setPendingContinuation({ intentId: "intent_A", sourceTitle: "历史片段 A" });
+    const w = mountView(pinia);
+    await flushPromises();
+    await toggleManagement(w);
+    await w.find('[data-topic-id="t1"]').trigger("click");
+    await flushPromises();
+
+    await withReducedMotion(async () => {
+      await w.find("[data-memory-overview] [data-memory-return-chat]").trigger("click");
+      await flushPromises();
+    });
+    expect(w.emitted("close")).toBeTruthy();
+    expect(mocks.apiMock.setAnchor).not.toHaveBeenCalled();
+    expect(mocks.apiMock.continueFromHistory).not.toHaveBeenCalled();
+    expect(session.anchorFragmentId).toBe("f-old");
+    expect(session.pendingContinuation).toMatchObject({ intentId: "intent_A" });
+    w.unmount();
+  });
 });
 
 describe("PlanetView 图形诊断可见性（任务04 A1/A7）", () => {
@@ -902,6 +991,21 @@ describe("PlanetView 搜索：Esc 退出与焦点返回（#32）", () => {
 
     expect(w.attributes("data-view")).toBe("search");
     expect(w.classes()).toContain("managing");
+    w.unmount();
+  });
+
+  it("子页导航「返回」关闭搜索：与 Esc 同一条恢复链，焦点回到搜索入口", async () => {
+    const w = mountView(newPinia(), true);
+    await flushPromises();
+    const input = await openSearchView(w);
+    input.focus();
+    await withReducedMotion(async () => {
+      await w.find("[data-mp-context-back]").trigger("click");
+      await flushPromises();
+    });
+    expect(w.attributes("data-view")).toBe("tabs");
+    expect(w.classes()).toContain("managing");
+    expect(document.activeElement).toBe(w.find("[data-mp-search-open]").element);
     w.unmount();
   });
 

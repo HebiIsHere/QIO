@@ -50,13 +50,23 @@ const props = withDefaults(
     /** 锚点切换的进行中 / 失败原因由父级给（真实状态只有一个来源） */
     continueBusy?: boolean;
     continueError?: string;
+    /**
+     * 「回到话题列表」请求代号（星球 WebGL 降级的「打开话题列表」入口用）。
+     * 每次自增都要求回到列表层：只切到记忆标签页还不够，旧的话题详情会留在原地。
+     */
+    listTicket?: number;
   }>(),
-  { focusTopicId: null, focusTicket: 0, continueBusy: false, continueError: "" },
+  { focusTopicId: null, focusTicket: 0, continueBusy: false, continueError: "", listTicket: 0 },
 );
 
 const emit = defineEmits<{
   /** 列表里选了一个话题：星球同步聚焦（只是浏览） */
   "topic-select": [topicId: string];
+  /**
+   * 当前话题概览的「回到对话」：只关闭星球层。
+   * 不改历史锚点、不清待接续、**不发任何导航请求**（与 continue 是两条独立路径）。
+   */
+  "return-to-chat": [];
   /**
    * 继续讨论 / 从这里继续：走既有的锚点切换机制（父级执行）。
    * `historic` 必须一起给：选的是**当前开放片段**时仍属于「落到当前位置」，
@@ -108,6 +118,15 @@ const currentTopicLabel = computed(() => {
 });
 
 const browsingIsCurrent = computed(() => isCurrentTopic(openedTopicId.value, session.currentTopicId));
+/**
+ * 对话当前位置是否停在一段历史片段上。
+ * 只有这时「到最新位置」才是一个真实有意义的显式动作（否则我们已经在最新处）。
+ */
+const anchorIsHistoric = computed(() => session.anchorHistoric === true);
+/** 同话题 + 停在历史位置：才提供独立的显式「到最新位置」 */
+const showLatestAction = computed(
+  () => browsingIsCurrent.value && anchorIsHistoric.value && !props.continueBusy,
+);
 
 /** 概览顶部的「讨论记录预览」：最新一段的摘要（没有摘要就不编造内容） */
 const previewFragment = computed<TopicDetailFragment | null>(() => {
@@ -125,6 +144,15 @@ const detailFacts = computed(() => {
   return parts.join(" · ");
 });
 
+/**
+ * 概览里的三组内容全部从真实 TopicDetail 派生：
+ * 只有真有数据的组才画；三组全空时合并成一条空态（不是三段「还没有…」）。
+ */
+const fragmentCount = computed(() => detail.value?.fragments.length ?? 0);
+const knowledgeCount = computed(() => detail.value?.knowledge.length ?? 0);
+const entityCount = computed(() => detail.value?.entities.length ?? 0);
+const hasRelated = computed(() => fragmentCount.value + knowledgeCount.value + entityCount.value > 0);
+
 const selectedFragment = computed<TopicDetailFragment | null>(() => {
   const id = selectedFragmentId.value;
   if (!id) return null;
@@ -133,19 +161,24 @@ const selectedFragment = computed<TopicDetailFragment | null>(() => {
 
 const continueHint = computed(() => {
   if (mode.value === "record") {
-    return selectedFragmentId.value ? "" : "先选一段讨论记录，再从那个位置继续。";
+    if (!selectedFragmentId.value) return "先选一段讨论记录，再从那个位置继续。";
+    return browsingIsCurrent.value
+      ? "从这里继续会把对话位置移到这段记录；收起星球不会改变位置。"
+      : "从这里继续会把对话起点切换到这段记录，然后回到对话。";
   }
-  return browsingIsCurrent.value
-    ? "这是对话当前的话题；浏览不会改变对话位置。"
-    : "继续讨论会把对话起点切换到这个话题的最新位置，然后回到对话。";
+  if (browsingIsCurrent.value) {
+    return showLatestAction.value
+      ? "这是对话当前的话题，当前停在历史位置：「回到对话」保持原位置，「到最新位置」才会改变对话位置。"
+      : "这是对话当前的话题；「回到对话」只关闭星球层，不改变对话位置。";
+  }
+  return "「继续这个话题」会把对话起点切换到这个话题的最新位置，然后回到对话。";
 });
 
+/** 概览/记录主按钮文案：同话题不再假装「继续」，只有浏览别的才需要「继续这个话题」 */
 const continueLabel = computed(() => {
   if (props.continueBusy) return "切换中…";
-  if (mode.value === "record" && selectedFragmentId.value) {
-    return "从这里继续";
-  }
-  return browsingIsCurrent.value ? "回到对话继续" : "继续讨论（切换到这个话题）";
+  if (mode.value === "record" && selectedFragmentId.value) return "从这里继续";
+  return "继续这个话题";
 });
 
 const canContinue = computed(() => {
@@ -211,6 +244,12 @@ async function openTopic(topicId: string) {
   }
   openedTopicId.value = topicId;
   selectedFragmentId.value = null;
+  /**
+   * 打开另一个话题 = 上一段讨论记录的分页作废。
+   * 只清 page 数组还不够：在途的旧请求返回时序号仍匹配，会把旧话题的消息落进
+   * 新话题的记录层（「新话题收到旧分页」）。所以这里必须推进 pageSeq。
+   */
+  pageSeq += 1;
   page.value = { items: [], total: 0 };
   pageError.value = "";
   mode.value = "overview";
@@ -283,6 +322,29 @@ watch(
   },
   { immediate: true },
 );
+
+/**
+ * 星球降级入口的「打开话题列表」：只切到记忆标签页还不够 —— 这里可能正停在
+ * 某个话题的概览/记录里，请求代号要求真的回到列表层。
+ */
+watch(
+  () => props.listTicket,
+  (ticket) => {
+    if (ticket > 0) backToList();
+  },
+);
+
+/** 当前话题概览的「回到对话」：只关星球层，不发导航、不动待接续 */
+function returnToChat() {
+  emit("return-to-chat");
+}
+
+/** 同话题、停在历史位置时的显式「到最新位置」：这是唯一会移动对话位置的按钮 */
+function goToLatest() {
+  const topicId = openedTopicId.value;
+  if (!topicId || props.continueBusy) return;
+  emit("continue", { topicId, fragmentId: null, historic: false });
+}
 
 onMounted(() => void loadTopics());
 </script>
@@ -390,44 +452,39 @@ onMounted(() => void loadTopics());
           <button class="qio-btn mini" type="button" @click="openedTopicId && loadDetail(openedTopicId)">重试</button>
         </div>
         <template v-else-if="detail">
-          <h2 class="serif mt-title">{{ detail.name }}</h2>
+          <!-- 话题名只出现这一处；是当前对话就在名字后面直接标状态，不再写一遍「正在浏览」 -->
+          <div class="mt-heading">
+            <h2 class="serif mt-title">{{ detail.name }}</h2>
+            <span v-if="browsingIsCurrent" class="mt-current-badge" data-memory-current>当前对话</span>
+          </div>
           <p v-if="detail.summary" class="mt-summary">{{ detail.summary }}</p>
           <p class="mt-facts mono">{{ detailFacts }}</p>
           <div v-if="detail.keywords?.length" class="mt-keywords">
             <span v-for="k in detail.keywords.slice(0, 6)" :key="k" class="qio-tag">{{ k }}</span>
           </div>
 
-          <!-- 浏览的话题 ≠ 对话当前话题：两个概念并排写清，不留歧义 -->
-          <dl class="mt-identity">
-            <div class="id-row">
-              <dt>正在浏览</dt>
-              <dd>{{ detail.name }}</dd>
-            </div>
+          <!-- 只有浏览别的才需要交代「对话现在在哪」：同话题时上面已经标成「当前对话」 -->
+          <dl v-if="!browsingIsCurrent" class="mt-identity">
             <div class="id-row">
               <dt>对话当前话题</dt>
               <dd class="mono">{{ currentTopicLabel }}</dd>
             </div>
           </dl>
 
-          <section class="mt-section">
-            <h3 class="mt-section-title serif">讨论记录</h3>
+          <!-- 三组内容只画有真实数据的；全空时合并成一条空态 -->
+          <section v-if="fragmentCount" class="mt-section" data-memory-group="fragments">
+            <h3 class="mt-section-title serif">讨论记录（{{ fragmentCount }} 个片段）</h3>
             <p v-if="previewFragment" class="mt-preview">
               {{ previewFragment.summary || "（这一段的摘要还没生成）" }}
             </p>
-            <p v-else class="mt-hint">这个话题还没有讨论记录。</p>
-            <button
-              v-if="detail.fragments.length"
-              class="qio-btn mini mt-open-record"
-              type="button"
-              @click="openRecord"
-            >
+            <button class="qio-btn mini mt-open-record" type="button" @click="openRecord">
               查看讨论记录
             </button>
           </section>
 
-          <section class="mt-section">
-            <h3 class="mt-section-title serif">关联知识</h3>
-            <div v-if="detail.knowledge.length" class="mt-chips">
+          <section v-if="knowledgeCount" class="mt-section" data-memory-group="knowledge">
+            <h3 class="mt-section-title serif">关联知识（{{ knowledgeCount }}）</h3>
+            <div class="mt-chips">
               <button
                 v-for="k in detail.knowledge"
                 :key="k.id"
@@ -439,12 +496,11 @@ onMounted(() => void loadTopics());
                 {{ k.content }}
               </button>
             </div>
-            <p v-else class="mt-hint">这个话题还没有关联知识。</p>
           </section>
 
-          <section class="mt-section">
-            <h3 class="mt-section-title serif">关联实体</h3>
-            <div v-if="detail.entities.length" class="mt-chips">
+          <section v-if="entityCount" class="mt-section" data-memory-group="entities">
+            <h3 class="mt-section-title serif">关联实体（{{ entityCount }}）</h3>
+            <div class="mt-chips">
               <button
                 v-for="e in detail.entities"
                 :key="e.id"
@@ -456,14 +512,40 @@ onMounted(() => void loadTopics());
                 {{ e.name }}
               </button>
             </div>
-            <p v-else class="mt-hint">这个话题还没有关联实体。</p>
           </section>
+
+          <p v-if="!hasRelated" class="mt-hint mt-empty" data-memory-empty>
+            这个话题还没有讨论记录、关联知识或关联实体。可以在对话里继续讨论。
+          </p>
         </template>
       </div>
       <div v-if="detail && !detailLoading" class="mt-actions">
         <p v-if="continueHint" class="mt-action-hint">{{ continueHint }}</p>
         <p v-if="continueError" class="mt-error" role="alert">{{ continueError }}</p>
+        <!-- 浏览当前话题：主按钮只关星球层；「到最新位置」才是真的移动对话位置 -->
+        <template v-if="browsingIsCurrent">
+          <button
+            class="qio-btn primary mt-continue"
+            type="button"
+            data-memory-return-chat
+            :disabled="continueBusy"
+            @click="returnToChat"
+          >
+            回到对话
+          </button>
+          <button
+            v-if="showLatestAction"
+            class="qio-btn mini mt-latest"
+            type="button"
+            data-memory-latest
+            :disabled="continueBusy"
+            @click="goToLatest"
+          >
+            到最新位置
+          </button>
+        </template>
         <button
+          v-else
           class="qio-btn primary mt-continue"
           type="button"
           data-memory-continue
@@ -534,6 +616,16 @@ onMounted(() => void loadTopics());
         >
           {{ continueLabel }}
         </button>
+        <button
+          v-if="showLatestAction"
+          class="qio-btn mini mt-latest"
+          type="button"
+          data-memory-latest
+          :disabled="continueBusy"
+          @click="goToLatest"
+        >
+          到最新位置
+        </button>
       </div>
     </section>
   </div>
@@ -582,10 +674,32 @@ onMounted(() => void loadTopics());
 .mt-scroll :where(p, li, dd, dt, span, h2, h3, button) {
   overflow-wrap: anywhere;
 }
+.mt-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0 var(--sp-2);
+}
+.mt-heading .mt-title {
+  margin: 0;
+}
 .mt-title {
   margin: var(--sp-3) 0 var(--sp-2);
   font-size: var(--fs-md);
   color: var(--text-strong);
+}
+/* 「当前对话」是状态不是标题：跟在唯一一处话题名后面，安静但一眼可见 */
+.mt-current-badge {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--accent-soft);
+  border-radius: var(--qio-ui-radius);
+  background: var(--accent-soft);
+  color: var(--link);
+  font-family: var(--sans);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
 }
 .mt-summary {
   margin: 0 0 var(--sp-2);
@@ -871,6 +985,16 @@ onMounted(() => void loadTopics());
   width: 100%;
   height: 38px;
   font-size: var(--fs-base);
+}
+/* 同话题的显式「到最新位置」：次一级动作，与主按钮同宽排在下方 */
+.mt-latest {
+  width: 100%;
+  margin-top: var(--sp-2);
+  height: 32px;
+  font-size: var(--fs-sm);
+}
+.mt-empty {
+  margin-top: var(--sp-4);
 }
 .mt-continue:disabled {
   opacity: 0.55;
