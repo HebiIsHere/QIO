@@ -98,7 +98,7 @@
 ### Task 7: 验证与交付
 
 - [x] `npx vue-tsc --noEmit`（exit 0）
-- [x] 定向 16 文件 / 203 用例 + 新增 chrome 命中区用例
+- [x] 定向 16 文件 / 206 用例（含新增 chrome 命中区用例）；前端全量 5671/5672，唯一失败为无关联的既有交互草稿偶发用例（单跑 6/6 通过）
 - [x] 后端 `tests/test_cv_task_feed.py`（8 passed）
 - [x] Edge CDP 浏览器几何与交互证据（`_lead-logs/qio036-visual/`）
 - [ ] 原生 Tauri 桌面壳验收（UNVERIFIED：本机本轮未启动安装版壳）

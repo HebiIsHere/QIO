@@ -63,7 +63,8 @@
 
 前端：
 
-- `npx vitest run` 定向 16 文件 → **203 passed**（本轮最终新增 WindowChrome 命中区用例后 205 passed 级；最终以全量/定向日志为准）。
+- `npx vitest run` 定向 16 文件 → **206 passed**（测试文件 16/16）。
+- 前端全量 `npx vitest run` → **639 passed / 640 files；5671 passed / 5672 tests**。唯一失败是既有交互草稿用例 `recovery-a-integration-n6-store-input.test.ts` 的 `code` 子例（全量并行下偶发，单独复跑 6/6 passed；本轮未改该文件与相关 store）。
 - `npx vue-tsc --noEmit` → exit 0。
 - `python scripts/check_docs.py` → 通过（138 个里程碑条目）。
 - `git diff --check` → 干净。
