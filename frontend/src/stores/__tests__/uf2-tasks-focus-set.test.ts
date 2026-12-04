@@ -133,15 +133,68 @@ describe("uf2 focusTasks 集合定位", () => {
     expect(tasks.focusError).toContain("1 项任务没有找到");
   });
 
-  it("uf2- 全部目标都找不到：刷新快照后仍然没有 → focusError 说明，不静默成功", async () => {
+  it("uf2- 全部目标都找不到：只给「未找到对应任务」，不暗示已经删除", async () => {
     feed(page([]));
     const tasks = makeStore();
     await tasks.refresh("current");
 
-    await tasks.focusTasks(["tool:none"]);
+    const result = await tasks.focusTasks(["tool:none"]);
     expect(tasks.focusTarget).toBeNull();
     expect(tasks.focusTargets).toEqual([]);
-    expect(tasks.focusError).toContain("没有找到");
+    expect(tasks.focusError).toBe("未找到对应任务");
+    expect(tasks.focusError).not.toContain("仍可在左侧");
+    expect(result).toMatchObject({ ok: false, requested: 1, found: 0, message: "未找到对应任务" });
+  });
+
+  it("uf2- 命中结果返回 ok，并清掉上一次失败提示", async () => {
+    feed(page([item("tool:found")]));
+    const tasks = makeStore();
+    await tasks.refresh("current");
+
+    const miss = await tasks.focusTasks(["tool:none"]);
+    expect(miss.ok).toBe(false);
+    const hit = await tasks.focusTasks(["tool:found"]);
+    expect(hit.ok).toBe(true);
+    expect(hit.message).toBe("");
+    expect(tasks.focusError).toBe("");
+  });
+
+  it("uf2- 消息卡自行反馈时不把同一失败写进任务栏 focusError", async () => {
+    feed(page([]));
+    const tasks = makeStore();
+    await tasks.refresh("current");
+
+    const result = await tasks.focusTask("tool:none", { surfaceError: false });
+    expect(result.ok).toBe(false);
+    expect(result.message).toBe("未找到对应任务");
+    expect(tasks.focusError).toBe("");
+  });
+
+  it("uf2- 快速连续定位：较早的异步查找不能覆盖最后一次点击", async () => {
+    feed(page([item("tool:last")]));
+    const tasks = makeStore();
+    await tasks.refresh("current");
+
+    // 第一次是缺失目标（会 await 刷新快照），第二次立即命中；第一次晚返回时必须作废。
+    const first = tasks.focusTask("tool:none");
+    const second = tasks.focusTask("tool:last");
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+    expect(firstResult.ok).toBe(false);
+    expect(secondResult.ok).toBe(true);
+    expect(tasks.focusTargets).toEqual(["tool:last"]);
+    expect(tasks.focusTarget?.id).toBe("tool:last");
+    expect(tasks.focusError).toBe("");
+  });
+
+  it("uf2- hasTask 只认任务栏真实条目：memory_search 不会因为存在执行记录 id 而可定位", async () => {
+    feed(page([item("tool:tr_read")]), page([item("tool:tr_old")]));
+    const tasks = makeStore();
+    await tasks.refresh("current");
+    await tasks.refresh("history");
+
+    expect(tasks.hasTask("tool:tr_read")).toBe(true);
+    expect(tasks.hasTask("tool:tr_old")).toBe(true);
+    expect(tasks.hasTask("tool:tr_memory")).toBe(false);
   });
 
   it("uf2- 任务列表接口不可用：focusError 说明「暂不可用」，不假装定位成功", async () => {

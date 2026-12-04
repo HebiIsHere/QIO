@@ -101,14 +101,9 @@ function closeSearch(reason?: "escape" | "dismiss"): void {
   });
 }
 
-/** 搜索入口按钮：Esc 关闭搜索的唯一合理焦点落点（在设置导航里常驻）。 */
+/** 搜索入口（12）：输入框在顶部全局栏中部；Esc 关闭后焦点回到这里。 */
 function focusSearchEntry(): void {
-  rootRef.value?.querySelector<HTMLElement>('[data-testid="settings-search-entry"]')?.focus();
-}
-
-function toggleSearch(): void {
-  if (searchOpen.value) closeSearch();
-  else openSearch();
+  searchPanelRef.value?.focusInput();
 }
 
 function returnToResults(): void {
@@ -232,13 +227,11 @@ onUnmounted(() => {
       :categories="SETTINGS_CATEGORIES"
       :active="activeCategory"
       :narrow="narrow"
-      :search-open="searchOpen"
       :can-return-to-search="canReturnToSearch"
       :back-label="backLabel"
       :back-description="backDescription"
       @select="selectCategory"
       @back="backToSource"
-      @toggle-search="toggleSearch"
       @return-to-results="returnToResults"
     />
 
@@ -250,6 +243,7 @@ onUnmounted(() => {
         @update:query="searchQuery = $event"
         @select="onSearchSelect"
         @close="closeSearch($event)"
+        @open="openSearch"
       />
 
       <div v-show="!searchOpen" ref="panelsRef" class="set-panels" data-testid="settings-panels">

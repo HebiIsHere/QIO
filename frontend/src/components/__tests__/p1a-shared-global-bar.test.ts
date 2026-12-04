@@ -172,9 +172,10 @@ describe("互动页与对话页共用同一条全局栏", () => {
     await flushPromises();
     expect(document.documentElement.style.getPropertyValue(TITLEBAR_PROPERTY)).toBe("70px");
 
+    // 12：设置页也纳入同一条全局栏，标题条保持 70px。
     setRouteName("settings");
     await flushPromises();
-    expect(document.documentElement.style.getPropertyValue(TITLEBAR_PROPERTY)).toBe("56px");
+    expect(document.documentElement.style.getPropertyValue(TITLEBAR_PROPERTY)).toBe("70px");
 
     setRouteName("interactive");
     await flushPromises();
@@ -184,13 +185,20 @@ describe("互动页与对话页共用同一条全局栏", () => {
     expect(document.documentElement.style.getPropertyValue(TITLEBAR_PROPERTY)).toBe("56px");
   });
 
-  it("设置 / 调试等其他页面仍是原来的短标题条，不显示设置入口", async () => {
+  it("设置页纳入全局栏；调试等其他页面仍是原来的短标题条，不显示设置入口", async () => {
     setRouteName("settings");
     const w = await mountChrome();
-    expect(w.find(".window-chrome").classes()).not.toContain("conversation-bar");
+    expect(w.find(".window-chrome").classes()).toContain("conversation-bar");
     expect(w.find('button[aria-label="设置"]').exists()).toBe(false);
-    expect(document.documentElement.style.getPropertyValue(TITLEBAR_PROPERTY)).toBe("");
+    expect(document.documentElement.style.getPropertyValue(TITLEBAR_PROPERTY)).toBe("70px");
     w.unmount();
+
+    setRouteName("debug");
+    const debug = await mountChrome();
+    expect(debug.find(".window-chrome").classes()).not.toContain("conversation-bar");
+    expect(debug.find('button[aria-label="设置"]').exists()).toBe(false);
+    expect(document.documentElement.style.getPropertyValue(TITLEBAR_PROPERTY)).toBe("");
+    debug.unmount();
   });
 });
 

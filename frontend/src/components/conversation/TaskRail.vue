@@ -269,7 +269,12 @@ onBeforeUnmount(() => {
     <p v-if="summaryText" class="rail-summary mono">{{ summaryText }}</p>
 
     <p v-if="tasks.connectionHint" class="rail-warn" role="status">{{ tasks.connectionHint }}</p>
-    <p v-if="tasks.focusError" class="rail-warn" role="alert">{{ tasks.focusError }}</p>
+    <p
+      v-if="tasks.focusError"
+      class="rail-warn"
+      data-test="task-rail-focus-error"
+      role="alert"
+    >{{ tasks.focusError }}</p>
     <div v-if="tasks.feedback" class="rail-feedback" role="status">
       <span>{{ tasks.feedback }}</span>
       <QIconButton

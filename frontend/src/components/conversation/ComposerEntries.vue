@@ -466,6 +466,8 @@ const panelTitle = computed(() => {
   min-width: 0;
 }
 .panel {
+  /* 打开的面板是真实交互区：只有它（和按钮）接收点击，空白仍可滚动 / 选择正文。 */
+  pointer-events: auto;
   margin-bottom: 8px;
   min-width: 0;
   border: 1px solid var(--border-subtle);
@@ -565,12 +567,15 @@ const panelTitle = computed(() => {
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
+  /* 行容器不拦截点击：只有真实按钮可点，按钮之间的空白交给消息区。 */
+  pointer-events: none;
   /* 入口按钮行与胶囊之间统一 12px；上方的间距由消息区自身 padding-bottom 12px 提供
      （配合 ComposerDock 里 .composer-entries:has(.entry-row) 去掉底部外边距）。 */
   padding: 0 0 var(--chat-pad-bottom, 12px);
 }
 .entry-btn {
   position: relative;
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;

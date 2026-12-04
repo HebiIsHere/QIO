@@ -19,7 +19,7 @@ import { useChatViewportStore, type SavedReadingPosition } from "../stores/chatV
 import MessageItem from "./MessageItem.vue";
 import TurnProcess from "./TurnProcess.vue";
 import ContinueBar from "./ContinueBar.vue";
-import { turnLabel } from "../utils/turnLabel";
+import { hasUserMessageTime, turnLabel } from "../utils/turnLabel";
 import { prefersReducedMotion } from "../utils/motion";
 import { contentViewport } from "../utils/windowFrame";
 import { groupTurns, visibleIntentExecutionMessages, type StreamTurn } from "../stores/session";
@@ -485,10 +485,25 @@ function composerIsFloating(): boolean {
   if (!panel) return true;
   return getComputedStyle(panel).position === "fixed";
 }
-function applyComposerPad(height: number) {
+/**
+ * 消息流底部余量。
+ *
+ * v2 起输入区是正常流布局，不再需要给悬浮输入区补高度；但输入框上方的辅助按钮行
+ * 现在是**覆盖在消息上**的浮层，必须单独补一块余量，滚到底时最后一行才不会藏在
+ * 按钮 / 展开面板后面。浮层高度由 composerMetrics 实时给出（出现、换行、展开面板
+ * 都会变），余量跟着变；只改 padding-bottom，不改变已读内容的视觉位置。
+ */
+function applyComposerPad(metrics: { height: number; entriesHeight?: number }) {
   const el = containerRef.value;
   if (!el) return;
-  el.style.paddingBottom = composerIsFloating() ? `${Math.round(height) + 16}px` : "";
+  const floatingBase = composerIsFloating() ? Math.round(metrics.height) + 16 : 0;
+  const entries = Math.max(0, Math.round(Number(metrics.entriesHeight) || 0));
+  // 12px 是消息区自身的上下节奏；再加 8px 让最后一行与浮层之间仍有呼吸。
+  const overlay = entries > 0 ? entries + 12 + 8 : 0;
+  const next = floatingBase + overlay;
+  el.style.paddingBottom = next > 0 ? `${next}px` : "";
+  // 正在跟随底部：余量变化后重新贴底，最后一行仍然完整可见。
+  if (overlay > 0 && followBottom.value && !restoring) scrollToBottom();
 }
 
 /** 内容加载（图片 / 嵌入资源）或窗口尺寸变化：恢复成功后只做有界的后续校正 */
@@ -531,7 +546,7 @@ onMounted(() => {
     if (spacerRef.value) streamObserver.observe(spacerRef.value);
   }
   // 输入区尺寸由共享量测负责观察（含「输入框比本视图晚挂载」的有限次重试）
-  unsubscribeComposer = subscribeComposerMetrics(({ height }) => applyComposerPad(height));
+  unsubscribeComposer = subscribeComposerMetrics((metrics) => applyComposerPad(metrics));
   // 字体加载会改变行高与换行：恢复成功后做一次有界校正
   if (typeof document !== "undefined" && document.fonts?.ready) {
     void document.fonts.ready.then(() => maybeSettleCorrect());
@@ -1122,6 +1137,16 @@ function formatTime(iso?: string): string {
 }
 
 /**
+ * 轮次标题是否还需要显示时间（07）。
+ *
+ * 用户消息本身已经显示发送时间；这一轮有用户消息时，轮次标题只留轮次编号，
+ * 不把同一分钟再写一遍。没有用户消息的轮次（恢复 / 系统产生的过程）保留时间。
+ */
+function showsTurnTimestamp(turn: StreamTurn): boolean {
+  return !hasUserMessageTime(turn.parts.user);
+}
+
+/**
  * 当前轮是否已经有过程区，并且这一轮的运行状态由过程区状态行表达。
  *
  * 契约 §1.5 的归并要求：有过程区时，全局状态条不再显示同一条状态 ——
@@ -1226,7 +1251,9 @@ const phaseLabel = computed(() => {
           <div class="turn-meta">
             <span class="who">{{ labelOf(turns[item.index]) }}</span>
             <span class="bar"></span>
-            <span class="ts">{{ formatTime(turns[item.index].startedAt) }}</span>
+            <span v-if="showsTurnTimestamp(turns[item.index])" class="ts">
+              {{ formatTime(turns[item.index].startedAt) }}
+            </span>
           </div>
           <!-- 用户消息：这一轮的起点 -->
           <MessageItem
@@ -1320,8 +1347,15 @@ const phaseLabel = computed(() => {
   overflow-x: clip;
   /* 左右留白 = 消息框的统一内边距（输入区读同一个 --chat-pad-inline）。
      星球入口已经移进输入行内部，不再需要 ≤1400px 时给浮动球预留的 132px 右让位。 */
-  /* 上下对称 12px：与卡片间距 / 输入区内缩同一套节奏（此前上 20 / 下 12）。 */
-  padding: 12px var(--chat-pad-inline, 12px);
+  /*
+   * 右侧预留区 = 自绘滚动条的**操作区域**宽度（轨道命中带 + 到宿主边缘的距离）。
+   * 指示条显示 / 隐藏都不改正文宽度；轮次时间与用户消息右侧的粉色竖线因此停在
+   * 预留区左侧，不会贴着滑块。上下左右其余方向仍用 12px 的阅读节奏。
+   */
+  --chat-scrollbar-gutter: calc(
+    var(--scroll-rail-inset, 3px) + var(--scroll-indicator-hit, 14px)
+  );
+  padding: 12px var(--chat-scrollbar-gutter) 12px var(--chat-pad-inline, 12px);
   /* 原生滚动条外观由 styles/scroll.css 全局消除（不预留轨道空白）；
      本区域的指示条由 v-qio-scrollbar 提供，不再写 scrollbar-width: thin。 */
   /* 表面（边框/圆角/底色）由外层 .chat-box 承担，消息流自己不再画一层底 */

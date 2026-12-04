@@ -146,6 +146,9 @@ describe("uf2 TaskRail 集合定位", () => {
 
     const alert = w.find('.rail-warn[role="alert"]');
     expect(alert.exists()).toBe(true);
-    expect(alert.text()).toContain("没有找到");
+    expect(alert.text()).toBe("未找到对应任务");
+    // 未确认删除时不能暗示「已经被清理」，也不再加第二句去左侧逐条查看。
+    expect(alert.text()).not.toContain("清理");
+    expect(alert.text()).not.toContain("逐条查看");
   });
 });

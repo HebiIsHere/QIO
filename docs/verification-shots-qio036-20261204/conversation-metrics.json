@@ -1,0 +1,137 @@
+{
+  "found": true,
+  "pageId": "5FEEADC1C8656AF5587114DC6AD75A2B",
+  "bottom": {
+    "stream": {
+      "x": 341,
+      "y": 163,
+      "w": 1062,
+      "h": 634,
+      "bottom": 797,
+      "right": 1403
+    },
+    "streamPaddingRight": "17px",
+    "streamPaddingBottom": "54px",
+    "dock": {
+      "x": 341,
+      "y": 797,
+      "w": 1062,
+      "h": 66,
+      "bottom": 863,
+      "right": 1403
+    },
+    "pill": {
+      "x": 455,
+      "y": 797,
+      "w": 860,
+      "h": 54,
+      "bottom": 851,
+      "right": 1315
+    },
+    "entries": {
+      "x": 455,
+      "y": 755,
+      "w": 860,
+      "h": 34,
+      "bottom": 789,
+      "right": 1315
+    },
+    "row": {
+      "x": 455,
+      "y": 755,
+      "w": 860,
+      "h": 34,
+      "bottom": 789,
+      "right": 1315
+    },
+    "rail": {
+      "x": 1395,
+      "y": 101,
+      "w": 14,
+      "h": 768,
+      "bottom": 869,
+      "right": 1409
+    },
+    "userRight": 1300,
+    "scroll": {
+      "top": 0,
+      "height": 810,
+      "client": 634
+    },
+    "entriesVisible": true,
+    "backLatest": true,
+    "turnMeta": [
+      "第 01 轮",
+      "第 02 轮"
+    ],
+    "cards": [],
+    "taskRailError": ""
+  },
+  "top": {
+    "stream": {
+      "x": 341,
+      "y": 163,
+      "w": 1062,
+      "h": 634,
+      "bottom": 797,
+      "right": 1403
+    },
+    "streamPaddingRight": "17px",
+    "streamPaddingBottom": "54px",
+    "dock": {
+      "x": 341,
+      "y": 797,
+      "w": 1062,
+      "h": 66,
+      "bottom": 863,
+      "right": 1403
+    },
+    "pill": {
+      "x": 455,
+      "y": 797,
+      "w": 860,
+      "h": 54,
+      "bottom": 851,
+      "right": 1315
+    },
+    "entries": {
+      "x": 455,
+      "y": 743,
+      "w": 860,
+      "h": 34,
+      "bottom": 777,
+      "right": 1315
+    },
+    "row": {
+      "x": 455,
+      "y": 743,
+      "w": 860,
+      "h": 34,
+      "bottom": 777,
+      "right": 1315
+    },
+    "rail": {
+      "x": 1386,
+      "y": 166,
+      "w": 14,
+      "h": 628,
+      "bottom": 794,
+      "right": 1400
+    },
+    "userRight": 1300,
+    "scroll": {
+      "top": 0,
+      "height": 810,
+      "client": 634
+    },
+    "entriesVisible": true,
+    "backLatest": true,
+    "turnMeta": [
+      "第 01 轮",
+      "第 02 轮"
+    ],
+    "cards": [],
+    "taskRailError": ""
+  },
+  "cardInfo": []
+}

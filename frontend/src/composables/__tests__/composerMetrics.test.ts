@@ -51,6 +51,7 @@ describe("composerMetrics", () => {
       top: 0,
       inputTop: 0,
       centerX: 0,
+      entriesHeight: 0,
       scale: 1,
     });
   });
@@ -85,6 +86,27 @@ describe("composerMetrics", () => {
     expect(m.top).toBe(700);
     expect(m.height).toBe(180);
     expect(m.inputTop).toBe(836);
+  });
+
+  it("浮层高度单独量：入口行 / 展开面板不进入输入区布局，但消息流需要它", () => {
+    const dock = document.createElement("div");
+    dock.className = "composer-dock";
+    dock.getBoundingClientRect = () =>
+      ({ height: 90, top: 700, bottom: 790, left: 0, right: 900, width: 900, x: 0, y: 700, toJSON: () => ({}) }) as DOMRect;
+    const pill = document.createElement("div");
+    pill.className = "input-pill";
+    pill.getBoundingClientRect = () =>
+      ({ height: 54, top: 730, bottom: 784, left: 0, right: 860, width: 860, x: 0, y: 730, toJSON: () => ({}) }) as DOMRect;
+    const entries = document.createElement("div");
+    entries.className = "composer-entries-layer";
+    entries.getBoundingClientRect = () =>
+      ({ height: 46, top: 676, bottom: 722, left: 0, right: 860, width: 860, x: 0, y: 676, toJSON: () => ({}) }) as DOMRect;
+    dock.append(pill, entries);
+    document.body.appendChild(dock);
+
+    const m = measureComposer();
+    expect(m.found).toBe(true);
+    expect(m.entriesHeight).toBe(46);
   });
 
   it("多个订阅者共用同一次测量（同一帧只读一次布局）", async () => {

@@ -56,9 +56,11 @@ describe("设置页五类导航", () => {
     ]);
     expect(w.find(".set-nav__tab.active").text()).toBe("常规");
     expect(w.find('[data-testid="settings-page"]').attributes("data-settings-page")).toBe("regular");
-    // 不画自己的标题栏：没有 h1、没有旧的页头 / 「返回对话」链接行
-    expect(w.find("h1").exists()).toBe(false);
-    expect(w.find("header > h1").exists()).toBe(false);
+    // 12：标题与分类导航留在全局栏下方；设置页仍然不画自己的标题栏
+    //（h1 是内容标题，不是 WindowChrome 替代品），也没有旧的「返回对话」文字行。
+    expect(w.find("h1").text()).toBe("设置");
+    expect(w.find(".set-nav__title").exists()).toBe(true);
+    expect(w.find('[data-testid="settings-page"] > header').exists()).toBe(false);
     // 但仍有一个紧凑的返回入口（图标按钮，不是标题栏）
     const back = w.find('[data-testid="settings-back"]');
     expect(back.exists()).toBe(true);
