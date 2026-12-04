@@ -165,6 +165,34 @@ async function mountEditing(over: Partial<BoardCardModel> = {}): Promise<Harness
   return { w, card };
 }
 
+/** 挂一张 file 卡片但**不进入编辑态**：读取态正文里的材料面板可见。 */
+async function mountView(over: Partial<BoardCardModel> = {}): Promise<Harness> {
+  const store = useInteractiveStore();
+  vi.spyOn(store, "setCardDraftInput").mockImplementation(() => undefined);
+  const card = reactive(mkCard(over));
+  store.board = setSelection({ ...emptyState("board_t"), cards: [card] }, [card.id]);
+  const w = mount(BoardCard, {
+    attachTo: document.body,
+    props: {
+      card,
+      selected: true,
+      highlight: false,
+      dragging: false,
+      x: card.x,
+      y: card.y,
+      groupName: null,
+      groups: [],
+      toolbarLeft: 0,
+      toolbarTop: card.y,
+      multi: false,
+      connecting: false,
+    },
+  });
+  wrappers.push(w);
+  await flush();
+  return { w, card };
+}
+
 // 2026-10-14：文件卡的附件动作与反馈都移到了卡片工具栏（卡片本身只显示文件名）
 function statusEl(w: VueWrapper) {
   return w.find('[data-im="card-file-action-status"]');
@@ -502,6 +530,26 @@ describe("卡片内取消选择", () => {
     expect(statusText(w)).toContain("原有的.pdf");
     expect(statusText(w), "卡片已有附件却还在说「还没有关联」").not.toContain("还没有关联");
     expect((card.meta.file as { attachmentId: string }).attachmentId, "取消不该动原有附件").toBe("att_old");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7.5 未关联文件卡的可见恢复入口
+// ---------------------------------------------------------------------------
+
+describe("未关联文件卡的正文入口", () => {
+  it("卡片正文给出「关联附件」按钮，点击重新走选择流程", async () => {
+    const { w } = await mountView();
+    const note = w.get('[data-im="file-card-unlinked"]');
+    expect(note.text(), "未关联文件卡没有如实说明读不到正文").toContain("还没有关联源文件");
+    expect(note.text(), "文案还在指向不可见的卡片工具栏").not.toContain("卡片工具栏");
+    const btn = w.get('[data-im="file-card-relink"]');
+    expect(btn.text()).toContain("关联附件");
+
+    mocks.pickBrowserFile.mockResolvedValue(null);
+    await btn.trigger("click");
+    await flush(5);
+    expect(mocks.pickBrowserFile, "点了关联附件但没有重新发起选择").toHaveBeenCalledTimes(1);
   });
 });
 

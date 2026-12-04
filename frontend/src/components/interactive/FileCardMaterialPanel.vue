@@ -50,6 +50,8 @@ const props = withDefaults(
 /** 由父级 commit（组件不直接改板面）：meta 补丁 + 操作说明 */
 const emit = defineEmits<{
   (e: "patch-meta", meta: Record<string, unknown>, label: string): void;
+  /** 未关联的文件卡：请父级走一次完整的「选择文件 → 上传 → 关联」流程。 */
+  (e: "relink"): void;
 }>();
 
 const detail = ref<AttachmentRef | null>(null);
@@ -263,7 +265,13 @@ const sizeText = computed(() => {
     </template>
     <p v-else-if="hasAttachment" class="stale-note" role="status">正在读取材料情况…</p>
     <p v-else class="missing-note" data-im="file-card-unlinked">
-      还没有关联源文件：QIO 读不到它的正文。关联入口在卡片工具栏的「关联附件」。
+      还没有关联源文件：QIO 读不到它的正文。
+      <button
+        type="button"
+        class="relink-action"
+        data-im="file-card-relink"
+        @click="emit('relink')"
+      >关联附件</button>
     </p>
   </div>
 </template>
@@ -323,6 +331,18 @@ const sizeText = computed(() => {
 .ref-facts .note { display: block; color: var(--text-muted); font-size: 10.5px; }
 .stale-note { margin: 0; color: var(--text-muted); font-size: 10.5px; }
 .missing-note { margin: 0; color: var(--text-muted); }
+.relink-action {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.relink-action:hover { color: var(--text-strong); }
 .material-row {
   display: flex;
   align-items: center;

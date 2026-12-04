@@ -368,21 +368,38 @@ export function pickBrowserFile(): Promise<File | null> {
     input.style.position = "fixed";
     input.style.left = "-10000px";
     let settled = false;
+    let guard: ReturnType<typeof setTimeout> | null = null;
     const finish = (file: File | null) => {
       if (settled) return;
       settled = true;
+      if (guard) clearTimeout(guard);
       input.remove();
       resolve(file);
     };
     input.addEventListener("change", () => finish(input.files?.[0] ?? null), { once: true });
-    // 取消不会触发 change：窗口重新获得焦点后再等一拍，仍没有选择就当作取消
-    window.addEventListener(
-      "focus",
-      () => {
-        setTimeout(() => finish(input.files?.[0] ?? null), 300);
-      },
-      { once: true },
-    );
+    /**
+     * 取消要用原生 `cancel` 事件判定（Chromium / Firefox 已支持）。
+     *
+     * 旧实现用「窗口重新获得焦点后 300ms 还没有文件 = 取消」猜测：某些 WebView /
+     * 浏览器在打开选择器时也会派发 focus，300ms 后输入框被移除，用户随后选中的文件
+     * 落在已分离的 input 上，change 不会再来 —— 卡片留在「未关联」，也没有上传请求。
+     * 只有没有 cancel 事件的旧内核才退回 focus 猜测。
+     */
+    const supportsCancel =
+      typeof HTMLInputElement !== "undefined" && "oncancel" in HTMLInputElement.prototype;
+    if (supportsCancel) {
+      input.addEventListener("cancel", () => finish(null), { once: true });
+    } else {
+      window.addEventListener(
+        "focus",
+        () => {
+          setTimeout(() => finish(input.files?.[0] ?? null), 300);
+        },
+        { once: true },
+      );
+    }
+    // 宿主吞掉选择器 / 事件丢失时不能永远挂在「正在等待选择文件」：给一个长兜底。
+    guard = setTimeout(() => finish(null), 10 * 60_000);
     document.body.appendChild(input);
     input.click();
   });
