@@ -158,6 +158,9 @@ async function mountEditing(over: Partial<BoardCardModel> = {}): Promise<Harness
   wrappers.push(w);
   await w.get('[data-im="card-edit"]').trigger("click");
   await flush();
+  // 0.3.5 #7：进入编辑后焦点会异步落到正文，滚动引擎随后安排一帧测量；
+  // 先把这一拍跑完再让调用方取基线，避免把测量帧算成附件提示的计时器。
+  await vi.advanceTimersByTimeAsync(1600);
   expect(w.find('[data-im="card-attach-file"]').exists(), "编辑态没有关联附件的入口").toBe(true);
   return { w, card };
 }
