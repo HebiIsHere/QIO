@@ -460,7 +460,8 @@ describe("既有交互保留", () => {
   });
 
   it("圆形删除按钮照常删除，且不触发拖动 / 选中 / 编辑", async () => {
-    const wrapper = mountLayer();
+    // 删除是低频动作：只有选中这条关系时才展开删除按钮（PDF 03）
+    const wrapper = mountLayer({ activeLinkId: "l1" });
     const deleteButton = wrapper.get('[data-link-label="l1"] [data-link-delete]');
 
     deleteButton.element.dispatchEvent(pointerEvent("pointerdown", { clientX: 358, clientY: 140 }));
@@ -476,7 +477,7 @@ describe("既有交互保留", () => {
   });
 
   it("拖动刚结束时删除按钮仍然可用（不被防误触窗口挡住）", async () => {
-    const wrapper = mountLayer();
+    const wrapper = mountLayer({ activeLinkId: "l1" });
 
     startDrag(wrapper);
     dragBy(wrapper, 100, -50);

@@ -655,7 +655,13 @@ export interface DisplayLink {
   /** 用户拖出的曲线偏移；默认 {0,0} 表示标准曲线。 */
   curve: LinkCurve;
   direction: boolean;
+  /** 用户写下的含义（空串表示还没写；界面不能拿占位文案冒充一条有效表达）。 */
   meaning: string;
+  /**
+   * 含义是否为空（PDF 03）：空关系在线中点只显示一个「编辑关系」图标按钮，
+   * 不用「关联（含义待填写）」这类占位文字冒充已经表达过的关系。
+   */
+  meaningEmpty: boolean;
   active: boolean;
   /** 这条线是否可进入「可交给 QIO」的范围（两端都通过参与校验）。 */
   rangeVisible: boolean;
@@ -870,8 +876,9 @@ export function buildDisplayLinks(input: DisplayLinksInput): DisplayLinksResult 
     const anchor = linkAnchor(displaySrc.rect, displayDst.rect);
     const start = offsetCardAnchor(displaySrc, anchor.start, anchor.end);
     const end = offsetCardAnchor(displayDst, anchor.end, anchor.start);
-    const meaning =
-      link.meaning.trim() || (link.direction ? "有方向（含义待填写）" : "关联（含义待填写）");
+    const rawMeaning = typeof link.meaning === "string" ? link.meaning.trim() : "";
+    const meaningEmpty = rawMeaning.length === 0;
+    const meaning = rawMeaning || (link.direction ? "有方向（含义待填写）" : "关联（含义待填写）");
     links.push({
       id: String(link.id),
       src: src.value,
@@ -895,6 +902,7 @@ export function buildDisplayLinks(input: DisplayLinksInput): DisplayLinksResult 
       },
       direction: Boolean(link.direction),
       meaning,
+      meaningEmpty,
       active: input.activeLinkId === link.id,
       rangeVisible,
       ariaLabel: ariaLabelFor(meaning, displaySrc, displayDst, labelOf),

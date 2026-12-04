@@ -189,7 +189,7 @@ describe("四态互斥：常态 / 阅读展开 / 编辑 / 折叠", () => {
     expect(w.find('[data-im="card-preview-toggle"]').exists()).toBe(false);
     // 整卡许可 UI 已移除：卡片上不再有许可徽章，只保留参与 / 不参与
     expect(w.find('[data-im="card-license"]').exists()).toBe(false);
-    expect(w.get('[data-im="card-participation"]').text()).toBe("不参与");
+    expect(w.get('[data-im="card-participation"]').attributes("data-participation")).toBe("excluded");
 
     // 既不渲染编辑器，也不渲染预览挂载点
     expect(w.find('[data-im="card-editor"]').exists()).toBe(false);
@@ -293,7 +293,7 @@ describe("最小尺寸 180×96：标题 / 主要操作 / 必要状态 / 内容�
     expect(w.find('[data-im="card-title"]').exists()).toBe(true);
     // 整卡许可 UI 已移除：窄矮卡片上也不再有许可徽章，参与控件仍在
     expect(w.find('[data-im="card-license"]').exists()).toBe(false);
-    expect(w.get('[data-im="card-participation"]').text()).toBe("不参与");
+    expect(w.get('[data-im="card-participation"]').attributes("data-participation")).toBe("excluded");
     // 让位的是次级信息：材料类型标签与更新时间
     expect(w.find('[data-im="card-head"] .kind').exists()).toBe(false);
     expect(w.find('[data-im="card-meta"] .time').exists()).toBe(false);
@@ -383,12 +383,12 @@ describe("整卡许可 UI 已移除：卡片只保留参与 / 不参与", () => 
     const off = mountBoard(textCard(), { selected: false });
     expect(off.find('[data-im="card-toolbar"]').exists()).toBe(false);
     expect(off.find('[data-im="card-license"]').exists()).toBe(false);
-    expect(off.get('[data-im="card-participation"]').text()).toBe("不参与");
+    expect(off.get('[data-im="card-participation"]').attributes("data-participation")).toBe("excluded");
     off.unmount();
 
     const on = mountBoard(textCard({ checked: true }), { selected: false });
     expect(on.find('[data-im="card-license"]').exists()).toBe(false);
-    expect(on.get('[data-im="card-participation"]').text()).toBe("参与");
+    expect(on.get('[data-im="card-participation"]').attributes("data-participation")).toBe("included");
   });
 
   it("参与切换仍走既有 toggle 事件，不产生 patch", async () => {
@@ -422,8 +422,8 @@ describe("整卡许可 UI 已移除：卡片只保留参与 / 不参与", () => 
     expect(toolbar.find(".check-detail").exists()).toBe(false);
     expect(toolbar.find('[data-im="check-detail-text"]').exists()).toBe(false);
     expect(toolbar.text()).not.toContain("允许 QIO 查看");
-    // 参与仍存在，并且是头部唯一与许可相关的控件
-    expect(w.get('[data-im="card-participation"]').text()).toBe("不参与");
+    // 参与仍存在，并且是头部唯一与许可相关的控件（选中态直接可读）
+    expect(w.get('[data-im="card-participation"]').attributes("data-participation")).toBe("excluded");
   });
 
   it("隐藏与删除都不进提交载荷相关视图（卡片仍然如实说自己被隐藏）", () => {

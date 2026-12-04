@@ -430,6 +430,6 @@ describe("结果卡：复制原文与许可 UI（B4 / B6）", () => {
     expect(wrapper.find('[data-im="check"]').exists()).toBe(false);
     expect(wrapper.find('[data-im="check-detail-text"]').exists()).toBe(false);
     expect(wrapper.find('[data-im="card-license"]').exists()).toBe(false);
-    expect(wrapper.get('[data-im="card-participation"]').text()).toBe("参与");
+    expect(wrapper.get('[data-im="card-participation"]').attributes("data-participation")).toBe("included");
   });
 });

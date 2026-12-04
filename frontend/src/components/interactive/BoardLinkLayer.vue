@@ -298,20 +298,48 @@ function onLabelClick(linkId: string, event?: MouseEvent): void {
 
 const LABEL_DELETE_SPACE = 24;
 const LABEL_DELETE_RADIUS = 8;
+/** 空含义：线中点只放一个圆形「编辑关系」图标（不摆一条没有内容的说明胶囊）。 */
+const EMPTY_LABEL_WIDTH = 20;
+const EMPTY_LABEL_HEIGHT = 20;
 
-/** 胶囊整体 = 原说明宽度 + 右侧删除按钮；文字只占左侧说明区。 */
-function labelBox(item: { id: string; x1: number; y1: number; x2: number; y2: number; curve: LinkCurve; labelW: number }) {
+interface LabelBoxItem {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  curve: LinkCurve;
+  labelW: number;
+  meaningEmpty: boolean;
+  active: boolean;
+}
+
+/**
+ * 标签盒几何：
+ * - 有含义：说明胶囊（宽度按文字）；
+ * - 空含义：20px 圆角图标按钮，可访问名称「编辑关系」；
+ * - 删除按钮只在**选中这条关系**时出现（低频动作不常驻），所以它的占位也只在选中时算。
+ */
+function labelBox(item: LabelBoxItem) {
   const point = labelPoint(item);
-  const width = item.labelW + LABEL_DELETE_SPACE;
+  const textW = item.meaningEmpty ? EMPTY_LABEL_WIDTH : item.labelW;
+  const deleteW = item.active ? LABEL_DELETE_SPACE : 0;
+  const width = textW + deleteW;
   const left = point.x - width / 2;
   return {
     point,
     width,
+    textW,
     left,
-    textX: left + item.labelW / 2,
+    textX: left + textW / 2,
     buttonX: left + width - LABEL_DELETE_RADIUS - 4,
+    height: item.meaningEmpty ? EMPTY_LABEL_HEIGHT : 20,
+    top: point.y - (item.meaningEmpty ? EMPTY_LABEL_HEIGHT : 20) / 2,
   };
 }
+
+/** 空含义图标：一段链环（关系）+ 中点连接，和「关联」语义一致，不加额外装饰。 */
+const EMPTY_LABEL_ICON_PATH = "M6.5 10 4 12.5a2.2 2.2 0 0 1-3.1-3.1l2.5-2.5M9.5 6l2.5-2.5a2.2 2.2 0 0 1 3.1 3.1l-2.5 2.5M5.6 10.4l4.8-4.8";
 
 function labelOf(target: EventTarget | null): HTMLElement | null {
   const element = target instanceof Element ? target : null;
@@ -511,19 +539,39 @@ const targetBadge = computed(() => {
       />
       <g
         class="link-label"
-        :class="{ active: item.active, dragging: dragging?.linkId === item.id }"
+        :class="{ active: item.active, dragging: dragging?.linkId === item.id, 'is-empty': item.meaningEmpty }"
         :data-link-label="item.id"
+        :data-meaning-empty="item.meaningEmpty ? '1' : '0'"
       >
         <rect
           class="label-bg"
-          :class="{ active: item.active }"
+          :class="{ active: item.active, empty: item.meaningEmpty }"
           :x="labelBox(item).left"
-          :y="labelBox(item).point.y - 10"
+          :y="labelBox(item).top"
           :width="labelBox(item).width"
-          height="20"
+          :height="labelBox(item).height"
           rx="10"
         />
+        <!--
+          空含义（PDF 03）：线中点只给一个「编辑关系」图标按钮，可访问名称就是「编辑关系」。
+          不用「关联（含义待填写）」这类占位文字冒充已表达的关系；双击仍进入既有关系编辑。
+        -->
+        <g
+          v-if="item.meaningEmpty"
+          class="label-empty-icon"
+          data-im="link-empty-meaning"
+          :data-link-id="item.id"
+          role="button"
+          aria-label="编辑关系"
+        >
+          <title>编辑关系</title>
+          <path
+            :d="EMPTY_LABEL_ICON_PATH"
+            :transform="'translate(' + (labelBox(item).textX - 8) + ' ' + (labelBox(item).point.y - 8) + ')'"
+          />
+        </g>
         <text
+          v-else
           class="label"
           :x="labelBox(item).textX"
           :y="labelBox(item).point.y + 4"
@@ -531,7 +579,9 @@ const targetBadge = computed(() => {
         >
           {{ item.meaning }}
         </text>
+        <!-- 删除是低频动作：只在选中这条关系时出现（不常驻占用线中点） -->
         <g
+          v-if="item.active"
           class="label-delete"
           data-link-delete
           role="button"
@@ -621,6 +671,19 @@ const targetBadge = computed(() => {
   cursor: grab;
 }
 .label-bg.active { stroke: var(--accent); }
+/* 空含义：线中点是一个小圆角图标按钮（不是一条空说明胶囊） */
+.label-bg.empty { fill: var(--bg-elevated); stroke: var(--border-strong); stroke-dasharray: 3 2; }
+.label-bg.empty.active { stroke: var(--accent); stroke-dasharray: none; }
+.label-empty-icon { pointer-events: none; }
+.label-empty-icon path {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.link-label.is-empty.active .label-empty-icon path { stroke: var(--accent); }
+.link-label.is-empty:hover .label-empty-icon path { stroke: var(--text-strong); }
 .link-label.dragging .label-bg { cursor: grabbing; }
 .label-delete { pointer-events: auto; cursor: pointer; }
 .label-delete-bg {

@@ -38,7 +38,14 @@ import type {
   ImportJobEvent,
   ImportSourceToken,
 } from "../../stores/interactive";
-import { addCard, ADDABLE_CARD_KINDS, CARD_KIND_LABELS, defaultCardSeed } from "../../interactive/board";
+import {
+  addCard,
+  ADDABLE_CARD_KINDS,
+  CARD_KIND_LABELS,
+  defaultCardSeed,
+  setSelection,
+} from "../../interactive/board";
+import { requestCardFocus } from "../../interactive/cardFocus";
 import { cardAttachmentLinked, cardAttachmentName } from "../../interactive/materials";
 import { NEW_CARD_SIZE, planNewCardSlot, rectsOverlap } from "../../interactive/cardLayout";
 import { readBoardArea } from "../../interactive/viewport";
@@ -513,14 +520,20 @@ function add(kind: AddableKind): void {
    * 覆盖卡内文字、链接与代码；用户可以在卡片工具栏里取消勾选，取消后整体不交付。
    * 材料卡不需要这个勾选（默认在本次互动材料范围内），沿用 board.ts 的默认值。
    */
+  const next = addCard(current, {
+    kind,
+    content: seed.content,
+    meta: seed.meta,
+    ...(kind === "text" ? { checked: true } : {}),
+    ...(slot ? { x: slot.x, y: slot.y, w: slot.w, h: slot.h } : {}),
+  });
+  const addedId = next.cards.find((card) => !before.has(card.id))?.id ?? "";
+  /**
+   * 新建文字卡与双击空白建卡**同一口径**：建卡 + 选中是**一次**提交
+   * （撤销一次就回到建卡前；选中之后「退出选中 = 完成编辑」才有落点）。
+   */
   store.commit(
-    addCard(current, {
-      kind,
-      content: seed.content,
-      meta: seed.meta,
-      ...(kind === "text" ? { checked: true } : {}),
-      ...(slot ? { x: slot.x, y: slot.y, w: slot.w, h: slot.h } : {}),
-    }),
+    addedId && kind === "text" ? setSelection(next, [addedId]) : next,
     "添加" + CARD_KIND_LABELS[kind],
   );
   close(true);
@@ -528,6 +541,16 @@ function add(kind: AddableKind): void {
   // 落点退化时如实说明（正常情况下 planNewCardSlot 已经找到零重叠落点，不会有这条提示）
   if (crowded) {
     succeed(begin(), "板面已经没有零重叠的空位了：新卡先放在重叠最少的位置，请先整理一下板面。");
+  }
+  /**
+   * 文字卡：把「等这张卡挂载后进入编辑并聚焦正文」交给共享焦点通道（契约 §2.1）。
+   *
+   * 只交接目标身份（boardId + cardId），真正的编辑入口 / 草稿恢复 / 冲突判断仍在
+   * BoardCard.startEdit()；画布在目标卡片实例**挂载并匹配 boardId** 时才消费一次。
+   * 新卡还没有输入时，用户直接打字就是这张卡的第一份内容。
+   */
+  if (kind === "text" && added) {
+    requestCardFocus(store, String(store.boardId ?? ""), added.id);
   }
   // 文件卡：拖放有真实路径 → 登记源引用；否则让用户选择（桌面原生路径 / 浏览器字节上传）
   if (kind === "file" && added) {

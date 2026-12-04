@@ -296,7 +296,7 @@ describe("BoardCanvas 接线", () => {
     expect(wrapper.find('[data-im="check"]').exists()).toBe(false);
     expect(wrapper.find('[data-im="check-detail-text"]').exists()).toBe(false);
     expect(wrapper.find('[data-im="card-license"]').exists()).toBe(false);
-    expect(wrapper.get('[data-im="card-participation"]').text()).toBe("不参与");
+    expect(wrapper.get('[data-im="card-participation"]').attributes("data-participation")).toBe("excluded");
     wrapper.unmount();
   });
 

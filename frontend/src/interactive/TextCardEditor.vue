@@ -55,6 +55,11 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: "change", payload: { docText: string; doc: TextDoc }): void;
+  /**
+   * Esc 且本次编辑里没有局部层可关（格式菜单 / 选区工具条 / 链接行）时交给父组件：
+   * 由卡片决定「Esc 结束编辑」（沿用既有 finishEdit 路径，不在这里改板面状态）。
+   */
+  (e: "escape"): void;
 }>();
 
 const area = ref<HTMLTextAreaElement | null>(null);
@@ -298,70 +303,116 @@ const ACTIONS: { action: string; label: string; title: string; format: InlineFor
 ];
 
 /* ------------------------------------------------------------------ */
-/* 小卡格式栏：一行 + 「更多格式」菜单（#7）                            */
+/* 按需格式入口（PDF 01/04）：选区工具条 + 格式菜单 + 快捷键               */
 /* ------------------------------------------------------------------ */
 /**
- * 为什么需要：默认 260×170 的卡片里，9 个格式按钮会换行成三排，
- * 正文编辑区只剩约 5px —— 用户看不到自己正在写的字。
+ * 为什么不再常驻命令排：默认 260×170 的卡片里，一排 9 个 Markdown 按钮会吃掉
+ * 正文高度，用户看不到自己正在写的字。常态只留正文（+ 一个按需的「格式」入口），
+ * 非空选区时才浮出 B / I / 行内代码 —— 这是最高频的三个格式动作。
  *
- * 口径：第一行只摆**放得下**的动作 + 「更多格式」入口；放不下的动作全部进同一个菜单
- * （同一批动作、同样的 data-im 钩子，能力一个都不少）。卡片足够宽时全部直接摆在第一行。
- *
- * 按卡片自身宽度决定（板面状态 card.w，与缩放无关：世界层的 transform 不改变布局宽度）：
- * - ≥ 500px 可用宽度：全部动作 + 插入代码块直接可见；
- * - ≥ 220px：加粗 / 斜体 / 行内代码 + 更多格式；
- * - ≥ 154px：加粗 / 斜体 + 更多格式；
- * - 更窄：只留更多格式（最小卡片 180px 时仍是一行）。
+ * 能力一个不少：标题 / 列表 / 引用 / 代码块 / 链接 / 删除线都在格式菜单里，
+ * 快捷键 Ctrl/Cmd+B、I、E（行内代码）、K（链接）走同一批实现。
  */
-const TOOLBAR_ALL_INLINE_WIDTH = 500;
-const TOOLBAR_THREE_INLINE_WIDTH = 220;
-const TOOLBAR_TWO_INLINE_WIDTH = 154;
+const formatMenuOpen = ref(false);
 
-const toolbarBudget = computed(() => Math.max(0, (Number(props.card.w) || 0) - 24));
-const inlineCount = computed(() => {
-  const width = toolbarBudget.value;
-  if (width >= TOOLBAR_ALL_INLINE_WIDTH) return ACTIONS.length;
-  if (width >= TOOLBAR_THREE_INLINE_WIDTH) return 3;
-  if (width >= TOOLBAR_TWO_INLINE_WIDTH) return 2;
-  return 0;
-});
-const inlineActions = computed(() => ACTIONS.slice(0, inlineCount.value));
-const overflowActions = computed(() => ACTIONS.slice(inlineCount.value));
-/** 插入代码块只在最宽档直接可见；其余宽度收进菜单。 */
-const codeBlockInline = computed(() => toolbarBudget.value >= TOOLBAR_ALL_INLINE_WIDTH);
-const compactToolbar = computed(() => !codeBlockInline.value);
-const hasMoreFormats = computed(() => overflowActions.value.length > 0 || !codeBlockInline.value);
-
-const moreFormatsOpen = ref(false);
-
-function toggleMoreFormats(): void {
-  if (!hasMoreFormats.value) return;
-  moreFormatsOpen.value = !moreFormatsOpen.value;
+function toggleFormatMenu(): void {
+  if (props.readonly) return;
+  formatMenuOpen.value = !formatMenuOpen.value;
 }
 
-function closeMoreFormats(): void {
-  moreFormatsOpen.value = false;
+function closeFormatMenu(): void {
+  formatMenuOpen.value = false;
 }
 
-/** 菜单里的动作与第一行共用同一批实现：只是入口位置不同，不复制第二套格式逻辑。 */
+/** 菜单里的动作与选区工具条共用同一份实现：只是入口位置不同。 */
 function runFormatFromMenu(format: InlineFormat): void {
-  closeMoreFormats();
+  closeFormatMenu();
   runFormat(format);
 }
 
 function insertCodeBlockFromMenu(): void {
-  closeMoreFormats();
+  closeFormatMenu();
   insertCodeBlock();
 }
 
-/** 卡片被拉宽 / 拉窄到菜单不再需要时收起它，避免一个看不见的入口继续占位。 */
-watch(
-  () => props.card.w,
-  () => {
-    if (!hasMoreFormats.value) moreFormatsOpen.value = false;
-  },
-);
+/* ---- 选区跟踪：只有**卡内正文的真实非空选区**才显示工具条 ------------- */
 
+const selectionStart = ref(0);
+const selectionEnd = ref(0);
+
+/** 选区变化后同步一次：读真实 textarea 的 selectionStart / End（不做第二份状态）。 */
+function syncSelection(): void {
+  const el = area.value;
+  if (!el) {
+    selectionStart.value = 0;
+    selectionEnd.value = 0;
+    return;
+  }
+  selectionStart.value = Number(el.selectionStart ?? 0);
+  selectionEnd.value = Number(el.selectionEnd ?? 0);
+}
+
+/** 非空选区 = 有长度且选中的不是纯空白（"非空正文选区"）。 */
+const hasSelection = computed(() => {
+  const start = Math.min(selectionStart.value, selectionEnd.value);
+  const end = Math.max(selectionStart.value, selectionEnd.value);
+  if (end <= start) return false;
+  return /\S/.test(text.value.slice(start, end));
+});
+
+/** 选区变了（鼠标 / 键盘 / 输入）：工具条跟着出现或收起。 */
+function onSelectionChanged(): void {
+  syncSelection();
+  if (!hasSelection.value) closeFormatMenu();
+}
+
+/**
+ * Esc：先关掉本次编辑里的局部层（格式菜单 / 选区工具条），再交给父组件结束编辑。
+ * 链接行的 Esc 由它自己 stop 掉（取消这次链接修改），不会走到这里。
+ */
+function onEscape(event: KeyboardEvent): void {
+  if (linkRow.value.open) return;
+  if (formatMenuOpen.value) {
+    closeFormatMenu();
+    event.stopPropagation();
+    return;
+  }
+  if (hasSelection.value) {
+    // 收起工具条但**不改**用户选区：正文与选区都还是原样
+    selectionEnd.value = selectionStart.value;
+    event.stopPropagation();
+    return;
+  }
+  emit("escape");
+}
+
+/**
+ * 格式快捷键（与菜单同一批动作）：
+ * Ctrl/Cmd+B 加粗、I 斜体、E 行内代码、K 链接。
+ * 输入法组合输入期间的按键不劫持（event.isComposing）。
+ */
+function onEditorKeydown(event: KeyboardEvent): void {
+  if (props.readonly) return;
+  if (event.isComposing) return;
+  const mod = event.ctrlKey || event.metaKey;
+  if (!mod || event.altKey) return;
+  const key = String(event.key || "").toLowerCase();
+  const format: InlineFormat | null =
+    key === "b" ? "bold" : key === "i" ? "italic" : key === "e" ? "code" : key === "k" ? "link" : null;
+  if ((key === "arrowleft" || key === "arrowright") && event.shiftKey) {
+    // 纯键盘选择：下一次 keyup / selectionchange 会同步（见 onEditorKeyup）
+    return;
+  }
+  if (!format) return;
+  event.preventDefault();
+  syncSelection();
+  runFormatFromMenu(format);
+}
+
+/** 键盘选择（Shift+方向键）后同步选区：工具条只在真实选区上出现。 */
+function onEditorKeyup(event: KeyboardEvent): void {
+  if (event.shiftKey || event.key === "Shift") syncSelection();
+}
 /**
  * 改文本 → emit change（输入即发，父组件负责草稿与提交）。
  *
@@ -375,12 +426,15 @@ function apply(next: string, selection?: { start: number; end: number }): void {
   if (el && selection) el.setSelectionRange(selection.start, selection.end);
   text.value = next;
   autosize();
+  syncSelection();
   emit("change", { docText: next, doc: parseDocText(next) });
 }
 
 function onInput(event: Event): void {
   const value = (event.target as HTMLTextAreaElement).value;
   text.value = value;
+  // 输入后光标 / 选区可能已经变了：工具条跟着这个真实选区走
+  syncSelection();
   // 上一次格式动作的反馈只说「刚才那一下」：用户继续打字后就不该再占着编辑区
   if (note.value) note.value = "";
   autosize();
@@ -497,6 +551,7 @@ defineExpose({
     const at = offsetOfLine(text.value, line);
     el.focus();
     el.setSelectionRange(at, at);
+    syncSelection();
   },
 });
 
@@ -520,73 +575,95 @@ function offsetOfLine(value: string, line: number): number {
     :class="{ 'is-fill': fill }"
     data-im="text-card-editor"
     data-qio-fit
+    @keydown.esc="onEscape"
   >
+    <!--
+      PDF 01/04：常态**不摆** Markdown 命令排（正文优先，输入面不被按钮占掉）。
+      能力一个不少，只是改成按需出现：
+
+      1. 选区工具条：只有**卡内正文有非空选区**时才出现，只放 B / I / 行内代码
+         （data-im=card-sel-fmt-*）；pointerdown 一律 preventDefault，点完选区还在。
+         它贴在编辑面顶端，随卡片一起缩放 / 平移，所以不需要第二套坐标计算；
+         切卡 / Esc / 选区变空即收起。
+      2. 「格式」菜单：标题 / 列表 / 引用 / 代码块 / 链接 / 删除线等低频入口收在这里，
+         键盘可达、有可访问名称；快捷键 Ctrl/Cmd+B / I / E / K 保留同一批动作。
+      3. 两种入口共用同一份实现（runFormat / insertCodeBlock），不复制第二套格式逻辑。
+    -->
     <div
       class="editor-toolbar"
       data-im="card-editor-toolbar"
       role="toolbar"
       aria-label="文字卡格式"
-      :data-compact="compactToolbar ? '1' : '0'"
-      :data-inline-count="inlineActions.length"
+      :data-has-selection="hasSelection ? '1' : '0'"
+      :data-menu-open="formatMenuOpen ? '1' : '0'"
       @pointerdown.prevent
     >
-      <!-- 第一行：只放放得下的动作；菜单入口始终在行尾，绝不换行成多排 -->
-      <div class="fmt-row" data-im="card-fmt-row">
+      <!-- 选区工具条：非空选区才出现；点按钮不抢焦点、不动选区 -->
+      <div
+        v-if="hasSelection"
+        class="selection-bar"
+        data-im="card-selection-toolbar"
+        role="group"
+        aria-label="所选文字的格式"
+      >
         <button
-          v-for="item in inlineActions"
-          :key="item.action"
-          class="fmt"
+          class="fmt fmt-sel"
           type="button"
-          :data-im="'card-fmt-' + item.action"
-          :aria-label="item.title"
-          :aria-expanded="item.format === 'link' ? (linkRow.open ? 'true' : 'false') : undefined"
+          data-im="card-sel-fmt-bold"
+          aria-label="加粗所选文字（Ctrl+B）"
+          title="加粗所选文字（Ctrl+B）"
           :disabled="readonly"
-          @click="runFormat(item.format)"
-        >
-          {{ item.label }}
-        </button>
+          @click="runFormat('bold')"
+        >B</button>
         <button
-          v-if="codeBlockInline"
-          class="fmt"
+          class="fmt fmt-sel"
           type="button"
-          data-im="card-fmt-codeblock"
-          aria-label="插入一对代码围栏（语言写在第一行围栏后面）"
+          data-im="card-sel-fmt-italic"
+          aria-label="斜体所选文字（Ctrl+I）"
+          title="斜体所选文字（Ctrl+I）"
           :disabled="readonly"
-          @click="insertCodeBlock"
-        >
-          插入代码块
-        </button>
+          @click="runFormat('italic')"
+        >I</button>
         <button
-          v-if="hasMoreFormats"
-          class="fmt fmt-more"
+          class="fmt fmt-sel"
           type="button"
-          data-im="card-fmt-more"
-          aria-haspopup="menu"
-          :aria-expanded="moreFormatsOpen ? 'true' : 'false'"
-          aria-label="更多格式（当前卡片放不下的格式动作）"
+          data-im="card-sel-fmt-code"
+          aria-label="把所选文字变成行内代码（Ctrl+E）"
+          title="行内代码（Ctrl+E）"
           :disabled="readonly"
-          @click="toggleMoreFormats"
-        >
-          更多格式
-        </button>
+          @click="runFormat('code')"
+        >代码</button>
       </div>
 
+      <!-- 「格式」入口：编辑面获得焦点 / 菜单展开时才显形，常态不占一行 -->
+      <button
+        class="fmt-menu-btn"
+        :class="{ 'is-open': formatMenuOpen }"
+        type="button"
+        data-im="card-editor-format"
+        aria-haspopup="menu"
+        :aria-expanded="formatMenuOpen ? 'true' : 'false'"
+        aria-label="格式：标题、列表、引用、代码块、链接与删除线"
+        title="格式（标题 / 列表 / 引用 / 代码块 / 链接）"
+        :disabled="readonly"
+        @click="toggleFormatMenu"
+      >格式</button>
+
       <!--
-        放不下的格式全部收在这里：同一批动作、同样的 data-im 钩子，能力一个都不少。
-        面板在文档流里展开（不浮动），小卡片也不会把菜单裁到卡片外面；
-        收起时 display:none，隐藏的按钮仍留在 DOM 里（读屏 / 键盘 / 既有测试都能到达）。
+        按需格式菜单：全部低频动作都在这里（同一批 data-im 钩子，能力一个都不少）。
+        面板默认收起但留在 DOM 里（v-show）：读屏 / 键盘 / 既有测试都能到达。
       -->
       <div
-        v-show="moreFormatsOpen"
+        v-show="formatMenuOpen"
         class="fmt-more-panel"
         data-im="card-fmt-more-panel"
         role="menu"
-        aria-label="更多格式"
-        @keydown.esc.stop.prevent="closeMoreFormats"
+        aria-label="格式"
+        @keydown.esc.stop.prevent="closeFormatMenu"
       >
         <button
-          v-for="item in overflowActions"
-          :key="'more-' + item.action"
+          v-for="item in ACTIONS"
+          :key="'fmt-' + item.action"
           class="fmt"
           type="button"
           role="menuitem"
@@ -598,7 +675,6 @@ function offsetOfLine(value: string, line: number): number {
           {{ item.label }}
         </button>
         <button
-          v-if="!codeBlockInline"
           class="fmt"
           type="button"
           role="menuitem"
@@ -678,6 +754,11 @@ function offsetOfLine(value: string, line: number): number {
       :aria-label="readonly ? '只读文字卡正文' : '编辑文字卡正文（文字、链接、代码在同一张卡片里）'"
       @input="onInput"
       @paste="onPaste"
+      @select="onSelectionChanged"
+      @mouseup="onSelectionChanged"
+      @focus="syncSelection"
+      @keydown="onEditorKeydown"
+      @keyup="onEditorKeyup"
     ></textarea>
 
     <p v-if="note" class="fmt-note" data-im="card-fmt-note" role="status">{{ note }}</p>
@@ -703,8 +784,36 @@ function offsetOfLine(value: string, line: number): number {
   格式栏 = 第一行（fmt-row）+ 可展开的「更多格式」面板（fmt-more-panel）。
   第一行只摆放得下的动作与菜单入口；放不下的动作全部进面板 —— 小卡片不再换三排。
 */
-.editor-toolbar { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
-.fmt-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-width: 0; }
+/*
+  格式入口不再占正文高度（PDF 01/04）：
+  常态只有正文；「格式」按钮在编辑面获得焦点 / 菜单展开时才显形（仍然可 Tab 到，
+  到达即显形）。选区工具条只在有非空选区时出现，贴在编辑面右上角。
+  两者都随卡片一起缩放 / 平移，不需要第二套坐标。
+*/
+.text-card-editor { position: relative; }
+.editor-toolbar {
+  position: absolute;
+  top: var(--sp-1);
+  right: var(--sp-1);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  max-width: calc(100% - var(--sp-2));
+  pointer-events: none;
+}
+.editor-toolbar > * { pointer-events: auto; }
+.selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--bg-elevated);
+  box-shadow: var(--elev-floating, var(--shadow-1));
+}
 .fmt {
   flex: none;
   font: inherit;
@@ -717,27 +826,47 @@ function offsetOfLine(value: string, line: number): number {
   cursor: pointer;
   white-space: nowrap;
 }
-/* 小卡：按钮内边距收一档，保证「动作 + 更多格式」稳定落在一行里 */
-.editor-toolbar[data-compact="1"] .fmt { padding: 1px var(--sp-1); }
-.fmt-more { color: var(--text-strong); }
-.fmt-more[aria-expanded="true"] {
-  color: var(--text-strong);
-  border-color: var(--border-strong);
+.fmt-sel { padding: 0 6px; font-weight: 600; }
+.fmt-sel[data-im="card-sel-fmt-italic"] { font-style: italic; font-weight: 400; }
+.fmt-menu-btn {
+  flex: none;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
   background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  padding: 1px var(--sp-2);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast, 120ms) var(--ease-1, ease);
+  white-space: nowrap;
 }
+/* 键盘到达 / 菜单展开 / 编辑面内有焦点：入口显形（不是常驻命令排） */
+.fmt-menu-btn:focus-visible,
+.fmt-menu-btn.is-open,
+.fmt-menu-btn[aria-expanded="true"],
+.text-card-editor:focus-within .fmt-menu-btn { opacity: 1; }
 .fmt-more-panel {
+  position: absolute;
+  top: calc(100% + var(--sp-1));
+  right: 0;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-1);
-  min-width: 0;
+  max-width: min(340px, calc(100vw - var(--sp-6)));
   padding: var(--sp-1);
   border: 1px solid var(--border-strong);
   border-radius: var(--qio-ui-radius);
   background: var(--bg-elevated);
+  box-shadow: var(--elev-floating, var(--shadow-2));
 }
 .fmt:hover { color: var(--text-strong); border-color: var(--border-strong); }
 .fmt:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.fmt-menu-btn:hover { color: var(--text-strong); border-color: var(--border-strong); }
+.fmt-menu-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .fmt:disabled { color: var(--text-faint); cursor: default; }
 
 /*
