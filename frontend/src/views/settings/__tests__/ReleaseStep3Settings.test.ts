@@ -39,6 +39,35 @@ beforeEach(() => {
   setViewportWidth(1280);
 });
 
+/**
+ * 保留期限的新交互（PDF 13-14）：先选「永久保留 / 保留指定天数」建立草稿，
+ * 再点「保存」并在确认框里确认 —— 只有确认后才发 PUT，测试必须走同一条真实路径。
+ */
+async function submitRetention(
+  tools: ReturnType<typeof sectionById>,
+  field: "output" | "record",
+  choice: "forever" | "days",
+  days?: number,
+): Promise<void> {
+  const root = tools.find(`[data-retention-field="${field}"]`);
+  const modeLabel = choice === "forever" ? "永久保留" : "保留指定天数";
+  const option = root.findAll('[role="radio"]').find((item) => item.text().includes(modeLabel));
+  if (!option) throw new Error(`找不到保留方式：${modeLabel}`);
+  await option.trigger("click");
+  await nextTick();
+  if (choice === "days") {
+    const label = field === "output" ? "输出保留（天）" : "记录保留（天）";
+    await root.find(`input[aria-label="${label}"]`).setValue(String(days));
+    await nextTick();
+  }
+  await root.find('[data-settings-action="save-retention"]').trigger("click");
+  await flushFrames();
+  const confirm = document.querySelector<HTMLElement>('[data-qio-confirm-action="confirm"]');
+  if (!confirm) throw new Error("没有出现保留期限确认框");
+  confirm.click();
+  await flushFrames();
+}
+
 describe("F08 同一区域不同设置的保存互不取消", () => {
   it("A（工作区）失败、B（输出保留期）成功：A 回滚并保留错误，B 的值保持成功", async () => {
     const { api } = await import("../../../services/api");
@@ -66,10 +95,7 @@ describe("F08 同一区域不同设置的保存互不取消", () => {
     expect(rejectWorkspace.length).toBeGreaterThan(0);
 
     // B：另一个独立设置保存成功（不能被 A 的在途请求作废）
-    const retention = tools.find('input[aria-label="输出保留（天）"]');
-    await retention.setValue("30");
-    await retention.trigger("blur");
-    await flushFrames();
+    await submitRetention(tools, "output", "days", 30);
     expect(updateTools).toHaveBeenCalledTimes(1);
 
     // A 此时才失败：必须回滚自己的工作区输入，并留下可读错误；B 的保存不能被取消。
@@ -250,11 +276,9 @@ describe("返修：失败回滚到真实已保存值（不能拿输入值当基�
     const w = await mountSettings();
     await openCategory(w, "tools");
     const tools = sectionById(w, "tools");
-    const input = tools.find('input[aria-label="输出保留（天）"]');
-    await input.setValue("30");
-    await input.trigger("blur");
-    await flushFrames();
+    await submitRetention(tools, "output", "days", 30);
 
+    const input = tools.find('input[aria-label="输出保留（天）"]');
     expect((input.element as HTMLInputElement).value).toBe("90");
     expect(tools.find(".set-notice.err").text()).toContain("保存输出保留期失败");
     w.unmount();
@@ -304,10 +328,7 @@ describe("返修：两个设置先后失败，只修好第二个时第一个错�
     await workspace.trigger("change");
     await flushFrames();
 
-    const retention = tools.find('input[aria-label="输出保留（天）"]');
-    await retention.setValue("30");
-    await retention.trigger("blur");
-    await flushFrames();
+    await submitRetention(tools, "output", "days", 30);
     expect(tools.find(".set-notice.err").text()).toContain("保存输出保留期失败");
 
     for (let round = 0; round < 4 && rejects.length; round += 1) {
@@ -317,9 +338,8 @@ describe("返修：两个设置先后失败，只修好第二个时第一个错�
       await flushFrames();
     }
 
-    await retention.setValue("35");
-    await retention.trigger("blur");
-    await flushFrames();
+    await submitRetention(tools, "output", "days", 35);
+    const retention = tools.find('input[aria-label="输出保留（天）"]');
 
     expect((retention.element as HTMLInputElement).value).toBe("35");
     expect(tools.find(".set-notice.err").text()).toContain("保存工作区根目录失败");
