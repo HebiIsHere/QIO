@@ -2290,6 +2290,7 @@ watch(
             :attachment-id="attachmentId"
             :desktop="desktopShell"
             @patch-meta="onFileMetaPatch"
+            @relink="pickAttachment"
           />
 
           <!--
