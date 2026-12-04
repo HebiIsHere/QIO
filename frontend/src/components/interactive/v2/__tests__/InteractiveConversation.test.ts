@@ -335,7 +335,7 @@ describe("互动绑定：props 可信传入，只做发送选项", () => {
 });
 
 describe("槽位与实例方法", () => {
-  it("模式切换在操作行左侧、工具在右侧、leading 进输入区", () => {
+  it("工具在操作行右侧、leading 进输入区；模式切换由 BoardToolbar 的槽承载", () => {
     const { wrapper: w } = mountConversation(
       {},
       {
@@ -344,12 +344,12 @@ describe("槽位与实例方法", () => {
         leading: '<span data-slot="leading">星球</span>',
       },
     );
-    expect(w.get('[data-ic-rail] .ic-rail-left [data-slot="mode"]').text()).toBe("模式");
+    // 2026-12-05：模式切换不再由对话壳渲染，改由 BoardToolbar 的 #mode-switch 槽
+    // 放在「添加」按钮左边（见 InteractiveView 接线与 bottom-action-area-layout 守卫）。
+    expect(w.find('[data-ic-rail] [data-slot="mode"]').exists()).toBe(false);
     expect(w.get('[data-ic-rail] .ic-rail-right [data-slot="toolbar"]').text()).toBe("工具");
     // leading 由 Composer 渲染：替身组件把它渲染在自己的根节点里
     expect(w.get('[data-stub="composer"] [data-slot="leading"]').text()).toBe("星球");
-    // 旧槽位已移除
-    expect(w.find('[data-ic="conversation"] .ic-composer [data-slot="mode"]').exists()).toBe(false);
   });
 
   it("expose：toggle / expand / collapse 只改显示", async () => {
