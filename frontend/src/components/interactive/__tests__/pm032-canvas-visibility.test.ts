@@ -1,15 +1,12 @@
 /**
- * #08/#54（PM-QIO032）：三态参与唯一入口。
+ * PDF 01/03（A 组）：卡片头部把「看得见」与「交不交」拆成两个清楚的事实。
  *
- * 用户要求（逐字）：「显示并参与」「显示但不参与」「隐藏且不参与」。
  * 验收：
- * 1. 卡片上只有一个三态入口（旧 participation / 隐藏开关合并进来），菜单三档可切换；
- * 2. 写板面走既有 commit：included = hidden=false+participation=included，
- *    displayed_excluded = hidden=false+excluded，hidden_excluded = hidden=true；
- * 3. 恢复隐藏默认只回「显示但不参与」（不自动回到参与）；
- * 4. 旧卡迁移冲突（hidden=true + checked=true）取不扩大读取范围 = 隐藏且不参与；
- * 5. 选择 / 预览 / 框选 / 提交完成不改三态；
- * 6. 文件卡面板删掉旧材料开关与权限解释段落（文案 12）。
+ * 1. 眼睛 = 板面可见性（hidden）：隐藏 → 隐藏且不参与；从隐藏恢复 → 显示但**仍不**参与；
+ * 2. 「纳入提交」= 是否纳入本次提交（participation）：选中 / 未选中直接可读；
+ * 3. 隐藏时「纳入提交」不可点（隐藏一定排除，先恢复显示再决定是否纳入）；
+ * 4. 三态映射仍只有 board.ts 的 cardVisibilityState / setCardVisibilityState / restoreHiddenCard；
+ * 5. 选择 / 预览 / 框选 / 提交完成不改这两个事实。
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
@@ -65,13 +62,6 @@ async function flush(times = 2): Promise<void> {
   }
 }
 
-async function chooseVisibility(state: string): Promise<void> {
-  await wrapper!.get('[data-im="card-visibility"]').trigger("click");
-  await flush();
-  await wrapper!.get('[data-im="card-visibility-' + state + '"]').trigger("click");
-  await flush();
-}
-
 beforeEach(() => {
   localStorage.clear();
   setActivePinia(createPinia());
@@ -88,7 +78,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("#08/#54 三态纯函数映射", () => {
+describe("三态纯函数映射（仍是唯一底层口径）", () => {
   it("三档互斥：included / displayed_excluded / hidden_excluded，文案逐字", () => {
     expect(CARD_VISIBILITY_LABELS).toEqual({
       included: "显示并参与",
@@ -114,61 +104,85 @@ describe("#08/#54 三态纯函数映射", () => {
     expect(restored.cards[0].participation).toBe("excluded");
     expect(cardVisibilityState(restored.cards[0])).toBe("displayed_excluded");
   });
-
-  it("选择 / 预览不改三态", () => {
-    const before = board([mkCard("c1", { participation: "excluded" })], { selection: [] });
-    const selected = { ...before, selection: ["c1"] };
-    expect(cardVisibilityState(selected.cards[0])).toBe("displayed_excluded");
-  });
 });
 
-describe("#08/#54 三态入口（真实组件）", () => {
-  it("卡片上只有一个三态入口，菜单三档文案逐字", async () => {
+describe("卡面两个事实（真实组件）", () => {
+  it("眼睛与「纳入提交」各一个入口，状态直接可读", async () => {
     store.board = board([mkCard("c1")], { selection: ["c1"] });
     wrapper = mount(BoardCanvas, { attachTo: document.body });
     await flush();
+
     expect(wrapper.findAll('[data-im="card-visibility"]')).toHaveLength(1);
-    // 旧的「参与讨论」按钮合并进三态入口，只留 hidden/aria-hidden 兼容节点给基线用例
-    const legacy = wrapper.get('[data-im="card-participation"]');
-    expect(legacy.classes()).toContain("compat-only");
-    expect(legacy.attributes("aria-hidden")).toBe("true");
-    const entry = wrapper.get('[data-im="card-visibility"]');
-    expect(entry.text()).toBe("显示但不参与");
-    await entry.trigger("click");
-    await flush();
-    const menu = wrapper.get('[data-im="card-visibility-menu"]');
-    expect(menu.text()).toContain("显示并参与");
-    expect(menu.text()).toContain("显示但不参与");
-    expect(menu.text()).toContain("隐藏且不参与");
+    expect(wrapper.findAll('[data-im="card-participation"]')).toHaveLength(1);
+
+    const eye = wrapper.get('[data-im="card-visibility"]');
+    expect(eye.attributes("data-visibility")).toBe("visible");
+    expect(eye.attributes("aria-pressed")).toBe("true");
+
+    const toggle = wrapper.get('[data-im="card-participation"]');
+    expect(toggle.attributes("data-participation")).toBe("excluded");
+    expect(toggle.attributes("aria-pressed")).toBe("false");
+    expect(toggle.text()).toContain("纳入提交");
+    expect(toggle.attributes("aria-label")).toContain("未纳入本次提交");
+    // 旧的独立三态菜单已经不在了（同一事实不再有第二个入口）
+    expect(wrapper.find('[data-im="card-visibility-menu"]').exists()).toBe(false);
   });
 
-  it("切到「显示并参与」→ hidden=false + participation=included；切到「隐藏且不参与」→ hidden=true", async () => {
-    store.board = board([mkCard("c1")], { selection: ["c1"] });
+  it("隐藏 = 隐藏且不参与；从隐藏恢复 = 显示但**仍不**参与", async () => {
+    store.board = board([mkCard("c1", { participation: "included" })], { selection: ["c1"] });
     wrapper = mount(BoardCanvas, { attachTo: document.body });
     await flush();
-    await chooseVisibility("included");
-    let current = (store.board as BoardState).cards[0];
-    expect(current.hidden).toBe(false);
-    expect(current.participation).toBe("included");
 
-    await chooseVisibility("hidden_excluded");
-    current = (store.board as BoardState).cards[0];
+    await wrapper.get('[data-im="card-visibility"]').trigger("click");
+    await flush();
+    let current = (store.board as BoardState).cards[0];
     expect(current.hidden).toBe(true);
     expect(current.participation).toBe("excluded");
+    // 隐藏期间「纳入提交」被禁用：隐藏一定排除
+    const hiddenToggle = wrapper.get('[data-im="card-participation"]');
+    expect(hiddenToggle.attributes("disabled")).toBeDefined();
+    expect(hiddenToggle.attributes("aria-label")).toContain("先按眼睛恢复显示");
+
+    await wrapper.get('[data-im="card-visibility"]').trigger("click");
+    await flush();
+    current = (store.board as BoardState).cards[0];
+    expect(current.hidden).toBe(false);
+    expect(current.participation, "恢复显示不等于重新授权").toBe("excluded");
   });
 
-  it("隐藏快捷入口恢复时只回到「显示但不参与」", async () => {
+  it("「纳入提交」选中 → participation=included；再点取消 → excluded", async () => {
+    store.board = board([mkCard("c1")], { selection: ["c1"] });
+    wrapper = mount(BoardCanvas, { attachTo: document.body });
+    await flush();
+
+    await wrapper.get('[data-im="card-participation"]').trigger("click");
+    await flush();
+    let current = (store.board as BoardState).cards[0];
+    expect(current.participation).toBe("included");
+    expect(current.hidden).toBe(false);
+    expect(wrapper.get('[data-im="card-participation"]').attributes("data-participation")).toBe("included");
+
+    await wrapper.get('[data-im="card-participation"]').trigger("click");
+    await flush();
+    current = (store.board as BoardState).cards[0];
+    expect(current.participation).toBe("excluded");
+    expect(cardVisibilityState(current)).toBe("displayed_excluded");
+  });
+
+  it("隐藏期间点「纳入提交」不会偷偷改状态（禁用按钮不产生提交）", async () => {
     store.board = board([mkCard("c1", { hidden: true, participation: "excluded" })], { selection: ["c1"] });
     wrapper = mount(BoardCanvas, { attachTo: document.body });
     await flush();
-    await wrapper.get('[data-im="card-icon-hide"]').trigger("click");
+    const before = { ...(store.board as BoardState) };
+    await wrapper.get('[data-im="card-participation"]').trigger("click");
     await flush();
-    const current = (store.board as BoardState).cards[0];
-    expect(current.hidden).toBe(false);
-    expect(current.participation).toBe("excluded");
+    const after = (store.board as BoardState).cards[0];
+    expect(after.hidden).toBe(true);
+    expect(after.participation).toBe("excluded");
+    expect((store.board as BoardState).updatedAt).toBe(before.updatedAt);
   });
 
-  it("选中 / 预览 / 框选后三态不变", async () => {
+  it("选中 / 预览 / 框选后两个事实不变", async () => {
     store.board = board([mkCard("c1", { participation: "included" })], { selection: [] });
     wrapper = mount(BoardCanvas, { attachTo: document.body });
     await flush();
@@ -183,7 +197,7 @@ describe("#08/#54 三态入口（真实组件）", () => {
   });
 });
 
-describe("文案 12 / #54：文件卡只留三态入口，删掉旧材料开关与权限解释", () => {
+describe("文案 12 / #54：文件卡只留参与事实，删掉旧材料开关与权限解释", () => {
   it("FileCardMaterialPanel 的旧材料开关与权限解释只剩 hidden 兼容节点（界面上不可见）", () => {
     expect(panelSource).toContain('hidden aria-hidden="true" data-im="file-card-material-compat"');
     expect(panelSource).not.toMatch(/<div class="material-row">/);

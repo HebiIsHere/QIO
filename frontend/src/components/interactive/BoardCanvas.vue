@@ -24,6 +24,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useInteractiveStore } from "../../stores/interactive";
 import { cardDraftKey } from "../../interactive/drafts";
 import {
+  clearPendingCardFocus as clearSharedCardFocus,
+  consumePendingCardFocus as consumeSharedCardFocus,
+  requestCardFocus,
+} from "../../interactive/cardFocus";
+import {
   addLink,
   bestMergeTarget,
   cardById,
@@ -199,6 +204,15 @@ interface LinkDraft {
   point: { x: number; y: number } | null;
   targetId: string | null;
 }
+
+/**
+ * 对页面的事件（契约 §2.3）：卡面文件行的「预览」交给页面挂的独立材料预览宿主。
+ * 画布只负责把**当前板面身份**补全（boardId 只有画布知道），不打开任何浮层；
+ * 这样聊天侧 previewBridge / store 与互动侧材料预览完全不共享状态。
+ */
+const emit = defineEmits<{
+  (e: "material-preview", payload: { boardId: string; cardId: string; attachmentId: string | null }): void;
+}>();
 
 const store = useInteractiveStore();
 const boardState = computed<BoardState | null>(() => store.board);
@@ -2115,7 +2129,7 @@ function onSurfaceDoubleClick(event: MouseEvent) {
     #7：等这张新卡挂载后进入编辑并聚焦正文首行。
     画布只做「一次性目标 ID 交接」，真正的编辑入口与冲突 / 草稿恢复判断在 BoardCard 里。
   */
-  requestCardFocus(created.id);
+  focusCardAfterCreate(created.id);
   showNotice("已新建一张文字卡：可以直接输入内容（板面会自动保存，不会调用 QIO）。", { tone: "success" });
   requestPlacement();
 }
@@ -2205,54 +2219,24 @@ const cardHandles = new Map<string, BoardCardHandle>();
 const cardRefHandlers = new Map<string, (instance: unknown) => void>();
 
 /*
-  双击建卡后的**一次性焦点交接**（#7）。
+  建卡后的**一次性焦点交接**（#7 / 契约 §2.1）。
 
-  新卡要等这一轮渲染才挂载，所以不能在建卡那一刻直接 focus；这里只记下目标卡片 id，
-  等它的 BoardCard 实例注册进 cardHandles 时消费一次（或下一个 nextTick 时实例已经在了）。
-  边界：
-  - 只消费一次，消费后立刻清空（后续重渲染不会再抢焦点）；
-  - 切板 / 卸载 / 超过等待窗口一律丢弃 —— 不把焦点交给上一块板或别的卡片；
-  - 目标卡在 handle 出现前已经不在了：不产生任何副作用。
+  新卡要等这一轮渲染才挂载，所以不能在建卡那一刻直接 focus：发起方（「添加」菜单 /
+  双击空白处）只登记「目标 boardId + cardId」，等这张卡的 BoardCard 实例注册进
+  cardHandles 时**匹配且只消费一次**。边界：
+  - 请求与消费都走 interactive/cardFocus.ts 的唯一入口（共享 API 就绪时由 store 承载），
+    画布不再自己维护第二份「待聚焦 ID」，也不用 setTimeout 猜挂载时机；
+  - boardId 不匹配（切到别的板）一律不消费 —— 绝不把焦点交给上一块板或别的卡片；
+  - 切板 / 卸载时作废请求，绝不在很久之后突然抢焦点。
 */
-const PENDING_FOCUS_TIMEOUT_MS = 2000;
-const pendingFocusCardId = ref<string | null>(null);
-let pendingFocusTimer: ReturnType<typeof setTimeout> | null = null;
-
-function clearPendingCardFocus(): void {
-  pendingFocusCardId.value = null;
-  if (pendingFocusTimer) {
-    clearTimeout(pendingFocusTimer);
-    pendingFocusTimer = null;
-  }
-}
-
-/** 请求「等这张卡挂载后聚焦正文」；同一时刻只保留一个目标。 */
-function requestCardFocus(cardId: string): void {
-  clearPendingCardFocus();
-  pendingFocusCardId.value = cardId;
-  pendingFocusTimer = setTimeout(() => {
-    // 超时没等到目标实例：作废请求，绝不在很久之后再突然抢焦点
-    if (pendingFocusCardId.value === cardId) clearPendingCardFocus();
-  }, PENDING_FOCUS_TIMEOUT_MS);
-  // 新卡可能在本次提交的渲染里已经挂载（handle 已注册）：下一拍再看一眼
-  void nextTick(() => {
-    if (pendingFocusCardId.value !== cardId) return;
-    const handle = cardHandles.get(cardId);
-    if (handle) consumePendingCardFocus(cardId, handle);
-  });
-}
-
-/** 目标实例出现了：消费这次请求（只调受控入口，不在这里改任何板面状态）。 */
-function consumePendingCardFocus(cardId: string, handle: BoardCardHandle): void {
-  if (pendingFocusCardId.value !== cardId) return;
-  clearPendingCardFocus();
-  handle.openEditor?.();
-}
-
-// 切板：上一块板还没挂载的焦点请求立即作废（绝不抢到新板的任何卡片上）
 watch(currentBoardId, () => {
-  if (pendingFocusCardId.value) clearPendingCardFocus();
+  clearSharedCardFocus(store);
 });
+
+/** 建卡后请求聚焦：只交接「当前板面 + 新卡 id」，由卡片实例挂载时消费。 */
+function focusCardAfterCreate(cardId: string): void {
+  requestCardFocus(store, currentBoardId.value, cardId);
+}
 
 /**
  * 工具栏所有者 = 选中列表的**最后一项**（与 BoardCard 的 isToolbarOwner 逐字同口径），
@@ -2281,8 +2265,12 @@ function registerCardHandle(cardId: string, instance: unknown): void {
   const previous = cardHandles.get(cardId) ?? null;
   if (usable) {
     cardHandles.set(cardId, usable);
-    // 双击建卡的目标挂载了：把这一次焦点请求交给它（只消费一次）
-    if (pendingFocusCardId.value === cardId) consumePendingCardFocus(cardId, usable);
+    /**
+     * 目标卡挂载了：把这一次焦点请求交给它（**匹配 boardId + cardId** 才消费，只消费一次）。
+     * 只调 BoardCard 的受控入口 openEditor —— 编辑 / 草稿恢复 / 冲突判断都在卡片里，
+     * 这里不改任何板面状态。
+     */
+    if (consumeSharedCardFocus(store, currentBoardId.value, cardId)) usable.openEditor?.();
   } else {
     cardHandles.delete(cardId);
     cardRefHandlers.delete(cardId);
@@ -2752,6 +2740,22 @@ function onCardVisibility(cardId: string, state: CardVisibilityState) {
   const current = boardState.value;
   if (!current) return;
   commit(setCardVisibilityState(current, cardId, state), "设置参与三态：" + CARD_VISIBILITY_LABELS[state]);
+}
+
+/**
+ * 卡面文件行「预览」→ 页面（契约 §2.3）。
+ *
+ * 画布不创建预览宿主、也不碰聊天侧的 preview store：只把真实身份交给页面，
+ * 由页面决定把它挂在哪个位置。身份 = 当前 boardId + 卡片 id + 附件 id。
+ */
+function onCardMaterialPreview(payload: { cardId: string; attachmentId: string | null }): void {
+  const boardId = String(currentBoardId.value ?? "");
+  if (!boardId || !payload?.cardId) return;
+  emit("material-preview", {
+    boardId,
+    cardId: payload.cardId,
+    attachmentId: payload.attachmentId ?? null,
+  });
 }
 
 /**
@@ -3689,6 +3693,32 @@ function onLocateCard(event: Event) {
   void locate(detail.cardId);
 }
 
+/**
+ * 页面把焦点还给原卡（契约 §2.3）：独立材料预览关闭后调用。
+ *
+ * - 走**既有定位路径**把卡片带进视野并高亮（不新建第二套「让卡片可见」逻辑）；
+ * - 卡片常态不是 Tab 停靠点，这里临时给 tabindex=-1 再 focus：
+ *   读屏与键盘能从这里继续，而不会把每张卡都塞进 Tab 序列；
+ * - 只读视图（不产生板面状态 / 不调用 QIO / 不排保存）。
+ *
+ * 返回 false = 这张卡已经不在当前板面上（页面据此不再把焦点交给不存在的对象）。
+ */
+defineExpose({
+  focusCard(cardId: string): boolean {
+    const current = boardState.value;
+    const id = String(cardId ?? "").trim();
+    if (!current || !id) return false;
+    const card = cardById(current, id);
+    if (!card || card.deleted) return false;
+    void locate(id);
+    const element = cardHandles.get(id)?.getCardElement?.() ?? null;
+    if (!element) return false;
+    if (!element.hasAttribute("tabindex")) element.setAttribute("tabindex", "-1");
+    element.focus({ preventScroll: true });
+    return true;
+  },
+});
+
 // --- 待审批预览：定位事件 --------------------------------------------------
 
 interface LocatePreviewDetail {
@@ -3888,7 +3918,7 @@ onBeforeUnmount(() => {
   unbindAnchor();
   cardHandles.clear();
   cardRefHandlers.clear();
-  clearPendingCardFocus();
+  clearSharedCardFocus(store);
   // 可用区域与缩放都是显示态桥：画布没了就清空，别的组件（添加菜单）回到既有兜底行为，
   // 提交路径也不再拿到上一块画布的 scale
   publishBoardArea(null);
@@ -4021,6 +4051,7 @@ onBeforeUnmount(() => {
             @duplicate="onCardDuplicate"
             @leave-group="onCardLeaveGroup"
             @join-group="onCardJoinGroup"
+            @material-preview="onCardMaterialPreview"
           />
 
           <BoardLinkLayer

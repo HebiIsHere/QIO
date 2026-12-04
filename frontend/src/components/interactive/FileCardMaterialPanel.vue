@@ -52,7 +52,20 @@ const emit = defineEmits<{
   (e: "patch-meta", meta: Record<string, unknown>, label: string): void;
   /** 未关联的文件卡：请父级走一次完整的「选择文件 → 上传 → 关联」流程。 */
   (e: "relink"): void;
+  /**
+   * 在**独立材料预览区**打开这份材料（契约 §2.3）：
+   * 只交出当前卡 / 当前附件的真实身份，由页面挂的 MaterialPreviewHost 打开；
+   * 卡片本身保持文件名与状态摘要，不因为预览而丢封面或详情。
+   */
+  (e: "preview", payload: { cardId: string; attachmentId: string }): void;
 }>();
+
+/** 预览动作：只有真的关联了附件才存在（未关联时给「关联附件」，不给假预览）。 */
+function requestPreview(): void {
+  const id = String(props.attachmentId ?? "").trim();
+  if (!id) return;
+  emit("preview", { cardId: props.cardId, attachmentId: id });
+}
 
 const detail = ref<AttachmentRef | null>(null);
 const loading = ref(false);
@@ -195,24 +208,56 @@ const sizeText = computed(() => {
 <template>
   <div class="file-ref" data-im="file-card-ref" :data-card-id="cardId" :data-stale="stale ? '1' : '0'">
     <template v-if="hasAttachment && view">
-      <p class="ref-name" data-im="file-card-name" v-qio-tip="view.name">
-        <span class="kind-tag mono">{{ view.typeLabel }}</span>
-        <span class="name">{{ view.name }}</span>
-        <span v-if="sizeText" class="size mono">{{ sizeText }}</span>
-      </p>
+      <!--
+        PDF 04：卡面只留**一行**文件事实 —— 类型（全卡唯一一处）、文件名、可用状态、
+        预览动作。文件大小 / 引用 id / 落盘来源 / 技术路径全部在下面的「材料详情」按需展开。
+        参与（是否纳入提交）由卡片头部那一个开关表达，这里不重复。
+      -->
+      <div class="ref-row" data-im="file-card-row" :data-availability="view.missing ? 'missing' : 'available'">
+        <p class="ref-name" data-im="file-card-name" v-qio-tip="view.name">
+          <span class="kind-tag mono" data-im="file-card-type">{{ view.typeLabel }}</span>
+          <span class="name">{{ view.name }}</span>
+        </p>
+        <span
+          class="ref-state mono"
+          :class="{ missing: view.missing }"
+          data-im="file-card-availability"
+          role="status"
+          v-qio-tip="view.availabilityText"
+        >{{ view.availabilityText }}</span>
+        <button
+          v-if="!view.missing"
+          type="button"
+          class="preview-btn"
+          data-im="file-card-preview"
+          :aria-label="'在独立预览区查看：' + view.name"
+          v-qio-tip="'在独立预览区打开这份材料（卡片保持摘要）'"
+          @click.stop="requestPreview"
+        >预览</button>
+        <button
+          v-else
+          type="button"
+          class="relocate-inline"
+          data-im="file-card-relocate-inline"
+          v-qio-tip="'这份材料的源文件不在原位：重新指定位置'"
+          @click.stop="startRelocate"
+        >重新定位</button>
+      </div>
       <!-- #17：路径 / 来源 / 引用细节按需展开；默认只留文件名、可读状态与常用操作。 -->
       <details class="ref-details" data-im="file-card-details">
         <summary>材料详情（路径 / 来源 / 引用）</summary>
       <dl class="ref-facts">
         <dt>引用 id</dt>
         <dd class="mono" data-im="file-card-reference-id">{{ view.referenceId }}</dd>
+        <template v-if="sizeText">
+          <dt>文件大小</dt>
+          <dd class="mono" data-im="file-card-size">{{ sizeText }}</dd>
+        </template>
         <dt>来源</dt>
         <dd data-im="file-card-source">
           {{ view.sourceLabel }}<template v-if="view.originLabel"> · {{ view.originLabel }}</template>
           <span class="note">{{ view.sourceNote }}</span>
         </dd>
-        <dt>可用性</dt>
-        <dd data-im="file-card-availability" :class="{ missing: view.missing }">{{ view.availabilityText }}</dd>
         <template v-if="view.userNote">
           <dt>用户说明</dt>
           <dd data-im="file-card-user-note">{{ view.userNote }}</dd>
@@ -286,6 +331,53 @@ const sizeText = computed(() => {
   line-height: 1.55;
   color: var(--text-secondary);
 }
+/*
+  PDF 04：卡面只有**一行**文件事实（类型 / 文件名 / 可用状态 / 预览动作）。
+  文件大小 / 引用 id / 来源 / 技术路径都在下面「材料详情」按需展开。
+*/
+.ref-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.ref-row .name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ref-state {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.ref-state.missing { color: var(--danger); border-color: var(--danger); }
+.preview-btn,
+.relocate-inline {
+  flex: none;
+  font: inherit;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  padding: 0 7px;
+  height: 20px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.preview-btn:hover,
+.relocate-inline:hover { color: var(--text-strong); }
+.preview-btn:focus-visible,
+.relocate-inline:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.relocate-inline { color: var(--danger); border-color: var(--danger); }
 .ref-name {
   display: flex;
   align-items: baseline;

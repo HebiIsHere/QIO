@@ -380,6 +380,11 @@ const emit = defineEmits<{
   (e: "duplicate", cardId: string): void;
   (e: "leave-group", cardId: string): void;
   (e: "join-group", cardId: string, groupId: string): void;
+  /**
+   * 卡面文件行的「预览」：把材料交给页面挂的那块独立预览区（契约 §2.3）。
+   * 卡片本身仍是摘要（名称 / 类型 / 状态），不因为预览而丢封面与既有详情。
+   */
+  (e: "material-preview", payload: { cardId: string; attachmentId: string | null }): void;
 }>();
 
 const store = useInteractiveStore();
@@ -826,36 +831,38 @@ const imageDetailTitle = computed(() =>
 const participationIncluded = computed(() => participationOf(props.card) === "included");
 
 /**
- * #08/#54：三态参与的唯一入口（用户要求）。
- * 三档文案逐字取 CARD_VISIBILITY_LABELS；入口只改 hidden + participation，
- * 与选中 / 预览 / 框选 / 提交完成无关（那些动作不改这三态）。
+ * PDF 01/03：卡面上两个清楚的事实 ——
+ *
+ * 1. **板面可见性**（眼睛，hidden）：隐藏一定排除；从隐藏恢复只回到「显示但不参与」
+ *    （restoreHiddenCard），不自动恢复参与；
+ * 2. **是否纳入提交**（「纳入提交」开关，participation）：只有 included 才能被 QIO 读到，
+ *    与选中 / 预览 / 框选 / 提交完成无关。
+ *
+ * 两者都走 board.ts 的同一份三态映射（cardVisibilityState / setCardVisibilityState /
+ * restoreHiddenCard），卡片只发既有 toggle 事件，不在这里改板面状态。
  */
 const visibilityState = computed<CardVisibilityState>(() => cardVisibilityState(props.card));
-const VISIBILITY_OPTIONS: CardVisibilityState[] = ["included", "displayed_excluded", "hidden_excluded"];
-const visibilityMenuOpen = ref(false);
+/** 眼睛关着 = 隐藏（隐藏即不参与，两件事同时为真）。 */
+const hiddenNow = computed<boolean>(() => visibilityState.value === "hidden_excluded");
 
-function chooseVisibility(state: CardVisibilityState): void {
-  visibilityMenuOpen.value = false;
-  if (state === visibilityState.value) return;
-  emit("visibility", props.card.id, state);
-}
-
-function onVisibilityOutside(event: Event): void {
-  if (!visibilityMenuOpen.value) return;
-  const target = event.target as HTMLElement | null;
-  if (target && typeof target.closest === "function" && target.closest("[data-im='card-visibility-wrap']")) return;
-  visibilityMenuOpen.value = false;
-}
-
-watch(visibilityMenuOpen, (open) => {
-  if (typeof document === "undefined") return;
-  if (open) document.addEventListener("pointerdown", onVisibilityOutside, true);
-  else document.removeEventListener("pointerdown", onVisibilityOutside, true);
+/** 参与开关的可访问名称：把「现在是什么 / 点了会怎样」写清楚，不只靠图标与颜色。 */
+const participationLabel = computed(() => {
+  if (hiddenNow.value) return "已隐藏：隐藏的卡片不参与本次提交，先按眼睛恢复显示";
+  return participationIncluded.value
+    ? "已纳入本次提交：QIO 可以读取这张卡（点击取消纳入）"
+    : "未纳入本次提交：QIO 读不到这张卡（点击纳入）";
 });
 
-onBeforeUnmount(() => {
-  if (typeof document !== "undefined") document.removeEventListener("pointerdown", onVisibilityOutside, true);
-});
+/** 眼睛：隐藏 = 隐藏且不参与；恢复 = 显示但仍不参与（既有入口语义，不另写一套）。 */
+function toggleHidden(): void {
+  emit("toggle", props.card.id, "hidden");
+}
+
+/** 「纳入提交」：隐藏时不可点（先把卡显示出来），显示态才改 participation。 */
+function toggleParticipation(): void {
+  if (hiddenNow.value) return;
+  emit("toggle", props.card.id, "participation");
+}
 
 function toggleImageDetail(): void {
   imageDetailOpen.value = !imageDetailOpen.value;
@@ -1496,6 +1503,50 @@ watch(menuOpensUp, (up) => {
  * 内部复用 startEdit()（含冲突 / 草稿恢复判断）与正文聚焦；重复调用是幂等的，
  * 不会重建草稿，也不会在用户已经离开编辑态后再抢焦点。
  */
+/**
+ * PDF 01：文字卡正文「鼠标点入 / 键盘进入」的入口。
+ *
+ * - 鼠标：双击卡片正文 = 进入编辑（与双击编辑按钮同一条 startEdit 路径）。
+ *   点在按钮 / 输入框 / 链接上时不触发（那些元素自己处理双击）。
+ * - 键盘：选中的非编辑态卡片是一个可聚焦的停靠点（tabindex=0），
+ *   Enter / Space 进入编辑；编辑态交给编辑面自己（Tab 在编辑面内正常移动）。
+ * 不改变任何板面状态，也不新造第二套编辑入口。
+ */
+const keyboardEntryTabindex = computed<number | string>(() => (editing.value ? -1 : props.selected ? 0 : -1));
+
+const cardAriaLabel = computed(() => {
+  const name = titleText.value || firstLine.value || "空卡片";
+  const state = editing.value ? "正在编辑" : visibleStateLabel.value;
+  const hint = editing.value ? "按 Esc 结束编辑" : "按 Enter 编辑";
+  return kindLabel.value + "：" + name + "（" + state + "；" + hint + "）";
+});
+
+const visibleStateLabel = computed(() => {
+  if (props.card.hidden) return "已隐藏，不参与提交";
+  if (displayState.value === "folded") return "已折叠";
+  return participationIncluded.value ? "已纳入提交" : "未纳入提交";
+});
+
+function onCardDoubleClick(event: MouseEvent): void {
+  if (editing.value) return;
+  const target = event.target as HTMLElement | null;
+  if (target && typeof target.closest === "function" && target.closest("button, input, textarea, select, a, label")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  startEdit();
+}
+
+/** 键盘进入：卡片聚焦时 Enter / Space 进入编辑（空格不滚动页面）。 */
+function onCardKeydown(event: KeyboardEvent): void {
+  if (editing.value) return;
+  if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") return;
+  if (event.isComposing || event.repeat) return;
+  const target = event.target as HTMLElement | null;
+  if (target && target !== (cardEl.value as HTMLElement | null)) return;
+  event.preventDefault();
+  startEdit();
+}
+
 defineExpose({
   getCardElement: () => cardEl.value,
   getToolbarElement: () => toolbarRoot.value,
@@ -1559,6 +1610,11 @@ function onPreviewPosition(payload: {
   position: PreviewPosition;
 }): void {
   void store.savePreviewPosition(props.card.id, payload);
+}
+
+/** 卡面文件行 → 独立材料预览区：只转发真实身份（boardId 由画布补上）。 */
+function onMaterialPreview(payload: { cardId: string; attachmentId: string }): void {
+  emit("material-preview", { cardId: payload.cardId || props.card.id, attachmentId: payload.attachmentId || null });
 }
 
 const style = computed(() => ({
@@ -1859,6 +1915,10 @@ watch(
     :data-cover="coverMode ? '1' : undefined"
     :data-image-detail="displayState === 'image-detail' ? '1' : '0'"
     :data-image-ratio="imageDisplay ? String(imageDisplay.aspectRatio) : undefined"
+    :tabindex="keyboardEntryTabindex"
+    :aria-label="cardAriaLabel"
+    @dblclick="onCardDoubleClick"
+    @keydown="onCardKeydown"
   >
     <!--
       封面层：图片铺满整张卡作为背景（纯呈现，不进板面状态）。
@@ -1901,50 +1961,52 @@ watch(
       <span v-if="!compactChrome" class="kind mono">{{ kindLabel }}</span>
       <span v-if="titleText" class="title" data-im="card-title" v-qio-tip="titleText">{{ titleText }}</span>
       <!--
-        #08/#54：唯一的三态参与入口（显示并参与 / 显示但不参与 / 隐藏且不参与）。
-        只改 hidden + participation；选中 / 预览 / 框选 / 提交完成都不会改变这三态。
+        PDF 01/03：把「看得见」与「交不交」拆成**两个清楚的事实**，各一个动作。
+        1. 眼睛 = 板面可见性（hidden true/false）。隐藏一定排除；从隐藏恢复 = 显示但仍不参与
+           （restoreHiddenCard），绝不把「恢复显示」当成重新授权读取。
+        2. 「纳入提交」= 是否纳入本次提交（participation included/excluded），选中态直接可读。
+        三态映射仍只有 board.ts 的 cardVisibilityState / setCardVisibilityState / restoreHiddenCard，
+        不新造第四态。隐藏时参与开关禁用并写明原因：先恢复显示，再决定是否纳入。
       -->
       <div class="visibility" data-im="card-visibility-wrap">
         <button
-          class="participation visibility-entry"
-          :class="{ 'is-on': visibilityState === 'included' }"
+          class="eye-btn"
+          :class="{ 'is-off': hiddenNow }"
           type="button"
           data-im="card-visibility"
           :data-card-id="card.id"
-          :data-visibility="visibilityState"
-          :aria-expanded="visibilityMenuOpen"
-          aria-haspopup="menu"
-          v-qio-tip="'参与三态：' + CARD_VISIBILITY_LABELS[visibilityState] + '（点击切换）'"
+          :data-visibility="hiddenNow ? 'hidden' : 'visible'"
+          :data-visibility-state="visibilityState"
+          :aria-pressed="!hiddenNow"
+          :aria-label="hiddenNow ? '显示这张卡（恢复显示后仍需单独决定是否纳入提交）' : '隐藏这张卡（隐藏即不参与提交）'"
+          v-qio-tip="hiddenNow ? '显示这张卡：恢复显示后仍不纳入提交' : '隐藏这张卡：隐藏即不参与提交'"
           @pointerdown.stop
-          @click.stop="visibilityMenuOpen = !visibilityMenuOpen"
-        >{{ CARD_VISIBILITY_LABELS[visibilityState] }}</button>
-        <div v-if="visibilityMenuOpen" class="visibility-menu" role="menu" data-im="card-visibility-menu">
-          <button
-            v-for="option in VISIBILITY_OPTIONS"
-            :key="option"
-            class="visibility-option"
-            :class="{ 'is-current': option === visibilityState }"
-            type="button"
-            role="menuitemradio"
-            :aria-checked="option === visibilityState"
-            :data-im="'card-visibility-' + option"
-            @pointerdown.stop
-            @click.stop="chooseVisibility(option)"
-          >{{ CARD_VISIBILITY_LABELS[option] }}</button>
-        </div>
+          @click.stop="toggleHidden"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M1.6 8s2.3-3.6 6.4-3.6S14.4 8 14.4 8s-2.3 3.6-6.4 3.6S1.6 8 1.6 8Z" />
+            <circle v-if="!hiddenNow" cx="8" cy="8" r="1.7" />
+            <path v-else class="eye-slash" d="M3 13.4 13 2.6" />
+          </svg>
+        </button>
+        <button
+          class="participation"
+          :class="{ 'is-on': participationIncluded }"
+          type="button"
+          data-im="card-participation"
+          :data-card-id="card.id"
+          :data-participation="participationIncluded ? 'included' : 'excluded'"
+          :aria-pressed="participationIncluded"
+          :disabled="hiddenNow"
+          :aria-label="participationLabel"
+          v-qio-tip="participationLabel"
+          @pointerdown.stop
+          @click.stop="toggleParticipation"
+        >
+          <span class="participation-check" aria-hidden="true">{{ participationIncluded ? "✓" : "" }}</span>
+          <span class="participation-label">纳入提交</span>
+        </button>
       </div>
-      <!--
-        兼容占位（仅给基线用例与旧脚本读）：视觉 / 无障碍均隐藏，用户只看到上面的三态入口。
-        #08 合并后不再有独立的「参与讨论」按钮。
-      -->
-      <span
-        class="compat-only"
-        data-im="card-participation"
-        :data-card-id="card.id"
-        :data-participation="participationIncluded ? 'included' : 'excluded'"
-        :aria-hidden="'true'"
-        @click.stop="emit('toggle', card.id, 'participation')"
-      >{{ participationIncluded ? "参与" : "不参与" }}</span>
       <!--
         两个显示入口**互斥**，界面上不并存（任务书 §6.4）：
         折叠态只有「恢复卡片」（把卡片展开回常态）；
@@ -2023,6 +2085,7 @@ watch(
           fill
           :data-card-id="card.id"
           @change="onTextCardChange"
+          @escape="finishEdit"
         />
         <!-- 文件卡（2026-10-14 用户要求）：编辑态只有文件名，没有「待补充文件说明」这一段正文 -->
         <textarea
@@ -2291,6 +2354,7 @@ watch(
             :desktop="desktopShell"
             @patch-meta="onFileMetaPatch"
             @relink="pickAttachment"
+            @preview="onMaterialPreview"
           />
 
           <!--
@@ -2369,7 +2433,7 @@ watch(
   <Teleport :to="toolbarTeleportTarget" :disabled="!toolbarHost">
     <div
       v-if="isToolbarOwner"
-      v-show="toolbarVisible"
+      v-show="toolbarVisible && !(editing && isTextCard)"
       ref="toolbarRoot"
       class="card-toolbar"
       :style="toolbarStyle"
@@ -2670,9 +2734,48 @@ watch(
   background: var(--bg-accent-subtle);
 }
 .card.highlight { outline: 2px dashed var(--warning); outline-offset: 2px; }
+/* PDF 01：选中的非编辑态卡片可以键盘聚焦（Enter 进入编辑）；焦点必须看得见。 */
+.card:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .card.dragging { cursor: grabbing; opacity: 0.92; }
+/*
+  PDF 01/03：卡片头部两个事实各自一个动作。
+  - 眼睛：板面可见性（隐藏即不参与），常态描边、隐藏时划掉眼睛并变暗；
+  - 「纳入提交」：一个选中态开关（✓ + 文案），未纳入时只留描边。
+  颜色一律 var(--*)；尺寸与既有胶囊控件同一档，窄卡也不换行。
+*/
+.visibility { position: relative; display: inline-flex; align-items: center; flex: none; gap: 2px; }
+.eye-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.eye-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.eye-btn .eye-slash { stroke: var(--text-faint); }
+.eye-btn.is-off { color: var(--text-faint); border-style: dashed; }
+.eye-btn:hover { color: var(--text-strong); border-color: var(--border-strong); }
+.eye-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .participation {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   height: 22px;
   padding: 0 7px;
   border: 1px solid var(--border-subtle);
@@ -2683,15 +2786,8 @@ watch(
   font-size: 10px;
   cursor: pointer;
 }
-.compat-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-.visibility { position: relative; display: inline-flex; flex: none; }
+.participation-check { width: 9px; color: var(--accent); }
+.participation:disabled { cursor: not-allowed; color: var(--text-faint); border-style: dashed; }
 .visibility-menu {
   position: absolute;
   right: 0;
