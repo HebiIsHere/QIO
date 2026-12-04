@@ -192,7 +192,12 @@ describe("可见范围与提交载荷（许可）", () => {
     const created = addTextCard(emptyState("board_t"), { doc });
     const cardId = created.cardId;
     // 新建默认已勾选；这条用例要的是「未许可」的语义，显式关掉
-    const state = { ...created.state, cards: created.state.cards.map((c) => ({ ...c, checked: false })) };
+    // 新建文字卡默认参与；这条用例要的是「未许可」的语义：显式关掉 checked 与新版 participation
+    // （唯一口径是 participationOf，旧 checked 只对迁移前数据做兼容推导）。
+    const state = {
+      ...created.state,
+      cards: created.state.cards.map((c) => ({ ...c, checked: false, participation: "excluded" as const })),
+    };
     const unchecked = cardById(state, cardId)!;
     expect(isVisibleCard(unchecked)).toBe(false);
     const range = localVisibleRange(state);
@@ -200,7 +205,10 @@ describe("可见范围与提交载荷（许可）", () => {
     expect(range.notVisibleCount).toBe(1);
     // 勾选后才进范围（整卡一个许可）
     const checked = setCardDoc(state, cardId, doc);
-    const visible = { ...checked, cards: checked.cards.map((c) => ({ ...c, checked: true })) };
+    const visible = {
+      ...checked,
+      cards: checked.cards.map((c) => ({ ...c, checked: true, participation: "included" as const })),
+    };
     expect(isVisibleCard(visible.cards[0])).toBe(true);
     expect(localVisibleRange(visible).cards).toHaveLength(1);
   });
