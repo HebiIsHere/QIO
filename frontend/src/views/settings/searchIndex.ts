@@ -128,6 +128,13 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: ["开发者", "developer", "诊断", "token", "fps"],
     fold: "regular.advanced",
   },
+  {
+    key: "regular.data.reset",
+    title: "重置应用",
+    category: "regular",
+    description: "清除本机 QIO 的数据和设置，重新开始设置。",
+    keywords: ["重置", "重置 QIO", "初始化", "清除数据", "清空", "数据管理", "reset"],
+  },
 
   /* ---------------- 模型与服务（B 的面板 + 搜索配置） ---------------- */
   {

@@ -2105,6 +2105,11 @@ export interface OnboardingSubmitPayload {
     scope: { type: "global" | "topic"; topic_title?: string };
   }[];
   goals?: string[];
+  /**
+   * 核对清单里最终保留并确认的追问问答（旧的调用方仍可不传）。
+   * 只放非空答案；后端按规范化问题文本生成稳定 field_key。
+   */
+  followup_answers?: { question: string; answer: string }[];
   inferred?: { content: string; category?: string; reason?: string }[];
 }
 

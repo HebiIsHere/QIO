@@ -15,7 +15,9 @@ import QTipLayer from "./components/ui/QTipLayer.vue";
 import GlobalFeedbackHost from "./components/feedback/GlobalFeedbackHost.vue";
 import BootStatus from "./components/BootStatus.vue";
 import SetupIncompleteNotice from "./components/onboarding/SetupIncompleteNotice.vue";
+import ResetApplicationDialog from "./components/settings/ResetApplicationDialog.vue";
 import { waitForBackend } from "./services/boot";
+import { getResetStatus, type ResetStatus } from "./services/reset";
 import { useWindowFrame } from "./composables/useWindowFrame";
 
 /**
@@ -61,6 +63,11 @@ const security = useSecurityStore();
  * 真实事故（2026-09-24）：外壳启动被本机系统程序拖住 1 分 42 秒，窗口一直空白，
  * 用户只能判断"它没启动"。现在这段等待是有内容的，等不到还给原因与重试。
  */
+/**
+ * 启动时先识别未完成的重置：有未完成状态就**不启动主页/正常会话流程**，
+ * 直接显示「重置尚未完成」，把继续/重试交给同一套弹窗（壳负责实际清理与重启）。
+ */
+const pendingReset = ref<ResetStatus | null>(null);
 const bootState = ref<"starting" | "ready" | "failed">("starting");
 const bootDetail = ref("");
 const waitedSeconds = ref(0);
@@ -101,7 +108,17 @@ async function boot() {
   }
 }
 
-onMounted(boot);
+async function checkResetThenBoot() {
+  const status = await getResetStatus();
+  if (status.pending) {
+    pendingReset.value = status;
+    stopTicker();
+    return;
+  }
+  await boot();
+}
+
+onMounted(checkResetThenBoot);
 onUnmounted(stopTicker);
 </script>
 
@@ -116,9 +133,16 @@ onUnmounted(stopTicker);
          它是 fixed 的窗口层，所以这里用 padding-top 把页面内容整体让下去一个条高，
          而不是靠浮在上面 —— 否则顶部那一条里的控件会「看得见、点不到」。 -->
     <WindowChrome />
+    <!-- 未完成的重置优先于主页与正常启动：应用重开后也显示同一失败状态。 -->
+    <ResetApplicationDialog
+      v-if="pendingReset"
+      :open="true"
+      :initial-state="pendingReset"
+      @close="pendingReset = null"
+    />
     <!-- 启动状态：简洁标识 + 真实状态；超过 10 秒才显示等待秒数，技术细节折叠，失败可重试 -->
     <BootStatus
-      v-if="bootState !== 'ready'"
+      v-else-if="bootState !== 'ready'"
       :state="bootState === 'failed' ? 'failed' : 'starting'"
       :waited-seconds="waitedSeconds"
       :detail="bootDetail"

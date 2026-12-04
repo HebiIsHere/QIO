@@ -23,11 +23,33 @@ if TYPE_CHECKING:  # 只用于标注：运行期不加载
     from agent.config import Settings
 
 TOOL_WORKER_FLAG = "--tool-worker"
+RESET_CREDENTIALS_FLAG = "--reset-credentials"
 
 
 def is_tool_worker(argv: list[str] | None = None) -> bool:
     """是否进入工具 worker 模式（只有显式传入该参数才算）。"""
     return TOOL_WORKER_FLAG in (argv if argv is not None else sys.argv[1:])
+
+
+def is_reset_credentials(argv: list[str] | None = None) -> bool:
+    """是否进入「重置 QIO」的最小凭据清理模式。"""
+    return RESET_CREDENTIALS_FLAG in (argv if argv is not None else sys.argv[1:])
+
+
+def _run_reset_credentials() -> int:
+    """只读取旧数据库的凭据标识并清理系统凭据；不启动任何后端服务。"""
+    import json
+
+    from agent.config import Settings
+    from agent.services.reset_credentials import purge_credentials_from_db
+
+    result = purge_credentials_from_db(Settings().db_path)
+    # 这条输出是**壳与子进程之间的协议**，不是给人看的日志：Windows 上父进程用管道
+    # 读取时，子进程 stdout 仍按控制台代码页（cp1252 等）编码，直接写中文会以
+    # UnicodeEncodeError 崩掉并留下退出码 1。固定为单行 ASCII JSON（中文转义成
+    # \uXXXX），接收端解析后仍是完整中文；成功/业务失败的 0/2 退出码不变。
+    print(json.dumps(result, ensure_ascii=True))
+    return 0 if result.get("ok") else 2
 
 
 def create_app() -> "FastAPI":
@@ -91,6 +113,9 @@ def _announce_auth(auth, settings: "Settings") -> None:
 
 def main(argv: list[str] | None = None) -> None:
     args = list(sys.argv[1:] if argv is None else argv)
+    if is_reset_credentials(args):
+        # 分流点：不加载 uvicorn / FastAPI / 数据库迁移 / 正常服务。
+        raise SystemExit(_run_reset_credentials())
     if is_tool_worker(args):
         # 分流点：到这里为止没有加载任何后端服务 / 数据库 / 凭据。
         from agent import tool_worker
