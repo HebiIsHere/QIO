@@ -141,7 +141,10 @@ describe("#16 互动空态只提示发消息或提交板面", () => {
     expect(stream).toContain("emptyVariant");
     expect(stream).toContain("发消息，或提交板面");
     expect(stream).toContain("今天想聊点什么？");
-    expect(stream).toContain("话题星球在右下角");
+    // 2026-12-05（PDF 06）：删除「输入在下方 / 星球在右下」这类位置说明，
+    // 空态只保留一句开场；入口本身仍由 PlanetDock 固定在右下角。
+    expect(stream).not.toContain("话题星球在右下角");
+    expect(stream).not.toContain("从下方输入框开始");
     expect(conversation).toContain('empty-variant="interactive"');
   });
 });
