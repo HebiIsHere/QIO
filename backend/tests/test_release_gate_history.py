@@ -53,11 +53,17 @@ def _history(path: Path) -> list[dict]:
 
 
 def _gate_args(fixture: Path, history: Path) -> list[str]:
+    # --synthetic-fixture 是**必须**的：合成夹具的 PE 证书是假的、安装包里也没有真实
+    # NSIS 归档。2026-12 起闸门会从候选安装包内部解包核验 Authenticode，正式/诊断模式
+    # 在装了 signtool 的机器（例如 windows runner）上会正确地判 FAIL —— 那是针对真实
+    # 产物的判定，不该由合成夹具触发。这个开关只影响 Authenticode 的信任验证与 payload
+    # 提取方式，其余检查（哈希/清单/sidecar/模型包/历史）口径不变。
     return [
         '--repo', str(fixture),
         '--dist', str(fixture / 'dist'),
         '--installer', str(fixture / 'dist' / INSTALLER),
         '--history-file', str(history),
+        '--synthetic-fixture',
     ]
 
 

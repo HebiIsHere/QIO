@@ -7,8 +7,9 @@
 1. 安装包本身：存在、体积合理、sha256 与发布目录里的 SHA256SUMS.txt 一致；
 2. 更新清单 latest.json：版本与 frontend/src-tauri/tauri.conf.json 一致、
    指向的文件名就是安装包、签名结构合法；
-3. 更新签名**是我方密钥签的**：minisign 签名里的 key id 必须等于 tauri.conf.json
-   里内嵌公钥的 key id（结构核对，不做 ed25519 验签 —— 见下方说明）；
+3. 更新签名**是我方密钥签的、且签的是最终字节**：minisign 签名里的 key id 必须等于
+   tauri.conf.json 内嵌公钥的 key id，并用内嵌公钥对**最终安装包**做 Ed25519 真实验签
+   （prehashed BLAKE2b-512；#11 的顺序事故就是靠这条抓出来的）；
 4. sidecar 与源码同步：frontend/src-tauri/binaries/qio-backend-*.exe 的 sha256
    必须等于最近一次 release 构建产物 target/release/qio-backend.exe 的 sha256
    （历史上出过"包里是旧后端"的事故，这条就是拦它的）；
@@ -22,16 +23,22 @@
    核对 installer sha256 / 版本 / commit / config overrides / signing；没有就明确记 WARN；
 9. 卸载契约（静态）：`bundle.windows.nsis.installerHooks` 指向的钩子必须清掉**安装信息**
    （安装位置默认值 + Installer Language），并且**不能**删用户状态（DbBaseline）或数据目录；
-10. 当前 commit：产物要能对到某一版源码。
+10. 当前 commit：产物要能对到某一版源码；
+11. Authenticode：最终安装器，以及**从候选安装包内部解包出来的** qio.exe /
+    qio-backend.exe / qio-uninstall-helper.exe，都必须有 PE 证书目录；本机有 signtool
+    时跑 verify /pa 验证信任链。--formal 正式模式下缺文件 / 解不开 / 没有 signtool /
+    任一签名不可信一律 FAIL；普通本地诊断才允许 SKIP 说明"本机能力不足"。
+    构建目录里恰好存在的同名文件**不能**当作包内文件已签名的证据。
 
 结果状态有四种：PASS / FAIL / SKIP / **WARN**。WARN 的语义是"查到了、也如实说了，
 但它本身不构成'不要发布'"（例如：显式标注的未签名测试产物）。它**不**计入失败，
 历史比较里也单列，不会被读成"新失败"。
 
-**诚实边界（不要把它读成"验签通过"）**：ed25519 验签需要非标准库实现（本机
-backend venv 没有 cryptography）。这里只核对签名结构与 key id 归属 —— 能发现
-"签名不是这把钥匙签的 / 签名文件损坏 / 清单指向了别的包"，但**不能**替代真正的
-密码学验签。真机发布时应再跑一次 tauri 官方验签路径。
+**签名验证口径**：updater 签名用纯标准库实现 Ed25519 主签名验签（脚本同目录
+`scripts/minisign_verify.py`），能发现"签名不是这把钥匙签的 / 签名文件损坏 /
+.sig 签的是 Authenticode 之前的旧字节"。minisign 的 trusted comment / 全局签名不在
+这里验证；Authenticode 的证书链信任必须由 signtool verify /pa 证明 —— 没有 signtool
+时只记 SKIP 并说明"只证明有证书目录"，不会冒充 PASS。
 
 **结果落库（2026-10-02 追加）**：每次跑完把「时间 / commit / 版本 / 逐项 PASS-FAIL-SKIP /
 安装包 sha256」追加到一份历史文件（默认 `docs/releases/release-history.jsonl`），并自动与
@@ -45,8 +52,12 @@ backend venv 没有 cryptography）。这里只核对签名结构与 key id 归�
     python scripts/release_gate.py                 # 自动找最新的 QIO_*_x64-setup.exe
     python scripts/release_gate.py --installer path\\to\\QIO_0.1.10_x64-setup.exe
     python scripts/release_gate.py --json out.json # 额外落一份机器可读结果
+    python scripts/release_gate.py --formal        # 正式发布：缺文件/解不开/缺 signtool 一律 FAIL
     python scripts/release_gate.py --no-history    # 只判定，不写历史
     python scripts/release_gate.py --history       # 读历史：最近几条 + 最近两条的差异
+
+解包工具：优先 QIO_7Z，其次 PATH 里的 7z/7za，最后常见安装位置。解包只读取安装包，
+不会执行或安装候选产物。
 """
 
 from __future__ import annotations
@@ -55,12 +66,24 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 import re
+import shutil
+import struct
+import subprocess
 import sys
+import tempfile
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
+
+# scripts/ 不是安装包：闸门与它的测试都直接从同目录 import 这两个模块。
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+import minisign_verify  # noqa: E402
+import release_signing  # noqa: E402
 
 # 默认按脚本所在的检出算；产物不在同一个检出时用 --repo 指过去（例如 CI 里只挂了 dist）。
 REPO = Path(__file__).resolve().parents[1]
@@ -91,6 +114,12 @@ SKIP = "SKIP"
 # 存在的理由：像"这是已知的未签名测试产物"这种事，既不是 PASS（没有签名），
 # 也不是 FAIL（它没有冒充发布产物）。以前只能塞进 SKIP，读起来像"没查"。
 WARN = "WARN"
+
+# 正式安装包里必须随包分发的三个可执行程序（安装目录里的最终名字）。
+# Tauri 会把 externalBin 的 target triple 后缀去掉；卸载助手来自 resources。
+# 它们必须逐个从**候选安装包内部**提取后验签：构建目录里的同名文件不是证据。
+REQUIRED_PAYLOADS = ("qio.exe", "qio-backend.exe", "qio-uninstall-helper.exe")
+ENV_7Z = "QIO_7Z"
 
 # 历史写在**脚本所在的检出**里（不是 --repo 指的产物目录）：发布记录要跟版本一起进仓库。
 SCRIPT_REPO = Path(__file__).resolve().parents[1]
@@ -412,7 +441,8 @@ def check_manifest(gate: Gate, dist: Path, installer: Path, conf: dict) -> None:
         gate.add(
             "latest.json.signature",
             PASS,
-            f"签名结构合法（alg={alg}，key id={key_id} 与内嵌公钥一致；未做 ed25519 验签）",
+            f"签名结构合法（alg={alg}，key id={key_id} 与内嵌公钥一致；"
+            "密码学验签见 latest.json.signature.verified）",
         )
 
 
@@ -427,6 +457,353 @@ def check_sig_file(gate: Gate, dist: Path, installer: Path) -> None:
         gate.add("installer.sig", FAIL, f"{sig_path.name} 结构不合法：{exc}")
         return
     gate.add("installer.sig", PASS, f"{sig_path.name} 结构合法（alg={alg}，key id={key_id}）")
+
+
+class PayloadExtractionError(RuntimeError):
+    """安装包解包失败 / 本机没有解包工具。消息必须可操作。"""
+
+    def __init__(self, message: str, *, capability_missing: bool = False) -> None:
+        super().__init__(message)
+        # capability_missing=True 表示"本机没有解包能力"，不是产物的问题：
+        # 普通诊断模式可以 SKIP，正式模式必须 FAIL。
+        self.capability_missing = capability_missing
+
+
+@dataclass
+class ExtractedPayloads:
+    """从候选安装包内部解出来的随包程序（按最终文件名归组，可能同名多份）。"""
+
+    files: dict[str, list[Path]]
+    workdir: Path
+
+    @property
+    def missing(self) -> list[str]:
+        return [name for name in REQUIRED_PAYLOADS if not self.files.get(name)]
+
+
+def _seven_zip_candidates(env) -> list[Path]:
+    """常见 7-Zip 安装位置；只用于本机找不到 PATH 条目时的兜底。"""
+    candidates: list[Path] = []
+    for env_name in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "LOCALAPPDATA", "ProgramData"):
+        raw = str(env.get(env_name) or "").strip()
+        if not raw:
+            continue
+        root = Path(raw)
+        candidates += [
+            root / "7-Zip" / "7z.exe",
+            root / "7-Zip" / "7za.exe",
+            root / "Programs" / "7-Zip" / "7z.exe",
+            root / "chocolatey" / "bin" / "7z.exe",
+            root / "scoop" / "shims" / "7z.exe",
+        ]
+    return candidates
+
+
+def find_7zip(env=None) -> str | None:
+    """找 7z / 7za：QIO_7Z 优先，其次 PATH，最后常见安装位置。
+
+    找不到返回 None（调用方决定 FAIL 还是 SKIP）。QIO_7Z 显式指错则直接报错，
+    不静默退回 PATH —— 否则"配置了却没生效"会被误读成本机没有解包能力。
+    """
+    env = os.environ if env is None else env
+    raw = str(env.get(ENV_7Z) or "").strip()
+    if raw:
+        candidate = Path(raw)
+        if candidate.is_file():
+            return str(candidate)
+        found = shutil.which(raw)
+        if found:
+            return found
+        raise PayloadExtractionError(
+            f"{ENV_7Z} 指向的 7-Zip 不存在：{raw}（应指向 7z.exe / 7za.exe）"
+        )
+    for name in ("7z", "7za", "7z.exe", "7za.exe"):
+        found = shutil.which(name)
+        if found:
+            return found
+    for candidate in _seven_zip_candidates(env):
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
+def _run_extractor(cmd: list[str], runner=None):
+    try:
+        if runner is not None:
+            return runner(cmd)
+        return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=900)
+    except FileNotFoundError as exc:
+        raise PayloadExtractionError(
+            f"解包工具无法执行：{cmd[0]}（{exc}）", capability_missing=True
+        ) from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise PayloadExtractionError(f"解包工具执行失败：{cmd[0]}（{exc}）") from exc
+
+
+def _proc_tail(proc) -> str:
+    text = ((getattr(proc, "stdout", "") or "") + "\n" + (getattr(proc, "stderr", "") or "")).strip()
+    return text[-1000:]
+
+
+def extract_payloads_from_installer(
+    installer: Path,
+    dest: Path | None = None,
+    *,
+    seven_zip: str | None = None,
+    runner=None,
+) -> ExtractedPayloads:
+    """用 7-Zip 把**候选安装包**解到临时目录，再按文件名收集三个随包程序。
+
+    只读取安装包，不执行、不安装它。返回的每个路径都必须是解包目录里的文件；
+    构建目录里恰好存在的同名文件绝不能出现在这里（正式闸门的通过证据只能来自包内）。
+    """
+    installer = Path(installer)
+    if not installer.is_file():
+        raise PayloadExtractionError(f"找不到候选安装包：{installer}")
+    tool = str(seven_zip) if seven_zip else find_7zip()
+    if not tool:
+        raise PayloadExtractionError(
+            "找不到 7-Zip 解包工具（7z/7za）：无法核对安装包内的 "
+            + " / ".join(REQUIRED_PAYLOADS)
+            + "。请安装 7-Zip，或设置 QIO_7Z 指向 7z.exe；构建目录里的同名文件"
+            "不能代替包内文件 —— 正式模式必须从候选安装包内部提取。",
+            capability_missing=True,
+        )
+    workdir = Path(dest) if dest else Path(tempfile.mkdtemp(prefix="qio-gate-payloads-"))
+    workdir.mkdir(parents=True, exist_ok=True)
+    cmd = [tool, "x", "-y", f"-o{workdir}", str(installer)]
+    proc = _run_extractor(cmd, runner)
+    if proc.returncode != 0:
+        raise PayloadExtractionError(
+            f"7-Zip 解包失败（{installer.name}，exit {proc.returncode}）：{_proc_tail(proc)}。"
+            f'请确认安装包完整；可手动运行 "{tool}" x -y -o<临时目录> "{installer}" 核对。'
+        )
+    by_lower = {name.lower(): name for name in REQUIRED_PAYLOADS}
+    files: dict[str, list[Path]] = {name: [] for name in REQUIRED_PAYLOADS}
+    for path in sorted(workdir.rglob("*")):
+        if not path.is_file():
+            continue
+        canonical = by_lower.get(path.name.lower())
+        if canonical is not None:
+            files[canonical].append(path)
+    return ExtractedPayloads(files=files, workdir=workdir)
+
+
+def _fixture_installer_extractor(installer: Path, dest: Path) -> ExtractedPayloads:
+    """自检/测试专用提取器：合成安装包把三个 payload 追加成 ZIP。
+
+    只由 --synthetic-fixture 与测试注入（合成夹具没有真实 NSIS 归档）。证据仍然来自
+    安装包文件本身；生产路径走 7-Zip 解包，绝不读构建目录。
+    """
+    import zipfile
+
+    installer = Path(installer)
+    dest = Path(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    files: dict[str, list[Path]] = {name: [] for name in REQUIRED_PAYLOADS}
+    by_lower = {name.lower(): name for name in REQUIRED_PAYLOADS}
+    try:
+        with zipfile.ZipFile(installer) as archive:
+            for member in archive.infolist():
+                canonical = by_lower.get(Path(member.filename).name.lower())
+                if canonical is None:
+                    continue
+                target = dest / canonical
+                if target.exists():
+                    target = dest / f"{len(files[canonical]) + 1}-{canonical}"
+                target.write_bytes(archive.read(member))
+                files[canonical].append(target)
+    except (OSError, zipfile.BadZipFile) as exc:
+        raise PayloadExtractionError(
+            f"合成安装包里读不出 ZIP payload 夹具（{installer.name}）：{exc}。"
+            "该提取器只用于 --synthetic-fixture / 测试；真实发布必须用 7-Zip 解包。"
+        ) from exc
+    return ExtractedPayloads(files=files, workdir=dest)
+
+
+def _gate_signtool() -> str | None:
+    """闸门用的 signtool；没有就返回 None（检查项会明确 SKIP，不假装通过）。"""
+    try:
+        return release_signing.resolve_signtool(None)
+    except release_signing.SigningError:
+        return None
+
+
+def _gate_authenticode(path: Path, trust_verifier=None, *, formal: bool = False) -> dict:
+    result = release_signing.inspect_authenticode(
+        path,
+        signtool=None if trust_verifier else _gate_signtool(),
+        verifier=trust_verifier,
+    )
+    if formal and result["state"] == SKIP:
+        # 正式发布不允许"本机没工具所以没查"：SKIP 必须是 FAIL。
+        result = dict(result)
+        result["state"] = FAIL
+        result["detail"] = (
+            str(result["detail"])
+            + "；正式模式不允许 SKIP：必须由 signtool verify /pa 证明证书链与信任策略"
+        )
+    return result
+
+
+def _synthetic_trust(path: Path) -> tuple[int, str]:
+    """合成夹具没有真实证书链：结构检查仍然执行，信任验证明确标注为未评估。
+
+    只由 `--synthetic-fixture` 打开（离线测试夹具）；真实发布路径永远走 signtool verify /pa。
+    """
+    return 0, f"synthetic fixture: trust not evaluated for {Path(path).name}"
+
+
+def _report_payload_authenticode(
+    gate: Gate,
+    installer: Path,
+    extracted: ExtractedPayloads,
+    trust_verifier,
+    formal: bool,
+) -> None:
+    """逐个验**包内**三个随包程序；缺任何一个都 FAIL（构建目录同名文件不算证据）。"""
+    missing = extracted.missing
+    if missing:
+        gate.add(
+            "authenticode.payloads",
+            FAIL,
+            f"候选安装包 {installer.name} 里缺少随包程序：{'、'.join(missing)}"
+            "（已从包内解包核对；构建目录里的同名文件不能代替包内文件）",
+        )
+        return
+
+    results: list[tuple[str, dict]] = []
+    for name in REQUIRED_PAYLOADS:
+        paths = extracted.files[name]
+        for index, path in enumerate(paths, 1):
+            label = f"包内 {name}" + (f" #{index}" if len(paths) > 1 else "")
+            results.append((label, _gate_authenticode(path, trust_verifier, formal=formal)))
+
+    failures = [f"{label}: {res['detail']}" for label, res in results if res["state"] == FAIL]
+    skips = [f"{label}: {res['detail']}" for label, res in results if res["state"] == SKIP]
+    if failures:
+        gate.add("authenticode.payloads", FAIL, "；".join(failures))
+    elif skips:
+        gate.add("authenticode.payloads", SKIP, "；".join(skips))
+    else:
+        gate.add(
+            "authenticode.payloads",
+            PASS,
+            "候选安装包内 " + "、".join(REQUIRED_PAYLOADS)
+            + " 的 Authenticode 均通过 signtool verify /pa",
+        )
+
+
+def check_authenticode(
+    gate: Gate,
+    installer: Path,
+    trust_verifier=None,
+    *,
+    formal: bool = False,
+    payload_extractor=None,
+) -> None:
+    """Authenticode：最终安装器 + **从候选安装包内部解出来的**三个随包程序。
+
+    单独拆成两项：
+      * authenticode.installer —— 最终 setup.exe 的 PE 证书目录与信任；
+      * authenticode.payloads  —— 用 7-Zip 解包后逐个核对 qio.exe / qio-backend.exe /
+        qio-uninstall-helper.exe。构建目录里的同名文件**不能**作为通过证据（#11 返修）。
+    普通诊断模式没有 signtool / 7-Zip 时 SKIP（明确说"本机能力不足"）；formal=True
+    时同样的 SKIP 一律变 FAIL，缺文件 / 解包失败也是 FAIL。
+    """
+    result = _gate_authenticode(installer, trust_verifier, formal=formal)
+    gate.add("authenticode.installer", result["state"], result["detail"])
+
+    if payload_extractor is None:
+        workdir = Path(tempfile.mkdtemp(prefix="qio-gate-payloads-"))
+        try:
+            extracted = extract_payloads_from_installer(installer, workdir)
+        except PayloadExtractionError as exc:
+            shutil.rmtree(workdir, ignore_errors=True)
+            state = FAIL if (formal or not exc.capability_missing) else SKIP
+            gate.add("authenticode.payloads", state, str(exc))
+            return
+        try:
+            _report_payload_authenticode(gate, installer, extracted, trust_verifier, formal)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+        return
+
+    # 测试/自检注入：合成安装包的内嵌 ZIP 提取器；正式 CLI 永远不会走到这里。
+    fixture_dir = Path(tempfile.mkdtemp(prefix="qio-gate-fixture-payloads-"))
+    try:
+        extracted = payload_extractor(installer, fixture_dir)
+    except PayloadExtractionError as exc:
+        state = FAIL if (formal or not exc.capability_missing) else SKIP
+        gate.add("authenticode.payloads", state, str(exc))
+        shutil.rmtree(fixture_dir, ignore_errors=True)
+        return
+    try:
+        _report_payload_authenticode(gate, installer, extracted, trust_verifier, formal)
+    finally:
+        shutil.rmtree(fixture_dir, ignore_errors=True)
+
+
+def _verify_minisign_file(pubkey: str, sig_text: str, artifact: Path) -> dict:
+    try:
+        return minisign_verify.verify_file(pubkey, sig_text, artifact)
+    except minisign_verify.MinisignError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def check_updater_signature_verified(gate: Gate, dist: Path, installer: Path, conf: dict) -> None:
+    """应用内更新签名必须**密码学**对应最终安装包字节。
+
+    #11 的核心：安装器在 NSIS 完成后又被 Authenticode 签名，旧 .sig 结构合法但签的是
+    签名前的字节。这里用内嵌 updater 公钥做 Ed25519 真实验签，旧签名会立刻红。
+    """
+    pubkey = str(((conf.get("plugins") or {}).get("updater") or {}).get("pubkey") or "")
+    sig_path = installer.with_name(installer.name + ".sig")
+    if not sig_path.exists():
+        gate.add("installer.sig.verified", SKIP, f"缺 {sig_path.name}（installer.sig 已单独判 FAIL）")
+    elif not pubkey:
+        gate.add("installer.sig.verified", FAIL, "tauri.conf.json 里没有内嵌 updater 公钥")
+    else:
+        try:
+            info = _verify_minisign_file(
+                pubkey, sig_path.read_text(encoding="utf-8", errors="replace"), installer
+            )
+        except (OSError, ValueError) as exc:
+            gate.add("installer.sig.verified", FAIL, f"{sig_path.name} 对最终安装包验签失败：{exc}")
+        else:
+            gate.add(
+                "installer.sig.verified",
+                PASS,
+                f"{sig_path.name} 对最终安装包 Ed25519 验签通过（key id {info['key_id']}）",
+            )
+
+    latest = dist / "latest.json"
+    if not latest.exists():
+        gate.add("latest.json.signature.verified", SKIP, "没有 latest.json（latest.json 已单独判 FAIL）")
+        return
+    try:
+        manifest = json.loads(latest.read_text(encoding="utf-8"))
+        signature = str(
+            ((manifest.get("platforms") or {}).get("windows-x86_64") or {}).get("signature") or ""
+        )
+    except (OSError, ValueError) as exc:
+        gate.add("latest.json.signature.verified", FAIL, f"latest.json 解析失败：{exc}")
+        return
+    if not signature:
+        gate.add("latest.json.signature.verified", FAIL, "latest.json 没有 windows-x86_64.signature")
+    elif not pubkey:
+        gate.add("latest.json.signature.verified", FAIL, "tauri.conf.json 里没有内嵌 updater 公钥")
+    else:
+        try:
+            info = _verify_minisign_file(pubkey, signature, installer)
+        except ValueError as exc:
+            gate.add("latest.json.signature.verified", FAIL, f"latest.json 签名对最终安装包验签失败：{exc}")
+        else:
+            gate.add(
+                "latest.json.signature.verified",
+                PASS,
+                f"latest.json 签名对最终安装包 Ed25519 验签通过（key id {info['key_id']}）",
+            )
 
 
 def _fmt_time(ts: float) -> str:
@@ -855,6 +1232,19 @@ def check_build_manifest(gate: Gate, installer: Path, digest: str, conf: dict) -
     conf_version = str(conf.get("version") or "")
     if version and conf_version and version != conf_version:
         problems.append(f"manifest 版本 {version} != tauri.conf.json {conf_version}")
+    # 签名文件在 manifest 写完之后又被替换/损坏：记录哈希必须能抓住。
+    recorded_sig = str(manifest.get("updater_signature_sha256") or "").lower()
+    if recorded_sig:
+        sig_path = installer.with_name(installer.name + ".sig")
+        if not sig_path.exists():
+            problems.append("manifest 记了 updater_signature_sha256，但 dist 里没有 .sig")
+        else:
+            actual_sig = sha256_of(sig_path)
+            if actual_sig != recorded_sig:
+                problems.append(
+                    f"manifest 记的 .sig sha256 {recorded_sig[:16]}… 与实际 {actual_sig[:16]}… 不一致"
+                    "（签名文件在构建后被替换）"
+                )
     if problems:
         gate.add("build.manifest", FAIL, "；".join(problems))
         return manifest
@@ -903,11 +1293,70 @@ def check_updater_artifacts(
         gate.add("updater.artifacts", WARN, f"源码配置没有要求更新产物，实际产物也没有 {sig.name}")
 
 
-def _make_fake_minisign(key_id: bytes, payload_len: int) -> str:
-    """造一份结构合法（但不做真实验签）的 minisign 载荷，供自检用。"""
-    blob = b"ED" + key_id + bytes(payload_len - 10)
-    inner = "untrusted comment: fake\n" + base64.b64encode(blob).decode("ascii") + "\n"
-    return base64.b64encode(inner.encode("utf-8")).decode("ascii")
+def _fake_pe(
+    *, signed: bool, payload: bytes = b"", padding: int = 1024, trailing: bytes = b""
+) -> bytes:
+    """造一个带/不带 PE 证书目录的合成 PE，供闸门自检（不是可执行安装包）。
+
+    trailing 追加在证书表之后：合成安装包用它带上"包内 payload" ZIP，让自检/测试
+    能从安装包文件本身提取三个随包程序（而不是去读构建目录）。
+    """
+    e_lfanew = 0x80
+    opt_size = 0xF0
+    header = bytearray(e_lfanew + 4 + 20 + opt_size)
+    header[0:2] = b"MZ"
+    struct.pack_into("<I", header, 0x3C, e_lfanew)
+    header[e_lfanew : e_lfanew + 4] = b"PE\x00\x00"
+    coff = e_lfanew + 4
+    struct.pack_into("<H", header, coff, 0x8664)
+    struct.pack_into("<H", header, coff + 16, opt_size)
+    opt = coff + 20
+    struct.pack_into("<H", header, opt, 0x20B)
+    struct.pack_into("<I", header, opt + 108, 16)
+    body = bytearray(bytes(header) + payload + b"x" * padding)
+    if signed:
+        cert_offset = (len(body) + 7) // 8 * 8
+        cert = b"QIO-SELFTEST-AUTHENTICODE-CERT"
+        blob = struct.pack("<IHH", 8 + len(cert), 0x0200, 0x0002) + cert
+        body += b"\x00" * (cert_offset - len(body)) + blob
+        struct.pack_into("<II", body, opt + 112 + 4 * 8, cert_offset, len(blob))
+    body += trailing
+    return bytes(body)
+
+
+def _fake_pe_payload(version: str, tag: bytes = b"") -> bytes:
+    return b"Nullsoft" + version.encode("utf-16-le") + b"QIO" + tag
+
+
+def _payload_archive(
+    *,
+    signed: bool,
+    missing: tuple[str, ...] = (),
+    unsigned_one: str | None = None,
+    marker: bytes = b"",
+) -> bytes:
+    """合成安装包的"包内内容"：一个真实 ZIP（追加在 PE 之后）。
+
+    自检/测试用 _fixture_installer_extractor 从安装包文件读回这些字节，模拟
+    "从候选安装包内部提取 payload"。生产路径永远走 7-Zip，不读构建目录。
+    """
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        for name, payload in (
+            ("qio.exe", b"QIO-MAIN"),
+            ("qio-backend.exe", b"QIO-BACKEND"),
+            ("qio-uninstall-helper.exe", b"QIO-HELPER"),
+        ):
+            if name in missing:
+                continue
+            archive.writestr(
+                name,
+                _fake_pe(signed=signed and name != unsigned_one, payload=payload + marker),
+            )
+    return buffer.getvalue()
 
 
 def build_fixture(
@@ -917,8 +1366,11 @@ def build_fixture(
     bad_hash: bool = False,
     hook: str = "good",
     unsigned: bool = False,
+    stale_sig: bool = False,
     manifest_foreign: bool = False,
     no_manifest: bool = False,
+    missing_payloads: tuple[str, ...] = (),
+    payload_unsigned: str | None = None,
     pack: str = "good",
 ) -> Path:
     """造一个最小的发布产物目录（自检与历史回归测试共用，只写合成数据）。
@@ -929,16 +1381,25 @@ def build_fixture(
       `none`（根本没配 installerHooks）；
     * `unsigned=True`：产物是显式标注的未签名测试产物（没有 .sig / latest.json，
       但 build manifest 声明 signing=unsigned-test 与 config_overrides）；
+    * `stale_sig=True`：updater .sig 签的是 Authenticode/最终字节之前的安装包
+      （#11 的顺序事故；SHA 与 manifest 都已更新为最终字节，只有签名过期）；
     * `manifest_foreign=True`：build manifest 描述的是另一个产物（哈希对不上）；
-    * `no_manifest=True`：根本没有 build manifest（只能记 WARN）。
+    * `no_manifest=True`：根本没有 build manifest（只能记 WARN）；
+    * `missing_payloads=(...)`：合成安装包**内部**故意少放这些随包程序
+      （构建目录里仍然存在，用来证明"构建目录同名文件不能充数"）；
+    * `payload_unsigned="qio.exe"`：构建目录里已签，但**包内那一份**没签；
+    * `pack`：`good` / `missing` / `corrupt` / `bad_url`，见 check_model_pack。
 
     返回 dist 目录。
     """
     (root / "frontend" / "src-tauri" / "binaries").mkdir(parents=True, exist_ok=True)
+    (root / "frontend" / "src-tauri" / "resources").mkdir(parents=True, exist_ok=True)
     (root / "frontend" / "src-tauri" / "target" / "release").mkdir(parents=True, exist_ok=True)
     dist = root / "dist"
     dist.mkdir(parents=True, exist_ok=True)
-    key_id = bytes(range(8))
+    # 真实的 Ed25519 测试密钥：fixture 的 .sig 不是"结构合法但验不过"的假载荷，
+    # 而是**真的**签了这份最终字节（见 test_release_gate_signing.py）。
+    keypair = minisign_verify.generate_test_keypair(key_id=bytes(range(8)))
     (root / "frontend" / "src-tauri" / "tauri.conf.json").write_text(
         json.dumps(
             {
@@ -953,16 +1414,39 @@ def build_fixture(
                         else {}
                     ),
                 },
-                "plugins": {"updater": {"pubkey": _make_fake_minisign(key_id, 42)}},
+                "plugins": {"updater": {"pubkey": keypair["public_key"]}},
             }
         ),
         encoding="utf-8",
     )
     name = "QIO_9.9.9_x64-setup-UNSIGNED-TEST.exe" if unsigned else "QIO_9.9.9_x64-setup.exe"
     installer_path = dist / name
-    installer_path.write_bytes(b"MZ" + b"Nullsoft" + "9.9.9".encode("utf-16-le") + b"QIO" + b"x" * 60_000_000)
+    installer_bytes = _fake_pe(
+        signed=not unsigned,
+        payload=_fake_pe_payload("9.9.9", b"INSTALLER"),
+        padding=60_000_000,
+        # 包内 payload：合成安装包把它追加成 ZIP，提取器只从安装包文件里读。
+        trailing=_payload_archive(
+            signed=not unsigned, missing=missing_payloads, unsigned_one=payload_unsigned
+        ),
+    )
+    installer_path.write_bytes(installer_bytes)
+    sig_text = ""
     if not unsigned:
-        (dist / f"{name}.sig").write_text(_make_fake_minisign(key_id, 74), encoding="utf-8")
+        if stale_sig:
+            # 模拟 #11：.sig 签的是安装包 A，最终发布的却是安装包 B。
+            # 清单/SHA/manifest 都更新到 B 的最终字节，只有 Ed25519 签名对不上。
+            signed_variant = _fake_pe(
+                signed=True,
+                payload=_fake_pe_payload("9.9.9", b"INSTALLER"),
+                padding=60_000_000,
+                trailing=_payload_archive(signed=True, marker=b"SGNED"),
+            )
+            sig_text = minisign_verify.sign_bytes_for_tests(keypair, signed_variant)
+        else:
+            # 真实 Ed25519（prehashed BLAKE2b-512）签名；不是只拼结构。
+            sig_text = minisign_verify.sign_bytes_for_tests(keypair, installer_bytes)
+        (dist / f"{name}.sig").write_text(sig_text, encoding="utf-8")
     digest = sha256_of(installer_path)
     recorded = "0" * 64 if bad_hash else digest
     (dist / "SHA256SUMS.txt").write_text(f"{name}  {recorded}\n", encoding="utf-8")
@@ -973,7 +1457,7 @@ def build_fixture(
                     "version": "9.9.9",
                     "platforms": {
                         "windows-x86_64": {
-                            "signature": _make_fake_minisign(key_id, 74),
+                            "signature": sig_text,
                             "url": f"https://example.invalid/{name}",
                         }
                     },
@@ -981,9 +1465,18 @@ def build_fixture(
             ),
             encoding="utf-8",
         )
+    # 构建目录里的三份同名程序：**它们不是** authenticode.payloads 的证据，
+    # 只用来证明"构建目录已签而包内那份没签"也必须红。
+    sidecar_bytes = _fake_pe(signed=not unsigned, payload=b"QIO-BACKEND")
     sidecar = root / "frontend" / "src-tauri" / "binaries" / "qio-backend-x86_64-pc-windows-msvc.exe"
-    sidecar.write_bytes(b"SIDECAR")
-    (root / "frontend" / "src-tauri" / "target" / "release" / "qio-backend.exe").write_bytes(b"SIDECAR")
+    sidecar.write_bytes(sidecar_bytes)
+    (root / "frontend" / "src-tauri" / "target" / "release" / "qio-backend.exe").write_bytes(sidecar_bytes)
+    (root / "frontend" / "src-tauri" / "target" / "release" / "qio.exe").write_bytes(
+        _fake_pe(signed=not unsigned, payload=b"QIO-MAIN")
+    )
+    (root / "frontend" / "src-tauri" / "resources" / "qio-uninstall-helper.exe").write_bytes(
+        _fake_pe(signed=not unsigned, payload=b"QIO-HELPER")
+    )
     if pack != "missing":
         payload = b"MODEL"
         pack_dir = dist / "models" / "fake-model"
@@ -1103,6 +1596,40 @@ def build_fixture(
                         {"bundle": {"createUpdaterArtifacts": False}} if unsigned else {}
                     ),
                     "signing": "unsigned-test" if unsigned else "signed",
+                    "authenticode": {
+                        "installer": {
+                            "state": "SKIPPED" if unsigned else "PASS",
+                            "detail": "unsigned-test" if unsigned else "synthetic PE certificate present",
+                        },
+                        "payloads": {
+                            label: {"state": "SKIPPED" if unsigned else "PASS"}
+                            for label in ("sidecar", "helper", "main_exe")
+                        },
+                    },
+                    "updater_signature_sha256": (
+                        None if unsigned else sha256_of(dist / f"{name}.sig")
+                    ),
+                    "signing_order": (
+                        [
+                            "build-sidecar",
+                            "build-uninstall-helper",
+                            "tauri-build",
+                            "copy-unsigned-test-artifact",
+                            "write-sha256sums",
+                            "write-build-manifest",
+                        ]
+                        if unsigned
+                        else [
+                            "sign-sidecar",
+                            "sign-uninstall-helper",
+                            "tauri-build",
+                            "sign-installer",
+                            "regenerate-updater-signature",
+                            "write-latest-json",
+                            "write-sha256sums",
+                            "write-build-manifest",
+                        ]
+                    ),
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -1120,11 +1647,18 @@ def run_checks(
     conf: dict,
     *,
     with_repo_identity: bool = True,
+    trust_verifier=None,
+    formal: bool = False,
+    payload_extractor=None,
 ) -> str:
     """闸门的检查清单。
 
     **main 与 --selftest 必须共用这一份**：否则会出现"自检绿了、真跑却查了别的"，
     自检就不再证明任何事。返回安装包 sha256。
+
+    trust_verifier / payload_extractor 只供自检与测试注入（合成 PE 没有真实证书链，
+    合成安装包没有真实 NSIS 归档）；真实运行必须走 signtool verify /pa + 7-Zip 解包。
+    formal=True 时能力不足（没 signtool / 没 7-Zip）与产物缺陷一样是 FAIL。
     """
     if with_repo_identity:
         check_repo_identity(gate)
@@ -1138,6 +1672,15 @@ def run_checks(
             check_nsis_strings(gate, installer, conf)
     if installer.exists():
         check_sig_file(gate, dist, installer)
+        check_authenticode(
+            gate,
+            installer,
+            trust_verifier,
+            formal=formal,
+            payload_extractor=payload_extractor,
+        )
+        if conf:
+            check_updater_signature_verified(gate, dist, installer, conf)
     check_sidecar(gate, installer)
     check_model_pack(gate, dist)
     manifest = check_build_manifest(gate, installer, digest, conf) if installer.exists() else None
@@ -1193,9 +1736,29 @@ def _selftest() -> int:
             expect_fail={"build.manifest"},
         ),
         dict(
-            label="未签名测试产物：签名项红、更新产物只记 WARN",
+            label="安装器签后又被改（旧 .sig 必须红）",
+            kwargs={"stale_sig": True},
+            expect_fail={"installer.sig.verified", "latest.json.signature.verified"},
+        ),
+        dict(
+            label="包内缺少随包程序（构建目录同名文件不能充数）",
+            kwargs={"missing_payloads": ("qio.exe", "qio-uninstall-helper.exe")},
+            expect_fail={"authenticode.payloads"},
+        ),
+        dict(
+            label="构建目录已签但包内主程序未签",
+            kwargs={"payload_unsigned": "qio.exe"},
+            expect_fail={"authenticode.payloads"},
+        ),
+        dict(
+            label="未签名测试产物：签名/Authenticode 项红、更新产物只记 WARN",
             kwargs={"unsigned": True},
-            expect_fail={"installer.sig", "latest.json"},
+            expect_fail={
+                "installer.sig",
+                "latest.json",
+                "authenticode.installer",
+                "authenticode.payloads",
+            },
             expect_warn={"updater.artifacts"},
         ),
         dict(label="没有模型包（安装包又不内置模型）", kwargs={"pack": "missing"}, expect_fail={"model_pack"}),
@@ -1221,7 +1784,19 @@ def _selftest() -> int:
             )
             names = sorted((root / "dist").glob("QIO_*_x64-setup*.exe"))
             installer = names[-1] if names else root / "dist" / "QIO_9.9.9_x64-setup.exe"
-            run_checks(gate, root / "dist", installer, conf, with_repo_identity=False)
+            run_checks(
+                gate,
+                root / "dist",
+                installer,
+                conf,
+                with_repo_identity=False,
+                # 合成 PE 不可能被真实 signtool 信任；自检注入"信任通过"，
+                # 真实的信任路径由 test_release_gate_signing.py 用假 signtool 覆盖。
+                trust_verifier=lambda _path: (0, "selftest synthetic trust"),
+                # 合成安装包没有真实 NSIS 归档；从安装包内嵌 ZIP 提取 payload。
+                # 生产路径走 7-Zip，构建目录里的文件永远不参与这项判定。
+                payload_extractor=_fixture_installer_extractor,
+            )
 
             failed = {r.name for r in gate.failed}
             warned = {r.name for r in gate.warned}
@@ -1247,7 +1822,9 @@ def _selftest() -> int:
         return 1
     print(
         "[PASS] 发布闸门自检通过：健康产物全绿；哈希不符 / 后端过期 / 缺卸载钩子 / "
-        "钩子删用户状态 / manifest 串包 都能变红；未签名测试产物只记 WARN"
+        "钩子删用户状态 / manifest 串包 / 安装器签后又被改 都能变红；"
+        "包内缺 payload / 包内 payload 未签也能变红（构建目录同名文件不算证据）；"
+        "未签名测试产物只让签名类检查变红、updater.artifacts 记 WARN"
     )
     return 0
 
@@ -1260,6 +1837,19 @@ def main() -> int:
     parser.add_argument("--installer", help="指定安装包；默认取 dist 里最新的 QIO_*_x64-setup.exe")
     parser.add_argument("--json", help="把机器可读结果写到这个文件")
     parser.add_argument("--selftest", action="store_true", help="用合成产物自检闸门本身")
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--formal",
+        action="store_true",
+        help="正式发布模式：安装包内缺随包文件 / 无法解包 / 缺 signtool / 任一签名不可信一律 FAIL；"
+        "scripts/publish_release.ps1 必须使用它",
+    )
+    mode_group.add_argument(
+        "--synthetic-fixture",
+        action="store_true",
+        help="仅给离线合成产物测试：跳过 Authenticode 信任验证、从合成安装包内嵌 ZIP 取 payload；"
+        "真实发布不得使用（与 --formal 互斥）",
+    )
     parser.add_argument("--history-file", help=f"发布历史 JSONL（默认 {DEFAULT_HISTORY}）")
     parser.add_argument("--no-history", action="store_true", help="只判定，不写历史")
     parser.add_argument("--history", action="store_true", help="读历史：最近几条 + 最近两条的差异")
@@ -1274,6 +1864,8 @@ def main() -> int:
     if args.repo:
         set_repo(Path(args.repo).resolve())
     dist = Path(args.dist) if args.dist else DEFAULT_DIST
+    mode = "正式发布" if args.formal else ("合成夹具（仅测试）" if args.synthetic_fixture else "本地诊断")
+    print(f"模式：{mode}")
     gate = Gate()
 
     if args.installer:
@@ -1289,7 +1881,17 @@ def main() -> int:
     except (OSError, ValueError) as exc:
         gate.add("tauri.conf.json", FAIL, f"读不出/解析失败：{exc}")
 
-    digest = run_checks(gate, dist, installer, conf)
+    trust_verifier = _synthetic_trust if args.synthetic_fixture else None
+    payload_extractor = _fixture_installer_extractor if args.synthetic_fixture else None
+    digest = run_checks(
+        gate,
+        dist,
+        installer,
+        conf,
+        trust_verifier=trust_verifier,
+        formal=args.formal,
+        payload_extractor=payload_extractor,
+    )
 
     print(gate.report())
     failures = gate.failed
@@ -1316,6 +1918,7 @@ def main() -> int:
                     # 判定结果必须能对到"哪一版源码 + 哪次构建配置"
                     "commit": _git_commit(REPO),
                     "version": str(conf.get("version") or ""),
+                    "mode": mode,
                     "results": [r.__dict__ for r in gate.results],
                     "failed": len(failures),
                     "warned": len(warnings),

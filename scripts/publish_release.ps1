@@ -106,16 +106,22 @@ Write-Host ("清单里的下载地址：" + $json.platforms.'windows-x86_64'.url
 
 # ---------------------------------------------------------------- 发布闸门
 # 先判、再发。闸门查的是「这份 dist 到底能不能被客户端信任」
-# （安装包里的后端是不是这次构建的、清单版本/哈希/签名结构与安装包对不对得上、
-#  内置模型与清单是否逐字节一致……）。历史教训：包里带的是早一个多月的后端，
-# 装上去模型加载失败、静默退回 BM25，而包看起来是好的。
-# 不过闸门就绝不发 —— 这一条是有意做成硬阻断的，不要改成 continue-on-error。
-# 每次运行还会往 docs/releases/release-history.jsonl 追加一条记录（--no-history 可关）。
-Write-Host "== 发布闸门 =="
+# （安装包里的后端是不是这次构建的、清单版本/哈希/签名对不对得上、模型包是否自洽、
+#  安装器与**包内三个随包程序**是否带可信 Authenticode、updater 签名是否真的覆盖最终字节）。
+# 历史教训：包里带的是早一个多月的后端，装上去模型加载失败、静默退回 BM25，而包看起来是好的；
+# #11 的顺序事故则是「.sig 结构合法、key id 也对，但签的是 Authenticode 之前的字节」。
+#
+# **必须用 --formal**：正式发布不允许"本机没 signtool / 没 7-Zip 所以没查"的 SKIP，
+# 那种情况在 --formal 下是 FAIL。--installer 显式绑定本次要上传的那个安装包，
+# 不让 dist 里其它产物（旧版本、未签名测试包）被检查或被放行。
+# 不过闸门就绝不发 —— 这一条是有意做成硬阻断的，不要改成 continue-on-error：
+# throw 发生在任何 OSS 上传与 gh 调用**之前**。
+# 非演练运行还会往 docs/releases/release-history.jsonl 追加一条记录（--no-history 可关）。
+Write-Host "== 发布闸门（--formal） =="
 # 演练（-DryRun）不写台账：台账是「真的发过一版」的记录，演练不该往里塞重复条目。
-$gateArgs = @((Join-Path $PSScriptRoot "release_gate.py"), "--repo", $root, "--dist", $DistDir)
-if ($DryRun) { $gateArgs += "--no-history" }
-python @gateArgs
+$historyArgs = @()
+if ($DryRun) { $historyArgs = @("--no-history") }
+python (Join-Path $PSScriptRoot "release_gate.py") --repo $root --dist $DistDir --installer $exe --formal @historyArgs
 if ($LASTEXITCODE -ne 0) {
   throw "发布闸门未通过（见上面逐项结果）：不要发布。修好产物后重跑 scripts\build_installer.ps1。"
 }
