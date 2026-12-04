@@ -1,7 +1,7 @@
 # QIO 0.3.6：#14 第二轮 —— 交互卸载在关闭实例前确认（2026-12-05）
 
-- 分支：`fix/qio036-uninstall-confirm-20261205`；基线 `origin/main` = `584412fd`（0.3.6 main）。
-- 独立工作树：`D:\qio-dev\r26-uninstall`（未动 `D:\qio-dev\qio` 与其它工作树；不 push、不触发 CI）。
+- 分支：`fix/qio036-uninstall-confirm-20261205`；基线 `origin/main` = `0b1aacef`（PR #8 合入后的 0.3.6 main）。
+- 独立工作树：`D:\qio-dev\r26-uninstall`（未动 `D:\qio-dev\qio` 与其它工作树；本轮未 push、未触发 CI）。
 - 改动：`frontend/src-tauri/nsis/installer-hooks.nsh` 的 `NSIS_HOOK_PREUNINSTALL`，
   `scripts/tests/test_nsis_ownership_flow.py` 的控制流测试。**未**动版本号、标签、签名、发布产物。
 
@@ -55,13 +55,30 @@ Tauri 生成的 `Section Uninstall` 顺序是固定的（2026-12-04 生成模板
   占位资源）→ 2 passed / 0 failed，exit 0。帮助程序本次未改动，这是回归确认。
 - 模板级：用最小 Tauri 形状模板验证补丁后顺序仍是「钩子 → 守卫 → 删文件」。
 
-## 未验证 / 风险（诚实边界）
+## 真实安装包验收（2026-12-05）
 
-- **真实安装包未构建、未安装验收**：本机没有 makensis，本轮没有跑 `tauri build`。
-  「交互卸载弹框 → 取消 → 进程仍在、文件保留」是**测试解释器层面**的结论（UNVERIFIED）。
-- 文案是**中文 UTF-8 字面量**：依赖 makensis 按 UTF-8 读取无 BOM 的 `.nsh`
-  （tauri-bundler 会传 `-INPUTCHARSET UTF8`，但本仓库此前 `.nsh` 里只有中文注释、
-  没有中文字符串字面量，真实产物里的字形渲染**未在真机确认**）。
-- 取消分支与 close 非 0 的失败分支仍未在真实安装包里触发过（需要伪造助手退出码）。
-- 关闭失败的**交互**提示用裸 `Abort`（原因已在前一个 `MessageBox` 里说清），
+用 `build_nsis_with_patch.py` 在 `r26-uninstall` 上真实编译 NSIS
+（`status=patched`、`installer_nsi_has_guard_call=true`、构建 exit 0），产物
+`QIO_0.3.6_x64-setup-u14.exe`（75,405,941 字节，SHA256
+`0186ab7b50f3c133cecc38b7fb151ebf8e5d750394523e5fe03ef7ade3a456c6`），
+静默安装到 `D:\qio-dev\_u14-install`。生成模板里顺序确认为
+`NSIS_HOOK_PREUNINSTALL`（759 行）在 `QIO_CloseMainExeIfOwned`（762 行）之前。
+
+| 场景 | 操作 | 结果 |
+|---|---|---|
+| 交互卸载先确认 | 应用运行中，运行 uninstall.exe → 首页 Uninstall | 出现「QIO 正在运行，是否关闭并继续卸载？」+ 确定/取消；UIA 读到的中文文案完整 |
+| 取消 | 在确认框点取消 | 卸载器退出；qio.exe 仍运行；qio.exe/qio-backend.exe/两份 lease 全部保留 |
+| 确定成功 | 重新卸载并点确定 | 应用关闭（helper 在 8s 内收掉，必要时按 pid 兜底），安装目录删除 |
+| 关闭失败 | 把 helper 换成 check=0 / close=3 的替身，点确定 | 出现「无法关闭 QIO，卸载已停止（安装文件已保留）」+ 诊断 JSON、exit=3；点确定后卸载器退出；应用仍运行、安装文件全部保留 |
+| 静默卸载 | 应用运行中执行 `uninstall.exe /S` | 不弹框；应用关闭；已登记的安装文件删除（目录里只剩测试时额外放的 helper.real.exe） |
+| 另一实例持续运行 | 同时安装 C/D 两份，启动 D，静默卸载 C | C 删除；D 的 qio.exe 与 sidecar.lease.* 原样保留 |
+
+验收后已移除测试安装目录与临时替身。
+
+## 仍未验证 / 风险（诚实边界）
+
+- 没有做**提权卸载**、只读安装目录、旧归属记录恢复与 PID 复用矩阵 —— 那些属于
+  #14「进程归属记录迁移」批次，不在本轮的 NSIS 接线范围。
+- 关闭失败的交互提示用裸 `Abort`（原因已在前一个 `MessageBox` 里说清），
   与守卫的 `Abort $R3` 写法不同 —— 守卫本轮按要求未改。
+- 中文文案确实在本次真实产物中正常显示；但未覆盖非中文 Windows 语言/字体回退。
