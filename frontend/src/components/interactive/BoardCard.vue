@@ -1529,6 +1529,8 @@ const visibleStateLabel = computed(() => {
 
 function onCardDoubleClick(event: MouseEvent): void {
   if (editing.value) return;
+  // 只有文字卡把双击正文当作编辑入口；文件卡 / 结果卡的正文不是文本编辑器。
+  if (!isTextCard.value) return;
   const target = event.target as HTMLElement | null;
   if (target && typeof target.closest === "function" && target.closest("button, input, textarea, select, a, label")) return;
   event.preventDefault();
@@ -1539,6 +1541,7 @@ function onCardDoubleClick(event: MouseEvent): void {
 /** 键盘进入：卡片聚焦时 Enter / Space 进入编辑（空格不滚动页面）。 */
 function onCardKeydown(event: KeyboardEvent): void {
   if (editing.value) return;
+  if (!isTextCard.value) return;
   if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") return;
   if (event.isComposing || event.repeat) return;
   const target = event.target as HTMLElement | null;

@@ -371,6 +371,8 @@ function onSelectionChanged(): void {
  * 链接行的 Esc 由它自己 stop 掉（取消这次链接修改），不会走到这里。
  */
 function onEscape(event: KeyboardEvent): void {
+  // 输入法组合输入中的 Esc 是「取消候选」，不是「结束编辑」（与快捷键守卫同一口径）。
+  if (event.isComposing || event.keyCode === 229) return;
   if (linkRow.value.open) return;
   if (formatMenuOpen.value) {
     closeFormatMenu();
@@ -794,13 +796,15 @@ function offsetOfLine(value: string, line: number): number {
 .editor-toolbar {
   position: absolute;
   top: var(--sp-1);
+  left: var(--sp-1);
   right: var(--sp-1);
   z-index: 2;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--sp-1);
   min-width: 0;
-  max-width: calc(100% - var(--sp-2));
+  max-width: none;
   pointer-events: none;
 }
 .editor-toolbar > * { pointer-events: auto; }
@@ -856,7 +860,10 @@ function offsetOfLine(value: string, line: number): number {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-1);
-  max-width: min(340px, calc(100vw - var(--sp-6)));
+  /* 包含块现在是整条编辑面（.editor-toolbar 左右贴边）：
+     绝对定位面板按真实卡片宽度收缩，不再被「格式」按钮的 42px 宽压成 88px。 */
+  width: max-content;
+  max-width: min(340px, 100%);
   padding: var(--sp-1);
   border: 1px solid var(--border-strong);
   border-radius: var(--qio-ui-radius);

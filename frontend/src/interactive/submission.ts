@@ -10,7 +10,7 @@
  * 文字卡要勾选（整卡一个许可，覆盖卡内文字 / 链接 / 代码）；材料（file：图片与其它文件都是文件卡的附件）默认在范围内；
  * 遗留 code / url 卡**整体不可见**（迁移完成前也不回退成可见）；reply / hidden / deleted 不在。
  */
-import { CHECKABLE_KINDS } from "./board";
+import { isParticipating } from "./board";
 import type {
   AcceptanceLookup,
   BoardCard,
@@ -73,11 +73,11 @@ const LEGACY_TEXT_CARD_KINDS = ["code", "url"];
  * 未许可的文字卡**整体**不可见：卡内文字、链接、代码与派生正文都进不去提交载荷。
  */
 export function isVisibleCard(card: BoardCard): boolean {
-  if (card.deleted || card.hidden) return false;
+  if (card.deleted) return false;
   if (LEGACY_TEXT_CARD_KINDS.includes(card.kind)) return false;
-  // F4：文字注释与结果卡都要「勾选才作为互动材料」（默认未勾选）；材料默认在范围内。
-  if (CHECKABLE_KINDS.includes(card.kind)) return card.checked;
-  return true;
+  // 唯一口径是 board.ts 的 participation（含 hidden 最高优先、旧数据迁移与 file 默认参与）。
+  // 不能把 file 一律当可见：眼睛恢复只回到 displayed_excluded，提交必须排除。
+  return isParticipating(card);
 }
 
 // --- F6：客户端冻结视图（显示态桥） -----------------------------------------

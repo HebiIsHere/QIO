@@ -46,7 +46,29 @@ const emit = defineEmits<{
 }>();
 
 const store = useInteractiveStore();
+const hostEl = ref<HTMLElement | null>(null);
 const closeButton = ref<HTMLButtonElement | null>(null);
+
+/** 独立预览是阻断式阅读层：Tab 只在宿主内循环，不跑到底下的板面 / 工具栏。 */
+function onHostKeydown(event: KeyboardEvent): void {
+  if (event.key !== "Tab") return;
+  const nodes = Array.from(
+    hostEl.value?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    ) ?? [],
+  ).filter((node) => node.offsetParent !== null);
+  if (!nodes.length) return;
+  const first = nodes[0];
+  const last = nodes[nodes.length - 1];
+  const active = document.activeElement as HTMLElement | null;
+  if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  } else if (event.shiftKey && active === first) {
+    event.preventDefault();
+    last.focus();
+  }
+}
 
 /** 当前板面上的这张卡：板面、卡 id、附件 id 三项都要对得上才算同一份材料。 */
 const card = computed(() => {
@@ -111,8 +133,11 @@ defineExpose({
 
 <template>
   <section
+    ref="hostEl"
     class="material-preview"
     data-im="material-preview-host"
+    aria-modal="true"
+    @keydown="onHostKeydown"
     :data-card-id="props.request.cardId"
     :data-attachment-id="props.request.attachmentId ?? ''"
     :data-unavailable="unavailableReason ? '1' : '0'"

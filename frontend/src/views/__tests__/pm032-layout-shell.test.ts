@@ -53,7 +53,10 @@ describe("#05/#71 面板空间规则：宽窗并排、窄窗明确切换", () =>
 
   it("执行记录层级高于聊天与任务面板（只开任务和聊天也遮不住执行记录，#71）", () => {
     // 聊天：dialog + 20；任务面板：dialog + 10；执行记录：dialog + 24/25
-    const chat = /--im-z-dialog\)\s*\+\s*(\d+)/.exec(view)?.[1];
+    // 只取 .im-floating-chat 自己的 CSS 块：InteractiveView 里还有材料预览层等其它层级，
+    // 直接搜第一个 --im-z-dialog 会把别层当聊天层（新增层级后守卫会假绿）。
+    const chatBlock = /\.im-floating-chat\s*\{([\s\S]*?)\}/.exec(view)?.[1] ?? "";
+    const chat = /--im-z-dialog\)\s*\+\s*(\d+)/.exec(chatBlock)?.[1];
     const task = /--im-z-dialog\)\s*\+\s*(\d+)/.exec(
       read("components/interactive/v2/TaskCenterPanel.vue"),
     )?.[1];

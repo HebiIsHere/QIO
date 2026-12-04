@@ -141,6 +141,18 @@ describe("可见范围预览（与服务端 models.selectable_cards 同规则）
     expect(range.empty).toBe(false);
   });
 
+  it("文件卡「显示但不参与」也不进入范围：可见性不能覆盖提交参与", () => {
+    // PDF 01/03 + 三态唯一口径：眼睛恢复只回到 displayed_excluded，不是 included。
+    // 旧实现把 file 一律当可见，会在「恢复显示后仍排除」时误报「已是最新」并短路提交。
+    const fileExcluded = card("f2", "file", { participation: "excluded" });
+    const fileIncluded = card("f3", "file", { participation: "included" });
+    expect(isVisibleCard(fileExcluded)).toBe(false);
+    expect(isVisibleCard(fileIncluded)).toBe(true);
+    const range = localVisibleRange(state({ cards: [fileExcluded, fileIncluded] }));
+    expect(range.cards.map((item) => item.id)).toEqual(["f3"]);
+    expect(range.notVisibleCount).toBe(1);
+  });
+
   it("组只在有可见成员时出现且只列可见成员；链接两端都可见才出现；选择只留可见卡片", () => {
     const visible = card("n1", "text", { checked: true });
     const secret = card("n2", "text");

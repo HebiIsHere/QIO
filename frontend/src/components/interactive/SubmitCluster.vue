@@ -44,6 +44,7 @@ import type { BoardStateResponse, Expression, Intent } from "../../interactive/t
 import {
   deliveryFactText,
   draftHintText,
+  objectChangeRows,
   saveStateText,
   sendRangeCounts,
   sendRangeText,
@@ -449,7 +450,7 @@ const lastResultBody = computed(() => {
   if (result) {
     return submitStatusText((result.status ?? "succeeded") as SubmitStatusLike, {
       result,
-      pendingCount: pendingExpressions.value.length,
+      pendingCount: pendingObjectCount.value,
     });
   }
   if (submitting.value) return "本次提交正在进行中：上面显示的是上一次已记录的结果。";
@@ -654,6 +655,8 @@ watch(
 );
 
 const summary = computed(() => summarizeChanges(pendingExpressions.value));
+/** 用户看到的是「对象」条数：同一对象的多条事件合并后与详情面板标题一致。 */
+const pendingObjectCount = computed(() => objectChangeRows(pendingExpressions.value).length);
 /** 保存状态 + 「已保存 ≠ QIO 已收到」这条边界，合成一句话（顶部状态行是 save-status 的唯一持有者） */
 const saveText = computed(
   () =>
@@ -661,13 +664,13 @@ const saveText = computed(
 );
 const stateLabel = computed(() =>
   submitStateLabel(store.submitStatus, {
-    pendingCount: pendingExpressions.value.length,
+    pendingCount: pendingObjectCount.value,
     hasSubmission: Boolean(store.lastSubmission),
   }),
 );
 /** 主栏的未提交数量（低强调 pill；0 时也说清「没有」，不留空白歧义）。 */
 const pendingLabel = computed(() =>
-  summary.value.total > 0 ? `未提交 ${summary.value.total} 项改动` : "没有未提交的改动",
+  pendingObjectCount.value > 0 ? `未提交 ${pendingObjectCount.value} 项改动` : "没有未提交的改动",
 );
 
 /*
@@ -799,7 +802,7 @@ const statusText = computed(() => {
   }
   return submitStatusText(store.submitStatus, {
     result: store.lastSubmission,
-    pendingCount: pendingExpressions.value.length,
+    pendingCount: pendingObjectCount.value,
     error: failure.value?.reason ?? store.submitError,
     retention: failure.value?.retention,
   });

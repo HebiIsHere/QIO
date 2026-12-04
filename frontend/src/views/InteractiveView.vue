@@ -469,6 +469,9 @@ const boardSize = computed(() => {
         @close="closeMaterialPreview"
         @position="onMaterialPreviewPosition"
       />
+      <p v-if="store.previewPositionError" class="im-material-preview-error" role="status">
+        阅读位置没有保存：{{ store.previewPositionError }}
+      </p>
     </div>
 
     <InteractiveWorkspace :bookmarks-open="bookmarksOpen">
@@ -704,6 +707,20 @@ const boardSize = computed(() => {
 .im-material-preview-layer > :deep(.material-preview) {
   width: min(900px, 100%);
   height: min(78vh, 720px);
+}
+.im-material-preview-error {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  max-width: min(900px, calc(100% - 48px));
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--qio-ui-radius);
+  background: var(--bg-elevated);
+  color: var(--danger);
+  font-size: var(--fs-sm);
 }
 /* 悬浮在板面上的对话：板面不被压缩；只有对话卡与工具栏接收指针。 */
 .im-floating-chat {
