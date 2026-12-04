@@ -190,10 +190,39 @@ const removed = reactive<Record<string, boolean>>({});
 const editing = ref<string | null>(null);
 const editBuffer = ref("");
 
+/**
+ * 追问答案的稳定身份：规范化后的问题文本。
+ *
+ * 不能再用数组下标 —— 返回上一步后问题可能重新生成/换序，
+ * 下标会把「问题乙」的答案配到「问题甲」上。规范化口径与后端一致
+ * （NFKC + 连续空白折叠），后端据此生成 followup field_key。
+ */
+function normalizeQuestion(question: string): string {
+  return String(question ?? "").normalize("NFKC").replace(/\s+/g, "");
+}
+
+function followupKey(question: string): string {
+  return "followup:" + normalizeQuestion(question);
+}
+
+/**
+ * 本轮追问是否「确认纳入」核对清单。
+ *
+ * 「下一步」确认纳入；「跳过」把本轮答案移出清单但保留草稿，返回后仍可编辑。
+ * 与 removed 分开：removed 是用户在核对页主动删除的单条终态。
+ */
+const followupIncluded = reactive<Record<string, boolean>>({});
+
+function answerOf(question: string): string {
+  return draft.answers[normalizeQuestion(question)] ?? "";
+}
+
 interface ReviewItem {
   key: string;
   label: string;
   value: string;
+  /** 追问行：上方显示原问题（label 仍是可访问的完整文案） */
+  question?: string;
 }
 
 const description = computed(() =>
@@ -225,9 +254,13 @@ const reviewItems = computed<ReviewItem[]>(() => {
     push(`pref:${dim.key}`, `偏好 · ${dim.label}`, value);
   }
   draft.goals.forEach((goal, i) => push(`goal:${i}`, `目标（会新建话题）`, goal));
-  questions.value.forEach((question, i) =>
-    push(`answer:${i}`, `追问：${question}`, draft.answers[question] ?? ""),
-  );
+  // 追问排在目标之后，每题一行；只显示本轮确认纳入、未被删除且非空的最终答案。
+  for (const question of questions.value) {
+    const key = followupKey(question);
+    const answer = answerOf(question).trim();
+    if (!answer || !followupIncluded[key] || removed[key]) continue;
+    items.push({ key, label: `追问：${question}`, question, value: answer });
+  }
   return items;
 });
 
@@ -262,6 +295,32 @@ async function next() {
     if (reached === "followup") await loadQuestions();
     return;
   }
+  if (step.value === "followup") {
+    confirmFollowups();
+    return;
+  }
+  goNext();
+}
+
+/** 「下一步」＝把本轮非空答案确认纳入核对清单（之前删掉的也会重新纳入）。 */
+function confirmFollowups() {
+  for (const question of questions.value) {
+    const key = followupKey(question);
+    if (answerOf(question).trim()) {
+      followupIncluded[key] = true;
+      delete removed[key];
+    } else {
+      followupIncluded[key] = false;
+    }
+  }
+  goNext();
+}
+
+/** 「跳过」＝本轮答案退出核对清单；草稿保留，返回后仍可编辑再确认。 */
+function skipFollowups() {
+  for (const question of questions.value) {
+    followupIncluded[followupKey(question)] = false;
+  }
   goNext();
 }
 
@@ -287,7 +346,13 @@ async function loadQuestions() {
   followUpState.value = "loading";
   try {
     const result = await api.suggestFollowUps(text);
-    questions.value = result.questions ?? [];
+    const seen = new Set<string>();
+    questions.value = (result.questions ?? []).filter((question) => {
+      const key = followupKey(question);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   } catch {
     questions.value = [];
   } finally {
@@ -350,6 +415,20 @@ function startEdit(item: ReviewItem) {
   editBuffer.value = item.value;
 }
 
+/**
+ * 核对清单里的「删除」统一入口。
+ *
+ * 行消失后 editing 不能继续指向它，否则「完成设置」会被一条已不存在的
+ * 未保存修改永久禁用。删除其它行时保留当前编辑。
+ */
+function removeReviewItem(item: ReviewItem) {
+  removed[item.key] = true;
+  if (editing.value === item.key) {
+    editing.value = null;
+    editBuffer.value = "";
+  }
+}
+
 function applyEdit() {
   const key = editing.value;
   if (!key) return;
@@ -361,9 +440,10 @@ function applyEdit() {
     draft.useCustom[dim] = true;
   }
   else if (key.startsWith("goal:")) draft.goals[Number(key.slice(5))] = value;
-  else if (key.startsWith("answer:")) {
-    const question = questions.value[Number(key.slice(7))];
-    if (question) draft.answers[question] = value;
+  else if (key.startsWith("followup:")) {
+    // 身份就是规范化问题文本；问题换序/重新生成都不会配错。
+    draft.answers[key.slice("followup:".length)] = value;
+    if (!value.trim()) followupIncluded[key] = false;
   } else if (key === "name") draft.name = value;
   else if (key === "background") draft.background = value;
   else if (key === "currentFocus") draft.currentFocus = value;
@@ -403,6 +483,20 @@ function buildPayload(): OnboardingSubmitPayload {
   if (!removed.dontDo && draft.dontDo.trim()) limits.dont_do = draft.dontDo.trim();
   if (!removed.howToTalk && draft.howToTalk.trim()) limits.how_to_talk = draft.howToTalk.trim();
   if (Object.keys(limits).length) payload.limits = limits;
+  // 追问只提交「核对清单里最终保留且非空」的问答；问题用用户看到的原文，
+  // 后端按规范化文本生成稳定 field_key。
+  const followupAnswers = questions.value
+    .map((question) => ({
+      question: String(question).trim(),
+      answer: answerOf(question).trim(),
+    }))
+    .filter(
+      (item) =>
+        item.answer &&
+        followupIncluded[followupKey(item.question)] &&
+        !removed[followupKey(item.question)],
+    );
+  if (followupAnswers.length) payload.followup_answers = followupAnswers;
   return payload;
 }
 
@@ -595,9 +689,9 @@ async function finish() {
           <p class="hint">这些问题根据你前面写的内容现问。</p>
           <p v-if="followUpState === 'loading'" class="note">正在根据你的描述准备问题…</p>
           <p v-else-if="!questions.length" class="note">这次没有需要追问的内容。</p>
-          <label v-for="(question, i) in questions" :key="question" class="field">
+          <label v-for="question in questions" :key="followupKey(question)" class="field followup-field">
             <span>{{ question }}</span>
-            <QInput v-model="draft.answers[question]" placeholder="可以留空" />
+            <QInput v-model="draft.answers[normalizeQuestion(question)]" placeholder="可以留空" />
           </label>
         </section>
 
@@ -606,9 +700,15 @@ async function finish() {
           <!-- 逐项动作由每行的「修改 / 删除」按钮表达，不再写一长串说明 -->
           <p class="hint">以下内容将在完成设置后保存。</p>
           <ul class="review-list">
-            <li v-for="item in reviewItems" :key="item.key" class="review-item">
+            <li
+              v-for="item in reviewItems"
+              :key="item.key"
+              class="review-item"
+              :class="{ 'review-item--followup': item.question }"
+            >
               <div class="review-text">
-                <span class="review-label">{{ item.label }}</span>
+                <span v-if="item.question" class="review-question">{{ item.question }}</span>
+                <span v-else class="review-label">{{ item.label }}</span>
                 <QInput
                   v-if="editing === item.key"
                   v-model="editBuffer"
@@ -619,7 +719,7 @@ async function finish() {
               <div class="review-actions">
                 <button v-if="editing === item.key" class="qio-btn mini" type="button" @click="applyEdit">保存</button>
                 <button v-else class="qio-btn mini quiet edit" type="button" @click="startEdit(item)">修改</button>
-                <button class="qio-btn mini quiet remove" type="button" @click="removed[item.key] = true">删除</button>
+                <button class="qio-btn mini quiet remove" type="button" @click="removeReviewItem(item)">删除</button>
               </div>
             </li>
           </ul>
@@ -627,7 +727,7 @@ async function finish() {
         </section>
       </div>
 
-      <footer class="onboarding-actions">
+      <footer class="onboarding-actions" :class="{ 'onboarding-actions--last': isLast }">
         <button
           v-if="step === 'credential' && showCredentialSkip"
           class="qio-btn quiet skip"
@@ -636,7 +736,12 @@ async function finish() {
         >
           跳过
         </button>
-        <button v-if="step === 'followup'" class="qio-btn quiet skip-followup" type="button" @click="goNext">
+        <button
+          v-if="step === 'followup'"
+          class="qio-btn quiet skip-followup"
+          type="button"
+          @click="skipFollowups"
+        >
           跳过
         </button>
         <button v-if="!isFirst" class="qio-btn quiet back" type="button" @click="back">上一步</button>
@@ -653,11 +758,20 @@ async function finish() {
         <button v-else-if="!isLast" class="qio-btn primary" type="button" @click="next">
           {{ isFirst ? "开始设置" : "下一步" }}
         </button>
-        <button v-else class="qio-btn primary finish" type="button" :disabled="store.saving" @click="finish">
+        <button
+          v-else
+          class="qio-btn primary finish"
+          type="button"
+          :disabled="store.saving || editing !== null"
+          @click="finish"
+        >
           {{ store.saving ? "正在写入…" : "完成设置" }}
         </button>
       </footer>
-      <p v-if="store.error" class="note err submit-error">{{ store.error }}</p>
+      <!-- 底部按钮下方沿用现有错误区域；技术原因放在 title，不改变用户看到的一句话。 -->
+      <p v-if="store.error" class="note err submit-error" :title="store.error">
+        保存失败，请重试
+      </p>
     </div>
   </div>
 </template>
@@ -783,13 +897,18 @@ async function finish() {
 .goal-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .goal-list li { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--text-primary); }
 .review-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
-.review-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; border-bottom: 1px solid var(--border-subtle); padding-bottom: 6px; }
+.review-item { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; border-bottom: 1px solid var(--border-subtle); padding-bottom: 6px; }
+/* 追问行：问题在上、答案在下；长问题/长答案在行内换行，不把操作按钮挤出可视区。 */
+.review-text { min-width: 0; flex: 1; }
 .review-label { display: block; font-size: 11px; color: var(--text-faint); }
-.review-value { font-size: 13px; color: var(--text-primary); }
-.review-actions { display: flex; gap: 6px; }
+.review-question { display: block; font-size: 11px; color: var(--text-faint); overflow-wrap: anywhere; }
+.review-value { display: block; font-size: 13px; color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-actions { display: flex; flex: none; gap: 6px; }
 .note { margin: 0; font-size: 12px; color: var(--text-muted); }
 .note.ok { color: var(--success, #5fbf8f); }
 .note.err { color: var(--danger, #e06a6a); }
 .submit-error { padding: 0 26px 8px; }
 .onboarding-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 26px; border-top: 1px solid var(--border-subtle); }
+/* 核对页：「上一步」在左、「完成设置」在右（其它步骤保持右侧相邻）。 */
+.onboarding-actions--last .back { margin-right: auto; }
 </style>

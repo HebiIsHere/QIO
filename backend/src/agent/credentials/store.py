@@ -141,6 +141,16 @@ def validate_endpoint(endpoint: str | None) -> None:
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
+def _credential_error_reason(exc: BaseException) -> str:
+    """凭据后端错误 -> 可展示原因（脱敏、限长，绝不含密钥原文）。"""
+    try:
+        from agent.trace.redact import redact_text
+
+        text = redact_text(f"{type(exc).__name__}: {exc}")
+    except Exception:  # noqa: BLE001 - 脱敏不可用时只留类型名
+        text = type(exc).__name__
+    return text[:300]
+
 
 def _new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
@@ -801,6 +811,64 @@ class CredentialStore:
         )
         self._audit(key_id, "update", row["version"], row["version"], triggered_by)
         return self.get_metadata(key_id) or {}
+
+    def purge_secrets_strict(self) -> dict[str, Any]:
+        """删除当前数据域的全部 QIO 密钥，并核验系统凭据存储里确实不存在。
+
+        与 delete() 的区别：这里不吞异常。重置只认三种事实：
+        * deleted：删除成功且复核读不到；
+        * absent：删除前就不存在（包括上一次重置已经删掉）—— 已不存在也算成功；
+        * failed：删除报错或删除后仍能读到 —— 必须让重置停在这一步。
+
+        返回值只含凭据标识/计数/脱敏原因，绝不含密钥原文。
+        """
+        rows = self.conn.execute("SELECT id FROM credentials ORDER BY id").fetchall()
+        deleted: list[str] = []
+        absent: list[str] = []
+        failed: list[dict[str, str]] = []
+        for row in rows:
+            key_id = str(row["id"])
+            try:
+                current = self._kr.get_password(self.service, key_id)
+            except Exception as exc:  # noqa: BLE001 - 后端不可用必须如实报告
+                failed.append({"id": key_id, "reason": _credential_error_reason(exc)})
+                continue
+            if current is None:
+                absent.append(key_id)
+                continue
+            try:
+                self._kr.delete_password(self.service, key_id)
+            except Exception as exc:  # noqa: BLE001 - 删除失败时再读一次确认事实
+                try:
+                    after = self._kr.get_password(self.service, key_id)
+                except Exception:  # noqa: BLE001 - 读不到就不能声称已删除
+                    after = current
+                if after is None:
+                    deleted.append(key_id)
+                else:
+                    failed.append({"id": key_id, "reason": _credential_error_reason(exc)})
+                continue
+            try:
+                after = self._kr.get_password(self.service, key_id)
+            except Exception as exc:  # noqa: BLE001 - 无法核验 = 不能声称成功
+                failed.append({"id": key_id, "reason": _credential_error_reason(exc)})
+                continue
+            if after is None:
+                deleted.append(key_id)
+            else:
+                failed.append({"id": key_id, "reason": "删除后仍能读到该凭据"})
+        return {
+            "ok": not failed,
+            "checked": len(rows),
+            "deleted": len(deleted),
+            "absent": len(absent),
+            "failed": failed,
+            "detail": (
+                "系统凭据已全部删除并核验不存在"
+                if not failed
+                else f"有 {len(failed)} 个系统凭据未能确认删除"
+            ),
+        }
 
     def delete(self, key_id: str) -> None:
         """Permanently remove a credential (secret, metadata, and audit history).

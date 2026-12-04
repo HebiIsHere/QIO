@@ -354,6 +354,27 @@ def build_lifecycle_router(ctx: Any, coordinator: ShutdownCoordinator) -> APIRou
     async def lifecycle_state() -> dict:
         return coordinator.snapshot()
 
+    @router.post("/api/lifecycle/reset-credentials")
+    async def lifecycle_reset_credentials() -> dict:
+        """「重置 QIO」在销毁数据库之前的系统凭据清理（壳侧专用）。
+
+        只删除当前数据域凭据标识对应的系统凭据并核验结果；不碰元数据
+        （数据库随后由壳整体清理）。返回值只含计数/标识/脱敏原因，绝不含密钥原文，
+        因此可以安全写进重置记录与日志。
+        """
+        store = getattr(ctx, "credentials", None)
+        purge = getattr(store, "purge_secrets_strict", None)
+        if not callable(purge):
+            return {
+                "ok": False,
+                "checked": 0,
+                "deleted": 0,
+                "absent": 0,
+                "failed": [],
+                "detail": "当前后端没有可用的系统凭据存储，无法确认凭据已清理",
+            }
+        return purge()
+
     @router.post("/api/lifecycle/shutdown")
     async def lifecycle_shutdown(request: Request) -> JSONResponse:
         payload = await coordinator.request_shutdown(ctx)

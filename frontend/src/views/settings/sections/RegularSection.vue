@@ -36,11 +36,14 @@ import SettingRow from "../shell/SettingRow.vue";
 import SegmentedControl from "../shell/SegmentedControl.vue";
 import AdvGroup from "../shell/AdvGroup.vue";
 import SettingsNoticeLine from "../shell/SettingsNoticeLine.vue";
+import ResetApplicationDialog from "../../../components/settings/ResetApplicationDialog.vue";
 
 const ui = useUiStore();
 const onboarding = useOnboardingStore();
 const conversationShell = useConversationShellStore();
 const save = useQioSettingsSave("regular");
+/** 「重置 QIO」入口只负责打开弹窗；不可逆动作只在弹窗的最终确认里发生。 */
+const resetOpen = ref(false);
 const { notice: regularNotice } = save;
 
 /* ---------------- 主题 ---------------- */
@@ -318,6 +321,26 @@ function toggleDiagnostics(): void {
         <span class="set-state mono" aria-hidden="true">{{ ui.developerMode ? "开启" : "关闭" }}</span>
       </SettingRow>
     </AdvGroup>
+
+    <header class="set-section__head">
+      <h2>数据管理</h2>
+    </header>
+
+    <SettingRow
+      title="重置应用"
+      settings-key="regular.data.reset"
+      desc="清除本机 QIO 的数据和设置，重新开始设置。"
+    >
+      <button
+        type="button"
+        class="qio-btn danger"
+        data-testid="reset-qio-open"
+        @click="resetOpen = true"
+      >
+        重置 QIO
+      </button>
+    </SettingRow>
+    <ResetApplicationDialog :open="resetOpen" @close="resetOpen = false" />
 
     <SettingsNoticeLine
       :notice="regularNotice"

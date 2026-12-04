@@ -509,6 +509,68 @@ pub fn live_instances(install_dir: &Path, exclude_shell_pid: u32) -> Vec<LeaseCa
     }
 }
 
+/// 已退出外壳留下、但后端进程仍活着的 pid（按 lease 三要素核验）。
+///
+/// 重置恢复时，正常后端不会启动；这里用来确认旧实例的后端进程树真的结束了，
+/// 然后才允许删除正在被它占用的数据库/文件。
+pub fn stale_instance_backend_pids(install_dir: &Path, exclude_shell_pid: u32) -> Vec<u32> {
+    #[cfg(windows)]
+    {
+        let Ok(scan) = scan_leases(install_dir) else {
+            return Vec::new();
+        };
+        let mut out: Vec<u32> = Vec::new();
+        for candidate in scan.candidates {
+            if candidate.lease.shell.pid == exclude_shell_pid
+                || instance_is_running(&candidate.lease)
+            {
+                continue;
+            }
+            if let Probe::Ours(guard) = probe_process(
+                candidate.lease.backend.pid,
+                &candidate.lease.backend.created_filetime,
+                &candidate.lease.backend.exe,
+            ) {
+                if guard.is_alive() {
+                    out.push(candidate.lease.backend.pid);
+                }
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (install_dir, exclude_shell_pid);
+        Vec::new()
+    }
+}
+
+/// 找一份「backend 三要素仍在、pid 与调用方一致」的 lease（重置恢复用）。
+///
+/// 旧版重置记录只留了 `backend_pid`：一个 pid 不能证明归属，必须用 lease 里保存的
+/// 三要素（pid + 创建时间 + 映像路径）补足身份，才能继续结束进程。**只是 pid 相同不算**：
+/// 三要素对不上就当作记录已失效（宁可不杀）。
+pub fn lease_for_backend_pid(install_dir: &Path, backend_pid: u32) -> Option<Lease> {
+    let scan = scan_leases(install_dir).ok()?;
+    for candidate in scan.candidates {
+        if candidate.lease.backend.pid != backend_pid {
+            continue;
+        }
+        if let Probe::Ours(guard) = probe_process(
+            candidate.lease.backend.pid,
+            &candidate.lease.backend.created_filetime,
+            &candidate.lease.backend.exe,
+        ) {
+            if guard.is_alive() {
+                return Some(candidate.lease);
+            }
+        }
+    }
+    None
+}
+
 /// 删掉「外壳进程已经不存在」的实例记录（崩溃残留）。
 ///
 /// 只删**确定不存在**的：pid 还在（可能是复用）就一律保留 —— 宁可不删，也不误删活实例的记录。
@@ -870,6 +932,116 @@ fn describe_probe(probe: &Probe, label: &str, pid: u32) -> String {
         Probe::Foreign(actual) => format!("{label} pid {pid} 的身份对不上（{actual}）"),
         Probe::Ours(guard) if guard.is_alive() => String::new(),
         Probe::Ours(_) => format!("{label} pid {pid} 已经退出"),
+    }
+}
+
+/// 「记录里的旧进程」核验结果（重置恢复用；不猜、不杀）。
+pub enum RecordedProcessProbe {
+    /// 这个 pid 上没有进程：记录里的进程已经退出。
+    Gone,
+    /// pid 上是**别的**进程（创建时间/映像路径不符）：PID 被复用，旧进程已退出。
+    ///
+    /// 带上实际读到的创建时间/映像路径，调用方据此显示「为什么判成复用」。
+    Recycled {
+        created_filetime: String,
+        exe: String,
+    },
+    /// 三要素对得上；句柄在手（可能已经退出，用 `is_alive` 判断）。
+    ///
+    /// 调用方必须**继续用这个句柄**结束进程 —— 核验与结束之间不允许再按 pid 重新定位。
+    Verified(ProcessGuard),
+    /// 打不开或读不出身份（权限等）：无法核验 —— 调用方必须停下来，不能猜。
+    Unverifiable(String),
+}
+
+/// 按 pid 打开进程并核验三要素（重置恢复路径的唯一入口）。
+///
+/// 与 `process_alive(pid)` 的区别：这里区分「pid 上没有进程」「pid 被复用」「读不出身份」
+/// 三种事实。只有三要素对得上才给句柄；PID 复用不算「还活着」，权限不足也不算「已退出」。
+pub fn probe_recorded_process(
+    pid: u32,
+    created_filetime: &str,
+    exe: &str,
+) -> RecordedProcessProbe {
+    #[cfg(windows)]
+    {
+        match ProcessGuard::open(pid) {
+            Some(guard) => {
+                // 已经退出的进程对象（句柄还活着时系统不会复用它的 pid）：身份读不全也很正常。
+                // 「退出码 != STILL_ACTIVE」本身就是结论 —— 记录里的进程已经退出，不是无法核验。
+                if !guard.is_alive() {
+                    return RecordedProcessProbe::Gone;
+                }
+                match (guard.created_filetime(), guard.exe()) {
+                    (Some(actual_filetime), Some(actual_exe)) => {
+                        if actual_filetime == created_filetime && same_path(&actual_exe, exe) {
+                            RecordedProcessProbe::Verified(guard)
+                        } else {
+                            RecordedProcessProbe::Recycled {
+                                created_filetime: actual_filetime,
+                                exe: actual_exe,
+                            }
+                        }
+                    }
+                    _ => RecordedProcessProbe::Unverifiable(format!(
+                        "读不出进程 pid {pid} 的身份（权限不足），不能确认它是不是旧后端"
+                    )),
+                }
+            }
+            None => {
+                // OpenProcess 对不存在的 pid 报 ERROR_INVALID_PARAMETER(87)；
+                // 其它错误（典型是 ERROR_ACCESS_DENIED）说明 pid 上可能还有进程，不能当成已退出。
+                let code = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+                if code == 87 {
+                    RecordedProcessProbe::Gone
+                } else {
+                    RecordedProcessProbe::Unverifiable(format!(
+                        "无法打开 pid {pid}（os error {code}），不能确认它是不是旧后端"
+                    ))
+                }
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        // 产品只发布 Windows；非 Windows 没有这套身份核验，按 process_alive 的口径视为已退出。
+        let _ = (created_filetime, exe);
+        RecordedProcessProbe::Gone
+    }
+}
+
+/// 一个 pid 上「有没有进程」的结论（不核验身份，只看能否打开）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProcessPresence {
+    /// 这个 pid 上没有进程
+    Missing,
+    /// 这个 pid 上有进程（身份未知）
+    Present,
+    /// 打不开，无法判断
+    Unreadable(String),
+}
+
+/// 只看 pid 上有没有进程。用于旧记录只有 pid、又没有 lease 时的保守判定：
+/// 只有**确定没有进程**才允许当作「旧后端已退出」；有进程或打不开都必须停下来。
+pub fn probe_process_presence(pid: u32) -> ProcessPresence {
+    #[cfg(windows)]
+    {
+        if ProcessGuard::open(pid).is_some() {
+            return ProcessPresence::Present;
+        }
+        let code = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+        if code == 87 {
+            ProcessPresence::Missing
+        } else {
+            ProcessPresence::Unreadable(format!(
+                "无法打开 pid {pid}（os error {code}），不能确认它是不是旧后端"
+            ))
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pid;
+        ProcessPresence::Missing
     }
 }
 
@@ -2657,5 +2829,88 @@ mod tests {
             scan_leases(dir.path()).unwrap().candidates.is_empty(),
             "两份记录都要删掉（镜像也不能留下）"
         );
+    }
+
+    // ---------- 重置恢复：记录里的旧进程身份核验 ----------
+
+    #[test]
+    fn probe_recorded_process_never_treats_a_reused_pid_as_the_old_process() {
+        let dir = TempDir::new("probe-reused");
+        let process = Proc::spawn(ping(120));
+        let pid = process.pid();
+        let (filetime, exe) = identity_of(pid);
+
+        // 同 PID、不同创建时间 → PID 被系统复用，旧进程已退出。
+        match probe_recorded_process(pid, "1", &exe) {
+            RecordedProcessProbe::Recycled {
+                created_filetime, ..
+            } => assert_eq!(created_filetime, filetime),
+            _ => panic!("创建时间不同必须判成 PID 复用"),
+        }
+        // 同 PID、同创建时间、不同可执行文件 → 同样判成复用。
+        let other_exe = dir.path().join("other.exe").to_string_lossy().to_string();
+        match probe_recorded_process(pid, &filetime, &other_exe) {
+            RecordedProcessProbe::Recycled { exe, .. } => {
+                assert_eq!(exe, process_image_path(pid).unwrap())
+            }
+            _ => panic!("映像路径不同必须判成 PID 复用"),
+        }
+        assert!(alive(pid), "身份不符时绝不允许结束任何进程");
+
+        // 三要素一致 → 给出已核验句柄。
+        match probe_recorded_process(pid, &filetime, &exe) {
+            RecordedProcessProbe::Verified(guard) => {
+                assert_eq!(guard.pid(), pid);
+                assert!(guard.is_alive());
+            }
+            _ => panic!("三要素一致时必须核验通过"),
+        }
+        // 不存在的 pid → 已退出（不是「无法核验」）。
+        assert!(matches!(
+            probe_recorded_process(0xFFFF_FFF0, &filetime, &exe),
+            RecordedProcessProbe::Gone
+        ));
+    }
+
+    #[test]
+    fn a_terminated_process_is_reported_as_gone_not_as_unverifiable() {
+        // 现场（2026-12-04 完整重置 E2E 实测）：shell_quit 结束后端后，外壳仍持有
+        // CommandChild 句柄，进程对象还在；旧实现先读身份，读不到就判成「无法核验」，
+        // 把一次正常的重置卡在「正在停止后台任务」。退出码已经是结论：旧进程已退出。
+        let proc = Proc::spawn(ping(60));
+        let pid = proc.pid();
+        let (filetime, exe) = identity_of(pid);
+        let _ = kill_tree_by_pid(pid);
+        std::thread::sleep(Duration::from_millis(300));
+        let zombie = ProcessGuard::open(pid).map(|guard| !guard.is_alive());
+        assert!(
+            matches!(
+                probe_recorded_process(pid, &filetime, &exe),
+                RecordedProcessProbe::Gone
+            ),
+            "已退出进程必须判成 Gone（zombie 句柄={zombie:?}）"
+        );
+    }
+
+    #[test]
+    fn lease_for_backend_pid_only_returns_a_lease_whose_identity_still_matches() {
+        let dir = TempDir::new("lease-by-pid");
+        let backend = Proc::spawn(ping(120));
+        let shell = Proc::spawn(ping(120));
+        let lease = lease_with(
+            dir.path(),
+            &identity_tuple(shell.pid()),
+            &identity_tuple(backend.pid()),
+        );
+        write_instance_lease(dir.path(), &lease).unwrap();
+
+        let found = lease_for_backend_pid(dir.path(), backend.pid()).expect("应当找到匹配的 lease");
+        assert_eq!(found.backend.pid, backend.pid());
+        // 记录里的创建时间对不上（PID 复用）→ 不能用它补身份。
+        let mut stale = lease.clone();
+        stale.backend.created_filetime = "1".to_string();
+        write_instance_lease(dir.path(), &stale).unwrap();
+        assert!(lease_for_backend_pid(dir.path(), backend.pid()).is_none());
+        assert!(alive(backend.pid()), "找不到可信 lease 时不许碰进程");
     }
 }
