@@ -44,7 +44,11 @@ def _run_reset_credentials() -> int:
     from agent.services.reset_credentials import purge_credentials_from_db
 
     result = purge_credentials_from_db(Settings().db_path)
-    print(json.dumps(result, ensure_ascii=False))
+    # 这条输出是**壳与子进程之间的协议**，不是给人看的日志：Windows 上父进程用管道
+    # 读取时，子进程 stdout 仍按控制台代码页（cp1252 等）编码，直接写中文会以
+    # UnicodeEncodeError 崩掉并留下退出码 1。固定为单行 ASCII JSON（中文转义成
+    # \uXXXX），接收端解析后仍是完整中文；成功/业务失败的 0/2 退出码不变。
+    print(json.dumps(result, ensure_ascii=True))
     return 0 if result.get("ok") else 2
 
 
