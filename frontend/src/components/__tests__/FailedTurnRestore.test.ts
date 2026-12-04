@@ -89,7 +89,7 @@ const USER_ROW = {
   turn_id: "turn_failed",
 };
 
-async function mountAfterRefresh() {
+async function mountAfterRefresh(rows: Record<string, unknown>[] = [USER_ROW]) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const events = useEventStore();
@@ -98,7 +98,7 @@ async function mountAfterRefresh() {
     topic_id: "topic_1",
     topic_name: "默认话题",
     anchor_fragment: null,
-    messages: [USER_ROW],
+    messages: rows,
     tool_records: [],
     has_more: false,
     next_before: null,
@@ -151,6 +151,46 @@ describe("刷新后失败轮的入口", () => {
     await flushPromises();
     // 重发的是这一轮的用户消息，并带上 retry_of_turn_id（后端据此复用原轮附件）
     expect(sendTurn).toHaveBeenCalledWith("帮我改这个文件", "topic_1", [], "turn_failed");
+    wrapper.unmount();
+  });
+
+  it("刷新后缺凭据「未开始」：警示 + 配置模型入口在，总耗时默认收起，且绝不自动重发", async () => {
+    // 刷新前：这一轮真的因缺凭据没有开始（TURN_END 的结构化终态）
+    const first = createPinia();
+    setActivePinia(first);
+    const firstEvents = useEventStore();
+    firstEvents.route(ev("TURN_START", { turn_id: "turn_nocred", revision: 1 }));
+    firstEvents.route(
+      ev("TURN_END", {
+        turn_id: "turn_nocred",
+        status: "unavailable",
+        reason_code: "credential_unavailable",
+        reason: "还没有配置可用的模型凭据（设置 → 凭据），这一轮没有开始。",
+        stopped_by: "system",
+        actions: [],
+        error: "还没有配置可用的模型凭据（设置 → 凭据），这一轮没有开始。",
+        duration_ms: 120,
+        queue_ms: 0,
+      }),
+    );
+
+    const { wrapper } = await mountAfterRefresh([
+      { ...USER_ROW, id: "msg_user_nocred", turn_id: "turn_nocred" },
+    ]);
+
+    const region = wrapper.find('[data-test="turn-process"]');
+    expect(region.exists(), "刷新后这一轮的过程区必须还在").toBe(true);
+    expect(region.attributes("data-state")).toBe("waiting");
+    const status = region.find('[data-test="turn-process-status"]').text();
+    expect(status).toContain("未开始");
+    expect(status).not.toContain("未完成");
+    expect(wrapper.find('[data-test="turn-process-warning"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="turn-process-action-configure-model"]').exists()).toBe(true);
+    // 总耗时移到按需详情：默认可见区不占位
+    expect(wrapper.find('[data-test="turn-process-duration"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="turn-process-outcome-timing"]').exists()).toBe(true);
+    // 恢复不代表自动重发
+    expect(sendTurn).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 

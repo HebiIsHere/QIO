@@ -51,7 +51,8 @@ describe("全局异常来源：一个入口、根因去重、部分恢复", () =
     await tick();
     expect(issues.count).toBe(1);
     expect(issues.issues[0].id).toBe("no_credentials");
-    expect(issues.issues[0].actions[0].section).toBe("cred");
+    // 真实设置分类只有 regular/models/memory/tools/about：凭据在 models 里
+    expect(issues.issues[0].actions[0].section).toBe("models");
 
     // 换成「暂停」：凭据类问题只保留一条，不重复计数
     events.credentialNotice = "有一项凭据已暂停：依赖它的能力暂时不可用（可在「设置 → 凭据」恢复）";
@@ -94,7 +95,7 @@ describe("全局异常来源：一个入口、根因去重、部分恢复", () =
     await tick();
     expect(issues.count).toBe(1);
     expect(issues.issues[0].id).toBe("model_capability_fallback");
-    expect(issues.issues[0].actions[0].section).toBe("model");
+    expect(issues.issues[0].actions[0].section).toBe("models");
 
     events.modelMode = "native";
     await tick();

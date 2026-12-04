@@ -159,3 +159,82 @@ describe("MessageItem：多媒体读取事实", () => {
     expect(w.find('[data-test="media-fact-detail"]').text()).toContain("没有转写凭据");
   });
 });
+/** R27-C2：读取事实必须按附件真实 ID 关联，并区分「随本轮发送 / 本地预览 / 模型收到」。 */
+describe("MessageItem：逐文件事实与兼容详情（R27-C2）", () => {
+  it("对得上附件 ID 的事实挂在那一个 chip 上（短状态在文件名旁），不再重复成第二条块", () => {
+    const w = mountItem(
+      message({
+        turnId: "turn_1",
+        attachments: [
+          attachment({ id: "att_same", name: "同名录音.mp3" }),
+          attachment({ id: "att_same2", name: "同名录音.mp3" }),
+        ],
+        mediaFacts: [
+          { id: "att_same", source: "audio_transcribed", read: true, transcript: "第一份的转写" },
+          { id: "att_same2", source: "audio_unsupported", read: false, reason: "没有转写凭据" },
+        ],
+      }),
+    );
+    const items = w.findAll('[data-test="message-attachment"]');
+    expect(items).toHaveLength(2);
+    const first = items[0].text();
+    const second = items[1].text();
+    // 同名不同 ID：各自按自己的 ID 取事实，绝不按重名串用
+    expect(first).toContain("已转写为文字并交付");
+    expect(first).toContain("第一份的转写");
+    expect(second).toContain("未交付");
+    expect(second).toContain("没有转写凭据");
+    expect(second).not.toContain("第一份的转写");
+    // 都关联上了：兼容详情块不再出现（同一事实不出现两次）
+    expect(w.find('[data-test="message-media-facts"]').exists()).toBe(false);
+    // 真实回执：这一轮确实受理了（turn_id 在）才说「已随本轮发送」
+    expect(first).toContain("已随本轮发送");
+    w.unmount();
+  });
+
+  it("还没受理（没有 turn_id、不在队列）时不宣称已随本轮发送", () => {
+    const w = mountItem(
+      message({
+        attachments: [attachment({ id: "att_pending", name: "待发录音.mp3" })],
+        mediaFacts: [{ id: "att_pending", source: "audio_unsupported", read: false, reason: "没有转写凭据" }],
+      }),
+    );
+    const text = w.find('[data-test="message-attachment"]').text();
+    expect(text).not.toContain("已随本轮发送");
+    expect(text).toContain("未交付");
+    w.unmount();
+  });
+
+  it("缺失附件 ID 的旧记录：进兼容详情独立显示，不按文件名猜归属", () => {
+    const w = mountItem(
+      message({
+        attachments: [attachment({ id: "att_real", name: "会议录音.mp3" })],
+        mediaFacts: [
+          // 缺 id：即使 label 与某个附件同名，也不许合并
+          { label: "会议录音.mp3", source: "audio_unsupported", read: false, reason: "旧记录没有附件 ID" },
+        ],
+      }),
+    );
+    const chip = w.find('[data-test="message-attachment"]');
+    // 附件本身没有任何读取事实（不按重名猜）
+    expect(chip.text()).not.toContain("旧记录没有附件 ID");
+    const block = w.find('[data-test="message-media-facts"]');
+    expect(block.exists()).toBe(true);
+    expect(block.text()).toContain("旧记录没有附件 ID");
+    expect(block.find('[data-test="message-media-facts-note"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("已发出的消息没有读取事实：如实说「这一轮没有媒体读取事实」，不假装已交付", () => {
+    const w = mountItem(
+      message({
+        turnId: "turn_1",
+        attachments: [attachment({ id: "att_map", name: "示意图.png" })],
+      }),
+    );
+    const chip = w.find('[data-test="message-attachment"]');
+    expect(chip.text()).toContain("这一轮没有媒体读取事实");
+    expect(chip.text()).not.toContain("已交付");
+    w.unmount();
+  });
+});
