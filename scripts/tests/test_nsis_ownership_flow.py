@@ -30,8 +30,18 @@ $9 / $6 拿到了真正的退出状态却没有参与判定，$8 / $5 拿到助�
 * 覆盖 check 成功 → 调 close、close 成功 → 继续卸载、close 失败（静默 / 交互 /
   error / timeout）→ Abort、用户取消 → 不调 close、check 未确认（非 0 / error /
   timeout）→ skip、被动模式仍收进程。
-* 检查两份 .nsh 中三处调用（guard 的 check/close、hooks 的 close）的弹栈
-  配对与比较寄存器；installer-hooks 的 DetailPrint 要打印输出与 exit=状态。
+* 第二轮 #14（本文件下半部分）：真实安装包里 `NSIS_HOOK_PREUNINSTALL` 在模板守卫
+  `QIO_CloseMainExeIfOwned` **之前**执行（生成模板 Section Uninstall 的既有顺序），
+  所以交互确认必须落在那里、落在**任何关闭动作之前**：
+    - 在跑 → 先弹 MB_OKCANCEL，确认后才调 --close-installation；
+    - 取消 → Abort，且**一次 close 都不调**（实例继续跑、安装文件保留）；
+    - close 非 0 / error / timeout → 显示原因并 Abort（不再"往下走"）；
+    - 静默（/S）与被动模式（/P）不弹框；静默失败同样 Abort，并把原因写进控制台；
+    - 没在跑 / 无法确认（check 非 0）→ 不弹框，继续卸载（绝不回退成按名字杀）。
+* 检查两份 .nsh 中四处调用（guard 的 check/close、hooks 的 check/close）的弹栈
+  配对与比较寄存器；两处 DetailPrint 要打印输出与 exit=状态。
+* hooks 与模板守卫的衔接：PREUNINSTALL 收干净之后，守卫拿到的 check 是 3 →
+  走 skip，不重复弹框、也不重复关（同一次卸载里只有一个确认框）。
 * 归属记录迁移（--forget-installation / 用户目录记录）不在本次最小移植里。
 * 成功标签必须在失败标签之前，且成功路径（含 Goto 到继续标签）上没有任何 Abort。
 
@@ -66,8 +76,42 @@ UID = "${QIO_UID}"
 
 
 def label(name: str) -> str:
-    """宏里的标签名（${QIO_UID} 原样保留：不展开也能唯一比较）。"""
+    """模板守卫宏里的标签名（${QIO_UID} 原样保留：不展开也能唯一比较）。"""
     return f"qio_main_{name}_{UID}"
+
+
+def hooks_label(name: str) -> str:
+    """卸载前钩子宏里的标签名（前缀与守卫区分开，两边互不认错）。"""
+    return f"qio_preuninstall_{name}_{UID}"
+
+
+# MessageBox 的按钮 ID：只有这些 token 才是「按钮 → 跳转」对，其余都算文案。
+MESSAGEBOX_BUTTONS = frozenset(
+    {"IDOK", "IDCANCEL", "IDABORT", "IDRETRY", "IDIGNORE", "IDYES", "IDNO", "IDCLOSE", "IDTIMEOUT"}
+)
+
+
+def messagebox_returns(args: tuple[str, ...], line: int) -> dict[str, str]:
+    """把 MessageBox 的参数切成「按钮 → 跳转目标」。
+
+    args[0] 是 MB_* 标志；后面是文案，以及若干成对的「按钮 标签」。
+    MB_OK 这类单按钮框**没有**按钮对 —— 点掉就继续，所以这里返回空表，
+    不能像旧模型那样要求每个框都必须有 IDOK。
+    """
+    table: dict[str, str] = {}
+    index = 1
+    while index < len(args):
+        token = args[index]
+        if token in MESSAGEBOX_BUTTONS:
+            target = args[index + 1] if index + 1 < len(args) else ""
+            assert not target.startswith(("+", "-")), (
+                "第 %d 行 MessageBox 用了相对跳转 %r：控制流模型只支持显式标签" % (line, target)
+            )
+            table[token] = target
+            index += 2
+        else:
+            index += 1
+    return table
 
 
 # ---------------------------------------------------------------------------
@@ -227,6 +271,10 @@ class Run:
     registers: dict[str, str] = field(default_factory=dict)
     stack: list[str] = field(default_factory=list)
     steps: int = 0
+    # 时间线：'check-only' / 'close-installation' / 'messagebox'，按发生顺序。
+    # 「确认在 close 之前」「静默一个框都没弹」都靠它断言，而不是靠"看起来对"。
+    events: list[str] = field(default_factory=list)
+    messageboxes: list[str] = field(default_factory=list)
 
 
 def _resolve(token: str, registers: dict[str, str]) -> str:
@@ -275,6 +323,19 @@ def simulate(
         target = jump_to(name)
         return current + 1 if target is None else target
 
+    def show_messagebox(instr: Instr, current: int) -> int:
+        """弹一个框：带按钮对的按模拟点击跳转，单按钮框（MB_OK …）点掉就继续。"""
+        returns = messagebox_returns(instr.args, instr.line)
+        run.messageboxes.append(instr.source)
+        run.events.append("messagebox")
+        if not returns:
+            return current + 1
+        assert messagebox in returns, (
+            "模拟的点击 %r 不在这个框的按钮里（第 %d 行）：%r"
+            % (messagebox, instr.line, sorted(returns))
+        )
+        return goto_or_next(returns[messagebox], current)
+
     while ip < len(instrs):
         run.steps += 1
         assert run.steps <= max_steps, "模拟没有终止（可能跳转成环）：停在 %r" % instrs[ip].source
@@ -284,9 +345,11 @@ def simulate(
             if "--check-only" in command:
                 status = check_exit
                 run.helper_calls.append("check-only")
+                run.events.append("check-only")
             elif "--close-installation" in command:
                 status = close_exit
                 run.helper_calls.append("close-installation")
+                run.events.append("close-installation")
             else:
                 raise AssertionError("不认识的助手调用：%s" % command)
             # nsExec 契约：只压两项，先压输出、再压退出状态；
@@ -310,8 +373,7 @@ def simulate(
             name = instr.args[0] if silent else (instr.args[1] if len(instr.args) > 1 else "")
             ip = goto_or_next(name, ip)
         elif instr.op == "messagebox":
-            assert messagebox in instr.args, "MessageBox 里没有 %r：%r" % (messagebox, instr.source)
-            ip = goto_or_next(instr.args[instr.args.index(messagebox) + 1], ip)
+            ip = show_messagebox(instr, ip)
         elif instr.op == "goto":
             ip = goto_or_next(instr.args[0], ip)
         elif instr.op == "ifthen":
@@ -321,8 +383,7 @@ def simulate(
                 inner = instr.inner
                 assert inner is not None
                 if inner.op == "messagebox":
-                    assert messagebox in inner.args, "MessageBox 里没有 %r：%r" % (messagebox, inner.source)
-                    ip = goto_or_next(inner.args[inner.args.index(messagebox) + 1], ip)
+                    ip = show_messagebox(inner, ip)
                 elif inner.op == "goto":
                     ip = goto_or_next(inner.args[0], ip)
                 elif inner.op == "noop":
@@ -472,6 +533,23 @@ def test_every_scenario_leaves_the_nsis_stack_balanced():
         run = simulate(guard_text(), **case)
         assert run.stack == [], "场景 %r 结束时模拟栈残留 %r：Pop 与压栈不配平" % (case, run.stack)
 
+    # PREUNINSTALL 的两次调用同样要配平（多 Pop 一次就会把后面的栈吃掉）
+    for case in [
+        dict(check_exit="0", close_exit="0"),
+        dict(check_exit="0", close_exit="0", silent=True),
+        dict(check_exit="0", close_exit="3", silent=True),
+        dict(check_exit="0", close_exit="error", silent=True),
+        dict(check_exit="0", close_exit="timeout", messagebox="IDOK"),
+        dict(check_exit="0", close_exit="3", messagebox="IDOK"),
+        dict(check_exit="0", messagebox="IDCANCEL"),
+        dict(check_exit="0", close_exit="0", passive="1"),
+        dict(check_exit="3"),
+        dict(check_exit="error"),
+        dict(check_exit="timeout"),
+    ]:
+        run = simulate(hooks_text(), macro=HOOKS_MACRO, **case)
+        assert run.stack == [], "PREUNINSTALL 场景 %r 结束时模拟栈残留 %r：Pop 与压栈不配平" % (case, run.stack)
+
 
 # ---------------------------------------------------------------------------
 # 静态契约：跳转表、标签顺序、Pop 配对、比较寄存器
@@ -576,23 +654,240 @@ def test_guard_helper_calls_pop_two_values_each():
         assert_two_pops(instrs, pos, regs)
 
 
-def test_installer_hooks_helper_calls_pop_two_values_each():
-    """PREUNINSTALL 的 close 调用也只 Pop 两次，DetailPrint 用对寄存器。"""
+def test_hooks_helper_calls_pop_two_values_each():
+    """PREUNINSTALL 两次调用：先 Pop 退出状态（$9 / $6），再 Pop 输出（$8 / $5）。"""
 
     instrs, _ = parse_macro(hooks_text(), HOOKS_MACRO)
     execs = [pos for pos, instr in enumerate(instrs) if instr.op == "exec"]
-    assert len(execs) == 1, "PREUNINSTALL 应保留一个助手调用（close-installation；归属记录迁移另做），实际 %d" % len(execs)
-    assert "--close-installation" in instrs[execs[0]].args[0]
-    assert_two_pops(instrs, execs[0], ("$0", "$1"))
+    assert len(execs) == 2, (
+        "PREUNINSTALL 应恰好两次调助手（check-only + close-installation），实际 %d：%r"
+        % (len(execs), [instrs[pos].source for pos in execs])
+    )
+    assert "--check-only" in instrs[execs[0]].args[0]
+    assert "--close-installation" in instrs[execs[1]].args[0]
+    for pos, regs in zip(execs, [("$9", "$8"), ("$6", "$5")]):
+        assert_two_pops(instrs, pos, regs)
+
+    # 输出寄存器不许当退出状态用：旧写法把 JSON 输出跟 "0" 比，永不相等。
+    for output_reg in ("$8", "$5"):
+        hits = [i for i in instrs if i.op == "strcmp" and output_reg in i.args[:2]]
+        assert not hits, "输出寄存器 %s 不能当退出状态用：%r" % (output_reg, [h.source for h in hits])
 
     detail = [instr for instr in instrs if instr.op == "detailprint"]
-    assert len(detail) == 1, "close-installation 后应有一条 DetailPrint，实际 %d 条：%r" % (
+    assert len(detail) == 2, "两次调用各应有一条 DetailPrint，实际 %d 条：%r" % (
         len(detail),
         [instr.source for instr in detail],
     )
-    assert "$1" in detail[0].args[0] and "exit=$0" in detail[0].args[0], (
-        "close-installation 的 DetailPrint 必须打印输出 $1 与退出状态 exit=$0：%r" % detail[0].source
+    assert "$8" in detail[0].args[0] and "exit=$9" in detail[0].args[0], (
+        "check-only 的 DetailPrint 必须打印输出 $8 与退出状态 exit=$9：%r" % detail[0].source
     )
+    assert "$5" in detail[1].args[0] and "exit=$6" in detail[1].args[0], (
+        "close-installation 的 DetailPrint 必须打印输出 $5 与退出状态 exit=$6：%r" % detail[1].source
+    )
+
+
+# ---------------------------------------------------------------------------
+# #14 第二轮：PREUNINSTALL 里的交互确认必须发生在**任何关闭动作之前**
+# ---------------------------------------------------------------------------
+
+
+def test_hooks_prompts_before_closing_when_the_instance_runs():
+    """在跑 + 交互：时间线必须是 check → 确认框 → close（顺序就是 bug 本身）。"""
+    run = simulate(hooks_text(), check_exit="0", close_exit="0", silent=False, passive="0",
+                   messagebox="IDOK", macro=HOOKS_MACRO)
+    assert run.events == ["check-only", "messagebox", "close-installation"], (
+        "确认框必须夹在 check 与 close 之间，实际时间线 %r" % (run.events,)
+    )
+    assert "MessageBox MB_OKCANCEL " in run.messageboxes[0], (
+        "确认框必须是 MB_OKCANCEL（用户要能取消），实际 %r" % run.messageboxes[0]
+    )
+    assert "$PassiveMode != 1" in run.messageboxes[0], (
+        "确认框必须只在有交互界面时弹（被动模式 /P 不该看到它）：%r" % run.messageboxes[0]
+    )
+    assert '"${QIO_PREUNINSTALL_PROMPT}"' in run.messageboxes[0], (
+        "确认框文案要用编译期字面量：$R2 在卸载器里是空的（模板填充它的宏已被守卫替换）"
+    )
+    assert "$R2" not in run.messageboxes[0], "别用 $R2 当文案：卸载器运行时它是空串"
+    assert run.outcome == "continue", "确认 + 关闭成功之后必须继续卸载（abort_arg=%r）" % run.abort_arg
+    assert run.stack == []
+
+
+def test_hooks_prompt_text_explains_running_and_asks_to_continue():
+    """文案本身要说明「QIO 正在运行 + 关闭并继续卸载 + 取消的后果」。"""
+    match = re.search(r'!define QIO_PREUNINSTALL_PROMPT "([^"]+)"', hooks_text())
+    assert match, "缺 !define QIO_PREUNINSTALL_PROMPT：确认框会没有文字"
+    prompt = match.group(1)
+    for needle in ("QIO 正在运行", "关闭", "继续卸载", "取消"):
+        assert needle in prompt, "确认框文案缺 %r：%r" % (needle, prompt)
+    failure = re.search(r'!define QIO_PREUNINSTALL_CLOSE_FAILED "([^"]+)"', hooks_text())
+    assert failure, "缺 !define QIO_PREUNINSTALL_CLOSE_FAILED：关闭失败时没有可读原因"
+    assert "安装文件" in failure.group(1), (
+        "失败提示要说明安装文件保留（用户最关心的就是这个）：%r" % failure.group(1)
+    )
+
+
+def test_hooks_cancel_never_closes_and_stops_the_uninstall():
+    """取消：Abort，且**一次 close 都不调** —— 实例继续跑、安装文件保留。"""
+    run = simulate(hooks_text(), check_exit="0", close_exit="0", silent=False, passive="0",
+                   messagebox="IDCANCEL", macro=HOOKS_MACRO)
+    assert run.events == ["check-only", "messagebox"], "取消之后不该再有任何助手调用：%r" % (run.events,)
+    assert run.helper_calls == ["check-only"], run.helper_calls
+    assert run.outcome == "abort", "取消必须停止卸载"
+    assert hooks_label("cancel") in run.labels_visited
+    assert run.stack == []
+
+
+@pytest.mark.parametrize("status", ["3", "error", "timeout"])
+def test_hooks_close_failure_aborts_and_shows_the_reason(status: str):
+    """close 非 0 / error / timeout：交互卸载要显示原因并 Abort（不能继续删文件）。"""
+    run = simulate(hooks_text(), check_exit="0", close_exit=status, silent=False, passive="0",
+                   messagebox="IDOK", macro=HOOKS_MACRO)
+    assert run.helper_calls == ["check-only", "close-installation"], run.helper_calls
+    assert run.outcome == "abort", "关闭失败必须停止卸载（实际继续了）"
+    assert hooks_label("failed") in run.labels_visited
+    assert hooks_label("ui") in run.labels_visited, "交互失败应走 ui 分支"
+    assert hooks_label("silent") not in run.labels_visited, "交互卸载不该走静默分支"
+    assert len(run.messageboxes) == 2, "交互失败应有「确认框 + 失败原因框」，实际 %r" % (run.messageboxes,)
+    reason_box = run.messageboxes[-1]
+    assert '"${QIO_PREUNINSTALL_CLOSE_FAILED}' in reason_box, "失败框要说清为什么停下：%r" % reason_box
+    assert "$5" in reason_box and "exit=$6" in reason_box, (
+        "失败框要带上助手的诊断输出（$5，已脱敏）与退出状态：%r" % reason_box
+    )
+    assert run.stack == []
+
+
+@pytest.mark.parametrize("status", ["3", "error", "timeout"])
+def test_hooks_silent_never_prompts_and_aborts_on_failure(status: str):
+    """静默卸载：不弹任何框；关闭失败同样 Abort（不把半份安装删掉）。"""
+    run = simulate(hooks_text(), check_exit="0", close_exit=status, silent=True, macro=HOOKS_MACRO)
+    assert run.messageboxes == [], "静默卸载弹了框：%r" % (run.messageboxes,)
+    assert run.events == ["check-only", "close-installation"], run.events
+    assert run.outcome == "abort", "静默卸载关闭失败也必须停下"
+    assert hooks_label("silent") in run.labels_visited
+    assert run.stack == []
+
+
+def test_hooks_silent_close_failure_writes_a_readable_reason():
+    """静默失败分支要把原因写进控制台（与模板的失败分支同一做法），Abort 本身无消息。"""
+    instrs, labels = parse_macro(hooks_text(), HOOKS_MACRO)
+    silent_at = labels[hooks_label("silent")]
+    ui_at = labels[hooks_label("ui")]
+    silent_block = instrs[silent_at:ui_at]
+    writes = [instr for instr in silent_block if instr.op == "noop" and "FileWrite" in instr.source]
+    assert writes, "静默失败分支没有 FileWrite：/S 下用户看不到任何原因"
+    assert "$5" in writes[0].source and "$6" in writes[0].source, (
+        "静默失败要把助手的诊断输出（$5）与退出状态（$6）写出来：%r" % writes[0].source
+    )
+    aborts = [instr for instr in silent_block if instr.op == "abort"]
+    assert len(aborts) == 1 and not aborts[0].args, "静默失败分支必须是无声 Abort"
+    assert instrs[ui_at].op == "messagebox", "交互失败分支第一条应是说明原因的 MessageBox"
+    assert any(instr.op == "abort" for instr in instrs[ui_at:labels[hooks_label("continue")]]), (
+        "交互失败分支必须 Abort"
+    )
+
+
+def test_hooks_silent_success_closes_without_any_prompt():
+    """静默卸载 + 关闭成功：一个框都不弹，直接继续卸载。"""
+    run = simulate(hooks_text(), check_exit="0", close_exit="0", silent=True, macro=HOOKS_MACRO)
+    assert run.messageboxes == [], "静默卸载弹了框：%r" % (run.messageboxes,)
+    assert run.events == ["check-only", "close-installation"], run.events
+    assert run.outcome == "continue"
+    assert run.stack == []
+
+
+def test_hooks_passive_mode_closes_without_a_prompt():
+    """被动模式（/P）也不弹框：与模板守卫的 $PassiveMode 判断保持一致。"""
+    run = simulate(hooks_text(), check_exit="0", close_exit="0", silent=False, passive="1",
+                   macro=HOOKS_MACRO)
+    assert run.messageboxes == [], "被动模式弹了框：%r" % (run.messageboxes,)
+    assert run.events == ["check-only", "close-installation"], run.events
+    assert run.outcome == "continue"
+
+
+@pytest.mark.parametrize("status", ["3", "error", "timeout"])
+def test_hooks_no_running_instance_continues_without_a_prompt(status: str):
+    """没在跑 / 无法确认（check 非 0）：不弹框、不 close，直接继续卸载。"""
+    run = simulate(hooks_text(), check_exit=status, silent=False, passive="0", macro=HOOKS_MACRO)
+    assert run.messageboxes == [], "没有在跑的实例却弹了框：%r" % (run.messageboxes,)
+    assert run.events == ["check-only"], "check 非 0 时不该再去调 close：%r" % (run.events,)
+    assert run.outcome == "continue"
+    assert hooks_label("continue") in run.labels_visited
+    assert run.stack == []
+
+
+def test_hooks_close_exit_zero_reaches_the_continue_label():
+    """close 的退出状态在 $6：0 必须跳到「继续卸载」，非 0 才跳失败标签。"""
+    instrs, labels = parse_macro(hooks_text(), HOOKS_MACRO)
+    checks = [i for i in instrs if i.op == "strcmp" and i.args and i.args[0] == "$6"]
+    assert len(checks) == 1, "期望恰好一处 StrCmp $6 …，实际 %d" % len(checks)
+    cmp = checks[0]
+    assert cmp.args == ("$6", "0", hooks_label("continue"), hooks_label("failed")), (
+        "close 的判定应是 StrCmp $6 \"0\" continue failed（0/空串是不跳哨兵，成功必须显式跳走）：%r"
+        % (cmp.args,)
+    )
+    checks9 = [i for i in instrs if i.op == "strcmp" and i.args and i.args[0] == "$9"]
+    assert len(checks9) == 1, "期望恰好一处 StrCmp $9 …，实际 %d" % len(checks9)
+    assert checks9[0].args == ("$9", "0", "0", hooks_label("continue")), (
+        'check 的判定应是 StrCmp $9 "0" 0 continue：0（在跑）不跳、继续往下确认/关闭：%r'
+        % (checks9[0].args,)
+    )
+    continue_at = labels[hooks_label("continue")]
+    assert continue_at == len(instrs) - 1, "「继续卸载」后面只该有还原文件系统重定向这一句"
+    assert "${EnableX64FSRedirection}" in instrs[continue_at].source, (
+        "「继续卸载」必须还原开头 Disable 的 64 位文件系统重定向（后面还要 Delete / RMDir）"
+    )
+    assert not [i for i in instrs[continue_at:] if i.op == "abort"], (
+        "「继续卸载」之后不能再有 Abort：那是成功路径"
+    )
+
+
+def test_hooks_jump_targets_are_all_defined():
+    instrs, labels = parse_macro(hooks_text(), HOOKS_MACRO)
+    referenced: set[str] = set()
+    for instr in instrs:
+        if instr.op == "strcmp":
+            referenced.update(instr.args[2:])
+        elif instr.op == "ifsilent":
+            referenced.update(instr.args)
+        elif instr.op == "goto":
+            referenced.add(instr.args[0])
+        elif instr.op == "messagebox":
+            referenced.update(messagebox_returns(instr.args, instr.line).values())
+        elif instr.op == "ifthen" and instr.inner is not None:
+            referenced.update(messagebox_returns(instr.inner.args, instr.inner.line).values())
+    unknown = {name for name in referenced if name not in ("", "0")} - set(labels)
+    assert not unknown, "跳转到未定义的标签：%r（已定义：%r）" % (sorted(unknown), sorted(labels))
+
+
+def test_hooks_only_touch_this_install_dir_and_never_kill_by_name():
+    """所有助手调用都带 --install-dir "$INSTDIR"；钩子里没有按进程名的兜底。"""
+    code = "\n".join(line for line in (strip_comment(raw) for raw in hooks_text().splitlines()) if line)
+    lowered = code.lower()
+    for forbidden in ("killprocesscurrentuser", "findprocesscurrentuser", "checkifappisrunning",
+                      "taskkill /im", "taskkill /f /im"):
+        assert forbidden not in lowered, (
+            "钩子代码里出现按名字杀进程的兜底 %r：那会误杀另一个安装目录的实例" % forbidden
+        )
+    calls = re.findall(r'nsExec::ExecToStack\s+\'([^\']+)\'', code)
+    assert len(calls) == 2, "PREUNINSTALL 应有两次助手调用，实际 %r" % (calls,)
+    for call in calls:
+        assert '--install-dir "$INSTDIR"' in call, "调用没限定本安装目录：%r" % call
+        assert "qio-uninstall-helper.exe" in call, call
+
+
+def test_hooks_closing_the_instance_lets_the_template_guard_skip_silently():
+    """PREUNINSTALL 收干净后，守卫拿到 check=3 → skip：同一次卸载只有一个确认框。"""
+    hooks = simulate(hooks_text(), check_exit="0", close_exit="0", silent=False, passive="0",
+                     messagebox="IDOK", macro=HOOKS_MACRO)
+    assert hooks.outcome == "continue"
+    assert hooks.helper_calls == ["check-only", "close-installation"]
+    guard = simulate(guard_text(), check_exit="3", silent=False, passive="0", messagebox="IDOK")
+    assert guard.outcome == "continue", "实例已退出，守卫不该 Abort（arg=%r）" % guard.abort_arg
+    assert guard.helper_calls == ["check-only"], (
+        "实例已经退出，守卫不该再关一次：%r" % (guard.helper_calls,)
+    )
+    assert guard.messageboxes == [], "同一次卸载里守卫又弹了一个确认框"
+    assert guard.stack == []
 
 
 def test_guard_keeps_build_markers():
@@ -649,3 +944,43 @@ def test_build_template_stages_the_fixed_guard(tmp_path: Path):
     ):
         run = simulate(staged, **scenario)
         assert run.stack == []
+
+# Tauri 生成的卸载段开头就是这一段（2026-12-04 生成模板的 Section Uninstall 实测形状）。
+TAURI_PREUNINSTALL_INSERT = (
+    "  !ifmacrodef NSIS_HOOK_PREUNINSTALL\n"
+    "    !insertmacro NSIS_HOOK_PREUNINSTALL\n"
+    "  !endif\n"
+)
+
+
+def test_patched_template_runs_the_preuninstall_hooks_before_the_guard():
+    """模板顺序钉死：钩子最先执行、守卫紧随其后、然后才开始删文件。
+
+    这正是 #14 第二轮的成因 —— 老钩子里的 --close-installation 抢在守卫之前把实例
+    收掉了，守卫里的确认框永远轮不到。所以确认必须写在钩子里（在钩子里先确认再关）。
+    """
+    patch = pytest.importorskip("patch_nsis_template")
+    template = (
+        "Unicode true\n"
+        + patch.UTILS_INCLUDE
+        + "Section Install\n"
+        + patch.INSTALL_CHECK
+        + "SectionEnd\n"
+        + "Section Uninstall\n"
+        + TAURI_PREUNINSTALL_INSERT
+        + patch.INSTALL_CHECK
+        + patch.UNINSTALL_ANCHOR
+        + '  RMDir "$INSTDIR"\n'
+        + "SectionEnd\n"
+    )
+    patched, status = patch.patch_text(template)
+    assert status == "patched"
+    hook_at = patched.index("!insertmacro NSIS_HOOK_PREUNINSTALL")
+    guard_at = patched.index(patch.GUARD_CALL)
+    anchor_at = patched.index(patch.UNINSTALL_ANCHOR)
+    assert hook_at < guard_at < anchor_at, (
+        "卸载段顺序不对：钩子必须最先执行（确认+关闭）、守卫紧随其后、最后才删文件"
+    )
+    uninstall = patched.split("Section Uninstall", 1)[1]
+    assert "CheckIfAppIsRunning" not in uninstall, "卸载段仍有按可执行文件名杀进程的检查"
+    assert patched.count(patch.GUARD_CALL) == 1, "守卫调用必须仍然恰好一处"
