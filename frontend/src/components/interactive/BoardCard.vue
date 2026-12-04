@@ -1491,10 +1491,21 @@ watch(menuOpensUp, (up) => {
 /**
  * 交给 BoardCanvas 的锚点入口：只暴露**只读的 DOM 元素**。
  * 定位只读 getBoundingClientRect()，不改板面状态、不产生保存 / 模型调用 / 审批。
+ *
+ * openEditor 是受控的编辑入口（#7）：双击建卡后画布按新卡 ID 找到实例并调用它，
+ * 内部复用 startEdit()（含冲突 / 草稿恢复判断）与正文聚焦；重复调用是幂等的，
+ * 不会重建草稿，也不会在用户已经离开编辑态后再抢焦点。
  */
 defineExpose({
   getCardElement: () => cardEl.value,
   getToolbarElement: () => toolbarRoot.value,
+  openEditor: (): void => {
+    if (editing.value) {
+      void focusEditorAt(0);
+      return;
+    }
+    startEdit();
+  },
 });
 
 /** 不再是工具栏所有者时，把「更多」面板收起（面板不能跟着上一位所有者留在屏幕上） */
@@ -1582,6 +1593,34 @@ function onPointerDown(event: PointerEvent) {
   emit("drag-start", props.card.id, event);
 }
 
+/**
+ * 编辑态里把焦点与光标放进正文（#7）。
+ *
+ * 为什么必须等 nextTick：startEdit 只是把 editing 置真，TextCardEditor / 遗留 textarea
+ * 要等这一轮渲染才存在；直接 focus 只会落在旧 DOM（编辑按钮）上。
+ *
+ * 只在**仍然处于编辑态**时聚焦：请求发出后用户可能已经离开（点空白 / 切板 / 卡片完成编辑），
+ * 那时不得再把焦点抢回来。
+ */
+async function focusEditorAt(line: number): Promise<void> {
+  await nextTick();
+  if (!editing.value) return;
+  const editor = textEditor.value;
+  if (editor) {
+    await editor.focusLine(line);
+    return;
+  }
+  // 遗留卡片（非文字卡）：焦点落在自己的编辑框 / 第一个输入控件上
+  await nextTick();
+  if (!editing.value) return;
+  const fallback =
+    legacyEditor.value ??
+    (cardEl.value && typeof cardEl.value.querySelector === "function"
+      ? cardEl.value.querySelector<HTMLElement>("textarea, input")
+      : null);
+  fallback?.focus();
+}
+
 function startEdit() {
   editing.value = true;
   void nextTick(autosizeLegacyEditor);
@@ -1598,8 +1637,12 @@ function startEdit() {
    * 冲突未决时不写草稿、不排保存（§12.1），等用户明确选择；
    * 其余情况把这一版完整输入登记进草稿通道（正文 + 适用附加字段一起）。
    */
-  if (conflict) return;
-  saveDraftInput();
+  if (!conflict) saveDraftInput();
+  /**
+   * 手动点「编辑」与双击建卡走**同一条**焦点路径：进入编辑即聚焦正文首行。
+   * （双击建卡的画布侧只负责把「这一次请求」交接给这张卡的受控入口 openEditor。）
+   */
+  void focusEditorAt(0);
 }
 
 /**

@@ -100,10 +100,10 @@
   ; 关掉文件系统重定向，避免 32 位上下文里判定路径出错（与 Tauri 模板同一写法）
   ${DisableX64FSRedirection}
   ClearErrors
+  ; #14：nsExec::ExecToStack 只压两项（NSIS 官方文档）：先 Pop 退出状态，再 Pop 输出。
   nsExec::ExecToStack '"$INSTDIR\qio-uninstall-helper.exe" --close-installation --install-dir "$INSTDIR" --timeout-ms 8000 --json'
-  Pop $0 ; nsExec 的返回（"ok" / "error" / "timeout"）
-  Pop $1 ; 退出码
-  Pop $2 ; 一行诊断（已脱敏，不含密钥）
+  Pop $0 ; 退出状态（0 = 已收 / 没在跑；3 = 无法确认；error / timeout = 没能执行）
+  Pop $1 ; 一行诊断输出（已脱敏，不含密钥）
   ${EnableX64FSRedirection}
-  DetailPrint "sidecar 归属检查：$2（exit=$1）"
+  DetailPrint "sidecar 归属检查：$1（exit=$0）"
 !macroend
