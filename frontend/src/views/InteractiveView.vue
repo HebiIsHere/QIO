@@ -9,7 +9,7 @@
 -->
 <script setup lang="ts">
 import { vQioTip } from "../composables/useQioTip";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useInteractiveStore } from "../stores/interactive";
 import { registerEscapeLayer } from "../composables/useEscapeLayer";
@@ -17,6 +17,8 @@ import { panelSpaceMode } from "../components/interactive/v2/layout";
 import { contentViewport } from "../utils/windowFrame";
 import BoardCanvas from "../components/interactive/BoardCanvas.vue";
 import BoardToolbar from "../components/interactive/BoardToolbar.vue";
+import MaterialPreviewHost from "../components/interactive/MaterialPreviewHost.vue";
+import type { PreviewPosition } from "../services/attachments";
 
 import UnifiedApprovalLayer from "../components/conversation/UnifiedApprovalLayer.vue";
 import {
@@ -387,6 +389,51 @@ async function refreshUnderstanding(): Promise<void> {
   }
 }
 
+/* ------------------------------------------------------------------
+ * 独立材料预览（PDF 04）
+ *
+ * 卡片只发真实身份（boardId + cardId + attachmentId），页面挂唯一宿主；
+ * 与聊天侧 previewBridge 完全分开。关闭后把焦点还给原卡（画布 expose 的 focusCard），
+ * 阅读位置交给既有 store.savePreviewPosition（按附件 + 文件版本归属，不写板面状态）。
+ * ------------------------------------------------------------------ */
+interface MaterialPreviewRequest {
+  boardId: string;
+  cardId: string;
+  attachmentId: string | null;
+}
+interface MaterialPreviewPosition {
+  attachmentId: string;
+  version: string;
+  position: PreviewPosition;
+}
+const canvasRef = ref<InstanceType<typeof BoardCanvas> | null>(null);
+const materialPreviewRequest = ref<MaterialPreviewRequest | null>(null);
+
+function onMaterialPreview(payload: MaterialPreviewRequest): void {
+  if (!payload || !payload.boardId || !payload.cardId) return;
+  materialPreviewRequest.value = {
+    boardId: payload.boardId,
+    cardId: payload.cardId,
+    attachmentId: payload.attachmentId ?? null,
+  };
+}
+
+function closeMaterialPreview(): void {
+  const request = materialPreviewRequest.value;
+  materialPreviewRequest.value = null;
+  if (!request) return;
+  // 等宿主卸载后再把焦点还给原卡，避免焦点被即将消失的关闭按钮抢回。
+  void nextTick(() => {
+    canvasRef.value?.focusCard?.(request.cardId);
+  });
+}
+
+function onMaterialPreviewPosition(item: MaterialPreviewPosition): void {
+  const request = materialPreviewRequest.value;
+  if (!request || !item) return;
+  void store.savePreviewPosition(request.cardId, item);
+}
+
 const boardSize = computed(() => {
   const state = store.board;
   if (!state) return "";
@@ -410,10 +457,28 @@ const boardSize = computed(() => {
     <!-- F01：保存前影响确认的唯一承接界面（与统一审批共用「同时只有一个阻塞面」规则） -->
     <ImpactConfirmLayer />
 
+    <!-- PDF 04：独立材料阅读区（卡片保持文件摘要；关闭后焦点回原卡） -->
+    <div
+      v-if="materialPreviewRequest"
+      class="im-material-preview-layer"
+      data-im="material-preview-layer"
+      @click.self="closeMaterialPreview"
+    >
+      <MaterialPreviewHost
+        :request="materialPreviewRequest"
+        @close="closeMaterialPreview"
+        @position="onMaterialPreviewPosition"
+      />
+    </div>
+
     <InteractiveWorkspace :bookmarks-open="bookmarksOpen">
       <template #board>
         <div class="im-board-stage" data-im="interactive-stage">
-          <BoardCanvas :inert="boardReadOnly || undefined">
+          <BoardCanvas
+            ref="canvasRef"
+            :inert="boardReadOnly || undefined"
+            @material-preview="onMaterialPreview"
+          >
             <template #overlay="{ scale, width, height }">
               <IntentLayer
                 v-if="intentViews.length"
@@ -620,6 +685,25 @@ const boardSize = computed(() => {
   background: var(--bg-base);
   color: var(--text-primary);
   font-family: var(--sans);
+}
+/* 独立材料预览层：只遮住互动页内容区（全局栏在更高层，窗口按钮仍可用）。 */
+.im-material-preview-layer {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--im-z-dialog) + 22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-overlay);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+.im-material-preview-layer > :deep(.material-preview) {
+  width: min(900px, 100%);
+  height: min(78vh, 720px);
 }
 /* 悬浮在板面上的对话：板面不被压缩；只有对话卡与工具栏接收指针。 */
 .im-floating-chat {
