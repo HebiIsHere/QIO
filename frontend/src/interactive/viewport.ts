@@ -53,6 +53,18 @@ export const IDENTITY_VIEWPORT: Viewport = { scale: 1, x: 0, y: 0 };
 export const MIN_SCALE = 0.25;
 export const MAX_SCALE = 2.5;
 
+/**
+ * 「查看全部」的**可辨认下限**（适配比例）。
+ *
+ * 低于它时整块内容在屏幕上只剩一条亚像素细线（260px 的卡片不足 0.3px），
+ * 任何卡片都认不出来。此时画布必须保留当前视野，并如实提示用搜索 / 书签定位，
+ * 绝不把「算出了一个比例」说成「全部内容已进入可用区」。
+ *
+ * 注意：这是**查看全部**的诚实边界，不是手工缩放的下限 —— 手工滚轮仍按
+ * {@link MIN_SCALE} 收敛；「查看全部」算出的更小比例会临时成为后续缩放下限。
+ */
+export const VIEW_ALL_MIN_LEGIBLE_SCALE = 0.001;
+
 /** 指针附近缩放的滚轮灵敏度：每 100px 滚动约 ×1.16。 */
 export const WHEEL_ZOOM_SENSITIVITY = 0.0015;
 
@@ -319,6 +331,15 @@ export interface FitViewOptions {
   maxScale?: number;
   /** 适配比例下限，默认 MIN_SCALE */
   minScale?: number;
+  /**
+   * true = 使用**真实适配比例**：「查看全部」必须按可用宽高、留白与包围盒如实计算，
+   * 只保留 maxScale 上限，不再把比例抬到 minScale。
+   *
+   * 为什么要有它：两张远卡需要 1.4% 才能同屏时，旧口径把比例抬到 2%，
+   * 包围盒中心平移后两张卡分别落到视口左右外侧 —— 界面却报告「全部内容已进入可用区」。
+   * 默认 false，手工缩放 / 既有调用方的下限语义完全不变。
+   */
+  exact?: boolean;
 }
 
 /**
@@ -352,6 +373,24 @@ export function fitViewToBounds(
     boundsW > 0 || boundsH > 0
       ? Math.min(boundsW > 0 ? innerW / boundsW : Number.POSITIVE_INFINITY, boundsH > 0 ? innerH / boundsH : Number.POSITIVE_INFINITY)
       : 1;
+  if (options.exact) {
+    /**
+     * 真实适配比例：只要求**有限且为正**，不夹到 minScale。
+     * 非有限（Infinity 包围盒 / 0 可用区）或非正的结果一律不提交 —— 让调用方保留当前视野。
+     */
+    if (!Number.isFinite(rawScale) || !(rawScale > 0)) return null;
+    const exactScale = Math.min(maxScale, rawScale);
+    if (!Number.isFinite(exactScale) || !(exactScale > 0)) return null;
+    const exactCenterX = finite(bounds.x, 0) + boundsW / 2;
+    const exactCenterY = finite(bounds.y, 0) + boundsH / 2;
+    const exactAreaCenterX = (finite(area.left, 0) + finite(area.right, 0)) / 2 - finite(options.rect.left, 0);
+    const exactAreaCenterY = (finite(area.top, 0) + finite(area.bottom, 0)) / 2 - finite(options.rect.top, 0);
+    return {
+      scale: exactScale,
+      x: exactAreaCenterX - exactCenterX * exactScale,
+      y: exactAreaCenterY - exactCenterY * exactScale,
+    };
+  }
   const scale = Math.max(minScale, Math.min(maxScale, Number.isFinite(rawScale) ? rawScale : 1));
   const centerX = finite(bounds.x, 0) + boundsW / 2;
   const centerY = finite(bounds.y, 0) + boundsH / 2;
