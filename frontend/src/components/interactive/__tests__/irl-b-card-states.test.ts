@@ -676,10 +676,16 @@ describe("文件卡源引用（R9 §6.4）：v2 卡片里仍然可见可操作",
     expect(w.find('[data-im="file-card-relocate"]').exists()).toBe(true);
   });
 
-  it("没有关联附件：如实说 QIO 读不到正文，不拿文件名冒充", () => {
+  it("没有关联附件：如实说 QIO 读不到正文，并给出可见的关联入口", () => {
     const card = mkCard("f_unlinked", { kind: "file", meta: { name: "预算表.pdf" } });
     const w = mountBoard(card, { selected: false });
-    expect(w.get('[data-im="file-card-unlinked"]').text()).toContain("还没有关联源文件");
+    const note = w.get('[data-im="file-card-unlinked"]');
+    expect(note.text()).toContain("还没有关联源文件");
     expect(w.text()).toContain("读不到它的正文");
+    // 2026-12-05：卡片工具栏的入口仍是隐藏兼容节点，正文这里必须有一个**可点击**的入口，
+    // 否则取消选择 / 上传失败后就再也关联不上（用户实测问题）。
+    expect(w.find('[data-im="file-card-relink"]').exists()).toBe(true);
+    expect(w.get('[data-im="file-card-relink"]').text()).toContain("关联附件");
+    expect(note.text(), "文案不能再指向不可见的卡片工具栏").not.toContain("卡片工具栏");
   });
 });
