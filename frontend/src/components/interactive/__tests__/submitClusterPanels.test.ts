@@ -106,7 +106,8 @@ describe("默认只有两行主栏：不凭空出现第三行，也不编造上�
     expect(w.find('[data-im="submit-history"]').exists()).toBe(false);
     expect(w.find('[data-im="submit-history-toggle"]').exists()).toBe(false);
     // 主栏两行该有的东西都在
-    expect(w.get('[data-im="visible-range"]').text()).toContain("本次可见");
+    // PDF 02：范围行按对象说清「将发送什么」，不再用含糊的「本次可见」
+    expect(w.get('[data-im="visible-range"]').text()).toContain("将发送 0 项");
     expect(w.get('[data-im="submit-pending"]').text().length).toBeGreaterThan(0);
     expect(w.find('[data-im="submit-details"]').exists()).toBe(true);
     expect(w.get('[data-im="submit"]').text()).toBe("提交给 QIO");

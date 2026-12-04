@@ -390,6 +390,17 @@ export interface InteractiveIntentsChangedPayload {
   reason?: string;
 }
 
+/**
+ * 建卡后的聚焦交接身份（SHARED_CONTRACT §2.1）。
+ *
+ * 身份是 **boardId + cardId**：BoardState.boardId 才是板面身份，
+ * 只按 cardId 匹配会让「切板后同 id 的卡片」抢走焦点。
+ */
+export interface PendingCardFocus {
+  boardId: string;
+  cardId: string;
+}
+
 export const useInteractiveStore = defineStore("interactive", () => {
   /**
    * 初始化草稿存储（第九轮）：跨标签页草稿同步标记已整体删除，这里幂等清掉旧版遗留的键。
@@ -428,6 +439,59 @@ export const useInteractiveStore = defineStore("interactive", () => {
       ? `板面读取失败：${loadError.value}。当前显示的是上次读取成功的内容，只能查看；保存与提交已暂停，请先重试读取。`
       : `板面读取失败：${loadError.value}。请重试读取或返回对话。`;
   });
+  /* ------------------------------------------------------------------
+   * 建卡后的聚焦握手（SHARED_CONTRACT §2.1；AddMenu / BoardCanvas 是调用方）
+   *
+   * 新建卡片要等这一轮渲染才挂载，所以不能在建卡那一刻直接 focus：
+   * 调用方只登记「板面身份 + 卡片 id」，等卡片实例挂载后按同一身份消费一次。
+   * 这里的 setTimeout **不是**用来猜挂载时机（那是被禁止的）：它只让登记过期作废，
+   * 免得切走再回来之后突然把焦点塞给一张旧卡片。
+   * 身份必须 boardId + cardId 同时匹配：禁止跨板消费。
+   * ------------------------------------------------------------------ */
+  const PENDING_CARD_FOCUS_EXPIRY_MS = 2000;
+  const pendingCardFocus = ref<PendingCardFocus | null>(null);
+  let pendingCardFocusTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** 作废这次交接（不产生任何板面 / 卡片副作用）。 */
+  function clearPendingCardFocus(): void {
+    pendingCardFocus.value = null;
+    if (pendingCardFocusTimer) {
+      clearTimeout(pendingCardFocusTimer);
+      pendingCardFocusTimer = null;
+    }
+  }
+
+  /** 请求「等这张卡挂载后聚焦正文」；同一时刻只保留一个目标，空身份直接忽略。 */
+  function requestCardFocus(targetBoardId: string, targetCardId: string): void {
+    const focusBoardId = String(targetBoardId ?? "").trim();
+    const focusCardId = String(targetCardId ?? "").trim();
+    if (!focusBoardId || !focusCardId) return;
+    clearPendingCardFocus();
+    pendingCardFocus.value = { boardId: focusBoardId, cardId: focusCardId };
+    pendingCardFocusTimer = setTimeout(() => {
+      // 过期没等到目标实例：作废，绝不在很久之后再突然抢焦点
+      if (pendingCardFocus.value?.cardId === focusCardId) clearPendingCardFocus();
+    }, PENDING_CARD_FOCUS_EXPIRY_MS);
+  }
+
+  /**
+   * 目标卡片挂载后消费这次交接：**只有 boardId + cardId 同时匹配**才消费并返回 true。
+   * 返回 false 时请求原样保留（留给真正的那张卡 / 那块板）。
+   */
+  function consumePendingCardFocus(targetBoardId: string, targetCardId: string): boolean {
+    const pending = pendingCardFocus.value;
+    if (!pending) return false;
+    if (pending.boardId !== String(targetBoardId ?? "")) return false;
+    if (pending.cardId !== String(targetCardId ?? "")) return false;
+    clearPendingCardFocus();
+    return true;
+  }
+
+  // 切板：上一块板还没挂载的交接立即作废（绝不抢到新板的任何卡片上）
+  watch(boardId, () => {
+    if (pendingCardFocus.value) clearPendingCardFocus();
+  });
+
   const drafts = ref<Record<string, string>>({});
   /**
    * 每个草稿键的保存状态（契约 §9.5）。按 key 分别记录：
@@ -936,6 +1000,17 @@ export const useInteractiveStore = defineStore("interactive", () => {
     submitNote.value =
       "已提交过：这次内容与上次成功提交相同，没有新的改动；保留了原来的受理记录，没有再次提交。";
   }
+
+  /**
+   * 只读派生（界面用，SHARED_CONTRACT §2.4）：界面**不许**另写字符串比较或自造基准。
+   *
+   * - `changesSinceAccepted`：相对「上次成功受理」有没有新的有效改动。
+   *   true = 有；false = 精确证明没有；null = 证明不了（第一次提交 / 基准不可信）。
+   * - `wouldShortCircuitAsDuplicate`：现在点提交会不会被 submit() 直接判重复（不发 POST）。
+   *   与 submit() 内部走的是**同一个** shouldShortCircuitAsDuplicate()，不是第二套判定。
+   */
+  const changesSinceAccepted = computed<boolean | null>(() => effectiveChangesSinceAccepted());
+  const wouldShortCircuitAsDuplicate = computed<boolean>(() => shouldShortCircuitAsDuplicate());
 
   /**
    * #03：提交区**唯一主状态**（真实轮次状态）。
@@ -9999,6 +10074,11 @@ writeSaveResultToStashedSession(ownerBoardId, {
   return {
     boardId,
     board,
+    /** §2.1：建卡后的聚焦握手（A 的 AddMenu / BoardCanvas 消费） */
+    pendingCardFocus,
+    requestCardFocus,
+    consumePendingCardFocus,
+    clearPendingCardFocus,
     loading,
     loadError,
     /** #20：首次失败 vs 有上次成功数据（只读）与重试入口 */
@@ -10017,6 +10097,9 @@ writeSaveResultToStashedSession(ownerBoardId, {
     /** #80：原受理记录与重复提交判据（「查看原进度」/「已提交过」数据层） */
     latestAcceptedSubmission,
     hasAcceptedSubmission,
+    /** §2.4：界面只读派生（不许在组件里另写判据） */
+    changesSinceAccepted,
+    wouldShortCircuitAsDuplicate,
     submissionBaseline,
     pendingSubmissionChanges,
     /** 阶段三：聊天发送要携带的互动绑定（mode/boardId/submissionId） */

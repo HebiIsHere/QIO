@@ -318,6 +318,237 @@ export function visibleRangeText(range: VisibleRange | null | undefined): string
   return `本次作为互动材料：${parts.join("、")}。${tail}`;
 }
 
+/* ------------------------------------------------------------------------
+ * PDF 02：三类事实分开呈现（提交前范围 / 可提交的有效改动 / 提交后真实交付）
+ *
+ * 三条硬规则：
+ * 1. 计数必须有明确对象（卡片 / 组 / 关系），**不把材料条数当成改动条数**；
+ * 2. 改动按**真实对象 id** 合并（cardIds / groupId / linkId），同一对象的重复事件只占一行，
+ *    合并只发生在展示层，原始事件一条都不删（审计 / 历史仍可复查）；
+ * 3. 交付只说回执里真实写着的：delivered === true 才是「已收到」，
+ *    delivered === false 说「未交付 + 真实原因」，拿不到回执说「交付状态未知」。
+ * ---------------------------------------------------------------------- */
+
+export interface SendRangeCounts {
+  /** 参与的文字卡（kind=text） */
+  notes: number;
+  /** 材料（文件卡的附件，kind=file） */
+  materials: number;
+  /** 结果卡（kind=reply） */
+  results: number;
+  groups: number;
+  links: number;
+  /** 对象总数 = 卡片 + 组 + 关系（不是材料条数） */
+  total: number;
+  empty: boolean;
+}
+
+/** 提交前范围：按对象分类计数（与服务端 visibleRange 同一形状）。 */
+export function sendRangeCounts(range: VisibleRange | null | undefined): SendRangeCounts {
+  const counts = visibleRangeCounts(range);
+  const total = counts.cards + counts.groups + counts.links;
+  return {
+    notes: counts.notes,
+    materials: counts.materials,
+    results: counts.results,
+    groups: counts.groups,
+    links: counts.links,
+    total,
+    empty: total === 0,
+  };
+}
+
+/**
+ * 提交前范围的一句话（宽窗按钮旁那一行）。
+ * compact = 窄窗压成总数：可访问名称与展开核对仍保留完整对象清单。
+ */
+export function sendRangeText(
+  range: VisibleRange | null | undefined,
+  options: { compact?: boolean } = {},
+): string {
+  if (!range) return "将发送：本次范围还没有读回来（以服务端结果为准）";
+  const counts = sendRangeCounts(range);
+  if (counts.empty) return "将发送 0 项：本次没有纳入提交的内容";
+  if (options.compact) return `将发送 ${counts.total} 项`;
+  const parts: string[] = [];
+  if (counts.notes) parts.push(`${counts.notes} 文字卡`);
+  if (counts.materials) parts.push(`${counts.materials} 材料`);
+  if (counts.results) parts.push(`${counts.results} 结果卡`);
+  if (counts.groups) parts.push(`${counts.groups} 组`);
+  if (counts.links) parts.push(`${counts.links} 关系`);
+  return `将发送 ${parts.join(" · ")}`;
+}
+
+/** 合并行上显示的**对象类别**（真实 id 留在 data-object-id 里做合并与核对）。 */
+export function objectKindLabel(kind: ObjectChangeRow["objectKind"]): string {
+  const labels: Record<ObjectChangeRow["objectKind"], string> = {
+    card: "卡片",
+    group: "组",
+    link: "关系",
+    other: "记录",
+  };
+  return labels[kind] ?? "记录";
+}
+
+export type ObjectChangeAction = "added" | "updated" | "removed" | "display-only" | "other";
+
+export interface ObjectChangeRow {
+  /** 展示用的合并键：card:<id> / group:<id> / link:<id> / expr:<expressionId> */
+  key: string;
+  objectKind: "card" | "group" | "link" | "other";
+  /** 真实对象 id（卡片 / 关系 / 组）；没有对象 id 时退回这条事件自己的 id */
+  objectId: string;
+  action: ObjectChangeAction;
+  /** 合并进这一行的改动类别（去重，保持出现顺序） */
+  kinds: ExpressionKind[];
+  summary: string;
+  intentBearing: boolean;
+  /** 非空 = 这条变化不作为表达（逐字写原因，不靠颜色） */
+  excludedReason: string;
+  /** 审计：合并进来的原始事件（绝不因为折叠而删除） */
+  expressions: Expression[];
+}
+
+const OBJECT_ACTION_BY_KIND: Record<ExpressionKind, ObjectChangeAction> = {
+  note_added: "added",
+  note_edited: "updated",
+  note_deleted: "removed",
+  material_added: "added",
+  material_removed: "removed",
+  link_added: "added",
+  link_removed: "removed",
+  link_meaning_changed: "updated",
+  group_formed: "added",
+  group_merged: "updated",
+  group_renamed: "updated",
+  group_membership_changed: "updated",
+  order_changed: "updated",
+  ordered_changed: "updated",
+  focus_selection: "other",
+  layout_only: "display-only",
+  result_added: "added",
+  result_updated: "updated",
+};
+
+/** 同一对象多条事件时取哪个动作：删除 > 新增 > 修改 > 只影响显示 > 其它。 */
+const OBJECT_ACTION_RANK: Record<ObjectChangeAction, number> = {
+  removed: 4,
+  added: 3,
+  updated: 2,
+  "display-only": 1,
+  other: 0,
+};
+
+export function objectChangeActionLabel(action: ObjectChangeAction): string {
+  const labels: Record<ObjectChangeAction, string> = {
+    added: "新增",
+    updated: "修改",
+    removed: "删除",
+    "display-only": "只影响显示",
+    other: "记录",
+  };
+  return labels[action] ?? "记录";
+}
+
+function objectIdentityOf(expression: Expression): {
+  objectKind: ObjectChangeRow["objectKind"];
+  objectId: string;
+  key: string;
+} {
+  const linkId = String(expression.linkId ?? "").trim();
+  if (linkId) return { objectKind: "link", objectId: linkId, key: "link:" + linkId };
+  const groupId = String(expression.groupId ?? "").trim();
+  if (groupId) return { objectKind: "group", objectId: groupId, key: "group:" + groupId };
+  const cardIds = (expression.cardIds ?? []).map((id) => String(id ?? "").trim()).filter(Boolean);
+  if (cardIds.length) {
+    return { objectKind: "card", objectId: cardIds[0], key: "card:" + cardIds[0] };
+  }
+  return { objectKind: "other", objectId: String(expression.id ?? ""), key: "expr:" + String(expression.id ?? "") };
+}
+
+function excludedReasonFor(row: { action: ObjectChangeAction; intentBearing: boolean }): string {
+  if (row.action === "display-only") return "只影响显示，不作为表达";
+  if (row.action === "other") return "系统记录的变化，不作为工作请求";
+  if (!row.intentBearing) return "只记录变化，不作为工作请求";
+  return "";
+}
+
+/**
+ * 把服务端求差得到的改动事件按**真实对象**合并成展示行。
+ *
+ * 不做的事：不推断服务端没给的事实、不删除原始事件、不因为合并就改变「是否作为表达」。
+ */
+export function objectChangeRows(expressions: Expression[] | null | undefined): ObjectChangeRow[] {
+  const list = expressions ?? [];
+  const rows = new Map<string, ObjectChangeRow>();
+  const order: string[] = [];
+  for (const expression of list) {
+    if (!expression) continue;
+    const identity = objectIdentityOf(expression);
+    const action = OBJECT_ACTION_BY_KIND[expression.kind] ?? "other";
+    const existing = rows.get(identity.key);
+    if (!existing) {
+      order.push(identity.key);
+      rows.set(identity.key, {
+        key: identity.key,
+        objectKind: identity.objectKind,
+        objectId: identity.objectId,
+        action,
+        kinds: [expression.kind],
+        summary: String(expression.summary ?? "").trim(),
+        intentBearing: Boolean(expression.intentBearing),
+        excludedReason: "",
+        expressions: [expression],
+      });
+      continue;
+    }
+    existing.expressions.push(expression);
+    if (!existing.kinds.includes(expression.kind)) existing.kinds.push(expression.kind);
+    existing.intentBearing = existing.intentBearing || Boolean(expression.intentBearing);
+    if (OBJECT_ACTION_RANK[action] > OBJECT_ACTION_RANK[existing.action]) {
+      existing.action = action;
+      const summary = String(expression.summary ?? "").trim();
+      if (summary) existing.summary = summary;
+    } else if (!existing.summary) {
+      existing.summary = String(expression.summary ?? "").trim();
+    }
+  }
+  return order.map((key) => {
+    const row = rows.get(key)!;
+    row.excludedReason = excludedReasonFor(row);
+    return row;
+  });
+}
+
+/**
+ * 提交后的**真实交付**（不是「已提交」的同义词）。
+ *
+ * - 只有回执明确 delivered === true 才说「已收到」；
+ * - delivered === false 说「未交付」并给出真实原因；
+ * - 没有回执 / 回执没说 → 「交付状态未知」，绝不代填成完成。
+ * - 没有上一次提交事实且没有查证确认时返回空串：初次运行不把「后端没有记录」摆在主活动区。
+ */
+export function deliveryFactText(
+  result: SubmissionResult | null | undefined,
+  options: { acceptedByLookup?: boolean } = {},
+): string {
+  if (options.acceptedByLookup) {
+    return "已收到：按本次请求身份向服务端查证确认（本机没有拿到完整回执，改动条数以服务端记录为准）";
+  }
+  if (!result) return "";
+  const delivery = result.delivery;
+  const count = Array.isArray(result.expressions) ? result.expressions.length : 0;
+  const countText = count > 0 ? ` · 本次 ${count} 项改动已记录` : "";
+  if (delivery?.delivered === true) {
+    return `已收到：服务端已受理（${delivery.status || "accepted"}）${countText}`;
+  }
+  if (delivery?.delivered === false) {
+    const reason = String(delivery.reason ?? "").trim() || "服务端没有给出受理结果";
+    return `未交付：${reason}${countText}`;
+  }
+  return `交付状态未知：回执没有给出受理结果${countText}`;
+}
+
 const KIND_LABELS: Record<ExpressionKind, string> = {
   note_added: "新增注释",
   note_edited: "修改注释",
