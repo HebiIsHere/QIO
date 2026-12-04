@@ -71,39 +71,110 @@
   Delete "$INSTDIR\qio-startup-error.txt"
   RMDir "$INSTDIR"
 !macroend
+
 ; ---------------------------------------------------------------------------
-; 卸载前：只收「属于这一个安装实例」的后台进程
+; 卸载前：**先确认，再关闭**；取消与关闭失败都停止卸载
 ;
-; 以前这里写的是 !insertmacro CheckIfAppIsRunning "qio-backend.exe" —— 它按**可执行
-; 文件名**找当前用户的进程，于是同一用户下存在两份 QIO 安装时，卸载 A 会把 B 的 sidecar
-; 一起结束（**已确认 Bug**，2026-10-03 用改动前产物实测复现）。按名字只能证明
-; 「机器上有个 qio-backend」，不能证明「这个 qio-backend 属于正在卸载的这一份」。
+; 为什么确认必须写在这里（2026-12-04 逐行核对生成模板）
+; -------------------------------------------------
+; Tauri 生成的 Section Uninstall 顺序是固定的：
 ;
-; 现在换成按**所有权记录**收（frontend/src-tauri/src/ownership.rs 是唯一实现）：
-;   * 外壳启动时在安装目录写**按实例区分**的记录 sidecar.lease.<pid>.json
-;     （外加一份旧版单文件名 sidecar.lease.json 的兼容镜像），记下自己与后端的 pid +
-;     进程创建时间（100ns FILETIME）+ 映像路径。PID 复用会被创建时间挡掉；
-;     同一安装目录的多个实例各有各的记录，帮助程序会逐个核验、逐个收。
-;   * 这里调同源的 qio-uninstall-helper.exe：记录对得上才动手（先 WM_CLOSE 让外壳自己
-;     按 job 收整棵树，超时才 taskkill /PID），对不上就**什么都不动**。
-;   * 帮助程序缺失 / 起不来 / 判定不了 → 退出码非 0，直接往下走，
-;     **绝不**回退成"按名字杀"。宁可留下删不掉的文件，也不误杀别人的进程。
+;     !insertmacro NSIS_HOOK_PREUNINSTALL      ← 本宏（最先执行）
+;     !insertmacro QIO_CloseMainExeIfOwned     ← 构建期补丁换进去的所有权守卫
+;     ; Delete the app directory …              ← 才开始删文件
 ;
-; 壳自己就是 sidecar 的所有者（Windows 下有 Job Object：关句柄即收整棵树），所以这里
-; 只是"壳没能自己收干净"时的兜底 —— 不是主路径。
+; 所以守卫里的那个交互确认框**永远排在钩子之后**。以前本宏直接调 --close-installation，
+; 静默把目标实例收掉；等守卫执行时，--check-only 已经找不到活着的实例（返回 3），
+; 走 skip 分支 —— 真实安装包里用户从来没有被问过一次（已确认的缺陷）。
 ;
-; 后面模板自带的 CheckIfAppIsRunning 仍然保留（它查的是主程序 qio.exe）：那是模板行为，
-; 本轮不动。上面的帮助程序会先把本实例关掉，正常情况下它不会再命中。
+; 修法不是删守卫（它仍是「按名字杀 qio.exe」那条误杀路径的唯一防线，且必须留在模板里），
+; 而是把**交互确认前移到任何关闭动作之前**，也就是这里：
+;   1. --check-only（只读，一个进程都不碰）：本安装实例的壳在不在？
+;   2. 在跑 → 交互卸载先弹 MB_OKCANCEL：「QIO 正在运行，是否关闭并继续卸载？」
+;        取消 → Abort（卸载取消，实例继续运行，安装文件全部保留）；
+;        确定 → 往下走。静默卸载（/S）与被动模式（/P）没有交互界面，不弹框，直接关。
+;   3. --close-installation：按所有权记录（lease + 进程三要素）收，绝不给 taskkill
+;      传进程名；同一安装目录的其它实例按 helper 既有规则一并收，别的安装目录一个不碰。
+;      退出码非 0（3 = 失败 / 无法确认，error / timeout = 没能执行）→ 显示原因并 Abort，
+;      卸载停止、安装文件保留。0 → 继续卸载。
+;   4. 没在跑 / 无法确认（check 非 0）→ 不弹框、什么都不做，继续卸载。
+;      **绝不**回退成"按可执行文件名杀"：宁可留下删不掉的文件，也不误杀别人的进程。
+;
+; 与模板守卫的衔接：守卫保留原样，仍然在 PREUNINSTALL 之后执行。正常路径上这里已经把
+; 实例收干净，守卫的 --check-only 于是返回 3 → 走它的 skip 分支：不重复弹框、也不
+; 重复关闭。只有"确认之后又起了新实例"这种竞态下守卫才会再问一次，语义与这里一致
+; （取消 = 停止卸载）。两个宏的取消/失败语义相同，用户不会看到两套说法。
+;
+; 为什么 close 带 --allow-main-exe：守卫那条路径一直这么调（check 已经用三要素确认过
+; 壳的身份，后端记录坏掉不该让卸载卡死）。这里与它保持同一套规则。
 ; ---------------------------------------------------------------------------
 
+; 文案必须是**编译期字面量**，不能用 $R1/$R2/$R3。
+; 那三个寄存器是模板 utils.nsh 的 CheckIfAppIsRunning 宏填的，而那一处调用已经被构建期
+; 补丁换成了守卫 —— 卸载器运行时它们是空串，用它们就会弹出一个**没有文字**的确认框
+; （2026-12-04 核对 un.onInit 与 utils.nsh 确认：卸载器里没有任何地方初始化它们）。
+!define QIO_PREUNINSTALL_PROMPT "QIO 正在运行，是否关闭并继续卸载？$\r$\n$\r$\n确定：关闭本安装目录下的 QIO 实例，然后继续卸载。$\r$\n取消：停止卸载，QIO 继续运行，安装文件全部保留。"
+!define QIO_PREUNINSTALL_CLOSE_FAILED "无法关闭 QIO，卸载已停止（安装文件已保留）。$\r$\n请手动退出 QIO 后重新运行卸载程序。$\r$\n$\r$\n诊断："
+
 !macro NSIS_HOOK_PREUNINSTALL
+  !define QIO_UID ${__LINE__}
   ; 关掉文件系统重定向，避免 32 位上下文里判定路径出错（与 Tauri 模板同一写法）
   ${DisableX64FSRedirection}
   ClearErrors
+
+  ; 第 1 步：只读判定（--check-only 只报告，绝不动进程）。
   ; #14：nsExec::ExecToStack 只压两项（NSIS 官方文档）：先 Pop 退出状态，再 Pop 输出。
-  nsExec::ExecToStack '"$INSTDIR\qio-uninstall-helper.exe" --close-installation --install-dir "$INSTDIR" --timeout-ms 8000 --json'
-  Pop $0 ; 退出状态（0 = 已收 / 没在跑；3 = 无法确认；error / timeout = 没能执行）
-  Pop $1 ; 一行诊断输出（已脱敏，不含密钥）
-  ${EnableX64FSRedirection}
-  DetailPrint "sidecar 归属检查：$1（exit=$0）"
+  ; 旧写法多 Pop 一次，把 JSON 输出当退出码跟 "0" 比，永远不相等 —— 不要"修回去"。
+  nsExec::ExecToStack '"$INSTDIR\qio-uninstall-helper.exe" --check-only --install-dir "$INSTDIR" --json'
+  Pop $9 ; 退出状态（0 = 本安装实例的壳在跑；3 = 无法确认 / 没在跑；error / timeout = 没能执行）
+  Pop $8 ; 一行诊断输出（已脱敏，不含密钥）
+  DetailPrint "sidecar 归属检查：$8（exit=$9）"
+  ; 0 才往下确认/关闭；非 0（没在跑、记录对不上、助手缺失、nsExec 起不来）直接继续卸载。
+  ; 0 / 空串是 NSIS 的「不跳」哨兵：这里相等不跳、不相等才跳到宏末尾。
+  StrCmp $9 "0" 0 qio_preuninstall_continue_${QIO_UID}
+
+  ; 第 2 步：实例在跑 → 交互卸载**先问用户**。静默卸载（/S）与被动模式（/P）没有任何
+  ; 交互界面，不弹框，直接进关闭分支（与模板守卫对 $PassiveMode 的判断一致）。
+  IfSilent qio_preuninstall_close_${QIO_UID}
+  ${IfThen} $PassiveMode != 1 ${|} MessageBox MB_OKCANCEL "${QIO_PREUNINSTALL_PROMPT}" IDOK qio_preuninstall_close_${QIO_UID} IDCANCEL qio_preuninstall_cancel_${QIO_UID} ${|}
+
+  qio_preuninstall_close_${QIO_UID}:
+    ; 第 3 步：按所有权记录关（lease + 进程三要素；同一安装目录的其它实例一并收，
+    ; 别的安装目录一个都不碰 —— 那是 helper 自己的规则，这里只限定 --install-dir）。
+    nsExec::ExecToStack '"$INSTDIR\qio-uninstall-helper.exe" --close-installation --allow-main-exe --install-dir "$INSTDIR" --timeout-ms 8000 --json'
+    Pop $6 ; 退出状态（0 = 本实例的进程已按归属收掉；3 = 失败 / 无法确认；error / timeout = 没能执行）
+    Pop $5 ; 一行诊断输出（已脱敏）
+    DetailPrint "sidecar 关闭：$5（exit=$6）"
+    ; 成功与失败各给一个**显式标签**：写成"相等不跳"会让成功路径落进下一行的失败分支。
+    StrCmp $6 "0" qio_preuninstall_continue_${QIO_UID} qio_preuninstall_failed_${QIO_UID}
+
+  qio_preuninstall_failed_${QIO_UID}:
+    ; 关不掉 / 没能执行：显示原因并**停止卸载**。此刻一个文件都还没删，
+    ; 所以"Abort" = 安装文件原样保留，用户不会拿到半份安装。
+    IfSilent qio_preuninstall_silent_${QIO_UID} qio_preuninstall_ui_${QIO_UID}
+  qio_preuninstall_silent_${QIO_UID}:
+    ; 静默卸载没有窗口：像模板的失败分支那样把可读原因写到控制台
+    ; （uninstall.exe /S 的 stdout；AttachConsole 失败就什么也写不了，只能 Abort）。
+    System::Call 'kernel32::AttachConsole(i -1)i.r0'
+    ${If} $0 != 0
+      System::Call 'kernel32::GetStdHandle(i -11)i.r0'
+      System::call 'kernel32::SetConsoleTextAttribute(i r0, i 0x0004)'
+      FileWrite $0 "${QIO_PREUNINSTALL_CLOSE_FAILED}$5（exit=$6）$\r$\n"
+    ${EndIf}
+    Abort
+  qio_preuninstall_ui_${QIO_UID}:
+    ; 交互卸载：把原因摆到用户眼前（$5 是助手的诊断行，已脱敏），再退出。
+    ; 这里用裸 Abort（不带 $R1/$R3）：原因已经在上面这个框里说清楚了，
+    ; 再让 Abort 弹一个（在卸载器里还是空的）框只会变成第二个莫名其妙的窗口。
+    MessageBox MB_OK|MB_ICONSTOP "${QIO_PREUNINSTALL_CLOSE_FAILED}$5（exit=$6）"
+    Abort
+  qio_preuninstall_cancel_${QIO_UID}:
+    ; 用户点了取消：卸载到此为止。实例继续运行，安装文件原样保留。
+    Abort
+  ; 助手成功（或本安装实例没在跑）：落到这里，卸载段继续删文件。
+  qio_preuninstall_continue_${QIO_UID}:
+    ; 还原文件系统重定向（开头 Disable 的那一次）：成功与跳过两条路径都会走到这里，
+    ; 不能让后面的 Delete / RMDir 在关着重定向的状态下跑。
+    ${EnableX64FSRedirection}
+  !undef QIO_UID
 !macroend
