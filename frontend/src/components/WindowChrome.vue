@@ -42,6 +42,7 @@ import { useModalArbiterStore } from "../stores/modalArbiter";
 import { useNotificationsStore } from "../stores/notifications";
 import QIcon from "./ui/QIcon.vue";
 import GlobalIssueEntry from "./feedback/GlobalIssueEntry.vue";
+import ConversationModeSwitch from "./conversation/ConversationModeSwitch.vue";
 import { vQioTip } from "../composables/useQioTip";
 import { CLOSE_BEHAVIOR_OPTIONS, type CloseBehavior } from "../services/quitGuard";
 import {
@@ -504,7 +505,7 @@ function reportHitRegions(): void {
     if (!root) return [];
     /* 这些控件必须保持 WebView 可点；max 单独走 maxButton，不重复上报 */
     const nodes = root.querySelectorAll<HTMLElement>(
-      ".chrome-actions .chrome-btn, .chrome-mode, .uf-issue-entry, #qio-interactive-chrome-extra, #qio-settings-chrome-search .set-search__bar",
+      ".chrome-actions .chrome-btn, .chrome-mode, .chrome-mode-switch .mode-btn, .uf-issue-entry, #qio-interactive-chrome-extra, #qio-settings-chrome-search .set-search__bar",
     );
     const holes: WindowRectPx[] = [];
     for (const node of Array.from(nodes)) {
@@ -708,6 +709,13 @@ onBeforeUnmount(() => {
         <span class="brand-name">QIO</span>
       </template>
     </div>
+
+    <!--
+    互动页：模式切换放在全局栏左侧、搜索框左边、贴近品牌区。
+    放在这里而不是底部操作行：底部附件菜单向上展开会盖住操作行左侧，
+    消息把手也占据操作行中央；顶栏没有这两个遮挡。
+    -->
+    <ConversationModeSwitch v-if="isInteractive" class="chrome-mode-switch" />
 
     <!--
       互动页：搜索 / 保存状态挂载点（互动页把控件 Teleport 到这里）。
@@ -952,6 +960,29 @@ onBeforeUnmount(() => {
 }
 
 /* ---- 设置入口（对话页 / 互动页出现，其他页保持原来的短标题条） ---- */
+/* 互动页顶栏的模式切换：品牌右侧、搜索左侧；窄窗时贴近 logo。 */
+.conversation-bar .chrome-mode-switch {
+  position: absolute;
+  left: 207px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  pointer-events: auto;
+}
+.chrome-mode-switch :deep(.mode-btn) {
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--qio-ui-radius);
+  background: var(--bg-surface);
+  font-size: 12px;
+}
+.chrome-mode-switch :deep(.mode-btn:hover) {
+  border-color: var(--border-strong);
+  background: var(--layer-hover);
+  color: var(--text-strong);
+}
+
 .chrome-actions {
   position: absolute;
   top: 0;
@@ -1226,6 +1257,42 @@ onBeforeUnmount(() => {
   }
   .conversation-bar .chrome-actions {
     right: 12px;
+  }
+}
+
+/* 互动页顶栏：窄窗先隐藏品牌副标，给模式切换让位；模式切换贴近 logo。 */
+@media (max-width: 900px) {
+  .interactive-bar .brand {
+    left: 12px;
+    gap: 6px;
+  }
+  .interactive-bar .brand-logo {
+    height: 24px;
+  }
+  .interactive-bar .brand-caption,
+  .interactive-bar .brand-sep {
+    display: none;
+  }
+  .conversation-bar .chrome-mode-switch {
+    left: 64px;
+  }
+}
+@media (max-width: 760px) {
+  .conversation-bar .chrome-mode-switch {
+    left: 64px;
+  }
+}
+@media (max-width: 520px) {
+  .chrome-mode-switch :deep(.mode-text) {
+    display: none;
+  }
+  .chrome-mode-switch :deep(.mode-btn) {
+    padding: 0 8px;
+  }
+}
+@media (max-width: 420px) {
+  .interactive-bar .chrome-extra {
+    max-width: min(120px, calc(100vw - 200px));
   }
 }
 

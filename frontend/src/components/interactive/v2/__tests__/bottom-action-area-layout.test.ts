@@ -21,6 +21,7 @@ const conversation = readFileSync(
   "utf8",
 );
 const toolbar = readFileSync(resolve(SRC, "components/interactive/BoardToolbar.vue"), "utf8");
+const chrome = readFileSync(resolve(SRC, "components/WindowChrome.vue"), "utf8");
 
 function block(source: string, selector: string): string {
   const start = source.indexOf(selector + " {");
@@ -29,17 +30,18 @@ function block(source: string, selector: string): string {
   return end < 0 ? "" : source.slice(start, end + 2);
 }
 
-describe("操作行：左模式切换 / 中常驻把手 / 右板面工具", () => {
-  it("DOM 顺序：模式切换槽 → 把手 → 工具槽；同一页只有一根把手、没有独立收起按钮", () => {
-    const mode = conversation.indexOf('<slot name="mode-switch"');
+describe("操作行：状态 / 中常驻把手 / 右侧板面工具；模式切换在全局栏", () => {
+  it("DOM 顺序：把手 → 工具槽；模式切换不在底部结构里；同一页只有一根把手", () => {
     const lever = conversation.indexOf("data-ic-toggle");
-    const toolbar = conversation.indexOf('<slot name="toolbar"');
-    expect(mode).toBeGreaterThan(-1);
-    expect(lever).toBeGreaterThan(mode);
-    expect(toolbar).toBeGreaterThan(lever);
+    const toolbarSlot = conversation.indexOf('<slot name="toolbar"');
+    expect(lever).toBeGreaterThan(-1);
+    expect(toolbarSlot).toBeGreaterThan(lever);
+    // 2026-12-05：模式切换改到顶部全局栏（BoardToolbar 会挡不住附件菜单/把手），底部不再承载。
+    expect(conversation).not.toContain('<slot name="mode-switch"');
+    expect(toolbar).not.toContain('<slot name="mode-switch"');
     expect(conversation.indexOf("data-ic-close")).toBe(-1);
     expect(conversation.split("data-ic-toggle").length - 1).toBe(1);
-    // 旧布局的收起条 / 分隔条 / 输入区模式槽不复存在
+    // 旧布局的收起条 / 分隔条 / 独立 composer-leading 槽不复存在
     expect(conversation).not.toContain('class="ic-bar"');
     expect(conversation).not.toContain("composer-leading");
     expect(conversation).not.toContain('name="header-extra"');
@@ -72,7 +74,7 @@ describe("操作行：左模式切换 / 中常驻把手 / 右板面工具", () =
     expect(right).toContain("width: var(--ic-rail-side");
   });
 
-  it("左右入口同边界、同一套按钮样式；按钮 28px 缩小以拉开与胶囊的间距", () => {
+  it("操作行按钮与输入胶囊同边界；工具按钮 28px 缩小以拉开与胶囊的间距", () => {
     // 按钮组外缘收在输入胶囊两端半圆（radius = 胶囊高/2）的水平范围内。
     const rail = block(conversation, ".ic-rail");
     expect(rail).toContain("padding: 1px var(--sp-6)");
@@ -80,15 +82,6 @@ describe("操作行：左模式切换 / 中常驻把手 / 右板面工具", () =
     expect(rail).toContain("min-height: 30px");
     const dock = block(conversation, ".ic-dock");
     expect(dock).toContain("padding: 6px var(--sp-3) var(--sp-2)");
-    // 左侧模式入口与右侧工具完全同一套外观（28px 高、14px 圆角、中性描边 + 白底）。
-    const mode = block(view, ".im-mode-switch :deep(.mode-btn)");
-    expect(mode).toContain("height: 28px");
-    expect(mode).toContain("font-size: var(--fs-sm)");
-    expect(mode).toContain("background: var(--bg-surface)");
-    expect(mode).toContain("border: 1px solid var(--border-subtle)");
-    expect(mode).toContain("border-radius: var(--qio-ui-radius)");
-    // 2026-11-24 用户口径：窄窗不再把模式按钮压成只留圆点的短按钮，完整文字始终保留。
-    expect(view).not.toContain(".im-mode-switch :deep(.mode-text) { display: none; }");
     // 右侧：文字/图标/详情/提交都是 28px 高、同一套描边/底色/字号/圆角。
     expect(toolbar).toContain('[data-tb-rail="true"] .tb-btn');
     expect(toolbar).toContain("height: 28px");
@@ -98,13 +91,16 @@ describe("操作行：左模式切换 / 中常驻把手 / 右板面工具", () =
     expect(toolbar).toMatch(/\[data-tb-rail="true"\] :deep\(\.actions \.submit:disabled\)\s*\{[^}]*color: var\(--text-faint\)/);
   });
 
-  it("模式切换在页面接线里进入 #mode-switch 槽，工具栏进入 #toolbar 槽并走 rail 形态", () => {
-    expect(view).toContain("<template #mode-switch>");
-    expect(view).toContain("ConversationModeSwitch");
+  it("模式切换由顶部全局栏承载；工具栏进入 #toolbar 槽并走 rail 形态", () => {
+    expect(view).not.toContain("<template #mode-switch>");
+    expect(view).not.toContain("ConversationModeSwitch");
     expect(view).toContain("<template #toolbar>");
     expect(view).toContain("BoardToolbar");
     expect(view).toMatch(/<BoardToolbar[\s\S]{0,200}rail/);
     expect(view).not.toContain("<template #composer-leading>");
+    // 全局栏：只有互动路由渲染，位置贴近品牌、在搜索左侧。
+    expect(chrome).toContain('<ConversationModeSwitch v-if="isInteractive" class="chrome-mode-switch" />');
+    expect(block(chrome, ".chrome-mode-switch")).toContain("left: 207px");
   });
 });
 

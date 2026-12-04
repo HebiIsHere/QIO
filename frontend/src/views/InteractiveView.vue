@@ -17,7 +17,6 @@ import { panelSpaceMode } from "../components/interactive/v2/layout";
 import { contentViewport } from "../utils/windowFrame";
 import BoardCanvas from "../components/interactive/BoardCanvas.vue";
 import BoardToolbar from "../components/interactive/BoardToolbar.vue";
-import ConversationModeSwitch from "../components/conversation/ConversationModeSwitch.vue";
 
 import UnifiedApprovalLayer from "../components/conversation/UnifiedApprovalLayer.vue";
 import {
@@ -530,9 +529,6 @@ const boardSize = computed(() => {
                 :auto-collapse-on-board-action="true"
                 :extra-entries="recoveryEntries"
               >
-                <template #mode-switch>
-                  <ConversationModeSwitch class="im-mode-switch" />
-                </template>
                 <template #toolbar>
                   <BoardToolbar
                     ref="toolbarRef"
@@ -653,31 +649,6 @@ const boardSize = computed(() => {
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;
-}
-/* 模式切换现在在操作行左侧：高度对齐独立工具按钮，命中区/焦点态保留。 */
-.im-mode-switch {
-  flex: none;
-  min-width: 0;
-}
-.im-mode-switch :deep(.mode-btn) {
-  /* 与右侧工具按钮完全同一套外观：28px 高、14px 圆角、中性描边 + 白底；
-     左侧入口不再是透明的胶囊，避免左右按钮样式割裂。 */
-  height: 28px;
-  padding: 0 var(--sp-2);
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--qio-ui-radius);
-}
-.im-mode-switch :deep(.mode-btn:hover) {
-  color: var(--text-strong);
-  background: var(--bg-inset);
-  border-color: var(--border-strong);
-}
-.im-mode-switch :deep(.mode-btn:focus-visible) {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 @media (max-width: 700px) {
   .im-floating-chat {
