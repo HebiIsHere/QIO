@@ -140,7 +140,7 @@ describe("#47 还原默认布局：只改布局字段", () => {
     // 保存成功后只给一次短反馈（不是点一下就先说已还原）
     const ok = regular.find(".set-notice.ok");
     expect(ok.exists()).toBe(true);
-    expect(ok.text()).toContain("已还原默认布局");
+    expect(ok.text()).toContain("已还原对话布局");
     expect(ok.text()).toContain("预览标签与阅读位置保留");
     expect(regular.find(".set-notice.err").exists()).toBe(false);
     expect(shell.saveError).toBe("");
@@ -335,7 +335,7 @@ describe("#47 失败与窄窗", () => {
 
     const err = regular.find(".set-notice.err");
     expect(err.exists()).toBe(true);
-    expect(err.text()).toContain("还原默认布局失败");
+    expect(err.text()).toContain("还原对话布局失败");
     expect(regular.find('[data-settings-action="retry"]').exists()).toBe(true);
     expect(regular.find("details").text()).toContain("network down");
     expect(regular.find(".set-notice.ok").exists()).toBe(false);
@@ -350,7 +350,7 @@ describe("#47 失败与窄窗", () => {
     await settle();
 
     expect(regular.find(".set-notice.err").exists()).toBe(false);
-    expect(regular.find(".set-notice.ok").text()).toContain("已还原默认布局");
+    expect(regular.find(".set-notice.ok").text()).toContain("已还原对话布局");
     expect(shell.saveError).toBe("");
     expect(api.saveConversationLayout).toHaveBeenCalledTimes(2);
     const newest = vi.mocked(api.saveConversationLayout).mock.calls[1][0] as ConversationLayoutPrefs;

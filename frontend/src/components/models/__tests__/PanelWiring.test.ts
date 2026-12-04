@@ -195,6 +195,8 @@ describe("模型与服务面板 · 接线冒烟", () => {
     expect(actual.text()).toContain("当前对话实际在用");
     expect(actual.text()).toContain("工作用 DeepSeek");
     expect(actual.text()).toContain("m1");
+    // 实际在用要说明来源（后端与运行时同一份 resolve_shared_target 算出来的）
+    expect(actual.text()).toContain("来源：跟随默认模型");
     // #22 用途分配默认收起（渐进披露），需要时再展开
     expect(wrapper.find('[data-testid="models-usage-toggle"]').attributes("aria-expanded")).toBe("false");
     expect(
@@ -261,6 +263,25 @@ describe("模型与服务面板 · 接线冒烟", () => {
     const defaultSection = wrapper.find('[aria-labelledby="default-model-title"]');
     expect(defaultSection.text()).toContain("还没有设置默认模型");
     expect(wrapper.find('[data-testid="models-actual-chat"]').text()).not.toContain("还没有设置默认模型");
+  });
+
+  it("初次读取失败：明确说「无法确认实际在用」，不把读取失败说成没有可用模型", async () => {
+    (modelCatalogApi.getCatalog as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error("backend down"),
+    );
+    (api.listCredentials as ReturnType<typeof vi.fn>).mockResolvedValue({
+      credentials: [],
+      default_key_id: null,
+    });
+    (api.listProviders as ReturnType<typeof vi.fn>).mockResolvedValue({ providers: [], model_note: "" });
+    const wrapper = mountIt(ModelServicesPanel, {});
+    await flushPromises();
+    const actual = wrapper.find('[data-testid="models-actual-chat"]');
+    expect(actual.text()).toContain("读取失败");
+    expect(actual.text()).toContain("backend down");
+    expect(actual.text()).not.toContain("还没有可用的连接");
+    // 读取失败也不冒充「没有默认模型」之外的结论：默认区仍可给真实选择入口
+    expect(wrapper.find('[data-testid="default-model-none"]').exists()).toBe(true);
   });
 
   it("读取失败时保留上次已知的真实值，并在本分区报错（不清空只读区）", async () => {

@@ -139,13 +139,22 @@ function onSpeedChange(value: string): void {
   });
 }
 
-/* ---------------- 设置助手 ---------------- */
+/* ---------------- 设置助手（单行入口） ---------------- */
+/**
+ * 只保留一行入口：未完成时是「继续设置」，完成后是「重新运行设置助手」。
+ * 首次进入流程（onboarding）与「重置 QIO」的多次确认都在原组件里，不在这一行复制。
+ */
+const onboardingActionLabel = () => (onboarding.needsSetup ? "继续设置" : "重新运行设置助手");
+const onboardingDesc = () =>
+  onboarding.needsSetup
+    ? "首次引导还没完成：会接着上次的步骤继续。"
+    : "重新运行首次引导；已设置项会预填，不产生重复记录。";
 function rerunOnboarding(): void {
   onboarding.reopen();
-  save.setNotice("ok", "设置助手已重新打开");
+  save.setNotice("ok", onboarding.needsSetup ? "设置助手已打开" : "设置助手已重新打开");
 }
 
-/* ---------------- 窗口行为：还原默认布局（#47） ---------------- */
+/* ---------------- 窗口行为：还原对话布局（#47） ---------------- */
 /**
  * 只还原「用户可调的布局偏好」：左右栏宽、左栏收起、右侧预览开合、手动全窗口。
  * 预览标签及顺序、当前标签、各标签搜索词与阅读位置、任务页签、聊天内容/草稿/当前话题都不动；
@@ -157,22 +166,34 @@ function rerunOnboarding(): void {
 function resetConversationLayout(): void {
   void save.saveNow<boolean>({
     key: "regular.window.reset-layout",
-    pending: "正在还原默认布局…",
+    pending: "正在还原对话布局…",
     commit: async () => {
       const ok = await conversationShell.resetLayout();
       // 保存失败要落到本行的失败提示（含重试），不能显示成已还原。
       if (!ok) throw new Error(conversationShell.saveError || "布局偏好保存失败");
       return true;
     },
-    success: "已还原默认布局（预览标签与阅读位置保留）",
-    failure: "还原默认布局",
+    success: "已还原对话布局（预览标签与阅读位置保留）",
+    failure: "还原对话布局",
   });
 }
 
 /* ---------------- 关闭主窗口行为（R9 契约 §11） ---------------- */
 const CLOSE_OPTIONS = CLOSE_BEHAVIOR_OPTIONS;
+/**
+ * 三项的「实际效果」短标签：与 store 的真实生效值一一对应，用来在原地说明
+ * ask/tray/quit 的后果（分段控件本身不渲染 hint，所以放在控件下方就地标注）。
+ */
+const CLOSE_EFFECTIVE_LABELS: Record<CloseBehavior, string> = {
+  ask: "每次询问",
+  tray: "到托盘 · 继续运行",
+  quit: "退出 QIO",
+};
 function closeBehaviorLabel(value: CloseBehavior): string {
   return CLOSE_OPTIONS.find((o) => o.value === value)?.label ?? value;
+}
+function closeBehaviorEffectiveLabel(value: CloseBehavior): string {
+  return CLOSE_EFFECTIVE_LABELS[value] ?? closeBehaviorLabel(value);
 }
 function onCloseBehaviorChange(value: string): void {
   const next = value as CloseBehavior;
@@ -264,11 +285,12 @@ function toggleDiagnostics(): void {
     </header>
 
     <SettingRow
-      :title="onboarding.needsSetup ? '继续设置' : '设置助手'"
+      title="设置助手"
+      :desc="onboardingDesc()"
       settings-key="regular.onboarding"
     >
       <button type="button" class="qio-btn" @click="rerunOnboarding">
-        {{ onboarding.needsSetup ? "继续设置" : "重新运行设置助手" }}
+        {{ onboardingActionLabel() }}
       </button>
     </SettingRow>
 
@@ -277,12 +299,12 @@ function toggleDiagnostics(): void {
     </header>
 
     <SettingRow
-      title="布局"
+      title="对话布局"
       settings-key="regular.window.reset-layout"
       desc="还原左右栏宽、左栏收起、预览开合与全窗口；预览标签、搜索词和阅读位置保留"
     >
       <button type="button" class="qio-btn" @click="resetConversationLayout">
-        还原默认布局
+        还原对话布局
       </button>
     </SettingRow>
 
@@ -297,9 +319,12 @@ function toggleDiagnostics(): void {
           label="关闭主窗口行为"
           @update:model-value="onCloseBehaviorChange"
         />
-        <p class="set-hint">
-          「最小化到托盘」只是隐藏窗口：QIO 与后端继续运行。
-          「直接退出」后，仍有效的待审批事项会保留到下次启动。
+        <p class="set-hint" data-testid="close-behavior-hints">
+          每次询问：关闭时先确认；到托盘 · 继续运行：窗口收起，QIO 与后端继续运行；
+          退出 QIO：结束本次运行，仍有效的待审批事项会保留到下次启动。
+        </p>
+        <p class="set-state mono" data-testid="close-behavior-effective">
+          当前生效：{{ closeBehaviorEffectiveLabel(ui.closeBehaviorEffective) }}
         </p>
       </div>
     </SettingRow>

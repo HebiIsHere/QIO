@@ -108,16 +108,16 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   },
   {
     key: "regular.window.reset-layout",
-    title: "还原默认布局",
+    title: "还原对话布局",
     category: "regular",
     description: "恢复左右栏宽、左栏收起、预览开合与全窗口；预览标签、搜索词和阅读位置保留",
-    keywords: ["重置", "重置布局", "布局", "栏宽", "收起", "预览", "全窗口", "reset", "layout"],
+    keywords: ["还原对话布局", "还原默认布局", "重置", "重置布局", "布局", "栏宽", "收起", "预览", "全窗口", "reset", "layout"],
   },
   {
     key: "regular.window.close-behavior",
     title: "关闭主窗口时",
     category: "regular",
-    description: "每次询问 / 最小化到托盘 / 直接退出",
+    description: "每次询问 / 到托盘 · 继续运行 / 退出 QIO",
     keywords: ["关闭", "托盘", "退出", "close", "quit", "tray"],
   },
   {
@@ -137,6 +137,16 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
   },
 
   /* ---------------- 模型与服务（B 的面板 + 搜索配置） ---------------- */
+  {
+    // C2 的全局问题动作直接深链到这里（ui.settingsSection="models" +
+    // requestSettingsReveal("models.panel", null)）：这一项对应的控件是真实的模型面板，
+    // 面板异步挂载，定位必须等真实内容出现（见 SettingsView 的等待逻辑）。
+    key: "models.panel",
+    title: "模型与服务面板",
+    category: "models",
+    description: "当前实际在用的对话模型、默认选择、Key 接入与各用途分配",
+    keywords: ["模型", "模型面板", "默认模型", "实际在用", "key", "接入", "models", "panel"],
+  },
   {
     key: "models.key.create",
     title: "新建 Key / 接入服务商",
@@ -384,6 +394,11 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     fold: "about.third-party",
   },
 ];
+
+/** 按稳定 key 找索引项（深链请求只带 key：分类与折叠归属都从这一份索引派生）。 */
+export function findSettingsSearchEntry(key: string): SettingsSearchEntry | null {
+  return SETTINGS_SEARCH_INDEX.find((entry) => entry.key === key) ?? null;
+}
 
 function haystack(entry: SettingsSearchEntry): string {
   return [entry.title, entry.description, entry.key, ...(entry.keywords ?? [])]

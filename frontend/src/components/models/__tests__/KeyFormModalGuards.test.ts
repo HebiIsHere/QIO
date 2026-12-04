@@ -130,7 +130,8 @@ function buttonByText(wrapper: VueWrapper, text: string) {
 }
 
 async function openForm(wrapper: VueWrapper) {
-  await buttonByText(wrapper, "添加 Key").trigger("click");
+  // 零连接时唯一主动作在阻塞状态旁，名为「添加模型」（标题栏不再重复一个添加按钮）。
+  await buttonByText(wrapper, "添加模型").trigger("click");
   await flushPromises();
   const form = wrapper.findComponent(KeyForm);
   expect(form.exists()).toBe(true);

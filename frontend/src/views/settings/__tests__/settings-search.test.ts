@@ -3,9 +3,12 @@
  * 返回结果时保留关键词与结果、空结果自绘状态。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { resetFloatPositions } from "../../../composables/floatingState";
 import { SETTINGS_SEARCH_INDEX, searchSettings } from "../searchIndex";
+import { clearSettingsReveal, requestSettingsReveal } from "../reveal";
+import { useUiStore } from "../../../stores/ui";
 import {
   flushFrames,
   mountSettings,
@@ -31,6 +34,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   resetFloatPositions();
+  clearSettingsReveal();
   document.body.innerHTML = "";
   setViewportWidth(1280);
 });
@@ -95,8 +99,10 @@ describe("设置搜索索引", () => {
     // 旧行为被本项否定：曾经能搜到「贴靠后自动隐藏」这类失效设置（入口已固定，无对应控件）
     expect(searchSettings("贴边")).toEqual([]);
 
-    // #47：还原默认布局恢复为真实可用的设置（还原对话页布局偏好），搜索必须能找到它
+    // #47：还原对话布局恢复为真实可用的设置（还原对话页布局偏好），搜索必须能找到它
     expect(keys).toContain("regular.window.reset-layout");
+    expect(searchSettings("还原对话布局")[0]?.key).toBe("regular.window.reset-layout");
+    // 旧词仍作为同义词可搜到（不删旧用户已经熟悉的说法）
     expect(searchSettings("还原默认布局")[0]?.key).toBe("regular.window.reset-layout");
     expect(searchSettings("重置布局").some((entry) => entry.key === "regular.window.reset-layout")).toBe(
       true,
@@ -110,6 +116,16 @@ describe("设置搜索索引", () => {
     // 集成冲突里保留的口径：搜「单段长度」要先展开「记忆 · 高级选项」再定位到控件（#24）
     expect(maxTokens?.fold).toBe("memory.advanced");
     expect(searchSettings("单段长度")[0]?.key).toBe("memory.fragment.max-tokens");
+  });
+
+  it("models.panel 是真实索引项：category=models、fold=null，并能按「模型面板 / 实际在用」搜到", () => {
+    const entry = SETTINGS_SEARCH_INDEX.find((item) => item.key === "models.panel");
+    expect(entry).toBeTruthy();
+    expect(entry?.category).toBe("models");
+    expect(entry?.fold ?? null).toBeNull();
+    expect(entry?.description.length).toBeGreaterThan(0);
+    expect(searchSettings("模型面板")[0]?.key).toBe("models.panel");
+    expect(searchSettings("实际在用").some((item) => item.key === "models.panel")).toBe(true);
   });
 
   it("搜索按标题优先并支持用途名", () => {
@@ -194,7 +210,34 @@ describe("搜索面板与定位", () => {
     w.unmount();
   });
 
-  it("点折叠用途：进入模型与服务，并请求展开「后台用途」（目标由 B 的面板提供时不假装定位成功）", async () => {
+  it("点折叠用途：进入模型与服务、展开「用途分配」并定位真实行", async () => {
+    const { modelCatalogApi } = await import("../../../services/modelCatalog");
+    (
+      modelCatalogApi.getCatalog as unknown as {
+        mockResolvedValueOnce: (value: unknown) => void;
+      }
+    ).mockResolvedValueOnce({
+      connections: [],
+      default: null,
+      usages: [
+        {
+          usageKey: "memory-organize",
+          label: "记忆整理",
+          kind: "chat",
+          group: "background",
+          modelId: null,
+          credentialId: null,
+          followsDefault: true,
+          inheritsOk: true,
+          resolved: null,
+          note: "",
+          daily: false,
+          delivery: "model",
+          assignmentEffective: true,
+        },
+      ],
+      discovery: {},
+    });
     const w = await mountSettings();
     await openSearch(w);
     await typeQuery(w, "记忆整理");
@@ -204,8 +247,13 @@ describe("搜索面板与定位", () => {
     await flushFrames();
 
     expect(w.find('[data-testid="settings-page"]').attributes("data-settings-page")).toBe("models");
-    // 当前分支里模型面板是占位文件，没有该行：不允许 throw，也不允许出现错误的「已定位」状态
-    expect(w.find('[data-search-hit="models.usage.memory-organize"]').exists()).toBe(true);
+    // 真实折叠被展开：用途分配不再是收起状态
+    const toggle = w.find('[data-testid="models-usage-toggle"]');
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+    // 定位到真实行（不是只滚动到空容器）
+    const row = w.find('[data-settings-key="models.usage.memory-organize"]');
+    expect(row.exists()).toBe(true);
+    expect(row.classes()).toContain("is-revealed");
     w.unmount();
   });
 
@@ -323,7 +371,7 @@ describe("搜索面板与定位", () => {
     await typeQuery(w, "还原默认布局");
     const hit = w.find('[data-search-hit="regular.window.reset-layout"]');
     expect(hit.exists()).toBe(true);
-    expect(hit.text()).toContain("还原默认布局");
+    expect(hit.text()).toContain("还原对话布局");
     await hit.trigger("click");
     await flushFrames();
 
@@ -331,7 +379,7 @@ describe("搜索面板与定位", () => {
     const row = sectionById(w, "regular").find('[data-settings-key="regular.window.reset-layout"]');
     expect(row.exists()).toBe(true);
     expect(row.classes()).toContain("is-revealed");
-    expect(row.find("button").text()).toBe("还原默认布局");
+    expect(row.find("button").text()).toBe("还原对话布局");
     w.unmount();
   });
 
@@ -356,6 +404,99 @@ describe("搜索面板与定位", () => {
     expect(settingKeys(w.find('[data-testid="settings-panels"]').element as HTMLElement)).toEqual(
       keysBefore,
     );
+    w.unmount();
+  });
+});
+
+/**
+ * C2 的全局问题动作（settings 深链）会这样调用：
+ *   ui.settingsSection = "models";
+ *   requestSettingsReveal("models.panel", null);
+ * 设置页可能还没挂载、也可能已经挂载；两种都必须真的切到 models 分类、等真实控件
+ * 出现后再滚动/聚焦，不能只滚动到一个还在 loading 的空容器。
+ */
+describe("设置深链（外部 ui.settingsSection + settingsReveal）", () => {
+  function pageCategory(w: Awaited<ReturnType<typeof mountSettings>>): string | undefined {
+    return w.find('[data-testid="settings-page"]').attributes("data-settings-page");
+  }
+
+  it("从其他页面带状态进入设置：直接停在 models 分类", async () => {
+    const pinia = (await import("./settingsTestUtils")).makePinia();
+    useUiStore().settingsSection = "models";
+    const w = await mountSettings(pinia);
+    expect(pageCategory(w)).toBe("models");
+    w.unmount();
+  });
+
+  it("已挂载时外部只改 ui.settingsSection：设置页真的切分类", async () => {
+    const w = await mountSettings();
+    expect(pageCategory(w)).toBe("regular");
+    useUiStore().settingsSection = "models";
+    await nextTick();
+    expect(pageCategory(w)).toBe("models");
+    expect(w.find('[data-settings-section="models"]').isVisible()).toBe(true);
+    w.unmount();
+  });
+
+  it("已挂载时外部请求 models.panel：切分类、滚动并聚焦真实面板", async () => {
+    const w = await mountSettings();
+    useUiStore().settingsSection = "models";
+    requestSettingsReveal("models.panel", null);
+    await flushFrames();
+
+    expect(pageCategory(w)).toBe("models");
+    const target = w.find('[data-settings-key="models.panel"]');
+    expect(target.classes()).toContain("is-revealed");
+    expect((document.activeElement as HTMLElement | null)?.dataset.settingsKey).toBe("models.panel");
+    w.unmount();
+  });
+
+  it("模型面板还在 loading 时先不定位；真实内容出现后才滚动/高亮", async () => {
+    const { modelCatalogApi } = await import("../../../services/modelCatalog");
+    let release!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    (
+      modelCatalogApi.getCatalog as unknown as { mockReturnValueOnce: (value: unknown) => void }
+    ).mockReturnValueOnce(pending);
+
+    const w = await mountSettings();
+    useUiStore().settingsSection = "models";
+    requestSettingsReveal("models.panel", null);
+    await nextTick();
+    await flushFrames();
+
+    const before = w.find('[data-settings-key="models.panel"]');
+    expect(before.exists()).toBe(true);
+    expect(before.classes()).not.toContain("is-revealed"); // loading 不算可见
+
+    release({ connections: [], default: null, usages: [], discovery: {} });
+    await flushPromises();
+    await flushFrames();
+    expect(w.find('[data-settings-key="models.panel"]').classes()).toContain("is-revealed");
+    w.unmount();
+  });
+
+  it("深链定位不破坏搜索返回现场：返回结果仍回到原关键词", async () => {
+    const w = await mountSettings();
+    await openSearch(w);
+    await typeQuery(w, "主题");
+    await w.find('[data-search-hit="regular.theme"]').trigger("click");
+    await flushFrames();
+
+    useUiStore().settingsSection = "models";
+    requestSettingsReveal("models.panel", null);
+    await flushFrames();
+    expect(pageCategory(w)).toBe("models");
+
+    const back = w.find('[data-testid="settings-search-return"]');
+    expect(back.exists()).toBe(true);
+    await back.trigger("click");
+    await flushFrames();
+    expect(
+      (w.find('[data-testid="settings-search-input"]').element as HTMLInputElement).value,
+    ).toBe("主题");
     w.unmount();
   });
 });

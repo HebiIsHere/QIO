@@ -62,6 +62,9 @@ describe("关闭行为设置入口：显示与实际生效值一致", () => {
 
     const w = await mountSettings();
     const regular = sectionById(w, "regular");
+    const effective = () =>
+      regular.find('[data-testid="close-behavior-effective"]').text();
+    expect(effective()).toContain("每次询问");
 
     await chooseSelectLabel(regular, "直接退出");
     await chooseSelectLabel(regular, "最小化到托盘");
@@ -69,6 +72,8 @@ describe("关闭行为设置入口：显示与实际生效值一致", () => {
     faster.resolve({ ok: true, typewriter_cps: 50, close_behavior: "tray" });
     await flushFrames();
     expect(pressedLabels(regular)).toContain("最小化到托盘");
+    // 就地标注的是「真实生效值」的有效标签，不是用户刚点的乐观值
+    expect(effective()).toContain("到托盘 · 继续运行");
 
     // 较早的请求这时才返回：它代表的不是最新选择，不能覆盖界面
     slower.resolve({ ok: true, typewriter_cps: 50, close_behavior: "quit" });
@@ -76,6 +81,7 @@ describe("关闭行为设置入口：显示与实际生效值一致", () => {
 
     expect(pressedLabels(regular)).toContain("最小化到托盘");
     expect(pressedLabels(regular)).not.toContain("直接退出");
+    expect(effective()).toContain("到托盘 · 继续运行");
     w.unmount();
   });
 
@@ -86,6 +92,8 @@ describe("关闭行为设置入口：显示与实际生效值一致", () => {
 
     const w = await mountSettings();
     const regular = sectionById(w, "regular");
+    const effective = () =>
+      regular.find('[data-testid="close-behavior-effective"]').text();
     const before = pressedLabels(regular);
 
     await chooseSelectLabel(regular, "直接退出");
@@ -104,6 +112,8 @@ describe("关闭行为设置入口：显示与实际生效值一致", () => {
     // 控件停在「看起来改了、其实没保存」的值上是不可接受的
     expect(pressedLabels(regular)).toEqual(before);
     expect(pressedLabels(regular)).toContain("每次询问");
+    // 生效标注也必须回到真实生效值
+    expect(effective()).toContain("每次询问");
     await dismiss.trigger("click");
     await flushFrames();
     expect(regular.find("[data-settings-notice='regular']").exists()).toBe(false);

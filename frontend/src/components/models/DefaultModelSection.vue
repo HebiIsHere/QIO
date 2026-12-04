@@ -85,7 +85,8 @@ function pick(target: { credentialId: string; modelId: string } | null) {
       </button>
     </header>
 
-    <div v-if="current" class="current">
+    <div v-if="current" class="current" data-testid="default-model-choice">
+      <span class="qio-state quiet">默认选择</span>
       <span class="current__name">{{ currentConnection?.name || current.credentialId }}</span>
       <span class="current__model mono">{{ current.modelId }}</span>
       <span class="qio-state" :class="currentUsable ? 'ok' : 'err'">
@@ -96,11 +97,13 @@ function pick(target: { credentialId: string; modelId: string } | null) {
       </span>
       <span v-if="!currentUsable && currentReason" class="current__reason">{{ currentReason }}</span>
     </div>
-    <p v-else class="muted">
-      还没有设置默认模型。日常对话目前沿用现有可用配置；要固定下来，请在下面选择默认模型。
+    <p v-else class="muted" data-testid="default-model-none">
+      <span class="qio-state quiet">尚无默认</span>
+      还没有设置默认模型。日常对话目前沿用现有可用配置（见上方「当前对话实际在用」）；
+      有可用连接时现在就能对话，要固定下来请选择默认模型。
     </p>
-    <p v-if="actualChat?.text" class="muted mono">
-      现在实际在用：{{ actualChat.text }}
+    <p v-if="actualChat?.text" class="muted mono" data-testid="default-model-actual">
+      实际在用：{{ actualChat.text }}
       <span v-if="actualChat.reason">（不可用：{{ actualChat.reason }}）</span>
     </p>
 

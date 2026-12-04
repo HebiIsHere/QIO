@@ -388,6 +388,24 @@ async function save() {
         />
       </div>
       <p v-if="hint" class="field__hint">{{ hint }}</p>
+      <!-- 写入后的状态就地表达：不把明文带进任何提示 / 复制 / 诊断。 -->
+      <p v-if="busy" class="field__hint" role="status" data-testid="key-secret-status">
+        正在保存…保存后不会再显示明文。
+      </p>
+      <p
+        v-else-if="mode === 'rotate'"
+        class="field__hint"
+        data-testid="key-secret-status"
+      >
+        保存成功后新 Key 立即替换旧 Key；旧 Key 不再显示。
+      </p>
+      <p
+        v-else-if="mode === 'edit' && !targetChanged"
+        class="field__hint"
+        data-testid="key-secret-status"
+      >
+        已保存的 Key 不会回显；留空表示不改动。
+      </p>
       <p class="field__hint">
         只有你提交（保存）后，QIO 才会用这把 Key 向你选的地址请求模型或做验证；不会发给别家。
       </p>

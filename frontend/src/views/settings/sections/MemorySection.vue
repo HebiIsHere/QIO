@@ -218,11 +218,15 @@ function onMaintenanceIntervalChange(value: number | null): void {
 
 /** 立即整理是真实后台动作：先确认（说明影响与不可撤销边界），再执行。 */
 const pendingRun = ref(false);
+/** 启动请求在途：按钮显示「正在启动…」，不把用户点击当成已经启动。 */
+const maintenanceRunning = ref(false);
 function askRunMaintenance(): void {
+  if (maintenanceRunning.value) return;
   pendingRun.value = true;
 }
 async function runMaintenanceNow(): Promise<void> {
   pendingRun.value = false;
+  maintenanceRunning.value = true;
   try {
     const r = await api.runMaintenance();
     save.setNotice(
@@ -231,6 +235,8 @@ async function runMaintenanceNow(): Promise<void> {
     );
   } catch (e) {
     save.setNotice("err", `启动后台整理失败：${(e as Error).message}`);
+  } finally {
+    maintenanceRunning.value = false;
   }
 }
 
@@ -352,19 +358,24 @@ onMounted(() => {
         aria-label="后台整理开关"
         @click="toggleMaintenance"
       ></button>
-      <span class="set-state mono" aria-hidden="true">{{ maintenanceEnabled ? "开启" : "关闭" }}</span>
     </SettingRow>
 
     <SettingRow
       title="整理间隔"
-      desc="两次后台整理之间的间隔"
+      :desc="
+        maintenanceEnabled
+          ? '两次后台整理之间的间隔'
+          : '已关闭定期整理：间隔值保留，重新开启后按这个间隔运行'
+      "
       settings-key="memory.maintenance.interval"
     >
+      <!-- 关闭定期整理后不清值：保留已保存的间隔与搜索 key，就地禁用（重新开启即恢复可用）。 -->
       <QNumber
         class="set-num"
         :model-value="maintenanceInterval"
         :min="1"
         :max="720"
+        :disabled="!maintenanceEnabled"
         required
         mono
         label="整理间隔（小时）"
@@ -374,11 +385,21 @@ onMounted(() => {
       />
     </SettingRow>
 
+    <!-- 手动整理只有一个入口；确认层说明占用本机资源与「开始后无法取消」。 -->
     <SettingRow
       title="立即整理"
       settings-key="memory.maintenance.run"
     >
-      <button type="button" class="qio-btn" @click="askRunMaintenance">立即整理</button>
+      <button
+        type="button"
+        class="qio-btn"
+        data-testid="maintenance-run"
+        :disabled="maintenanceRunning"
+        :aria-busy="maintenanceRunning"
+        @click="askRunMaintenance"
+      >
+        {{ maintenanceRunning ? "正在启动…" : "立即整理" }}
+      </button>
     </SettingRow>
 
     <AdvGroup id="memory.advanced" label="高级选项" hint="记忆分段、单轮迭代上限与输出 token 预算">
