@@ -2,7 +2,7 @@
 import { vQioTip } from "../composables/useQioTip";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useSessionStore } from "../stores/session";
-import { MEDIA_CAPABILITY_HINT } from "./mediaFacts";
+import { useEscapeLayer } from "../composables/useEscapeLayer";
 import AttachmentChip from "./AttachmentChip.vue";
 import {
   attachmentRemovalBarrier,
@@ -477,6 +477,27 @@ function onDocumentPointerDown(event: PointerEvent) {
   if (root && target && root.contains(target)) return;
   attachMenuOpen.value = false;
 }
+/**
+ * Esc：先收起回形针菜单，再收起路径行（取消这次粘贴路径的意图）。
+ *
+ * 走统一 Esc 层级栈，不自己在 window 上挂捕获监听：弹窗 / 其它层打开时它们优先，
+ * 输入法组合输入期间的 Esc 也由层级栈放行给输入法。
+ */
+useEscapeLayer({
+  id: "composer-attach-surface",
+  active: () => attachMenuOpen.value || pathOpen.value,
+  onEscape: () => {
+    if (attachMenuOpen.value) {
+      attachMenuOpen.value = false;
+      return true;
+    }
+    if (pathOpen.value) {
+      cancelPathRow();
+      return true;
+    }
+    return false;
+  },
+});
 /** 打开/重新定位之后的事实说明（例如「已在文件夹中显示：可执行文件不自动运行」） */
 const attachNote = ref("");
 /** 浏览器里没有原生选择器时，「粘贴路径 → 重新定位」的目标附件 id */
@@ -606,14 +627,16 @@ async function addPaths(
   paths: string[],
   entryCapture?: AttachmentOpCapture,
   sourceKind: "desktop_path" | "dropped_path" = "desktop_path",
-) {
-  if (!paths.length) return;
+): Promise<boolean> {
+  if (!paths.length) return true;
   // 归属：发起时刻冻结（调用方在点击/拖放入口捕获；缺省才用当前话题兜底）
   const capture = entryCapture ?? beginAttachmentOp({ kind: "prepare", topicId: currentTopicId() });
   const topicId = capture.topicId;
   const target = reuploadTargetFor(topicId);
   attachError.value = "";
   beginAttach();
+  // 任一路径登记失败都要让调用方知道（粘贴路径失败时保留原始输入，不静默清空）
+  let allSucceeded = true;
   try {
     for (let i = 0; i < paths.length; i += 1) {
       const path = paths[i];
@@ -625,6 +648,7 @@ async function addPaths(
         if (replace) await trackAndReplace(created, replace, capture);
         else void track(created, capture);
       } catch (err) {
+        allSucceeded = false;
         if (alive && isCurrentTopic(topicId)) {
           attachError.value = `「${path}」没有登记成功：${(err as Error).message}`;
           if (replace) {
@@ -636,6 +660,7 @@ async function addPaths(
   } finally {
     endAttach();
   }
+  return allSucceeded;
 }
 
 /**
@@ -813,21 +838,37 @@ function onFileInputCancel() {
 async function submitPath() {
   const value = pathDraft.value.trim().replace(/^"|"$/g, "");
   if (!value) return;
-  pathDraft.value = "";
-  pathOpen.value = false;
   // 「重新定位」模式：这条路径是某个待发附件的新位置，不是新附件
   if (relocateTargetId.value) {
     const target = relocateTargetId.value;
     // R5：身份用**发起时冻结**的那一份（选择器失败 → 粘贴路径这条回退路径），
     // 绝不用提交时刻的 currentTopicId 重新冻结 —— 否则切话题后结果会写进新话题。
     const capture = relocateCapture;
-    relocateTargetId.value = "";
-    relocateCapture = null;
-    await applyRelocate(target, value, capture ?? undefined);
+    const owner = capture?.topicId ?? currentTopicId();
+    const ok = await applyRelocate(target, value, capture ?? undefined);
+    if (ok) {
+      pathDraft.value = "";
+      pathOpen.value = false;
+      relocateTargetId.value = "";
+      relocateCapture = null;
+    } else if (alive && isCurrentTopic(owner)) {
+      // 失败：**保留原始输入**与「重新定位」目标，改完可直接回车重试（不要求重敲整条路径）。
+      pathDraft.value = value;
+      pathOpen.value = true;
+    }
     return;
   }
   // 入口捕获：路径提交这一刻的话题就是发起话题
-  await addPaths([value], beginAttachmentOp({ kind: "prepare", topicId: currentTopicId() }));
+  const capture = beginAttachmentOp({ kind: "prepare", topicId: currentTopicId() });
+  const ok = await addPaths([value], capture);
+  if (ok) {
+    pathDraft.value = "";
+    pathOpen.value = false;
+  } else if (alive && isCurrentTopic(capture.topicId)) {
+    // 验证 / 登记失败：保留原始输入并让路径行保持打开，用户可以就地修改后重试。
+    pathDraft.value = value;
+    pathOpen.value = true;
+  }
 }
 
 /** 收起路径行：这次粘贴路径的意图（含重新定位的发起身份）一并清掉，不留悬挂捕获。 */
@@ -929,7 +970,11 @@ async function openOne(id: string) {
   }
 }
 
-async function applyRelocate(id: string, path: string, entryCapture?: AttachmentOpCapture) {
+async function applyRelocate(
+  id: string,
+  path: string,
+  entryCapture?: AttachmentOpCapture,
+): Promise<boolean> {
   // 归属：重新定位的结果属于**发起话题**（入口捕获；没有就现在冻结）
   const capture =
     entryCapture ?? beginAttachmentOp({ kind: "relocate", topicId: currentTopicId(), attachmentIds: [id] });
@@ -941,8 +986,10 @@ async function applyRelocate(id: string, path: string, entryCapture?: Attachment
       attachNote.value = "已受理重新定位：状态跟到 ready 才算成功（准备中不是成功）";
     }
     void track(accepted, capture);
+    return true;
   } catch (err) {
     if (alive && isCurrentTopic(topicId)) attachError.value = `重新定位失败：${(err as Error).message}`;
+    return false;
   }
 }
 
@@ -1434,7 +1481,6 @@ async function stopTurn() {
     @dragover.prevent="onDragOver"
     @dragleave="onDragLeave"
     @drop.prevent="onDrop"
-    @keydown.esc="attachMenuOpen = false"
   >
     <!--
       输入区：与对话消息区同一套宽度规则。
@@ -1510,9 +1556,7 @@ async function stopTurn() {
           type="text"
           aria-label="本地文件路径"
           :placeholder="
-            relocateTargetId
-              ? '粘贴这个附件的新位置后回车（重新定位）'
-              : '粘贴本地文件路径后回车（桌面端拖入更方便）'
+            relocateTargetId ? '新位置，例如 D:\\资料\\报告.pdf' : '例如 D:\\资料\\报告.pdf'
           "
           @keydown.enter.prevent="submitPath"
         />
@@ -1528,15 +1572,9 @@ async function stopTurn() {
         </button>
       </div>
       <!--
-        附件能力提示（契约 §4.1/§4.2 只加不减）：图片 / 音频 / 视频各自的真实状态，
-        不承诺「一定能看见 / 一定听得见」——交付与否由**本次真实链路**的能力决定。
+        逐文件读取 / 交付事实由 AttachmentChip（待发）与 MessageItem（已发）承担（C2）；
+        输入区不再保留「QIO 会怎么读图片 / 音频 / 视频」这类泛化常驻说明。
       -->
-      <details class="attach-capability" data-qio-fit data-test="attach-capability">
-        <summary data-test="attach-capability-summary">QIO 会怎么读图片 / 音频 / 视频</summary>
-        <p class="attach-capability-note" data-test="attach-capability-image">{{ MEDIA_CAPABILITY_HINT.image }}</p>
-        <p class="attach-capability-note" data-test="attach-capability-audio">{{ MEDIA_CAPABILITY_HINT.audio }}</p>
-        <p class="attach-capability-note" data-test="attach-capability-video">{{ MEDIA_CAPABILITY_HINT.video }}</p>
-      </details>
       <!-- 附件没附上（结构化失败）：说清是哪几个、为什么，并给一个出口 -->
       <div
         v-if="sendRejection"
@@ -1593,13 +1631,12 @@ async function stopTurn() {
           </svg>
         </button>
         <div v-if="attachMenuOpen" class="attach-menu" role="menu" aria-label="添加附件">
+          <!-- 菜单项只写动作本身：不再各带一句复述操作的副注（拖入 / 回车在输入区已有真实反馈）。 -->
           <button class="attach-menu-item" type="button" role="menuitem" @click="chooseLocalFile">
             <span class="ami-title">选择本地文件</span>
-            <span class="ami-note mono">拖入也可以</span>
           </button>
           <button class="attach-menu-item" type="button" role="menuitem" @click="choosePathEntry">
             <span class="ami-title">从路径添加</span>
-            <span class="ami-note mono">粘贴路径后回车</span>
           </button>
         </div>
       </div>
@@ -1615,7 +1652,7 @@ async function stopTurn() {
         aria-label="输入消息（Enter 发送，Shift+Enter 换行）"
         aria-keyshortcuts="Enter Shift+Enter"
         v-qio-tip="'Enter 发送 · Shift+Enter 换行'"
-        placeholder="继续讨论，或添加文件…"
+        placeholder="输入消息…"
         @keydown="onKeydown"
         @input="autosize"
       ></textarea>
@@ -1653,23 +1690,14 @@ async function stopTurn() {
       @change="onFileInput"
       @cancel="onFileInputCancel"
     />
-    <div v-if="dragging" class="drop-hint">松开即可添加为附件</div>
+    <!-- 拖入反馈：沿既有投放范围（整个输入区）给一句清楚的落点说明 -->
+    <div v-if="dragging" class="drop-hint" data-test="composer-drop-hint" role="status">
+      松开即可添加为附件
+    </div>
   </div>
 </template>
 
 <style scoped>
-/* 附件能力提示：折叠在「怎么读」里，不占常驻空间 */
-.attach-capability summary {
-  font-size: var(--fs-xs);
-  color: var(--link);
-  cursor: pointer;
-}
-.attach-capability-note {
-  margin: var(--sp-1) 0 0;
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
-}
 /* 右下角大气泡：融入对话页 flex 布局（消息流下方、靠右），
    浅色表面 + 玫红描边 + 右下小圆角，不可拖动；
    增高时自动向上生长，消息流结束于气泡上方，天然不遮挡 */
@@ -1721,6 +1749,7 @@ async function stopTurn() {
   box-shadow: none;
   transition: border-color var(--dur-fast) var(--ease-1);
 }
+/* 聚焦边界只有**外框一层**：胶囊描边变强调色，内层 textarea 不再叠边框 / 光晕 / 焦点环。 */
 .input-pill:focus-within {
   border-color: var(--accent);
 }
@@ -1737,8 +1766,9 @@ async function stopTurn() {
   line-height: 22px;
   resize: none;
 }
-.composer textarea.qio-input:focus {
-  border-color: transparent;
+.composer textarea.qio-input:focus,
+.composer textarea.qio-input:focus-visible {
+  border: 0;
   box-shadow: none;
   background: transparent;
   outline: none;
@@ -2122,11 +2152,6 @@ async function stopTurn() {
   background: var(--layer-hover);
   color: var(--text-strong);
   outline: none;
-}
-.ami-note {
-  flex: none;
-  color: var(--text-muted);
-  font-size: 10px;
 }
 .attach-area {
   margin-bottom: 8px;

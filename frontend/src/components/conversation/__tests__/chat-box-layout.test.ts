@@ -84,6 +84,20 @@ describe("消息框：消息流 + 底部输入块同一个框", () => {
     expect(block(entriesComp, ".panel")).toMatch(/pointer-events:\s*auto/);
   });
 
+  it("接续起点行只在自身范围接收点击：空白仍交给消息区", () => {
+    const entriesComp = read("components/conversation/ComposerEntries.vue");
+    // 外层定位层与接续行容器不拦截点击，只有接续行本体（含取消按钮）可点。
+    expect(block(entriesComp, ".continuation-layer")).toMatch(/pointer-events:\s*none/);
+    expect(block(entriesComp, ".continuation-strip")).toMatch(/pointer-events:\s*auto/);
+    // 接续行与入口行在同一块浮层里（不参与输入区高度、消息区下缘由输入框本体划定）。
+    const entriesMarkup = entriesComp;
+    const stripAt = entriesMarkup.indexOf('data-test="continuation-strip"');
+    expect(stripAt, "接续行不在 ComposerEntries 的浮层里").toBeGreaterThan(-1);
+    expect(entriesMarkup.indexOf('class="continuation-layer"')).toBeGreaterThan(-1);
+    // 唯一显示：对话页不再渲染「继续」图标入口
+    expect(entriesMarkup).toContain('entry.id === "continuation" && props.context === "conversation"');
+  });
+
   it("星球入口直径 = 输入胶囊单行高度（同一个令牌）", () => {
     expect(composer).toMatch(/--composer-pill-h:\s*54px/);
     expect(block(composer, ".input-pill")).toMatch(/min-height:\s*var\(--composer-pill-h/);

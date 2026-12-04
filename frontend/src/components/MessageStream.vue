@@ -1309,7 +1309,7 @@ const phaseLabel = computed(() => {
       空状态必须如实（契约 §8）：
       * 正在读历史 → 说「正在读取」，不显示成「没有消息」；
       * 历史读取失败 → 说「没有读出来」，也不显示成「没有消息」；
-      * 只有真的没有消息时才显示空对话引导。
+      * 只有真的没有消息时才显示空对话引导：一句开场，不附加位置说明。
     -->
     <div v-if="!messages.length" class="empty" data-test="stream-empty">
       <template v-if="session.history.status === 'loading'">
@@ -1325,9 +1325,12 @@ const phaseLabel = computed(() => {
         <div class="greet serif">发消息，或提交板面</div>
         <div class="sub mono">在下方输入框发消息；板面改动准备好后点「提交」</div>
       </template>
+      <!--
+        真空态只留一句开场：输入框与星球入口本来就在画面里，
+        不再用第二行解释它们的位置（用户要求删掉「输入在下方」这类说明）。
+      -->
       <template v-else>
         <div class="greet serif">今天想聊点什么？</div>
-        <div class="sub mono">从下方输入框开始 · 话题星球在右下角</div>
       </template>
     </div>
   </div>

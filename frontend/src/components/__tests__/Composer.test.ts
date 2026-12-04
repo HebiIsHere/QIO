@@ -1,4 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { nextTick } from "vue";
@@ -215,45 +217,42 @@ describe("Composer 运行中仍可书写（任务02 §1/§3/§4/§11）", () => 
   });
 });
 
-describe("话题位置与输入提示（v2：入口② + 输入区）", () => {
+describe("话题位置与输入提示（接续起点行 + 输入区）", () => {
   function mountDock() {
     const pinia = createPinia();
     setActivePinia(pinia);
     return mount(ComposerDock, { global: { plugins: [pinia] } });
   }
 
-  async function openContinuation(w: ReturnType<typeof mountDock>) {
-    await w.find('[data-entry="continuation"]').trigger("click");
-    await nextTick();
-    return w.find(".panel");
-  }
-
-  it("输入区提示语是中文（不再显示 /tool /topic /memory 这类英文命令）", async () => {
+  it("输入提示简洁中文（不再显示 /tool /topic /memory 这类英文命令）", async () => {
     const w = mountDock();
-    // v5：可见的快捷键说明行已删除；快捷键只留在 textarea 的 aria-label / title，不占布局。
+    // v5：可见的快捷键说明行已删除；快捷键只留在 textarea 的 aria-label / tip，不占布局。
     const textarea = w.find("textarea");
     const placeholder = textarea.attributes("placeholder") ?? "";
+    // 0.3.6：输入提示只写「输入消息…」——不再在占位符里复述添加入口 / 命令。
+    expect(placeholder).toBe("输入消息…");
     expect(w.find(".composer-caption").exists()).toBe(false);
     expect(textarea.attributes("aria-label")).toContain("Enter 发送");
     expect(textarea.attributes("title")).toBeUndefined();
     expect(hasTipRecord(textarea.element as HTMLElement)).toBe(true);
-    expect(placeholder).toContain("继续讨论");
     expect(placeholder).not.toContain("/tool");
     expect(placeholder).not.toContain("/topic");
     expect(placeholder).not.toContain("/memory");
     w.unmount();
   });
 
-  it("用户「从这里继续」后入口②说明当前从哪个历史片段继续", async () => {
+  it("用户「从这里继续」后接续行说明当前从哪个历史片段继续（唯一显示处）", async () => {
     const w = mountDock();
     const session = useSessionStore();
     session.setAnchor("t1", "f13", "话题A", { id: "f13", title: "Anchor 生命周期" });
     session.anchorHistoric = true;
     await nextTick();
+    // 话题栏不再有第二份锚点胶囊；起点只在输入框上方
     expect(w.find(".topic-anchor, [data-test='topic-anchor']").exists()).toBe(false);
-    const panel = await openContinuation(w);
-    expect(panel.text()).toContain("Anchor 生命周期");
-    expect(panel.text()).toContain("下一条消息会从这里继续");
+    const strip = w.find('[data-test="continuation-strip"]');
+    expect(strip.exists()).toBe(true);
+    expect(strip.text()).toContain("Anchor 生命周期");
+    expect(strip.text()).toContain("下一条消息");
     expect(w.text()).not.toContain("anchor_fragment_id");
     w.unmount();
   });
@@ -264,9 +263,9 @@ describe("话题位置与输入提示（v2：入口② + 输入区）", () => {
     session.setAnchor("t1", "f13", "话题A", { id: "f13", title: null });
     session.anchorHistoric = true;
     await nextTick();
-    const panel = await openContinuation(w);
-    expect(panel.text()).toContain("当前位置停在历史片段上");
-    expect(panel.text()).toContain("下一条消息会从这里继续");
+    expect(w.find('[data-test="continuation-strip"]').text()).toContain(
+      "下一条消息将从所选历史继续",
+    );
     w.unmount();
   });
 
@@ -276,13 +275,13 @@ describe("话题位置与输入提示（v2：入口② + 输入区）", () => {
     session.setAnchor("t1", "f13", "话题A", { id: "f13", title: "Anchor 生命周期" });
     session.anchorHistoric = true;
     await nextTick();
-    expect(w.find('[data-entry="continuation"]').exists()).toBe(true);
+    expect(w.find('[data-test="continuation-strip"]').exists()).toBe(true);
 
     // 后端在成功一轮后推送 historic=false 的 ANCHOR 事件
     session.setAnchor("t1", "f20", "话题A", { id: "f20", title: null });
     session.anchorHistoric = false;
     await nextTick();
-    expect(w.find('[data-entry="continuation"]').exists()).toBe(false);
+    expect(w.find('[data-test="continuation-strip"]').exists()).toBe(false);
     w.unmount();
   });
 
@@ -292,14 +291,55 @@ describe("话题位置与输入提示（v2：入口② + 输入区）", () => {
     session.setAnchor("t1", "f13", "话题A", { id: "f13", title: "Anchor 生命周期" });
     session.anchorHistoric = true;
     await nextTick();
-    const panel = await openContinuation(w);
-    const beforeText = panel.text();
-    // 没有任何 ANCHOR 事件 → 提示内容保持不变（只读检索不改变起点）
+    const before = w.find('[data-test="continuation-strip"]').text();
     await nextTick();
-    expect(w.find(".panel").text()).toBe(beforeText);
+    expect(w.find('[data-test="continuation-strip"]').text()).toBe(before);
     w.unmount();
   });
 });
+
+describe("输入区附件入口：动作直写、聚焦边界只有一层", () => {
+  const SFC = readFileSync(
+    resolve(process.cwd(), "src/components/Composer.vue"),
+    "utf8",
+  );
+
+  it("回形针菜单只保留两个动作，不再各带复述操作的副注", async () => {
+    const w = mount(Composer, { global: { plugins: [createPinia()] } });
+    await nextTick();
+    await w.find(".attach-circle").trigger("click");
+    await flushPromises();
+    const items = w.findAll(".attach-menu-item");
+    expect(items.length).toBe(2);
+    expect(items[0].text()).toContain("选择本地文件");
+    expect(items[1].text()).toContain("从路径添加");
+    expect(w.findAll(".ami-note").length, "菜单项不应再有副注").toBe(0);
+    expect(w.find(".attach-menu").text()).not.toContain("拖入也可以");
+    expect(w.find(".attach-menu").text()).not.toContain("粘贴路径后回车");
+    w.unmount();
+  });
+
+  it("输入区不再有泛化的「QIO 会怎么读图片 / 音频 / 视频」常驻说明", async () => {
+    // 逐文件真实事实由 AttachmentChip / MessageItem 承担（C2）；
+    // 输入区不再保留 data-test="attach-capability" 的折叠说明。
+    expect(SFC).not.toContain('data-test="attach-capability"');
+    expect(SFC).not.toContain("attach-capability-note");
+    expect(SFC).not.toContain("MEDIA_CAPABILITY_HINT");
+  });
+
+  it("聚焦边界：只由胶囊外框强调一层，内层 textarea 不叠边框 / 光晕 / 焦点环", () => {
+    const pill = /\.input-pill:focus-within\s*\{([^}]*)\}/.exec(SFC)?.[1] ?? "";
+    expect(pill).toContain("border-color: var(--accent)");
+    expect(pill, "外框只强调颜色一层").not.toContain("box-shadow");
+    expect(pill).not.toContain("outline");
+    const textareaFocus =
+      /\.composer textarea\.qio-input:focus,[\s\S]*?\{([^}]*)\}/.exec(SFC)?.[1] ?? "";
+    expect(textareaFocus).toContain("border: 0");
+    expect(textareaFocus).toContain("box-shadow: none");
+    expect(textareaFocus).toContain("outline: none");
+  });
+});
+
 
 describe("Composer 草稿连续性（P0：草稿不能因为切页或失败而消失）", () => {
   it("打开设置再返回（组件卸载重建）后草稿仍在", async () => {
