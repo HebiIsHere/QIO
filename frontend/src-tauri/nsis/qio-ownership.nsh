@@ -16,7 +16,8 @@
 ;   1. 先问帮助程序 --check-only（**只读**、绝不动进程）：本安装实例的壳还在不在？
 ;   2. 在 → 保持模板行为：交互卸载弹原来的确认框，静默卸载直接收；收的时候调
 ;      --close-installation --allow-main-exe（按 lease 里的 shell 记录发 WM_CLOSE，超时才
-;      taskkill /PID <pid>；绝不按名字）。
+;      taskkill /PID <pid>；绝不按名字）。助手返回 0（收干净了）→ **继续卸载**；
+;      非 0 → 保持模板的失败分支（Abort）。
 ;   3. 不在 / 记录对不上 / 帮助程序缺失 / nsExec 起不来 → **什么都不做**，直接往下走。
 ;      宁可留下删不掉的文件，也不误杀别的安装的进程。
 ;
@@ -26,18 +27,23 @@
 !macro QIO_CloseMainExeIfOwned
   !define QIO_UID ${__LINE__}
   nsExec::ExecToStack '"$INSTDIR\qio-uninstall-helper.exe" --check-only --install-dir "$INSTDIR" --json'
-  Pop $9 ; nsExec 返回（ok / error / timeout）
-  Pop $8 ; 退出码（0 = 本安装实例的壳在跑；3 = 无法确认/没在跑）
-  Pop $7 ; 一行诊断
-  StrCmp $8 "0" 0 qio_main_skip_${QIO_UID}
+  ; nsExec::ExecToStack 只压两项（NSIS 官方文档）：先 Pop 退出状态，再 Pop 输出。
+  Pop $9 ; 退出状态（0 = 本安装实例的壳在跑；3 = 无法确认；error / timeout = 没能执行）
+  Pop $8 ; 一行诊断输出（已脱敏，不含密钥）
+  StrCmp $9 "0" 0 qio_main_skip_${QIO_UID}
     IfSilent qio_main_kill_${QIO_UID}
     ${IfThen} $PassiveMode != 1 ${|} MessageBox MB_OKCANCEL $R2 IDOK qio_main_kill_${QIO_UID} IDCANCEL qio_main_cancel_${QIO_UID} ${|}
   qio_main_kill_${QIO_UID}:
     nsExec::ExecToStack '"$INSTDIR\qio-uninstall-helper.exe" --close-installation --allow-main-exe --install-dir "$INSTDIR" --timeout-ms 8000 --json'
-    Pop $6
-    Pop $5
-    Pop $4
-    StrCmp $5 "0" 0 qio_main_failed_${QIO_UID}
+    Pop $6 ; 退出状态（0 = 本安装实例的进程已按归属收掉；3 = 失败；error / timeout = 没能执行）
+    Pop $5 ; 一行诊断输出（已脱敏，不含密钥）
+    ; #14：nsExec 只压两项，第一次 Pop 是退出状态、第二次是输出；
+    ; 旧写法多 Pop 一次，把 JSON 输出当退出码跟 "0" 比，永远不相等，于是成功也走失败分支。
+    ; 另外 StrCmp 相等时跳**第二个**操作数，0 / 空串是 NSIS 的「不跳」哨兵 ——
+    ; 成功与失败必须各给一个显式标签，成功路径不能再落进下一行的失败标签。
+    StrCmp $6 "0" qio_main_ok_${QIO_UID} qio_main_failed_${QIO_UID}
+  qio_main_ok_${QIO_UID}:
+    Goto qio_main_continue_${QIO_UID}
   qio_main_failed_${QIO_UID}:
     IfSilent qio_main_silent_${QIO_UID} qio_main_ui_${QIO_UID}
   qio_main_silent_${QIO_UID}:
@@ -52,6 +58,8 @@
     Abort $R3
   qio_main_cancel_${QIO_UID}:
     Abort $R1
+  ; 助手成功（或没在跑的实例）落在这里：什么都不做，回到卸载段继续删。
+  qio_main_continue_${QIO_UID}:
   qio_main_skip_${QIO_UID}:
   !undef QIO_UID
 !macroend
