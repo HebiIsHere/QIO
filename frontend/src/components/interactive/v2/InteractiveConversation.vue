@@ -840,7 +840,7 @@ function onComposerPointerDown(): void {
     </div>
 
     <!-- 操作行：左＝真实状态；中＝常驻把手（绝对居中，不随左右内容宽度偏移）；右＝板面工具。
-         模式切换由 BoardToolbar 的 #mode-switch 槽放在「添加」按钮左边（2026-12-05 用户指定）。 -->
+         模式切换不在这一行：它只出现在顶部全局栏（品牌右侧、搜索左侧），底部不再有第二份。 -->
     <div ref="railEl" class="ic-rail" data-ic-rail>
       <div class="ic-rail-left">
         <span v-if="statusText" class="ic-status mono" data-ic-status role="status">{{ statusText }}</span>

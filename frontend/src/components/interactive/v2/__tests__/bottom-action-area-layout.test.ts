@@ -98,9 +98,14 @@ describe("操作行：状态 / 中常驻把手 / 右侧板面工具；模式切�
     expect(view).toContain("BoardToolbar");
     expect(view).toMatch(/<BoardToolbar[\s\S]{0,200}rail/);
     expect(view).not.toContain("<template #composer-leading>");
-    // 全局栏：只有互动路由渲染，位置贴近品牌、在搜索左侧。
+    // 全局栏：只有互动路由渲染；品牌右侧、搜索左侧由左区真实 flex 布局决定。
     expect(chrome).toContain('<ConversationModeSwitch v-if="isInteractive" class="chrome-mode-switch" />');
-    expect(block(chrome, ".chrome-mode-switch")).toContain("left: 207px");
+    expect(chrome).toContain('class="chrome-left"');
+    expect(block(chrome, ".chrome-mode-switch")).toContain("position: static");
+    // PR #12 的绝对 left:207px 是临时基线：已由真实三区布局取代
+    expect(chrome).not.toContain("left: 207px");
+    // 互动对话壳的过期说明已改正：模式切换不再由 BoardToolbar 的 #mode-switch 槽承载
+    expect(conversation).not.toContain("#mode-switch");
   });
 });
 

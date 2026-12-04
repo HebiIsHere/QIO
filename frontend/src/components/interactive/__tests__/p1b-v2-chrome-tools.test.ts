@@ -13,6 +13,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { nextTick } from "vue";
 import InteractiveChromeTools from "../v2/InteractiveChromeTools.vue";
 import { saveStatusView } from "../v2/saveStatus";
+import { CHROME_SEARCH_COMPACT_BELOW, chromeSearchLayout } from "../v2/chromePlacement";
 import { useInteractiveStore } from "../../../stores/interactive";
 import * as board from "../../../interactive/board";
 
@@ -356,5 +357,137 @@ describe("InteractiveChromeTools：板内搜索（内联输入）", () => {
     expect(left).toBeGreaterThanOrEqual(8);
     expect(left + width).toBeLessThanOrEqual(480 - 8);
     expect(width).toBeLessThanOrEqual(480 - 16);
+  });
+});
+describe("中区太窄时的紧凑搜索入口（PDF 05 窄窗）", () => {
+  /** 让挂载点量到真实中区宽度（jsdom 没有排版，按真实浏览器的 clientWidth 喂）。 */
+  function setMiddleWidth(px: number): void {
+    Object.defineProperty(target!, "clientWidth", { configurable: true, get: () => px });
+    window.dispatchEvent(new Event("resize"));
+  }
+
+  it("纯函数：宽度未知时保持完整搜索（不误判紧凑）；真实 0 宽/低于阈值缩成入口", () => {
+    // 未知（宿主还没出现 / jsdom 没有排版）：不能凭空出现入口
+    expect(chromeSearchLayout(undefined)).toEqual({ compact: false });
+    expect(chromeSearchLayout(null)).toEqual({ compact: false });
+    expect(chromeSearchLayout(Number.NaN)).toEqual({ compact: false });
+    // 真实量到的 0px（被左右两侧挤没了）必须缩成入口，否则控件会溢出压到右侧动作
+    expect(chromeSearchLayout(0).compact).toBe(true);
+    expect(chromeSearchLayout(CHROME_SEARCH_COMPACT_BELOW - 1).compact).toBe(true);
+    expect(chromeSearchLayout(CHROME_SEARCH_COMPACT_BELOW).compact).toBe(false);
+    expect(chromeSearchLayout(420).compact).toBe(false);
+  });
+
+  it("宽中区：输入框直接可见，没有多余的放大镜入口", async () => {
+    await mountTools();
+    expect(pickOrFail("[data-iw-chrome-tools]").getAttribute("data-compact")).toBe("false");
+    expect(pick("[data-iw-chrome-search-toggle]")).toBeNull();
+    const field = pickOrFail<HTMLElement>("[data-iw-chrome-search-field]");
+    expect(field.style.display).not.toBe("none");
+  });
+
+  it("窄中区：搜索缩成放大镜入口；保存文字收起但状态与失败重试仍可达", async () => {
+    store.saveStatus = "error";
+    store.saveError = "本机磁盘写满";
+    await mountTools();
+    setMiddleWidth(120);
+    await settle();
+
+    const tools = pickOrFail("[data-iw-chrome-tools]");
+    expect(tools.getAttribute("data-compact")).toBe("true");
+    // 输入框让位给入口；入口可点、可访问名称完整
+    expect(pickOrFail<HTMLElement>("[data-iw-chrome-search-field]").style.display).toBe("none");
+    const toggle = pickOrFail<HTMLButtonElement>("[data-iw-chrome-search-toggle]");
+    expect(toggle.getAttribute("aria-label")).toBe("搜索板面");
+    // 保存状态仍可被读屏拿到（文字收起不等于状态消失），失败重试仍在
+    const save = pickOrFail("[data-iw-chrome-save]");
+    expect(save.getAttribute("role")).toBe("status");
+    expect(save.getAttribute("aria-label")).toContain("保存失败");
+    const retry = pickOrFail<HTMLButtonElement>("[data-iw-chrome-save-retry]");
+    expect(retry.getAttribute("aria-label")).toContain("重试保存");
+  });
+
+  it("点开放大镜：同一份输入与关键词聚焦；Esc 收起并把焦点还给入口", async () => {
+    store.board = board.addCard(board.emptyState("board_t"), {
+      kind: "text",
+      content: "预算表要重做",
+    });
+    await mountTools();
+    setMiddleWidth(120);
+    await settle();
+
+    pickOrFail<HTMLButtonElement>("[data-iw-chrome-search-toggle]").click();
+    await settle();
+    const input = pickOrFail<HTMLInputElement>("[data-iw-chrome-search-input]");
+    expect(pickOrFail<HTMLElement>("[data-iw-chrome-search-field]").style.display).not.toBe("none");
+    expect(document.activeElement).toBe(input);
+    // 展开后入口收起，同一时间只有一份搜索可见
+    expect(pick("[data-iw-chrome-search-toggle]")).toBeNull();
+
+    await typeQuery("预算");
+    expect(pick("[data-iw-chrome-search-results]")).not.toBeNull();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await settle();
+    // 第一层 Esc 只收结果，输入与关键词保留（还能继续改词）
+    expect(pick("[data-iw-chrome-search-results]")).toBeNull();
+    expect(pickOrFail<HTMLElement>("[data-iw-chrome-search-field]").style.display).not.toBe("none");
+    expect(document.activeElement).toBe(input);
+
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await settle();
+    // 第二层 Esc 收起入口，焦点回放大镜；关键词仍在（下次打开继续用）
+    expect(pickOrFail<HTMLElement>("[data-iw-chrome-search-field]").style.display).toBe("none");
+    const toggle = pickOrFail<HTMLButtonElement>("[data-iw-chrome-search-toggle]");
+    expect(document.activeElement).toBe(toggle);
+    expect(pickOrFail<HTMLInputElement>("[data-iw-chrome-search-input]").value).toBe("预算");
+  });
+
+  it("中文输入法组字中按 Esc 只取消选字：不收起结果、不收起入口", async () => {
+    store.board = board.addCard(board.emptyState("board_t"), { kind: "text", content: "预算表要重做" });
+    await mountTools();
+    setMiddleWidth(120);
+    await settle();
+    pickOrFail<HTMLButtonElement>("[data-iw-chrome-search-toggle]").click();
+    await settle();
+    await typeQuery("预算");
+    expect(pick("[data-iw-chrome-search-results]")).not.toBeNull();
+
+    const input = pickOrFail<HTMLInputElement>("[data-iw-chrome-search-input]");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }));
+    await settle();
+    // 组字优先：结果层与入口都保持打开（用户还在选字）
+    expect(pick("[data-iw-chrome-search-results]")).not.toBeNull();
+    expect(pickOrFail<HTMLElement>("[data-iw-chrome-search-field]").style.display).not.toBe("none");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("点外部收起紧凑入口（结果同时收起）；用户点到别的控件时不抢焦点", async () => {
+    store.board = board.addCard(board.emptyState("board_t"), { kind: "text", content: "预算表要重做" });
+    await mountTools();
+    setMiddleWidth(120);
+    await settle();
+    pickOrFail<HTMLButtonElement>("[data-iw-chrome-search-toggle]").click();
+    await settle();
+    await typeQuery("预算");
+
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await settle();
+    expect(pick("[data-iw-chrome-search-results]")).toBeNull();
+    expect(pickOrFail<HTMLElement>("[data-iw-chrome-search-field]").style.display).toBe("none");
+    expect(pick("[data-iw-chrome-search-toggle]")).not.toBeNull();
+  });
+
+  it("中区变宽后自动回到完整输入（同一份关键词与结果）", async () => {
+    store.board = board.addCard(board.emptyState("board_t"), { kind: "text", content: "预算表要重做" });
+    await mountTools();
+    setMiddleWidth(120);
+    await settle();
+    expect(pickOrFail("[data-iw-chrome-tools]").getAttribute("data-compact")).toBe("true");
+
+    setMiddleWidth(420);
+    await settle();
+    expect(pickOrFail("[data-iw-chrome-tools]").getAttribute("data-compact")).toBe("false");
+    expect(pickOrFail<HTMLElement>("[data-iw-chrome-search-field]").style.display).not.toBe("none");
+    expect(pick("[data-iw-chrome-search-toggle]")).toBeNull();
   });
 });

@@ -153,6 +153,19 @@ async function emitCloseRequested() {
 
 const TITLEBAR_PROPERTY = "--titlebar-height";
 
+/* ---- 源码级守卫：真实三区布局不再靠绝对定位互相让位（PDF 05） ---- */
+const CHROME_SOURCE = readFileSync(
+  resolve(process.cwd(), "src/components/WindowChrome.vue"),
+  "utf8",
+);
+
+/** 取第一条命中「选择器 + {」的样式块内容（选择器按字面量匹配；与 p1a 守卫同一套写法）。 */
+function cssBlock(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = CHROME_SOURCE.match(new RegExp(escaped + "\\s*\\{([^}]*)\\}"));
+  return match?.[1] ?? "";
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   resetQuitGuard();
@@ -255,6 +268,86 @@ it("设置页也使用同一条全局栏：不显示设置入口，但标志 / �
     expect(w.find(".window-controls").element.closest("[data-tauri-drag-region]")).toBeNull();
     expect(w.find('button[aria-label="设置"]').element.closest("[data-tauri-drag-region]")).toBeNull();
     expect(w.find(".brand").element.closest("[data-tauri-drag-region]")).toBeNull();
+    w.unmount();
+  });
+});
+
+describe("PDF 05：品牌 / 中区 / 右侧动作的真三分区布局", () => {
+  it("全局栏是 grid：左 auto（品牌 + 互动模式入口）· 中 minmax(0,1fr)（搜索/保存挂载点）· 右 auto（问题/权限/设置）；不再绝对定位互相压", () => {
+    const bar = cssBlock(".window-chrome.conversation-bar");
+    expect(bar, ".window-chrome.conversation-bar 样式块").toBeTruthy();
+    expect(bar).toContain("display: grid");
+    expect(bar).toMatch(/grid-template-columns:\s*auto minmax\(0, 1fr\) auto/);
+
+    // 左区：品牌与互动页模式入口是一个真实 flex 组；整组不吃点击，空白仍归拖动面
+    const left = cssBlock(".chrome-left");
+    expect(left, ".chrome-left 样式块").toBeTruthy();
+    expect(left).toContain("display: flex");
+    expect(left).toMatch(/pointer-events:\s*none/);
+
+    // 中区：挂载点占第 2 列、自身不吃点击（只有真实控件接收），可被压缩到 0 以下
+    const extra = cssBlock(".chrome-extra");
+    expect(extra).toMatch(/grid-column:\s*2/);
+    expect(extra).toMatch(/min-width:\s*0/);
+    expect(extra).toMatch(/pointer-events:\s*none/);
+
+    // 右区：真实 flex 行（问题入口 / 权限文字 / 设置 / 窗口按钮）
+    const actions = cssBlock(".conversation-bar .chrome-actions");
+    expect(actions, ".conversation-bar .chrome-actions 样式块").toBeTruthy();
+    expect(actions).toMatch(/grid-column:\s*3/);
+    expect(actions).toMatch(/justify-self:\s*end/);
+
+    // PR #12 的绝对 left:207px / 64px 与媒体查询是临时基线：已不存在
+    expect(CHROME_SOURCE).not.toContain("left: 207px");
+    expect(CHROME_SOURCE).not.toContain("left: 64px");
+  });
+
+  it("互动页模式入口在左区：品牌右侧、搜索左侧，位置由 flex 决定而不是绝对 left", () => {
+    const mode = cssBlock(".conversation-bar .chrome-mode-switch");
+    expect(mode, ".conversation-bar .chrome-mode-switch 样式块").toBeTruthy();
+    expect(mode).toMatch(/position:\s*static/);
+    // 可点：整组 pointer-events:none 里只有它重新打开命中
+    expect(mode).toMatch(/pointer-events:\s*auto/);
+    expect(CHROME_SOURCE).toContain('class="chrome-left"');
+  });
+
+  it("窗口按钮的真实宽度从右区里让出：壳里给三键留出固定宽度，右区动作不被压到窗口按钮下面", () => {
+    // 3 × 44px 窗口按钮 + 8px 右缘 + 12px 间隔 = 152px：用容器 padding 真实让位
+    const withControls = cssBlock(".window-chrome.conversation-bar.with-window-controls");
+    expect(withControls, "带窗口控制的全局栏样式块").toBeTruthy();
+    expect(withControls).toMatch(/padding-right:\s*152px/);
+    expect(CHROME_SOURCE).toContain("'with-window-controls': inShell");
+    // 浏览器预览（无窗口按钮）不白让位
+    expect(cssBlock(".window-chrome.conversation-bar")).toMatch(/padding:\s*0 20px 0 18px/);
+  });
+
+  it("新可见控件都登记进命中区：模式按钮 / 窄态搜索按钮 / 搜索输入 / 保存失败重试 / 权限文字", () => {
+    const holes = CHROME_SOURCE.slice(
+      CHROME_SOURCE.indexOf("const nodes = root.querySelectorAll"),
+    );
+    expect(holes).toContain(".chrome-mode-switch .mode-btn");
+    expect(holes).toContain("#qio-interactive-chrome-extra .iw-search-field");
+    expect(holes).toContain("#qio-interactive-chrome-extra .iw-search-toggle");
+    expect(holes).toContain("#qio-interactive-chrome-extra .iw-save-retry");
+    expect(holes).toContain(".chrome-mode");
+    // 权限文字是按钮：父级 .chrome-actions 关了命中，它必须自己打开，否则点不到
+    expect(cssBlock(".chrome-mode")).toMatch(/pointer-events:\s*auto/);
+  });
+
+  it("DOM：品牌 + 模式入口同属左区，左区在搜索挂载点之前，挂载点仍在拖动面的兄弟层", async () => {
+    setRouteName("interactive");
+    const w = await mountChrome();
+    const left = w.find(".chrome-left");
+    expect(left.exists()).toBe(true);
+    expect(left.find(".brand").exists()).toBe(true);
+    expect(left.find(".chrome-mode-switch").exists()).toBe(true);
+    const extra = w.find("#qio-interactive-chrome-extra");
+    expect(extra.exists()).toBe(true);
+    expect(
+      left.element.compareDocumentPosition(extra.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // 挂载点仍是拖动面的兄弟（命中区按真实矩形上报，不能藏进拖动面里）
+    expect(extra.element.closest("[data-tauri-drag-region]")).toBeNull();
     w.unmount();
   });
 });
@@ -421,21 +514,25 @@ describe("WindowChrome ask 确认框（壳侧判定，前端只做 UI）", () =>
 });
 
 describe("12：设置页搜索框的标题栏命中区", () => {
-  const SOURCE = readFileSync(
-    resolve(process.cwd(), "src/components/WindowChrome.vue"),
-    "utf8",
-  );
-
-  it("只把真实输入条上报为可点区域，空白仍归拖动面", () => {
+  it("只把真实输入条上报为可点区域，中区空白仍归拖动面", () => {
     // 命中区选择器必须指向输入条，而不是整个 50px 高的宿主（否则标题条中段拖不动）。
-    expect(SOURCE).toContain("#qio-settings-chrome-search .set-search__bar");
-    expect(SOURCE).toContain("pointer-events: none");
-    expect(SOURCE).toContain("pointer-events: auto");
+    expect(CHROME_SOURCE).toContain("#qio-settings-chrome-search .set-search__bar");
+    // 宿主自身不吃点击；真实输入条重新打开命中
+    expect(cssBlock(".chrome-extra")).toMatch(/pointer-events:\s*none/);
+    expect(cssBlock(".settings-chrome-search :deep(.set-search__bar)")).toMatch(
+      /pointer-events:\s*auto/,
+    );
   });
 
-  it("窄窗口为品牌与右侧权限 / 窗口按钮留出间距", () => {
-    expect(SOURCE).toMatch(/@media \(max-width: 900px\)[\s\S]*?left: 210px/);
-    expect(SOURCE).toMatch(/@media \(max-width: 760px\)[\s\S]*?left: 72px/);
+  it("窄窗宽度由真实中区列决定：不再用绝对 left / right 让位，搜索框只在中区里收缩", () => {
+    const bar = cssBlock(".window-chrome.conversation-bar");
+    expect(bar).toMatch(/minmax\(0, 1fr\)/);
+    // 旧的绝对让位（left:210 / left:72 / right:300 等）已移除：中区宽度是网格算出来的
+    expect(CHROME_SOURCE).not.toMatch(/left:\s*210px/);
+    expect(CHROME_SOURCE).not.toContain("left: 72px");
+    expect(cssBlock(".settings-chrome-search :deep(.set-search__bar)")).toMatch(
+      /width:\s*min\(320px, 100%\)/,
+    );
   });
 });
 

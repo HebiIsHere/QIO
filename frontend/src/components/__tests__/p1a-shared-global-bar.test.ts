@@ -254,18 +254,37 @@ describe("互动页搜索 / 保存状态挂载点", () => {
     probe.unmount();
   });
 
-  it("挂载点样式：显式恢复命中、允许溢出、不建立 fixed 包含块、只占内容宽度", () => {
+  it("挂载点占中区真实列宽：宿主自身不吃点击、可被压缩、允许溢出、不建立 fixed 包含块", () => {
     const block = cssBlock(".chrome-extra");
     expect(block, ".chrome-extra 样式块").toBeTruthy();
-    // 命中：拖动面是兄弟，挂载点自己重新打开 pointer-events，z-index 压过拖动面
-    expect(block).toMatch(/pointer-events:\s*auto/);
+    // 中区 = grid 的第 2 列（auto · minmax(0,1fr) · auto 的中间列），宽度由真实布局算出来
+    expect(block).toMatch(/grid-column:\s*2/);
+    expect(block).toMatch(/min-width:\s*0/);
     expect(block).toMatch(/z-index:\s*1/);
+    // 宿主自身不吃点击：中区空白仍归拖动面；真实控件在自己的样式里重新打开命中
+    expect(block).toMatch(/pointer-events:\s*none/);
     // 搜索结果浮层不被挂载点裁切
     expect(block).toMatch(/overflow:\s*visible/);
     // 不用 transform：否则 B 的 fixed 浮层会被重新锚定到这个容器上，位置和裁切都变了
     expect(block).not.toMatch(/transform:/);
-    // 只占自身内容宽度：空容器与两侧留白仍归拖动面，整条栏照样能拖
-    expect(block).toMatch(/width:\s*fit-content/);
+    // 旧行为被本项否定：曾经写死 width:fit-content 并按绝对居中，和右侧动作互相压。
+    expect(block).not.toMatch(/width:\s*fit-content/);
+    expect(block).not.toContain("position: absolute");
+  });
+
+  it("中区宽度由网格约束而不是绝对定位：临时基线 left:207/64 已删除", () => {
+    expect(CHROME_SOURCE).toMatch(/grid-template-columns:\s*auto minmax\(0, 1fr\) auto/);
+    expect(CHROME_SOURCE).not.toContain("left: 207px");
+    expect(CHROME_SOURCE).not.toContain("left: 64px");
+    // 互动页中区内容控件（搜索/保存）必须重新打开命中，否则父级 pointer-events:none 会吞掉点击
+    const tools = readFileSync(
+      resolve(process.cwd(), "src/components/interactive/v2/InteractiveChromeTools.vue"),
+      "utf8",
+    );
+    for (const selector of [".iw-search-field", ".iw-save-retry", ".iw-search-toggle"]) {
+      expect(tools, selector).toContain(selector);
+    }
+    expect(tools).toMatch(/\.iw-search-field\s*\{[^}]*pointer-events:\s*auto/);
   });
 
   it("全局栏本身在互动路由不裁剪挂载点的溢出（浮层可越出栏外）", () => {

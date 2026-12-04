@@ -15,15 +15,17 @@
     失败原因一句话，完整原文放 title。
 -->
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useInteractiveStore } from "../../../stores/interactive";
 import { CARD_KIND_LABELS, cardById, searchCards } from "../../../interactive/board";
 import { vQioScrollbar } from "../../../composables/useQioScrollbars";
+import { vQioTip } from "../../../composables/useQioTip";
 import {
   CHROME_POPOVER_GAP,
   CHROME_POPOVER_MARGIN,
   CHROME_SEARCH_MAX_WIDTH,
   CHROME_SEARCH_WIDTH,
+  chromeSearchLayout,
   placeChromePopover,
   type ChromePopoverPlacement,
 } from "./chromePlacement";
@@ -41,6 +43,59 @@ const props = withDefaults(
 
 const store = useInteractiveStore();
 const mountTarget = useChromeExtraTarget(() => props.target);
+
+/* ── 中区真实宽度 → 搜索呈现方式（PDF 05 窄窗） ─────────────────────────
+ * 顶栏中区是网格的 minmax(0,1fr) 列：宽度由品牌/模式入口与右侧动作真实挤出，
+ * 不是视口宽度。宽度够时输入框直接可见；低到放不下「点得到的输入」时先由 flex
+ * 把输入适度缩短，再缩成放大镜入口（同一份 input / 关键词 / 结果，打开即聚焦）。
+ * 宽度未知（jsdom 无排版、宿主还没出现）时按完整输入处理，避免凭空出现入口。
+ */
+const compact = ref(false);
+/** 紧凑入口是否已展开成输入（非紧凑时恒为 false，输入一直可见）。 */
+const compactOpen = ref(false);
+const searchFieldVisible = computed(() => !compact.value || compactOpen.value);
+const toggleEl = ref<HTMLButtonElement | null>(null);
+let middleObserver: ResizeObserver | null = null;
+let observedHost: HTMLElement | null = null;
+
+/** 应用一次真实中区宽度（含真实的 0px：被左右区挤没时也要收成入口）。 */
+function applyMiddleWidth(width: number): void {
+  const wasCompact = compact.value;
+  compact.value = chromeSearchLayout(width).compact;
+  if (compact.value && !wasCompact) {
+    /* 正在输入时窗口变窄：不要因为收起入口而把用户手里的输入打断 */
+    const active = typeof document === "undefined" ? null : document.activeElement;
+    if (expanded.value || active === inputEl.value) compactOpen.value = true;
+  }
+  if (!compact.value) compactOpen.value = false;
+}
+
+function measureMiddleWidth(): void {
+  const host = mountTarget.value;
+  if (!host) return;
+  const width = host.clientWidth || Math.round(host.getBoundingClientRect().width);
+  /* jsdom 没有排版（读到 0 且没有 ResizeObserver）：保持“未知”，不误判成紧凑。 */
+  if (width <= 0 && typeof ResizeObserver !== "function") return;
+  applyMiddleWidth(width);
+}
+
+function observeMiddleWidth(): void {
+  const host = mountTarget.value;
+  if (host === observedHost) return;
+  middleObserver?.disconnect();
+  observedHost = host;
+  if (host && typeof ResizeObserver === "function") {
+    middleObserver = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect?.width;
+      applyMiddleWidth(
+        typeof width === "number" && Number.isFinite(width)
+          ? Math.round(width)
+          : (host?.clientWidth ?? 0),
+      );
+    });
+    middleObserver.observe(host);
+  }
+}
 
 /* ── 唯一保存状态 ──────────────────────────────────────────────────────── */
 const saveView = computed(() =>
@@ -156,11 +211,30 @@ function updatePlacement(): void {
 }
 
 function onDocumentPointerDown(event: Event): void {
-  if (!expanded.value) return;
+  if (!expanded.value && !compactOpen.value) return;
   const target = event.target as Node | null;
   if (!target) return;
-  if (fieldEl.value?.contains(target) || resultsEl.value?.contains(target)) return;
+  if (
+    fieldEl.value?.contains(target) ||
+    resultsEl.value?.contains(target) ||
+    toggleEl.value?.contains(target)
+  ) {
+    return;
+  }
+  const compactWasOpen = compact.value && compactOpen.value;
   closeResults();
+  if (!compactWasOpen) return;
+  compactOpen.value = false;
+  /* 外点关闭后如果焦点落在空白（body）或还留在被收起的输入上，把它还给入口；
+     用户点到别的可聚焦控件（板面、按钮）时不抢焦点。 */
+  if (typeof window !== "undefined") {
+    window.setTimeout(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body || active === inputEl.value) {
+        toggleEl.value?.focus();
+      }
+    }, 0);
+  }
 }
 
 function addGlobalListeners(): void {
@@ -196,11 +270,27 @@ function closeResults(): void {
   removeGlobalListeners();
 }
 
+/** 中文输入法组字中的按键（含 Esc 取消选字）属于输入法，不能当成搜索面板操作。 */
+function isComposingKey(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
 function onInputKeydown(event: KeyboardEvent): void {
   if (event.key === "Escape") {
-    // Esc 只收结果：不让板面把它当成「取消拖动 / 清空选择」
+    if (isComposingKey(event)) return;
+    // Esc 不让板面把它当成「取消拖动 / 清空选择」
     event.stopPropagation();
     event.preventDefault();
+    // 第一层：只收结果（关键词与输入保留，还能继续改词）
+    if (resultsOpen.value) {
+      closeResults();
+      return;
+    }
+    // 第二层（窄中区）：收起放大镜入口，焦点回入口
+    if (compact.value && compactOpen.value) {
+      void collapseCompact(true);
+      return;
+    }
     closeResults();
     return;
   }
@@ -255,19 +345,73 @@ function locate(hit: Hit): void {
   );
 }
 
-onBeforeUnmount(removeGlobalListeners);
+/** 窄中区的放大镜入口：展开/收起同一份输入（关键词、结果都不重建）。 */
+async function collapseCompact(focusEntry: boolean): Promise<void> {
+  if (!compact.value || !compactOpen.value) return;
+  compactOpen.value = false;
+  closeResults();
+  if (focusEntry) {
+    await nextTick();
+    toggleEl.value?.focus();
+  }
+}
+
+function toggleCompactSearch(): void {
+  if (compactOpen.value) {
+    void collapseCompact(true);
+    return;
+  }
+  compactOpen.value = true;
+  void nextTick().then(() => {
+    updatePlacement();
+    focusInput();
+  });
+}
+
+onMounted(() => {
+  if (typeof window !== "undefined") window.addEventListener("resize", measureMiddleWidth);
+  void nextTick(() => {
+    observeMiddleWidth();
+    measureMiddleWidth();
+  });
+});
+
+watch(mountTarget, () => {
+  void nextTick(() => {
+    observeMiddleWidth();
+    measureMiddleWidth();
+  });
+});
+
+onBeforeUnmount(() => {
+  if (typeof window !== "undefined") window.removeEventListener("resize", measureMiddleWidth);
+  middleObserver?.disconnect();
+  middleObserver = null;
+  observedHost = null;
+  removeGlobalListeners();
+});
 </script>
 
 <template>
-  <!-- 顶栏里的控件：内联搜索 + 唯一保存状态（不接管拖动面，pointer-events 只作用于自己） -->
+  <!--
+    顶栏中区里的控件：内联搜索 + 唯一保存状态。
+    宿主（#qio-interactive-chrome-extra）自己是 pointer-events:none，这里只让真实控件
+    接收点击，中区空白仍归拖动面。
+  -->
   <Teleport v-if="mountTarget" :to="mountTarget">
-    <div class="iw-chrome" data-iw-chrome-tools>
-      <div class="iw-save-group">
+    <div
+      class="iw-chrome"
+      data-iw-chrome-tools
+      :data-compact="compact ? 'true' : 'false'"
+      :data-search-open="compactOpen ? 'true' : 'false'"
+    >
+      <div class="iw-save-group" :data-tone="saveView.tone">
         <p
           class="iw-save"
           :data-tone="saveView.tone"
           data-iw-chrome-save
           role="status"
+          :title="saveView.text + (saveView.detail ? '（' + saveView.detail + '）' : '')"
           :aria-label="'保存状态：' + saveView.text + (saveView.detail ? '（' + saveView.detail + '）' : '')"
         >
           <span class="iw-dot" aria-hidden="true"></span>
@@ -285,10 +429,38 @@ onBeforeUnmount(removeGlobalListeners);
       </div>
 
       <!--
+        窄中区（真实列宽放不下可点的输入）：先缩成放大镜入口；
+        点开后仍是同一个输入框、同一个关键词，打开即聚焦。
+      -->
+      <button
+        v-if="compact && !compactOpen"
+        ref="toggleEl"
+        class="iw-search-toggle"
+        type="button"
+        data-iw-chrome-search-toggle
+        aria-label="搜索板面"
+        :aria-expanded="compactOpen ? 'true' : 'false'"
+        v-qio-tip="'搜索板内卡片（中区太窄时先收成入口）'"
+        @click="toggleCompactSearch"
+      >
+        <svg class="iw-search-toggle-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <circle cx="7" cy="7" r="4.1" fill="none" stroke="currentColor" stroke-width="1.4" />
+          <path
+            d="M10.1 10.1 13.8 13.8"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+
+      <!--
         内联搜索框：这里就是唯一的搜索入口（没有按钮、没有弹窗）。
         除 input 自己的 placeholder 外不渲染任何文字提示；放大镜图标在输入框内。
       -->
       <div
+        v-show="searchFieldVisible"
         ref="fieldEl"
         class="iw-search-field"
         data-iw-chrome-search-field
@@ -357,7 +529,7 @@ onBeforeUnmount(removeGlobalListeners);
 </template>
 
 <style scoped>
-/* ── 顶栏控件 ───────────────────────────────────────────────────────────── */
+/* ── 顶栏控件（中区真实宽度自适应）────────────────────────────────────── */
 .iw-chrome {
   display: flex;
   align-items: center;
@@ -365,8 +537,9 @@ onBeforeUnmount(removeGlobalListeners);
   height: 100%;
   min-width: 0;
   max-width: 100%;
-  /* 全局栏的拖动面是兄弟节点；这里只接收自己这一块区域的指针事件 */
-  pointer-events: auto;
+  /* 宿主 #qio-interactive-chrome-extra 是 pointer-events:none：这里只给真实控件
+     打开命中（搜索框 / 重试 / 放大镜入口），其余空白仍归拖动面。 */
+  pointer-events: none;
   font-family: var(--sans);
 }
 
@@ -375,6 +548,8 @@ onBeforeUnmount(removeGlobalListeners);
   align-items: center;
   gap: var(--sp-1);
   min-width: 0;
+  /* 正常保存文案可以被压缩（省略号），失败重试按钮 flex:none，始终可达 */
+  flex: 0 1 auto;
   max-width: min(300px, 30vw);
 }
 .iw-save {
@@ -415,6 +590,7 @@ onBeforeUnmount(removeGlobalListeners);
 /* 失败时唯一就地的重试入口：只在保存失败（tone=err）时出现 */
 .iw-save-retry {
   flex: none;
+  pointer-events: auto;
   font: inherit;
   font-size: var(--fs-xs);
   color: var(--text-strong);
@@ -430,15 +606,17 @@ onBeforeUnmount(removeGlobalListeners);
 
 /*
   内联搜索框（FU4）：初始较窄，点击 / 聚焦后加宽（宽度过渡）。
-  只有 input 自己；除 placeholder 外没有任何可见文字。
+  宽度不再读视口：由中区真实列宽决定 —— 先适度缩短（min 72px），
+  再缩成放大镜入口（见 .iw-search-toggle / [data-compact="true"]）。
 */
 .iw-search-field {
   position: relative;
   display: inline-flex;
   align-items: center;
-  flex: 0 1 auto;
-  width: 128px;
-  max-width: calc(100vw - 240px);
+  flex: 2 1 96px;
+  min-width: 72px;
+  max-width: 128px;
+  pointer-events: auto;
   height: 26px;
   padding: 0 var(--sp-2) 0 24px;
   border: 1px solid transparent;
@@ -460,8 +638,73 @@ onBeforeUnmount(removeGlobalListeners);
   outline-offset: 1px;
 }
 .iw-search-field[data-expanded="true"] {
-  width: 260px;
-  max-width: min(320px, calc(100vw - 240px));
+  flex-basis: 240px;
+  min-width: 120px;
+  max-width: 260px;
+}
+
+/* 窄中区：搜索缩成放大镜入口；保存文字收起但状态（aria-label/title）与失败重试仍可达；
+   入口展开时保存组整体让位给输入，收起后立即回来。 */
+.iw-chrome[data-compact="true"] .iw-save-group {
+  max-width: none;
+}
+.iw-chrome[data-compact="true"] .iw-save-text {
+  display: none;
+}
+/* 紧凑 + 失败：重试按钮收紧内边距，保证极窄中区里仍与入口并排可见 */
+.iw-chrome[data-compact="true"] .iw-save-retry {
+  padding: 0 var(--sp-1);
+}
+.iw-chrome[data-compact="true"][data-search-open="true"] {
+  /* 展开后整条中区都给输入：宽度跟随宿主，不再由占位符宽度决定 */
+  width: 100%;
+}
+.iw-chrome[data-compact="true"] .iw-search-field {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  max-width: none;
+}
+/* 展开搜索时保存组整体让位：极窄中区里「能打字的输入」优先。
+   收起入口后保存状态（含失败重试）立即回来，重试始终可达。 */
+.iw-chrome[data-compact="true"][data-search-open="true"] .iw-save-group {
+  display: none;
+}
+
+/* 放大镜入口（窄中区唯一可见的搜索入口；可访问名称与输入框一致） */
+.iw-search-toggle {
+  flex: none;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  background: var(--bg-inset);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.iw-search-toggle:hover {
+  border-color: var(--border-strong);
+  color: var(--text-strong);
+}
+.iw-search-toggle:active {
+  background: var(--bg-elevated);
+}
+.iw-search-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.iw-search-toggle-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  pointer-events: none;
+  color: currentColor;
 }
 .iw-search-icon {
   position: absolute;
@@ -562,23 +805,5 @@ onBeforeUnmount(removeGlobalListeners);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* 窄窗：保存状态与搜索框都不许把全局栏挤溢出（480 仍可用） */
-@media (max-width: 760px) {
-  .iw-save-group {
-    max-width: 120px;
-  }
-  .iw-save {
-    max-width: 72px;
-  }
-  .iw-search-field {
-    width: 104px;
-    max-width: calc(100vw - 220px);
-  }
-  .iw-search-field[data-expanded="true"] {
-    width: 180px;
-    max-width: min(200px, calc(100vw - 200px));
-  }
 }
 </style>

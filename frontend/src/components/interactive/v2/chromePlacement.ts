@@ -48,6 +48,36 @@ export const CHROME_POPOVER_GAP = 6;
 export const CHROME_SEARCH_WIDTH = 360;
 export const CHROME_SEARCH_MAX_WIDTH = 420;
 
+/**
+ * 顶栏中区（#qio-interactive-chrome-extra 的实际可用宽度）低于这个值时，
+ * 内联搜索不再硬塞：先让输入适度缩短，再缩成放大镜入口（PDF 05 窄窗）。
+ *
+ * 定值依据（按 800/760/640/600/560 的真实几何反推）：保存状态最窄要留
+ * 圆点 + 失败重试，搜索输入最窄约 72px；低于 150px 连「点得到的输入」都放不下，
+ * 所以 150 是切换点。宽度未知（0 / NaN，例如 jsdom 无排版）时**不**紧凑，
+ * 避免单测里凭空出现入口。
+ */
+export const CHROME_SEARCH_COMPACT_BELOW = 150;
+
+export interface ChromeSearchLayout {
+  /** true = 中区太窄，搜索缩成放大镜入口（打开后仍用同一份输入）。 */
+  compact: boolean;
+}
+
+/**
+ * 中区实际宽度 → 搜索控件呈现方式（纯函数，便于按真实几何单测）。
+ *
+ * 「未知」用 null / undefined / NaN 表示（宿主还没出现、jsdom 没有排版）：
+ * 这时按完整输入处理，不凭空出现入口。真实量到的 0px 是「真的没有宽度」，
+ * 要按紧凑处理 —— 两者的区别由调用方保证（ResizeObserver 量到的 0 是有效值）。
+ */
+export function chromeSearchLayout(availableWidth: number | null | undefined): ChromeSearchLayout {
+  const width =
+    typeof availableWidth === "number" && Number.isFinite(availableWidth) ? availableWidth : null;
+  if (width === null) return { compact: false };
+  return { compact: width < CHROME_SEARCH_COMPACT_BELOW };
+}
+
 function finite(value: number | undefined): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
   return value;
