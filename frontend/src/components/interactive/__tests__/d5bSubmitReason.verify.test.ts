@@ -73,9 +73,7 @@ describe("D2 反例：提交失败默认区按本次事实证明（§11.6）", (
       text,
       "板面保存也失败时，默认区却声称「已保存的板面…都保留」（把还没存到服务器的改动说成安全）",
     ).not.toContain("已保存的板面");
-    expect(text, "板面保存失败时没有如实说明改动还没存到服务器").toMatch(/没有保存|还没有存到服务器|保存失败/);
-    expect(wrapper.find('[data-im="submit-details-box"]').exists(), "默认状态下详情不该是展开的").toBe(false);
-    expect(wrapper.find('button[data-im="submit"]').attributes("disabled"), "失败后重新提交按钮被禁用了").toBeUndefined();
+    expect(text, "板面保存失败时没有如实说明改动还没存到服务器").toMatch(/没有保存|还没有存到服务器|保存失败/);    expect(wrapper.find('button[data-im="submit"]').attributes("disabled"), "失败后重新提交按钮被禁用了").toBeUndefined();
   });
 
   it("【组件/DOM】很长的失败原因：默认区完整显示（不截断），也不出现「接口」这类实现用语", async () => {

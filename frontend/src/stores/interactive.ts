@@ -111,6 +111,11 @@ import {
   type SubmissionIdentity,
 } from "../interactive/submission";
 import { readBoardArea } from "../interactive/viewport";
+import {
+  readPendingBoard,
+  removePendingBoardIfUnchanged,
+  writePendingBoard,
+} from "../interactive/boardRecovery";
 import { canRecover, type IntentView } from "../interactive/intentWorkbench";
 // 纯逻辑放在 v2/（A 组自有）：任务行合并 / 恢复事项摊平都不读全局、不发请求，
 // 由 store 传入真实服务端事实，界面也复用同一份，避免第二套判定。
@@ -596,6 +601,69 @@ export const useInteractiveStore = defineStore("interactive", () => {
   const acceptanceLookupPending = ref(false);
   /** 最近一次**精确查证**命中的受理事实（服务端事实；查不到时为 null） */
   const lastAcceptance = ref<AcceptanceLookup | null>(null);
+  /**
+   * 第三轮返修 3：同一笔逻辑提交的**连续失败次数**（按板面 + 稳定原因标识）。
+   *
+   * - 只有服务端明确拒绝 / 明确未受理才计数；未知回执、正在查证、成功重放都不计；
+   * - 同一内容（逻辑提交）重试沿用计数；内容变了 = 新提交，从 1 重新开始；
+   * - 同一失败回执只记一次（attemptSeq 去重），不按请求 id 或展示文案判断同因；
+   * - 前两次只给简短原因与重试；第三次起才在原处附上失败码。
+   */
+  interface SubmissionFailureEntry {
+    logicalKey: string;
+    reasonKey: string;
+    code: string;
+    count: number;
+    attemptSeq: number;
+    clientRequestId: string | null;
+  }
+  const submissionFailures = ref<Record<string, SubmissionFailureEntry>>({});
+  let submissionAttemptSeq = 0;
+  function clearSubmissionFailureFor(ownerBoardId: string): void {
+    if (!submissionFailures.value[ownerBoardId]) return;
+    const next = { ...submissionFailures.value };
+    delete next[ownerBoardId];
+    submissionFailures.value = next;
+  }
+  function recordSubmissionFailureFor(
+    ownerBoardId: string,
+    logicalKey: string,
+    reasonKey: string,
+    code: string,
+    attemptSeq: number,
+    clientRequestId: string | null,
+  ): void {
+    const previous = submissionFailures.value[ownerBoardId];
+    // 同一次失败的重复通知（同一尝试代次）不再累加
+    if (previous && previous.attemptSeq === attemptSeq && previous.logicalKey === logicalKey) return;
+    const sameReason = Boolean(
+      previous && previous.logicalKey === logicalKey && previous.reasonKey === reasonKey,
+    );
+    submissionFailures.value = {
+      ...submissionFailures.value,
+      [ownerBoardId]: {
+        logicalKey,
+        reasonKey,
+        code,
+        count: sameReason ? previous!.count + 1 : 1,
+        attemptSeq,
+        clientRequestId,
+      },
+    };
+  }
+  /** 这一次提交的失败计数（只读给界面；换板面后读的是当前板面自己的）。 */
+  const submitFailureState = computed<SubmissionFailureEntry | null>(
+    () => submissionFailures.value[boardId.value] ?? null,
+  );
+  const submitFailureCount = computed(() => submitFailureState.value?.count ?? 0);
+  /** 连续第三次因同一原因失败才显示失败码；原因变化时旧码立即收起。 */
+  const submitFailureCode = computed(() =>
+    submitFailureState.value && submitFailureState.value.count >= 3
+      ? submitFailureState.value.code
+      : null,
+  );
+  /** 稳定原因标识（不是展示文案；用于核对与测试）。 */
+  const submitFailureReasonKey = computed(() => submitFailureState.value?.reasonKey ?? null);
 
   const visibleRange = ref<VisibleRange | null>(null);
   /**
@@ -1119,6 +1187,68 @@ export const useInteractiveStore = defineStore("interactive", () => {
   const auxOpen = ref(true);
   /** 右下悬浮聊天是否展开（收起不清消息、不删草稿、不打断对话） */
   const chatOpen = ref(false);
+  /**
+   * 第三轮返修 2：这一次提交的回复到达时自动展开一次对话。
+   *
+   * - 只在受理回执给出**真实 turnId** 后布防；板面 / 话题 / 轮次三者都对上才算；
+   * - 第一段「可见且正文非空」的助手回复到达即展开，之后只标记已消费一次；
+   * - 用户手动收起、后续流式片段、事件重放、切换话题与历史回填都不会再打开；
+   * - 回复先于回执到达：布防时立刻用当前消息核对一次。
+   */
+  interface ReplyAutoExpandTarget {
+    turnId: string;
+    boardId: string;
+    topicId: string;
+    expanded: boolean;
+  }
+  const replyAutoExpandTarget = ref<ReplyAutoExpandTarget | null>(null);
+  function armReplyAutoExpand(turnId: string | null | undefined, ownerBoardId: string): void {
+    const id = String(turnId ?? "").trim();
+    if (!id) return;
+    const session = useSessionStore();
+    replyAutoExpandTarget.value = {
+      turnId: id,
+      boardId: ownerBoardId,
+      topicId: String(session.currentTopicId ?? ""),
+      expanded: false,
+    };
+    // 兼容「回复先于回执」：布防时该轮回复已经在会话里，直接按同一规则展开一次。
+    noteConversationMessages(session.messages, session.currentTopicId);
+  }
+  /**
+   * 会话消息变化入口（页面只负责把当前消息与话题传进来，判定只在这里）。
+   * 返回 true = 这次真的自动展开了（调用方可据此做滚动等后续处理）。
+   */
+  function noteConversationMessages(
+    messages: { role?: string; content?: string; turnId?: string | null }[],
+    currentTopicId?: string | null,
+  ): boolean {
+    const target = replyAutoExpandTarget.value;
+    if (!target || target.expanded) return false;
+    if (boardId.value !== target.boardId) {
+      // 用户已经切到别的板面：这次异步结果留在原板面，不再抢当前画面。
+      replyAutoExpandTarget.value = { ...target, expanded: true };
+      return false;
+    }
+    const topicId = String(currentTopicId ?? "");
+    if (target.topicId) {
+      if (topicId !== target.topicId) {
+        // 切到别的话题：同一提交轮次不许在别的话题里展开（切回来也不再补开）。
+        replyAutoExpandTarget.value = { ...target, expanded: true };
+        return false;
+      }
+    }
+    const hit = (messages ?? []).some(
+      (message) =>
+        String(message?.role ?? "") === "assistant" &&
+        String(message?.turnId ?? "").trim() === target.turnId &&
+        String(message?.content ?? "").trim().length > 0,
+    );
+    if (!hit) return false;
+    replyAutoExpandTarget.value = { ...target, expanded: true };
+    chatOpen.value = true;
+    return true;
+  }
   /** 顶部「任务」浮层是否展开（批量入口也落到这同一个面板） */
   const tasksOpen = ref(false);
   /**
@@ -2227,6 +2357,78 @@ export const useInteractiveStore = defineStore("interactive", () => {
     });
   }
 
+  /**
+   * 待保存板面候选的本机恢复记录（第三轮返修 1）。
+   *
+   * 写入口只有一个：所有会让板面进入「待保存」的路径最终都会 scheduleSave()，
+   * 这里在排保存**同步**写一版（不等防抖、不等网络）—— 页面立即刷新也有可验证依据。
+   * 存储失败不阻塞保存，只留下真实原因（不假装已恢复）。
+   */
+  const boardRecoveryWriteError = ref<string | null>(null);
+  function persistPendingBoardCandidate(): void {
+    const current = board.value;
+    const owner = boardId.value;
+    if (!current || !owner || !dirty.value) return;
+    const base = cleanState ?? current;
+    const result = writePendingBoard(owner, base, current);
+    boardRecoveryWriteError.value = result.ok ? null : result.error ?? "板面恢复记录写入失败";
+  }
+
+  /** 整块候选被取消 / 撤回：这条恢复记录不再代表任何待保存改动，直接作废。 */
+  function discardPendingBoardRecovery(targetBoardId: string = boardId.value): void {
+    if (!targetBoardId) return;
+    const record = readPendingBoard(targetBoardId);
+    if (!record) return;
+    removePendingBoardIfUnchanged(targetBoardId, record.version);
+  }
+
+  /**
+   * 正式保存成功后只清掉这次保存**真正覆盖**的那一版恢复记录。
+   * 保存期间又产生了新编辑时版本已经前进，记录保留（那是新的待保存候选）。
+   */
+  function clearPendingBoardRecoveryForSave(attempt: SaveAttempt): void {
+    if (attempt.pendingBoardVersion === null) return;
+    const result = removePendingBoardIfUnchanged(attempt.boardId, attempt.pendingBoardVersion);
+    if (!result.ok && result.reason === "storage-failure") {
+      boardRecoveryWriteError.value = result.error ?? "板面恢复记录删除失败";
+    }
+  }
+
+  /**
+   * 刷新 / 重开后按本机记录恢复「还没写进服务器的板面候选」。
+   *
+   * - 只认同一块板面的记录；服务器已经包含同一份候选时直接清掉记录；
+   * - 恢复的是候选（cards / groups / links 原样，含卡片 ID 与删除标记），
+   *   基线一起带进候选，随后仍走既有 adoptServerFacts 三路合并；
+   * - 服务器读取比记录基线还旧时不动，等下一次更新的读取；
+   * - 已有内存候选时不覆盖（本次会话的编辑优先于刷新前的记录）。
+   */
+  function restorePendingBoardCandidate(
+    serverState: BoardState,
+    targetBoardId: string,
+    serverSeq: number,
+  ): boolean {
+    if (board.value && boardLocalRev > boardCleanRev) return false;
+    const record = readPendingBoard(targetBoardId);
+    if (!record) return false;
+    if (record.baseSeq > serverSeq) return false;
+    if (contentFingerprint(record.candidate) === contentFingerprint(serverState)) {
+      const removed = removePendingBoardIfUnchanged(targetBoardId, record.version);
+      if (!removed.ok && removed.reason === "storage-failure") {
+        boardRecoveryWriteError.value = removed.error ?? "板面恢复记录删除失败";
+      }
+      return false;
+    }
+    board.value = record.candidate;
+    cleanState = record.base;
+    boardLocalRev += 1;
+    dirty.value = true;
+    saveStatus.value = "saving";
+    saveError.value = null;
+    lastOpLabel.value = "恢复未保存的板面改动";
+    return true;
+  }
+
   function commit(next: BoardState, label: string): void {
     /**
      * #20：整板读取失败期间，store 自己拒绝编辑（返回 false、不动 board / 不排保存）。
@@ -2532,6 +2734,11 @@ export const useInteractiveStore = defineStore("interactive", () => {
   function scheduleSave(): void {
     const ownerBoardId = boardId.value;
     if (!ownerBoardId) return;
+    /**
+     * 排保存的同时同步写下本机恢复记录（第三轮返修 1）：
+     * 防抖 / 影响确认 / 失败重试期间刷新，卡片本身与正文都还能按同一卡片 ID 恢复。
+     */
+    persistPendingBoardCandidate();
     scheduledSaveBoardId = ownerBoardId;
     /**
      * #46（第五轮）：自动重排的保存是否属于**同一轮自动恢复**。
@@ -2599,6 +2806,8 @@ export const useInteractiveStore = defineStore("interactive", () => {
      * 属于下一次保存，绝不能被这份较早的回执顺手清掉。
      */
     pendingDraftClears: Map<string, PendingDraftClearEntry>;
+    /** 发起保存时本机待保存板面记录的版本；null = 发起时没有可对应的记录。 */
+    pendingBoardVersion: number | null;
   }
   interface SaveFlight {
     attempt: SaveAttempt;
@@ -2869,6 +3078,16 @@ export const useInteractiveStore = defineStore("interactive", () => {
     }
     const snapshot = cloneState(board.value);
     /**
+     * 这次保存对应的本机恢复记录版本：只有它真正覆盖的那一版成功后才可以删除。
+     * 记录候选与这次 PUT 正文不一致（保存前又改了）→ 不认领，记录留给下一版。
+     */
+    const pendingBoardRecord = readPendingBoard(ownerBoardId);
+    const pendingBoardVersion =
+      pendingBoardRecord &&
+      contentFingerprint(pendingBoardRecord.candidate) === contentFingerprint(snapshot)
+        ? pendingBoardRecord.version
+        : null;
+    /**
      * 本次 PUT 对应的候选版本与「上次与服务器一致」版本（M1）：回执落地时用来判断
      * 「回执期间有没有出现更新的候选 / 更新的读取」。旧回执不许覆盖新候选（06 反例 A）。
      */
@@ -2904,6 +3123,7 @@ export const useInteractiveStore = defineStore("interactive", () => {
       pendingDraftClears: new Map(
         [...pendingDraftClears].filter(([, entry]) => entry.boardId === ownerBoardId),
       ),
+      pendingBoardVersion,
     };
     /** 这次保存的归属板面此刻是不是当前板面（任何 await 之后写状态前先问一句）。 */
     const ownerIsCurrent = () => boardId.value === ownerBoardId;
@@ -3112,6 +3332,14 @@ export const useInteractiveStore = defineStore("interactive", () => {
            * 第八轮：用这次回执里的板面状态核对「正式编辑真的落库」，撤销后的登记不许清草稿。
            */
           applyDraftClearsForSave(attempt, result.state ? applyParticipation(result.state) : null);
+          // 后台成功同样只清掉这次保存覆盖的那一版本机板面记录（候选已更新则保留）
+          const stashedForClear = boardSaveSessions.get(ownerBoardId);
+          if (
+            !stashedForClear ||
+            contentFingerprint(stashedForClear.board) === contentFingerprint(attempt.snapshot)
+          ) {
+            clearPendingBoardRecoveryForSave(attempt);
+          }
           /**
            * #46（第七轮）：受影响任务以**本次保存回执**为准 —— 记到原板自己的会话里，
            * 切回原板看确认结果时如实说明这次真实暂停了哪些任务。
@@ -3237,6 +3465,8 @@ export const useInteractiveStore = defineStore("interactive", () => {
          * 第八轮：用这份回执的板面状态核对「这次正式编辑真的落库」，撤销后的登记不许清草稿。
          */
         applyDraftClearsForSave(attempt, savedState);
+        // 这次保存真的覆盖了当前候选：清掉同一版本的板面恢复记录（更新过的版本保留）
+        clearPendingBoardRecoveryForSave(attempt);
         // #46（第七轮）：本轮保存回执的板面状态就是这次附件关联的落库证明。
         settleCardImportSaveForBoard(ownerBoardId, true, null, savedState, attempt.snapshot);
         const impact = (result as { materialImpact?: { paused?: Intent[] } }).materialImpact;
@@ -3956,6 +4186,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
       }
       boardRemovalConflicts.value = next;
     }
+    // 合并服务器事实后候选的基线变了：恢复记录按最新基线重新记一版（保存成功才按版本清）
+    if (dirty.value && board.value) persistPendingBoardCandidate();
     return outcome;
   }
 
@@ -4338,6 +4570,23 @@ writeSaveResultToStashedSession(ownerBoardId, {
     const payloadSeq = Number(payload.state?.seq ?? payload.seq ?? 0);
     const payloadIsNewer = payloadSeq >= knownServerSeq;
     if (payloadIsNewer) knownServerSeq = payloadSeq;
+    /**
+     * 第三轮返修 1：刷新 / 重开后先按本机记录恢复「还没写进服务器的板面候选」。
+     * 必须在 hasCandidate 判定与草稿恢复**之前**：新卡此时只在候选里，
+     * 草稿恢复要靠这张卡存在才不会被当成无主记录清掉。
+     */
+    let restoredPendingBoard = false;
+    if (payloadIsNewer) {
+      restoredPendingBoard = restorePendingBoardCandidate(
+        applyParticipation(payload.state),
+        requestedBoardId,
+        payloadSeq,
+      );
+      if (restoredPendingBoard) {
+        boardContentBoardId = requestedBoardId;
+        boardContentIsPlaceholder = false;
+      }
+    }
     const hasCandidate = boardLocalRev > boardCleanRev;
     const boardMovedDuringRead =
       boardLocalRev !== readLocalRev || boardCleanRev !== readCleanRev;
@@ -4350,6 +4599,9 @@ writeSaveResultToStashedSession(ownerBoardId, {
         // #46：候选已经按这块板面的服务器事实合并过 —— 内容属于当前板面
         boardContentBoardId = requestedBoardId;
         boardContentIsPlaceholder = false;
+        // 恢复出来的板面候选此时才拿到本次服务器事实；草稿合并也必须补上，
+        // 否则新会话会把「只在内存里恢复的板面候选」当成已有草稿来源，漏掉本机草稿。
+        if (restoredPendingBoard) mergeDraftsFromPayload(payload, before, readSaved, requestedBoardId);
         // #46（第九轮，第 4 项）：这是真正采纳了服务器事实的读取之一 —— 记录采纳事实
         recordBoardReadAdoption(requestedBoardId, readSeq, payloadSeq);
         /**
@@ -4362,6 +4614,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
         mergeDraftsFromPayload(payload, before, readSaved, requestedBoardId);
       }
       if (pendingRemovals.size > 0) scheduleDraftSave();
+      // 恢复出来的候选按服务器最新基线重新记一版：保存成功后能按这一版清掉记录
+      if (dirty.value && board.value) persistPendingBoardCandidate();
       // #46：这次读取落定（内容已按服务器事实合并进候选），等它的回执可以继续判定
       endBoardRead(requestedBoardId);
       return true;
@@ -6141,7 +6395,14 @@ writeSaveResultToStashedSession(ownerBoardId, {
              */
             const blocked = blockedRemovals.has(key);
             const stillStored = Object.prototype.hasOwnProperty.call(receiptsAtRequest?.drafts ?? {}, key);
-            const confirmed = clearedSet ? clearedSet.has(key) : !stillStored;
+            /**
+             * 第三轮返修 1：删除是幂等的 —— 服务端**本来就没有**这个键也是「已经清除」。
+             * 旧实现只在回执没有 cleared 字段时才回退到「剩余集合不含该键」，于是新卡草稿
+             * 从未上传过（立即刷新）时，removed 回执 cleared: [] 会被当成「服务器没确认删除」，
+             * 三张卡都错误显示「草稿清除还没同步成功」。
+             * 仍保有同一键（drafts 里还有它）或明确 blocked → 继续按失败 / 冲突流程处理。
+             */
+            const confirmed = !blocked && (Boolean(clearedSet?.has(key)) || !stillStored);
             if (blocked || !confirmed) {
               const serverText = (receiptsAtRequest?.drafts ?? {})[key] ?? "";
               const removalError =
@@ -6736,6 +6997,34 @@ writeSaveResultToStashedSession(ownerBoardId, {
   }
 
   /**
+   * 第三轮返修 3：从**现有错误类型 / 稳定原因标识**取「同因」判据。
+   *
+   * 不用展示文案、不用请求 id、不用笼统状态码单独判定：
+   * - 服务端结构化错误体里的 code / error（stale_state / request_identity_conflict 等）优先；
+   * - 同一请求身份冲突走既有 isRequestIdentityConflict；
+   * - 没有结构化标识时才落到「提交请求被明确拒绝」这一稳定分类（未知回执不走到这里）。
+   */
+  function submissionFailureCode(err: unknown): { reasonKey: string; code: string } {
+    if (isRequestIdentityConflict(err)) {
+      return { reasonKey: "request_identity_conflict", code: "request_identity_conflict" };
+    }
+    const payload = (err as { payload?: { code?: unknown; error?: unknown } | null } | null)?.payload;
+    const code = typeof payload?.code === "string" ? payload.code.trim() : "";
+    if (code) return { reasonKey: code, code };
+    const error = typeof payload?.error === "string" ? payload.error.trim() : "";
+    if (error) return { reasonKey: error, code: error };
+    return { reasonKey: "submission_rejected", code: "submission_rejected" };
+  }
+
+  /** 200 响应但明确未受理 / 提交失败：同样是服务端确认的失败，按稳定状态计数。 */
+  function submissionFailureFromResult(result: SubmissionResult): { reasonKey: string; code: string } {
+    if (result.status !== "succeeded") {
+      return { reasonKey: "submission_" + result.status, code: "submission_" + result.status };
+    }
+    return { reasonKey: "delivery_not_accepted", code: "delivery_not_accepted" };
+  }
+
+  /**
    * 提交：QIO 取得未提交有效表达的唯一入口。
    * 先保存（保证服务端看到的是最新板面），再提交；失败时保留改动与勾选。
    *
@@ -6746,6 +7035,7 @@ writeSaveResultToStashedSession(ownerBoardId, {
    */
   async function submit(): Promise<SubmissionResult | null> {
     if (!board.value || submitStatus.value === "submitting") return null;
+    const attemptSeq = ++submissionAttemptSeq;
     /**
      * #46（第八轮，第 1 项）：入口固定**发起板面**与本次提交自己的事实。
      * 之后无论用户切到哪块板面，提交都回原板面；A 的状态 / 视口 / 内容只由 A 自己的操作更新。
@@ -6820,6 +7110,16 @@ writeSaveResultToStashedSession(ownerBoardId, {
       return null;
     }
     const promotedCandidates = promotion.promoted;
+    /**
+     * 这一笔**逻辑提交**的身份：只看会进提交的板面内容（不含选择 / 时间戳 / 请求 id）。
+     * 用户改了内容再发起 = 新提交，连续失败次数从 1 开始、旧码收起；
+     * 同一内容重试 = 同一笔提交，沿用连续失败计数。
+     */
+    const logicalKey = board.value ? contentFingerprint(board.value) : "";
+    const previousFailure = submissionFailures.value[ownerBoardId];
+    if (previousFailure && previousFailure.logicalKey !== logicalKey) {
+      clearSubmissionFailureFor(ownerBoardId);
+    }
     /** 提交前的任务清单基线与勾选代次属于**发起板面**（提交后的任务归属 / 勾选清理按它核对）。 */
     const intentsBefore = intentIdSet();
     const checkedAtSubmit = new Map(cardCheckedSeq);
@@ -6890,6 +7190,15 @@ writeSaveResultToStashedSession(ownerBoardId, {
       const failure = (err as { payload?: { error?: string; reason?: string } }).payload;
       if (isRequestIdentityConflict(err)) {
         writePendingIdentity(null, ownerBoardId);
+        const failure = submissionFailureCode(err);
+        recordSubmissionFailureFor(
+          ownerBoardId,
+          logicalKey,
+          failure.reasonKey,
+          failure.code,
+          attemptSeq,
+          identity.clientRequestId,
+        );
         setOwned({ submitStatus: "failed", submitError: identityConflictText() });
         return null;
       }
@@ -6909,6 +7218,15 @@ writeSaveResultToStashedSession(ownerBoardId, {
         return null;
       }
       writePendingIdentity(null, ownerBoardId);
+      const counted = submissionFailureCode(err);
+      recordSubmissionFailureFor(
+        ownerBoardId,
+        logicalKey,
+        counted.reasonKey,
+        counted.code,
+        attemptSeq,
+        identity.clientRequestId,
+      );
       setOwned({
         submitStatus: "failed",
         submitError:
@@ -6934,6 +7252,15 @@ writeSaveResultToStashedSession(ownerBoardId, {
     const acceptedByReceipt = result.status === "succeeded" && delivery?.status === "accepted";
     if (acceptedByReceipt && delivery?.delivered === false) {
       writePendingIdentity(null, ownerBoardId);
+      const refused = submissionFailureFromResult(result);
+      recordSubmissionFailureFor(
+        ownerBoardId,
+        logicalKey,
+        refused.reasonKey,
+        refused.code,
+        attemptSeq,
+        identity.clientRequestId,
+      );
       setOwned({
         submitStatus: "failed",
         submitError:
@@ -6943,6 +7270,23 @@ writeSaveResultToStashedSession(ownerBoardId, {
     }
     setOwned({ submitStatus: result.status });
     writePendingIdentity(null, ownerBoardId);
+    /**
+     * 明确定局：成功 / 空提交 / 重复提交都清空连续失败；只有明确的失败
+     * （result.status === "failed"）继续累计同一笔逻辑提交的失败次数。
+     */
+    if (result.status === "succeeded" || result.status === "empty" || result.status === "duplicate") {
+      clearSubmissionFailureFor(ownerBoardId);
+    } else if (result.status === "failed") {
+      const failed = submissionFailureFromResult(result);
+      recordSubmissionFailureFor(
+        ownerBoardId,
+        logicalKey,
+        failed.reasonKey,
+        failed.code,
+        attemptSeq,
+        identity.clientRequestId,
+      );
+    }
     /** P1：这一次有哪几条未点完成编辑的文字真的随提交生效了（按回执里的本次快照核对）。 */
     recordPromotedDraftsForOwner(
       ownerBoardId,
@@ -6961,6 +7305,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
       });
     }
     if (result.status === "succeeded") {
+      // 受理回执里的真实 turnId：只对发起板面布防，回复到达时按板面 / 话题 / 轮次核对。
+      armReplyAutoExpand(delivery?.turnId ?? null, ownerBoardId);
       if (!result.replayed && result.after) rememberAcceptedBaseline(result, ownerBoardId);
       const submissionId = result.submission?.id ?? null;
       const understandingId = delivery?.understandingId ?? null;
@@ -7540,6 +7886,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
      * saveNow 的版本守卫会作废这次登记（绝不为了清旧稿误删后来的输入）。
      */
     for (const item of promoted) requestDraftClear(cardDraftKey(item.cardId));
+    // 提升也是正式候选的一部分：同步更新本机恢复记录，提交期间刷新不会拿旧候选盖掉它。
+    persistPendingBoardCandidate();
     return { blocked, promoted };
   }
 
@@ -7910,6 +8258,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
     dirty.value = false;
     saveStatus.value = "idle";
     saveError.value = null;
+    // 取消 = 候选作废：本机待保存记录也必须一起作废，刷新时不能把被取消的正文带回来。
+    discardPendingBoardRecovery(boardId.value);
     const cancelBoardId = boardId.value;
     const cancelOp = ++cancelRecoveryOpSeq;
     cancelRecoveryByBoard.value = {
@@ -10106,6 +10456,9 @@ writeSaveResultToStashedSession(ownerBoardId, {
     chatBinding,
     submitStatus,
     submitError,
+    submitFailureCount,
+    submitFailureCode,
+    submitFailureReasonKey,
     /** #13：提交门（与 submit() 同一口径；按钮禁用与原因提示都用它） */
     canSubmit,
     submitBlockedReason,
@@ -10204,6 +10557,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
 
     auxOpen,
     chatOpen,
+    /** 第三轮返修 2：会话消息变化时由页面调用；判定（板面 / 话题 / 轮次）只在 store 内。 */
+    noteConversationMessages,
     tasksOpen,
     // 卡片内预览的展开状态（只在前端内存；契约 2026-10-12 §3.5 / §3.6）
     expandedCards,

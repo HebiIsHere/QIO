@@ -853,11 +853,6 @@ const participationLabel = computed(() => {
     : "未纳入本次提交：QIO 读不到这张卡（点击纳入）";
 });
 
-/** 眼睛：隐藏 = 隐藏且不参与；恢复 = 显示但仍不参与（既有入口语义，不另写一套）。 */
-function toggleHidden(): void {
-  emit("toggle", props.card.id, "hidden");
-}
-
 /** 「纳入提交」：隐藏时不可点（先把卡显示出来），显示态才改 participation。 */
 function toggleParticipation(): void {
   if (hiddenNow.value) return;
@@ -1989,26 +1984,6 @@ watch(
       -->
       <div class="visibility" data-im="card-visibility-wrap">
         <button
-          class="eye-btn"
-          :class="{ 'is-off': hiddenNow }"
-          type="button"
-          data-im="card-visibility"
-          :data-card-id="card.id"
-          :data-visibility="hiddenNow ? 'hidden' : 'visible'"
-          :data-visibility-state="visibilityState"
-          :aria-pressed="!hiddenNow"
-          :aria-label="hiddenNow ? '显示这张卡（恢复显示后仍需单独决定是否纳入提交）' : '隐藏这张卡（隐藏即不参与提交）'"
-          v-qio-tip="hiddenNow ? '显示这张卡：恢复显示后仍不纳入提交' : '隐藏这张卡：隐藏即不参与提交'"
-          @pointerdown.stop
-          @click.stop="toggleHidden"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-            <path d="M1.6 8s2.3-3.6 6.4-3.6S14.4 8 14.4 8s-2.3 3.6-6.4 3.6S1.6 8 1.6 8Z" />
-            <circle v-if="!hiddenNow" cx="8" cy="8" r="1.7" />
-            <path v-else class="eye-slash" d="M3 13.4 13 2.6" />
-          </svg>
-        </button>
-        <button
           class="participation"
           :class="{ 'is-on': participationIncluded }"
           type="button"
@@ -2767,33 +2742,6 @@ watch(
   颜色一律 var(--*)；尺寸与既有胶囊控件同一档，窄卡也不换行。
 */
 .visibility { position: relative; display: inline-flex; align-items: center; flex: none; gap: 2px; }
-.eye-btn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-pill);
-  background: var(--bg-elevated);
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.eye-btn svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.eye-btn .eye-slash { stroke: var(--text-faint); }
-.eye-btn.is-off { color: var(--text-faint); border-style: dashed; }
-.eye-btn:hover { color: var(--text-strong); border-color: var(--border-strong); }
-.eye-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .participation {
   flex: none;
   display: inline-flex;
@@ -2811,34 +2759,6 @@ watch(
 }
 .participation-check { width: 9px; color: var(--accent); }
 .participation:disabled { cursor: not-allowed; color: var(--text-faint); border-style: dashed; }
-.visibility-menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + var(--sp-1));
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  min-width: 132px;
-  padding: var(--sp-1);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--qio-ui-radius);
-  box-shadow: var(--elev-floating, var(--shadow-2));
-}
-.visibility-option {
-  font: inherit;
-  font-size: var(--fs-sm);
-  text-align: left;
-  padding: 2px var(--sp-2);
-  color: var(--text-secondary);
-  background: transparent;
-  border: 0;
-  border-radius: var(--qio-ui-radius);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.visibility-option:hover { color: var(--text-strong); background: var(--bg-surface); }
-.visibility-option.is-current { color: var(--text-strong); }
 .participation.is-on {
   color: var(--link);
   border-color: var(--accent);

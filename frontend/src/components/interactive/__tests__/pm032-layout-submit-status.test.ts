@@ -65,8 +65,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("#80 重复提交（UI）：显示「已提交过」并可查看原进度", () => {
-  it("duplicate 主状态只出现一处；「查看原进度」打开上次提交结果面板", async () => {
+describe("#80 重复提交（UI）：只显示「已提交过」，旧进度入口已删除", () => {
+  it("duplicate 主状态只出现一处；不再有「查看原进度」与上次提交结果面板", async () => {
     const { wrapper } = mountCluster((store) => {
       store.submitStatus = "duplicate";
       store.lastSubmission = lastSubmissionFixture();
@@ -76,25 +76,16 @@ describe("#80 重复提交（UI）：显示「已提交过」并可查看原进�
     // 主状态：本次提交：已提交过（不再显示失败/未知/待确认）
     const status = wrapper.get('[data-im="submit-status"]').text();
     expect(status).toContain("已提交过");
-    expect(wrapper.get('[data-im="submit-status"]').text()).not.toContain("失败");
+    expect(status).not.toContain("失败");
     expect(wrapper.find('[data-im="submit-failure"]').exists()).toBe(false);
     expect(wrapper.find('[data-im="submit-unknown"]').exists()).toBe(false);
 
-    // duplicate 专属一块：说明没有再次执行，并提供查看原进度
     const duplicate = wrapper.get('[data-im="submit-duplicate"]');
     expect(duplicate.text()).toContain("已提交过");
-    const viewButton = wrapper.get('[data-im="submit-duplicate-view"]');
-    expect(viewButton.text()).toContain("查看原进度");
+    expect(wrapper.find('[data-im="submit-duplicate-view"]').exists()).toBe(false);
     expect(wrapper.find('[data-im="submit-result-panel"]').exists()).toBe(false);
-
-    // 查看原进度 → 上次提交结果面板（读 store.lastSubmission，i-state 保证指向原受理记录）
-    await viewButton.trigger("click");
-    expect(wrapper.find('[data-im="submit-duplicate"]').exists()).toBe(true);
-    const result = wrapper.get('[data-im="submit-result-panel"]');
-    expect(result.text()).toContain("上次提交");
-    // 结果面板读 store.lastSubmission（i-state 保证 duplicate 不覆盖原受理记录）：
-    // 原受理记录的改动条数被如实说出，不是本次重复提交编的新数字。
-    expect(result.text()).toContain("本次 1 项改动已记录");
+    // 原受理记录仍由 store 保留（UI 不再读取它做第二份进度面板）
+    expect(wrapper.get('[data-im="submit"]').text()).toBe("提交给 QIO");
   });
 });
 
@@ -109,7 +100,8 @@ describe("#03 主状态（UI）：统一轮次标签来自 store.roundStatusLabe
     expect(label).toBeTruthy();
     expect(label).not.toContain("已结束");
     const status = wrapper.get('[data-im="submit-status"]').text();
-    expect(status).toContain(label);
+    // 第三轮状态表：请求在飞时按钮与状态行都说「正在提交…」（不再复用旧的「提交中」标签）
+    expect(status).toContain("正在提交");
     // 主状态只出现一处
     expect(wrapper.findAll('[data-im="submit-status"]').length).toBe(1);
   });

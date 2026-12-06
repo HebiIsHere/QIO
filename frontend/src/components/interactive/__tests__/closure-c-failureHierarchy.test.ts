@@ -80,7 +80,7 @@ describe("默认区只说一句人话，完整原文仍在详情里", () => {
     const w = mountCluster();
     const button = w.find('[data-im="submit"]');
     expect(button.attributes("disabled")).toBeUndefined();
-    expect(button.text()).toContain("重新提交");
+    expect(button.text()).toContain("重试");
   });
 });
 

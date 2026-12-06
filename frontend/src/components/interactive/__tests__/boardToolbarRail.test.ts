@@ -127,9 +127,9 @@ describe("BoardToolbar rail 三档降级", () => {
     expect(root.attributes("role")).toBe("toolbar");
     expect(root.attributes("aria-label")).toBe("板面操作");
     expect(root.find(".tb-main").exists()).toBe(true);
-    // full 档：添加 / 详情带文字
+    // full 档：添加带文字；提交按钮由 SubmitCluster 自己维护文案
     expect(wrapper!.get('[data-im="add-menu"]').text()).toContain("添加");
-    expect(wrapper!.get('[data-im="submit-details"]').text()).toContain("详情");
+    expect(wrapper!.get('[data-im="submit"]').text()).toBe("提交给 QIO");
     // 「更多」只在 more 档出现
     expect(wrapper!.find('[data-im="board-more"]').exists()).toBe(false);
   });
@@ -153,11 +153,9 @@ describe("BoardToolbar rail 三档降级", () => {
     }
     expect(wrapper!.find('[data-im="board-more"]').exists()).toBe(false);
 
-    // 详情变图标（compact 形态），不再露「详情」文字，但 aria-label 保留
-    const details = wrapper!.get('[data-im="submit-details"]');
-    expect(details.classes()).toContain("sc-details-icon");
-    expect(details.text()).not.toContain("详情");
-    expect(details.attributes("aria-label")).toBe("提交详情");
+    // 旧详情按钮已删除；提交按钮仍在行上
+    expect(wrapper!.find('[data-im="submit-details"]').exists()).toBe(false);
+    expect(wrapper!.find('[data-im="submit"]').exists()).toBe(true);
   });
 
   it("升档带滞回：宽度回到 full 阈值附近不立刻换文字，回到 368 才回 full", async () => {
@@ -171,7 +169,7 @@ describe("BoardToolbar rail 三档降级", () => {
     expect(modeOf()).toBe("full");
     expect(wrapper!.get('[data-im="add-menu"]').attributes("data-icon-only")).toBeUndefined();
     expect(wrapper!.get('[data-im="add-menu"]').text()).toContain("添加");
-    expect(wrapper!.get('[data-im="submit-details"]').text()).toContain("详情");
+    expect(wrapper!.get('[data-im="submit"]').text()).toBe("提交给 QIO");
   });
 
   it("more 档：低频工具收进「更多」，添加 + 提交 + 更多常驻行上", async () => {
@@ -206,7 +204,7 @@ describe("rail 的「更多」面板", () => {
     const panel = wrapper!.get('[data-im="board-more-panel"]');
     expect(panel.attributes("role")).toBe("dialog");
     expect(panel.attributes("aria-label")).toBe("更多板面工具");
-    for (const hook of ["board-more-undo", "board-more-redo", "board-more-bookmarks", "board-more-details"]) {
+    for (const hook of ["board-more-undo", "board-more-redo", "board-more-bookmarks", "board-more-view-all"]) {
       expect(panel.find('[data-im="' + hook + '"]').exists(), hook).toBe(true);
     }
     // 没有可撤销 / 重做时两项禁用（禁用是可辨识的状态，不是靠猜灰图标）
@@ -227,7 +225,7 @@ describe("rail 的「更多」面板", () => {
     expect(activeHook()).toBe("board-more");
   });
 
-  it("书签栏 / 提交详情走既有入口；外点关闭", async () => {
+  it("书签栏走既有入口；旧提交详情入口已删除，外点关闭", async () => {
     mountRail();
     await resizeRail(286);
 
@@ -247,22 +245,14 @@ describe("rail 的「更多」面板", () => {
     await nextTick();
     expect(wrapper!.get('[data-im="board-more-bookmarks"]').attributes("aria-pressed")).toBe("true");
 
-    // 提交详情：调 SubmitCluster expose 的 openDetails()，详情面板出现；行上不渲染详情按钮
-    await wrapper!.get('[data-im="board-more-details"]').trigger("click");
-    await nextTick();
-    await nextTick();
-    expect(wrapper!.find('[data-im="submit-details-box"]').exists()).toBe(true);
-    expect(wrapper!.find('[data-im="submit-details"]').exists()).toBe(false);
-    expect(labels).toEqual([]); // 打开面板不改板面数据
+    // 旧提交详情入口已删除；「更多」里不再有这一项
+    expect(wrapper!.find('[data-im="board-more-details"]').exists()).toBe(false);
 
-    // 再开「更多」，点面板外部（pointerdown 捕获阶段）关闭；详情面板不受影响
-    await wrapper!.get('[data-im="board-more"]').trigger("click");
-    await nextTick();
+    // 面板仍开着：点面板外部（pointerdown 捕获阶段）关闭
     expect(wrapper!.find('[data-im="board-more-panel"]').exists()).toBe(true);
     document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
     await nextTick();
     expect(wrapper!.find('[data-im="board-more-panel"]').exists()).toBe(false);
-    expect(wrapper!.find('[data-im="submit-details-box"]').exists()).toBe(true);
   });
 });
 
@@ -294,14 +284,13 @@ describe("rail 外观与跨组件契约（源码守卫）", () => {
     expect(toolbarSrc).toMatch(/\[data-tb-rail="true"\] :deep\(\.sc-notes\) \{[^}]*max-height: 40vh/);
   });
 
-  it("跨组件契约：AddMenu.iconOnly（名称/提示保留）、SubmitCluster.hideDetails + openDetails", () => {
+  it("跨组件契约：AddMenu.iconOnly（名称/提示保留）；SubmitCluster 不再有详情 props / 入口", () => {
     expect(addMenuSrc).toContain("iconOnly?: boolean");
     expect(addMenuSrc).toContain('data-im="add-menu"');
     expect(addMenuSrc).toContain("v-qio-tip");
-    expect(submitSrc).toContain("hideDetails?: boolean");
-    expect(submitSrc).toContain("openDetails");
-    expect(submitSrc).toContain('v-if="!hideDetails"');
-    expect(submitSrc).toContain('data-im="submit-details"');
+    expect(submitSrc).not.toContain("hideDetails?: boolean");
+    expect(submitSrc).not.toContain("openDetails");
+    expect(submitSrc).not.toContain('data-im="submit-details"');
   });
 
   it("rail=false 的 dock 栅格分档与 :has() 收行规则原样保留（不因 rail 改版回退）", () => {

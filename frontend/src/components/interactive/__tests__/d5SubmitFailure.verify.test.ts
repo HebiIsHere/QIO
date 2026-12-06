@@ -58,9 +58,7 @@ describe("场景 7：提交失败时默认区域显示本次原因（§11.6）",
     const wrapper = mount(SubmitCluster, { attachTo: document.body });
     await flushPromises();
 
-    expect(wrapper.text(), "默认失败区域看不到本次提交失败的真实原因").toContain("网络中断");
-    expect(wrapper.find('[data-im="submit-details-box"]').exists(), "默认状态下详情不该是展开的").toBe(false);
-  });
+    expect(wrapper.text(), "默认失败区域看不到本次提交失败的真实原因").toContain("网络中断");  });
 
   it("【组件/DOM】上一次提交也失败过：默认区域不许拿上一次的旧原因当本次原因", async () => {
     const store = useInteractiveStore();

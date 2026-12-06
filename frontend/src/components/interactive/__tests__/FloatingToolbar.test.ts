@@ -14,7 +14,8 @@ describe("悬浮工具栏精简", () => {
 
   it("悬浮模式只保留图标状态 + 提交，不铺统计文字", () => {
     expect(submit).toContain("compact?: boolean");
-    expect(submit).toContain('v-if="!compact"');
-    expect(submit).toContain("sc-details-icon");
+    expect(submit).not.toContain('data-im="visible-range"');
+    expect(submit).not.toContain('data-im="submit-stats"');
+    expect(submit).not.toContain("sc-details-icon");
   });
 });

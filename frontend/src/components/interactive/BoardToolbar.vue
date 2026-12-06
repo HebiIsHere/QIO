@@ -12,18 +12,17 @@
   - 根因二：主栏是一层 flex-wrap + margin-left:auto，行与列的对应关系随内容长度随机变化。
     现在主栏是显式 grid（edit / history / stats / notes / actions 五个具名区域），
     每一档的「哪一行放哪一组」都写死在 CSS 里，不随内容长度随机排列。
-  - 提交区的长说明正文不再参与主栏的横向空间分配：主栏只留简短状态，
-    完整说明由 SubmitCluster 在**主栏上方**用功能栏完整宽度按需展开（绝对定位，不参与主栏高度）。
+  - 提交区只留简短进度 / 失败与重试（第三轮已删除旧详情面板与范围摘要）。
 
   2026-11-17 互动页底部操作区改版（rail 形态；rail prop 默认 false）：
   - rail=false 时上面这套 dock 行为 / 样式 / 分档**一律不变**；
   - rail=true 时根变成一条**透明单行操作行**：右对齐、不换行、不套整条胶囊；每个控件是
     自己的命中区（中性描边 + --qio-ui-radius + 悬停 / 聚焦 / 禁用态），细线图标；
-  - 降级顺序固定：先省略能由图标说明的文字（full → icons：添加 / 详情只剩图标 + aria-label），
-    再把低频工具收进右侧「更多」（icons → more：撤销 / 重做 / 书签 / 提交详情；添加、提交、
+  - 降级顺序固定：先省略能由图标说明的文字（full → icons：添加只剩图标 + aria-label），
+    再把低频工具收进右侧「更多」（icons → more：撤销 / 重做 / 书签；添加、提交、
     更多仍在行上）。档位由**工具栏自己**的实测宽度决定（ResizeObserver + getBoundingClientRect），
     纯函数见 interactive/toolbarLayout.ts 的 railToolbarMode；
-  - rail 下行高稳定在 32px：提交说明区（.sc-notes，含真实入口）浮在操作行上方，不参与行高；
+  - rail 下行高稳定在 32px：提交说明区（.sc-notes）浮在操作行上方，不参与行高；
     「更多」面板挂在行右上，Esc 走共用层级栈、外点关闭、打开焦点进第一项、关闭回按钮；
     开合只改显示，不改任何板面数据。
 
@@ -35,7 +34,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { registerEscapeLayer } from "../../composables/useEscapeLayer";
 import { useInteractiveStore } from "../../stores/interactive";
 import {
-  RAIL_TOOLBAR_FULL_MIN,
   railToolbarMode,
   toolbarAvailableWidth,
   toolbarBand,
@@ -61,8 +59,6 @@ const props = withDefaults(
 );
 const emit = defineEmits<{
   (e: "toggle-bookmarks"): void;
-  /** 提交详情 / 上次结果 / 过程面板任一被打开（页面壳据此做窄窗面板切换，#05）。 */
-  (e: "panel-open"): void;
   /**
    * 「查看全部」：把当前可展示内容放进扣掉遮挡后的可用区。
    * 只改查看位置（画布自己处理），不改任何板面数据。
@@ -105,24 +101,13 @@ const railMode = ref<RailToolbarMode>("full");
 const isRail = computed(() => props.rail);
 /** rail 的 icons 档：能由图标说明的文字（添加 / 详情）让位给图标。 */
 const isRailIcons = computed(() => props.rail && railMode.value === "icons");
-/** rail 的 more 档：撤销 / 重做 / 书签 / 提交详情收进「更多」，添加 + 提交 + 更多常驻行上。 */
+/** rail 的 more 档：撤销 / 重做 / 书签收进「更多」，添加 + 提交 + 更多常驻行上。 */
 const isRailMore = computed(() => props.rail && railMode.value === "more");
 /** full 档才显示「添加 / 详情」文字；icons / more 档由图标 + aria-label 承担可访问名称。 */
 const railIconOnly = computed(() => props.rail && railMode.value !== "full");
 
-/**
- * 范围指示（PDF 02）在操作行里要多占 28px 胶囊 + 4px 间隙 + 一点余量。
- * 行宽是按 300 / 344px 校准过的（interactive/toolbarLayout.ts），所以只有 rail full 档
- * 再富余出这段宽度时才显示；量不到（jsdom / 首帧）一律不显示，绝不按 0 宽度猜。
- */
-const RAIL_RANGE_CHIP_ROOM = 44;
-const railRangeChip = ref(false);
-
 function syncRailMode(): void {
-  if (!props.rail) {
-    railRangeChip.value = false;
-    return;
-  }
+  if (!props.rail) return;
   const el = root.value;
   if (!el) return;
   let width = 0;
@@ -133,7 +118,6 @@ function syncRailMode(): void {
     width = 0;
   }
   railMode.value = railToolbarMode({ available: width, previous: railMode.value });
-  railRangeChip.value = width >= RAIL_TOOLBAR_FULL_MIN + RAIL_RANGE_CHIP_ROOM;
 }
 
 let observer: ResizeObserver | null = null;
@@ -169,22 +153,10 @@ onBeforeUnmount(() => {
   moreEscapeDispose = null;
 });
 
-const submitRef = ref<InstanceType<typeof SubmitCluster> | null>(null);
-
-/** 页面壳（#05 窄窗切换 / #40 Esc 层级）用：只关提交面板，不改任何数据。 */
-defineExpose({
-  closeSubmitDetails(): void {
-    submitRef.value?.closePanel?.();
-  },
-  submitDetailsOpen(): boolean {
-    return typeof submitRef.value?.isPanelOpen === "function" ? Boolean(submitRef.value.isPanelOpen()) : false;
-  },
-});
-
 /* --------------------------------------------------------------------------
  * rail 的「更多」菜单（只在 more 档出现）
  *
- * 只收**低频工具**：撤销 / 重做 / 书签栏 / 提交详情；添加、提交与「更多」本身仍在行上常驻。
+ * 只收**低频工具**：撤销 / 重做 / 书签栏；添加、提交与「更多」本身仍在行上常驻。
  * 打开 / 关闭只改显示：不调用 store.commit，不改板面、草稿、排队与提交状态。
  * 可访问性：aria-haspopup + aria-expanded；Esc 走共用层级栈（不自己抢 window keydown）；
  * 点击外部关闭；打开焦点进第一项、关闭回「更多」按钮，Tab 可在面板内逐项到达。
@@ -263,17 +235,6 @@ function moreToggleBookmarks(): void {
   emit("toggle-bookmarks");
   closeMore(true);
 }
-/**
- * 「更多」里的提交详情：与行上「详情」按钮是**同一个**开合控件（SubmitCluster.toggleDetails），
- * 不另开第二条数据 / 状态路径。more 档 hideDetails 已隐藏行上按钮，所以同一屏只有这一个入口。
- * aria-expanded 跟着真实展开态走；菜单收起后，面板自己的「收起」按钮与 Esc 仍然可用。
- */
-function moreOpenSubmitDetails(): void {
-  submitRef.value?.toggleDetails?.();
-  closeMore(true);
-}
-/** 同一个开合入口的真实展开态（行上按钮在 more 档不渲染，入口只在这里）。 */
-const submitDetailsOpen = computed(() => Boolean(submitRef.value?.detailsOpen));
 /** 「查看全部」：只发事件，视野由画布自己算（工具栏不碰任何几何）。 */
 function viewAll(): void {
   emit("view-all");
@@ -405,14 +366,7 @@ function viewAll(): void {
           rail 模式下 floating 不再决定 compact（页面壳为了共用悬浮卡样式会同时传 floating，
           但 full 档必须露出「详情」文字，所以 compact 只跟 icons 档走）。
         -->
-        <SubmitCluster
-          ref="submitRef"
-          :compact="isRail ? isRailIcons : floating"
-          :hide-details="isRailMore"
-          :dense="isRail"
-          :range-chip="railRangeChip"
-          @panel-open="emit('panel-open')"
-        />
+        <SubmitCluster :compact="isRail ? isRailIcons : floating" :dense="isRail" />
       </div>
 
       <!--
@@ -428,7 +382,7 @@ function viewAll(): void {
           aria-haspopup="dialog"
           :aria-expanded="moreOpen"
           aria-label="更多板面工具"
-          v-qio-tip="'更多板面工具：撤销、重做、书签栏、提交详情'"
+          v-qio-tip="'更多板面工具：撤销、重做、书签栏、查看全部'"
           @click="toggleMore"
         >
           <svg class="tb-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -479,14 +433,6 @@ function viewAll(): void {
             v-qio-tip="'查看全部：把板面上的内容放进当前可用区域'"
             @click="viewAll"
           >查看全部</button>
-          <button
-            class="tb-more-item"
-            type="button"
-            data-im="board-more-details"
-            :aria-expanded="submitDetailsOpen"
-            v-qio-tip="'本次提交范围与改动（同一个开合入口）'"
-            @click="moreOpenSubmitDetails"
-          >提交详情</button>
         </div>
       </div>
     </div>

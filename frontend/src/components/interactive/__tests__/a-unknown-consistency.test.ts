@@ -71,16 +71,15 @@ describe("unknown 在类型 / 合成状态 / 按钮 / 文案四处一致", () =>
     expect(store.submitStatus).toBe(statusValue);
     expect(store.submissionStage, "unknown 必须有自己的合成状态").toBe(stageValue);
 
-    // ③ 按钮：主提交按钮明说「同一身份」重试（不是含混的「提交给 QIO」）
+    // ③ 按钮：回执未知时明说「暂时无法确认是否提交」，仍沿用同一请求身份
     const submitButton = wrapper.get('[data-im="submit"]');
-    expect(submitButton.text()).toContain("同一身份");
+    expect(submitButton.text()).toBe("暂时无法确认是否提交");
 
-    // ④ 文案（文案 1 / #81）：回执待确认时底部只留一行短状态 +「查提交结果」；
-    //   「按原请求身份查证、不会自动重复提交」的细节按需展开在「提交详情」里。
+    // ④ 文案（文案 1 / #81）：回执待确认时保留一行短状态 +「查提交结果」。
     const unknown = wrapper.get('[data-im="submit-unknown"]');
     expect(unknown.text()).toContain("提交结果待确认，改动已保留");
     expect(wrapper.find('[data-im="submit-failure"]').exists(), "未知不是失败").toBe(false);
-    expect(wrapper.get('[data-im="submit-status"]').text()).toContain("提交结果待确认");
+    expect(wrapper.get('[data-im="submit-status"]').text()).toContain("暂时无法确认是否提交");
 
     const verifyButton = wrapper.get('[data-im="submit-unknown-verify"]');
     expect(verifyButton.text()).toContain("查提交结果");
@@ -88,14 +87,12 @@ describe("unknown 在类型 / 合成状态 / 按钮 / 文案四处一致", () =>
     expect(verify, "查证必须走按请求身份的精确查证入口").toHaveBeenCalledTimes(1);
     expect(submitAttempt, "查证绝不允许顺带再提交一次").not.toHaveBeenCalled();
 
-    // 查证仍然没结论：界面必须照实说「结果仍然未知」（明细在按需展开的提交详情里）
+    // 查证仍然没结论：界面必须照实说「结果仍然未知」，不再藏进已删除的详情面板。
     store.acceptanceLookupNote = "已按同一个请求身份向服务端查证：没有记录。结果仍然未知。";
-    await wrapper.get('[data-im="submit-details"]').trigger("click");
     await wrapper.vm.$nextTick();
-    const detailText = wrapper.get('[data-im="submit-details-box"]').text();
-    expect(detailText, "文案必须与按钮一致地说明沿用同一身份").toContain("请求身份");
-    expect(detailText).toContain("不会自动重复提交");
+    expect(wrapper.find('[data-im="submit-details"]').exists()).toBe(false);
     const note = wrapper.get('[data-im="submit-unknown-lookup-note"]');
+    expect(note.text()).toContain("请求身份");
     expect(note.text()).toContain("结果仍然未知");
   });
 
@@ -119,11 +116,9 @@ describe("unknown 在类型 / 合成状态 / 按钮 / 文案四处一致", () =>
     } as never;
     const wrapper = track(mount(SubmitCluster));
 
-    await wrapper.get('[data-im="submit-details"]').trigger("click");
-    const details = wrapper.get('[data-im="submit-details-box"]').text();
-    // 2026-10-14：用户要求删除详情里的说明文案；受理事实仍由受理行本身承载
-    expect(details.length, "受理行必须存在").toBeGreaterThan(0);
-    expect(details, "不许把上一次提交的 3 项改动说成本次的").not.toContain("本次 3 项改动");
+    // 2026-10-14：详情里的说明文案已删除；受理事实由受理行本身承载
+    expect(wrapper.find('[data-im="submit-details"]').exists()).toBe(false);
+    expect(wrapper.text(), "不许把上一次提交的 3 项改动说成本次的").not.toContain("本次 3 项改动");
     expect(wrapper.get('[data-im="submit-acceptance-note"]').text()).toContain("同一个请求身份");
   });
 });

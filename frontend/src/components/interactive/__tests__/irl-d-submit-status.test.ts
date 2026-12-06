@@ -145,8 +145,9 @@ describe("当前只有最新一条事实（§5.2 / §5.3）", () => {
       "已受理：QIO 已经可靠收下这次提交，正在理解。受理不等于理解完成，也不等于批准执行。";
     const w = mountCluster();
 
-    // 2026-10-15：已定局的结论不在主栏重复，结论就在 chip 上
-    expect(w.get('[data-im="submit-history-toggle"]').text()).toContain("无需开展任务");
+    // 第三轮：旧「上次提交结果」入口已删除；已定局结论不再占主栏，当前只留提交事实
+    expect(w.find('[data-im="submit-history-toggle"]').exists()).toBe(false);
+    expect(w.get('[data-im="submit-status"]').text()).toContain("已提交");
     expect(
       w.find('[data-im="understanding"]').exists(),
       "已定局、无需行动的理解结论不再占主栏说明区",

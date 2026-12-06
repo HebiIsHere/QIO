@@ -61,9 +61,7 @@ describe("默认失败区显示本次请求的真实原因", () => {
     store.lastSubmission = staleResult();
     store.saveStatus = "saved";
     const w = mountCluster();
-    // 没有展开详情，默认区就已经给出本次原因
-    expect(w.find('[data-im="submit-details-box"]').exists()).toBe(false);
-    const failure = w.find('[data-im="submit-failure"]');
+    // 没有展开详情，默认区就已经给出本次原因    const failure = w.find('[data-im="submit-failure"]');
     expect(failure.exists()).toBe(true);
     expect(failure.text()).toContain("网络中断，本次请求没有发出去");
     expect(failure.text()).not.toContain("上一次的旧原因");
@@ -106,7 +104,7 @@ describe("保留情况与重试", () => {
     expect(retention.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const button = w.find('[data-im="submit"]');
     expect(button.attributes("disabled")).toBeUndefined();
-    expect(button.text()).toContain("重新提交");
+    expect(button.text()).toContain("重试");
     expect(w.find('[data-im="submit-failure"]').attributes("role")).toBe("alert");
   });
 
@@ -133,7 +131,7 @@ describe("保留情况与重试", () => {
     // 2026-10-14：用户要求详情里只留「本次有效改动」，诊断文案已删除；
     // 「不是了解原因的必经入口」这条保证因此更强：原因本身就在折叠区之外
     expect(w.find('[data-im="submit-failure"]').text()).toContain("网络中断");
-    await w.find('[data-im="submit-details"]').trigger("click");
+    expect(w.find('[data-im="submit-details"]').exists()).toBe(false);
     expect(w.find('[data-im="submit-failure-detail"]').exists()).toBe(false);
   });
 
@@ -148,7 +146,7 @@ describe("保留情况与重试", () => {
     expect(w.find('[data-im="submit-failure"]').text().length).toBeGreaterThan(long.length);
     const button = w.find('[data-im="submit"]');
     expect(button.attributes("disabled")).toBeUndefined();
-    expect(button.text()).toContain("重新提交");
+    expect(button.text()).toContain("重试");
   });
 
   /* 规则更新（2026-10-14 · 滚动收敛 / task-7）：

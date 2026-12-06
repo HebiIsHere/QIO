@@ -195,6 +195,15 @@ export interface DeliveryInfo {
   understandingId?: string | null;
   /** 受理状态：accepted = 已可靠受理、模型还没开始 */
   status?: UnderstandingStatus | null;
+  /**
+   * 受理对应的主循环轮次（真实 turnId；第三轮自动展开用它关联会话消息）。
+   * 未受理 / 旧后端没有该字段时为 null / undefined —— 不猜、不按时间近似。
+   */
+  turnId?: string | null;
+  /** 这次受理归属的板面（服务端回显；缺省不猜）。 */
+  boardId?: string | null;
+  /** 这次受理对应的提交 id（服务端回显；缺省不猜）。 */
+  submissionId?: string | null;
   /** F6：这次提交携带的客户端冻结视图（合法时原样回显，否则 / 没给为 null） */
   view?: FrozenView | null;
 }

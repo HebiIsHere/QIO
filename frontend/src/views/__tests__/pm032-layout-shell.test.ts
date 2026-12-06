@@ -22,7 +22,6 @@ const view = read("views/InteractiveView.vue");
 const conversation = read("components/interactive/v2/InteractiveConversation.vue");
 const toolbar = read("components/interactive/BoardToolbar.vue");
 const submit = read("components/interactive/SubmitCluster.vue");
-const changes = read("components/interactive/BoardChangeList.vue");
 const bookmarks = read("components/interactive/v2/InteractiveBookmarks.vue");
 const chrome = read("components/interactive/v2/InteractiveChromeTools.vue");
 const stream = read("components/MessageStream.vue");
@@ -42,13 +41,13 @@ describe("#05/#71 面板空间规则：宽窗并排、窄窗明确切换", () =>
     expect(panelSpaceMode(Number.NaN)).toBe("switch");
   });
 
-  it("页面壳窄窗时任务面板与提交详情互相明确切换（各自状态仍由自己保留）", () => {
-    expect(view).toContain("onSubmitPanelOpen");
-    expect(view).toContain("store.closeTaskCenter()");
-    expect(view).toContain("toolbar.closeSubmitDetails()");
+  it("提交详情已删除：页面壳不再做提交面板与任务面板的切换，也不再有详情转发", () => {
+    expect(view).not.toContain("onSubmitPanelOpen");
+    expect(view).not.toContain("closeSubmitDetails");
     expect(view).toContain(":data-im-panel-space");
-    expect(toolbar).toContain("closeSubmitDetails");
-    expect(submit).toContain("closePanel");
+    expect(toolbar).not.toContain("closeSubmitDetails");
+    expect(toolbar).not.toContain("board-more-details");
+    expect(submit).not.toContain("submit-details");
   });
 
   it("执行记录层级高于聊天与任务面板（只开任务和聊天也遮不住执行记录，#71）", () => {
@@ -204,10 +203,10 @@ describe("#40 Esc 收起最上层可关闭的非模态面板（不清草稿、�
     expect(conversation).toContain("collapse();");
   });
 
-  it("提交详情：面板打开时注册 Esc 层（焦点在聊天输入框也能收起）", () => {
-    expect(submit).toContain("registerEscapeLayer");
-    expect(submit).toContain('id: "submit-cluster-panel"');
-    expect(submit).toContain("closePanel();");
+  it("提交详情：专用 Esc 层与焦点恢复随面板一起删除（对话层不受影响）", () => {
+    expect(submit).not.toContain("registerEscapeLayer");
+    expect(submit).not.toContain('id: "submit-cluster-panel"');
+    expect(submit).not.toContain("submit-panels");
   });
 
   it("任务面板：页面壳注册一层；书签栏自己注册一层（同一套层级栈，输入法在公共层处理）", () => {
@@ -219,32 +218,30 @@ describe("#40 Esc 收起最上层可关闭的非模态面板（不清草稿、�
 });
 
 describe("#03/#13/#80/#81 提交区主状态与门禁（数据由 i-state 提供，UI 只消费）", () => {
-  it("#03 主状态一处呈现，轮次状态只从 store 读", () => {
-    expect(submit).toContain("primaryStatusLabel");
-    expect(submit).toContain("roundStatusLabel");
-    expect(submit).toContain("roundStatusDetail");
+  it("#03 提交进度只在提交按钮与唯一状态行呈现", () => {
+    expect(submit).toContain("const feedback = computed");
+    expect(submit).toContain("store.roundStatus");
     expect(count(submit, 'data-im="submit-status"')).toBe(1);
+    expect(count(submit, 'data-im="submit"')).toBe(1);
   });
 
-  it("#13 无有效内容时禁用提交并提示原因（canSubmit / submitBlockedReason 来自 store）", () => {
-    expect(submit).toContain("canSubmit");
-    expect(submit).toContain("submitBlockedReason");
-    expect(submit).toContain(':disabled="busy || !canSubmit"');
+  it("#13 无有效内容时仍由 store 门禁禁用提交并说明原因", () => {
+    expect(submit).toContain("store.canSubmit");
+    expect(submit).toContain("store.submitBlockedReason");
     expect(submit).toContain("没有可提交的有效改动");
   });
 
-  it("#80 重复提交显示「已提交过」并可查看原进度", () => {
+  it("#80 重复提交显示「已提交过」，不再有旧进度面板入口", () => {
     expect(submit).toContain('data-im="submit-duplicate"');
     expect(submit).toContain("已提交过");
-    expect(submit).toContain("查看原进度");
-    expect(submit).toContain('submitStatus === "duplicate"');
+    expect(submit).not.toContain("查看原进度");
+    expect(submit).not.toContain("submit-result-panel");
   });
 
-  it("#81 回执待确认：底部一行短状态 +「查提交结果」，细节按需展开", () => {
+  it("#81 回执待确认：一行短状态 +「查提交结果」，不再有详情面板", () => {
     expect(submit).toContain("提交结果待确认，改动已保留");
     expect(submit).toContain("查提交结果");
-    expect(submit).toContain('data-im="submit-unknown-details"');
-    // 不再把查证与重新读取两个按钮堆在底部一行
+    expect(submit).not.toContain('data-im="submit-unknown-details"');
     const unknownBlock = submit.slice(
       submit.indexOf('data-im="submit-unknown"'),
       submit.indexOf('data-im="submit-duplicate"'),
@@ -262,18 +259,13 @@ describe("#76 操作行透明、按钮独立（不再给工具栏套整条胶囊
   });
 });
 
-describe("#41 提交详情三态：有效空态 / 读取失败 / 上次结果（数据由 i-state 提供）", () => {
-  it("读取失败三态 + 重试入口；只有成功读取为空才允许空态文案", () => {
-    expect(submit).toContain("understandingLoadState");
-    expect(submit).toContain("understandingLoadedOnce");
-    expect(submit).toContain('data-im="submit-last-read-error"');
-    expect(submit).toContain('data-im="submit-last-read-retry"');
-    expect(submit).toContain('data-im="submit-last-result-empty"');
-    expect(submit).toContain("store.refreshUnderstanding()");
-    // 本次改动列表只在读取成功后渲染；失败处给「重试读取」而不是「本次没有改动」
-    expect(submit).toContain('v-if="!pendingError"');
-    expect(submit).toContain('data-im="submit-details-retry"');
-    expect(submit).toContain("本次没有改动");
+describe("#41 旧「上次提交结果 / 本次改动」面板已删除", () => {
+  it("读取三态与重试入口不再出现在提交区；理解重试仍从这次提交快照恢复", () => {
+    expect(submit).not.toContain('data-im="submit-last-read-error"');
+    expect(submit).not.toContain('data-im="submit-last-result-empty"');
+    expect(submit).not.toContain('data-im="submit-details-retry"');
+    expect(submit).toContain('data-im="understanding-retry"');
+    expect(submit).toContain("store.retryUnderstanding()");
   });
 });
 
@@ -284,17 +276,17 @@ describe("文案 1/2/3：回执/改动/详情", () => {
     expect(submit).not.toContain("查证受理结果（按请求身份）");
   });
 
-  it("文案 2：改动标题用「本次改动 · N 项」，每行只出现一次改动类别", () => {
-    expect(changes).toContain('"本次改动 · " + summary.value.total + " 项"');
-    expect(changes).toContain("rowSummary");
-    expect(count(changes, 'data-im="change-kind"')).toBe(1);
+  it("文案 2：对象清单与「本次改动」面板随详情一起删除", () => {
+    expect(submit).not.toContain("本次改动 · ");
+    expect(submit).not.toContain('data-im="submit-send-list"');
+    expect(submit).not.toContain("change-kind");
   });
 
-  it("文案 3：提交详情图标提示只写「提交详情」", () => {
-    expect(submit).toContain('aria-label="提交详情"');
-    expect(submit).toContain("v-qio-tip=\"'提交详情'\"");
+  it("文案 3：不再有提交详情入口与提示", () => {
+    expect(submit).not.toContain('aria-label="提交详情"');
     expect(submit).not.toContain("提交状态与详情");
     expect(submit).not.toContain("点击查看详情");
+    expect(toolbar).not.toContain("提交详情");
   });
 
   it("文案 5：任务入口悬停只写「互动任务」", () => {

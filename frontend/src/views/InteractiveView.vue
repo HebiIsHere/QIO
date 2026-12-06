@@ -12,6 +12,7 @@ import { vQioTip } from "../composables/useQioTip";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useInteractiveStore } from "../stores/interactive";
+import { useSessionStore } from "../stores/session";
 import { registerEscapeLayer } from "../composables/useEscapeLayer";
 import { panelSpaceMode } from "../components/interactive/v2/layout";
 import { contentViewport } from "../utils/windowFrame";
@@ -39,9 +40,9 @@ import InteractiveBookmarks from "../components/interactive/v2/InteractiveBookma
 import ExecutionRecordPanel from "../components/interactive/ExecutionRecordPanel.vue";
 import type { IntentView } from "../interactive/intentWorkbench";
 import { saveIntentDisplay } from "../services/interactive";
-import { understandingSettled, understandingText } from "../interactive/approval";
 
 const store = useInteractiveStore();
+const session = useSessionStore();
 const router = useRouter();
 
 /* ------------------------------------------------------------------
@@ -51,11 +52,6 @@ const router = useRouter();
  * ------------------------------------------------------------------ */
 const viewportWidth = ref(typeof window === "undefined" ? 0 : contentViewport().width);
 const panelSpace = computed(() => panelSpaceMode(viewportWidth.value));
-const toolbarRef = ref<InstanceType<typeof BoardToolbar> | null>(null);
-/** 提交详情 / 上次结果 / 过程面板被打开：窄窗时明确切走任务面板（不销毁任何状态）。 */
-function onSubmitPanelOpen(): void {
-  if (panelSpace.value === "switch") store.closeTaskCenter();
-}
 
 /**
  * 「查看全部」：工具栏只发事件，视野由画布自己算（它知道可用区、遮挡与内容包围盒）。
@@ -66,16 +62,6 @@ function onSubmitPanelOpen(): void {
 function onViewAll(): void {
   window.dispatchEvent(new CustomEvent("qio:interactive:view-all"));
 }
-watch(
-  () => store.tasksOpen,
-  (open) => {
-    if (!open || panelSpace.value !== "switch") return;
-    // 测试替身 / 旧版本工具栏可能没有这个方法：只在真实实现上调用，不抛错。
-    const toolbar = toolbarRef.value;
-    if (toolbar && typeof toolbar.closeSubmitDetails === "function") toolbar.closeSubmitDetails();
-  },
-);
-
 /* #40：任务面板打开时注册一层 Esc（非模态面板；关闭只收面板，不改任务状态）。 */
 let disposeTaskEscape: (() => void) | null = null;
 watch(
@@ -353,41 +339,34 @@ onBeforeUnmount(() => {
   store.disposePageRuntime();
 });
 
-const uText = computed(() => {
-  if (!store.understandingStatus && store.submitStatus === "succeeded") {
-    return {
-      label: "已提交，等待理解状态",
-      detail: "这次提交已经记录；回执没有给出理解请求身份，理解状态以服务端记录为准。",
-      tone: "waiting" as const,
-    };
-  }
-  return understandingText(store.understanding, store.understandingStatus);
-});
-const uLive = computed(
-  () => Boolean(store.understandingStatus) && !understandingSettled(store.understandingStatus),
+/**
+ * 第三轮返修 2：当前轮第一段可见回复到达时，展开对话并直接显示该轮回复。
+ *
+ * 只把「当前消息 + 当前话题」交给 store：板面 / 话题 / 轮次与「同一轮只展开一次」
+ * 的判定都在 store 内（不在这里另写一套）。轻量签名避免每条流式片段深遍历整段历史。
+ */
+watch(
+  () => {
+    const messages = session.messages;
+    let lastAssistant: (typeof messages)[number] | undefined;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (messages[index]?.role === "assistant") {
+        lastAssistant = messages[index];
+        break;
+      }
+    }
+    return [
+      messages.length,
+      lastAssistant?.id ?? "",
+      lastAssistant?.content?.length ?? 0,
+      session.currentTopicId ?? "",
+    ] as const;
+  },
+  () => {
+    store.noteConversationMessages(session.messages, session.currentTopicId);
+  },
+  { immediate: true },
 );
-const retrying = ref(false);
-async function retryUnderstanding(): Promise<void> {
-  if (retrying.value) return;
-  retrying.value = true;
-  try {
-    await store.retryUnderstanding();
-  } finally {
-    retrying.value = false;
-  }
-}
-const refreshing = ref(false);
-async function refreshUnderstanding(): Promise<void> {
-  if (refreshing.value) return;
-  refreshing.value = true;
-  try {
-    await store.refreshUnderstanding();
-    // F02.5：手动刷新理解也接回同一套状态更新（意图事实 + 执行记录，只读、不重复创建）
-    await store.refreshAfterIntentAction();
-  } finally {
-    refreshing.value = false;
-  }
-}
 
 /* ------------------------------------------------------------------
  * 独立材料预览（PDF 04）
@@ -517,31 +496,6 @@ const boardSize = computed(() => {
               >
                 还没有提交给 QIO
               </span>
-              <template v-else>
-                <span
-                  class="im-note"
-                  :class="'tone-' + uText.tone"
-                  data-im="understanding-status"
-                  :data-understanding-status="store.understandingStatus ?? 'none'"
-                  v-qio-tip="uText.detail"
-                >{{ uText.label }}</span>
-                <button
-                  v-if="store.understandingStatus === 'failed'"
-                  class="im-chip"
-                  type="button"
-                  data-im="understanding-retry"
-                  :disabled="retrying"
-                  @click="retryUnderstanding"
-                >{{ retrying ? "重试中…" : "重试理解" }}</button>
-                <button
-                  v-else-if="uLive"
-                  class="im-chip"
-                  type="button"
-                  data-im="understanding-refresh"
-                  :disabled="refreshing"
-                  @click="refreshUnderstanding"
-                >{{ refreshing ? "查询中…" : "刷新理解状态" }}</button>
-              </template>
               <button
                 v-if="store.previewExpandedCount"
                 class="im-chip"
@@ -599,13 +553,11 @@ const boardSize = computed(() => {
               >
                 <template #toolbar>
                   <BoardToolbar
-                    ref="toolbarRef"
                     rail
                     floating
                     :inert="boardReadOnly || undefined"
                     :bookmarks-open="bookmarksOpen"
                     @toggle-bookmarks="bookmarksOpen = !bookmarksOpen"
-                    @panel-open="onSubmitPanelOpen"
                     @view-all="onViewAll"
                   />
                 </template>

@@ -107,24 +107,22 @@ describe("三态纯函数映射（仍是唯一底层口径）", () => {
 });
 
 describe("卡面两个事实（真实组件）", () => {
-  it("眼睛与「纳入提交」各一个入口，状态直接可读", async () => {
+  it("眼睛只在卡片外侧工具栏一个入口；卡面内只剩「纳入提交」", async () => {
     store.board = board([mkCard("c1")], { selection: ["c1"] });
     wrapper = mount(BoardCanvas, { attachTo: document.body });
     await flush();
 
-    expect(wrapper.findAll('[data-im="card-visibility"]')).toHaveLength(1);
+    // 第三轮返修 4：内侧眼睛删除，只保留外侧浮动工具栏里书签旁的眼睛
+    expect(wrapper.findAll('[data-im="card-visibility"]')).toHaveLength(0);
+    expect(wrapper.findAll('[data-im="card-icon-hide"]')).toHaveLength(1);
+    expect(wrapper.get('[data-im="card-head"]').find('[data-im="card-icon-hide"]').exists()).toBe(false);
     expect(wrapper.findAll('[data-im="card-participation"]')).toHaveLength(1);
-
-    const eye = wrapper.get('[data-im="card-visibility"]');
-    expect(eye.attributes("data-visibility")).toBe("visible");
-    expect(eye.attributes("aria-pressed")).toBe("true");
 
     const toggle = wrapper.get('[data-im="card-participation"]');
     expect(toggle.attributes("data-participation")).toBe("excluded");
     expect(toggle.attributes("aria-pressed")).toBe("false");
     expect(toggle.text()).toContain("纳入提交");
     expect(toggle.attributes("aria-label")).toContain("未纳入本次提交");
-    // 旧的独立三态菜单已经不在了（同一事实不再有第二个入口）
     expect(wrapper.find('[data-im="card-visibility-menu"]').exists()).toBe(false);
   });
 
@@ -133,7 +131,7 @@ describe("卡面两个事实（真实组件）", () => {
     wrapper = mount(BoardCanvas, { attachTo: document.body });
     await flush();
 
-    await wrapper.get('[data-im="card-visibility"]').trigger("click");
+    await wrapper.get('[data-im="card-icon-hide"]').trigger("click");
     await flush();
     let current = (store.board as BoardState).cards[0];
     expect(current.hidden).toBe(true);
@@ -143,7 +141,7 @@ describe("卡面两个事实（真实组件）", () => {
     expect(hiddenToggle.attributes("disabled")).toBeDefined();
     expect(hiddenToggle.attributes("aria-label")).toContain("先按眼睛恢复显示");
 
-    await wrapper.get('[data-im="card-visibility"]').trigger("click");
+    await wrapper.get('[data-im="card-icon-hide"]').trigger("click");
     await flush();
     current = (store.board as BoardState).cards[0];
     expect(current.hidden).toBe(false);
