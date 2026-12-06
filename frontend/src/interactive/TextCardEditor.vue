@@ -1119,7 +1119,10 @@ function offsetOfLine(value: string, line: number): number {
   不再出现“格式栏占满整张卡、正文只剩 5px”的退化。
   只作用在 fill 档（板面里的文字卡编辑面）；独立挂载的基础档行为不变。
 */
-.text-card-editor.is-fill { flex: 1 1 auto; min-height: 112px; }
+/* 2026-12 返修：新建文字卡是 136px 紧凑档（compact 内边距），卡片正文可用高度约 90px。
+   这里必须 <= 这个高度，否则「外层卡片正文 + 内层编辑器」会同时出现滚动条；
+   88px 仍保留工具栏与一行正文，更高的卡片由 flex 继续吃满。 */
+.text-card-editor.is-fill { flex: 1 1 auto; min-height: 88px; }
 .text-card-editor.is-fill .editor { flex: 1 1 0%; min-height: 0; overflow: auto; resize: none; }
 
 /*

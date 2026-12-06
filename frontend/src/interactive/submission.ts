@@ -958,7 +958,10 @@ export function changeBearingText(expression: Expression): string {
 export function summarizeChanges(expressions: Expression[] | null | undefined): ChangeSummary {
   const list = expressions ?? [];
   const layoutOnly = list.filter((item) => item.kind === "layout_only");
-  const rest = list.filter((item) => item.kind !== "layout_only");
+  // 空白卡只保留在板面，**不是**一次有效的提交表达（后端把它归入 display-only）。
+  // 摘要必须与改动行同一口径，否则会出现「6 项有效表达」里 5 项其实是空白卡。
+  const blankOnly = list.filter((item) => item.kind === "blank_card_added");
+  const rest = list.filter((item) => item.kind !== "layout_only" && item.kind !== "blank_card_added");
   const bearing = rest.filter((item) => item.intentBearing);
   const nonIntent = rest.filter((item) => !item.intentBearing);
 
@@ -967,14 +970,19 @@ export function summarizeChanges(expressions: Expression[] | null | undefined): 
     parts.push("本次还没有可提交的改动");
   } else if (bearing.length) {
     parts.push(`本次有 ${bearing.length} 项有效表达`);
-  } else {
+  } else if (rest.length) {
     parts.push(`本次有 ${rest.length} 项板面变化，都不构成工作请求`);
+  } else {
+    parts.push("本次没有可提交的有效改动");
   }
   if (bearing.length && nonIntent.length) {
     parts.push(`其中 ${nonIntent.length} 项只记录变化（材料增删、撤回、结果卡变化等）`);
   }
   if (layoutOnly.length) {
     parts.push(`${layoutOnly.length} 项普通移动 / 缩放只影响显示`);
+  }
+  if (blankOnly.length) {
+    parts.push(`${blankOnly.length} 项空白卡只保留在板面，不计入提交内容`);
   }
   return {
     bearing,

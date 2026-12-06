@@ -13,6 +13,7 @@ import {
   sendRangeCounts,
   sendRangeText,
   submissionObjectRows,
+  summarizeChanges,
   submissionSendCounts,
 } from "../submission";
 import type { BoardState, Expression, VisibleRange } from "../types";
@@ -344,5 +345,17 @@ describe("改动行：用户可读映射与真实对象名", () => {
       expression({ kind: "future_event" as never, cardIds: ["gone"], summary: "future_event" }),
     ]);
     expect(raw[0].objectName).not.toContain("future_event");
+  });
+
+  it("摘要不把空白卡算作有效表达（即使服务端事件带了 intentBearing）", () => {
+    const summary = summarizeChanges([
+      expression({ kind: "blank_card_added", intentBearing: true, cardIds: ["c_blank"], summary: "新增空白卡" }),
+      expression({ kind: "note_added", intentBearing: true, cardIds: ["c_note"], summary: "新增注释：真实内容" }),
+      expression({ kind: "blank_card_added", intentBearing: true, cardIds: ["c_blank2"], summary: "新增空白卡" }),
+    ]);
+    expect(summary.bearingCount).toBe(1);
+    expect(summary.headline).toContain("1 项有效表达");
+    expect(summary.headline).toContain("2 项空白卡只保留在板面，不计入提交内容");
+    expect(summary.headline).not.toContain("3 项有效表达");
   });
 });

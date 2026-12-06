@@ -234,7 +234,10 @@ describe("只读与编辑面高度契约", () => {
     const fillContainer = cssBlock(source, ".text-card-editor.is-fill {");
     const match = /min-height:\s*(\d+)px/.exec(fillContainer);
     expect(match, "fill 容器必须有像素级 min-height").toBeTruthy();
-    expect(Number(match![1])).toBeGreaterThanOrEqual(100);
+    // 2026-12：新建文字卡压缩到 136px（正文可用约 90px）。fill 的最小高度必须
+    // 小于等于这个值，否则卡片正文与编辑器会同时出现滚动条（两层滚动）。
+    expect(Number(match![1])).toBeGreaterThanOrEqual(80);
+    expect(Number(match![1])).toBeLessThanOrEqual(90);
     const fillEditor = cssBlock(source, ".text-card-editor.is-fill .editor {");
     expect(fillEditor).toContain("flex: 1 1 0%");
     expect(fillEditor).toContain("overflow: auto");
