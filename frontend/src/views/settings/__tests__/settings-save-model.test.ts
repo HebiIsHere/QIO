@@ -455,8 +455,10 @@ describe("#63 非法文本不保存 / 永久保留只在明确选择并提交后
       await flushFrames();
       // 不发保存请求（空白/非法/低于下限都不是用户表达的合法值）
       expect(update, bad).not.toHaveBeenCalled();
-      // 可读提示（不是把错误塞进控制台）
-      expect(tools.text(), bad).toContain("已恢复为当前值");
+      // 可读提示（不是把错误塞进控制台）：保留期限自己的范围口径
+      expect(tools.text(), bad).toContain(
+        "请输入 1–3650 的整数天数，或选择永久保留",
+      );
       // 显示仍是最近已保存值 90，而不是空白或 0
       expect((input.element as HTMLInputElement).value, bad).toBe("90");
     }
@@ -522,7 +524,7 @@ describe("#64 清空 / 离开 / 只切模式都只是草稿：不写入、回显
 
     await input.trigger("blur");
     await flushFrames();
-    expect(tools.text()).toContain("这项必填");
+    expect(tools.text()).toContain("请输入 1–3650 的整数天数，或选择永久保留");
     expect((input.element as HTMLInputElement).value).toBe("90");
     expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
     w.unmount();
@@ -610,10 +612,18 @@ describe("保留期限：确认前不写入（取消 / Esc / 载入未完成）"
     expect(
       retentionRoot(tools, "output").findAll('[role="radio"]')[1].attributes("disabled"),
     ).toBeDefined();
+    // 尚未读取：默认值不是事实，不能先亮出「当前已保存 / 将应用」
+    expect(retentionRoot(tools, "output").find('[data-retention-saved]').exists()).toBe(false);
+    expect(retentionRoot(tools, "output").find('[data-retention-next]').exists()).toBe(false);
 
     resolveLoad({ record_outputs: true, output_retention_days: 90, record_retention_days: 0 });
     await flushFrames();
     expect(tools.find('[data-im="tools-records-status"]').exists()).toBe(false);
+    // 读取后无改动：只有一份已保存值，不再出现同值的「将应用」
+    expect(retentionRoot(tools, "output").find('[data-retention-saved]').text()).toContain(
+      "保留 90 天",
+    );
+    expect(retentionRoot(tools, "output").find('[data-retention-next]').exists()).toBe(false);
     expect(
       retentionRoot(tools, "output").findAll('[role="radio"]')[1].attributes("disabled"),
     ).toBeUndefined();
@@ -769,6 +779,8 @@ describe("保留期限：读取失败可重试 / 清理结果如实显示", () =
     expect(
       retentionRoot(tools, "record").find('[data-retention-saved]').text(),
     ).toContain("保留 30 天");
+    expect(retentionRoot(tools, "record").find('[data-retention-next]').exists()).toBe(false);
+    expect(retentionRoot(tools, "record").attributes("data-retention-dirty")).toBe("0");
     w.unmount();
   });
 });
@@ -810,7 +822,11 @@ describe("保留期限：双字段并发 / 关闭输出全文不改期限 / 待�
     outputCall!.resolve({ record_outputs: true, output_retention_days: 30, record_retention_days: 0 });
     await flushFrames();
     expect((retentionInput(tools, "output").element as HTMLInputElement).value).toBe("30");
-    expect(retentionRoot(tools, "record").find('[data-retention-saved]').text()).toContain("永久保留");
+    // 记录字段仍在途（草稿 120）：已保存值 0 只在「未保存」这一句里出现一次
+    expect(retentionRoot(tools, "record").find('[data-retention-next]').text()).toContain(
+      "当前已保存 永久保留",
+    );
+    expect(retentionRoot(tools, "record").find('[data-retention-saved]').exists()).toBe(false);
 
     recordCall!.resolve({ record_outputs: true, output_retention_days: 30, record_retention_days: 120 });
     await flushFrames();
@@ -861,6 +877,166 @@ describe("保留期限：双字段并发 / 关闭输出全文不改期限 / 待�
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
     expect((retentionInput(tools, "output").element as HTMLInputElement).value).toBe("120");
+    w.unmount();
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * 返修 E：保留期限只呈现一份「已保存」；有改动才显示「未保存」的变化
+ * ------------------------------------------------------------------ */
+
+function countIn(text: string, needle: string): number {
+  return text.split(needle).length - 1;
+}
+
+describe("返修 E：保留期限显示状态（一份已保存 / 未保存变化 / 无效草稿）", () => {
+  it("载入后无改动：两个字段都只有一份已保存值，不再出现「将应用」", async () => {
+    const { api, w, tools } = await mountTools();
+    for (const field of ["output", "record"] as const) {
+      const root = retentionRoot(tools, field);
+      expect(root.find('[data-retention-saved]').exists(), field).toBe(true);
+      expect(root.find('[data-retention-next]').exists(), field).toBe(false);
+      expect(root.find('[data-retention-invalid]').exists(), field).toBe(false);
+      expect(root.attributes("data-retention-dirty"), field).toBe("0");
+    }
+    // 同一个已保存值在字段里只出现一次（旧行为是「当前已保存 90 天」+「将应用 90 天」）
+    expect(countIn(retentionRoot(tools, "output").text(), "保留 90 天")).toBe(1);
+
+    // 无改动：保存按钮不可点，也不会进入确认框
+    const save = retentionRoot(tools, "output").find('[data-settings-action="save-retention"]');
+    expect(save.attributes("disabled")).toBeDefined();
+    await save.trigger("click");
+    await flushFrames();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("改成有效天数：只显示「未保存」的当前已保存 → 将应用；改回原值后提示消失", async () => {
+    const { api, w, tools } = await mountTools();
+    const root = retentionRoot(tools, "output");
+    const input = retentionInput(tools, "output");
+
+    await input.setValue("30");
+    await nextTick();
+    expect(root.attributes("data-retention-dirty")).toBe("1");
+    // 有变化时不再另起一行重复已保存值：当前值与将应用值在同一句里说清
+    expect(root.find('[data-retention-saved]').exists()).toBe(false);
+    const next = root.find('[data-retention-next]');
+    expect(next.exists()).toBe(true);
+    expect(next.text()).toContain("未保存");
+    expect(next.text()).toContain("当前已保存");
+    expect(next.text()).toContain("保留 90 天");
+    expect(next.text()).toContain("将应用");
+    expect(next.text()).toContain("保留 30 天");
+    expect(next.text()).toContain("只清空输出全文");
+    expect(countIn(next.text(), "保留 90 天")).toBe(1);
+    expect(countIn(next.text(), "保留 30 天")).toBe(1);
+
+    // 改回原值：dirty=false，未保存提示消失，只剩一份已保存值
+    await input.setValue("90");
+    await nextTick();
+    expect(root.attributes("data-retention-dirty")).toBe("0");
+    expect(root.find('[data-retention-next]').exists()).toBe(false);
+    expect(root.find('[data-retention-saved]').text()).toContain("保留 90 天");
+    expect(countIn(root.text(), "保留 90 天")).toBe(1);
+    expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("切换模式再切回同一模式：草稿与原值一致，dirty 归零且不显示未保存", async () => {
+    const { w, tools } = await mountTools();
+    const root = retentionRoot(tools, "output");
+
+    await chooseRetentionMode(root, "forever");
+    expect(root.attributes("data-retention-dirty")).toBe("1");
+    expect(root.find('[data-retention-next]').text()).toContain("永久保留");
+
+    await chooseRetentionMode(root, "days");
+    expect(root.attributes("data-retention-dirty")).toBe("0");
+    expect(root.find('[data-retention-next]').exists()).toBe(false);
+    expect(root.find('[data-retention-saved]').text()).toContain("保留 90 天");
+    w.unmount();
+  });
+
+  it("无效草稿（非整数 / 超上限）：就地校验、不显示将应用伪值、不打开确认、不发请求", async () => {
+    const { api, w, tools } = await mountTools();
+    const root = retentionRoot(tools, "output");
+    const input = retentionInput(tools, "output");
+    const save = root.find('[data-settings-action="save-retention"]');
+
+    for (const bad of ["1.5", "3651", "5000"]) {
+      await typeOnly(input, bad);
+      expect(root.attributes("data-retention-dirty"), bad).toBe("1");
+      // 已保存值仍是事实，但这里只显示它，不显示「将应用」的伪值
+      expect(root.find('[data-retention-saved]').text(), bad).toContain("保留 90 天");
+      expect(root.find('[data-retention-next]').exists(), bad).toBe(false);
+      expect(root.text(), bad).not.toContain("将应用");
+      const invalid = root.find('[data-retention-invalid]');
+      expect(invalid.exists(), bad).toBe(true);
+      expect(invalid.text(), bad).toContain("请输入 1–3650 的整数天数，或选择永久保留");
+      expect(save.attributes("disabled"), bad).toBeDefined();
+
+      await save.trigger("click");
+      await flushFrames();
+      expect(document.querySelector('[role="dialog"]'), bad).toBeNull();
+      expect(api.updateToolHistorySettings, bad).not.toHaveBeenCalled();
+    }
+    w.unmount();
+  });
+
+  it("无效草稿（空 / 0 / 负数 / 非数字）：不伪造 0 或永久，回显已保存值并给同一句校验", async () => {
+    const { api, w, tools } = await mountTools();
+    const root = retentionRoot(tools, "output");
+    const input = retentionInput(tools, "output");
+
+    for (const bad of ["", "0", "-5", "abc"]) {
+      await typeOnly(input, bad);
+      // 编辑过程中父级仍是已保存的 90：不出现假的 0 天 / 永久，也没有未保存变化
+      expect(root.attributes("data-retention-dirty"), bad).toBe("0");
+      expect(root.find('[data-retention-next]').exists(), bad).toBe(false);
+      expect(root.find('[data-retention-saved]').text(), bad).toContain("保留 90 天");
+      expect(root.text(), bad).not.toContain("将应用");
+      expect(api.updateToolHistorySettings, bad).not.toHaveBeenCalled();
+    }
+
+    await input.trigger("blur");
+    await flushFrames();
+    expect((input.element as HTMLInputElement).value).toBe("90");
+    expect(tools.text()).toContain("请输入 1–3650 的整数天数，或选择永久保留");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(api.updateToolHistorySettings).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("保存成功后回填：只剩一份新的已保存值；确认框说清当前值与将应用值且不重复", async () => {
+    const { api, w, tools } = await mountTools();
+    (api.updateToolHistorySettings as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      record_outputs: true,
+      output_retention_days: 30,
+      record_retention_days: 0,
+    });
+    const root = retentionRoot(tools, "output");
+    const input = retentionInput(tools, "output");
+
+    await input.setValue("30");
+    await nextTick();
+    await clickRetentionSave(tools, "output");
+
+    const dialog = document.querySelector('[role="dialog"]')?.textContent ?? "";
+    expect(dialog).toContain("当前已保存：保留 90 天");
+    expect(dialog).toContain("新期限：保留 30 天");
+    expect(dialog).toContain("只清空输出全文");
+    // 确认框里两个值各出现一次，不是两份同值
+    expect(countIn(dialog, "保留 90 天")).toBe(1);
+    expect(countIn(dialog, "保留 30 天")).toBe(1);
+
+    await confirmRetentionDialog();
+    expect(api.updateToolHistorySettings).toHaveBeenCalledWith({ output_retention_days: 30 });
+    expect(root.attributes("data-retention-dirty")).toBe("0");
+    expect(root.find('[data-retention-next]').exists()).toBe(false);
+    expect(root.find('[data-retention-saved]').text()).toContain("保留 30 天");
+    expect(countIn(root.text(), "保留 30 天")).toBe(1);
     w.unmount();
   });
 });

@@ -9,6 +9,8 @@
  *   离开输入框时提示「必填」并把显示恢复为当前值；
  * - 非数字（"abc" / "1e"）与低于下限（"-1"）不提交、不覆盖父级值，显示可读提示；
  * - 高于上限仍按既有步进器契约收口到上限后提交；
+ * - 必填模式拒绝输入（空 / 非数字 / 低于下限）时的提示可按调用方口径替换（invalidHint），
+ *   默认仍用既有文案，其它调用方行为不变；
  * - 显式的 0 是合法值（min<=0 时），必须原样提交，而不是被当成「空」。
  * 可选语义（required=false，审批预算 / 凭据用量上限用）：保持旧契约 —— 空 = null，
  * 由调用方决定「不限」，其它调用方的行为不变。
@@ -30,8 +32,10 @@ const props = withDefaults(
     unit?: string;
     /** 必填：空值不提交、非法输入不提交，显示可读提示（默认 false＝旧契约） */
     required?: boolean;
+    /** 必填模式拒绝输入时的提示（调用方可以给更贴切的范围口径；默认沿用既有文案） */
+    invalidHint?: string;
   }>(),
-  { min: -Infinity, max: Infinity, step: 1, placeholder: "", mono: false, label: "", disabled: false, unit: "", required: false },
+  { min: -Infinity, max: Infinity, step: 1, placeholder: "", mono: false, label: "", disabled: false, unit: "", required: false, invalidHint: "" },
 );
 const emit = defineEmits<{ "update:modelValue": [value: number | null]; change: [] }>();
 
@@ -93,6 +97,11 @@ function restoreCurrent(): void {
   }
 }
 
+/** 拒绝输入时的提示：调用方给了自己的口径就用它，否则沿用既有文案。 */
+function refusalHint(fallback: string): string {
+  return props.invalidHint || fallback;
+}
+
 /** 把当前 draft 收口成提交值（空 → null；非法 → null；否则 step + clamp） */
 function normalize(): number | null {
   const parsed = parseDraft();
@@ -105,7 +114,7 @@ function commit() {
   if (parsed.kind === "empty") {
     if (props.required) {
       // 清空只是编辑过程：离开时提示必填，并回显当前值（不是 0，也不写库）
-      hint.value = "这项必填，已恢复为当前值";
+      hint.value = refusalHint("这项必填，已恢复为当前值");
       restoreCurrent();
       return;
     }
@@ -121,7 +130,7 @@ function commit() {
   }
   if (parsed.kind === "invalid") {
     if (props.required) {
-      hint.value = "只能填写数字，已恢复为当前值";
+      hint.value = refusalHint("只能填写数字，已恢复为当前值");
       restoreCurrent();
       return;
     }
@@ -140,7 +149,7 @@ function commit() {
     if (props.required) {
       // 低于下限不按「收口到下限」提交：把 -1 天存成 0（永久保留）会改变语义，
       // 用户并没有表达这个意思。提示范围并回显当前值。
-      hint.value = "不能小于 " + props.min + "，已恢复为当前值";
+      hint.value = refusalHint("不能小于 " + props.min + "，已恢复为当前值");
       restoreCurrent();
       return;
     }

@@ -9,6 +9,8 @@
  *
  * PDF 13-14 的保留期限口径（不重写状态机，只改交互）：
  * - 每个字段各有「永久保留 / 保留指定天数」；API 与已保存的 0 = 永久契约不变；
+ * - 载入后无改动只显示一份「当前已保存」；改动后才显示「未保存 · 当前已保存 X → 将应用 Y」；
+ * - 无效草稿（空 / 0 / 负数 / 非整数 / 超上限）就地校验，不显示「将应用」伪值、不进入确认；
  * - 选「指定天数」只建立草稿；有效 1–3650 天经**显式保存**并确认后才写服务器；
  * - 空、误触、离开、取消、无效数、失焦、暂未加载都不写入（0 只能由「永久保留 + 保存」产生）；
  * - 修改可能即时清理历史数据：确认框说明实际将应用的期限与清理后果，成功提示保留真实清理条数；
@@ -133,6 +135,9 @@ function retentionSavedText(field: RetentionField): string {
   return days === 0 ? "永久保留" : `保留 ${days} 天`;
 }
 
+/** 无效草稿的就地校验口径：与控件范围一致，不把未接受的值写成「将应用：0 天」。 */
+const retentionInvalidHint = `请输入 1–${MAX_RETENTION_DAYS} 的整数天数，或选择永久保留`;
+
 /** 用服务端实际保存值重置这个字段的草稿（读取完成 / 保存成功 / 失败回滚都用它）。 */
 function resetRetentionDraft(field: RetentionField): void {
   const days = retentionSavedDays(field);
@@ -159,6 +164,16 @@ function retentionDirty(field: RetentionField): boolean {
   const value = retentionDaysValue(field);
   if (value === null) return true;
   return value !== retentionSavedDays(field);
+}
+
+/** 有效且与已保存值不同：只有这时才显示「未保存 · 当前已保存 X → 将应用 Y」。 */
+function retentionPending(field: RetentionField): boolean {
+  return recordsLoaded.value && retentionDaysValue(field) !== null && retentionDirty(field);
+}
+
+/** 草稿不是可提交值（非整数 / 超上限 / 尚无天数）：就地校验，不显示「将应用」。 */
+function retentionInvalid(field: RetentionField): boolean {
+  return recordsLoaded.value && retentionDaysValue(field) === null;
 }
 
 function canSubmitRetention(field: RetentionField): boolean {
@@ -661,7 +676,11 @@ onBeforeUnmount(() => {
       desc="到期只清空输出全文，参数与失败原因继续保留（与删除整条记录不同）"
       settings-key="tools.records.output-retention"
     >
-      <div class="set-stack ret-field" data-retention-field="output">
+      <div
+        class="set-stack ret-field"
+        data-retention-field="output"
+        :data-retention-dirty="retentionDirty('output') ? '1' : '0'"
+      >
         <div class="ret-modes" role="radiogroup" aria-label="输出保留方式">
           <button
             type="button"
@@ -692,6 +711,7 @@ onBeforeUnmount(() => {
             label="输出保留（天）"
             unit="天"
             :disabled="!recordsLoaded || savingFields.output"
+            :invalid-hint="retentionInvalidHint"
             @update:model-value="onRetentionDaysInput('output', $event)"
           />
         </div>
@@ -702,12 +722,24 @@ onBeforeUnmount(() => {
           :disabled="!canSubmitRetention('output')"
           @click="startRetentionSave('output')"
         >保存</button>
-        <p class="ret-fact" data-retention-saved>
+        <!-- 无改动 / 尚未读取时不显示「将应用」：同值不再写两遍 -->
+        <p
+          v-if="recordsLoaded && retentionInvalid('output')"
+          class="ret-fact ret-fact--warning"
+          data-retention-invalid
+          role="alert"
+        >{{ retentionInvalidHint }}</p>
+        <p v-if="recordsLoaded && !retentionPending('output')" class="ret-fact" data-retention-saved>
           当前已保存：<span class="mono">{{ retentionSavedText('output') }}</span>
         </p>
-        <p class="ret-fact" data-retention-next :data-retention-dirty="retentionDirty('output') ? '1' : '0'">
-          将应用：<span class="mono">{{ retentionFutureText('output') }}</span>
-          <template v-if="retentionDirty('output')">（未保存）</template>
+        <p
+          v-if="retentionPending('output')"
+          class="ret-fact ret-fact--warning"
+          data-retention-next
+          data-retention-dirty="1"
+        >
+          未保存 · 当前已保存 <span class="mono">{{ retentionSavedText('output') }}</span>
+          → 将应用 <span class="mono">{{ retentionFutureText('output') }}</span>
           · {{ retentionConsequence('output') }}
         </p>
       </div>
@@ -719,7 +751,11 @@ onBeforeUnmount(() => {
       desc="到期删除整条工具记录（参数、状态与输出一起）；默认永久保留"
       settings-key="tools.records.record-retention"
     >
-      <div class="set-stack ret-field" data-retention-field="record">
+      <div
+        class="set-stack ret-field"
+        data-retention-field="record"
+        :data-retention-dirty="retentionDirty('record') ? '1' : '0'"
+      >
         <div class="ret-modes" role="radiogroup" aria-label="记录保留方式">
           <button
             type="button"
@@ -750,6 +786,7 @@ onBeforeUnmount(() => {
             label="记录保留（天）"
             unit="天"
             :disabled="!recordsLoaded || savingFields.record"
+            :invalid-hint="retentionInvalidHint"
             @update:model-value="onRetentionDaysInput('record', $event)"
           />
         </div>
@@ -760,13 +797,25 @@ onBeforeUnmount(() => {
           :disabled="!canSubmitRetention('record')"
           @click="startRetentionSave('record')"
         >保存</button>
-        <p class="ret-fact" data-retention-saved>
+        <!-- 无改动 / 尚未读取时不显示「将应用」：同值不再写两遍 -->
+        <p
+          v-if="recordsLoaded && retentionInvalid('record')"
+          class="ret-fact ret-fact--warning"
+          data-retention-invalid
+          role="alert"
+        >{{ retentionInvalidHint }}</p>
+        <p v-if="recordsLoaded && !retentionPending('record')" class="ret-fact" data-retention-saved>
           当前已保存：<span class="mono">{{ retentionSavedText('record') }}</span>
           <template v-if="recordCount !== null"> · 当前共 {{ recordCount }} 条记录</template>
         </p>
-        <p class="ret-fact" data-retention-next :data-retention-dirty="retentionDirty('record') ? '1' : '0'">
-          将应用：<span class="mono">{{ retentionFutureText('record') }}</span>
-          <template v-if="retentionDirty('record')">（未保存）</template>
+        <p
+          v-if="retentionPending('record')"
+          class="ret-fact ret-fact--warning"
+          data-retention-next
+          data-retention-dirty="1"
+        >
+          未保存 · 当前已保存 <span class="mono">{{ retentionSavedText('record') }}</span>
+          → 将应用 <span class="mono">{{ retentionFutureText('record') }}</span>
           · {{ retentionConsequence('record') }}
         </p>
       </div>
@@ -982,7 +1031,8 @@ onBeforeUnmount(() => {
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
-.ret-fact[data-retention-dirty="1"] { color: var(--warning); }
+.ret-fact[data-retention-dirty="1"],
+.ret-fact--warning { color: var(--warning); }
 .ret-link {
   font: inherit;
   font-size: 11px;

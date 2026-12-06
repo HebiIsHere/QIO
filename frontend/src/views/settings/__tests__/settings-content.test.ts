@@ -204,7 +204,10 @@ describe("迁移清单覆盖：每一项都有稳定 key 与位置", () => {
         "永久保留",
         "保留指定天数",
       ]);
+      // 载入后无改动：只给一份「当前已保存」，不再同时显示同值的「将应用」
       expect(root.find('[data-retention-saved]').text()).toContain("当前已保存");
+      expect(root.find('[data-retention-next]').exists()).toBe(false);
+      expect(root.attributes("data-retention-dirty")).toBe("0");
     }
     // 只读区：真实生效值（来自其它分区的「已保存」值），默认收进按需诊断
     const raw = tools.find('[data-settings-key="tools.effective"]');
