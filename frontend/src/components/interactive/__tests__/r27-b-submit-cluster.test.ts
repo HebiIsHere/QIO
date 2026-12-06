@@ -13,10 +13,37 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import SubmitCluster from "../SubmitCluster.vue";
 import { useInteractiveStore } from "../../../stores/interactive";
+import { useSessionStore } from "../../../stores/session";
 import { addCard, emptyState } from "../../../interactive/board";
 import type { BoardState, Intent } from "../../../interactive/types";
 
 const mounted: VueWrapper[] = [];
+
+/** 受理成功回执（真实 turnId = 本轮会话事实的归属依据）。 */
+function acceptedSubmission(turnId: string) {
+  return {
+    status: "succeeded",
+    submission: { id: "s1", seq: 2, status: "succeeded", createdAt: "2026-12-06T00:00:00.000Z" },
+    before: { cards: [], groups: [], links: [], selection: [], empty: true },
+    after: { cards: [], groups: [], links: [], selection: [], empty: false },
+    expressions: [],
+    baseline: { updated: true, previousSeq: 1, seq: 2 },
+    delivery: { delivered: true, reason: "", detail: "", status: "accepted", turnId },
+    visibleRange: { cards: [], groups: [], links: [], selection: [], empty: false },
+    checkedCleared: [],
+  } as never;
+}
+
+function assistantMessage(id: string, turnId: string, content: string) {
+  return {
+    id,
+    role: "assistant",
+    content,
+    turnId,
+    createdAt: "2026-12-06T00:00:00.000Z",
+    contentType: "text",
+  } as never;
+}
 
 async function mountCluster() {
   const pinia = createPinia();
@@ -56,13 +83,70 @@ describe("提交按钮：唯一进度与重试位置", () => {
     expect(wrapper.find('[data-im="submit-send-list"]').exists()).toBe(false);
   });
 
-  it("已受理等待回复：按钮与状态行都说「已提交，处理中…」", async () => {
+  it("等回执：按钮与状态行都说「正在提交…」", async () => {
+    const { wrapper, store } = await mountCluster();
+    store.submitStatus = "submitting";
+    await flushPromises();
+    expect(wrapper.get('[data-im="submit"]').text()).toBe("正在提交…");
+    expect(wrapper.get('[data-im="submit-status"]').text()).toContain("正在提交");
+  });
+
+  it("已受理等待回复：同一 turnId 还没有回复时停在「已提交，处理中…」", async () => {
     const { wrapper, store } = await mountCluster();
     store.submitStatus = "succeeded";
     store.understandingStatus = "understanding";
+    store.lastSubmission = acceptedSubmission("turn_wait");
     await flushPromises();
     expect(wrapper.get('[data-im="submit"]').text()).toBe("已提交，处理中…");
     expect(wrapper.get('[data-im="submit-status"]').text()).toContain("已提交，处理中");
+  });
+
+  it("首段回复已显示：同一 turnId 的会话事实结束等待回复状态，不再说「已提交，处理中…」", async () => {
+    const { wrapper, store } = await mountCluster();
+    const session = useSessionStore();
+    store.submitStatus = "succeeded";
+    store.understandingStatus = "understanding";
+    store.lastSubmission = acceptedSubmission("turn_reply");
+    session.messages = [assistantMessage("m1", "turn_reply", "第一段可见回复")];
+    await flushPromises();
+    expect(wrapper.get('[data-im="submit"]').text()).toBe("已收到回复");
+    expect(wrapper.get('[data-im="submit-status"]').text()).toBe("本次提交：已收到回复");
+    expect(wrapper.text()).not.toContain("已提交，处理中");
+  });
+
+  it("别的轮次的回复不算本轮已回复", async () => {
+    const { wrapper, store } = await mountCluster();
+    const session = useSessionStore();
+    store.submitStatus = "succeeded";
+    store.lastSubmission = acceptedSubmission("turn_reply");
+    session.messages = [assistantMessage("m2", "turn_other", "别的轮次的回复")];
+    await flushPromises();
+    expect(wrapper.get('[data-im="submit"]').text()).toBe("已提交，处理中…");
+  });
+
+  it("首段回复不是整轮完成：真实结束事件到达后才算结束", async () => {
+    const { wrapper, store } = await mountCluster();
+    const session = useSessionStore();
+    store.submitStatus = "succeeded";
+    store.lastSubmission = acceptedSubmission("turn_reply");
+    session.messages = [assistantMessage("m1", "turn_reply", "第一段可见回复")];
+    await flushPromises();
+    expect(wrapper.get('[data-im="submit"]').text()).toBe("已收到回复");
+
+    session.turnFacts = {
+      turn_reply: { turnId: "turn_reply", status: "completed", endedAt: "2026-12-06T00:00:02.000Z" },
+    } as never;
+    await flushPromises();
+    expect(wrapper.get('[data-im="submit"]').text()).toBe("提交给 QIO");
+    expect(wrapper.get('[data-im="submit-status"]').text()).toBe("本次提交：已提交");
+  });
+
+  it("空提交：显示没有可提交的改动，不再说「已提交」", async () => {
+    const { wrapper, store } = await mountCluster();
+    store.submitStatus = "empty";
+    await flushPromises();
+    expect(wrapper.get('[data-im="submit-status"]').text()).toBe("本次提交：没有可提交的改动");
+    expect(wrapper.text()).not.toContain("本次提交：已提交");
   });
 
   it("受理已回复 / 结束：按钮恢复为「提交给 QIO」", async () => {

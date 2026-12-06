@@ -141,7 +141,7 @@ describe("F02 延迟理解：新意图自动出现在页面上（不需要重新
     wrapper.unmount();
   });
 
-  it("手动刷新理解也接回同一套状态更新：意图卡出现，不需要再一次提交", async () => {
+  it("延迟理解到达的意图走既有自动更新链路出现在板面：不需要手动刷新，也不需要再一次提交", async () => {
     const wrapper = mountInteractiveView();
     await flushPromises();
     const store = useInteractiveStore();
@@ -149,7 +149,12 @@ describe("F02 延迟理解：新意图自动出现在页面上（不需要重新
     store.lastSubmission = { submission: { id: "s1" }, status: "succeeded" } as never;
     store.understandingStatus = "accepted";
     await flushPromises();
-    mocks.api.fetchUnderstanding.mockResolvedValue(understanding("understood", "s1"));
+
+    // 旧「刷新理解状态」入口已移除（第三轮返修删掉了它）：不能再依赖手动刷新
+    expect(byIm(wrapper, "understanding-refresh").length, "旧刷新理解入口必须已经移除").toBe(0);
+    expect(byIm(wrapper, "virtual-intent").length).toBe(0);
+
+    // 延迟理解已经产出新意图（服务端事实），但页面还没读到
     mocks.api.fetchIntents.mockResolvedValue({
       intents: [{ id: "i1", title: "整理材料", status: "pending", version: 1 }],
       conflicts: [],
@@ -157,17 +162,18 @@ describe("F02 延迟理解：新意图自动出现在页面上（不需要重新
       recovery: { paused: [] },
     });
     mocks.api.fetchIntentViews.mockResolvedValue({ available: true, source: "service", intents: [intentView()] });
+    const viewsBefore = mocks.api.fetchIntentViews.mock.calls.length;
 
-    // 用户点 HUD 上的「刷新理解状态」（与自动轮询同一条状态更新链路）
-    const refresh = byIm(wrapper, "understanding-refresh");
-    expect(refresh.length).toBe(1);
-    await refresh[0].trigger("click");
+    // 既有自动更新链路：窗口回到前台 → 页面壳重新核实意图事实（只读）
+    setVisibility("hidden");
+    setVisibility("visible");
+    await flushPromises();
     await flushPromises();
 
-    expect(store.understandingStatus).toBe("understood");
-    expect(byIm(wrapper, "virtual-intent").length).toBe(1);
+    expect(mocks.api.fetchIntentViews.mock.calls.length, "自动链路必须重新读取意图视图").toBeGreaterThan(viewsBefore);
+    expect(byIm(wrapper, "virtual-intent").length, "延迟到达的意图必须出现在板面").toBe(1);
+    // 不需要再次提交：自动更新只读，不重复提交、不重复创建任务
     expect(mocks.api.submitBoard).not.toHaveBeenCalled();
-    // 既有契约：刷新不会重复创建意图
     expect(mocks.api.createIntents).not.toHaveBeenCalled();
     wrapper.unmount();
   });

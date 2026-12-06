@@ -5,7 +5,9 @@
  * - A、A、A 第三次才附失败码；
  * - A、A、B、A 不显示失败码（原因变化从 1 开始）；
  * - 同因第三次后重试成功清空；
- * - 未知回执不计次（仍走同一请求身份的查证路径）。
+ * - 未知回执不计次（仍走同一请求身份的查证路径）；
+ * - 三个不同的无结构化原因不显示失败码，也不累计同因次数；
+ * - 查证确认受理清掉旧计数：之后再失败从 1 开始。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
@@ -46,6 +48,44 @@ function rejection(reason: string) {
     status: 400,
     payload: { error: reason },
   });
+}
+
+/** 200 响应但明确失败（没有稳定错误码，只有展示文案）。 */
+function failedResult(error = "提交处理失败：服务端没能处理这次提交"): SubmissionResult {
+  return {
+    status: "failed",
+    submission: { id: "s2", seq: 2, status: "failed", createdAt: STAMP, error },
+    before: { cards: [], groups: [], links: [], selection: [], empty: true },
+    after: { cards: [], groups: [], links: [], selection: [], empty: true },
+    expressions: [],
+    baseline: { updated: false, previousSeq: 1, seq: 1 },
+    delivery: { delivered: false, status: "failed", reason: "提交未成功：没有调用 QIO", detail: error },
+    visibleRange: { cards: [], groups: [], links: [], selection: [], empty: true },
+    checkedCleared: [],
+  } as never;
+}
+
+/** 查证接口按请求身份回显受理事实（同一次提交的服务端原记录）。 */
+function acceptanceForTurn(turnId: string) {
+  return async (_boardId: string, clientRequestId: string) =>
+    ({
+      acceptance: {
+        clientRequestId,
+        submissionId: "s1",
+        status: "succeeded",
+        delivery: {
+          delivered: true,
+          status: "accepted",
+          turnId,
+          boardId: BOARD_ID,
+          submissionId: "s1",
+          reason: "",
+          detail: "",
+        },
+        understandingStatus: "accepted",
+        createdAt: STAMP,
+      },
+    }) as never;
 }
 
 function succeeded(state: BoardState): SubmissionResult {
@@ -149,6 +189,48 @@ describe("确认失败后的连续同因计数", () => {
     await store.submit();
     expect(store.submitStatus).toBe("succeeded");
     expect(store.submitFailureCount).toBe(0);
+    expect(store.submitFailureCode).toBeNull();
+  });
+
+  it("三个不同的无结构化原因：不显示失败码，并中断同因连续计数", async () => {
+    const { store } = await readyStore();
+    vi.mocked(imApi.submitBoard)
+      .mockRejectedValueOnce(Object.assign(new Error("拒绝一"), { status: 400, payload: { detail: "拒绝一" } }))
+      .mockRejectedValueOnce(Object.assign(new Error("拒绝二"), { status: 400 }))
+      .mockResolvedValueOnce(failedResult("服务端处理失败：写入失败"));
+
+    for (const attempt of [1, 2, 3]) {
+      await store.submit();
+      expect(store.submitStatus, "第 " + attempt + " 次都是明确失败").toBe("failed");
+      // 识别不了实际原因 → 一次也不累计（旧实现会统一归成 submission_rejected / submission_failed）
+      expect(store.submitFailureCount, "第 " + attempt + " 次不计同因次数").toBe(0);
+      expect(store.submitFailureCode).toBeNull();
+    }
+  });
+
+  it("查证确认受理后清掉旧计数：再失败从 1 开始", async () => {
+    const { store } = await readyStore();
+    vi.mocked(imApi.submitBoard)
+      // ① 明确结构化失败：count = 1
+      .mockRejectedValueOnce(rejection("same_reason"))
+      // ② 未知回执（不计次），按同一身份查证命中 → 受理成功，旧计数清掉
+      .mockRejectedValueOnce(Object.assign(new Error("断线"), { status: undefined }))
+      // ③ 再失败：从 1 开始（旧计数若没清，这里会是 2）
+      .mockRejectedValueOnce(rejection("same_reason"));
+    vi.mocked(imApi.fetchAcceptance).mockImplementation(acceptanceForTurn("turn_lookup") as never);
+
+    await store.submit();
+    expect(store.submitFailureCount).toBe(1);
+
+    await store.submit();
+    expect(imApi.fetchAcceptance, "查证按同一请求身份进行").toHaveBeenCalledTimes(1);
+    expect(store.submitStatus).toBe("succeeded");
+    expect(store.submitFailureCount).toBe(0);
+    expect(store.submitFailureCode).toBeNull();
+
+    await store.submit();
+    expect(store.submitFailureCount).toBe(1);
+    expect(store.submitFailureReasonKey).toBe("same_reason");
     expect(store.submitFailureCode).toBeNull();
   });
 

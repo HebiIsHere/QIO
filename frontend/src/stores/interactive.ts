@@ -593,6 +593,13 @@ export const useInteractiveStore = defineStore("interactive", () => {
    * 提交与理解请求），同身份但内容不同则按冲突拒绝。
    */
   const pendingSubmission = ref<SubmissionIdentity | null>(null);
+  /**
+   * 第四轮返修 1：这次未决提交**发起时**的话题归属（回复自动展开按发起归属判断）。
+   *
+   * 与提交身份一起按板面记账：提交期间切走再切回，仍然知道当时是在哪个话题发起的；
+   * 回执 / 查证到达时绝不再读「此刻的当前话题」。
+   */
+  const submissionOwnerTopicId = ref<string | null>(null);
   /** 这次「已受理」是**按请求身份精确查证**确认的：本机没有完整回执，界面不得编造改动条数 */
   const submitAcceptedByLookup = ref(false);
   /** 查证结论的如实说明（没查到 / 查询失败时也写清「结果仍然未知」） */
@@ -1179,6 +1186,48 @@ export const useInteractiveStore = defineStore("interactive", () => {
   });
 
   /**
+   * 第四轮返修 2：本轮回复与整轮结束都按**受理回执 / 精确查证给出的真实 turnId** 认领。
+   *
+   * 直接回执与查证是同一份事实；没有 turnId 时保持空串，界面回退到既有理解状态判定
+   * （不猜、不按时间近似）。
+   */
+  const roundReplyTurnId = computed<string>(() => {
+    const fromReceipt = lastSubmission.value?.delivery?.turnId ?? null;
+    const fromLookup = submitAcceptedByLookup.value
+      ? lastAcceptance.value?.delivery?.turnId ?? null
+      : null;
+    return String(fromReceipt ?? fromLookup ?? "").trim();
+  });
+  /**
+   * 这一轮的第一段**可见且正文非空**的助手回复是否已经出现。
+   *
+   * true = 已经收到回复：提交区不再停在「已提交，处理中…」（首段出现不是整轮完成）。
+   */
+  const roundReplySeen = computed<boolean>(() => {
+    const turnId = roundReplyTurnId.value;
+    if (!turnId) return false;
+    const session = useSessionStore();
+    return (session.messages ?? []).some(
+      (message) =>
+        String(message?.role ?? "") === "assistant" &&
+        String(message?.turnId ?? "").trim() === turnId &&
+        String(message?.content ?? "").trim().length > 0,
+    );
+  });
+  /**
+   * 这一轮是否已经收到**真实结束事件**（TURN_END 的权威事实 / endTurn）。
+   *
+   * 整轮完成只以它为准：首段回复出现 ≠ 本轮结束。
+   */
+  const roundReplyEnded = computed<boolean>(() => {
+    const turnId = roundReplyTurnId.value;
+    if (!turnId) return false;
+    const session = useSessionStore();
+    if (session.turnFacts && session.turnFacts[turnId]) return true;
+    return (session.endedTurnIds ?? []).includes(turnId);
+  });
+
+  /**
    * 浮层开合状态（本轮前端改版）。
    *
    * `auxOpen` 是上一版常驻右侧栏的开关，改版后不再有右侧栏，保留字段只为兼容旧引用，
@@ -1188,11 +1237,14 @@ export const useInteractiveStore = defineStore("interactive", () => {
   /** 右下悬浮聊天是否展开（收起不清消息、不删草稿、不打断对话） */
   const chatOpen = ref(false);
   /**
-   * 第三轮返修 2：这一次提交的回复到达时自动展开一次对话。
+   * 第三轮返修 2 / 第四轮返修 1：这一次提交的回复到达时自动展开一次对话。
    *
-   * - 只在受理回执给出**真实 turnId** 后布防；板面 / 话题 / 轮次三者都对上才算；
+   * - 只在受理回执（或按同一身份的精确查证）给出**真实 turnId** 后布防；
+   *   板面与话题取**发起这次提交时**的归属（不再读回执到达那一刻的当前话题），
+   *   轮次取服务端返回的 turnId（服务端回显板面与发起板面不一致时不布防）；
    * - 第一段「可见且正文非空」的助手回复到达即展开，之后只标记已消费一次；
-   * - 用户手动收起、后续流式片段、事件重放、切换话题与历史回填都不会再打开；
+   * - 用户手动收起、后续流式片段、同身份回执重放、历史回填都不会再打开；
+   *   在别的板面 / 别的话题里也不抢当前画面，回到发起话题后仍只展开一次；
    * - 回复先于回执到达：布防时立刻用当前消息核对一次。
    */
   interface ReplyAutoExpandTarget {
@@ -1202,18 +1254,62 @@ export const useInteractiveStore = defineStore("interactive", () => {
     expanded: boolean;
   }
   const replyAutoExpandTarget = ref<ReplyAutoExpandTarget | null>(null);
-  function armReplyAutoExpand(turnId: string | null | undefined, ownerBoardId: string): void {
+  /** 已经消费过的轮次（板面 + turnId）：同身份回执重放不许把用户已经收起的对话再打开。 */
+  const replyAutoExpandConsumed = new Set<string>();
+  const REPLY_AUTO_EXPAND_CONSUMED_LIMIT = 50;
+  function replyAutoExpandKey(ownerBoardId: string, turnId: string): string {
+    return ownerBoardId + "\u0000" + turnId;
+  }
+  function consumeReplyAutoExpand(target: ReplyAutoExpandTarget): void {
+    replyAutoExpandTarget.value = { ...target, expanded: true };
+    replyAutoExpandConsumed.add(replyAutoExpandKey(target.boardId, target.turnId));
+    if (replyAutoExpandConsumed.size > REPLY_AUTO_EXPAND_CONSUMED_LIMIT) {
+      const oldest = replyAutoExpandConsumed.values().next().value;
+      if (typeof oldest === "string") replyAutoExpandConsumed.delete(oldest);
+    }
+  }
+  /**
+   * 布防「本轮首段可见回复自动展开」。
+   *
+   * `ownerBoardId` / `ownerTopicId` 是**发起这次提交时**的板面与话题（服务端回执只补充轮次，
+   * 不能改写归属）；同一轮已经展开过时直接忽略（同身份回执重放不再打开）。
+   */
+  function armReplyAutoExpand(
+    turnId: string | null | undefined,
+    ownerBoardId: string,
+    ownerTopicId: string | null | undefined,
+  ): void {
     const id = String(turnId ?? "").trim();
-    if (!id) return;
-    const session = useSessionStore();
-    replyAutoExpandTarget.value = {
+    const boardKey = String(ownerBoardId ?? "").trim();
+    if (!id || !boardKey) return;
+    if (replyAutoExpandConsumed.has(replyAutoExpandKey(boardKey, id))) return;
+    const target: ReplyAutoExpandTarget = {
       turnId: id,
-      boardId: ownerBoardId,
-      topicId: String(session.currentTopicId ?? ""),
+      boardId: boardKey,
+      topicId: String(ownerTopicId ?? "").trim(),
       expanded: false,
     };
+    replyAutoExpandTarget.value = target;
     // 兼容「回复先于回执」：布防时该轮回复已经在会话里，直接按同一规则展开一次。
+    const session = useSessionStore();
     noteConversationMessages(session.messages, session.currentTopicId);
+  }
+  /**
+   * 受理事实 → 回复布防（第四轮返修 1）：**直接回执与查证成功共用这一条路径**。
+   *
+   * 只认服务端明确给出的 turnId；服务端回显的板面必须与发起板面一致
+   * （不一致 = 不是这次提交的轮次，不猜）。板面 / 话题用发起时的归属。
+   */
+  function armReplyAutoExpandFromDelivery(
+    delivery: { turnId?: string | null; boardId?: string | null } | null | undefined,
+    ownerBoardId: string,
+    ownerTopicId: string | null | undefined,
+  ): void {
+    const turnId = String(delivery?.turnId ?? "").trim();
+    if (!turnId) return;
+    const claimedBoard = String(delivery?.boardId ?? "").trim();
+    if (claimedBoard && claimedBoard !== String(ownerBoardId ?? "").trim()) return;
+    armReplyAutoExpand(turnId, ownerBoardId, ownerTopicId);
   }
   /**
    * 会话消息变化入口（页面只负责把当前消息与话题传进来，判定只在这里）。
@@ -1227,16 +1323,13 @@ export const useInteractiveStore = defineStore("interactive", () => {
     if (!target || target.expanded) return false;
     if (boardId.value !== target.boardId) {
       // 用户已经切到别的板面：这次异步结果留在原板面，不再抢当前画面。
-      replyAutoExpandTarget.value = { ...target, expanded: true };
+      consumeReplyAutoExpand(target);
       return false;
     }
     const topicId = String(currentTopicId ?? "");
-    if (target.topicId) {
-      if (topicId !== target.topicId) {
-        // 切到别的话题：同一提交轮次不许在别的话题里展开（切回来也不再补开）。
-        replyAutoExpandTarget.value = { ...target, expanded: true };
-        return false;
-      }
+    if (target.topicId && topicId !== target.topicId) {
+      // 不在发起话题里：不抢另一个话题的画面，也不消费这次机会（回到发起话题仍可展开一次）。
+      return false;
     }
     const hit = (messages ?? []).some(
       (message) =>
@@ -1245,7 +1338,7 @@ export const useInteractiveStore = defineStore("interactive", () => {
         String(message?.content ?? "").trim().length > 0,
     );
     if (!hit) return false;
-    replyAutoExpandTarget.value = { ...target, expanded: true };
+    consumeReplyAutoExpand(target);
     chatOpen.value = true;
     return true;
   }
@@ -6734,6 +6827,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
     lastAcceptance: AcceptanceLookup | null;
     lastSubmission: SubmissionResult | null;
     pendingSubmission: SubmissionIdentity | null;
+    /** 第四轮返修 1：这次提交发起时的话题（按板面记账；没有就是 null）。 */
+    ownerTopicId: string | null;
     understanding: Understanding | null;
     understandings: Understanding[];
     understandingStatus: UnderstandingStatus | null;
@@ -6790,6 +6885,7 @@ writeSaveResultToStashedSession(ownerBoardId, {
       lastAcceptance: null,
       lastSubmission: null,
       pendingSubmission: null,
+      ownerTopicId: null,
       understanding: null,
       understandings: [],
       understandingStatus: null,
@@ -6828,6 +6924,7 @@ writeSaveResultToStashedSession(ownerBoardId, {
       lastAcceptance: lastAcceptance.value,
       lastSubmission: lastSubmission.value,
       pendingSubmission: pendingSubmission.value,
+      ownerTopicId: submissionOwnerTopicId.value,
       understanding: understanding.value,
       understandings: [...understandings.value],
       understandingStatus: understandingStatus.value,
@@ -6859,6 +6956,7 @@ writeSaveResultToStashedSession(ownerBoardId, {
     lastAcceptance.value = session.lastAcceptance;
     lastSubmission.value = session.lastSubmission;
     pendingSubmission.value = session.pendingSubmission;
+    submissionOwnerTopicId.value = session.ownerTopicId;
     understanding.value = session.understanding;
     understandings.value = [...session.understandings];
     understandingStatus.value = session.understandingStatus;
@@ -6919,6 +7017,7 @@ writeSaveResultToStashedSession(ownerBoardId, {
     if ("lastAcceptance" in patch) lastAcceptance.value = patch.lastAcceptance ?? null;
     if ("lastSubmission" in patch) lastSubmission.value = patch.lastSubmission ?? null;
     if ("pendingSubmission" in patch) pendingSubmission.value = patch.pendingSubmission ?? null;
+    if ("ownerTopicId" in patch) submissionOwnerTopicId.value = patch.ownerTopicId ?? null;
     if ("understanding" in patch) understanding.value = patch.understanding ?? null;
     if ("understandings" in patch && patch.understandings) understandings.value = [...patch.understandings];
     if ("understandingStatus" in patch) understandingStatus.value = patch.understandingStatus ?? null;
@@ -6996,15 +7095,22 @@ writeSaveResultToStashedSession(ownerBoardId, {
     return !(status >= 400 && status < 500);
   }
 
+  /** 能累计的失败原因：必须是明确、稳定、能区分实际原因的标识。 */
+  interface SubmissionFailureReason {
+    reasonKey: string;
+    code: string;
+  }
+
   /**
-   * 第三轮返修 3：从**现有错误类型 / 稳定原因标识**取「同因」判据。
+   * 第三轮返修 3 / 第四轮返修 3：从**现有错误类型 / 稳定原因标识**取「同因」判据。
    *
    * 不用展示文案、不用请求 id、不用笼统状态码单独判定：
    * - 服务端结构化错误体里的 code / error（stale_state / request_identity_conflict 等）优先；
    * - 同一请求身份冲突走既有 isRequestIdentityConflict；
-   * - 没有结构化标识时才落到「提交请求被明确拒绝」这一稳定分类（未知回执不走到这里）。
+   * - **识别不了原因就返回 null**：不累计，并中断同因连续计数
+   *   （旧实现统一归成 submission_rejected，把「不同的拒绝」说成同一原因，导致失败码误报）。
    */
-  function submissionFailureCode(err: unknown): { reasonKey: string; code: string } {
+  function submissionFailureCode(err: unknown): SubmissionFailureReason | null {
     if (isRequestIdentityConflict(err)) {
       return { reasonKey: "request_identity_conflict", code: "request_identity_conflict" };
     }
@@ -7013,15 +7119,52 @@ writeSaveResultToStashedSession(ownerBoardId, {
     if (code) return { reasonKey: code, code };
     const error = typeof payload?.error === "string" ? payload.error.trim() : "";
     if (error) return { reasonKey: error, code: error };
-    return { reasonKey: "submission_rejected", code: "submission_rejected" };
+    return null;
   }
 
-  /** 200 响应但明确未受理 / 提交失败：同样是服务端确认的失败，按稳定状态计数。 */
-  function submissionFailureFromResult(result: SubmissionResult): { reasonKey: string; code: string } {
-    if (result.status !== "succeeded") {
-      return { reasonKey: "submission_" + result.status, code: "submission_" + result.status };
+  /**
+   * 200 响应但明确未受理 / 提交失败（第四轮返修 3）。
+   *
+   * 这类回执里的 status / delivered 只是笼统分类，reason / detail 是展示文案 ——
+   * 都不能区分实际原因。**没有**稳定、可区分的标识时不累计（返回 null）；
+   * 以后服务端若在回执里给出错误码（code / errorCode / reasonCode），按它计数。
+   */
+  function submissionFailureFromResult(result: SubmissionResult): SubmissionFailureReason | null {
+    const box = result as SubmissionResult & {
+      code?: unknown;
+      errorCode?: unknown;
+      reasonCode?: unknown;
+    };
+    for (const value of [box.code, box.errorCode, box.reasonCode]) {
+      const code = typeof value === "string" ? value.trim() : "";
+      if (code) return { reasonKey: code, code };
     }
-    return { reasonKey: "delivery_not_accepted", code: "delivery_not_accepted" };
+    return null;
+  }
+
+  /**
+   * 记一次「明确失败」：识别不了原因 = 不累计，并中断同因连续计数
+   * （界面只给简短原因与「重试」，不再附一个编出来的失败码）。
+   */
+  function noteSubmissionFailureFor(
+    ownerBoardId: string,
+    logicalKey: string,
+    failure: SubmissionFailureReason | null,
+    attemptSeq: number,
+    clientRequestId: string | null,
+  ): void {
+    if (!failure) {
+      clearSubmissionFailureFor(ownerBoardId);
+      return;
+    }
+    recordSubmissionFailureFor(
+      ownerBoardId,
+      logicalKey,
+      failure.reasonKey,
+      failure.code,
+      attemptSeq,
+      clientRequestId,
+    );
   }
 
   /**
@@ -7041,6 +7184,11 @@ writeSaveResultToStashedSession(ownerBoardId, {
      * 之后无论用户切到哪块板面，提交都回原板面；A 的状态 / 视口 / 内容只由 A 自己的操作更新。
      */
     const ownerBoardId = boardId.value;
+    /**
+     * 第四轮返修 1：**发起这次提交时**的话题归属，在入口一次冻结。
+     * 回执 / 查证到达后回复自动展开按它判断 —— 绝不读切换后的当前话题。
+     */
+    const ownerTopicId = String(useSessionStore().currentTopicId ?? "");
     const ownerIsCurrent = () => boardId.value === ownerBoardId && statusBoardId === ownerBoardId;
     const owned = () => readSubmissionFor(ownerBoardId);
     const setOwned = (patch: Partial<BoardSubmissionSession>) => patchSubmissionFor(ownerBoardId, patch);
@@ -7150,6 +7298,17 @@ writeSaveResultToStashedSession(ownerBoardId, {
       note: "",
       existing: existingIdentity && existingIdentity.boardId === ownerBoardId ? existingIdentity : null,
     });
+    /**
+     * 第四轮返修 1：话题归属跟**这一次请求身份**走 ——
+     * 新身份用这次发起时的话题；复用旧身份重试时沿用当时记下的话题
+     * （服务端按同一身份重放的就是当时受理的那一轮）。
+     */
+    const reusingIdentity = Boolean(
+      existingIdentity && existingIdentity.clientRequestId === identity.clientRequestId,
+    );
+    setOwned({
+      ownerTopicId: reusingIdentity ? owned().ownerTopicId ?? ownerTopicId : ownerTopicId,
+    });
     writePendingIdentity(identity, ownerBoardId);
     /**
      * 理解状态归属于**本次**提交：换一次提交就换一代查询请求。
@@ -7190,12 +7349,10 @@ writeSaveResultToStashedSession(ownerBoardId, {
       const failure = (err as { payload?: { error?: string; reason?: string } }).payload;
       if (isRequestIdentityConflict(err)) {
         writePendingIdentity(null, ownerBoardId);
-        const failure = submissionFailureCode(err);
-        recordSubmissionFailureFor(
+        noteSubmissionFailureFor(
           ownerBoardId,
           logicalKey,
-          failure.reasonKey,
-          failure.code,
+          submissionFailureCode(err),
           attemptSeq,
           identity.clientRequestId,
         );
@@ -7213,17 +7370,19 @@ writeSaveResultToStashedSession(ownerBoardId, {
          * 查到就恢复受理事实，查不到继续「结果未知」；绝不重复 POST。
          */
         // #46（第十轮）：带上发起提交时冻结的任务基线 —— 查证成功后的刷新按它 + 服务端归属归组
+        /**
+         * 话题归属由这次请求身份在发出前记下的那份决定（同一身份重试沿用原归属），
+         * 这里不另传「此刻」的话题。
+         */
         await confirmAcceptanceAfterUnclear(ownerBoardId, intentsBefore);
         restorePromotedDraftsForOwner(ownerBoardId, promotedCandidates);
         return null;
       }
       writePendingIdentity(null, ownerBoardId);
-      const counted = submissionFailureCode(err);
-      recordSubmissionFailureFor(
+      noteSubmissionFailureFor(
         ownerBoardId,
         logicalKey,
-        counted.reasonKey,
-        counted.code,
+        submissionFailureCode(err),
         attemptSeq,
         identity.clientRequestId,
       );
@@ -7252,12 +7411,10 @@ writeSaveResultToStashedSession(ownerBoardId, {
     const acceptedByReceipt = result.status === "succeeded" && delivery?.status === "accepted";
     if (acceptedByReceipt && delivery?.delivered === false) {
       writePendingIdentity(null, ownerBoardId);
-      const refused = submissionFailureFromResult(result);
-      recordSubmissionFailureFor(
+      noteSubmissionFailureFor(
         ownerBoardId,
         logicalKey,
-        refused.reasonKey,
-        refused.code,
+        submissionFailureFromResult(result),
         attemptSeq,
         identity.clientRequestId,
       );
@@ -7277,12 +7434,10 @@ writeSaveResultToStashedSession(ownerBoardId, {
     if (result.status === "succeeded" || result.status === "empty" || result.status === "duplicate") {
       clearSubmissionFailureFor(ownerBoardId);
     } else if (result.status === "failed") {
-      const failed = submissionFailureFromResult(result);
-      recordSubmissionFailureFor(
+      noteSubmissionFailureFor(
         ownerBoardId,
         logicalKey,
-        failed.reasonKey,
-        failed.code,
+        submissionFailureFromResult(result),
         attemptSeq,
         identity.clientRequestId,
       );
@@ -7305,8 +7460,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
       });
     }
     if (result.status === "succeeded") {
-      // 受理回执里的真实 turnId：只对发起板面布防，回复到达时按板面 / 话题 / 轮次核对。
-      armReplyAutoExpand(delivery?.turnId ?? null, ownerBoardId);
+      // 受理回执里的真实 turnId：只对**发起时**的板面 / 话题布防（与查证成功同一条路径）。
+      armReplyAutoExpandFromDelivery(delivery, ownerBoardId, owned().ownerTopicId ?? ownerTopicId);
       if (!result.replayed && result.after) rememberAcceptedBaseline(result, ownerBoardId);
       const submissionId = result.submission?.id ?? null;
       const understandingId = delivery?.understandingId ?? null;
@@ -8640,6 +8795,15 @@ writeSaveResultToStashedSession(ownerBoardId, {
     const ownerIsCurrent = () => boardId.value === ownerBoardId && statusBoardId === ownerBoardId;
     const owned = () => readSubmissionFor(ownerBoardId);
     const setOwned = (patch: Partial<BoardSubmissionSession>) => patchSubmissionFor(ownerBoardId, patch);
+    /**
+     * 第四轮返修 1：查证成功也要能自动展开回复 —— 话题归属按**发起时**记下的那份
+     * （提交发出前与请求身份一起写入），不读查证回来那一刻的当前话题；
+     * 页面重载后本机没有记下时才退回当前话题（仅当原板面正在显示）。
+     */
+    const ownerTopicId = String(
+      owned().ownerTopicId ??
+        (boardId.value === ownerBoardId ? useSessionStore().currentTopicId ?? "" : ""),
+    );
     const identity = owned().pendingSubmission;
     setOwned({ acceptanceLookupNote: null });
     if (!canLookupAcceptance(identity)) {
@@ -8719,6 +8883,13 @@ writeSaveResultToStashedSession(ownerBoardId, {
       understandingNote: null,
       submitNote: acceptanceLookupText({ confirmed: true, replayed: acceptance.replayed }),
     });
+    /**
+     * 第四轮返修 1：查证成功与直接受理走**同一条**回复展开路径 ——
+     * 用服务端返回的真实 turnId，绑定发起时的板面与话题。
+     */
+    armReplyAutoExpandFromDelivery(acceptance.delivery, ownerBoardId, ownerTopicId);
+    /** 第四轮返修 3：查证确认受理 = 这次提交已经有明确结论，旧的连续失败计数一并清掉。 */
+    clearSubmissionFailureFor(ownerBoardId);
     // 这次未决身份已经有明确结论：收掉本机台账（重放由服务端的原记录负责）
     writePendingIdentity(null, ownerBoardId);
     /**
@@ -10467,6 +10638,10 @@ writeSaveResultToStashedSession(ownerBoardId, {
     roundStatusLabel,
     roundStatusDetail,
     roundSettled,
+    /** 第四轮返修 2：本轮真实 turnId 的会话事实（首段回复 / 真实结束事件；没有就不猜） */
+    roundReplyTurnId,
+    roundReplySeen,
+    roundReplyEnded,
     /** 四种状态分开的合成视图（受理 / 理解中 / 理解完成三态 / 提交失败） */
     submissionStage,
     /** 回执丢失但查询确认受理时的如实说明 */

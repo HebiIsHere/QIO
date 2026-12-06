@@ -11,7 +11,8 @@
  * 基线问题：页面自己维护一份 intentViews（失败就清空、只在 lastSubmission 变化时刷新），
  * 与 store 的意图事实不同步；IntentLayer 的 localDisplay 又永远压过父级回滚。
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as interactiveApi from "../../services/interactive";
 import type { Intent } from "../../interactive/types";
 import type { IntentViewWithDisplay } from "../../components/interactive/v2/intentDisplay";
 import {
@@ -143,33 +144,34 @@ describe("F02 唯一意图来源：同一意图只有一份表示，延迟理解
     expect(virtual.length + legacyPreview.length, "同一意图不能同时以新旧两份列表出现").toBe(1);
   });
 
-  it("延迟理解到达（store 的意图事实更新）后页面自动同步，不需要手动刷新", async () => {
+  it("延迟到达的意图走既有自动更新链路出现在板面，不需要手动刷新、也不需要再次提交", async () => {
     const services = stubServices();
+    const submit = vi.spyOn(interactiveApi, "submitBoard").mockResolvedValue({} as never);
     services.fetchIntentViews.mockResolvedValueOnce(payload([]));
     harness = mountInteractivePage();
     await settlePage(harness.wrapper);
     expect(harness.wrapper.findAll('[data-im="virtual-intent"]')).toHaveLength(0);
+    // 旧「刷新理解状态」入口已经移除：延迟意图只能靠既有自动更新链路出现
+    expect(
+      harness.wrapper.find('[data-im="understanding-refresh"]').exists(),
+      "旧「刷新理解状态」入口必须已经移除",
+    ).toBe(false);
     const callsBefore = services.fetchIntentViews.mock.calls.length;
 
-    // 理解完成：store 收到新的意图事实（与真实提交后的同步路径一致）
+    // 理解完成：服务端已经有这次提交产生的新意图（与真实提交后的同步路径一致）
     services.fetchIntentViews.mockResolvedValue(payload([view("i_after", { title: "理解后出现的任务" })]));
-    // 延迟理解进入「理解中」：顶部出现「刷新理解状态」；点击它走页面的统一刷新入口
-    // （自动轮询在真实请求里走同一条 store.refreshAfterIntentAction 路径）。
     harness.store.submitStatus = "succeeded";
     harness.store.understandingStatus = "understanding";
     await settlePage(harness.wrapper);
-    const refresh = harness.wrapper.find('[data-im="understanding-refresh"]');
-    expect(refresh.exists(), "理解进行中必须有刷新入口").toBe(true);
-    services.fetchUnderstanding.mockResolvedValue({
-      understanding: { id: "u1", status: "understanding", submissionId: "s1" },
-      understandings: [],
-    } as never);
-    await refresh.trigger("click");
+
+    // 既有自动更新链路：窗口回到前台 → 页面壳重新核实意图事实（只读，不重复提交）
+    document.dispatchEvent(new Event("visibilitychange"));
     await settlePage(harness.wrapper);
     await settlePage(harness.wrapper);
 
-    expect(services.fetchIntentViews.mock.calls.length, "理解状态刷新必须同步重新读取意图视图").toBeGreaterThan(callsBefore);
-    expect(virtualIntent(harness.wrapper, "i_after"), "理解推进后的意图必须出现在板面上（无需整页刷新）").toBeTruthy();
+    expect(services.fetchIntentViews.mock.calls.length, "自动链路必须重新读取意图视图").toBeGreaterThan(callsBefore);
+    expect(virtualIntent(harness.wrapper, "i_after"), "延迟到达的意图必须出现在板面上（无需整页刷新）").toBeTruthy();
+    expect(submit, "自动更新不需要再次提交").not.toHaveBeenCalled();
   });
 
   it("旧读取在飞时再次刷新：只保留一份在飞读取，旧响应不会覆盖后来的事实", async () => {

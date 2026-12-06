@@ -85,6 +85,7 @@ type SubmitFeedback =
   | "ready"
   | "submitting"
   | "accepted"
+  | "replied"
   | "verifying"
   | "unknown"
   | "failed"
@@ -95,6 +96,15 @@ const feedback = computed<SubmitFeedback>(() => {
   if (store.submitStatus === "unknown" || store.submitResultUnknown) return "unknown";
   if (store.submitStatus === "failed" || failure.value) return "failed";
   if (store.submitStatus === "succeeded") {
+    /**
+     * 第四轮返修 2：等待回复状态由**同一 turnId 的会话事实**结束。
+     *
+     * - 首段可见助手回复已经出现 = 已收到回复，不再显示「已提交，处理中…」；
+     * - 整轮完成只认真实结束事件（TURN_END 的权威事实 / endTurn），首段回复不算完成；
+     * - 没有真实 turnId 时不猜，回退到既有理解状态判定。
+     */
+    if (store.roundReplyEnded) return "settled";
+    if (store.roundReplySeen) return "replied";
     const round = store.roundStatus;
     if (round === "queued" || round === "processing" || round === "awaiting_confirm") return "accepted";
     return "settled";
@@ -110,12 +120,17 @@ const progressText = computed(() => {
       return "正在确认提交…";
     case "accepted":
       return "已提交，处理中…";
+    case "replied":
+      return "已收到回复";
     case "unknown":
       return "暂时无法确认是否提交";
     case "failed":
       return "这次提交没有成功";
     case "settled":
-      return store.submitStatus === "duplicate" ? "已提交过" : "已提交";
+      // 第四轮返修 2：空提交没有可提交的改动，不能说成「已提交」。
+      if (store.submitStatus === "duplicate") return "已提交过";
+      if (store.submitStatus === "empty") return "没有可提交的改动";
+      return "已提交";
     default:
       return "";
   }
@@ -128,6 +143,8 @@ const submitLabel = computed(() => {
       return "正在确认提交…";
     case "accepted":
       return "已提交，处理中…";
+    case "replied":
+      return "已收到回复";
     case "unknown":
       return "暂时无法确认是否提交";
     case "failed":
@@ -141,6 +158,7 @@ const submitAriaLabel = computed(() => {
     return "暂时无法确认是否提交：点这里沿用同一个请求身份继续提交或查证，不会创建第二笔提交";
   }
   if (feedback.value === "accepted") return "已提交，处理中…";
+  if (feedback.value === "replied") return "已收到回复：整轮是否结束以真实结束事件为准";
   if (feedback.value === "failed") return "重试这次提交（沿用同一笔提交的内容与范围）";
   return submitLabel.value;
 });
