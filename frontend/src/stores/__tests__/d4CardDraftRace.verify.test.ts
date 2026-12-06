@@ -14,6 +14,7 @@ import * as imApi from "../../services/interactive";
 import { draftStorageKey, hasDraftRecord, readDraft } from "../../interactive/drafts";
 import BoardCard from "../../components/interactive/BoardCard.vue";
 import CardDraftHint from "../../components/interactive/CardDraftHint.vue";
+import { readEditorText, setEditorText } from "../../interactive/__tests__/editorHarness";
 
 vi.mock("../../services/api", () => ({
   api: { sendTurn: vi.fn() },
@@ -335,9 +336,8 @@ describe("时序 8：空草稿是有效编辑状态（§10.4）", () => {
     await flushPromises();
     const editor = wrapper.find('[data-im="card-editor"]');
     expect(editor.exists(), "编辑态应有输入框").toBe(true);
-    expect((editor.element as HTMLTextAreaElement).value).toBe("卡片原来的正式正文");
-    await editor.setValue("");
-    await editor.trigger("input");
+    expect(readEditorText(editor.element as HTMLElement).replace(/\n$/, "")).toBe("卡片原来的正式正文");
+    await setEditorText(editor.element as HTMLElement, "");
     vi.advanceTimersByTime(900);
     await flushPromises();
 
@@ -352,7 +352,7 @@ describe("时序 8：空草稿是有效编辑状态（§10.4）", () => {
     const reopened = wrapper.find('[data-im="card-editor"]');
     expect(reopened.exists()).toBe(true);
     expect(
-      (reopened.element as HTMLTextAreaElement).value,
+      readEditorText(reopened.element as HTMLElement),
       "空草稿被旧正文盖掉了（把「正文为空」当成了「没有草稿」）",
     ).toBe("");
     // 正式内容在用户明确确认前不许改变

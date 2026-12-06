@@ -13,6 +13,7 @@ import { mount } from "@vue/test-utils";
 import BoardCard from "../BoardCard.vue";
 import { useInteractiveStore } from "../../../stores/interactive";
 import { emptyBoardState, type BoardCard as BoardCardType } from "../../../interactive/types";
+import { readEditorText, setEditorText } from "../../../interactive/__tests__/editorHarness";
 import * as imApi from "../../../services/interactive";
 
 vi.mock("../../../services/interactive", () => ({
@@ -98,8 +99,7 @@ describe("场景 3：本机写入失败时界面必须说明（§11.3）", () =>
     };
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(failure);
 
-    const editor = wrapper.find('[data-im="card-editor"]');
-    await editor.setValue("本机存不下的这段编辑");
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, "本机存不下的这段编辑");
     await wrapper.vm.$nextTick();
 
     const text = wrapper.text();
@@ -107,7 +107,7 @@ describe("场景 3：本机写入失败时界面必须说明（§11.3）", () =>
     expect(text, "只说了一句套话，没有说明这份编辑保护不了").toMatch(
       /失败|没有保存|不可用|无法|存不下|不能恢复|会丢/,
     );
-    expect((editor.element as HTMLTextAreaElement).value, "写入失败时把用户输入的内容也弄丢了").toBe(
+    expect(readEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement), "写入失败时把用户输入的内容也弄丢了").toBe(
       "本机存不下的这段编辑",
     );
   });

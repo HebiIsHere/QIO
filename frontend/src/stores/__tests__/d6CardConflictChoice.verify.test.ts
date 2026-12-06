@@ -17,6 +17,7 @@ import * as imApi from "../../services/interactive";
 import { cardLocalDraftStorageKey, readCardLocalDraft, writeDraft } from "../../interactive/drafts";
 import BoardCard from "../../components/interactive/BoardCard.vue";
 import type { BoardState, BoardStateResponse } from "../../interactive/types";
+import { readEditorText } from "../../interactive/__tests__/editorHarness";
 
 vi.mock("../../services/api", () => ({
   api: { sendTurn: vi.fn() },
@@ -221,7 +222,7 @@ describe("反例②：A 卡冲突未决，仅点击「编辑」（§12.1：打�
     ).toEqual({ local: "本机候选A", server: "服务器版本A" });
     expect(wrapper.find('[data-im="card-draft-conflict"]').exists(), "冲突选择入口在编辑处仍要可见").toBe(true);
     // 编辑框里可以显示本机候选，但两份都保留、服务器未改
-    expect((wrapper.find('[data-im="card-editor"]').element as HTMLTextAreaElement).value).toBe("本机候选A");
+    expect(readEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement)).toBe("本机候选A");
     // 防抖到点：也不许把本机候选自动写上服务器
     await vi.advanceTimersByTimeAsync(900);
     await flushPromises();

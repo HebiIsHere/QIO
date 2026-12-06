@@ -21,6 +21,8 @@ import {
   requestCardFocus,
 } from "../../../interactive/cardFocus";
 import type { BoardState } from "../../../interactive/types";
+import { NEW_TEXT_CARD_SIZE } from "../../../interactive/cardLayout";
+import { readEditorText, setEditorText } from "../../../interactive/__tests__/editorHarness";
 
 const VIEW_W = 900;
 const VIEW_H = 700;
@@ -95,12 +97,11 @@ describe("添加菜单 → 新文字卡聚焦", () => {
     expect(store.board!.selection).toEqual([created.id]);
     expect(canvas.find('[data-im="card"]').exists()).toBe(true);
 
-    const area = canvas.get('[data-im="card-editor"]').element as HTMLTextAreaElement;
+    const area = canvas.get('[data-im="card-editor"]').element as HTMLElement;
     expect(document.activeElement, "焦点必须在正文编辑区").toBe(area);
-    expect(area.readOnly).toBe(false);
+    expect(area.getAttribute("contenteditable"), "编辑面是 contenteditable（不是 textarea）").toBe("true");
 
-    area.value = "第一行";
-    area.dispatchEvent(new Event("input", { bubbles: true }));
+    await setEditorText(area, "第一行");
     await nextTick();
     expect(store.cardDraftText(created.id)).toBe("第一行");
   });
@@ -131,7 +132,10 @@ describe("添加菜单 → 新文字卡聚焦", () => {
     canvas.get(".board-viewport").element.dispatchEvent(dblclick(420, 320));
     await flush();
     expect(store.board!.cards).toHaveLength(1);
-    const area = canvas.get('[data-im="card-editor"]').element as HTMLTextAreaElement;
+    const created = store.board!.cards[0];
+    // 双击建卡同样用紧凑初始尺寸（只影响新建，旧卡尺寸照旧读取）
+    expect({ w: created.w, h: created.h }).toEqual(NEW_TEXT_CARD_SIZE);
+    const area = canvas.get('[data-im="card-editor"]').element as HTMLElement;
     expect(document.activeElement).toBe(area);
   });
 });
@@ -165,10 +169,10 @@ describe("编辑退出（Esc）", () => {
     await flush();
     await canvas.get('[data-im="card-edit"]').trigger("click");
     await flush();
-    const area = canvas.get('[data-im="card-editor"]').element as HTMLTextAreaElement;
-    area.value = "改了但没确认";
-    area.dispatchEvent(new Event("input", { bubbles: true }));
+    const area = canvas.get('[data-im="card-editor"]').element as HTMLElement;
+    await setEditorText(area, "改了但没确认");
     await nextTick();
+    expect(readEditorText(area)).toBe("改了但没确认");
     area.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     await flush();
     // Esc 结束编辑 = 走既有 finishEdit 路径（与点卡外空白同一条）：有改动就形成一次正式编辑，
@@ -213,8 +217,9 @@ describe("文字卡正文的鼠标 / 键盘进入（PDF 01）", () => {
     const body = canvas.get('[data-im="card-body"]').element;
     body.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
     await flush();
-    const area = canvas.get('[data-im="card-editor"]').element as HTMLTextAreaElement;
+    const area = canvas.get('[data-im="card-editor"]').element as HTMLElement;
     expect(document.activeElement).toBe(area);
+    expect(area.getAttribute("contenteditable")).toBe("true");
   });
 
   it("选中的卡片是键盘停靠点：Enter 进入编辑", async () => {
@@ -233,6 +238,88 @@ describe("文字卡正文的鼠标 / 键盘进入（PDF 01）", () => {
     canvas = mountCanvas();
     await flush();
     expect(canvas.get('[data-im="card"]').element.getAttribute("tabindex")).toBe("-1");
+  });
+});
+
+describe("新建卡的尺寸口径与重开", () => {
+  function boardWithSizedCard(w: number, h: number): BoardState {
+    return {
+      ...emptyState("board_t"),
+      cards: [
+        {
+          id: "c1",
+          kind: "text",
+          content: "已有正文",
+          meta: {},
+          x: 100,
+          y: 100,
+          w,
+          h,
+          checked: true,
+          hidden: false,
+          folded: false,
+          bookmarked: false,
+          deleted: false,
+          createdAt: "2026-12-05T00:00:00.000Z",
+          updatedAt: "2026-12-05T00:00:00.000Z",
+        },
+      ],
+      selection: ["c1"],
+    } as BoardState;
+  }
+
+  it("新建文字卡用紧凑初始高度；连续新建两张都是这个尺寸，不互相覆盖", async () => {
+    canvas = mountCanvas();
+    await flush();
+    await addTextCard();
+    const first = store.board!.cards[0];
+    expect({ w: first.w, h: first.h }).toEqual(NEW_TEXT_CARD_SIZE);
+    expect(first.h).toBeGreaterThanOrEqual(128);
+    expect(first.h).toBeLessThanOrEqual(140);
+
+    menu?.unmount();
+    menu = null;
+    await addTextCard();
+    expect(store.board!.cards).toHaveLength(2);
+    const second = store.board!.cards[1];
+    expect({ w: second.w, h: second.h }).toEqual(NEW_TEXT_CARD_SIZE);
+    expect(second.x === first.x && second.y === first.y, "两张新卡不叠在同一处").toBe(false);
+  });
+
+  it("手动调过 w/h 的旧卡按原尺寸读取：进入编辑不会自动写回尺寸", async () => {
+    store.board = boardWithSizedCard(320, 240);
+    canvas = mountCanvas();
+    await flush();
+    const cardEl = canvas.get('[data-im="card"]').element as HTMLElement;
+    expect(cardEl.getAttribute("style") ?? "").toContain("height: 240px");
+    await canvas.get('[data-im="card-edit"]').trigger("click");
+    await flush();
+    const area = canvas.get('[data-im="card-editor"]').element as HTMLElement;
+    await setEditorText(area, "改成更长的正文，卡片尺寸不被编辑器改写");
+    await nextTick();
+    expect(store.board!.cards[0].h, "编辑不写回 h").toBe(240);
+    expect(store.board!.cards[0].w).toBe(320);
+    expect(cardEl.getAttribute("style") ?? "").toContain("height: 240px");
+  });
+
+  it("Esc 结束编辑后再打开：正文与草稿都还在，焦点回到正文", async () => {
+    store.board = boardWithSizedCard(260, 136);
+    canvas = mountCanvas();
+    await flush();
+    await canvas.get('[data-im="card-edit"]').trigger("click");
+    await flush();
+    let area = canvas.get('[data-im="card-editor"]').element as HTMLElement;
+    await setEditorText(area, "重开也要在");
+    await nextTick();
+    area.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await flush();
+    expect(canvas.find('[data-im="card-editor"]').exists()).toBe(false);
+
+    await canvas.get('[data-im="card-edit"]').trigger("click");
+    await flush();
+    area = canvas.get('[data-im="card-editor"]').element as HTMLElement;
+    expect(readEditorText(area)).toBe("重开也要在");
+    expect(document.activeElement).toBe(area);
   });
 });
 

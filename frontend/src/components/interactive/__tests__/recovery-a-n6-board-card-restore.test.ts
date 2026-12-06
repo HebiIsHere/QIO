@@ -24,6 +24,7 @@ import {
   writeCardDraftInput,
 } from "../../../interactive/drafts";
 import type { BoardCard as BoardCardType } from "../../../interactive/types";
+import { readEditorText, setEditorText } from "../../../interactive/__tests__/editorHarness";
 
 const CARD = {
   id: "c1",
@@ -67,7 +68,10 @@ function seedInput(cardId: string, text: string, meta?: Record<string, string>):
 function value(wrapper: ReturnType<typeof mount>, selector: string): string {
   const found = wrapper.find(selector);
   expect(found.exists(), selector + " 应该存在").toBe(true);
-  return (found.element as HTMLInputElement | HTMLTextAreaElement).value;
+  // 正文编辑面是 contenteditable：读回的是序列化后的正文（与组件同一份实现）；
+  // 附加字段仍是普通 input，读 .value。
+  if (selector === '[data-im="card-editor"]') return readEditorText(found.element as HTMLElement).replace(/\n$/, "");
+  return (found.element as HTMLInputElement).value;
 }
 
 async function openEditor(wrapper: ReturnType<typeof mount>) {
@@ -161,7 +165,7 @@ describe("N6 打开编辑器时恢复完整未完成输入", () => {
 
     const first = mount(BoardCard, { props: props({ kind: "url" }) });
     await openEditor(first);
-    await first.find('[data-im="card-editor"]').setValue("刷新前的未完成正文");
+    await setEditorText(first.get('[data-im="card-editor"]').element as HTMLElement, "刷新前的未完成正文");
     await first.find('[data-im="card-meta-href"]').setValue("https://draft.example/x");
     await first.find('[data-im="card-meta-title"]').setValue("刷新前的标题");
     expect(readCardLocalDraft("c1")?.meta?.title).toBe("刷新前的标题");
@@ -211,7 +215,7 @@ describe("N6 输入过程把正文与附加字段作为同一份未完成输入�
       meta: { href: "https://typed.example", title: "" },
     });
 
-    await w.find('[data-im="card-editor"]').setValue("改过的正文");
+    await setEditorText(w.get('[data-im="card-editor"]').element as HTMLElement, "改过的正文");
     expect(writer).toHaveBeenLastCalledWith("c1", {
       text: "改过的正文",
       meta: { href: "https://typed.example", title: "" },

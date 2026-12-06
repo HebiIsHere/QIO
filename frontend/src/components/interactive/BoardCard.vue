@@ -1363,8 +1363,8 @@ const displayState = computed<CardDisplayState>(() => {
  * 窄 / 矮卡片收一档（任务书 §3.3 / §3.5）。
  *
  * 判断用的是**卡片自己的权威尺寸**（板面状态 card.w / card.h），不是视口宽度：
- * 「一张卡被拉窄」与「窗口变小」是两件事。最小尺寸（180×96）下，头部让出材料类型标签、
- * 页脚让出更新时间，换来标题、主要操作、必要状态与内容区都还在（内容区高度仍 > 0）。
+ * 「一张卡被拉窄」与「窗口变小」是两件事。最小尺寸（180×96）下，头部让出材料类型标签，
+ * 换来标题、主要操作、必要状态与内容区都还在（内容区高度仍 > 0）；页脚时间戳已移出页脚。
  */
 const compactChrome = computed(() => props.card.w < 240 || props.card.h < 140);
 
@@ -1532,7 +1532,14 @@ function onCardDoubleClick(event: MouseEvent): void {
   // 只有文字卡把双击正文当作编辑入口；文件卡 / 结果卡的正文不是文本编辑器。
   if (!isTextCard.value) return;
   const target = event.target as HTMLElement | null;
-  if (target && typeof target.closest === "function" && target.closest("button, input, textarea, select, a, label")) return;
+  // 编辑面 / 链接行 / 格式入口是正文自己的双击：不能当成“进入编辑”的第二次入口。
+  if (
+    target &&
+    typeof target.closest === "function" &&
+    target.closest("button, input, textarea, select, a, label, [contenteditable='true'], [data-im='card-editor'], [data-im='card-link-row'], [data-im='card-editor-toolbar']")
+  ) {
+    return;
+  }
   event.preventDefault();
   event.stopPropagation();
   startEdit();
@@ -1642,7 +1649,16 @@ const toolbarTeleportTarget = computed<HTMLElement | string>(() => props.toolbar
 function isInteractive(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null;
   if (!element || typeof element.closest !== "function") return false;
-  return Boolean(element.closest("button, input, textarea, select, a, label, [data-im='card-toolbar']"));
+  /**
+   * 正文编辑面是 contenteditable（不再是 textarea）：在正文里按下鼠标必须留给
+   * 选字 / 光标 / 选择工具条，绝不能启动卡片拖动。链接行、格式入口同理。
+   * 其余控件（按钮 / 输入框 / 链接 / 工具条）维持原口径。
+   */
+  return Boolean(
+    element.closest(
+      "button, input, textarea, select, a, label, [contenteditable='true'], [data-im='card-editor'], [data-im='card-link-row'], [data-im='card-editor-toolbar'], [data-im='card-toolbar']",
+    ),
+  );
 }
 
 function onPointerDown(event: PointerEvent) {
@@ -2391,12 +2407,11 @@ watch(
     </div>
 
     <!--
-      元信息：必要状态 + 更新时间。状态在任何尺寸下都必须留着（§3.5）；
-      更新时间是次级信息，窄 / 矮卡片里让位给内容区，保证内容区高度仍然 > 0。
+      元信息：只留必要状态（§3.5）。更新时间不再常驻页脚（2026-12 返修：页脚文字越少，
+      小卡片的内容区越完整）；updatedAt 数据字段与格式化逻辑照常保留，只读时间收进「更多」面板。
     -->
     <footer v-if="displayState !== 'image-detail'" class="card-meta" data-im="card-meta">
       <span class="status" role="status">{{ statusText }}</span>
-      <span v-if="!compactChrome" class="time mono">{{ updatedText }}</span>
     </footer>
 
     <!--
@@ -2598,6 +2613,11 @@ watch(
         role="menu"
         aria-label="更多操作"
       >
+        <!--
+          只读更新时间（2026-12 返修）：页脚不再常驻时间戳，但“这张卡什么时候更新过”
+          仍要能查到 —— 放在已有的「更多」信息入口里，不新造第二个常驻信息条。
+        -->
+        <p class="more-meta mono" data-im="card-updated-at" role="presentation">更新：{{ updatedText }}</p>
         <button
           class="tb"
           type="button"
@@ -3331,6 +3351,14 @@ watch(
 }
 .more-panel.up { top: auto; bottom: calc(100% + var(--sp-1)); }
 .more-panel .tb { text-align: left; }
+/* 只读更新时间：信息行不是菜单项（role=presentation），字号与状态行同档、不抢操作。 */
+.more-panel .more-meta {
+  margin: 0;
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
 .divider { width: 1px; height: 16px; background: var(--border-subtle); flex: none; }
 .tb {
   font: inherit;

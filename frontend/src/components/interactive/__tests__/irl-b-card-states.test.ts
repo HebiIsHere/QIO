@@ -294,16 +294,20 @@ describe("最小尺寸 180×96：标题 / 主要操作 / 必要状态 / 内容�
     // 整卡许可 UI 已移除：窄矮卡片上也不再有许可徽章，参与控件仍在
     expect(w.find('[data-im="card-license"]').exists()).toBe(false);
     expect(w.get('[data-im="card-participation"]').attributes("data-participation")).toBe("excluded");
-    // 让位的是次级信息：材料类型标签与更新时间
+    // 让位的是次级信息：材料类型标签；页脚不再放更新时间（收进「更多」面板）
     expect(w.find('[data-im="card-head"] .kind').exists()).toBe(false);
     expect(w.find('[data-im="card-meta"] .time').exists()).toBe(false);
 
     // 内容区
     expect(w.get('[data-im="card-body"]').text()).toContain("第一段正文。");
-    // 正对照：卡片刻意放大后材料类型与更新时间都在（证明上面两条不是选择器写错导致空过）
+    // 正对照：卡片刻意放大后材料类型标签仍在（证明上面不是选择器写错导致空过）
     const wide = mountBoard(textCard({ w: 260, h: 170 }));
     expect(wide.find('[data-im="card-head"] .kind').exists()).toBe(true);
-    expect(wide.find('[data-im="card-meta"] .time').exists()).toBe(true);
+    // 页脚时间戳已移除（不再随宽度出现）；只读时间仍在「更多」信息入口里可查
+    expect(wide.find('[data-im="card-meta"] .time').exists()).toBe(false);
+    expect(wide.find('[data-im="card-meta"]').text()).not.toContain("10-13");
+    expect(wide.find('[data-im="card-updated-at"]').exists()).toBe(true);
+    expect(wide.get('[data-im="card-updated-at"]').text()).toContain("更新");
     expect(wide.get('[data-im="card"]').classes()).not.toContain("is-compact");
 
     // 主要操作都能点：编辑 → 有编辑器；更多 → 面板打开；展开预览 → 进入阅读态

@@ -20,6 +20,7 @@ import { useInteractiveStore } from "../../../stores/interactive";
 import { emptyState } from "../../../interactive/board";
 import { cardDraftKey } from "../../../interactive/drafts";
 import type { BoardCard, BoardState } from "../../../interactive/types";
+import { readEditorText, setEditorText } from "../../../interactive/__tests__/editorHarness";
 
 const VIEW_LEFT = 0;
 const VIEW_TOP = 0;
@@ -119,13 +120,12 @@ describe("双击建卡后的焦点（#7）", () => {
     expect(store.board!.selection).toEqual([created.id]);
     expect(w.get('[data-im="canvas-notice"]').text()).toContain("可以直接输入");
 
-    const area = w.get('[data-im="card-editor"]').element as HTMLTextAreaElement;
+    const area = w.get('[data-im="card-editor"]').element as HTMLElement;
     expect(document.activeElement, "焦点必须在正文编辑区").toBe(area);
-    expect(area.readOnly).toBe(false);
+    expect(area.getAttribute("contenteditable")).toBe("true");
 
-    // 首个中文输入：走真实 textarea 的 input 事件，草稿通道立刻拿到这一份文字
-    area.value = "中文输入";
-    area.dispatchEvent(new Event("input", { bubbles: true }));
+    // 首个中文输入：走真实 contenteditable 的输入路径，草稿通道立刻拿到这一份文字
+    await setEditorText(area, "中文输入");
     await nextTick();
     expect(store.cardDraftText(created.id)).toBe("中文输入");
   });
@@ -142,9 +142,9 @@ describe("双击建卡后的焦点（#7）", () => {
 
     await button.trigger("click");
     await flushFrame();
-    const area = w.get('[data-im="card-editor"]').element as HTMLTextAreaElement;
+    const area = w.get('[data-im="card-editor"]').element as HTMLElement;
     expect(document.activeElement).toBe(area);
-    expect(area.value).toBe("已有正文");
+    expect(readEditorText(area).replace(/\n$/, "")).toBe("已有正文");
   });
 
   it("已有草稿先恢复、再聚焦：打开编辑器不丢用户上次的未完成输入", async () => {
@@ -156,8 +156,8 @@ describe("双击建卡后的焦点（#7）", () => {
 
     await w.get('[data-im="card-edit"]').trigger("click");
     await flushFrame();
-    const area = w.get('[data-im="card-editor"]').element as HTMLTextAreaElement;
-    expect(area.value).toBe("未完成草稿");
+    const area = w.get('[data-im="card-editor"]').element as HTMLElement;
+    expect(readEditorText(area)).toBe("未完成草稿");
     expect(document.activeElement).toBe(area);
     expect(store.hasCardDraft("c1")).toBe(true);
   });

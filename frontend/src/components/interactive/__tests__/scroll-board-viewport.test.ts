@@ -340,7 +340,7 @@ describe("编辑态：连续编辑区（自己不滚，最小高度按卡片收�
     const view = await openEditor(mkCard("c1", { w: 200, h: 96 }));
     const editor = view.get('[data-im="card-editor"]');
     expect(editor.attributes("style") ?? "").toContain("min-height: 0px");
-    // 编辑区仍是同一个连续编辑面（只有一个 textarea，格式工具栏在它上方）
+    // 编辑区仍是同一个连续编辑面（只有一个 contenteditable，格式工具栏在它上方）
     expect(view.findAll('[data-im="card-editor"]').length).toBe(1);
     // 正文区是 flex 列，编辑区吃满它（fill 档）
     expect(view.get(".card-body").classes()).toContain("card-body-editing-text");

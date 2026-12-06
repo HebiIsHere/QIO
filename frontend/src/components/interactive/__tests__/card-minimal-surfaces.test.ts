@@ -33,6 +33,7 @@ import { useInteractiveStore } from "../../../stores/interactive";
 import { emptyState } from "../../../interactive/board";
 import { parseDocText, serializeDocText } from "../../../interactive/textCard";
 import type { BoardCard as BoardCardModel } from "../../../interactive/types";
+import { setEditorText } from "../../../interactive/__tests__/editorHarness";
 
 const STAMP = "2026-10-13T00:00:00.000Z";
 
@@ -138,7 +139,7 @@ describe("文字卡：只有工具栏 + 输入框，完成编辑 = 退出选中 
     const card = textCard("c_text", "旧正文\n");
     const w = mountCard(card);
     await w.get('[data-im="card-edit"]').trigger("click");
-    await w.get('[data-im="card-editor"]').setValue("新正文\n");
+    await setEditorText(w.get('[data-im="card-editor"]').element as HTMLElement, "新正文\n");
 
     await w.get('[data-im="card-edit"]').trigger("click");
 
@@ -152,7 +153,7 @@ describe("文字卡：只有工具栏 + 输入框，完成编辑 = 退出选中 
     const changed = textCard("c_text", "旧正文\n");
     const w1 = mountCard(changed);
     await w1.get('[data-im="card-edit"]').trigger("click");
-    await w1.get('[data-im="card-editor"]').setValue("退出选中的改动\n");
+    await setEditorText(w1.get('[data-im="card-editor"]').element as HTMLElement, "退出选中的改动\n");
     await w1.setProps({ selected: false });
     const patches = w1.emitted("patch") as unknown[][] | undefined;
     expect(patches?.length, "退出选中没有形成正式变更").toBeGreaterThan(0);

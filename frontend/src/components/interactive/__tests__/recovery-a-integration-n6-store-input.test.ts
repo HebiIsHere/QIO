@@ -16,6 +16,7 @@ import { useInteractiveStore } from "../../../stores/interactive";
 import * as imApi from "../../../services/interactive";
 import { readCardLocalDraft } from "../../../interactive/drafts";
 import type { BoardCard as BoardCardType } from "../../../interactive/types";
+import { readEditorText, setEditorText } from "../../../interactive/__tests__/editorHarness";
 
 vi.mock("../../../services/api", () => ({ api: { sendTurn: vi.fn() } }));
 
@@ -101,7 +102,9 @@ function cardProps(card: ReturnType<typeof makeCard>) {
 function value(wrapper: ReturnType<typeof mount>, selector: string): string {
   const found = wrapper.find(selector);
   expect(found.exists(), selector + " 应该存在").toBe(true);
-  return (found.element as HTMLInputElement | HTMLTextAreaElement).value;
+  // 正文编辑面是 contenteditable（读回序列化后的正文）；附加字段仍是普通 input。
+  if (selector === '[data-im="card-editor"]') return readEditorText(found.element as HTMLElement).replace(/\n$/, "");
+  return (found.element as HTMLInputElement).value;
 }
 
 /** 打开一张卡片的编辑器（工具栏只在选中且为最后点中的那张时渲染） */
@@ -145,7 +148,7 @@ describe("N6 合并后：完整未完成输入经 store 写入本机记录", () 
     await store.load();
     const wrapper = await openEditor(store, card);
 
-    await wrapper.find('[data-im="card-editor"]').setValue("未完成正文");
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, "未完成正文");
     await wrapper.find('[data-im="card-meta-href"]').setValue("https://draft.example/x");
     await wrapper.find('[data-im="card-meta-title"]').setValue("未完成标题");
 
@@ -202,7 +205,7 @@ describe("N6 合并后：完整未完成输入经 store 写入本机记录", () 
     await store.load();
     const wrapper = await openEditor(store, card);
 
-    await wrapper.find('[data-im="card-editor"]').setValue("print(2)");
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, "print(2)");
     await wrapper.find('[data-im="card-meta-language"]').setValue("rust");
     expect(readCardLocalDraft("c1")?.meta).toEqual({ language: "rust" });
 

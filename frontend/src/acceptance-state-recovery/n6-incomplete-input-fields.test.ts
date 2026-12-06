@@ -19,6 +19,7 @@ import { useInteractiveStore } from "../stores/interactive";
 import { cardLocalDraftStorageKey } from "../interactive/drafts";
 import type { BoardCard as BoardCardType } from "../interactive/types";
 import { card, payload, state } from "./support/harness";
+import { readEditorText, setEditorText } from "../interactive/__tests__/editorHarness";
 
 vi.mock("../services/interactive", () => ({
   fetchBoardState: vi.fn(),
@@ -65,7 +66,7 @@ async function openEditor(w: VueWrapper): Promise<void> {
 
 /** 依次填入正文与附加字段（正文输入框 + 该类型适用的字段输入框）。 */
 async function fillEditor(w: VueWrapper, text: string, fields: string[], editableText = true): Promise<void> {
-  if (editableText) await w.find('[data-im="card-editor"]').setValue(text);
+  if (editableText) await setEditorText(w.get('[data-im="card-editor"]').element as HTMLElement, text);
   const inputs = w.findAll('input[type="text"]');
   expect(inputs.length, "这个卡片的附加字段数量与预期不符").toBe(fields.length);
   for (let index = 0; index < fields.length; index += 1) {
@@ -164,7 +165,7 @@ describe("N6 未完成的附加字段", () => {
       await openEditor(second);
       if (item.editableText ?? true) {
         expect(
-          (second.find('[data-im="card-editor"]').element as HTMLTextAreaElement).value,
+          readEditorText(second.get('[data-im="card-editor"]').element as HTMLElement),
           "正文没有恢复",
         ).toBe(item.text);
       } else {
@@ -197,7 +198,7 @@ describe("N6 未完成的附加字段", () => {
 
     const w = mountCard(value);
     await openEditor(w);
-    expect((w.find('[data-im="card-editor"]').element as HTMLTextAreaElement).value).toBe(
+    expect(readEditorText(w.get('[data-im="card-editor"]').element as HTMLElement)).toBe(
       "旧格式只存下来的正文",
     );
     const inputs = w.findAll('input[type="text"]');

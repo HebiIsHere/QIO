@@ -18,7 +18,7 @@ import { nextTick } from "vue";
 import BoardCanvas from "../BoardCanvas.vue";
 import { useInteractiveStore } from "../../../stores/interactive";
 import { emptyState } from "../../../interactive/board";
-import { NEW_CARD_SIZE, rectsOverlap } from "../../../interactive/cardLayout";
+import { NEW_CARD_SIZE, NEW_TEXT_CARD_SIZE, rectsOverlap } from "../../../interactive/cardLayout";
 import { publishChatFrame, resetChatFrameState } from "../../../interactive/chatFrameState";
 import type { BoardCard, BoardGroup, BoardState } from "../../../interactive/types";
 
@@ -185,11 +185,11 @@ describe("双击建卡落在可用区（#9）", () => {
     await flushFrame();
 
     const created = createdCard();
-    expect({ w: created.w, h: created.h }).toEqual(NEW_CARD_SIZE);
+    expect({ w: created.w, h: created.h }).toEqual(NEW_TEXT_CARD_SIZE);
     const box = screenRectOf(created);
     expectInside(box, { left: 0, top: TITLEBAR, right: VIEW_W, bottom: 560 });
-    // 夹取后的左上角就是「可用区右下角 − 卡片尺寸」
-    expect({ x: created.x, y: created.y }).toEqual({ x: VIEW_W - NEW_CARD_SIZE.w, y: 560 - NEW_CARD_SIZE.h });
+    // 夹取后的左上角就是「可用区右下角 − 卡片尺寸」（双击只建文字卡：紧凑初始尺寸）
+    expect({ x: created.x, y: created.y }).toEqual({ x: VIEW_W - NEW_TEXT_CARD_SIZE.w, y: 560 - NEW_TEXT_CARD_SIZE.h });
     expect(labels).toEqual(["双击空白处新建文字卡"]);
     expect(store.board!.selection).toEqual([created.id]);
   });
@@ -218,8 +218,8 @@ describe("双击建卡落在可用区（#9）", () => {
       await flushFrame();
       const created = createdCard();
       expectInside(screenRectOf(created), { left: 0, top: TITLEBAR, right: VIEW_W, bottom: 560 });
-      expect(created.w).toBe(NEW_CARD_SIZE.w);
-      expect(created.h).toBe(NEW_CARD_SIZE.h);
+      expect(created.w).toBe(NEW_TEXT_CARD_SIZE.w);
+      expect(created.h).toBe(NEW_TEXT_CARD_SIZE.h);
     }
   });
 
@@ -264,12 +264,12 @@ describe("双击建卡落在可用区（#9）", () => {
     view.dispatchEvent(dblclick(VIEW_W - 6, VIEW_H - 6));
     await flushFrame();
     const created = createdCard();
-    expect({ w: created.w, h: created.h }).toEqual(NEW_CARD_SIZE);
+    expect({ w: created.w, h: created.h }).toEqual(NEW_TEXT_CARD_SIZE);
     const box = screenRectOf(created);
     expectInside(box, { left: 0, top: TITLEBAR, right: VIEW_W, bottom: 560 });
     // 投影尺寸 = 板面尺寸 × 缩放（卡片没有被缩小）
-    expect(box.right - box.left).toBeCloseTo(NEW_CARD_SIZE.w * scale, 3);
-    expect(box.bottom - box.top).toBeCloseTo(NEW_CARD_SIZE.h * scale, 3);
+    expect(box.right - box.left).toBeCloseTo(NEW_TEXT_CARD_SIZE.w * scale, 3);
+    expect(box.bottom - box.top).toBeCloseTo(NEW_TEXT_CARD_SIZE.h * scale, 3);
   });
 
   it("底部聊天展开：新卡落进聊天窗口之外的可用区，不压在对话上", async () => {
@@ -301,7 +301,7 @@ describe("双击建卡落在可用区（#9）", () => {
     view.dispatchEvent(dblclick(400, 500));
     await flushFrame();
     const created = createdCard();
-    expect({ w: created.w, h: created.h }).toEqual(NEW_CARD_SIZE);
+    expect({ w: created.w, h: created.h }).toEqual(NEW_TEXT_CARD_SIZE);
     const box = screenRectOf(created);
     const area = { left: 0, top: TITLEBAR, right: 456, bottom: VIEW_H };
     // 卡片比可用区大：只保证左上角被带进可用区，尺寸与坐标符号保持真实

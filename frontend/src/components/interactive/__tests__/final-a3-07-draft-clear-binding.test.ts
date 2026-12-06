@@ -20,6 +20,7 @@ import { useInteractiveStore } from "../../../stores/interactive";
 import { cardDraftKey, readCardLocalDraft } from "../../../interactive/drafts";
 import { updateCard } from "../../../interactive/board";
 import { emptyBoardState, type BoardCard as BoardCardType, type BoardState, type Intent } from "../../../interactive/types";
+import { readEditorText, setEditorText } from "../../../interactive/__tests__/editorHarness";
 import * as imApi from "../../../services/interactive";
 
 vi.mock("../../../services/interactive", () => ({
@@ -173,7 +174,7 @@ describe("07 草稿清除绑定正式变更", () => {
   it("【组件/DOM】影响确认等待期间：候选与本机恢复来源都保留，不发草稿清除", async () => {
     const { wrapper, store, card, key } = mountCard();
     await wrapper.find('[data-im="card-edit"]').trigger("click");
-    await wrapper.find('[data-im="card-editor"]').setValue(NEW_CONTENT);
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, NEW_CONTENT);
 
     await clickDoneEditing(wrapper, store);
 
@@ -197,7 +198,7 @@ describe("07 草稿清除绑定正式变更", () => {
   it("【组件/DOM】用户取消影响确认：候选与恢复来源仍在，编辑器能取回新输入", async () => {
     const { wrapper, store, card, key } = mountCard();
     await wrapper.find('[data-im="card-edit"]').trigger("click");
-    await wrapper.find('[data-im="card-editor"]').setValue(NEW_CONTENT);
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, NEW_CONTENT);
     await clickDoneEditing(wrapper, store);
     expect(store.pendingImpact).toBeTruthy();
     vi.mocked(imApi.saveBoardState).mockClear();
@@ -218,13 +219,13 @@ describe("07 草稿清除绑定正式变更", () => {
 
     // 重新打开编辑器：新输入确实取回得到
     await wrapper.find('[data-im="card-edit"]').trigger("click");
-    expect((wrapper.find('[data-im="card-editor"]').element as HTMLTextAreaElement).value).toBe(NEW_CONTENT);
+    expect(readEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement).replace(/\n$/, "")).toBe(NEW_CONTENT);
   });
 
   it("【组件/DOM】确认并保存成功后：才按登记版本清草稿（本机清除依据 + 待同步清除）", async () => {
     const { wrapper, store, card, key } = mountCard();
     await wrapper.find('[data-im="card-edit"]').trigger("click");
-    await wrapper.find('[data-im="card-editor"]').setValue(NEW_CONTENT);
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, NEW_CONTENT);
     await clickDoneEditing(wrapper, store);
     expect(store.pendingImpact).toBeTruthy();
 
@@ -248,7 +249,7 @@ describe("07 草稿清除绑定正式变更", () => {
   it("【组件/DOM】保存失败：草稿候选与恢复来源都不许清，原因可见", async () => {
     const { wrapper, store, card, key } = mountCard();
     await wrapper.find('[data-im="card-edit"]').trigger("click");
-    await wrapper.find('[data-im="card-editor"]').setValue(NEW_CONTENT);
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, NEW_CONTENT);
     await clickDoneEditing(wrapper, store);
     expect(store.pendingImpact).toBeTruthy();
 
@@ -268,13 +269,13 @@ describe("07 草稿清除绑定正式变更", () => {
   it("【组件/DOM】登记之后又输入更新版本：保存成功也不许清掉后来输入", async () => {
     const { wrapper, store, card, key } = mountCard();
     await wrapper.find('[data-im="card-edit"]').trigger("click");
-    await wrapper.find('[data-im="card-editor"]').setValue(NEW_CONTENT);
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, NEW_CONTENT);
     await clickDoneEditing(wrapper, store);
     expect(store.pendingImpact).toBeTruthy();
 
     // 等待确认期间用户又打开编辑器补写了一段（更新版本）
     await wrapper.find('[data-im="card-edit"]').trigger("click");
-    await wrapper.find('[data-im="card-editor"]').setValue(NEWER_CONTENT);
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, NEWER_CONTENT);
     expect(store.drafts[key]).toBe(NEWER_CONTENT);
 
     await store.confirmImpact();

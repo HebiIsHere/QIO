@@ -19,6 +19,7 @@ import BoardCard from "../BoardCard.vue";
 import { useInteractiveStore } from "../../../stores/interactive";
 import { cardDraftKey, readCardLocalDraft, writeCardLocalDraft } from "../../../interactive/drafts";
 import { emptyBoardState, type BoardCard as BoardCardType, type BoardStateResponse } from "../../../interactive/types";
+import { readEditorText, setEditorText } from "../../../interactive/__tests__/editorHarness";
 import * as imApi from "../../../services/interactive";
 
 vi.mock("../../../services/interactive", () => ({
@@ -76,7 +77,7 @@ function boardResponse(card: BoardCardType, draftText: string): BoardStateRespon
 }
 
 function editorValue(wrapper: ReturnType<typeof mount>): string {
-  return (wrapper.find('[data-im="card-editor"]').element as HTMLTextAreaElement).value;
+  return readEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement).replace(/\n$/, "");
 }
 
 /** 文字卡没有「取消」按钮：退出编辑 = 再点一次编辑按钮（编辑态里它叫「完成编辑」）。 */
@@ -144,7 +145,7 @@ describe("05 未决冲突的组件行为", () => {
     expect(editorValue(wrapper), "打开编辑器应显示本机候选").toBe(LOCAL);
 
     // 用户没点选择按钮，只在本机候选上改了一个字
-    await wrapper.find('[data-im="card-editor"]').setValue(LOCAL_EDITED);
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, LOCAL_EDITED);
     await wrapper.vm.$nextTick();
 
     expect(store.draftConflictFor(card.id), "改一个字就把未决冲突消掉了").toEqual({
@@ -211,9 +212,9 @@ describe("05 未决冲突的组件行为", () => {
     const { wrapper, store, card } = await seedConflict();
 
     await wrapper.find('[data-im="card-edit"]').trigger("click");
-    const editor = wrapper.find('[data-im="card-editor"]');
-    await editor.setValue(LOCAL_EDITED);
-    await editor.setValue(LOCAL_EDITED_2);
+    const editor = wrapper.get('[data-im="card-editor"]');
+    await setEditorText(editor.element as HTMLElement, LOCAL_EDITED);
+    await setEditorText(editor.element as HTMLElement, LOCAL_EDITED_2);
     await wrapper.vm.$nextTick();
 
     // 继续编辑：冲突仍在，本机候选跟着最新输入走，服务器候选保持原样

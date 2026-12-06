@@ -1,19 +1,25 @@
 <!--
-  统一文字卡编辑区（契约 2026-10-12 §1.3 / §1.6）。
+  统一文字卡编辑区（契约 2026-10-12 §1.3 / §1.6；本轮返修：正文即时可见格式）。
 
   立场：**一个连续编辑区**。整张卡片只在这里编辑 —— 正文、标题、列表、引用、代码、链接
   都是同一份 markdown 子集文本里的块，不切换控件、不弹子编辑器。
 
   硬约束（测试锁死）：
-  - 只有**一个** textarea：格式动作只改文本 + 把选区还给用户（真实 textarea 的
-    setSelectionRange），不重建 DOM，因此「在文字 / 链接 / 代码之间继续输入、移动光标、
-    选择、撤销重做」全部由浏览器原生行为负责 —— 组件**不自建撤销栈**、不拦输入事件；
-  - 代码块逐字保真：解析与序列化都在 interactive/textCard.ts（纯函数，唯一实现）；
-  - 输入即 emit change { docText, doc }：草稿与提交由父组件负责（这里不碰 store、不发请求）；
-  - 诚实反馈：插入链接时用户取消输入地址、剪贴板不可用，都如实写在编辑区内，不假装成功。
+  - 编辑面是**一个持续挂载的 contenteditable**（不是 textarea，也不是覆盖层）：
+    `**粗**` / `*斜*` / `~~删~~` / 行内代码渲染成 strong / em / del / code，
+    正文字面不露这些标记字符；块级标记（## / - / > / 围栏 / [label](url)）保留字面文本；
+  - 渲染与序列化都在 `interactive/textCardDom.ts`（纯 DOM 工具，唯一实现）；绝不把用户
+    输入当 HTML 解析（只用 createElement / createTextNode）；
+  - 输入时从 DOM 序列化回 markdown 并 emit change，**不重建编辑面**（光标 / 原生撤销不动）；
+    只有块级动作、链接确认、代码块插入、外部改稿才受控重建并恢复选区；
+  - 格式动作作用在**真实选区**上：加粗 / 斜体优先走 document.execCommand 保留浏览器原生撤销，
+    行内代码走 Range 包装；空选区不写空标记；
+  - 链接沿用卡片内网址行（URL 白名单），粘贴只取纯文本；
+  - 诚实反馈：插入链接时的空地址 / 非法 scheme 仍停在行内说明，不假装成功；
+    成功的格式动作不再弹「格式已应用」这类占位提示。
 -->
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   FENCE,
   detectLanguage,
@@ -24,6 +30,17 @@ import {
   type InlineFormat,
   type TextDoc,
 } from "./textCard";
+import {
+  editorSelectionOffsets,
+  escapeHtml,
+  inlineKindOf,
+  markerOf,
+  renderEditorText,
+  serializeEditorText,
+  setEditorSelection,
+  setWindowSelectionRange,
+  type InlineFormatKind,
+} from "./textCardDom";
 import type { BoardCard } from "./types";
 
 const props = withDefaults(
@@ -62,7 +79,8 @@ const emit = defineEmits<{
   (e: "escape"): void;
 }>();
 
-const area = ref<HTMLTextAreaElement | null>(null);
+/** 唯一编辑面：一个持续挂载的 contenteditable。 */
+const area = ref<HTMLDivElement | null>(null);
 
 /** 编辑区的唯一文本状态：父组件给的 value 优先，否则从 card 推导。 */
 function initialText(): string {
@@ -70,8 +88,11 @@ function initialText(): string {
 }
 const text = ref(initialText());
 
-/** 用户可读的当前状态（诚实反馈：链接动作与格式动作的结果等）。 */
+/** 用户可读的当前状态（诚实反馈：链接动作的结果与原因）。 */
 const note = ref("");
+
+/** 输入法组合输入期间不劫持快捷键 / Esc，也不做会打断候选的选区同步。 */
+const composing = ref(false);
 
 /* ------------------------------------------------------------------ */
 /* 链接行：在卡片里就地输入网址（不再用浏览器原生 prompt）              */
@@ -145,16 +166,17 @@ function returnFocusToEditor(selection?: { start: number; end: number }): void {
   const el = area.value;
   if (!el) return;
   el.focus();
-  if (selection) el.setSelectionRange(selection.start, selection.end);
+  if (selection) setEditorSelection(el, selection.start, selection.end);
+  syncSelection();
+  refreshFormatState();
 }
 
 /** 打开链接行：落在已有链接里就是「改这条」，否则是「插入新链接」。 */
 function openLinkRow(): void {
   if (props.readonly) return;
   if (linkRow.value.open) return;
-  const el = area.value;
   const { start, end } = currentSelection();
-  const existing = el ? findLinkSpan(text.value, start, end) : null;
+  const existing = findLinkSpan(text.value, start, end);
   if (existing) {
     linkRow.value = {
       open: true,
@@ -261,12 +283,12 @@ function removeLink(): void {
   closeLinkRow();
 }
 
-const textareaStyle = computed(() =>
+const editorStyle = computed(() =>
   props.fill ? { minHeight: "0px" } : { minHeight: props.minHeight + "px" },
 );
 
 /**
- * 连续编辑区：编辑框**跟随内容自动增高，自己不再滚动**。
+ * 连续编辑区：编辑框**跟随内容自动增高，自己不再滚动**（基础档）。
  *
  * 为什么必须这样：编辑态的纵向滚动只允许有一层（卡片正文 .card-body）。
  * 编辑框如果自己也能滚，就会变成「外层正文滚一段、内层编辑框再滚一段」——
@@ -286,11 +308,7 @@ function autosize(): void {
   el.style.height = content + "px";
 }
 
-onMounted(() => {
-  autosize();
-});
-
-/** 工具栏动作 → 编辑区文本（唯一实现是纯函数 wrapSelection）。 */
+/** 工具栏动作 → 编辑区文本（块级动作仍用纯函数 wrapSelection）。 */
 const ACTIONS: { action: string; label: string; title: string; format: InlineFormat }[] = [
   { action: "bold", label: "加粗", title: "加粗选中文字（**文字**）", format: "bold" },
   { action: "italic", label: "斜体", title: "斜体选中文字（*文字*）", format: "italic" },
@@ -340,16 +358,20 @@ function insertCodeBlockFromMenu(): void {
 const selectionStart = ref(0);
 const selectionEnd = ref(0);
 
-/** 选区变化后同步一次：读真实 textarea 的 selectionStart / End（不做第二份状态）。 */
+/** 当前选区的格式选中态：工具按钮的 aria-pressed 与可见高亮都读这一份。 */
+const activeFormats = ref({ bold: false, italic: false, code: false, strike: false });
+
+/** 选区变化后同步一次：读真实 contenteditable 的选区 → 正文偏移（不做第二份状态）。 */
 function syncSelection(): void {
   const el = area.value;
-  if (!el) {
+  const offsets = el ? editorSelectionOffsets(el) : null;
+  if (!offsets) {
     selectionStart.value = 0;
     selectionEnd.value = 0;
     return;
   }
-  selectionStart.value = Number(el.selectionStart ?? 0);
-  selectionEnd.value = Number(el.selectionEnd ?? 0);
+  selectionStart.value = offsets.start;
+  selectionEnd.value = offsets.end;
 }
 
 /** 非空选区 = 有长度且选中的不是纯空白（"非空正文选区"）。 */
@@ -360,10 +382,54 @@ const hasSelection = computed(() => {
   return /\S/.test(text.value.slice(start, end));
 });
 
-/** 选区变了（鼠标 / 键盘 / 输入）：工具条跟着出现或收起。 */
+/** 光标 / 选区所在的格式：工具按钮据此显示“当前选区已经是加粗 / 斜体 / 代码”。 */
+function refreshFormatState(): void {
+  const el = area.value;
+  const next = { bold: false, italic: false, code: false, strike: false };
+  if (el && typeof window !== "undefined") {
+    const selection = window.getSelection();
+    const anchor = selection?.anchorNode ?? null;
+    if (anchor && (anchor === el || el.contains(anchor))) {
+      let cursor: HTMLElement | null = anchor.nodeType === 1 ? (anchor as HTMLElement) : anchor.parentElement;
+      while (cursor && cursor !== el) {
+        const kind = inlineKindOf(cursor);
+        if (kind === "strong") next.bold = true;
+        else if (kind === "em") next.italic = true;
+        else if (kind === "code") next.code = true;
+        else if (kind === "del") next.strike = true;
+        cursor = cursor.parentElement;
+      }
+    }
+  }
+  activeFormats.value = next;
+}
+
+/** 选区变了（鼠标 / 键盘 / 输入）：工具条跟着出现或收起，按钮同步选中态。 */
 function onSelectionChanged(): void {
   syncSelection();
+  refreshFormatState();
   if (!hasSelection.value) closeFormatMenu();
+}
+
+/** 文档级 selectionchange：鼠标拖选 / 键盘选择 / 浏览器原生选区变化都同步一次。 */
+function onDocumentSelectionChange(): void {
+  const el = area.value;
+  if (!el) return;
+  const selection = typeof window !== "undefined" ? window.getSelection() : null;
+  const anchor = selection?.anchorNode ?? null;
+  if (anchor && (anchor === el || el.contains(anchor))) {
+    syncSelection();
+    refreshFormatState();
+    if (!hasSelection.value) closeFormatMenu();
+    return;
+  }
+  // 焦点已经离开编辑面（点到别的卡片 / 输入框）：收起工具条，不保留旧选区
+  if (document.activeElement !== el) {
+    selectionStart.value = 0;
+    selectionEnd.value = 0;
+    activeFormats.value = { bold: false, italic: false, code: false, strike: false };
+    closeFormatMenu();
+  }
 }
 
 /**
@@ -372,7 +438,7 @@ function onSelectionChanged(): void {
  */
 function onEscape(event: KeyboardEvent): void {
   // 输入法组合输入中的 Esc 是「取消候选」，不是「结束编辑」（与快捷键守卫同一口径）。
-  if (event.isComposing || event.keyCode === 229) return;
+  if (event.isComposing || event.keyCode === 229 || composing.value) return;
   if (linkRow.value.open) return;
   if (formatMenuOpen.value) {
     closeFormatMenu();
@@ -395,52 +461,86 @@ function onEscape(event: KeyboardEvent): void {
  */
 function onEditorKeydown(event: KeyboardEvent): void {
   if (props.readonly) return;
-  if (event.isComposing) return;
+  if (event.isComposing || composing.value) return;
   const mod = event.ctrlKey || event.metaKey;
   if (!mod || event.altKey) return;
   const key = String(event.key || "").toLowerCase();
   const format: InlineFormat | null =
     key === "b" ? "bold" : key === "i" ? "italic" : key === "e" ? "code" : key === "k" ? "link" : null;
-  if ((key === "arrowleft" || key === "arrowright") && event.shiftKey) {
-    // 纯键盘选择：下一次 keyup / selectionchange 会同步（见 onEditorKeyup）
-    return;
-  }
   if (!format) return;
   event.preventDefault();
-  syncSelection();
   runFormatFromMenu(format);
 }
 
-/** 键盘选择（Shift+方向键）后同步选区：工具条只在真实选区上出现。 */
+/** 键盘选择 / 鼠标选择后同步选区：工具条只在真实选区上出现（文档级监听兜底）。 */
 function onEditorKeyup(event: KeyboardEvent): void {
-  if (event.shiftKey || event.key === "Shift") syncSelection();
+  if (event.shiftKey || event.key === "Shift" || String(event.key || "").startsWith("Arrow")) onSelectionChanged();
 }
+
+function onEditorFocus(): void {
+  syncSelection();
+  refreshFormatState();
+}
+
+function onCompositionStart(): void {
+  composing.value = true;
+}
+
+function onCompositionEnd(): void {
+  composing.value = false;
+  // 组合输入结束后 DOM 才稳定：按最终内容同步正文与选区（不重建编辑面）。
+  syncFromDom();
+}
+
+/* ------------------------------------------------------------------ */
+/* 受控重建（块级动作 / 链接 / 代码块 / 外部改稿）与输入同步              */
+/* ------------------------------------------------------------------ */
+
 /**
- * 改文本 → emit change（输入即发，父组件负责草稿与提交）。
+ * 改文本 → 重建受控行节点 → emit change。
  *
- * 选区必须还给用户，而且**现在就要还**：先把新文本写进真实 textarea，
- * 再把选区设好，然后才更新响应式状态 —— 这样渲染时 DOM 值已经相同，
- * 浏览器不会在 patch 里把光标挪到末尾（同步 setSelectionRange 也不会被后续渲染清掉）。
+ * 只有**整块**变化（块级动作、链接包装、代码块插入、外部改稿）才整体重建；
+ * 用户正常输入与行内格式动作都不走这里，光标 / 选区 / 浏览器原生撤销因此不被打断。
  */
 function apply(next: string, selection?: { start: number; end: number }): void {
   const el = area.value;
-  if (el && el.value !== next) el.value = next;
-  if (el && selection) el.setSelectionRange(selection.start, selection.end);
   text.value = next;
+  if (el) renderEditorText(el, next);
+  const keep = selection ?? {
+    start: Math.min(selectionStart.value, next.length),
+    end: Math.min(selectionEnd.value, next.length),
+  };
+  selectionStart.value = keep.start;
+  selectionEnd.value = keep.end;
   autosize();
-  syncSelection();
   emit("change", { docText: next, doc: parseDocText(next) });
+  void nextTick(() => {
+    const node = area.value;
+    if (!node) return;
+    node.focus();
+    setEditorSelection(node, keep.start, keep.end);
+    syncSelection();
+    refreshFormatState();
+  });
 }
 
-function onInput(event: Event): void {
-  const value = (event.target as HTMLTextAreaElement).value;
-  text.value = value;
-  // 输入后光标 / 选区可能已经变了：工具条跟着这个真实选区走
-  syncSelection();
-  // 上一次格式动作的反馈只说「刚才那一下」：用户继续打字后就不该再占着编辑区
+/** 编辑面 → 正文：用户输入 / 原生格式命令执行完后唯一的状态同步入口。 */
+function syncFromDom(): void {
+  const el = area.value;
+  if (!el) return;
+  const next = serializeEditorText(el);
+  if (next !== text.value) {
+    text.value = next;
+    emit("change", { docText: next, doc: parseDocText(next) });
+  }
   if (note.value) note.value = "";
   autosize();
-  emit("change", { docText: value, doc: parseDocText(value) });
+  syncSelection();
+  refreshFormatState();
+}
+
+function onInput(): void {
+  syncFromDom();
 }
 
 /**
@@ -455,22 +555,202 @@ function trimEndIndex(value: string, start: number, end: number): number {
 
 function currentSelection(): { start: number; end: number } {
   const el = area.value;
-  if (!el) return { start: text.value.length, end: text.value.length };
-  return { start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0 };
+  const offsets = el ? editorSelectionOffsets(el) : null;
+  if (offsets) return offsets;
+  return { start: text.value.length, end: text.value.length };
+}
+
+function currentRange(): Range | null {
+  const el = area.value;
+  if (!el || typeof window === "undefined") return null;
+  const selection = window.getSelection();
+  if (!selection || !selection.rangeCount) return null;
+  const range = selection.getRangeAt(0);
+  if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) return null;
+  return range;
+}
+
+function formatKindOf(format: InlineFormat): InlineFormatKind | null {
+  if (format === "bold") return "strong";
+  if (format === "italic") return "em";
+  if (format === "code") return "code";
+  if (format === "strike") return "del";
+  return null;
+}
+
+/** 选区起点所在的、与目标格式同类型的最近祖先（用于判断“再点一次 = 取消”）。 */
+function closestFormatElement(node: Node | null, kind: InlineFormatKind, root: HTMLElement): HTMLElement | null {
+  if (!node) return null;
+  let cursor: HTMLElement | null = node.nodeType === 1 ? (node as HTMLElement) : node.parentElement;
+  while (cursor && cursor !== root) {
+    if (inlineKindOf(cursor) === kind) return cursor;
+    cursor = cursor.parentElement;
+  }
+  return null;
+}
+
+/** 单行选区：用真实 Range 把格式包在选中的内容上（浏览器原生撤销优先）。 */
+function wrapInlineRange(root: HTMLElement, range: Range, kind: InlineFormatKind): void {
+  const spec = markerOf(kind);
+  const offsets = editorSelectionOffsets(root);
+  if (!offsets) return;
+  const selected = range.toString();
+  if (!selected) return;
+  const canExec =
+    typeof document.execCommand === "function" &&
+    (typeof document.queryCommandSupported !== "function" || document.queryCommandSupported("insertHTML"));
+  if (canExec) {
+    const fallback = range.cloneRange();
+    try {
+      if (document.activeElement !== root) root.focus();
+      document.execCommand("styleWithCSS", false, "false");
+      const html = "<" + spec.tag + ">" + escapeHtml(selected) + "</" + spec.tag + ">";
+      const ok = document.execCommand("insertHTML", false, html);
+      if (ok) {
+        setEditorSelection(root, offsets.start + spec.open.length, offsets.end + spec.open.length);
+        syncFromDom();
+        return;
+      }
+    } catch {
+      // 原生命令不可用 / 被拒绝：回到选区，走等价的 Range 包装
+    }
+    setWindowSelectionRange(fallback);
+  }
+  const fragment = range.extractContents();
+  const wrapper = document.createElement(spec.tag);
+  if (kind === "code") wrapper.setAttribute("spellcheck", "false");
+  wrapper.appendChild(fragment);
+  range.insertNode(wrapper);
+  if (document.activeElement !== root) root.focus();
+  const inner = document.createRange();
+  inner.selectNodeContents(wrapper);
+  setWindowSelectionRange(inner);
+  syncFromDom();
+}
+
+/** 再点一次同一个格式：只拆掉选中部分，前后仍保留原来的格式标记。 */
+function unwrapInlineFormat(root: HTMLElement, range: Range, element: HTMLElement): void {
+  const parent = element.parentNode;
+  if (!parent) return;
+  const beforeRange = root.ownerDocument.createRange();
+  beforeRange.selectNodeContents(element);
+  beforeRange.setEnd(range.startContainer, range.startOffset);
+  const beforeFragment = beforeRange.cloneContents();
+  const afterRange = root.ownerDocument.createRange();
+  afterRange.selectNodeContents(element);
+  afterRange.setStart(range.endContainer, range.endOffset);
+  const afterFragment = afterRange.cloneContents();
+  const innerFragment = range.extractContents();
+  const replaced = root.ownerDocument.createDocumentFragment();
+  // cloneContents 在边界上可能留下长度为 0 的文本节点：只有真的还有内容才保留格式壳。
+  const hasContent = (fragment: DocumentFragment): boolean =>
+    (fragment.textContent ?? "").length > 0 || Boolean(fragment.querySelector("br"));
+  if (hasContent(beforeFragment)) {
+    const keep = element.cloneNode(false) as HTMLElement;
+    keep.appendChild(beforeFragment);
+    replaced.appendChild(keep);
+  }
+  const innerNodes = Array.from(innerFragment.childNodes);
+  for (const node of innerNodes) replaced.appendChild(node);
+  if (hasContent(afterFragment)) {
+    const keep = element.cloneNode(false) as HTMLElement;
+    keep.appendChild(afterFragment);
+    replaced.appendChild(keep);
+  }
+  parent.insertBefore(replaced, element);
+  parent.removeChild(element);
+  if (document.activeElement !== root) root.focus();
+  if (innerNodes.length) {
+    const selectionRange = root.ownerDocument.createRange();
+    selectionRange.setStartBefore(innerNodes[0]);
+    selectionRange.setEndAfter(innerNodes[innerNodes.length - 1]);
+    setWindowSelectionRange(selectionRange);
+  }
+  syncFromDom();
+}
+
+/** 跨行选区：按行拆开分别包标记（行内格式不跨行，避免标记在受控行渲染里露字面）。 */
+function applyInlineAcrossLines(kind: InlineFormatKind, offsets: { start: number; end: number }): void {
+  const spec = markerOf(kind);
+  const source = text.value;
+  const edits: { start: number; end: number }[] = [];
+  let cursor = offsets.start;
+  while (cursor <= offsets.end) {
+    const lineStart = source.lastIndexOf("\n", cursor - 1) + 1;
+    let lineEnd = source.indexOf("\n", cursor);
+    if (lineEnd === -1) lineEnd = source.length;
+    const segStart = Math.max(cursor, lineStart);
+    const segEnd = Math.min(offsets.end, lineEnd);
+    if (segEnd > segStart) edits.push({ start: segStart, end: segEnd });
+    if (lineEnd >= offsets.end) break;
+    cursor = lineEnd + 1;
+  }
+  if (!edits.length) return;
+  let out = "";
+  let position = 0;
+  let selectionFrom = -1;
+  let selectionTo = -1;
+  for (const edit of edits) {
+    out += source.slice(position, edit.start);
+    if (selectionFrom < 0) selectionFrom = out.length + spec.open.length;
+    out += spec.open + source.slice(edit.start, edit.end) + spec.close;
+    selectionTo = out.length - spec.close.length;
+    position = edit.end;
+  }
+  out += source.slice(position);
+  apply(out, { start: selectionFrom, end: selectionTo });
+}
+
+/**
+ * 行内格式动作：严格只改用户选中的内容。
+ *
+ * - 空选区（只有插入光标）直接返回：**不插入空标记**；
+ * - 选区横跨换行：按行分别包标记（受控行渲染里标记不能跨行）；
+ * - 选区已经整个在同类格式里：拆掉这一层（再点一次 = 取消）；
+ * - 否则用 Range / execCommand 包装；应用后焦点与选区留在正文。
+ */
+function applyInlineFormat(format: InlineFormat): void {
+  if (props.readonly) return;
+  const root = area.value;
+  if (!root) return;
+  const offsets = editorSelectionOffsets(root);
+  if (!offsets || offsets.end <= offsets.start) {
+    // 空选区：不写空标记，也不抢焦点
+    syncSelection();
+    return;
+  }
+  const kind = formatKindOf(format);
+  if (!kind) return;
+  const range = currentRange();
+  if (!range) return;
+  if (range.toString().includes("\n") || text.value.slice(offsets.start, offsets.end).includes("\n")) {
+    applyInlineAcrossLines(kind, offsets);
+    return;
+  }
+  const active = closestFormatElement(range.startContainer, kind, root);
+  if (active && active.contains(range.endContainer)) {
+    unwrapInlineFormat(root, range, active);
+    return;
+  }
+  wrapInlineRange(root, range, kind);
 }
 
 function runFormat(format: InlineFormat): void {
   if (props.readonly) return;
-  const el = area.value;
-  const { start, end } = currentSelection();
+  const kind = formatKindOf(format);
+  if (kind) {
+    applyInlineFormat(format);
+    return;
+  }
   if (format === "link") {
     // 链接不再走原生 prompt：在卡片里打开网址输入行，确认 / 取消 / 移除都在原位。
     openLinkRow();
     return;
   }
+  // 块级动作（标题 / 列表 / 引用）：沿用纯函数 + 受控重建（不改行内 DOM）。
+  const { start, end } = currentSelection();
   const result = wrapSelection(text.value, start, end, format);
   apply(result.text, result.selection);
-  note.value = el && document.activeElement !== el ? "格式已应用到选中的文字（编辑区仍在原文位置）" : "格式已应用到选中的文字";
 }
 
 /** 代码块：插入一对围栏，光标落在围栏之间（正文逐字归属 code 块）。 */
@@ -491,31 +771,61 @@ function insertCodeBlock(): void {
 }
 
 /**
- * 粘贴时把一段带围栏的代码识别成代码块：首行是围栏就取语言，末行围栏去掉。
- * 没有可识别的语言就原样粘贴 —— 绝不改写用户粘贴的内容结构。
+ * 粘贴只取纯文本（绝不把剪贴板里的 HTML 插进编辑面）。
+ *
+ * 带围栏的代码整段粘贴仍识别成代码块（与本卡既有的代码块口径一致）；
+ * 其余纯文本在浏览器里优先用 execCommand('insertText')（保留原生撤销），
+ * 不可用时按正文偏移插入（等价行为：替换选区、逐字保留换行）。
  */
 function onPaste(event: ClipboardEvent): void {
+  if (props.readonly) {
+    event.preventDefault();
+    return;
+  }
   const raw = event.clipboardData?.getData("text/plain") ?? "";
-  if (props.readonly || !raw.includes(FENCE)) return;
-  const lines = raw.split("\n");
-  if (!lines[0].startsWith(FENCE)) return;
-  let end = lines.length;
-  while (end > 1 && lines[end - 1].trim() === "") end -= 1;
-  if (end < 2 || !lines[end - 1].startsWith(FENCE)) return;
-  const inner = lines.slice(1, end - 1);
-  const language = lines[0].slice(FENCE.length).trim() || detectLanguage(selectedLabel(inner));
   event.preventDefault();
-  const { start, end: endSelection } = currentSelection();
-  const body = inner.join("\n");
-  const block = FENCE + language + "\n" + body + "\n" + FENCE;
-  const before = text.value.slice(0, start);
-  const after = text.value.slice(endSelection);
-  const lead = before.length > 0 && !before.endsWith("\n") ? "\n" : "";
-  const tail = after.length > 0 && !after.startsWith("\n") ? "\n" : "";
-  const next = before + lead + block + tail + after;
-  const at = before.length + lead.length + block.length;
-  apply(next, { start: at, end: at });
-  note.value = "已把粘贴的内容识别成代码块" + (language ? "（语言：" + language + "）" : "") + "：正文逐字保留。";
+  if (!raw) return;
+  const normalized = raw.replace(/\r\n?/g, "\n");
+  const lines = normalized.split("\n");
+  if (normalized.includes(FENCE) && lines[0].startsWith(FENCE)) {
+    let end = lines.length;
+    while (end > 1 && lines[end - 1].trim() === "") end -= 1;
+    if (end >= 2 && lines[end - 1].startsWith(FENCE)) {
+      const inner = lines.slice(1, end - 1);
+      const language = lines[0].slice(FENCE.length).trim() || detectLanguage(selectedLabel(inner));
+      const offsets = currentSelection();
+      const body = inner.join("\n");
+      const block = FENCE + language + "\n" + body + "\n" + FENCE;
+      const before = text.value.slice(0, offsets.start);
+      const after = text.value.slice(offsets.end);
+      const lead = before.length > 0 && !before.endsWith("\n") ? "\n" : "";
+      const tail = after.length > 0 && !after.startsWith("\n") ? "\n" : "";
+      const next = before + lead + block + tail + after;
+      const at = before.length + lead.length + block.length;
+      apply(next, { start: at, end: at });
+      note.value = "已把粘贴的内容识别成代码块" + (language ? "（语言：" + language + "）" : "") + "：正文逐字保留。";
+      return;
+    }
+  }
+  // 普通纯文本：能走浏览器原生插入就交给它（保留撤销历史），否则按正文偏移替换。
+  if (typeof document.execCommand === "function") {
+    const root = area.value;
+    if (root) {
+      if (document.activeElement !== root) root.focus();
+      try {
+        if (document.execCommand("insertText", false, normalized)) {
+          syncFromDom();
+          return;
+        }
+      } catch {
+        // 回落到受控插入
+      }
+    }
+  }
+  const offsets = currentSelection();
+  const next = text.value.slice(0, offsets.start) + normalized + text.value.slice(offsets.end);
+  const caret = offsets.start + normalized.length;
+  apply(next, { start: caret, end: caret });
 }
 
 /** 从代码正文里找一行像文件路径的内容，用来推断语言（拿不到就返回空串）。 */
@@ -537,12 +847,29 @@ watch(
   () => [props.value, props.card.meta?.doc, props.card.meta?.docText, props.card.content],
   () => {
     const next = initialText();
-    if (next !== text.value) text.value = next;
+    if (next === text.value) return;
+    text.value = next;
+    const el = area.value;
+    if (el) renderEditorText(el, next);
+    selectionStart.value = Math.min(selectionStart.value, next.length);
+    selectionEnd.value = Math.min(selectionEnd.value, next.length);
+    autosize();
     // 换了一份文本（草稿恢复、冲突里选服务器上的、切到另一张卡）：高度跟着内容重算
     void nextTick(autosize);
   },
   { deep: true },
 );
+
+onMounted(() => {
+  const el = area.value;
+  if (el) renderEditorText(el, text.value);
+  autosize();
+  document.addEventListener("selectionchange", onDocumentSelectionChange);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("selectionchange", onDocumentSelectionChange);
+});
 
 defineExpose({
   /** 把焦点与光标放到某一行（卡片显示里点「编辑」时用；行号从 0 开始）。 */
@@ -552,8 +879,9 @@ defineExpose({
     if (!el) return;
     const at = offsetOfLine(text.value, line);
     el.focus();
-    el.setSelectionRange(at, at);
+    setEditorSelection(el, at, at);
     syncSelection();
+    refreshFormatState();
   },
 });
 
@@ -585,8 +913,7 @@ function offsetOfLine(value: string, line: number): number {
 
       1. 选区工具条：只有**卡内正文有非空选区**时才出现，只放 B / I / 行内代码
          （data-im=card-sel-fmt-*）；pointerdown 一律 preventDefault，点完选区还在。
-         它贴在编辑面顶端，随卡片一起缩放 / 平移，所以不需要第二套坐标计算；
-         切卡 / Esc / 选区变空即收起。
+         按钮用 aria-pressed 显示“当前选区已经是这个格式”，可见样式与读屏同一份状态。
       2. 「格式」菜单：标题 / 列表 / 引用 / 代码块 / 链接 / 删除线等低频入口收在这里，
          键盘可达、有可访问名称；快捷键 Ctrl/Cmd+B / I / E / K 保留同一批动作。
       3. 两种入口共用同一份实现（runFormat / insertCodeBlock），不复制第二套格式逻辑。
@@ -614,6 +941,8 @@ function offsetOfLine(value: string, line: number): number {
           data-im="card-sel-fmt-bold"
           aria-label="加粗所选文字（Ctrl+B）"
           title="加粗所选文字（Ctrl+B）"
+          :aria-pressed="activeFormats.bold ? 'true' : 'false'"
+          :data-active="activeFormats.bold ? '1' : '0'"
           :disabled="readonly"
           @click="runFormat('bold')"
         >B</button>
@@ -623,6 +952,8 @@ function offsetOfLine(value: string, line: number): number {
           data-im="card-sel-fmt-italic"
           aria-label="斜体所选文字（Ctrl+I）"
           title="斜体所选文字（Ctrl+I）"
+          :aria-pressed="activeFormats.italic ? 'true' : 'false'"
+          :data-active="activeFormats.italic ? '1' : '0'"
           :disabled="readonly"
           @click="runFormat('italic')"
         >I</button>
@@ -632,6 +963,8 @@ function offsetOfLine(value: string, line: number): number {
           data-im="card-sel-fmt-code"
           aria-label="把所选文字变成行内代码（Ctrl+E）"
           title="行内代码（Ctrl+E）"
+          :aria-pressed="activeFormats.code ? 'true' : 'false'"
+          :data-active="activeFormats.code ? '1' : '0'"
           :disabled="readonly"
           @click="runFormat('code')"
         >代码</button>
@@ -743,25 +1076,32 @@ function offsetOfLine(value: string, line: number): number {
       </p>
     </div>
 
-    <textarea
+    <!--
+      唯一的编辑面：一个持续挂载的 contenteditable。
+      行内格式由 textCardDom 渲染成 strong / em / del / code；输入只从 DOM 序列化，不重建。
+    -->
+    <div
       ref="area"
       class="editor"
       data-im="card-editor"
       :data-card-id="card.id"
-      :value="text"
-      :readonly="readonly"
-      :style="textareaStyle"
-      rows="8"
+      :contenteditable="readonly ? 'false' : 'true'"
+      role="textbox"
+      aria-multiline="true"
+      tabindex="0"
       spellcheck="false"
+      :aria-readonly="readonly ? 'true' : 'false'"
+      :style="editorStyle"
       :aria-label="readonly ? '只读文字卡正文' : '编辑文字卡正文（文字、链接、代码在同一张卡片里）'"
       @input="onInput"
       @paste="onPaste"
-      @select="onSelectionChanged"
-      @mouseup="onSelectionChanged"
-      @focus="syncSelection"
       @keydown="onEditorKeydown"
       @keyup="onEditorKeyup"
-    ></textarea>
+      @focus="onEditorFocus"
+      @mouseup="onSelectionChanged"
+      @compositionstart="onCompositionStart"
+      @compositionend="onCompositionEnd"
+    ></div>
 
     <p v-if="note" class="fmt-note" data-im="card-fmt-note" role="status">{{ note }}</p>
   </div>
@@ -832,6 +1172,12 @@ function offsetOfLine(value: string, line: number): number {
 }
 .fmt-sel { padding: 0 6px; font-weight: 600; }
 .fmt-sel[data-im="card-sel-fmt-italic"] { font-style: italic; font-weight: 400; }
+/* 当前选区已经是这个格式：可见高亮 + aria-pressed 是同一份状态（不是两套判断）。 */
+.fmt-sel[aria-pressed="true"] {
+  color: var(--text-strong);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
 .fmt-menu-btn {
   flex: none;
   font: inherit;
@@ -878,11 +1224,12 @@ function offsetOfLine(value: string, line: number): number {
 
 /*
   编辑面：等宽字体（三声部里的数据声部）—— 代码块、缩进与围栏都必须看得到空白。
-  不重建 DOM、不拦输入：原生撤销/重做、光标与选区都由浏览器负责。
+  不重建 DOM、不拦输入：原生撤销/重做、光标与选区都由浏览器负责（格式动作优先走
+  浏览器原生命令）。white-space: pre-wrap 保住行首缩进与连续空格；空行靠 BR 占位。
 
-  overflow: hidden + 脚本里的 autosize：编辑框自己**从不滚动**，高度跟随内容长；
+  overflow: hidden + 脚本里的 autosize：基础档编辑框自己**从不滚动**，高度跟随内容长；
   纵向滚动因此只有卡片正文这一层（否则就是外层正文 + 内层编辑框两处各滚一段）。
-  min-height 是显示参数（父组件按卡片高度给定），只影响一屏内的高度，不影响提交内容。
+  fill 档（板面编辑态）由父级 flex 定高、编辑框自己滚动，规则见上面的 .is-fill 块。
 */
 .editor {
   width: 100%;
@@ -897,8 +1244,27 @@ function offsetOfLine(value: string, line: number): number {
   padding: var(--sp-2);
   overflow: hidden;
   resize: vertical;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+  caret-color: var(--text-strong);
 }
 .editor:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+/* 受控行节点：每行一个块；空行里的 BR 由渲染器补上（jsdom 里没有布局也能读回文本）。 */
+.editor :deep(.line) { min-height: calc(var(--lh-base) * 1em); }
+/* 行内格式必须“即时可见”，而且不能只靠颜色（粗体 / 斜体 / 删除线 / 等宽代码）。 */
+.editor :deep(strong) { font-weight: 700; color: var(--text-strong); }
+.editor :deep(em) { font-style: italic; }
+.editor :deep(del) { text-decoration: line-through; color: var(--text-muted); }
+.editor :deep(code) {
+  font-family: var(--mono);
+  font-size: 0.95em;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-strong);
+}
 
 .fmt-note { margin: 0; font-size: var(--fs-xs); color: var(--text-secondary); line-height: var(--lh-tight); }
 

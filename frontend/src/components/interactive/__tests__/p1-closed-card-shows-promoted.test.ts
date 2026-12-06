@@ -13,6 +13,7 @@ import { useInteractiveStore } from "../../../stores/interactive";
 import * as imApi from "../../../services/interactive";
 import BoardCard from "../BoardCard.vue";
 import type { BoardCard as BoardCardModel, BoardState, Snapshot } from "../../../interactive/types";
+import { readEditorText } from "../../../interactive/__tests__/editorHarness";
 
 vi.mock("../../../services/interactive", () => ({
   fetchBoardState: vi.fn(),
@@ -149,7 +150,7 @@ describe("P1 契约 5：关闭态显示正式正文", () => {
     // 打开编辑器：编辑框显示的就是正文那份事实，不再出现「正文为空但编辑框里有字」
     await wrapper.find('[data-im="card-edit"]').trigger("click");
     await flushPromises();
-    expect((wrapper.find('[data-im="card-editor"]').element as HTMLTextAreaElement).value).toBe("为什么链路不可用？");
+    expect(readEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement).replace(/\n$/, "")).toBe("为什么链路不可用？");
     /**
      * 文字卡的完成编辑就是「再点一次编辑按钮」（编辑态里它变成「完成编辑」）：
      * 没有改动时不生产板面变更，只把进入编辑登记的那份草稿收回 —— 不会形成「和正文不一样的旧稿」。

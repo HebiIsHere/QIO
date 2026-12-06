@@ -14,6 +14,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { nextTick } from "vue";
 import { createPinia, setActivePinia } from "pinia";
 import BoardCard from "../BoardCard.vue";
 import { useInteractiveStore } from "../../../stores/interactive";
@@ -33,6 +34,7 @@ import { isVisibleCard, localVisibleRange, visibleRangeCounts } from "../../../i
 import { FENCE, emptyDoc, parseDocText, serializeDocText, type TextDoc } from "../../../interactive/textCard";
 import type { BoardCard as BoardCardModel, CardKind } from "../../../interactive/types";
 import { hasTipRecord } from "../../../composables/useQioTip";
+import { readEditorText, selectionOffsets, setEditorText } from "../../../interactive/__tests__/editorHarness";
 
 /** 替身只覆盖真实服务模块**全部**用到的方法（缺一个就会在等待回执时抛「没有这个导出」） */
 vi.mock("../../../services/interactive", () => ({
@@ -258,7 +260,7 @@ describe("BoardCard：文字卡的编辑与显示", () => {
     document.body.innerHTML = "";
   });
 
-  it("编辑态渲染统一编辑区（一个 textarea + 工具栏），内容取自 meta.docText", async () => {
+  it("编辑态渲染统一编辑区（一个 contenteditable + 工具栏），内容取自 meta.docText", async () => {
     const text = "第一段\n\n## 标题\n";
     // 真实落地形状：meta.doc 与 meta.docText 成对（addTextCard / setCardDoc 都这么写）
     const card = mkCard("t1", { meta: { doc: parseDocText(text), docText: text } });
@@ -270,9 +272,25 @@ describe("BoardCard：文字卡的编辑与显示", () => {
     await wrapper.get('[data-im="card-edit"]').trigger("click");
 
     expect(wrapper.findAll('[data-im="card-editor"]')).toHaveLength(1);
-    expect((wrapper.get('[data-im="card-editor"]').element as HTMLTextAreaElement).value).toBe(text);
+    const editorEl = wrapper.get('[data-im="card-editor"]').element as HTMLElement;
+    expect(editorEl.getAttribute("contenteditable")).toBe("true");
+    expect(readEditorText(editorEl)).toBe(text);
     expect(wrapper.find('[data-im="card-editor-toolbar"]').exists()).toBe(true);
     expect(wrapper.find('[data-im="card-fmt-bold"]').exists()).toBe(true);
+  });
+
+  it("命中隔离：在 contenteditable 里按下 / 双击不会启动卡片拖动或选择", async () => {
+    const card = mkCard("t1c", { content: "正文" });
+    store.board = mkState([card]);
+    select("t1c");
+    wrapper = mountCard(card);
+    await wrapper.get('[data-im="card-edit"]').trigger("click");
+    const editorEl = wrapper.get('[data-im="card-editor"]').element;
+    editorEl.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    editorEl.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    await nextTick();
+    expect(wrapper.emitted("select"), "正文里的按下不能变成卡片选择 / 拖动").toBeFalsy();
+    expect(wrapper.emitted("drag-start")).toBeFalsy();
   });
 
   it("空块序列就是「没有内容」：不拿 content 顶上来（与后端 doc_from_card 同口径）", () => {
@@ -366,10 +384,12 @@ describe("BoardCard：文字卡的编辑与显示", () => {
     wrapper = mountCard(card);
     await wrapper.get('[data-im="card-link-edit"]').trigger("click");
 
-    const el = wrapper.get('[data-im="card-editor"]').element as HTMLTextAreaElement;
+    const el = wrapper.get('[data-im="card-editor"]').element as HTMLElement;
     expect(wrapper.find('[data-im="card-editor"]').exists()).toBe(true);
     // 光标落在链接那一行（第三行 = 链接，前两行是正文与空行）
-    expect(text.slice(el.selectionStart)).toContain("[QIO 仓库]");
+    const offsets = selectionOffsets(el);
+    expect(offsets, "光标必须落在正文里").not.toBeNull();
+    expect(text.slice(offsets!.start)).toContain("[QIO 仓库]");
     expect(document.activeElement).toBe(el);
   });
 

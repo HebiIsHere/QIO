@@ -35,6 +35,7 @@ import {
   writeCardLocalDraft,
 } from "../../interactive/drafts";
 import BoardCard from "../../components/interactive/BoardCard.vue";
+import { readEditorText } from "../../interactive/__tests__/editorHarness";
 
 vi.mock("../../services/api", () => ({
   api: { sendTurn: vi.fn() },
@@ -386,8 +387,8 @@ describe("§12.1 冲突入口在真实操作路径可见可点", () => {
       wrapper.find('[data-im="card-draft-conflict"]').exists(),
       "打开编辑器不等于选择本机版本：冲突提示必须还在",
     ).toBe(true);
-    const editor = wrapper.find('[data-im="card-editor"]');
-    expect((editor.element as HTMLTextAreaElement).value).toBe("本机候选 X");
+    const editor = wrapper.get('[data-im="card-editor"]');
+    expect(readEditorText(editor.element as HTMLElement)).toBe("本机候选 X");
 
     // 只打开编辑器：不许发出任何草稿保存请求（服务器上的 A 一点没变）
     vi.advanceTimersByTime(2000);

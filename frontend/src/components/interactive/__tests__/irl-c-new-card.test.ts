@@ -14,7 +14,7 @@ import { createPinia, setActivePinia } from "pinia";
 import AddMenu from "../AddMenu.vue";
 import { useInteractiveStore } from "../../../stores/interactive";
 import { addCard, emptyState } from "../../../interactive/board";
-import { NEW_CARD_SIZE } from "../../../interactive/cardLayout";
+import { NEW_CARD_SIZE, NEW_TEXT_CARD_SIZE } from "../../../interactive/cardLayout";
 import { publishBoardArea, readBoardArea } from "../../../interactive/viewport";
 import type { BoardCard, BoardState } from "../../../interactive/types";
 
@@ -90,7 +90,8 @@ describe("添加菜单：新卡落在当前可用区域的空白处", () => {
     publishBoardArea({ x: 900, y: 700, w: 600, h: 400 });
     const card = await addText();
     expect({ x: card.x, y: card.y }).toEqual({ x: 900, y: 700 });
-    expect({ w: card.w, h: card.h }).toEqual(NEW_CARD_SIZE);
+    // 新建文字卡用紧凑初始高度（旧卡仍按各自保存的 w/h 读取）
+    expect({ w: card.w, h: card.h }).toEqual(NEW_TEXT_CARD_SIZE);
     expect(card.x).toBeGreaterThanOrEqual(900);
     expect(card.y + card.h).toBeLessThanOrEqual(1100);
   });
@@ -99,7 +100,7 @@ describe("添加菜单：新卡落在当前可用区域的空白处", () => {
     setBoard({ ...emptyState("board_t"), cards: [mkCard("old", 900, 700)] });
     publishBoardArea({ x: 900, y: 700, w: 600, h: 400 });
     const card = await addText();
-    expect(overlaps(card, { x: 900, y: 700, w: NEW_CARD_SIZE.w, h: NEW_CARD_SIZE.h })).toBe(false);
+    expect(overlaps(card, { x: 900, y: 700, w: NEW_TEXT_CARD_SIZE.w, h: NEW_TEXT_CARD_SIZE.h })).toBe(false);
     expect(card.x).toBeGreaterThanOrEqual(900);
   });
 
@@ -142,7 +143,7 @@ describe("添加菜单：新卡落在当前可用区域的空白处", () => {
     const card = await addText();
     // board.ts 的兜底：第一张卡在 DEFAULT_CARD_ORIGIN（60）起的第一列
     expect({ x: card.x, y: card.y }).toEqual({ x: 60, y: 60 });
-    expect({ w: card.w, h: card.h }).toEqual(NEW_CARD_SIZE);
+    expect({ w: card.w, h: card.h }).toEqual(NEW_TEXT_CARD_SIZE);
   });
 });
 

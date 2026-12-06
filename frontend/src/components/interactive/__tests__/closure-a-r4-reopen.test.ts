@@ -24,6 +24,7 @@ import {
   writeCardLocalDraft,
 } from "../../../interactive/drafts";
 import { emptyBoardState, type BoardCard as BoardCardType, type BoardStateResponse } from "../../../interactive/types";
+import { readEditorText, setEditorText } from "../../../interactive/__tests__/editorHarness";
 import * as imApi from "../../../services/interactive";
 
 vi.mock("../../../services/interactive", () => ({
@@ -195,7 +196,7 @@ async function reopen() {
 }
 
 function editorValue(wrapper: ReturnType<typeof mount>): string {
-  return (wrapper.find('[data-im="card-editor"]').element as HTMLTextAreaElement).value;
+  return readEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement);
 }
 
 beforeEach(() => {
@@ -332,7 +333,7 @@ describe("[R4 对照] 另外三条路径各自的断言", () => {
     await wrapper.vm.$nextTick();
 
     await wrapper.find('[data-im="card-edit"]').trigger("click");
-    await wrapper.find('[data-im="card-editor"]').setValue("第一次输入的内容");
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, "第一次输入的内容");
     await wrapper.vm.$nextTick();
     expect(readCardLocalDraft(CARD_ID)?.kind, "输入时本机同步写下编辑副本").toBe("draft");
 

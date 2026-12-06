@@ -46,6 +46,7 @@ describe("板面 chrome 不启动原生选择", () => {
     for (const sel of [
       '[data-im="interactive-stage"] [data-im="card-body"]',
       '[data-im="interactive-stage"] textarea',
+      '[data-im="interactive-stage"] [contenteditable="true"]',
     ]) {
       const css = block(sel);
       expect(css, "缺少规则：" + sel).not.toBe("");

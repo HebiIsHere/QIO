@@ -104,6 +104,19 @@ export const EXPANDED_PREVIEW_SIZE = { w: 560, h: 420 } as const;
  */
 export const NEW_CARD_SIZE = { w: 260, h: 170 } as const;
 
+/**
+ * 新建**文字卡**的紧凑初始高度（2026-12 返修：空卡不再一上来占 170px）。
+ *
+ * 只影响“新建”这一刀：宽度沿用 260；旧卡片、用户手动调过的 w/h 一律按板面状态读取
+ * （BoardCard 从不回写尺寸，编辑态也不会自动增高写回卡片）。长内容继续走既有展开 /
+ * 拖拽调整入口，不新造“自动增高写入 w/h”的旁路。
+ *
+ * 136px 是按真实 CSS 常量核出来的：卡片在 h<140 时进 compact 档（padding 2×8、gap 2×4），
+ * 头部控件 22px + 页脚状态约 15px + 编辑器一行正文（12.5px × 1.7 ≈ 21px）与内边距都放得下，
+ * 第一屏就能看到光标与一行字，而不是一片空白。
+ */
+export const NEW_TEXT_CARD_SIZE = { w: 260, h: 136 } as const;
+
 function finite(value: unknown, fallback = 0): number {
   const result = typeof value === "number" ? value : Number(value);
   return Number.isFinite(result) ? result : fallback;

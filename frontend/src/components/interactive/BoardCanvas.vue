@@ -102,7 +102,7 @@ import {
 import {
   cardSizeLimits,
   DEFAULT_LAYOUT_GAP,
-  NEW_CARD_SIZE,
+  NEW_TEXT_CARD_SIZE,
   planNewCardAtPoint,
   type LayoutRect,
 } from "../../interactive/cardLayout";
@@ -1974,7 +1974,7 @@ function isBoardInteractive(target: EventTarget | null): boolean {
   if (!element || typeof element.closest !== "function") return false;
   return Boolean(
     element.closest(
-      "article[data-im='card'], button, input, textarea, select, a, label, [data-im='card-toolbar'], [data-im='group'], [data-im='preview'], [data-im='link-draft'], [data-im='search'], [data-im='group-merge-hint'], [data-im='board-toolbar'], [data-im='resize-layer']",
+      "article[data-im='card'], button, input, textarea, select, a, label, [contenteditable='true'], [data-im='card-editor'], [data-im='card-link-row'], [data-im='card-editor-toolbar'], [data-im='card-selection-toolbar'], [data-im='card-toolbar'], [data-im='group'], [data-im='preview'], [data-im='link-draft'], [data-im='search'], [data-im='group-merge-hint'], [data-im='board-toolbar'], [data-im='resize-layer']",
     ),
   );
 }
@@ -2060,7 +2060,8 @@ let suppressDblclickUntil = 0;
 function planCardDropAt(point: { x: number; y: number }): ReturnType<typeof planNewCardAtPoint> {
   const region = boardRegion.value;
   return planNewCardAtPoint({
-    size: NEW_CARD_SIZE,
+    // 双击只建文字卡：与「添加」菜单同一份紧凑初始尺寸（旧卡尺寸不受影响）
+    size: NEW_TEXT_CARD_SIZE,
     point,
     area: { x: region.origin.x, y: region.origin.y, w: region.size.w, h: region.size.h },
     cards: liveCards.value.map((card) => displayRect(card)),
@@ -2100,7 +2101,7 @@ function onSurfaceDoubleClick(event: MouseEvent) {
   const placement = planCardDropAt(point);
   const targetX = Math.round(placement.rect.x);
   const targetY = Math.round(placement.rect.y);
-  // 与工具栏「添加」同一份默认内容与默认尺寸（board.ts 的 defaultCardSeed / NEW_CARD_SIZE）
+  // 与工具栏「添加」同一份默认内容与默认尺寸（board.ts 的 defaultCardSeed / NEW_TEXT_CARD_SIZE）
   const seed = defaultCardSeed("text");
   const before = new Set(current.cards.map((card) => card.id));
   const next = addCard(current, {
@@ -2111,8 +2112,8 @@ function onSurfaceDoubleClick(event: MouseEvent) {
     checked: true,
     x: targetX,
     y: targetY,
-    w: NEW_CARD_SIZE.w,
-    h: NEW_CARD_SIZE.h,
+    w: NEW_TEXT_CARD_SIZE.w,
+    h: NEW_TEXT_CARD_SIZE.h,
   });
   const created = next.cards.find((card) => !before.has(card.id));
   if (!created) return;
@@ -2123,7 +2124,7 @@ function onSurfaceDoubleClick(event: MouseEvent) {
     （revealDeltaInArea 只动 view；板面状态 / 撤销栈一个字段都不碰）。
   */
   if (placement.needsReveal) {
-    revealNewCard({ x: targetX, y: targetY, w: NEW_CARD_SIZE.w, h: NEW_CARD_SIZE.h });
+    revealNewCard({ x: targetX, y: targetY, w: NEW_TEXT_CARD_SIZE.w, h: NEW_TEXT_CARD_SIZE.h });
   }
   /*
     #7：等这张新卡挂载后进入编辑并聚焦正文首行。

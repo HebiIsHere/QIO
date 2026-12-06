@@ -24,6 +24,7 @@ import BoardCard from "../BoardCard.vue";
 import { useInteractiveStore } from "../../../stores/interactive";
 import { cardDraftKey } from "../../../interactive/drafts";
 import { emptyBoardState, type BoardCard as BoardCardType, type BoardStateResponse } from "../../../interactive/types";
+import { readEditorText, setEditorText } from "../../../interactive/__tests__/editorHarness";
 import * as imApi from "../../../services/interactive";
 
 vi.mock("../../../services/interactive", () => ({
@@ -112,8 +113,8 @@ function mountCard() {
 }
 
 function editorValue(wrapper: ReturnType<typeof mountCard>["wrapper"]): string {
-  const el = wrapper.find('[data-im="card-editor"]').element as HTMLTextAreaElement;
-  return el.value;
+  const el = wrapper.get('[data-im="card-editor"]').element as HTMLElement;
+  return readEditorText(el).replace(/\n$/, "");
 }
 
 beforeEach(() => {
@@ -137,7 +138,7 @@ describe("01 迟到读取不得回退真实编辑框", () => {
     expect(editorValue(wrapper)).toBe(SERVER_OLD);
 
     // 1. 新稿在 GET 开始前已经输入（真实编辑框 → onDraftInput → store.setDraft）
-    await wrapper.find('[data-im="card-editor"]').setValue(LOCAL_NEW);
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, LOCAL_NEW);
     const key = cardDraftKey(card.id);
     expect(store.cardDraftText(card.id)).toBe(LOCAL_NEW);
 
@@ -176,7 +177,7 @@ describe("01 迟到读取不得回退真实编辑框", () => {
   it("【组件/DOM】旧 GET 先返回、PUT 后成功：真实 textarea 仍是新稿", async () => {
     const { wrapper, store, card } = mountCard();
     await wrapper.find('[data-im="card-edit"]').trigger("click");
-    await wrapper.find('[data-im="card-editor"]').setValue(LOCAL_NEW);
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, LOCAL_NEW);
 
     const put = deferred<unknown>();
     const get = deferred<BoardStateResponse>();
@@ -201,7 +202,7 @@ describe("01 迟到读取不得回退真实编辑框", () => {
   it("【组件/DOM】GET 在飞期间又输入第二版：旧响应不许回退第二版", async () => {
     const { wrapper, store, card } = mountCard();
     await wrapper.find('[data-im="card-edit"]').trigger("click");
-    await wrapper.find('[data-im="card-editor"]').setValue(LOCAL_NEW);
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, LOCAL_NEW);
 
     const put = deferred<unknown>();
     const get = deferred<BoardStateResponse>();
@@ -212,7 +213,7 @@ describe("01 迟到读取不得回退真实编辑框", () => {
     const refreshing = store.refreshBoardFromServer();
 
     // 用户在请求在飞期间又改了（这正是「响应到达时还没保存吗」不足够的场景）
-    await wrapper.find('[data-im="card-editor"]').setValue(LOCAL_NEWER);
+    await setEditorText(wrapper.get('[data-im="card-editor"]').element as HTMLElement, LOCAL_NEWER);
 
     get.resolve(boardResponse(textCard(), SERVER_OLD));
     await refreshing;

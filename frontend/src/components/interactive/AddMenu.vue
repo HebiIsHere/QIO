@@ -47,7 +47,7 @@ import {
 } from "../../interactive/board";
 import { requestCardFocus } from "../../interactive/cardFocus";
 import { cardAttachmentLinked, cardAttachmentName } from "../../interactive/materials";
-import { NEW_CARD_SIZE, planNewCardSlot, rectsOverlap } from "../../interactive/cardLayout";
+import { NEW_CARD_SIZE, NEW_TEXT_CARD_SIZE, planNewCardSlot, rectsOverlap } from "../../interactive/cardLayout";
 import { readBoardArea } from "../../interactive/viewport";
 import {
   isDesktopShell,
@@ -499,10 +499,16 @@ function add(kind: AddableKind): void {
    * 新卡放在用户看不到的地方，并反复落在同一处已有的卡上。这里的兜底是「读不到可用区域
    * （画布未挂载 / 还没算过）就不传坐标」，此时行为与改动前逐字节一致。
    */
+  /**
+   * 新文字卡用**紧凑初始高度**（NEW_TEXT_CARD_SIZE）：空卡第一屏就能看到一行正文与控件，
+   * 不再先摆一张 170px 的空白卡。文件卡等其它种类沿用既有默认尺寸。
+   * 旧卡片、手动调过的 w/h 不受影响 —— 这里只决定“这一次新建”的尺寸。
+   */
+  const newSize = kind === "text" ? NEW_TEXT_CARD_SIZE : NEW_CARD_SIZE;
   const area = readBoardArea();
   const slot = area
     ? planNewCardSlot({
-        size: NEW_CARD_SIZE,
+        size: newSize,
         area,
         cards: current.cards.filter((card) => !card.deleted),
       })
@@ -525,7 +531,8 @@ function add(kind: AddableKind): void {
     content: seed.content,
     meta: seed.meta,
     ...(kind === "text" ? { checked: true } : {}),
-    ...(slot ? { x: slot.x, y: slot.y, w: slot.w, h: slot.h } : {}),
+    // 读不到可用区域时也保持“新文字卡紧凑高度”的口径（坐标仍交给 board.ts 的既有兜底）
+    ...(slot ? { x: slot.x, y: slot.y, w: slot.w, h: slot.h } : kind === "text" ? { w: newSize.w, h: newSize.h } : {}),
   });
   const addedId = next.cards.find((card) => !before.has(card.id))?.id ?? "";
   /**
