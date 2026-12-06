@@ -972,6 +972,10 @@ export function summarizeChanges(expressions: Expression[] | null | undefined): 
     parts.push(`本次有 ${bearing.length} 项有效表达`);
   } else if (rest.length) {
     parts.push(`本次有 ${rest.length} 项板面变化，都不构成工作请求`);
+  } else if (layoutOnly.length) {
+    // 只有普通移动 / 缩放时仍然是「板面变化」，只是不构成工作请求；
+    // 不能与「只有空白卡」混成同一句「没有可提交的有效改动」。
+    parts.push(`本次有 ${layoutOnly.length} 项板面变化，都不构成工作请求`);
   } else {
     parts.push("本次没有可提交的有效改动");
   }
