@@ -550,13 +550,15 @@ describe("记忆星球页布局（本轮改版：内容区域 + 管理区）", (
     w.unmount();
   });
 
-  it("WebGL 不可用时管理入口仍可用：点开管理区仍能列出话题", async () => {
+  it("WebGL 不可用时管理入口仍可用：管理区展开后降级卡撤下、话题列表可见", async () => {
     const w = mountView(newPinia());
     await flushPromises();
     currentFake!.webglOK.value = false;
     await nextTick();
-    await toggleManagement(w);
     expect(w.find(".webgl-fallback").exists()).toBe(true);
+    await toggleManagement(w);
+    expect(w.classes()).toContain("managing");
+    expect(w.find(".webgl-fallback").exists()).toBe(false);
     expect(w.findAll("[data-topic-id]").length).toBe(1);
     w.unmount();
   });
@@ -607,19 +609,22 @@ describe("记忆星球页布局（本轮改版：内容区域 + 管理区）", (
   });
 
   it("WebGL 降级卡给可点的「打开话题列表」：落到记忆页并真的回到列表（不是旧详情）", async () => {
-    const w = mountView(newPinia());
+    const w = mountView(newPinia(), true);
     await flushPromises();
     currentFake!.webglOK.value = false;
     await nextTick();
-    const action = w.find("[data-mp-fallback-topic-list]");
-    expect(action.exists()).toBe(true);
-    expect(action.text()).toBe("打开话题列表");
 
-    // 先在管理区里停在某个话题详情
+    // 先在管理区里停在某个话题详情，再收起管理区（降级卡回来）
     await toggleManagement(w);
     await w.find('[data-topic-id="t1"]').trigger("click");
     await flushPromises();
     expect((w.find("[data-memory-overview]").element as HTMLElement).style.display).not.toBe("none");
+    await toggleManagement(w);
+    expect(w.find(".webgl-fallback").exists()).toBe(true);
+
+    const action = w.find("[data-mp-fallback-topic-list]");
+    expect(action.exists()).toBe(true);
+    expect(action.text()).toBe("打开话题列表");
 
     await withReducedMotion(async () => {
       await action.trigger("click");
@@ -627,16 +632,110 @@ describe("记忆星球页布局（本轮改版：内容区域 + 管理区）", (
     });
     expect(w.classes()).toContain("managing");
     expect(w.attributes("data-tab")).toBe("memory");
+    expect(w.find(".webgl-fallback").exists()).toBe(false);
     // 列表层回来，旧话题详情不再是当前层
     expect(w.find("[data-memory-topics]").attributes("style") ?? "").not.toContain("display: none");
     expect((w.find("[data-memory-overview]").element as HTMLElement).style.display).toBe("none");
+    // 列表回到可见后焦点落到真实搜索入口（按钮已经不在了，不能把焦点丢给 body）
+    expect(document.activeElement).toBe(w.find(".mt-list-head input").element);
     // 只是浏览入口：不发任何导航
     expect(mocks.apiMock.setAnchor).not.toHaveBeenCalled();
     expect(mocks.apiMock.continueFromHistory).not.toHaveBeenCalled();
     w.unmount();
   });
 
-  it("降级卡只在星球打开时出现（关闭态不压在对话页上）", async () => {
+  it("降级卡跟随管理区开合：展开即撤下，收起后恢复，可再次打开", async () => {
+    const w = mountView(newPinia());
+    await flushPromises();
+    currentFake!.webglOK.value = false;
+    await nextTick();
+    expect(w.find(".webgl-fallback").exists()).toBe(true);
+
+    // 展开：目标态生效的第一时间整张卡（含按钮）撤下
+    await withReducedMotion(async () => {
+      await w.find("[data-mp-fallback-topic-list]").trigger("click");
+      await flushPromises();
+    });
+    expect(w.classes()).toContain("managing");
+    expect(w.find(".webgl-fallback").exists()).toBe(false);
+
+    // 收起：降级卡恢复
+    await toggleManagement(w);
+    expect(w.classes()).not.toContain("managing");
+    expect(w.find(".webgl-fallback").exists()).toBe(true);
+
+    // 再次打开：仍然撤下，且列表入口仍在
+    await withReducedMotion(async () => {
+      await w.find("[data-mp-fallback-topic-list]").trigger("click");
+      await flushPromises();
+    });
+    expect(w.classes()).toContain("managing");
+    expect(w.find(".webgl-fallback").exists()).toBe(false);
+    expect(w.find(".mt-list-head input").exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("降级按钮撤下后焦点落到列表搜索入口（键盘用户能继续操作）", async () => {
+    const w = mountView(newPinia(), true);
+    await flushPromises();
+    currentFake!.webglOK.value = false;
+    await nextTick();
+    const action = w.find("[data-mp-fallback-topic-list]");
+    (action.element as HTMLButtonElement).focus();
+    expect(document.activeElement).toBe(action.element);
+
+    await withReducedMotion(async () => {
+      await action.trigger("click");
+      await flushPromises();
+    });
+    await nextTick();
+
+    const input = w.find(".mt-list-head input").element as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    expect(w.find(".webgl-fallback").exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("动画展开：等管理区真的可见（进度 > 0）后焦点才落到搜索入口", async () => {
+    const w = mountView(newPinia(), true);
+    await flushPromises();
+    currentFake!.webglOK.value = false;
+    await nextTick();
+    const action = w.find("[data-mp-fallback-topic-list]");
+    (action.element as HTMLButtonElement).focus();
+
+    vi.useFakeTimers();
+    try {
+      await action.trigger("click");
+      await nextTick();
+      const input = w.find(".mt-list-head input").element;
+
+      // 目标态已展开、卡片已撤下；进度还没开始（面板仍 visibility:hidden），不提前抢焦点
+      expect(w.find(".webgl-fallback").exists()).toBe(false);
+      expect(w.classes()).not.toContain("managing");
+      expect(document.activeElement).not.toBe(input);
+
+      // 过渡第一帧：进度 > 0 → .managing → 面板可见，之后焦点才交给搜索入口
+      await vi.advanceTimersByTimeAsync(32);
+      expect(w.classes()).toContain("managing");
+      expect(document.activeElement).toBe(input);
+    } finally {
+      vi.useRealTimers();
+      w.unmount();
+    }
+  });
+
+  it("WebGL 正常时不出现降级卡（收起与展开都不是降级态）", async () => {
+    const w = mountView(newPinia());
+    await flushPromises();
+    expect(currentFake!.webglOK.value).toBe(true);
+    expect(w.find(".webgl-fallback").exists()).toBe(false);
+    await toggleManagement(w);
+    expect(w.find(".webgl-fallback").exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("降级卡只在星球打开时出现（关闭态 / 球态不压在对话页上）", async () => {
     const open = mountView(newPinia());
     await flushPromises();
     currentFake!.webglOK.value = false;
@@ -644,6 +743,8 @@ describe("记忆星球页布局（本轮改版：内容区域 + 管理区）", (
     expect(open.find(".webgl-fallback").exists()).toBe(true);
     open.unmount();
 
+    // 球态：星球层常驻但缩在入口位置（open=false + ballLive=true），降级卡同样不显示
+    planetContinuum.ballLive = true;
     const closed = mount(PlanetView, { props: { open: false }, global: { plugins: [newPinia()] } });
     await flushPromises();
     currentFake!.webglOK.value = false;

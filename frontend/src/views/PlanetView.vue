@@ -378,7 +378,7 @@ watch(
 /** 首次展开才挂载管理区，之后 v-show 保活（条目 / 草稿 / 浏览位置都不重置） */
 const managementMounted = ref(false);
 /** 管理区实例：Esc 分层时先问它「这一层能不能退」（搜索 / 待处理 / 整理记录先退一层） */
-const managementRef = ref<{ escapeLayer?: () => boolean } | null>(null);
+const managementRef = ref<{ escapeLayer?: () => boolean; focusTopicList?: () => boolean } | null>(null);
 /** 页面工具行实例：Esc 退出搜索后把焦点交回真实搜索入口（不是伪造焦点） */
 const pageToolsRef = ref<{ focusSearch?: () => void } | null>(null);
 /** 外部落点请求：对话页记忆提醒 / 深链 / 页面工具行搜索 */
@@ -393,6 +393,12 @@ const searchTicket = ref(0);
  * 所以用独立代号要求它真的回到列表层（与定位某个话题是两条不同的信号）。
  */
 const listTicket = ref(0);
+/**
+ * 降级入口的焦点交接待办：等管理区**真的可见**（进度 > 0，面板 visibility 才打开）后，
+ * 再把焦点交给列表里的真实搜索入口。目标态（managementOpen）一打开就撤卡，
+ * 但第一帧面板仍可能是 visibility:hidden —— 那时 focus 会被浏览器忽略。
+ */
+let focusTopicListAfterExpand = false;
 /** 用户**真的点了话题点**时同步给记忆页的话题 id（自动聚焦/重开都不算，避免无请求地展开） */
 const focusedTopicId = ref<string | null>(null);
 /** 管理区状态回传给根元素的只读验收属性（data-tab / data-view），不参与布局 */
@@ -726,6 +732,18 @@ watch(
 const webglOK = computed(() => planet.webglOK.value);
 const fpsText = computed(() => planet.fps.value);
 const cameraStateText = computed(() => planet.cameraState.value);
+/**
+ * 降级卡只在「WebGL 不可用 + 星球已打开 + 不在球态 + 管理区确实收起」时出现。
+ *
+ * 判据同时看目标态与进度态，两者都不是新状态：
+ * - `managementOpen`（目标态）在点降级按钮的那一刻就为 true，所以展开的**第一帧**就把整张卡
+ *   （含按钮）撤下，不会出现「卡还挂在管理区上面」的遮挡；
+ * - `managingActive`（进度态）在收起动画跑完前仍为 true，卡片等管理区真的收回去再回来，
+ *   也不会在收起过程中盖住正在退场的内容。
+ */
+const webglFallbackVisible = computed(
+  () => !webglOK.value && !ballMode.value && props.open && !managementOpen.value && !managingActive.value,
+);
 /** 指针指向的话题点（场景 raycast 结果）与它的简短名称 */
 const hoverTopicId = computed(() => planet.hoverTopicId?.value ?? null);
 const hoverLabel = computed(() => planet.hoverLabel?.value ?? null);
@@ -882,11 +900,34 @@ function openSearch() {
 /**
  * WebGL 降级卡的「打开话题列表」：走既有 request/intent 展开管理区并落到记忆标签页，
  * 再用独立 ticket 要求记忆页回到列表（不是切完标签页还停在旧详情）。
+ *
+ * 卡片本身在展开目标态生效时就被 v-if 撤下；焦点等管理区真的可见后，交给管理区暴露的
+ * 局部方法落到列表搜索入口（见下方 managingActive 的交接），不在这里伪造。
  */
 function openTopicList() {
+  focusTopicListAfterExpand = true;
   requestManagement("topic", null);
   listTicket.value += 1;
 }
+
+/**
+ * 降级入口的焦点交接：面板可见性跟的是进度态（进度 > 0 时管理区才 visibility:visible）。
+ * 所以等 managingActive 真正变 true 后，再调用管理区暴露的局部方法把焦点交给列表搜索入口；
+ * 期间用户又收起管理区（目标态变 false）就放弃，不把焦点抢回来。
+ */
+watch(managingActive, async (active) => {
+  if (!active || !focusTopicListAfterExpand) return;
+  focusTopicListAfterExpand = false;
+  if (!managementOpen.value) return;
+  await nextTick();
+  if (!managementOpen.value || !managingActive.value) return;
+  managementRef.value?.focusTopicList?.();
+});
+
+// 目标态收起 = 这次降级入口的展开被取消：不再补交焦点（下次展开也不该被旧意图抢走）
+watch(managementOpen, (isOpen) => {
+  if (!isOpen) focusTopicListAfterExpand = false;
+});
 
 /**
  * 搜索已关闭（返回按钮 / Esc 同一条恢复链）：把焦点交还页面工具行里真实的搜索入口。
@@ -1783,9 +1824,10 @@ async function close() {
       <span v-else>WebGL 不可用</span>
     </div>
     <!-- WebGL 不可用时不白屏/黑屏：给一段可读的降级说明，并给一个可点的真实入口 -->
-    <!-- 只有星球真正打开时才显示这段说明：球态（关着星球）下它压在对话页上，
-         会变成「文字叠在聊天内容上」的观感问题（实测截图 planet-70-webgl-fallback） -->
-    <div v-if="!webglOK && !ballMode && open" class="webgl-fallback" role="alert">
+    <!-- 只有星球真正打开、且管理区确实收起时才显示这段说明：
+         球态（关着星球）下它压在对话页上（实测截图 planet-70-webgl-fallback）；
+         管理区一打开就从目标态撤下整张卡，收起动画跑完后再回来（见 webglFallbackVisible）。 -->
+    <div v-if="webglFallbackVisible" class="webgl-fallback" role="alert">
       <div class="wf-card qio-card">
         <div class="wf-title serif">无法启用 3D 星球</div>
         <p class="wf-text">
@@ -2103,8 +2145,8 @@ async function close() {
   /* 降级说明整块不拦星球/管理区的点击；只有它自己那颗真实按钮允许命中。 */
   pointer-events: none;
 }
-/* 管理区展开时给面板让位：右侧左右排布只占左半边，上下排布只占上方星球区，
-   降级卡永远不盖住已经展开的管理内容。 */
+/* 管理区展开时降级卡已被 v-if 撤下（见 webglFallbackVisible）。这里保留让位规则作防御：
+   若卡片将来重新出现在管理态，也只占星球侧（左半边 / 上方星球区），绝不盖住已展开的管理内容。 */
 .planet-view.managing:not(.stacked) .webgl-fallback {
   right: calc(var(--window-frame-inset) + var(--mp-w));
 }

@@ -210,8 +210,12 @@ describe("星球页：WebGL 降级与关闭态（D1）", () => {
     expect(PLANET).toContain(".planet-view.entered { pointer-events: auto; }");
     // 关闭后子树不可聚焦：根层用 inert（打开时移除）
     expect(PLANET).toContain(':inert="open ? undefined : true"');
-    // 降级卡只在打开时出现，不压在对话页上
-    expect(PLANET).toContain("v-if=\"!webglOK && !ballMode && open\"");
+    // 降级卡只在星球打开、管理区确实收起时出现，不压在对话页上
+    expect(PLANET).toContain('v-if="webglFallbackVisible"');
+    expect(PLANET).toContain("const webglFallbackVisible = computed(");
+    expect(PLANET).toContain("!ballMode.value");
+    expect(PLANET).toContain("!managementOpen.value");
+    expect(PLANET).toContain("!managingActive.value");
   });
 });
 

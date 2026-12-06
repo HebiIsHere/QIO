@@ -87,6 +87,8 @@ const topics = ref<TopicFingerprint[]>([]);
 const listLoading = ref(false);
 const listError = ref("");
 const query = ref("");
+/** 列表头里的真实搜索入口：降级按钮撤下后把焦点交到这里（不伪造焦点） */
+const searchInputRef = ref<{ $el?: HTMLInputElement } | null>(null);
 const actionError = ref("");
 const busyTopicId = ref<string | null>(null);
 
@@ -265,6 +267,21 @@ function pickTopic(topicId: string) {
 function backToList() {
   mode.value = "list";
 }
+
+/**
+ * 把焦点交给列表里的真实搜索入口。
+ *
+ * WebGL 降级按钮在管理区展开时会被撤下：由管理区在列表回到可见后转调这里，
+ * 而不是让焦点掉到 body，也不是在别处 querySelector 猜元素。
+ * 只在列表层可见时生效；返回焦点是否真的落下（调用方据此知道有没有成功）。
+ */
+function focusTopicList(): boolean {
+  if (mode.value !== "list") return false;
+  const input = searchInputRef.value?.$el;
+  if (!input || typeof input.focus !== "function") return false;
+  input.focus();
+  return document.activeElement === input;
+}
 function backToOverview() {
   mode.value = "overview";
 }
@@ -347,6 +364,8 @@ function goToLatest() {
 }
 
 onMounted(() => void loadTopics());
+
+defineExpose({ focusTopicList });
 </script>
 
 <template>
@@ -354,7 +373,7 @@ onMounted(() => void loadTopics());
     <!-- 1. 话题列表 -->
     <section v-show="mode === 'list'" class="mt-pane" aria-label="话题列表">
       <div class="mt-list-head">
-        <QInput v-model="query" placeholder="搜索话题…" aria-label="搜索话题" />
+        <QInput ref="searchInputRef" v-model="query" placeholder="搜索话题…" aria-label="搜索话题" />
         <QIconButton
           icon="refresh"
           label="刷新话题列表"

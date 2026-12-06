@@ -455,3 +455,77 @@ describe("R17-C · 一次点击一个导航命令（不再先发取消）", () =
     w.unmount();
   });
 });
+
+describe("R17-C · WebGL 降级入口（打开话题列表）不产生导航", () => {
+  it("WebGL 不可用：点降级入口展开管理区并撤下卡片，0 次导航；收起后卡片恢复", async () => {
+    const pinia = newPinia();
+    const w = mountView(pinia);
+    await flushPromises();
+    currentFake!.webglOK.value = false;
+    await nextTick();
+    expect(w.find(".webgl-fallback").exists()).toBe(true);
+
+    await withReducedMotion(async () => {
+      await w.find("[data-mp-fallback-topic-list]").trigger("click");
+      await flushPromises();
+    });
+
+    // 展开管理区、落到记忆页的话题列表；降级卡（含按钮）已经撤下
+    expect(w.classes()).toContain("managing");
+    expect(w.attributes("data-tab")).toBe("memory");
+    expect(w.attributes("data-view")).toBe("tabs");
+    expect(w.find(".webgl-fallback").exists()).toBe(false);
+    expect(w.find("[data-memory-topics]").exists()).toBe(true);
+
+    // 只是浏览入口：不产生任何导航 / 取消命令
+    expect(mocks.apiMock.setAnchor).not.toHaveBeenCalled();
+    expect(mocks.apiMock.continueFromHistory).not.toHaveBeenCalled();
+    expect(mocks.apiMock.cancelContinuation).not.toHaveBeenCalled();
+
+    // 收起后降级卡重新出现，仍然没有导航
+    await withReducedMotion(async () => {
+      await w.find("[data-mp-manage-toggle]").trigger("click");
+      await flushPromises();
+    });
+    expect(w.find(".webgl-fallback").exists()).toBe(true);
+    expect(mocks.apiMock.setAnchor).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("旧话题详情里收起管理区 → 点降级入口回到列表层（不是停在旧详情）", async () => {
+    const w = mountView(newPinia());
+    await flushPromises();
+    currentFake!.webglOK.value = false;
+    await nextTick();
+
+    // 先展开管理区、打开某个话题概览，再收起（卡片回来）
+    await openManagement(w);
+    await openOverview(w);
+    expect((w.find("[data-memory-overview]").element as HTMLElement).style.display).not.toBe("none");
+    await withReducedMotion(async () => {
+      await w.find("[data-mp-manage-toggle]").trigger("click");
+      await flushPromises();
+    });
+    expect(w.find(".webgl-fallback").exists()).toBe(true);
+
+    await withReducedMotion(async () => {
+      await w.find("[data-mp-fallback-topic-list]").trigger("click");
+      await flushPromises();
+    });
+    // 列表层回到可见，旧详情撤下
+    expect((w.find("[data-memory-topics]").element as HTMLElement).style.display).not.toBe("none");
+    expect((w.find("[data-memory-overview]").element as HTMLElement).style.display).toBe("none");
+    expect(mocks.apiMock.setAnchor).not.toHaveBeenCalled();
+    w.unmount();
+  });
+});
+
+/** 在「减少动态效果」下执行一次动作（管理区展开/收起一帧到位，与生产 reduced 路径一致） */
+async function withReducedMotion<T>(fn: () => Promise<T>): Promise<T> {
+  document.documentElement.setAttribute("data-motion", "reduced");
+  try {
+    return await fn();
+  } finally {
+    document.documentElement.removeAttribute("data-motion");
+  }
+}

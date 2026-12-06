@@ -143,6 +143,8 @@ const memoryFocusTopicId = ref<string | null>(null);
 const memoryFocusTicket = ref(0);
 /** 回到话题列表的请求代号：与「定位某个话题」是两条不同的信号 */
 const memoryListTicket = ref(0);
+/** 记忆页实例：降级入口展开后把焦点交给列表里的真实控件（不伪造焦点） */
+const memoryTabRef = ref<{ focusTopicList?: () => boolean } | null>(null);
 
 /**
  * 「整理记录 / 待处理」子页页头的真实状态。
@@ -336,8 +338,23 @@ watch(
 );
 
 /**
+ * 把焦点交给记忆页的话题列表（真实搜索入口）。
+ *
+ * 只在管理区确实展开、且当前就在记忆标签页时生效；返回是否真的落上焦点，
+ * 调用方不伪造焦点。给的是**局部**方法（记忆页自己的 ref），不在别处 querySelector 猜元素。
+ */
+function focusTopicList(): boolean {
+  if (!props.open || view.value !== "tabs" || tab.value !== "memory") return false;
+  return memoryTabRef.value?.focusTopicList?.() === true;
+}
+
+/**
  * 星球降级入口的「打开话题列表」：先切回记忆标签页，再把「回到列表」的信号
  * 交给记忆页 —— 它可能正停在某个话题的概览/讨论记录里。
+ *
+ * 焦点不在这一层交：管理区展开第一帧面板还是 visibility:hidden（可见性跟的是进度态），
+ * 由 PlanetView 在进度 > 0 之后调用本层暴露的 focusTopicList()，把焦点交给列表里的
+ * 真实搜索入口（不伪造焦点）。
  */
 watch(
   () => props.listTicket,
@@ -448,7 +465,7 @@ const contextCount = computed(() => {
 });
 
 /** 供父级在收起管理区时保留现场：重新展开时不清空任何状态 */
-defineExpose({ selectTab, escapeLayer });
+defineExpose({ selectTab, escapeLayer, focusTopicList });
 </script>
 
 <template>
@@ -543,6 +560,7 @@ defineExpose({ selectTab, escapeLayer });
       <div v-show="view === 'tabs' && tab === 'memory'" class="ma-view" data-view-panel="memory">
         <MemoryTab
           v-if="mountedTabs.memory"
+          ref="memoryTabRef"
           :focus-topic-id="memoryFocusTopicId"
           :focus-ticket="memoryFocusTicket"
           :continue-busy="continueBusy"
