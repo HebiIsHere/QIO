@@ -46,13 +46,12 @@ import {
   draftHintText,
   objectChangeRows,
   saveStateText,
-  sendRangeCounts,
   sendRangeText,
+  submissionObjectRows,
   submitFailureBrief,
   submitStateLabel,
   submitStatusText,
   summarizeChanges,
-  visibleRangeText,
   type SubmitStatusLike,
 } from "../../interactive/submission";
 import BoardChangeList from "./BoardChangeList.vue";
@@ -810,13 +809,17 @@ const statusText = computed(() => {
 /*
  * §2.4 唯一口径：提交范围只读 store 的 participationRange（它又来自 participationVisibleRange），
  * 不在组件里另算一份 —— 否则界面上说的范围和真正会交出去的东西会漂移。
+ *
+ * R28-B：范围计数与「将发送」清单来自**同一次**对象行推导（submissionObjectRows）：
+ * 组件不再把范围铺成两句统计（sendRange + rangeText），面板里只给对象清单；
+ * 服务端旧回执 / 上次提交的范围绝不拿来补本次清单。
  */
 const range = computed(() => store.participationRange);
-const rangeText = computed(() => visibleRangeText(range.value));
+const sendRows = computed(() => submissionObjectRows(range.value, store.board));
 /** 宽窗按钮旁那一行：按对象计数（文字卡 / 材料 / 结果卡 / 组 / 关系），不把材料条数当改动条数。 */
-const sendRange = computed(() => sendRangeText(range.value));
+const sendRange = computed(() => sendRangeText(range.value, { rows: sendRows.value }));
 /** 窄形态压成总数：完整清单仍在可访问名称（aria-label / sr-only）里。 */
-const sendRangeCount = computed(() => sendRangeCounts(range.value).total);
+const sendRangeCount = computed(() => sendRows.value.length);
 /**
  * 是不是**本次**失败：只看当前请求的状态。
  * 不再看 lastSubmission —— 上一次的失败结果不该在成功之后继续显示成失败。
@@ -1440,6 +1443,15 @@ defineExpose({
             class="sc-panel-text"
             data-im="understanding-no-action"
           >{{ noActionResultText }}</p>
+          <!--
+            上次结果的空态只留在这个入口里：成功读取到「没有记录」才这么说，
+            不把它塞进本次改动（本次改动是否为空由 pending 读取单独决定）。
+          -->
+          <p
+            v-if="lastResultReadState === 'ok-empty'"
+            class="sc-panel-text"
+            data-im="submit-last-result-empty"
+          >服务端还没有上次提交 / 理解记录。</p>
           <p v-else-if="lastResultBody" class="sc-panel-text" data-im="submit-result-body">{{ lastResultBody }}</p>
           <p v-if="materialsText" class="sc-panel-text" data-im="submit-result-materials">{{ materialsText }}</p>
           <p class="sc-panel-note">这里只说上次提交与理解记录；本次还没提交的改动在「详情」里。</p>
@@ -1455,9 +1467,28 @@ defineExpose({
           data-im="submit-details-box"
         >
           <p class="sc-panel-head" data-im="submit-details-head">本次提交范围与改动</p>
-          <!-- ① 提交前范围：对象口径的一句话 + 完整范围与被排除的说明 -->
-          <p class="sc-panel-text" data-im="submit-details-send-range">{{ sendRange }}</p>
-          <p class="sc-panel-text" data-im="submit-details-range">{{ rangeText }}</p>
+          <!--
+            ① 提交前范围：只给对象清单（按钮旁已经有一行计数，这里不再铺第二句统计）。
+            清单与计数来自同一份 store.participationRange 展开（sendRows），
+            所以「将发送 N 项」与下面实际列出的对象永远一致。
+          -->
+          <section class="sc-send" aria-label="将发送的对象" data-im="submit-send">
+            <p class="sc-panel-subhead" data-im="submit-send-head">将发送</p>
+            <ul v-if="sendRows.length" class="sc-send-list" data-im="submit-send-list">
+              <li
+                v-for="row in sendRows"
+                :key="row.key"
+                class="sc-send-item"
+                data-im="submit-send-item"
+                :data-object-kind="row.objectKind"
+                :data-object-id="row.objectId"
+              >
+                <span class="sc-send-name" data-im="submit-send-name">{{ row.label }}</span>
+                <span class="sc-send-detail" data-im="submit-send-detail">{{ row.detail }}</span>
+              </li>
+            </ul>
+            <p v-else class="sc-panel-note" data-im="submit-send-empty">本次没有纳入提交的内容。</p>
+          </section>
           <!-- ③ 提交后真实交付：窄形态（操作行没有位置）在这里给出同一条事实 -->
           <p v-if="dense && deliveryText" class="sc-panel-text" data-im="submit-details-delivery">
             {{ deliveryText }}
@@ -1489,11 +1520,6 @@ defineExpose({
               {{ lastResultRetrying ? "读取中…" : "重试读取" }}
             </button>
           </p>
-          <p
-            v-else-if="lastResultReadState === 'ok-empty'"
-            class="sc-panel-text"
-            data-im="submit-last-result-empty"
-          >服务端还没有上次提交 / 理解记录。</p>
           <!-- #41：本次改动读取失败 / 有效空态 / 上次结果分开说；失败处可重试。 -->
           <p v-if="pendingError" class="sc-panel-text" role="alert" data-im="submit-details-error">
             本次改动读取失败：{{ pendingError }}
@@ -1519,6 +1545,7 @@ defineExpose({
           <BoardChangeList
             v-if="!pendingError"
             :expressions="pendingExpressions"
+            :state="store.board"
             empty-text="本次没有改动"
           />
         </div>
@@ -2015,6 +2042,49 @@ defineExpose({
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
+/* 「将发送」对象清单：与计数同一份推导；只排内容，不开第二层滚动 */
+.sc-panel-subhead {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.sc-send {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.sc-send-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sc-send-item {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  min-width: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+.sc-send-name {
+  flex: 1 1 12ch;
+  min-width: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.sc-send-detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
 .sc-process-list {
   list-style: none;
   margin: 0;
@@ -2044,24 +2114,6 @@ defineExpose({
   padding: 0 var(--sp-1);
 }
 .sc-process-text { min-width: 0; overflow-wrap: anywhere; }
-
-/*
-  改动列表（BoardChangeList）嵌在唯一滚动层里：这里把它自带的「列表内滚动 +
-  逐行省略号」收掉 —— 面板只允许一层纵向滚动，改动摘要是要读的正文，不用省略号截断。
-*/
-.sc-panel :deep(.changes-list) {
-  max-height: none;
-  overflow: visible;
-}
-.sc-panel :deep(.changes-headline),
-.sc-panel :deep(.change-summary) {
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
-  overflow-wrap: anywhere;
-}
-.sc-panel :deep(.change) { align-items: flex-start; flex-wrap: wrap; }
-.sc-panel :deep(.change-bearing) { white-space: normal; }
 
 /* 展开 / 收起的过渡克制（低频、短时长）；reduced-motion 由动效令牌统一归零 */
 .sc-fade-enter-active,

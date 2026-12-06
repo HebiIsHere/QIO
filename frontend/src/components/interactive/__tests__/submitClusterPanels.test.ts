@@ -218,11 +218,32 @@ describe("三类数据不许串用", () => {
     await w.get('[data-im="submit-details"]').trigger("click");
     const details = w.get('[data-im="submit-details-box"]').text();
     expect(details).toContain("本次提交范围与改动");
-    expect(details).toContain("本次作为互动材料");
+    expect(details).toContain("将发送");
+    expect(details).toContain("本次改动");
     expect(details).toContain("本次要提交的那条");
-    // 文案 2：每行只出现一次改动类别（行首标签），正文不再重复类别名
-    expect(details.split("新增注释").length - 1, "每行只出现一次改动类别").toBe(1);
+    // R28-B：范围不再铺第二句统计（visibleRangeText），只给对象清单
+    expect(details).not.toContain("本次作为互动材料");
+    // 默认行不再直出改动类别 / 枚举（原始事件在按需审计里）
+    expect(details).not.toContain("新增注释");
     expect(details, "本次范围与改动里不许出现上次提交的结论").not.toContain("上次提交的完整结论说明");
+  });
+
+  it("上次结果的空态只留在「上次提交结果」，不出现在本次改动里", async () => {
+    const store = freshStore();
+    // 有读取结论（成功读到空记录）但没有真实上次记录：只有结果入口才允许说这句。
+    store.understandingStatus = "accepted";
+    store.understandingLoadState = "ok";
+    const w = await mountCluster();
+
+    await w.get('[data-im="submit-details"]').trigger("click");
+    expect(w.get('[data-im="submit-details-box"]').text()).not.toContain(
+      "服务端还没有上次提交",
+    );
+
+    await w.get('[data-im="submit-history-toggle"]').trigger("click");
+    expect(w.get('[data-im="submit-result-panel"]').text()).toContain(
+      "服务端还没有上次提交 / 理解记录",
+    );
   });
 
   it("「上次提交过程」只读记录：不出现本次改动列表，也不触发提交", async () => {

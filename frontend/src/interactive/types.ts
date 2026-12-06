@@ -131,7 +131,9 @@ export type ExpressionKind =
   | "layout_only"
   // F4：可见结果卡的新增 / 正文变化（不是用户提出的新工作，但属于板面变化）
   | "result_added"
-  | "result_updated";
+  | "result_updated"
+  // #13：空白卡被保留在板面，但本身不计为有效提交内容（后端 DISPLAY_ONLY_EXPRESSIONS）。
+  | "blank_card_added";
 
 export interface Expression {
   id: string;
