@@ -11,6 +11,7 @@
  */
 
 import { previewKindOf } from "./conversation/previewBridge";
+import { attachmentActions, type AttachmentRef } from "../services/attachments";
 
 export type MediaKind = "image" | "audio" | "video";
 
@@ -132,18 +133,104 @@ export const MEDIA_PREVIEW_UNAVAILABLE: Record<MediaKind, string> = {
 };
 
 /**
+ * 一个附件**此刻**的预览可用性（摘要 / 详情 / 预览按钮的唯一判据）。
+ *
+ * 三件事缺一不可：
+ *   1. 当前可读取状态：ready / changed 才读得到；prepared / missing / failed 都不可读；
+ *   2. 格式能力：扩展名只说明这种格式能不能内联渲染（previewKindOf，不做别的猜测）；
+ *   3. 当前上下文有没有预览入口：输入区没有；消息区取决于预览桥是否接线。
+ *
+ * `reason` 是给用户看的那一句，也是恢复操作的指路牌：只要附件给了真实的
+ * `attachmentActions`，就指向当下真能点的那个操作（重试 / 重新定位 / 重新上传）。
+ */
+export interface AttachmentPreviewAvailability {
+  /** 真的能打开只读预览：状态可读 + 格式支持 + 当前上下文有入口，三者同时成立 */
+  available: boolean;
+  /** 不可预览的具体原因（可预览时是空串）；摘要 / 详情 / 按钮共用这一句 */
+  reason: string;
+  readable: boolean;
+  formatSupported: boolean;
+  entryAvailable: boolean;
+}
+
+/** 预览不可用原因（唯一词表；避免摘要、详情、按钮各写一套）。 */
+export const ATTACHMENT_PREVIEW_REASONS = {
+  preparing: "准备中，还没有可预览的文件",
+  missing: "文件不在原位",
+  failed: "读取失败",
+  unconfirmed: "暂时无法确认",
+  unknown: "状态未知，暂时不能预览",
+  format: "这种格式不能内联预览（可以打开副本或下载）",
+  noEntry: "当前没有预览入口",
+} as const;
+
+const RECOVERY_LABELS = {
+  retry: "重试",
+  relocate: "重新定位",
+  reupload: "重新上传",
+} as const;
+
+/** 状态对应的恢复优先顺序：丢失先重新定位；失败先重试；都只指向真实存在的动作。 */
+function recoveryHintOf(attachment: AttachmentRef, state: string): string {
+  const actions = attachmentActions(attachment);
+  const order =
+    state === "missing"
+      ? (["relocate", "reupload", "retry"] as const)
+      : (["retry", "reupload", "relocate"] as const);
+  const action = order.find((candidate) => actions.includes(candidate));
+  return action ? "，先" + RECOVERY_LABELS[action] : "";
+}
+
+/**
+ * 一个附件此刻的预览可用性：**可读状态 + 格式能力 + 当前上下文入口**。
+ *
+ * 扩展名只回答「这种格式能不能内联渲染」；能不能读、有没有入口都在这里一起裁决。
+ */
+export function attachmentPreviewAvailabilityOf(
+  attachment: AttachmentRef,
+  options: { entryAvailable?: boolean } = {},
+): AttachmentPreviewAvailability {
+  const state = String(attachment.state ?? "");
+  const formatSupported = mediaPreviewable(attachment.name);
+  const entryAvailable = options.entryAvailable === true;
+  const readable = state === "ready" || state === "changed";
+  let reason = "";
+  if (attachment.unconfirmed) {
+    reason = ATTACHMENT_PREVIEW_REASONS.unconfirmed + recoveryHintOf(attachment, state);
+  } else if (state === "prepared") {
+    reason = ATTACHMENT_PREVIEW_REASONS.preparing;
+  } else if (state === "missing") {
+    reason = ATTACHMENT_PREVIEW_REASONS.missing + recoveryHintOf(attachment, state);
+  } else if (state === "failed") {
+    reason = ATTACHMENT_PREVIEW_REASONS.failed + recoveryHintOf(attachment, state);
+  } else if (!readable) {
+    reason = ATTACHMENT_PREVIEW_REASONS.unknown;
+  } else if (!formatSupported) {
+    const kind = mediaKindOfAttachment(attachment);
+    reason = kind ? MEDIA_PREVIEW_UNAVAILABLE[kind] : ATTACHMENT_PREVIEW_REASONS.format;
+  } else if (!entryAvailable) {
+    reason = ATTACHMENT_PREVIEW_REASONS.noEntry;
+  }
+  return { available: reason === "", reason, readable, formatSupported, entryAvailable };
+}
+
+/**
  * **还没发出**时，一个真实附件已经知道的读取事实。
  *
- * 只陈述两件此刻就能确定的事：
- *   1. 本地能不能直接预览（格式事实）；
+ * 只陈述此刻就能确定的事：
+ *   1. 眼下能不能预览（可读状态 + 格式 + 当前入口，三件事一起裁决）；
  *   2. 已知限制 / 会怎么读（由本次链路的真实能力决定，不承诺一定看见 / 听见）。
  * 交付、转写、抽样一律**等本轮真实回执**——草稿阶段绝不说「已交付」。
  */
 export interface AttachmentMediaPreparationFacts {
   kind: MediaKind;
   kindLabel: string;
-  /** 这种格式能不能在 QIO 里直接预览（与「模型实际收到」是两件事） */
+  /** 眼下能不能在 QIO 里预览（状态可读 + 格式支持 + 当前上下文有入口） */
   previewable: boolean;
+  /** 不可预览时的具体原因；可预览时是空串 */
+  previewReason: string;
+  /** 三个原始事实（摘要 / 详情 / 按钮共用的唯一来源） */
+  preview: AttachmentPreviewAvailability;
   /** 放文件名旁的短事实 */
   brief: string;
   /** 展开后逐条说明的限制 / 会怎么读 */
@@ -154,17 +241,20 @@ export interface AttachmentMediaPreparationFacts {
  * 草稿 / 待发附件：按它自己的媒体类型给出**逐文件**事实（不再在输入区列三条泛化说明）。
  *
  * `sendable` 由调用方按 AttachmentRef 的既有发送口径传入（ready 且未 unconfirmed）；
+ * `previewEntryAvailable` 说明当前上下文有没有预览入口（输入区没有）。
  * 未就绪时只说「不会随下一条发出」，不假装它会发出去。
  */
 export function attachmentMediaPreparationOf(
-  attachment: { name?: string | null; mediaKind?: string | null },
-  options: { sendable?: boolean } = {},
+  attachment: AttachmentRef,
+  options: { sendable?: boolean; previewEntryAvailable?: boolean } = {},
 ): AttachmentMediaPreparationFacts | null {
   const kind = mediaKindOfAttachment(attachment);
   if (!kind) return null;
   const kindLabel = MEDIA_KIND_LABELS[kind];
-  const previewable = mediaPreviewable(attachment.name);
-  const previewText = previewable ? "可本地预览" : "不能内联预览";
+  const preview = attachmentPreviewAvailabilityOf(attachment, {
+    entryAvailable: options.previewEntryAvailable === true,
+  });
+  const previewText = preview.available ? "可本地预览" : preview.reason;
   const sendable = options.sendable !== false;
   const briefTail =
     kind === "video"
@@ -176,8 +266,15 @@ export function attachmentMediaPreparationOf(
     ? kindLabel + " · " + previewText + " · " + briefTail
     : kindLabel + " · " + previewText + " · 还没有准备好，不会随下一条发出";
   const limits: string[] = [MEDIA_CAPABILITY_HINT[kind]];
-  if (!previewable) limits.push(MEDIA_PREVIEW_UNAVAILABLE[kind]);
-  return { kind, kindLabel, previewable, brief, limits };
+  return {
+    kind,
+    kindLabel,
+    previewable: preview.available,
+    previewReason: preview.reason,
+    preview,
+    brief,
+    limits,
+  };
 }
 
 export interface MediaFact {
@@ -213,7 +310,12 @@ export interface MediaFactInput {
   notes?: string[];
 }
 
-/** 这种文件名对应的格式能不能在 QIO 里直接预览（只用于选择呈现方式，不代表能读内容）。 */
+/**
+ * **只回答格式能力**：这种扩展名在 QIO 里有没有内联渲染器。
+ *
+ * 不代表此刻读得到（状态可能是 prepared / missing / failed），也不代表当前上下文
+ * 有预览入口 —— 实际可用性一律走 attachmentPreviewAvailabilityOf。
+ */
 export function mediaPreviewable(name: string | null | undefined): boolean {
   return previewKindOf(String(name ?? "")) !== "unsupported";
 }

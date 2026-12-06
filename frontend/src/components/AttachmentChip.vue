@@ -26,9 +26,9 @@ import {
 import {
   MEDIA_KIND_LABELS,
   attachmentMediaPreparationOf,
+  attachmentPreviewAvailabilityOf,
   mediaFactsOf,
   mediaKindOfAttachment,
-  mediaPreviewable,
   type AttachmentMediaPreparationFacts,
   type MediaFactInput,
 } from "./mediaFacts";
@@ -36,6 +36,13 @@ import {
 const props = defineProps<{
   attachment: AttachmentRef;
   busy?: boolean;
+  /**
+   * **当前上下文有没有「在右侧只读预览」的入口**（消息区在预览桥接线后传 true；
+   * 输入区没有这个入口，不传）。
+   *
+   * 它只代表入口，不代表这个附件真的能预览：最终判据是可读状态 + 格式能力 + 入口，
+   * 三者合起来由 attachmentPreviewAvailabilityOf 统一裁决。
+   */
   previewable?: boolean;
   /**
    * 这个 chip 在哪："draft"（输入区待发，默认）只陈述已经知道的准备 / 预览与不可用能力；
@@ -80,7 +87,10 @@ const mediaKind = computed(() => mediaKindOfAttachment(props.attachment));
 /** 草稿：准备 / 预览 / 已知限制（不承诺交付） */
 const preparation = computed<AttachmentMediaPreparationFacts | null>(() =>
   isDraft.value
-    ? attachmentMediaPreparationOf(props.attachment, { sendable: isSendable(props.attachment) })
+    ? attachmentMediaPreparationOf(props.attachment, {
+        sendable: isSendable(props.attachment),
+        previewEntryAvailable: props.previewable === true,
+      })
     : null,
 );
 
@@ -88,8 +98,16 @@ const preparation = computed<AttachmentMediaPreparationFacts | null>(() =>
 const receiptFacts = computed(() =>
   (props.mediaFacts ?? []).map((raw) => ({ raw, fact: mediaFactsOf(raw) })),
 );
-/** 这种格式能不能本地预览（与「模型实际收到」是两件事；不要与 previewable 这个 prop 重名） */
-const canPreviewLocally = computed(() => mediaPreviewable(props.attachment.name));
+/**
+ * 此刻**实际**能不能预览：可读状态（ready / changed）+ 格式能力 + 当前上下文入口。
+ * 摘要、详情、预览按钮都只用这一个事实，不各写一套。
+ */
+const previewAvailability = computed(() =>
+  attachmentPreviewAvailabilityOf(props.attachment, {
+    entryAvailable: props.previewable === true,
+  }),
+);
+const canPreviewLocally = computed(() => previewAvailability.value.available);
 const sentText = computed(() =>
   props.sentWithTurn === true
     ? "已随本轮发送"
@@ -120,7 +138,7 @@ const detailLines = computed<string[]>(() => {
     lines.push(
       canPreviewLocally.value
         ? "本地预览：可用（只代表能在 QIO 里看，不代表模型收到）"
-        : "本地预览：不可用（这种格式不能内联查看）",
+        : "本地预览：不可用 · " + previewAvailability.value.reason,
     );
     lines.push(...prep.limits);
     lines.push("交付：还没有交付事实——发送后按本轮真实回执说明");
@@ -134,7 +152,7 @@ const detailLines = computed<string[]>(() => {
   lines.push(
     canPreviewLocally.value
       ? "本地预览：可用（与模型是否收到内容无关）"
-      : "本地预览：不可用（这种格式不能内联查看）",
+      : "本地预览：不可用 · " + previewAvailability.value.reason,
   );
   if (!receiptFacts.value.length && mediaKind.value) {
     lines.push("这一轮没有留下媒体读取事实（可能只加载了元数据），不据此推断是否交付");
@@ -238,11 +256,12 @@ function formatFactTime(iso: string | undefined): string {
     </span>
 
     <span class="chip-actions">
-      <!-- 主操作：在右侧只读预览（仅在消息上下文提供） -->
+      <!-- 主操作：在右侧只读预览（只有真的读得到、格式支持且当前上下文有入口才出现） -->
       <button
-        v-if="previewable"
+        v-if="canPreviewLocally"
         class="act preview-open"
         type="button"
+        data-test="attach-preview"
         :disabled="busy"
         :aria-label="'在右侧预览附件 ' + attachment.name"
         v-qio-tip="'在右侧只读预览（不改源文件）'"

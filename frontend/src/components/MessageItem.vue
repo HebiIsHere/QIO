@@ -5,7 +5,7 @@ import MarkdownContent from "./MarkdownContent.vue";
 import ToolCreationCard from "./ToolCreationCard.vue";
 import IntentExecutionMessage from "./IntentExecutionMessage.vue";
 import AttachmentChip from "./AttachmentChip.vue";
-import { mediaFactsOf } from "./mediaFacts";
+import { attachmentPreviewAvailabilityOf, mediaFactsOf } from "./mediaFacts";
 import { fileReadFailureOf } from "./toolFailureFacts";
 import { splitSystemAnnotation, useSessionStore } from "../stores/session";
 import { useEventStore } from "../stores/events";
@@ -17,7 +17,6 @@ import {
   locateExecutionTask,
 } from "./conversation/taskLocator";
 import {
-  canPreviewAttachment,
   hasConversationPreviewOpener,
   hasConversationReplyCodeOpener,
   openConversationPreview,
@@ -345,10 +344,22 @@ function previewCodeBlock(block: CodeBlockRef): void {
   // 成功不弹说明：右侧预览打开本身就是反馈；只在真的没接上时保留失败原因。
   replyCodeNotice.value = ok ? "" : "右侧预览还没有接上（不会打开空白面板）";
 }
+/**
+ * 这个附件此刻**实际**能不能预览：可读状态 + 格式能力 + 当前上下文入口
+ * （与 AttachmentChip 使用同一份共享事实，不在消息区另写一套）。
+ */
+function previewAvailabilityOf(attachment: MessageAttachment) {
+  return attachmentPreviewAvailabilityOf(attachment, { entryAvailable: previewAvailable });
+}
 function canPreview(attachment: MessageAttachment): boolean {
-  return previewAvailable && canPreviewAttachment({ name: attachment.name });
+  return previewAvailabilityOf(attachment).available;
 }
 function previewOne(attachment: MessageAttachment): void {
+  if (!canPreview(attachment)) {
+    // 入口事件即使误触发也不打开空白面板：把真实原因留在这一行。
+    attachNotice.value = "这个附件现在不能预览：" + previewAvailabilityOf(attachment).reason;
+    return;
+  }
   const ok = openConversationPreview(
     previewTargetForAttachment({
       id: attachment.id,
@@ -655,7 +666,7 @@ function removeOne(id: string) {
             :attachment="a"
             context="message"
             :busy="attachBusyId === a.id"
-            :previewable="canPreview(a)"
+            :previewable="previewAvailable"
             :media-facts="mediaFactsForAttachment(a.id)"
             :sent-with-turn="sentWithTurn"
             @open="openOne"

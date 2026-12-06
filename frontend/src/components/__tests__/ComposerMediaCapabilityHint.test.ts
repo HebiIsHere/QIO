@@ -28,8 +28,9 @@ function ref(over: Partial<AttachmentRef> = {}): AttachmentRef {
   };
 }
 
-function chip(attachment: AttachmentRef) {
-  return mount(AttachmentChip, { props: { attachment } });
+/** 传 previewable 表示当前上下文真的提供预览入口（输入区没有，消息区由预览桥决定）。 */
+function chip(attachment: AttachmentRef, extra: { previewable?: boolean } = {}) {
+  return mount(AttachmentChip, { props: { attachment, ...extra } });
 }
 
 function brief(w: ReturnType<typeof chip>): string {
@@ -72,7 +73,7 @@ describe("逐文件能力事实：每个文件只说自己这一类", () => {
 
 describe("草稿只陈述已经知道的准备 / 预览与不可用能力", () => {
   it("图片：说明本地可预览与「发出后才知道是否交付」，绝不提前说已交付 / 已理解", () => {
-    const w = chip(ref({ name: "示意图.png" }));
+    const w = chip(ref({ name: "示意图.png" }), { previewable: true });
     const text = w.text();
     expect(brief(w)).toContain("可本地预览");
     expect(brief(w)).toContain("发出后才知道是否交付");
@@ -125,7 +126,7 @@ describe("草稿只陈述已经知道的准备 / 预览与不可用能力", () =
 
 describe("本地可预览与模型实际收到是两个事实", () => {
   it("预览可用不会说成已交付；两条事实分开显示", () => {
-    const w = chip(ref({ name: "示意图.png" }));
+    const w = chip(ref({ name: "示意图.png" }), { previewable: true });
     const detail = w.find('[data-test="attach-fact-details"]').text();
     expect(detail).toContain("本地预览：可用");
     expect(detail).toContain("不代表模型收到");
