@@ -3720,6 +3720,32 @@ defineExpose({
   },
 });
 
+/* --------------------------------------------------------------------------
+ * 卡片引用「相关对话」→ 展开原板对话并按消息 id 定位（R29 契约 §3.3）。
+ *
+ * 画布不持有会话实例，也不该自己滚动消息：这里只按既有的显示态桥接约定
+ * （与 locate-card / locate-preview 同一个模式）把意图发出去，由页面壳展开
+ * 互动对话并调用消息流的 revealMessage。**不改任何板面状态**。
+ * ------------------------------------------------------------------------ */
+function onOpenReferenceMessage(payload: {
+  messageId?: string;
+  refId?: string;
+  boardId?: string;
+  topicId?: string;
+}): void {
+  const messageId = String(payload?.messageId ?? "").trim();
+  if (!messageId) return;
+  window.dispatchEvent(
+    new CustomEvent("qio:interactive:reveal-message", {
+      detail: {
+        messageId,
+        refId: String(payload?.refId ?? ""),
+        boardId: String(payload?.boardId ?? ""),
+        topicId: String(payload?.topicId ?? ""),
+      },
+    }),
+  );
+}
 // --- 待审批预览：定位事件 --------------------------------------------------
 
 interface LocatePreviewDetail {
@@ -4053,6 +4079,7 @@ onBeforeUnmount(() => {
             @leave-group="onCardLeaveGroup"
             @join-group="onCardJoinGroup"
             @material-preview="onCardMaterialPreview"
+            @open-reference-message="onOpenReferenceMessage"
           />
 
           <BoardLinkLayer

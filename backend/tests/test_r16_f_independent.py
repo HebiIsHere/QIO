@@ -213,13 +213,13 @@ def _apply_or_exc(service, transition):
 
 
 def test_migration_83_84_create_frozen_objects(tmp_path):
-    assert SCHEMA_VERSION == 84, "SCHEMA_VERSION 应为 84（§14.9：补偿版本=max 迁移版本）"
-    assert COMPENSATION_VERSION == 84, "COMPENSATION_VERSION 应为 84"
+    assert SCHEMA_VERSION == 88, "SCHEMA_VERSION 应为 88（§14.9：补偿版本=max 迁移版本）"
+    assert COMPENSATION_VERSION == 88, "COMPENSATION_VERSION 应为 88"
     conn = connect(tmp_path / "m83.db")
     version = apply_migrations(conn)
-    assert version == 84
+    assert version == 88
     row = conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()
-    assert int(row["v"]) == 84
+    assert int(row["v"]) == 88
     assert _table_exists(conn, "position_state")
     assert _table_exists(conn, "navigation_commands")
 
@@ -306,9 +306,9 @@ def test_compensation_84_restores_missing_r16_objects(tmp_path):
     assert _table_exists(conn, "navigation_commands")
     conn.execute("DROP TABLE navigation_commands")
     conn.execute("DROP TABLE position_state")
-    apply_migrations(conn)  # 版本已是 83；缺失对象由补偿 84 重放
-    assert _table_exists(conn, "position_state"), "补偿 84 没有重建 position_state"
-    assert _table_exists(conn, "navigation_commands"), "补偿 84 没有重建 navigation_commands"
+    apply_migrations(conn)  # 版本已是最新；缺失对象由补偿 88 重放（其中包含 83/84 的建对象语句）
+    assert _table_exists(conn, "position_state"), "补偿 88 没有重建 position_state"
+    assert _table_exists(conn, "navigation_commands"), "补偿 88 没有重建 navigation_commands"
     service = _service(conn)
     service.ensure_identity()
     assert isinstance(service.read()["position_version"], int)

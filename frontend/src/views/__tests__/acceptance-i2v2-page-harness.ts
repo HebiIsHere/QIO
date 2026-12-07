@@ -11,6 +11,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { defineComponent, h } from "vue";
 import InteractiveView from "../InteractiveView.vue";
 import * as api from "../../services/interactive";
+import { api as coreApi } from "../../services/api";
 import * as attachmentsApi from "../../services/attachments";
 import { useInteractiveStore } from "../../stores/interactive";
 import { emptyState } from "../../interactive/board";
@@ -87,6 +88,26 @@ export function stubServices() {
     } as never),
     fetchExecutions: vi.spyOn(api, "fetchExecutions").mockResolvedValue({ executions: [] } as never),
     fetchAcceptance: vi.spyOn(api, "fetchAcceptance").mockResolvedValue({ acceptance: null } as never),
+    // R29：互动页订阅会话话题后，测试里不能让它读到真实后端的会话上下文；
+    // 返回「还没有确定话题」的权威空快照（页面据此不自动换板）。
+    getSessionContext: vi.spyOn(coreApi, "getSessionContext").mockResolvedValue({
+      topic_id: null,
+      topic_name: null,
+      anchor_fragment: null,
+      messages: [],
+      tool_records: [],
+      turn_facts: [],
+      has_more: false,
+      next_before: null,
+    } as never),
+    getSessionMessagesBefore: vi.spyOn(coreApi, "getSessionMessagesBefore").mockResolvedValue({
+      topic_id: null,
+      messages: [],
+      tool_records: [],
+      turn_facts: [],
+      has_more: false,
+      next_before: null,
+    } as never),
     fetchIntentViews: vi.spyOn(api, "fetchIntentViews").mockResolvedValue({
       available: true,
       source: "service",
@@ -156,10 +177,13 @@ export function mountInteractivePage(board?: BoardState, options: MountPageOptio
 
 /** 等页面上的异步读取（store.load → loadIntents → 恢复面板）落定。 */
 export async function settlePage(wrapper: VueWrapper): Promise<void> {
-  await flushPromises();
-  await wrapper.vm.$nextTick();
-  await flushPromises();
-  await wrapper.vm.$nextTick();
+  // 页面挂载后要依次完成：store.load（板面/草稿/任务/意图视图）→ 恢复面板 → 渲染。
+  // R29 给页面增加了转场身份/话题绑定的初始化，异步链更长；这里按「排到稳定」多等几轮，
+  // 不放宽任何断言（只解决「读到了但断言时机早了一拍」的时序抖动）。
+  for (let round = 0; round < 6; round += 1) {
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+  }
 }
 
 /** 给虚拟意图卡片定位（data-intent-id 在虚拟卡与旧预览上都存在，这里只取虚拟卡）。 */

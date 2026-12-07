@@ -1,0 +1,22 @@
+﻿# R29 修复轮 A 定向验证（真实输出）
+时间：2026-12-07 22:31:27
+分支：r29/fix-a-transition  基线：68b24bf4
+
+## 1) 定向 vitest（组件 + composable）
+命令：npx vitest run src/components/interactive/__tests__/r29-transition-component.test.ts src/composables/__tests__/r29-board-transition.test.ts
+
+ RUN  v4.1.10 D:/qio-dev/r29-fa/frontend
+
+ ✓ src/composables/__tests__/r29-board-transition.test.ts (17 tests) 23ms
+ ✓ src/components/interactive/__tests__/r29-transition-component.test.ts (16 tests) 511ms
+
+ Test Files  2 passed (2)
+      Tests  33 passed (33)
+   Start at  22:31:29
+   Duration  3.61s (transform 953ms, setup 35ms, import 1.15s, tests 534ms, environment 4.28s)
+
+vitest exit code: 0
+
+## 2) vue-tsc --noEmit（全前端类型检查）
+(无输出)
+vue-tsc exit code: 0

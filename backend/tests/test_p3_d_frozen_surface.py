@@ -28,6 +28,8 @@ BOARD_TOOLS = (
     "board_group_cards",
     "board_order_group",
     "board_add_link",
+    # R29：卡片引用工具是阶段三冻结面的一次显式扩展（契约 §3.4）
+    "reference_board_cards",
     "board_finish_intent",
 )
 
@@ -360,6 +362,8 @@ def test_board_turn_context_is_frozen_and_bounded():
     assert fields == {
         "turn_id", "mode", "board_id", "submission_id", "topic_id", "attempt",
         "intent_ids", "authorized_scopes",
+        # R29：卡片引用必须挂到本轮真实用户消息（程序写入，模型不可覆盖）
+        "user_message_id",
     }
     assert dataclasses.is_dataclass(BoardTurnContext)
     context = BoardTurnContext(turn_id="t1", mode="interactive", board_id="b1")

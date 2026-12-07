@@ -403,7 +403,7 @@ let focusTopicListAfterExpand = false;
 const focusedTopicId = ref<string | null>(null);
 /** 管理区状态回传给根元素的只读验收属性（data-tab / data-view），不参与布局 */
 const manageTab = ref<"memory" | "knowledge" | "entity">("memory");
-const manageView = ref<"tabs" | "pending" | "records" | "search">("tabs");
+const manageView = ref<"tabs" | "pending" | "records" | "search" | "cardref">("tabs");
 /** 「待处理」真实数量：角标的唯一来源（B 的 store；读取失败时保留上一次的值） */
 const pendingStore = usePlanetPendingStore();
 /** 锚点切换（继续讨论 / 从这里继续）的进行中与失败原因：唯一定义处 */
@@ -831,7 +831,7 @@ onUnmounted(() => {
 /** 管理区状态回传（根元素上的 data-tab / data-view 只读读数） */
 function onManageState(state: {
   tab: "memory" | "knowledge" | "entity";
-  view: "tabs" | "pending" | "records" | "search";
+  view: "tabs" | "pending" | "records" | "search" | "cardref";
 }) {
   manageTab.value = state.tab;
   manageView.value = state.view;

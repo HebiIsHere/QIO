@@ -1,0 +1,24 @@
+{
+  "chipsBefore": [
+    "转场三段 · 第 1 版",
+    "讨论记录 · 第 1 版"
+  ],
+  "rebind": {
+    "panelVersionAfter": "第 2 版",
+    "chipAfter": "讨论记录（第2版） · 第 2 版",
+    "archiveId": "arch_r29fix_c1_v2",
+    "serverArchiveId": "arch_r29fix_c1_v2",
+    "serverContentVersion": 2,
+    "serverContent": "第2版正文：改绑验收，应与第1版不同。"
+  },
+  "detach": {
+    "chipsAfter": 1,
+    "panelAfter": 0,
+    "serverRef2State": "detached"
+  },
+  "reload": {
+    "chipsAfter": 1,
+    "chipText": "讨论记录（第2版） · 第 2 版"
+  },
+  "consoleErrors": []
+}

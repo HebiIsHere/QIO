@@ -104,6 +104,24 @@ export function fetchBoardState(boardId: string): Promise<BoardStateResponse> {
   return request(`${BASE}/boards/${encodeURIComponent(boardId)}/state`);
 }
 
+/**
+ * 话题—板绑定（契约 docs/multi-board-20261207-contract.md §2.4）：一个话题一块板。
+ *
+ * 服务端只解析 / 按需建立绑定，**不返回整板内容**；板面内容仍走 fetchBoardState。
+ * 未知话题 404 topic_not_found、节点不是话题 409 not_a_topic（原样抛出，界面如实显示）。
+ */
+export interface TopicBoard {
+  topicId: string;
+  topicName: string;
+  boardId: string;
+  created: boolean;
+  stateVersion?: number;
+}
+
+export function resolveTopicBoard(topicId: string): Promise<TopicBoard> {
+  return request(`${BASE}/topics/${encodeURIComponent(topicId)}/board`);
+}
+
 /** 板面清单里的一项（服务端事实：id + 标题）。 */
 export interface BoardSummary {
   id: string;
@@ -144,10 +162,17 @@ export function saveBoardState(
   state: BoardState,
   reason = "op",
   confirm?: { checkId: string; stateVersion?: number },
+  /** R29 §2.4：这块板面所属的真实话题；带上它服务端才能做归属核对（不传 = 旧客户端行为） */
+  topicId?: string,
 ): Promise<SaveBoardStateResult> {
   return request(`${BASE}/boards/${encodeURIComponent(boardId)}/state`, {
     method: "PUT",
-    body: JSON.stringify({ state, reason, ...(confirm ? { confirm } : {}) }),
+    body: JSON.stringify({
+      state,
+      reason,
+      ...(confirm ? { confirm } : {}),
+      ...(topicId ? { topicId } : {}),
+    }),
   });
 }
 
@@ -171,6 +196,8 @@ export function submitBoard(
   confirmedCheckId?: string,
   clientRequestId?: string,
   view?: FrozenView | null,
+  /** R29 §2.4：这次提交所属的真实话题（归属核对用；不传 = 旧客户端行为） */
+  topicId?: string,
 ): Promise<SubmissionResult> {
   return request(`${BASE}/boards/${encodeURIComponent(boardId)}/submissions`, {
     method: "POST",
@@ -183,6 +210,7 @@ export function submitBoard(
       ...(baseStateVersion !== undefined ? { baseStateVersion } : {}),
       ...(confirmedCheckId ? { confirmedCheckId } : {}),
       ...(clientRequestId ? { clientRequestId } : {}),
+      ...(topicId ? { topicId } : {}),
     }),
   });
 }

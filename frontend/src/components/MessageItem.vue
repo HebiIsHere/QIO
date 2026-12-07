@@ -5,6 +5,7 @@ import MarkdownContent from "./MarkdownContent.vue";
 import ToolCreationCard from "./ToolCreationCard.vue";
 import IntentExecutionMessage from "./IntentExecutionMessage.vue";
 import AttachmentChip from "./AttachmentChip.vue";
+import CardReferenceChip from "./CardReferenceChip.vue";
 import { attachmentPreviewAvailabilityOf, mediaFactsOf } from "./mediaFacts";
 import { fileReadFailureOf } from "./toolFailureFacts";
 import { splitSystemAnnotation, useSessionStore } from "../stores/session";
@@ -23,6 +24,7 @@ import {
   openConversationReplyCode,
   previewTargetForAttachment,
 } from "./conversation/previewBridge";
+import { normalizeCardRefs, type CardReferenceSummary } from "../services/cardReferences";
 import {
   addPendingAttachment,
   pickBrowserFile,
@@ -36,6 +38,16 @@ import {
 } from "../services/attachments";
 
 const props = defineProps<{ message: StreamMessage; showTopic?: boolean }>();
+/**
+ * 卡片引用（R29 契约 §3.3）：服务端随消息返回的轻量摘要，可能不存在。
+ * 这里只读不写 —— StreamMessage 的形状由主 Agent 维护，本组件按「可选字段」消费，
+ * 旧消息 / 老后端没有这个字段时什么都不渲染。
+ */
+const emit = defineEmits<{ (e: "open-card-ref", reference: CardReferenceSummary): void }>();
+const cardRefs = computed<CardReferenceSummary[]>(() => {
+  const raw = (props.message as unknown as { cardRefs?: unknown; card_refs?: unknown });
+  return normalizeCardRefs(raw.cardRefs ?? raw.card_refs);
+});
 const session = useSessionStore();
 const events = useEventStore();
 const ui = useUiStore();
@@ -644,6 +656,23 @@ function removeOne(id: string) {
         <div class="plain">{{ message.content }}</div>
       </div>
       <!--
+        卡片引用（R29 契约 §3.3）：只在**消息内容末尾**渲染，不进正文 Markdown、
+        不占全局栏；普通对话与互动对话共用这一处（两边的消息流是同一个组件）。
+      -->
+      <div
+        v-if="cardRefs.length"
+        class="card-ref-row"
+        data-qio-fit
+        data-test="message-card-refs"
+      >
+        <CardReferenceChip
+          v-for="reference in cardRefs"
+          :key="reference.refId"
+          :reference="reference"
+          @open="emit('open-card-ref', $event)"
+        />
+      </div>
+      <!--
         附件行（契约 §1.6）：显示与「打开 / 重新定位 / 重试 / ×」入口由 C 的
         AttachmentChip 负责，这里把事件接到真实动作，并把结果就地反馈。
       -->
@@ -997,6 +1026,20 @@ function removeOne(id: string) {
           {{ replyCodeNotice }}
         </p>
       </div>
+      <!-- 回答末尾的卡片引用：与用户消息同一条渲染路径（只在内容末尾，不在正文里） -->
+      <div
+        v-if="cardRefs.length"
+        class="card-ref-row"
+        data-qio-fit
+        data-test="message-card-refs"
+      >
+        <CardReferenceChip
+          v-for="reference in cardRefs"
+          :key="reference.refId"
+          :reference="reference"
+          @open="emit('open-card-ref', $event)"
+        />
+      </div>
       <!--
         系统核对注记 = 后端事实，独立成块（不进正文 Markdown）：
         正文与注记各出现一次，也不参与打字机动画（它是在回答落定之后才到的）。
@@ -1229,6 +1272,19 @@ function removeOne(id: string) {
   display: inline-flex;
   align-items: center;
   max-width: 100%;
+}
+/*
+  卡片引用行：消息内容末尾的一排胶囊。左对齐贴正文起始边，
+  与附件行（右对齐）区分：附件属于这条消息，引用属于正文里讨论的对象。
+*/
+.card-ref-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+  max-width: 100%;
+  min-width: 0;
 }
 /* 附件操作的结果（打开 / 重新定位 / 重试）：留住，不静默 */
 .attach-notice {

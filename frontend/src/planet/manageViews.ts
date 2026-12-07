@@ -9,8 +9,11 @@ import type { EntityCard, KnowledgeItem, TopicFingerprint } from "../services/ap
 
 /** 管理区三标签页（契约 §3.5：不是三栏同时展开） */
 export type ManageTab = "memory" | "knowledge" | "entity";
-/** 管理内容区当前承载的视图：三标签 / 待处理 / 整理记录 / 全局搜索 */
-export type ManageView = "tabs" | "pending" | "records" | "search";
+/**
+ * 管理内容区当前承载的视图：三标签 / 待处理 / 整理记录 / 全局搜索 /
+ * 卡片引用预览（R29：从讨论记录里点开一条引用后**深入一层**，记忆页原地保活）。
+ */
+export type ManageView = "tabs" | "pending" | "records" | "search" | "cardref";
 /** 页面工具行 + 外部入口能请求的落点 */
 export type PlanetInitialTab = "topic" | "knowledge" | "entity" | "memory";
 

@@ -1153,4 +1153,31 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
   `GET /api/recovery/records`；旧前端忽略未知事件（保持现状），新前端 + 旧后端仍靠既有连接/RESYNC 刷新。
   详见 `docs/topic-unify-r19-contract-20261111.md` 与 `docs/topic-unify-r19-20261111.md`。
 
+## 23. 多板与话题转场（R29，2026-12-07）
+
+本节只补结构契约，不改变 §21/§22 的唯一导航权威。完整接口见
+`docs/multi-board-20261207-contract.md`。
+
+- **一话题一板**：追加表 `topic_boards(topic_id PK, board_id UNIQUE)`（迁移 85/86）。
+  `interactive/board_store.py` 是唯一解析入口：只接受真实 `nodes.type='topic'`，按确定性
+  `board_id = tb_<sha1(topic_id)[:16]>` 在**同一事务**里 `ensure_board` + `INSERT OR IGNORE` 绑定并重查；
+  并发解析收敛到同一板面；既有未绑定板不推断归属、不拆分、不清空。HTTP 解析入口
+  `GET /api/interactive/topics/{topic_id}/board` 只解析/按需建绑定，不返回整板内容；
+  `PUT /state`、`POST /submissions` 与聊天发送入口核对 `topicId` 归属（409 `board_topic_mismatch` 零写入）。
+  互动消息仍按既有 `turn.board_topic_id` 归属话题，与普通对话共享同一讨论记录。
+- **卡片引用**：追加表 `interactive_card_archives`（同板同卡同内容版本唯一、同内容哈希复用）与
+  `interactive_message_card_refs`（同消息同归档唯一，`state=detached` 只解绑本条）。内容版本只随
+  **内容**变化（文字/材料身份与字节/链接/代码），移动、缩放、参与开关、重复引用不增版；归档与关联
+  同事务，`readable/retryable/cleaned` 分别表示可读、暂时读不到可重试、已按既有清理规则移除（只标题）。
+  消息历史/片段接口只附轻量 `cardRefs`（refId/archiveId/cardId/version/title/kind/availability）；
+  `GET /api/fragments/{id}/messages?card_id=` 在 SQL 中按真实整话题分页过滤。模型侧只有第 13 个板面工具
+  `reference_board_cards`，身份来自 `interactive.runtime` 可信上下文，服务端校验消息/板/卡/版本/参与范围。
+  历史卡片进入上下文走 `services/context.py` 的 `card_references` 块（只读、有界），当前版参与状态仍由
+  既有可见范围规则决定。
+- **前端身份与转场**：`stores/boardSwitch` 只登记「已批准的操作身份」，`events.ts` 只在
+  `acceptPositionState` 接受且 `origin=topic_operation` 时消费一次；转场组件
+  `BoardTopicTransition.vue` 以 `[data-im="interactive-stage"]` 为几何来源，临时挂载同一个
+  `usePlanetScene`（不新建常驻场景），三段 800/920/800ms，主轨迹非线性，减少动态/无 WebGL/投影失败
+  降级为同位置即时切换；导航权威始终是 session/events，动效只展示。
+
 

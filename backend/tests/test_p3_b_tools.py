@@ -64,7 +64,7 @@ def _intent(conn, *, scope: dict, **overrides) -> dict:
 
 def test_tool_registry_uses_frozen_sources(env):
     _conn, _app, tools, _card, _hidden = env
-    assert len(tools) == 12
+    assert len(tools) == 13
     assert set(tools) == set(tool_models.TOOL_ARG_MODELS)
     assert set(tool_models.READ_ONLY_TOOLS) == {"board_inspect", "board_read_cards"}
     for name, tool in tools.items():

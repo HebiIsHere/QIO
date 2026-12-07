@@ -42,7 +42,8 @@ FROZEN_PROMPT_KEYS = {
     "STRUCTURED_REPAIR_SYSTEM",
 }
 
-# 契约 §3 建议的 17 个结构化上下文 key；§2.1 又要求 CONTEXT_LABELS 恰好是这 17 个。
+# 契约 §3 建议的结构化上下文 key；§2.1 要求 CONTEXT_LABELS 恰好是这一组。
+# R29 追加 card_references（讨论中引用过的卡片历史版本，只读有界）。
 FROZEN_CONTEXT_KEYS = {
     "memory",
     "current_topic",
@@ -60,6 +61,7 @@ FROZEN_CONTEXT_KEYS = {
     "latest_materials",
     "subtask",
     "tool_feedback",
+    "card_references",
     "limits",
 }
 
@@ -104,11 +106,11 @@ def test_prompts_has_all_frozen_keys_and_non_empty_text():
     assert not empty, f"契约 §2.1：这些固定文案为空：{empty}"
 
 
-def test_context_labels_are_exactly_the_frozen_17_keys():
-    """§2.1/§3：CONTEXT_LABELS 恰好 17 个 key（固定上下文标签唯一来源）。"""
+def test_context_labels_are_exactly_the_frozen_keys():
+    """§2.1/§3：CONTEXT_LABELS 恰好是冻结的 key 集合（固定上下文标签唯一来源）。"""
     assert isinstance(prompts.CONTEXT_LABELS, dict), "契约 §2.1：CONTEXT_LABELS 必须是 dict"
     assert set(prompts.CONTEXT_LABELS) == FROZEN_CONTEXT_KEYS, (
-        "契约 §2.1/§3：CONTEXT_LABELS key 集合必须等于冻结的 17 个；"
+        "契约 §2.1/§3：CONTEXT_LABELS key 集合必须等于冻结的集合（R29 起 18 个）；"
         f"缺少={sorted(FROZEN_CONTEXT_KEYS - set(prompts.CONTEXT_LABELS))}，"
         f"多出={sorted(set(prompts.CONTEXT_LABELS) - FROZEN_CONTEXT_KEYS)}"
     )

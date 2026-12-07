@@ -18,6 +18,7 @@ save_board 返回 {"seq", "savedAt", "state", "pending"}：
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 from typing import Any, Mapping
 
@@ -725,4 +726,189 @@ def write_board_cas(
         "state": payload,
         "result": result,
         "pending": pending,
+    }
+
+
+# ---------------------------------------------------------------------------
+# R29 §2.2：一话题一板（话题—板绑定）
+#
+# 契约：docs/multi-board-20261207-contract.md §2。三条不许绕过的规则：
+#
+# 1. 板面按**真实 topic_id** 解析：一个话题只有一块板，同一话题的普通对话与
+#    互动对话共用这一块板的讨论记录；
+# 2. 既有未绑定板**原样保留**：这里不回填、不推断归属、不拆分、不清空，也绝不
+#    把话题落到默认板（`board_default`）上；
+# 3. 并发解析必须收敛到同一个 board_id：板面 id 用确定性 id
+#    `tb_<sha1(topic_id)[:16]>`，`INSERT OR IGNORE` 之后重新 SELECT 绑定行。
+# ---------------------------------------------------------------------------
+
+#: 话题板面 id 前缀（只用于可读命名，不参与任何判断）。
+TOPIC_BOARD_PREFIX = "tb_"
+
+
+class TopicNotFound(ValueError):
+    """真实话题节点不存在（未知 id）：不创建节点、不建板、绝不落到默认板。"""
+
+
+class NotATopic(ValueError):
+    """节点存在但不是 topic（user / entity）：不绑定、不建板。"""
+
+
+def topic_board_id(topic_id: str) -> str:
+    """话题的**确定性**板面 id：同一话题在任何进程、任何时刻都算出同一个 id。
+
+    并发收敛的唯一依据：两个请求同时解析同一个话题时都只可能建这一块板，
+    `INSERT OR IGNORE` 后再重新 SELECT 绑定行，双方拿到同一个 board_id。
+    """
+    digest = hashlib.sha1(str(topic_id or "").strip().encode("utf-8")).hexdigest()
+    return f"{TOPIC_BOARD_PREFIX}{digest[:16]}"
+
+
+def _topic_node(conn: sqlite3.Connection, topic_id: str) -> sqlite3.Row:
+    """真实话题节点；不存在 → TopicNotFound，存在但不是话题 → NotATopic（不混用）。"""
+    key = str(topic_id or "").strip()
+    row = conn.execute("SELECT id, type, name FROM nodes WHERE id = ?", (key,)).fetchone()
+    if row is None:
+        raise TopicNotFound(f"没有这个话题：{key or '（空 id）'}")
+    node_type = str(row["type"] or "")
+    if node_type != "topic":
+        raise NotATopic(f"节点 {key} 不是话题（{node_type}）：只有真实话题才能绑定板面")
+    return row
+
+
+def _board_summary(conn: sqlite3.Connection, board_id: str | None) -> dict | None:
+    if not board_id:
+        return None
+    row = conn.execute(
+        "SELECT id, title, created_at, updated_at FROM boards WHERE id = ?", (board_id,)
+    ).fetchone()
+    if row is None:
+        return None
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "createdAt": row["created_at"],
+        "updatedAt": row["updated_at"],
+    }
+
+
+def board_of_topic(conn: sqlite3.Connection, topic_id: str) -> str | None:
+    """话题已绑定的板面 id；未绑定 / 未知话题返回 None（不创建任何行）。"""
+    row = conn.execute(
+        "SELECT board_id FROM topic_boards WHERE topic_id = ?",
+        (str(topic_id or "").strip(),),
+    ).fetchone()
+    return str(row["board_id"]) if row is not None else None
+
+
+def topic_of_board(conn: sqlite3.Connection, board_id: str) -> str | None:
+    """板面已绑定的话题 id；未绑定板返回 None（既有未绑定板原样保留）。"""
+    row = conn.execute(
+        "SELECT topic_id FROM topic_boards WHERE board_id = ?",
+        (str(board_id or "").strip(),),
+    ).fetchone()
+    return str(row["topic_id"]) if row is not None else None
+
+
+def board_topic_conflict(
+    conn: sqlite3.Connection, board_id: str, topic_id: str | None
+) -> str | None:
+    """写入 / 执行入口的归属核对（只读）：通过返回 None，否则返回可读冲突原因。
+
+    口径（契约 §2.2）：
+
+    - 板已绑定、这次带了非空 topic_id 且与绑定的不同 → 冲突（调用方据此**零写入**）；
+    - 板已绑定而这次没带 topic_id → 放行（兼容旧客户端；**不推断**出某个话题）；
+    - 板未绑定 → 放行（既有未绑定板原样保留，不因为一次写入就推断归属）。
+    """
+    wanted = str(topic_id or "").strip()
+    if not wanted:
+        return None
+    bound = topic_of_board(conn, board_id)
+    if bound is None or bound == wanted:
+        return None
+    return (
+        f"这块板面属于话题 {bound}，这次请求带的是话题 {wanted}："
+        "为避免把不同话题的内容写进同一块板面，已拒绝（没有写入任何内容）。"
+    )
+
+
+def resolve_topic_board(conn: sqlite3.Connection, topic_id: str) -> dict:
+    """只读解析：真实话题节点 + 绑定 + 板面；**不创建任何行**。
+
+    返回 `{topicId, topicName, boardId, created: False}`；另外附带两个只增字段
+    `bound` / `board`（方便调用方区分「未绑定」与「绑定行指向的板面已不存在」，
+    按契约的四个键照样能读）。话题存在但还没绑定 → `boardId: ""`（如实说明没有
+    板面，**不伪造**一个 id）。
+
+    未知话题抛 TopicNotFound；节点不是 topic 抛 NotATopic。
+    """
+    node = _topic_node(conn, topic_id)
+    tid = str(node["id"])
+    bound = board_of_topic(conn, tid)
+    board = _board_summary(conn, bound)
+    if board is None:
+        # 绑定行指向的板面不存在：只读解析不补建，也不换一块板面冒充。
+        bound = None
+    return {
+        "topicId": tid,
+        "topicName": str(node["name"]),
+        "boardId": bound or "",
+        "created": False,
+        "bound": board is not None,
+        "board": board,
+    }
+
+
+def ensure_topic_board(
+    conn: sqlite3.Connection, topic_id: str, *, title: str | None = None
+) -> dict:
+    """按真实 topic_id 解析板面；没有绑定则在**同一事务**里 ensure_board + 插绑定。
+
+    - 板面 id 是确定性的（`topic_board_id`），并发请求只会收敛到同一块板；
+    - 插入绑定用 `INSERT OR IGNORE`，之后**重新 SELECT** 绑定行作为唯一事实，
+      所以即使另一个进程先插入，这里返回的 boardId 也一定是库里那一个；
+    - 话题不存在 → TopicNotFound；不是话题 → NotATopic；**绝不落到默认板**。
+
+    返回 `{topicId, topicName, boardId, created, board}`；created 只在本次真的
+    新建了绑定时为 True（同一话题第二次解析为 False）。
+    """
+    from agent.storage.db import transaction
+
+    node = _topic_node(conn, topic_id)
+    tid = str(node["id"])
+    existing = board_of_topic(conn, tid)
+    created = False
+    if existing is not None:
+        bound = existing
+        board = _board_summary(conn, bound)
+        if board is None:
+            # 绑定行在、板面行丢失（数据损坏 / 被手工删除）：按同一个确定性 id 补建
+            # 空板面，**不换板**、不落到默认板 —— 绑定关系一个字都不改。
+            with transaction(conn):
+                board = ensure_board(
+                    conn, board_id=bound, title=(title or str(node["name"])) or None
+                )
+    else:
+        board_id = topic_board_id(tid)
+        stamp = _now()
+        with transaction(conn):
+            ensure_board(conn, board_id=board_id, title=(title or str(node["name"])) or None)
+            cursor = conn.execute(
+                "INSERT OR IGNORE INTO topic_boards"
+                " (topic_id, board_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                (tid, board_id, stamp, stamp),
+            )
+            created = int(cursor.rowcount or 0) > 0
+            # 以库里的绑定行为唯一事实：并发下另一个请求可能先插入。
+            bound = board_of_topic(conn, tid) or board_id
+        board = _board_summary(conn, bound)
+        if board is None:  # 理论上不可达（同一事务里刚 ensure 过）；这里绝不编造
+            raise RuntimeError(f"话题 {tid} 的板面 {bound} 在事务内没有建立")
+    return {
+        "topicId": tid,
+        "topicName": str(node["name"]),
+        "boardId": bound,
+        "created": created,
+        "board": board,
     }

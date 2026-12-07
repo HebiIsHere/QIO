@@ -48,6 +48,52 @@ function historyAttachmentRefs(raw: unknown): MessageAttachment[] {
   return out;
 }
 
+/**
+ * R29：历史 / 实时消息里的卡片引用摘要（服务端 cardRefs 或 card_refs）。
+ * 只接受真实引用 ID 与非空标题；版本号必须是有限数字 —— 形状不对整条跳过，
+ * 绝不编造一条「第 1 版」。
+ */
+function historyCardRefs(raw: unknown): MessageCardRef[] {
+  const source = Array.isArray(raw) ? raw : [];
+  const out: MessageCardRef[] = [];
+  const seen = new Set<string>();
+  for (const row of source) {
+    if (!row || typeof row !== "object") continue;
+    const item = row as Record<string, unknown>;
+    const refId = String(item.refId ?? item.ref_id ?? "").trim();
+    const archiveId = String(item.archiveId ?? item.archive_id ?? "").trim();
+    const cardId = String(item.cardId ?? item.card_id ?? "").trim();
+    const versionRaw = item.version ?? item.contentVersion ?? item.content_version;
+    const version = typeof versionRaw === "number" && Number.isFinite(versionRaw)
+      ? Math.trunc(versionRaw)
+      : null;
+    if (!refId || !cardId || version === null) continue;
+    if (seen.has(refId)) continue;
+    seen.add(refId);
+    const availabilityRaw = String(item.availability ?? "").trim();
+    const availability =
+      availabilityRaw === "readable" || availabilityRaw === "retryable" || availabilityRaw === "cleaned"
+        ? availabilityRaw
+        : "retryable";
+    out.push({
+      refId,
+      archiveId,
+      cardId,
+      version,
+      title: String(item.title ?? "").trim(),
+      kind: String(item.kind ?? "text").trim() || "text",
+      availability,
+    });
+  }
+  return out;
+}
+
+/**
+ * R29：本机已确认的引用移除 / 改绑事实保留上限（有界，避免会话内无限增长）。
+ * 只用于挡住迟到的历史读取回填，不需要持久化：刷新后服务端已经是新事实。
+ */
+const MAX_CARD_REF_FACTS = 500;
+
 // ── 互动线（并入 main）：共享草稿 / 话题归属 / 失败原文恢复 ──────────────
 import { effectScope, watch } from "vue";
 import type { Pinia } from "pinia";
@@ -1588,6 +1634,17 @@ export interface ToolFileReadFact {
   diagnostic: string;
 }
 
+/** 一条消息携带的卡片引用摘要（R29 契约 §3.3；只带显示所需字段，不带正文/路径）。 */
+export interface MessageCardRef {
+  refId: string;
+  archiveId: string;
+  cardId: string;
+  version: number;
+  title: string;
+  kind: string;
+  availability: "readable" | "retryable" | "cleaned";
+}
+
 export interface StreamMessage {
   id: string;
   /**
@@ -1702,6 +1759,11 @@ export interface StreamMessage {
   attachmentIds?: string[];
   /** 附件展示元数据（与 C 的 AttachmentRef 同形；拿不到就不编造名称与状态） */
   attachments?: MessageAttachment[];
+  /**
+   * R29：这条消息引用过的卡片历史版本（服务端 cardRefs → 内部 camelCase）。
+   * 只用于渲染「卡名 · 第 N 版」胶囊；缺省 = 没有引用。
+   */
+  cardRefs?: MessageCardRef[];
   /**
    * 这条消息携带的多媒体读取事实（契约 §4.4）：已交付 / 抽样 / 转写 / 未支持各带原因与时间位置。
    * 缺省 = 这次没有任何媒体事实（界面什么都不显示，不编造）。
@@ -2475,6 +2537,13 @@ const sessionStoreDefinition = defineStore("session", {
     /** 离开时是否处于「跟随底部」状态；恢复时据此决定要不要贴底 */
     streamFollowing: true,
     messages: [] as StreamMessage[],
+    /**
+     * R29：本机已成功的引用移除 / 改绑事实（按 refId）。
+     * 迟到的历史读取（loadHistory / loadOlderHistory）在落地时按它过滤或替换：
+     * 已移除的标签不许被旧分页带回来，改绑过的标签也不许退回旧版本。
+     */
+    removedCardRefIds: [] as string[],
+    rebasedCardRefs: {} as Record<string, MessageCardRef>,
     turnRunning: false,
     lastError: null as string | null,
     /** 非致命警告（WARNING 事件）；不代表 turn 结束，TURN_START 清空 */
@@ -7430,6 +7499,9 @@ const sessionStoreDefinition = defineStore("session", {
         raw?: string;
         /** 意图执行记录对象（content_type === "intent_execution" 时服务端附带） */
         intent_execution?: unknown;
+        /** R29：卡片引用摘要（服务端 cardRefs / card_refs） */
+        cardRefs?: unknown;
+        card_refs?: unknown;
       }[],
       records: ToolRecordPreview[],
     ): StreamMessage[] {
@@ -7546,6 +7618,89 @@ const sessionStoreDefinition = defineStore("session", {
         m.toolRecordLoading = false;
       }
     },
+    /**
+     * R29：把本机已成功的移除 / 改绑事实套到历史读取结果上（返回新数组，不改入参）。
+     *
+     * 这是「迟到读取不回填」的落地闸门：loadHistory / loadOlderHistory 无论谁先返回，
+     * 建消息条目时都要过这里 —— 已移除的 refId 丢弃，改绑过的用新摘要替换。
+     */
+    _applyCardRefFacts(refs: MessageCardRef[]): MessageCardRef[] {
+      if (!refs.length) return refs;
+      if (!this.removedCardRefIds.length && Object.keys(this.rebasedCardRefs).length === 0) {
+        return refs;
+      }
+      const out: MessageCardRef[] = [];
+      for (const ref of refs) {
+        if (this.removedCardRefIds.includes(ref.refId)) continue;
+        const rebased = this.rebasedCardRefs[ref.refId];
+        out.push(rebased ? { ...rebased } : ref);
+      }
+      return out;
+    },
+
+    /**
+     * R29：一条引用被服务端 detach 成功后，按**准确的 refId** 从当前已加载消息里移除。
+     *
+     * 只去掉这一条，同一条消息的其它引用原样保留；同时记下已移除的 refId，
+     * 正在渲染 / 迟到返回的历史分页落地时按 refId 丢弃（不把旧标签回填）。
+     * 返回是否真的改过已加载消息（面板仍应关闭并做焦点兜底）。
+     */
+    dropCardReference(refId: string): boolean {
+      const id = String(refId || "").trim();
+      if (!id) return false;
+      if (!this.removedCardRefIds.includes(id)) {
+        this.removedCardRefIds = [...this.removedCardRefIds, id].slice(-MAX_CARD_REF_FACTS);
+      }
+      if (this.rebasedCardRefs[id]) {
+        const next = { ...this.rebasedCardRefs };
+        delete next[id];
+        this.rebasedCardRefs = next;
+      }
+      let touched = false;
+      for (const message of this.messages) {
+        const refs = message.cardRefs;
+        if (!Array.isArray(refs) || !refs.some((ref) => ref.refId === id)) continue;
+        message.cardRefs = refs.filter((ref) => ref.refId !== id);
+        touched = true;
+      }
+      return touched;
+    },
+
+    /**
+     * R29：一条引用改绑成功后，用**服务端回执**就地替换已加载消息里的标签。
+     *
+     * 只替换同一 refId 的摘要（版本 / 标题 / 可用性）；其它引用不动。
+     * 同时记下替换结果，迟到的历史分页按 refId 用新摘要覆盖旧版本，而不是退回旧版。
+     */
+    rebaseCardReference(refId: string, reference: MessageCardRef): boolean {
+      const id = String(refId || reference?.refId || "").trim();
+      if (!id || !reference) return false;
+      if (this.removedCardRefIds.includes(id)) return false;
+      const normalized: MessageCardRef = {
+        refId: String(reference.refId || id),
+        archiveId: String(reference.archiveId || ""),
+        cardId: String(reference.cardId || ""),
+        version: Math.trunc(Number(reference.version) || 0),
+        title: String(reference.title || ""),
+        kind: String(reference.kind || "text"),
+        availability: reference.availability,
+      };
+      const next = { ...this.rebasedCardRefs, [id]: normalized };
+      const keys = Object.keys(next);
+      if (keys.length > MAX_CARD_REF_FACTS) delete next[keys[0]];
+      this.rebasedCardRefs = next;
+      let touched = false;
+      for (const message of this.messages) {
+        const refs = message.cardRefs;
+        if (!Array.isArray(refs) || !refs.some((ref) => ref.refId === id)) continue;
+        message.cardRefs = refs.map((ref) =>
+          ref.refId === id ? { ...normalized } : ref,
+        );
+        touched = true;
+      }
+      return touched;
+    },
+
     /** 历史消息 → 消息流条目（历史不走入场动画，也不带 queued 之类的临时标记） */
     _historyMessage(m: {
       id: string;
@@ -7559,8 +7714,15 @@ const sessionStoreDefinition = defineStore("session", {
       attachments?: unknown;
       /** 意图执行记录对象（content_type === "intent_execution" 时服务端附带） */
       intent_execution?: unknown;
+      /** R29：卡片引用摘要（服务端 cardRefs / card_refs） */
+      cardRefs?: unknown;
+      card_refs?: unknown;
     }): StreamMessage {
       const attachments = historyAttachmentRefs(m.attachments);
+      // R29：本地已移除 / 已改绑的引用事实优先于这份历史快照（迟到读取不回填）。
+      const cardRefs = this._applyCardRefFacts(
+        historyCardRefs(m.cardRefs ?? m.card_refs),
+      );
       // 只认服务端字段：content_type 命中且有对象才当记录；缺对象按普通消息降级
       const intentExecution =
         m.content_type === "intent_execution" ? parseIntentExecution(m.intent_execution) : null;
@@ -7612,6 +7774,8 @@ const sessionStoreDefinition = defineStore("session", {
         ...(parsedRaw?.verified ? { verified: parsedRaw.verified } : {}),
         // 附件行：名称/大小/保存方式/可用性（打开与重新定位入口在 MessageItem）
         ...(attachments.length ? { attachments } : {}),
+        // R29：引用过的卡片历史版本（胶囊入口在 MessageItem）
+        ...(cardRefs.length ? { cardRefs } : {}),
       };
     },
     /**

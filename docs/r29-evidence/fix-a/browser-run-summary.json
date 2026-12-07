@@ -1,0 +1,462 @@
+{
+ "generatedFrom": "browser-transition-evidence.json",
+ "assertions": [
+  {
+   "name": "entry-board-is-topic-A",
+   "ok": true,
+   "detail": [
+    "c_history",
+    "c_copy_a",
+    "c_copy_b",
+    "c_file_ok",
+    "c_file_clean"
+   ]
+  },
+  {
+   "name": "entry-approval-visible",
+   "ok": true,
+   "detail": [
+    "待审批申请（1 项）：打开统一审批窗口，可切换查看审批结果与历史|1审批"
+   ]
+  },
+  {
+   "name": "approval-target-is-topic-B",
+   "ok": true,
+   "detail": "R29 验收话题乙"
+  },
+  {
+   "name": "approval-current-is-topic-A",
+   "ok": true,
+   "detail": "R29 验收话题甲"
+  },
+  {
+   "name": "switch-ended",
+   "ok": true,
+   "detail": {
+    "ended": true
+   }
+  },
+  {
+   "name": "overlay-removed",
+   "ok": true,
+   "detail": {
+    "overlay": 0,
+    "targetHost": 0
+   }
+  },
+  {
+   "name": "target-board-is-topic-B",
+   "ok": true,
+   "detail": [
+    "c_b1"
+   ]
+  },
+  {
+   "name": "stage-visible-after-switch",
+   "ok": true,
+   "detail": {
+    "inlineVisibility": "",
+    "visibility": "visible",
+    "pointerEvents": "auto",
+    "ariaBusy": null,
+    "inert": false,
+    "dataSwitchPhase": null
+   }
+  },
+  {
+   "name": "stage-interactive-after-switch",
+   "ok": true,
+   "detail": {
+    "inlineVisibility": "",
+    "visibility": "visible",
+    "pointerEvents": "auto",
+    "ariaBusy": null,
+    "inert": false,
+    "dataSwitchPhase": null
+   }
+  },
+  {
+   "name": "stage-center-hit-outside-overlay",
+   "ok": true,
+   "detail": "turn-meta"
+  },
+  {
+   "name": "authority-topic-switched-to-B",
+   "ok": true,
+   "detail": {
+    "before": {
+     "topicId": "topic_1aa07b4f0aa2",
+     "navVersion": 9
+    },
+    "after": {
+     "topicId": "topic_be3d85161980",
+     "navVersion": 10
+    },
+    "pendingApprovals": 0
+   }
+  },
+  {
+   "name": "authority-nav-advanced",
+   "ok": true,
+   "detail": {
+    "before": {
+     "topicId": "topic_1aa07b4f0aa2",
+     "navVersion": 9
+    },
+    "after": {
+     "topicId": "topic_be3d85161980",
+     "navVersion": 10
+    },
+    "pendingApprovals": 0
+   }
+  },
+  {
+   "name": "approval-consumed",
+   "ok": true,
+   "detail": {
+    "before": {
+     "topicId": "topic_1aa07b4f0aa2",
+     "navVersion": 9
+    },
+    "after": {
+     "topicId": "topic_be3d85161980",
+     "navVersion": 10
+    },
+    "pendingApprovals": 0
+   }
+  },
+  {
+   "name": "target-clone-built",
+   "ok": true,
+   "detail": {
+    "builtFrames": 89
+   }
+  },
+  {
+   "name": "target-clone-root-visible",
+   "ok": true,
+   "detail": {
+    "built": 89,
+    "visible": 89
+   }
+  },
+  {
+   "name": "target-clone-has-cards",
+   "ok": true,
+   "detail": [
+    [
+     "c_b1"
+    ],
+    [
+     "c_b1"
+    ],
+    [
+     "c_b1"
+    ],
+    [
+     "c_b1"
+    ],
+    [
+     "c_b1"
+    ]
+   ]
+  },
+  {
+   "name": "mid-scale-in-expanding",
+   "ok": true,
+   "detail": {
+    "midScaleFrames": 62,
+    "sample": [
+     {
+      "t": 2282,
+      "scale": {
+       "x": 0.0530965,
+       "y": 0.0662659
+      },
+      "opacity": "0",
+      "cards": [
+       "c_b1"
+      ],
+      "cloneVisibility": "visible",
+      "cloneCardCount": 1
+     },
+     {
+      "t": 2290,
+      "scale": {
+       "x": 0.0588388,
+       "y": 0.0719283
+      },
+      "opacity": "0",
+      "cards": [
+       "c_b1"
+      ],
+      "cloneVisibility": "visible",
+      "cloneCardCount": 1
+     },
+     {
+      "t": 2298,
+      "scale": {
+       "x": 0.0647763,
+       "y": 0.0777833
+      },
+      "opacity": "0",
+      "cards": [
+       "c_b1"
+      ],
+      "cloneVisibility": "visible",
+      "cloneCardCount": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "reveal-opacity-over-0.6-with-mid-scale",
+   "ok": true,
+   "detail": {
+    "frames": 26
+   }
+  },
+  {
+   "name": "animation-not-finished-at-keyframe",
+   "ok": true,
+   "detail": 2632
+  },
+  {
+   "name": "no-page-errors",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "name": "no-unexpected-failed-responses",
+   "ok": true,
+   "detail": []
+  }
+ ],
+ "errors": [
+  "console:Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ],
+ "phaseTimeline": [
+  {
+   "t": 375,
+   "phase": "compressing"
+  },
+  {
+   "t": 1181,
+   "phase": "rotating"
+  },
+  {
+   "t": 2115,
+   "phase": "expanding"
+  }
+ ],
+ "sampleCount": 388,
+ "expandingFrames": 89,
+ "targetCloneBuiltFrames": 89,
+ "targetCloneVisibleFrames": 89,
+ "midScaleFrameCount": 62,
+ "revealOverlayFrames": 33,
+ "revealAndMidScaleFrameCount": 26,
+ "expandingKeyFrame": {
+  "step": "expanding-key-frame",
+  "t": 2632,
+  "overlay": true,
+  "stagePhase": "expanding",
+  "statusPhase": "expanding",
+  "crop": {
+   "transform": "none",
+   "opacity": "0.525089",
+   "visibility": "visible",
+   "display": "none",
+   "pointerEvents": "none",
+   "borderRadius": "18.5819px",
+   "rect": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0
+   }
+  },
+  "target": {
+   "transform": "matrix(0.825814, 0, 0, 0.828237, -1.08191e-05, -6.20408)",
+   "opacity": "0.525089",
+   "visibility": "visible",
+   "display": "block",
+   "pointerEvents": "none",
+   "borderRadius": "18.5819px",
+   "rect": {
+    "x": 149,
+    "y": 158,
+    "w": 1143,
+    "h": 641
+   }
+  },
+  "planet": {
+   "transform": "matrix(0.921271, 0, 0, 0.921271, 0, 0)",
+   "opacity": "0.00182359",
+   "visibility": "visible",
+   "display": "block",
+   "pointerEvents": "none",
+   "borderRadius": "0px",
+   "rect": {
+    "x": 57,
+    "y": 35,
+    "w": 1327,
+    "h": 829
+   }
+  },
+  "bttVisibility": "visible",
+  "stageCards": [
+   "c_b1"
+  ],
+  "cropCloneCards": [],
+  "boardShell": true,
+  "countsText": "1 张卡片",
+  "targetCloneState": "built",
+  "targetCloneReason": "board-content-changed",
+  "clone": {
+   "inlineVisibility": "",
+   "visibility": "visible",
+   "display": "flex",
+   "pointerEvents": "none",
+   "cards": [
+    "c_b1"
+   ],
+   "cardCount": 1,
+   "rect": {
+    "x": 149,
+    "y": 159,
+    "w": 1143,
+    "h": 641
+   }
+  },
+  "stage": {
+   "inlineVisibility": "hidden",
+   "visibility": "hidden",
+   "pointerEvents": "auto",
+   "ariaBusy": "true",
+   "inert": false
+  },
+  "statusText": "",
+  "bodyText": "PERSONAL AGENT\n\n已保存\n\n受限模式\n\n已提交你的话题选择；执行结果会显示在对话里。\n\n拖动空白处平移，按住空格拖动框选，滚轮缩放\n\n文字注释\n显示并参与\n参与\n\n乙话题板的真实正文\n\n12-07 22:21\n还没有提交给 QIO\n任务\n互动模式\n＋\n添加\n详情\n提交给 QIO\nR29 验收话题乙\nR29 验收话题乙"
+ },
+ "expandingLateFrame": {
+  "step": "expanding-late-frame",
+  "t": 2739,
+  "overlay": true,
+  "stagePhase": "expanding",
+  "statusPhase": "expanding",
+  "crop": {
+   "transform": "none",
+   "opacity": "0.887051",
+   "visibility": "visible",
+   "display": "none",
+   "pointerEvents": "none",
+   "borderRadius": "19.6627px",
+   "rect": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0
+   }
+  },
+  "target": {
+   "transform": "matrix(0.958573, 0, 0, 0.959149, -2.57311e-06, -1.47553)",
+   "opacity": "0.887051",
+   "visibility": "visible",
+   "display": "block",
+   "pointerEvents": "none",
+   "borderRadius": "19.6627px",
+   "rect": {
+    "x": 57,
+    "y": 112,
+    "w": 1327,
+    "h": 742
+   }
+  },
+  "planet": {
+   "transform": "matrix(0.905059, 0, 0, 0.905059, 0, 0)",
+   "opacity": "0",
+   "visibility": "visible",
+   "display": "block",
+   "pointerEvents": "none",
+   "borderRadius": "0px",
+   "rect": {
+    "x": 68,
+    "y": 43,
+    "w": 1303,
+    "h": 815
+   }
+  },
+  "bttVisibility": "visible",
+  "stageCards": [
+   "c_b1"
+  ],
+  "cropCloneCards": [],
+  "boardShell": true,
+  "countsText": "1 张卡片",
+  "targetCloneState": "built",
+  "targetCloneReason": "board-content-changed",
+  "clone": {
+   "inlineVisibility": "",
+   "visibility": "visible",
+   "display": "flex",
+   "pointerEvents": "none",
+   "cards": [
+    "c_b1"
+   ],
+   "cardCount": 1,
+   "rect": {
+    "x": 58,
+    "y": 113,
+    "w": 1327,
+    "h": 742
+   }
+  },
+  "stage": {
+   "inlineVisibility": "hidden",
+   "visibility": "hidden",
+   "pointerEvents": "auto",
+   "ariaBusy": "true",
+   "inert": false
+  },
+  "statusText": "",
+  "bodyText": "PERSONAL AGENT\n\n已保存\n\n受限模式\n\n已提交你的话题选择；执行结果会显示在对话里。\n\n拖动空白处平移，按住空格拖动框选，滚轮缩放\n\n文字注释\n显示并参与\n参与\n\n乙话题板的真实正文\n\n12-07 22:21\n还没有提交给 QIO\n任务\n互动模式\n＋\n添加\n详情\n提交给 QIO\nR29 验收话题乙\nR29 验收话题乙"
+ },
+ "authority": {
+  "step": "authority",
+  "before": {
+   "topicId": "topic_1aa07b4f0aa2",
+   "navVersion": 9
+  },
+  "after": {
+   "topicId": "topic_be3d85161980",
+   "navVersion": 10
+  },
+  "pendingApprovals": 0
+ },
+ "afterSwitch": {
+  "step": "after-switch",
+  "cards": [
+   "c_b1"
+  ],
+  "counts": "1 张卡片",
+  "overlayCount": 0,
+  "switchStatusCount": 0,
+  "targetHostCount": 0,
+  "stage": {
+   "inlineVisibility": "",
+   "visibility": "visible",
+   "pointerEvents": "auto",
+   "ariaBusy": null,
+   "inert": false,
+   "dataSwitchPhase": null
+  },
+  "elementAtCenter": "turn-meta"
+ },
+ "failedResponses": [
+  {
+   "status": 404,
+   "url": "http://127.0.0.1:8765/api/attachments/att_ccab1c470633"
+  }
+ ]
+}

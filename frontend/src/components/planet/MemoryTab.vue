@@ -16,8 +16,14 @@
  * 关联知识 / 关联实体点击不在这里自己开面板：emit 出去由管理区切标签页并用 focusId 定位，
  * 这样「记忆页的状态」原样留在原地（v-show 保活）。
  */
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { api, type TopicDetail, type TopicDetailFragment, type TopicFingerprint } from "../../services/api";
+import CardReferenceChip from "../CardReferenceChip.vue";
+import {
+  fetchFragmentMessages,
+  normalizeCardRefs,
+  type CardReferenceSummary,
+} from "../../services/cardReferences";
 import QInput from "../ui/QInput.vue";
 import QIconButton from "../ui/QIconButton.vue";
 import { vQioScrollbar } from "../../composables/useQioScrollbars";
@@ -39,6 +45,8 @@ interface RawMessage {
   role: string;
   content: string;
   created_at: string;
+  /** 这条记录引用过的卡片（契约 §3.3）；没有引用就是空数组，不编造 */
+  cardRefs: CardReferenceSummary[];
 }
 
 const props = withDefaults(
@@ -76,6 +84,15 @@ const emit = defineEmits<{
   "focus-knowledge": [knowledgeId: string];
   "focus-entity": [entityId: string];
   "topics-changed": [];
+  /**
+   * 打开一条卡片引用预览（契约 §3.3）：由管理区**深入一层**展示，记忆页留在原地
+   * （v-show 保活），返回时消息位置 / 片段 / 筛选原样还在。
+   */
+  "open-card-ref": [payload: {
+    reference: CardReferenceSummary;
+    messageId: string;
+    fragmentId: string | null;
+  }];
 }>();
 
 const session = useSessionStore();
@@ -102,6 +119,18 @@ let detailSeq = 0;
 
 const selectedFragmentId = ref<string | null>(null);
 const page = ref<PagedMessages<RawMessage>>({ items: [], total: 0 });
+/**
+ * 卡片引用筛选（契约 §3.3）。
+ *
+ * cardId 只有一个诚实来源：用户真的点开过某条引用（讨论记录里的卡片胶囊）。
+ * 打开筛选后请求带 card_id —— 服务端在 SQL 里过滤并分页，返回的是**真实整话题**里
+ * 引用过这张卡的记录，不是把当前缓存页筛一遍。
+ */
+const cardFilter = ref<{ cardId: string; title: string } | null>(null);
+const cardFilterEnabled = ref(false);
+/** 讨论记录滚动容器：从引用预览返回时把阅读位置还原 */
+const recordScrollRef = ref<HTMLElement | null>(null);
+const savedRecordScroll = ref(0);
 const pageLoading = ref(false);
 const pageError = ref("");
 let pageSeq = 0;
@@ -254,6 +283,9 @@ async function openTopic(topicId: string) {
   pageSeq += 1;
   page.value = { items: [], total: 0 };
   pageError.value = "";
+  // 换话题 = 换讨论记录：卡片引用的上下文与筛选不能带到另一个话题上
+  cardFilter.value = null;
+  cardFilterEnabled.value = false;
   mode.value = "overview";
   await loadDetail(topicId);
 }
@@ -310,15 +342,116 @@ async function loadPage(offset: number) {
   const seq = ++pageSeq;
   pageLoading.value = true;
   pageError.value = "";
+  const cardId = cardFilterEnabled.value ? cardFilter.value?.cardId ?? "" : "";
   try {
-    const r = await api.fragmentMessages(fragmentId, offset, RAW_PAGE);
+    /**
+     * 未筛选：走既有 api.fragmentMessages（行为、超时、重试一字未变）；
+     * 筛选：走同一请求栈的 fetchFragmentMessages（带 card_id，服务端真正分页）。
+     * 两条路径都把消息归一化成同一种 RawMessage，渲染只有一处。
+     */
+    const pageResult = cardId
+      ? await fetchFragmentMessages(fragmentId, { offset, limit: RAW_PAGE, cardId })
+      : await api.fragmentMessages(fragmentId, offset, RAW_PAGE);
     if (seq !== pageSeq) return; // 期间切了片段：旧响应不得覆盖
-    page.value = mergeMessagePage(page.value, r, offset);
+    const items: RawMessage[] = (pageResult.messages ?? []).map((message) => {
+      const raw = message as unknown as { cardRefs?: unknown; card_refs?: unknown };
+      return {
+        id: message.id,
+        role: message.role,
+        content: message.content,
+        created_at: message.created_at,
+        // 契约 §3.3 是 camelCase cardRefs；同时接受 snake_case 的旧写法，缺省就是空数组
+        cardRefs: normalizeCardRefs(raw.cardRefs ?? raw.card_refs),
+      };
+    });
+    page.value = mergeMessagePage(page.value, { messages: items, total: pageResult.total }, offset);
   } catch (e) {
     if (seq !== pageSeq) return;
     pageError.value = `读取讨论记录失败：${(e as Error).message}`;
   } finally {
     if (seq === pageSeq) pageLoading.value = false;
+  }
+}
+
+/* ── 卡片引用：筛选 / 打开预览 / 返回恢复 ─────────────────────────────── */
+
+function toggleCardFilter(): void {
+  if (!cardFilter.value) return;
+  cardFilterEnabled.value = !cardFilterEnabled.value;
+  page.value = { items: [], total: 0 };
+  pageError.value = "";
+  void loadPage(0);
+}
+
+function clearCardFilter(): void {
+  cardFilter.value = null;
+  cardFilterEnabled.value = false;
+  page.value = { items: [], total: 0 };
+  pageError.value = "";
+  void loadPage(0);
+}
+
+/**
+ * 点消息末尾的卡片胶囊：记住这张卡的上下文（筛选的真实 cardId 来源），
+ * 并上报给管理区「深入一层」打开引用预览。记忆页本身保持挂载。
+ */
+function openCardReference(reference: CardReferenceSummary, messageId: string): void {
+  if (!reference?.refId) return;
+  cardFilter.value = { cardId: reference.cardId, title: reference.title };
+  savedRecordScroll.value = recordScrollRef.value?.scrollTop ?? 0;
+  emit("open-card-ref", {
+    reference,
+    messageId,
+    fragmentId: selectedFragmentId.value,
+  });
+}
+
+/** 从引用预览返回：恢复讨论记录的阅读位置（片段 / 筛选 / 已读分页都还在） */
+function restoreAfterCardRef(): void {
+  const container = recordScrollRef.value;
+  if (container) container.scrollTop = savedRecordScroll.value;
+}
+
+/**
+ * 引用移除后的焦点兜底：原触发胶囊已经随移除消失时，焦点移回它所属的消息行；
+ * 消息行不在 DOM 时退回可聚焦的讨论记录容器，不让键盘用户掉到 body。
+ */
+function focusRecordMessage(messageId: string): void {
+  void nextTick(() => {
+    const container = recordScrollRef.value;
+    if (!container) return;
+    let target: HTMLElement | null = null;
+    if (messageId) {
+      target = container.querySelector<HTMLElement>(
+        '[data-memory-message-id="' + messageId.replace(/["\\]/g, "\\$&") + '"]',
+      );
+    }
+    if (!target) target = container;
+    if (target.getAttribute("tabindex") === null) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  });
+}
+
+/** 移除引用之后把这条胶囊从本地列表里去掉（服务端已解绑，界面不留下点了没用的入口） */
+function dropCardReference(refId: string): void {
+  if (!refId) return;
+  let ownerMessageId = "";
+  for (const message of page.value.items) {
+    if (!ownerMessageId && message.cardRefs.some((reference) => reference.refId === refId)) {
+      ownerMessageId = message.id;
+    }
+    message.cardRefs = message.cardRefs.filter((reference) => reference.refId !== refId);
+  }
+  focusRecordMessage(ownerMessageId);
+}
+
+/** 改绑成功：按服务端回执把讨论记录里的同一 refId 胶囊更新为新版本（其它引用不动）。 */
+function updateCardReference(refId: string, reference: CardReferenceSummary): void {
+  if (!refId || !reference) return;
+  for (const message of page.value.items) {
+    message.cardRefs = message.cardRefs.map((item) =>
+      item.refId === refId ? { ...reference, refId: reference.refId || refId } : item,
+    );
   }
 }
 
@@ -365,7 +498,14 @@ function goToLatest() {
 
 onMounted(() => void loadTopics());
 
-defineExpose({ focusTopicList });
+/**
+ * 对外暴露（管理区通过同一个实例引用接线）：
+ * - focusTopicList：WebGL 降级入口展开后把焦点交给列表里的真实搜索入口；
+ * - restoreAfterCardRef：从引用预览返回时恢复讨论记录的阅读位置；
+ * - dropCardReference：移除成功后就地去掉这条胶囊（并把焦点移回所属消息行）；
+ * - updateCardReference：改绑成功后按服务端回执更新同一 refId 的胶囊。
+ */
+defineExpose({ focusTopicList, restoreAfterCardRef, dropCardReference, updateCardReference });
 </script>
 
 <template>
@@ -581,8 +721,42 @@ defineExpose({ focusTopicList });
       <div class="mt-pane-head">
         <button class="qio-btn quiet mini mt-back" type="button" @click="backToOverview">← 话题概览</button>
       </div>
-      <div class="mt-scroll" v-qio-scrollbar data-qio-fit data-scroll="memory-record">
+      <div
+        ref="recordScrollRef"
+        class="mt-scroll"
+        v-qio-scrollbar
+        data-qio-fit
+        data-scroll="memory-record"
+      >
         <h2 class="serif mt-title mt-record-title">讨论记录</h2>
+        <!--
+          卡片引用筛选（契约 §3.3）：只有点开过某条引用才有真实 cardId 可用；
+          打开后请求带 card_id，分页在服务端做（不是筛当前缓存页）。
+        -->
+        <div class="mt-cardfilter" data-memory-card-filter>
+          <button
+            class="mt-filter-toggle"
+            type="button"
+            data-memory-card-filter-toggle
+            :aria-pressed="cardFilterEnabled"
+            :disabled="!cardFilter"
+            :title="cardFilter ? '只列引用过这张卡的记录（服务端分页）' : '先在讨论记录里点一张卡片引用'"
+            @click="toggleCardFilter"
+          >
+            {{ cardFilterEnabled ? "只列有引用卡片的记录：已筛选" : "只列有引用卡片的记录" }}
+          </button>
+          <span v-if="cardFilter" class="mt-filter-name" data-memory-card-filter-name>
+            {{ cardFilter.title }}
+          </span>
+          <button
+            v-if="cardFilter"
+            class="qio-btn quiet mini"
+            type="button"
+            data-memory-card-filter-clear
+            @click="clearCardFilter"
+          >清除</button>
+          <span v-else class="mt-hint mt-filter-hint">在讨论记录里点一张卡片引用后可用</span>
+        </div>
         <div v-if="detail && detail.fragments.length > 1" class="mt-fragments">
           <button
             v-for="f in detail.fragments"
@@ -605,9 +779,28 @@ defineExpose({ focusTopicList });
         </div>
         <template v-else>
           <ul class="raw-list">
-            <li v-for="m in page.items" :key="m.id" class="raw-item" :class="m.role">
+            <li
+              v-for="m in page.items"
+              :key="m.id"
+              class="raw-item"
+              :class="m.role"
+              :data-memory-message-id="m.id"
+            >
               <span class="raw-role mono">{{ roleLabel(m.role) }}</span>
               <span class="raw-content">{{ m.content }}</span>
+              <!-- 消息内容末尾的卡片引用（与对话消息同一种胶囊与键盘行为） -->
+              <span
+                v-if="m.cardRefs.length"
+                class="raw-cardrefs"
+                data-test="memory-card-refs"
+              >
+                <CardReferenceChip
+                  v-for="reference in m.cardRefs"
+                  :key="reference.refId"
+                  :reference="reference"
+                  @open="openCardReference($event, m.id)"
+                />
+              </span>
             </li>
           </ul>
           <button
@@ -963,6 +1156,7 @@ defineExpose({ focusTopicList });
 }
 .raw-item {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-2);
   font-size: var(--fs-sm);
   line-height: 1.65;
@@ -975,6 +1169,8 @@ defineExpose({ focusTopicList });
   letter-spacing: 0.04em;
 }
 .raw-content {
+  /* 正文占满角色列之后的空间；有卡片引用时引用行换到下一行，不挤压正文。 */
+  flex: 1 1 220px;
   min-width: 0;
   color: var(--text-secondary);
   white-space: pre-wrap;
@@ -982,6 +1178,59 @@ defineExpose({ focusTopicList });
 }
 .raw-item.assistant .raw-content {
   color: var(--text-primary);
+}
+/* 消息末尾的卡片引用：换行到正文下方，不与角色列抢宽度 */
+.raw-cardrefs {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  margin-left: 42px;
+  min-width: 0;
+}
+/* ---- 卡片引用筛选条 ---- */
+.mt-cardfilter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0 var(--sp-1);
+  min-width: 0;
+}
+.mt-filter-toggle {
+  padding: 3px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--qio-ui-radius);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--sans);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.mt-filter-toggle[aria-pressed="true"] {
+  border-color: var(--accent-soft);
+  background: var(--accent-soft);
+  color: var(--text-strong);
+}
+.mt-filter-toggle:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+.mt-filter-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.mt-filter-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.mt-filter-hint {
+  margin: 0;
 }
 .raw-more {
   align-self: flex-start;

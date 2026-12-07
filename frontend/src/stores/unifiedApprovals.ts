@@ -25,6 +25,7 @@ import { defineStore } from "pinia";
 import { request } from "../services/api";
 import type { MemoryPendingListing, PendingItemView } from "../services/api";
 import { approvalFacts, useApprovalsStore, type ApprovalItem } from "./approvals";
+import { useBoardSwitchStore } from "./boardSwitch";
 import { useApprovalResultsStore } from "./approvalResults";
 import { canAutoOpenApproval } from "./feedbackGate";
 import {
@@ -1598,6 +1599,36 @@ export const useUnifiedApprovalsStore = defineStore("unifiedApprovals", {
         // 用户改过的名字记下来：失败后重开 / 收起都不丢
         this.updateTopicDraft(active.key, name);
       }
+      /**
+       * R29-C（契约 §4.2）：批准请求发出**之前**登记这次切换的身份。
+       *
+       * 只读 payload 里的结构化字段（operation_id / param_version / turn_id /
+       * from_topic_id / target_topic_id / new_name），缺失就是空串 / null ——
+       * 不按话题名或理由补造身份。缺操作身份的旧后端不登记（也就不播放转场），
+       * 审批本身照常提交。拒绝调用 cancel：不登记，也不留下半条等待。
+       */
+      const topicPayload = (active.approval?.payload ?? {}) as Record<string, unknown>;
+      const boardSwitch = useBoardSwitchStore();
+      if (decision === "approve") {
+        const payloadText = (value: unknown): string =>
+          typeof value === "string" ? value.trim() : "";
+        boardSwitch.registerApproval({
+          approvalId: topic.approvalId,
+          operationId: topic.operationId ?? "",
+          paramVersion: topic.paramVersion ?? null,
+          turnId: topic.turnId,
+          fromTopicId: payloadText(topicPayload.from_topic_id),
+          fromBoardId: payloadText(topicPayload.from_board_id ?? topicPayload.board_id),
+          targetTopicId: topic.action === "create" ? "" : topic.targetTopicId,
+          baseNavVersion: topic.baseNavVersion ?? null,
+          targetTitle:
+            topic.action === "create"
+              ? String(edits?.name ?? topic.suggestedName ?? "").trim()
+              : String(topic.targetTopicName ?? "").trim(),
+        });
+      } else {
+        boardSwitch.cancel("rejected", topic.approvalId);
+      }
       this.submittingKeys = [...this.submittingKeys, active.key];
       this.submitError = "";
       this.submitErrorCode = "";
@@ -1611,6 +1642,8 @@ export const useUnifiedApprovalsStore = defineStore("unifiedApprovals", {
           },
         );
         if (!outcome.ok) {
+          // 没有发出成功的批准 = 不会有权威结果：清掉刚登记的等待，不留下半条转场
+          boardSwitch.cancel(outcome.code || "submit_failed", topic.approvalId);
           this.submitError = outcome.message;
           this.submitErrorCode = outcome.code;
           if (outcome.terminal) {

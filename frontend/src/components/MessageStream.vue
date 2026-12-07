@@ -17,6 +17,8 @@ import { useSessionStore } from "../stores/session";
 import { useApprovalsStore } from "../stores/approvals";
 import { useChatViewportStore, type SavedReadingPosition } from "../stores/chatViewport";
 import MessageItem from "./MessageItem.vue";
+import CardReferencePanel from "./cardrefs/CardReferencePanel.vue";
+import type { CardReferenceSummary } from "../services/cardReferences";
 import TurnProcess from "./TurnProcess.vue";
 import ContinueBar from "./ContinueBar.vue";
 import { hasUserMessageTime, turnLabel } from "../utils/turnLabel";
@@ -1124,6 +1126,152 @@ watch(
   },
 );
 
+/* ------------------------------------------------------------------
+ * 卡片引用（R29 契约 §3.3）
+ *
+ * 引用胶囊只出现在消息内容末尾（MessageItem）；点开后的引用面板用 Teleport
+ * 送到 body：固定定位覆盖右侧，**不参与布局** —— 打开/关闭都不平移、不缩放画布
+ * （互动页的祖先层有 transform，fixed 放在里面会被那个 transform 重新锚定）。
+ * ------------------------------------------------------------------ */
+const activeCardRef = ref<CardReferenceSummary | null>(null);
+
+function onOpenCardRef(reference: CardReferenceSummary): void {
+  if (!reference || !reference.refId) return;
+  activeCardRef.value = reference;
+}
+
+/** 按引用 id 在当前已加载消息里找所属消息（移除后焦点回退用）。 */
+function messageIdOfCardRef(refId: string): string {
+  for (const message of session.messages) {
+    if (message.cardRefs?.some((ref) => ref.refId === refId)) return message.id;
+  }
+  return "";
+}
+
+/** 焦点兜底：优先所属消息；消息不在 DOM 时退回可聚焦的消息流容器（不掉到 body）。 */
+function focusMessageOrStream(messageId: string): void {
+  const host = containerRef.value;
+  if (!host) return;
+  let target: HTMLElement | null = null;
+  if (messageId) {
+    target = host.querySelector<HTMLElement>(
+      '[data-message-id="' + messageId.replace(/["\\]/g, "\\$&") + '"]',
+    );
+  }
+  if (!target) target = host;
+  if (target.getAttribute("tabindex") === null) target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
+}
+
+/**
+ * 移除引用成功（@detached 必须携带准确 refId）。
+ *
+ * 只按 refId 去掉这一条：同一条消息的其它引用保留，别的消息不受影响；
+ * 面板关闭后若原触发胶囊已随移除消失，焦点移回所属消息（或消息流容器），
+ * 不让键盘用户掉到 body。本地同时记下已移除 refId，迟到的历史读取不会回填。
+ */
+function onCardRefDetached(payload: { refId?: string }): void {
+  const refId = String(payload?.refId || "").trim();
+  const messageId = refId ? messageIdOfCardRef(refId) : "";
+  activeCardRef.value = null;
+  if (!refId) return;
+  session.dropCardReference(refId);
+  void nextTick(() => {
+    const active = document.activeElement as HTMLElement | null;
+    const lost =
+      !active || active === document.body || active.isConnected === false;
+    if (!lost) return;
+    focusMessageOrStream(messageId);
+  });
+}
+
+/** 改绑成功：用服务端回执更新当前消息的引用标签（同一 refId 原地替换）。 */
+function onCardRefRebound(payload: {
+  refId?: string;
+  reference?: CardReferenceSummary;
+}): void {
+  const refId = String(payload?.refId || "").trim();
+  const reference = payload?.reference;
+  if (!refId || !reference) return;
+  session.rebaseCardReference(refId, {
+    refId: reference.refId || refId,
+    archiveId: reference.archiveId,
+    cardId: reference.cardId,
+    version: reference.version,
+    title: reference.title,
+    kind: reference.kind,
+    availability: reference.availability,
+  });
+  activeCardRef.value = { ...reference, refId: reference.refId || refId };
+}
+
+/** 短暂高亮刚定位到的消息（只改显示，不改消息状态） */
+const revealedMessageId = ref("");
+let revealTimer: ReturnType<typeof setTimeout> | null = null;
+
+function noteRevealed(messageId: string): void {
+  revealedMessageId.value = messageId;
+  if (revealTimer) clearTimeout(revealTimer);
+  revealTimer = setTimeout(() => {
+    revealTimer = null;
+    if (revealedMessageId.value === messageId) revealedMessageId.value = "";
+  }, 2600);
+}
+
+/**
+ * 定位到某条消息（互动板「相关对话」点一行时用）。
+ *
+ * 1. 消息不在当前已加载的列表里时，用**既有**分页向上补载（有界 20 页），
+ *    不伪造、不跳页、不改写历史；
+ * 2. 找到后滚动虚拟列表到它所在的那一轮，再按 DOM 把这一条移进视口并短暂高亮；
+ * 3. 找不到（消息不属于当前话题 / 已超出可补载范围）返回 false，由调用方如实说明。
+ */
+async function revealMessage(messageId: string): Promise<boolean> {
+  const target = String(messageId || "").trim();
+  if (!target) return false;
+  let guard = 0;
+  while (!session.messages.some((message) => message.id === target)) {
+    if (!session.historyHasMore || guard >= 20) break;
+    guard += 1;
+    const loaded = await session.loadOlderHistory();
+    if (!loaded) break;
+  }
+  await nextTick();
+  const index = turns.value.findIndex((turn) =>
+    [...turn.parts.user, ...turn.parts.other, ...turn.parts.answers].some(
+      (message) => message.id === target,
+    ),
+  );
+  if (index < 0) return false;
+  // 程序性滚动：与阅读恢复同一套口径（用户一操作就会被 onScroll 的接管逻辑打断）
+  followBottom.value = false;
+  restoring = true;
+  try {
+    virtualizer.value.scrollToIndex(index, { align: "start" });
+  } catch {
+    // 旧虚拟列表 API 差异：退回 DOM 定位（下面按 element 找）
+  }
+  await nextTick();
+  const host = containerRef.value;
+  const element = host?.querySelector<HTMLElement>(
+    '[data-message-id="' + target.replace(/["\\]/g, "\\$&") + '"]',
+  );
+  if (element) {
+    if (typeof element.scrollIntoView === "function") {
+      element.scrollIntoView({ block: "center" });
+    }
+    if (element.getAttribute("tabindex") === null) element.setAttribute("tabindex", "-1");
+    element.focus({ preventScroll: true });
+  }
+  afterNextPaint(() => {
+    restoring = false;
+  });
+  noteRevealed(target);
+  return Boolean(element);
+}
+
+defineExpose({ revealMessage });
+
 function labelOf(t: StreamTurn): string {
   return turnLabel(t.index, t.running);
 }
@@ -1260,7 +1408,9 @@ const phaseLabel = computed(() => {
             v-for="m in turns[item.index].parts.user"
             :key="m.id"
             :data-message-id="m.id"
+            :class="{ 'is-revealed': revealedMessageId === m.id }"
             :message="m"
+            @open-card-ref="onOpenCardRef"
           />
           <!--
             一轮 = **一个过程区域**（契约 §1.5）：中间话、工具卡、legacy 叙事行、
@@ -1280,7 +1430,9 @@ const phaseLabel = computed(() => {
             v-for="m in turns[item.index].parts.other"
             :key="m.id"
             :data-message-id="m.id"
+            :class="{ 'is-revealed': revealedMessageId === m.id }"
             :message="m"
+            @open-card-ref="onOpenCardRef"
           />
           <!-- 正式回答（正文区）：流式生成时用增量渲染 -->
           <MessageItem
@@ -1288,6 +1440,8 @@ const phaseLabel = computed(() => {
             :key="m.id"
             :message="m"
             :data-message-id="m.id"
+            :class="{ 'is-revealed': revealedMessageId === m.id }"
+            @open-card-ref="onOpenCardRef"
           />
         </div>
       </div>
@@ -1305,6 +1459,23 @@ const phaseLabel = computed(() => {
       {{ restoreNote }}
     </p>
     <ContinueBar />
+    <!--
+      卡片引用面板（R29 契约 §3.3）：Teleport 到 body，固定覆盖右侧。
+      不放进消息流 DOM：祖先层的 transform（互动页）会把 fixed 重新锚定，
+      而且它不该参与消息流布局或虚拟列表测量。
+    -->
+    <Teleport to="body">
+      <CardReferencePanel
+        v-if="activeCardRef"
+        :key="activeCardRef.refId"
+        :ref-id="activeCardRef.refId"
+        :summary="activeCardRef"
+        variant="overlay"
+        @close="activeCardRef = null"
+        @detached="onCardRefDetached"
+        @rebound="onCardRefRebound"
+      />
+    </Teleport>
     <!--
       空状态必须如实（契约 §8）：
       * 正在读历史 → 说「正在读取」，不显示成「没有消息」；
@@ -1390,6 +1561,20 @@ const phaseLabel = computed(() => {
 }
 .turn-meta .who {
   color: var(--text-secondary);
+}
+/*
+  刚被「相关对话」定位到的消息：只加一圈短暂强调，不改变布局与消息状态；
+  减少动态效果时不闪动（直接给静态描边，仍然看得出定位到了哪一条）。
+*/
+.turn :deep(.is-revealed) {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: var(--qio-ui-radius);
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn :deep(.is-revealed) {
+    outline-offset: 2px;
+  }
 }
 .turn-meta .bar {
   flex: 1;

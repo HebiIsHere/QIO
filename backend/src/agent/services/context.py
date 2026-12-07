@@ -513,7 +513,17 @@ class ContextAssembler:
             for item in knowledge_data.get("entries", []):
                 blocked.add(str(item.get("id") or ""))
 
-        # 8) 本次处理限制（如实写出预算与裁剪事实；放不下就不写，绝不超硬上限）。
+        # 8) 讨论中引用过的卡片历史版本（只读、与当前参与状态分别判定）。
+        card_data, card_dropped = self._card_reference_block_data(
+            topic_id, remaining=remaining, cost=cost
+        )
+        if card_dropped:
+            dropped["card_references"] = dropped.get("card_references", 0) + card_dropped
+        if card_data and cost("card_references", card_data) <= remaining:
+            remaining -= cost("card_references", card_data)
+            blocks.append(ContextBlock(key="card_references", data=card_data))
+
+        # 9) 本次处理限制（如实写出预算与裁剪事实；放不下就不写，绝不超硬上限）。
         limits_data = {
             "context_window": int(breakdown.context_window),
             "injection_hard_cap": int(breakdown.injection_hard_cap),
@@ -719,6 +729,70 @@ class ContextAssembler:
                 }
             )
         return self._fit_forward("entity", {"entries": entries}, remaining, cost)
+
+    def _card_reference_block_data(
+        self,
+        topic_id: str | None,
+        *,
+        remaining: int,
+        cost,
+    ) -> tuple[dict | None, int]:
+        """讨论中引用过的卡片历史版本（只读，有界）。
+
+        只读取**已经真实记录过的引用**：归档版本是当时讨论的内容，历史版与当前
+        卡片是否参与本轮分别判定。读取失败只降级为空块，不影响整轮上下文。
+        """
+        if not topic_id:
+            return None, 0
+        try:
+            rows = self.conn.execute(
+                "SELECT a.id AS archive_id, a.card_id, a.title, a.kind,"
+                " a.content_version, a.content, a.archived_at, r.created_at AS referenced_at"
+                " FROM interactive_message_card_refs r"
+                " JOIN interactive_card_archives a ON a.id = r.archive_id"
+                " JOIN messages m ON m.id = r.message_id"
+                " JOIN fragments f ON f.id = m.fragment_id"
+                " WHERE f.topic_id = ? AND r.state = 'active'"
+                " ORDER BY r.created_at DESC LIMIT 20",
+                (topic_id,),
+            ).fetchall()
+        except Exception:  # noqa: BLE001 - 旧库/表未就绪时不影响上下文
+            return None, 0
+        entries: list[dict] = []
+        seen: set[str] = set()
+        for row in rows:
+            archive_id = str(row["archive_id"])
+            if archive_id in seen:
+                continue
+            seen.add(archive_id)
+            content, truncated = self._clip(str(row["content"] or ""), 600)
+            entries.append(
+                {
+                    "archive_id": archive_id,
+                    "card_id": str(row["card_id"]),
+                    "title": str(row["title"] or ""),
+                    "kind": str(row["kind"] or ""),
+                    "version": int(row["content_version"] or 0),
+                    "content": content,
+                    "truncated": truncated,
+                    "archived_at": row["archived_at"],
+                    "referenced_at": row["referenced_at"],
+                }
+            )
+            if len(entries) >= 3:
+                break
+        if not entries:
+            return None, 0
+        return (
+            {
+                "entries": entries,
+                "note": (
+                    "这些是讨论中引用过的历史版本，只代表当时的讨论内容；"
+                    "当前卡片是否参与本轮、能否被读取，仍由本轮真实可见范围决定。"
+                ),
+            },
+            0,
+        )
 
     def _short_term_block_data(
         self,
