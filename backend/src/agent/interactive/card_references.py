@@ -472,6 +472,97 @@ def _payload_without_sha(payload: Mapping[str, Any]) -> dict[str, Any]:
     return copy
 
 
+# --- 读取快照（R29 修复轮 B：引用锁定实际读到的版本）-------------------------
+#
+# board_read_cards 把**实际返回给模型**的卡片交给 snapshot_card_facts()；
+# 这里只基于「已经读到的那份卡片 dict」做机器可比较的冻结事实：
+#
+# * snapshot_content_identity：内容身份（不读文件字节、不查附件行），用于同轮
+#   重复读取去重与「同卡多版本是否真的不同内容」判定；
+# * snapshot_file_facts：卡片里登记的**已校验附件身份**（attachmentId / 托管副本 /
+#   已记录字节哈希 / 当时可用性），之后归档复用它，不重新读当前卡片路径。
+#
+# 真正写归档仍走 _prepare_archive：它只从冻结卡片 dict 取内容，附件按 dict 里的
+# attachmentId 解析（不是当前板面的卡），因此不会把用户后来保存的新版本当成读取版。
+
+
+def _declared_file_identity(card: Mapping[str, Any]) -> dict[str, Any] | None:
+    """卡片里**已登记**的文件身份（没有真实字节哈希；不是文件卡 -> None）。"""
+    if _text(card.get("kind")) != "file":
+        return None
+    meta = _meta(card)
+    block = _file_block(meta)
+    size = block.get("size") if block.get("size") is not None else meta.get("size")
+    return {
+        "name": _text(block.get("name")) or _text(meta.get("name")),
+        "size": _int(size),
+        "attachmentId": _declared_attachment_id(meta),
+        "sha256": "",
+    }
+
+
+def snapshot_content_identity(card: Mapping[str, Any]) -> str:
+    """冻结卡片快照的内容身份（不读文件字节、不查附件行）。
+
+    与归档 content_hash 的口径区别：文件卡用卡片里登记的 attachmentId / 名称 /
+    大小代替真实字节哈希。它只用于读取账本内部去重与歧义判定，**不会被当成归档
+    内容哈希**（归档仍由 _prepare_archive 用附件的真实事实计算）。
+    """
+    if not isinstance(card, Mapping):
+        return ""
+    try:
+        return _content_hash(
+            _content_payload(card, file_identity=_declared_file_identity(card))
+        )
+    except Exception:  # noqa: BLE001 - 身份算不出来就退回空串（调用方按「无法证实」处理）
+        return ""
+
+
+def snapshot_file_facts(card: Mapping[str, Any], *, attachments: Any = None) -> dict[str, Any]:
+    """文件卡在**读取当时**已校验的附件身份事实（不读文件字节）。
+
+    只记录当时真实拿得到的身份：attachmentId、附件行 kind/state/origin、托管副本
+    是否存在、附件行记录的字节哈希、当时的可用性判定。引用归档时复用这些事实，
+    不重新读当前卡片路径；读不到就是空事实（不猜、不伪造）。
+    """
+    if _text(card.get("kind")) != "file":
+        return {}
+    meta = _meta(card)
+    block = _file_block(meta)
+    declared = _declared_attachment_id(meta)
+    facts: dict[str, Any] = {
+        "attachmentId": declared,
+        "name": _text(block.get("name")) or _text(meta.get("name")),
+        "size": _int(block.get("size") if block.get("size") is not None else meta.get("size")),
+        "attachmentKind": "",
+        "attachmentState": "",
+        "origin": "",
+        "copyAttachmentId": "",
+        "managedCopy": False,
+        "recordedSha256": "",
+    }
+    if not declared or attachments is None:
+        return facts
+    att = None
+    try:
+        att = attachments.get(declared, check=False)
+    except Exception:  # noqa: BLE001 - 附件读取失败按「没有这份身份事实」处理
+        att = None
+    if att is None:
+        return facts
+    facts["attachmentKind"] = _text(_field(att, "kind"))
+    facts["attachmentState"] = _text(_field(att, "state"))
+    facts["origin"] = _text(_field(att, "origin"))
+    recorded = _text(_field(att, "content_sha256")) or _text(_field(att, "sha256"))
+    if recorded:
+        facts["recordedSha256"] = recorded
+    copy_id = _text(_field(att, "id"))
+    if _managed_copy_path(attachments, att) is not None:
+        facts["managedCopy"] = True
+        facts["copyAttachmentId"] = copy_id
+    return facts
+
+
 def _file_identity_from_archive(archive: Mapping[str, Any]) -> dict[str, Any] | None:
     source = _archive_source(archive)
     facts = source.get("file") if isinstance(source.get("file"), Mapping) else None
@@ -913,6 +1004,7 @@ def _prepare_archive(
     source: str,
     copy_attachment: bool,
     service: Any,
+    source_facts: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     kind = _text(card.get("kind"))
     meta = _meta(card)
@@ -965,10 +1057,19 @@ def _prepare_archive(
         "boardId": board_id,
         "cardId": card_id,
         "topicId": _text(topic_id),
+        # 卡片对象 version：对读取快照来说就是「引用时模型看到的那一版」。
         "cardVersion": _int(card.get("version")),
         "participation": models.card_participation(dict(card)),
         "file": file_facts if kind == "file" else None,
     }
+    if source_facts:
+        # 读取来源事实（哪一轮、读取顺序 / 时间、版本来源、冻结的附件身份）；
+        # 只做来源记录，不参与内容哈希。
+        source_json["read"] = dict(source_facts.get("read") or {})
+        if source_facts.get("fileFacts"):
+            source_json["read"]["fileFacts"] = dict(source_facts.get("fileFacts") or {})
+        if _text(source_facts.get("note")):
+            source_json["read"]["note"] = _text(source_facts.get("note"))
     return {
         "existing": None,
         "board_id": board_id,
@@ -1216,6 +1317,195 @@ def archive_and_attach(
             source=_text(source) or "model",
             attachments=service,
         )
+
+
+def archive_and_attach_snapshots(
+    conn: sqlite3.Connection,
+    *,
+    board_id: str,
+    topic_id: str,
+    message_id: str,
+    snapshots: Sequence[Mapping[str, Any]],
+    source: str = "model",
+    copy_attachment: bool = True,
+    attachments: Any = None,
+) -> dict[str, Any]:
+    """把本轮**冻结的读取快照**归档并挂到同一条消息（允许同卡多个内容版本）。
+
+    snapshots 每项：
+
+    - card：冻结卡片 dict（board_read_cards 实际返回给模型的那一份，唯一内容来源）；
+    - cardVersion / versionSource / readIndex / readAt / readSource / submissionId：
+      读取来源事实，写进归档 source_json.read（不参与内容哈希）；
+    - archiveId：可选；非空表示本次读取来自**真实归档记录**，直接复用该归档；
+    - note：人读备注（不写库）。
+
+    与 archive_and_attach 的区别：这里**不按 card_id 去重**（同一张卡的第 7、8 版
+    可以分别引用），只按「真实归档 / 内容哈希」去重；归档 + 关联同一事务，失败整体
+    回滚；重复调用幂等（同内容复用归档、同消息同归档唯一）。
+
+    返回 {"refs", "items", "created", "reused"}：refs 是 attach_to_message 的摘要；
+    items 按请求顺序给出每一条的 cardVersion / archiveId / version / reused 等事实。
+    """
+    board = _text(board_id).strip()
+    message = _text(message_id).strip()
+    if not board or not message:
+        raise ReferenceFailed("board_id 与 message_id 必须提供")
+    _require_message(conn, message)
+    service = _service_for(conn, attachments)
+
+    # 先整体校验（只读）：任何一条不合法都整体失败，不产生归档 / 关联写入。
+    normalized: list[dict[str, Any]] = []
+    for raw in snapshots or []:
+        if not isinstance(raw, Mapping):
+            raise ReferenceFailed("snapshots 只接受读取快照对象")
+        card = raw.get("card")
+        if not isinstance(card, Mapping):
+            raise ReferenceFailed("读取快照缺少卡片内容")
+        card_id = _text(card.get("id")).strip()
+        if not card_id:
+            raise ReferenceFailed("读取快照里的卡片缺少 id")
+        archive_id = _text(raw.get("archiveId")).strip()
+        if archive_id:
+            archive_id = _resolve_archive(conn, {"archiveId": archive_id}, board)
+        normalized.append(
+            {
+                "card": dict(card),
+                "cardId": card_id,
+                "archiveId": archive_id,
+                "cardVersion": _int(raw.get("cardVersion")),
+                "readIndex": _int(raw.get("readIndex")),
+                "readAt": _text(raw.get("readAt")),
+                "versionSource": _text(raw.get("versionSource")),
+                "readSource": _text(raw.get("readSource")),
+                "readBasis": _text(raw.get("readBasis")),
+                "submissionId": _text(raw.get("submissionId")),
+                "turnId": _text(raw.get("turnId")),
+                "fileFacts": dict(raw.get("fileFacts") or {})
+                if isinstance(raw.get("fileFacts"), Mapping)
+                else {},
+                "note": _text(raw.get("note")),
+            }
+        )
+    if not normalized:
+        raise ReferenceFailed("没有可归档或可关联的读取快照")
+
+    prepared_items: list[dict[str, Any]] = []
+    plan: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for entry in normalized:
+        archive_id = _text(entry.get("archiveId"))
+        if archive_id:
+            key = "archive:" + archive_id
+            if key in seen:
+                continue
+            seen.add(key)
+            plan.append({**entry, "preparedIndex": None})
+            continue
+        prepared = _prepare_archive(
+            conn,
+            board_id=board,
+            card_id=_text(entry.get("cardId")),
+            card=entry["card"],
+            topic_id=_text(topic_id),
+            source=_text(source) or "model",
+            copy_attachment=bool(copy_attachment),
+            service=service,
+            source_facts={
+                "read": {
+                    "turnId": _text(entry.get("turnId")),
+                    "cardVersion": _int(entry.get("cardVersion")),
+                    "versionSource": _text(entry.get("versionSource")),
+                    "readIndex": _int(entry.get("readIndex")),
+                    "readAt": _text(entry.get("readAt")),
+                    "readSource": _text(entry.get("readSource")),
+                    "readBasis": _text(entry.get("readBasis")),
+                    "submissionId": _text(entry.get("submissionId")),
+                },
+                "fileFacts": dict(entry.get("fileFacts") or {}),
+                "note": _text(entry.get("note")),
+            },
+        )
+        existing = prepared.get("existing")
+        key = (
+            "archive:" + _text(_field(existing, "id"))
+            if existing is not None
+            else "content:" + _text(entry.get("cardId")) + ":" + _text(prepared.get("content_hash"))
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        prepared_items.append(prepared)
+        plan.append({**entry, "preparedIndex": len(prepared_items) - 1})
+
+    if not plan:
+        raise ReferenceFailed("没有可归档或可关联的读取快照")
+
+    with transaction(conn):
+        archive_ids: list[str] = []
+        created: list[str] = []
+        reused: list[str] = []
+        for prepared in prepared_items:
+            archive_id, was_reused = _insert_prepared(conn, prepared)
+            archive_ids.append(archive_id)
+            (reused if was_reused else created).append(archive_id)
+        archive_ids.extend(_text(entry.get("archiveId")) for entry in plan if entry.get("preparedIndex") is None)
+        refs = attach_to_message(
+            conn,
+            message_id=message,
+            board_id=board,
+            topic_id=_text(topic_id),
+            archives=archive_ids,
+            source=_text(source) or "model",
+            attachments=service,
+        )
+
+    reused_set = set(reused) | {
+        _text(entry.get("archiveId"))
+        for entry in plan
+        if entry.get("preparedIndex") is None
+    }
+    ref_by_archive = {_text(item.get("archiveId")): item for item in refs}
+    items: list[dict[str, Any]] = []
+    for entry in plan:
+        prepared_index = entry.get("preparedIndex")
+        archive_id = (
+            archive_ids[prepared_index]
+            if prepared_index is not None
+            else _text(entry.get("archiveId"))
+        )
+        summary = dict(ref_by_archive.get(archive_id) or {})
+        items.append(
+            {
+                "cardId": _text(entry.get("cardId")),
+                "cardVersion": _int(entry.get("cardVersion")),
+                "versionSource": _text(entry.get("versionSource")),
+                "readIndex": _int(entry.get("readIndex")),
+                "readAt": _text(entry.get("readAt")),
+                "readSource": _text(entry.get("readSource")),
+                "readBasis": _text(entry.get("readBasis")),
+                "archiveId": archive_id,
+                "version": _int(summary.get("version")),
+                "availability": _text(summary.get("availability")),
+                "refId": _text(summary.get("refId")),
+                "created": bool(summary.get("created")),
+                # 归档是否是本次之前就存在的（只复用已有真实归档 / 已归档内容）。
+                "reused": archive_id in reused_set,
+            }
+        )
+    return {
+        "refs": refs,
+        "items": items,
+        "created": created,
+        "reused": [
+            *reused,
+            *[
+                _text(entry.get("archiveId"))
+                for entry in plan
+                if entry.get("preparedIndex") is None
+            ],
+        ],
+    }
 
 
 def _require_message(conn: sqlite3.Connection, message_id: str) -> sqlite3.Row:

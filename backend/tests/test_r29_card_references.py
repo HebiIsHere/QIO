@@ -11,7 +11,7 @@
 * availability = readable | retryable | cleaned（只确认清理才 cleaned）；
 * SQL 分页（COUNT + LIMIT/OFFSET）与归属错误；
 * 写引用失败保留原消息、可重试且重试不重复归档；
-* reference_board_cards 只认可信运行上下文 / 本轮可见范围 / 本话题已读归档。
+* reference_board_cards 只认可信运行上下文 / 本轮读取账本里实际读到的版本。
 
 用临时 SQLite + apply_migrations（real_migrations），本文件的表由迁移 87 模块 apply() 建；
 不跑模型（工具直接调用，模型 fake 的等价物）。
@@ -612,11 +612,19 @@ def test_reference_write_failure_keeps_message_and_retry_is_idempotent(conn, ser
 # ---------------------------------------------------------------------------
 
 
-def test_reference_tool_uses_trusted_turn_and_read_archives(client, conn, service):
-    state = _save(conn, [_text_card(content="工具要引用的卡")])
+def test_reference_tool_uses_trusted_turn_and_this_turn_read_versions(client, conn, service):
+    """引用只认**本轮读取账本**：先 board_read_cards，再 reference_board_cards。
+
+    R29 修复轮 B：旧实现允许「只给卡 ID 就按当前可见板面 / 本话题归档挂引用」，
+    用户随后保存的新版本会被误挂到旧讨论上；现在只认本轮实际读到的版本，
+    没读到的卡 / 上一轮的读取事实一律拒绝且零写入。
+    """
+    _save(conn, [_text_card(content="工具要引用的卡")])
     _message(conn, message_id="msg_tool", turn_id="turn_tool")
     ctx = client.app.state.ctx
-    tool = next(item for item in build_board_tools(ctx) if item.name == "reference_board_cards")
+    tools = {item.name: item for item in build_board_tools(ctx)}
+    read_tool = tools["board_read_cards"]
+    tool = tools["reference_board_cards"]
     token = runtime.set_board_turn(
         runtime.BoardTurnContext(
             turn_id="turn_tool",
@@ -626,23 +634,37 @@ def test_reference_tool_uses_trusted_turn_and_read_archives(client, conn, servic
         )
     )
     try:
-        result = asyncio.run(tool.run(card_ids=["c_text"]))
+        # 没读就引用 → 明确失败（零写入），不按当前可见卡猜版本
+        unread = asyncio.run(tool.run(card_ids=["c_text"]))
+        assert unread.ok is False
+        assert unread.code == "reference_not_read"
+        assert _ref_rows(conn, "msg_tool") == []
+
+        async def scenario():
+            read = await read_tool.run(card_ids=["c_text"])
+            assert read.ok is True, read.error
+            first = await tool.run(card_ids=["c_text"])
+            repeated = await tool.run(card_ids=["c_text"], note="同一张卡")
+            rejected = await tool.run(card_ids=["c_not_here"])
+            return read, first, repeated, rejected
+
+        read, result, repeated, rejected = asyncio.run(scenario())
         assert result.ok is True, result.error
         assert result.code == "card_references_attached"
         assert result.data["message_id"] == "msg_tool"
         assert result.data["refs"][0]["cardId"] == "c_text"
         assert result.data["refs"][0]["version"] == 1
+        # 引用锁定的是**本轮读到的那一版**（对象版本由板面基线决定，不在这里假设具体数字）
+        assert result.data["items"][0]["cardVersion"] == read.data["cards"][0]["version"]
 
-        repeated = asyncio.run(tool.run(card_ids=["c_text"], note="同一张卡"))
-        assert repeated.ok is True
+        assert repeated.ok is True, repeated.error
         assert repeated.data["refs"][0]["refId"] == result.data["refs"][0]["refId"]
         assert len(_ref_rows(conn, "msg_tool")) == 1
 
-        rejected = asyncio.run(tool.run(card_ids=["c_not_here"]))
         assert rejected.ok is False
-        assert rejected.code == "not_referenceable"
+        assert rejected.code == "reference_not_read"
 
-        # 删掉当前卡之后：本话题真实引用过的那份归档仍可被引用（不新建版本）
+        # 删掉当前卡之后：本轮没有读到它，不能用编号猜 → 拒绝，且没有写入
         _save(conn, [])
         _message(conn, message_id="msg_tool_2", turn_id="turn_tool_2", content="继续讨论刚才那张卡")
         token2 = runtime.set_board_turn(
@@ -654,13 +676,14 @@ def test_reference_tool_uses_trusted_turn_and_read_archives(client, conn, servic
             )
         )
         try:
-            archived_only = asyncio.run(tool.run(card_ids=["c_text"]))
+            deleted = asyncio.run(tool.run(card_ids=["c_text"]))
         finally:
             runtime.reset_board_turn(token2)
-        assert archived_only.ok is True, archived_only.error
-        assert archived_only.data["archived_only"] == [result.data["refs"][0]["archiveId"]]
+        assert deleted.ok is False
+        assert deleted.code == "reference_not_read"
+        assert deleted.data["zero_writes"] is True
+        assert _ref_rows(conn, "msg_tool_2") == []
         assert len(_archive_rows(conn, "c_text")) == 1
-        assert len(_ref_rows(conn, "msg_tool_2")) == 1
     finally:
         runtime.reset_board_turn(token)
 
