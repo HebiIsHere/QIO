@@ -9,8 +9,11 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from agent.api.interactive_intents import router as intents_router
+from agent.api.interactive_refs import router as refs_router
 from agent.api.interactive_store import router as store_router
 
 router = APIRouter()
 router.include_router(store_router)
 router.include_router(intents_router)
+# R29-B：卡片归档 / 消息引用（契约 docs/multi-board-20261207-contract.md §3.3）。
+router.include_router(refs_router)

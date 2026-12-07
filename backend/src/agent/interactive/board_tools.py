@@ -21,6 +21,7 @@ from typing import Any, Callable, Mapping
 from agent.interactive import (
     board,
     board_store,
+    card_references,
     intent_service,
     materials as materials_module,
     models,
@@ -35,6 +36,17 @@ from agent.tools.contracts import validate_model
 logger = logging.getLogger(__name__)
 
 PROTOCOL_VERSION = TOOL_RESULT_PROTOCOL_VERSION
+
+#: prompts.py 还没登记的工具的兜底说明（R29-B 的 reference_board_cards）。
+#: 主 Agent 在 prompts.TOOL_DESCRIPTIONS 写入正式文案后自动优先使用那一份；
+#: 这里只保证「注册不会因为少一条文案而抛 KeyError」。
+_DEFAULT_TOOL_DESCRIPTIONS: dict[str, str] = {
+    "reference_board_cards": (
+        "把本轮真实看到、或在本话题里已经真实读过归档的卡片，引用到实际讨论它的用户消息上。"
+        "只引用卡片身份与当时的内容版本，不修改卡片；既不在可见范围也没有读过归档的卡片一律拒绝，"
+        "不从编号或名称猜测。版本固定为调用时服务端读到的内容版本，之后卡片变化不回写。"
+    ),
+}
 
 
 def _safe_error(exc: BaseException) -> str:
@@ -293,6 +305,33 @@ def _attachments(tool: Any) -> Any | None:
             except Exception:  # noqa: BLE001 - 拿不到服务按不可用处理
                 service = None
     return service
+
+
+def _turn_user_message(tool: Any, turn: Any) -> str:
+    """本轮的用户消息 id：唯一权威是台账（turn_journal.user_message_id）。
+
+    拿不到就不要「猜一条消息」：引用宁可整体失败并可重试，也不挂到别的消息上。
+    """
+    turn_id = str(getattr(turn, "turn_id", "") or "")
+    if not turn_id:
+        return ""
+    service = _attachments(tool)
+    if service is not None:
+        try:
+            found = service.message_id_for_turn(turn_id)
+        except Exception:  # noqa: BLE001 - 台账读不到时走下面的只读兜底
+            found = None
+        if found:
+            return str(found)
+    try:
+        row = _conn(tool).execute(
+            "SELECT id FROM messages WHERE turn_id = ? AND role = 'user' "
+            "ORDER BY created_at, id LIMIT 1",
+            (turn_id,),
+        ).fetchone()
+    except Exception:  # noqa: BLE001 - 表不可用按「没有消息」处理
+        return ""
+    return str(row["id"]) if row is not None else ""
 
 
 def _card_file_ref(card: Mapping[str, Any], service: Any | None) -> dict[str, Any]:
@@ -616,7 +655,11 @@ class _BoardTool(Tool):
 
     def __init__(self, app: Any) -> None:
         self.app = app
-        self.description = TOOL_DESCRIPTIONS[self.name]
+        self.description = (
+            TOOL_DESCRIPTIONS.get(self.name)
+            or _DEFAULT_TOOL_DESCRIPTIONS.get(self.name)
+            or "互动板面工具"
+        )
         self.arg_model = tool_models.TOOL_ARG_MODELS[self.name]
         self.parameters = board_store and None  # 占位，run 前由注册表用 arg_model 生成
         from agent.tools.contracts import json_schema_for
@@ -851,6 +894,93 @@ class BoardReadCardsTool(_BoardTool):
                 "total": len(ordered),
                 "cards": out,
             },
+        )
+
+
+class ReferenceBoardCardsTool(_BoardTool):
+    """把本轮真实看到 / 已读归档的卡片引用到讨论它的用户消息上（只引用，不改卡）。"""
+
+    name = "reference_board_cards"
+
+    async def _run(self, turn: Any, args: Any) -> ToolResult:
+        conn = _conn(self)
+        # 本轮依据：绑定提交时用提交冻结快照，否则用当前已保存板面（与 board_read_cards 同口径）。
+        state, basis = _submission_basis(self, turn)
+        if not basis.get("available", True):
+            return _submission_unavailable_failure(self.name, turn, basis)
+        visible = _visible_ids(state)
+        topic_id = str(getattr(turn, "topic_id", "") or "")
+        service = _attachments(self)
+        visible_cards: list[dict[str, Any]] = []
+        archived: list[dict[str, Any]] = []
+        rejected: list[str] = []
+        for card_id in [str(item) for item in args.card_ids or []]:
+            card = _card_by_id(state, card_id)
+            if card is not None and card_id in visible and not card.get("deleted"):
+                visible_cards.append(dict(card))
+                continue
+            found = card_references.topic_archive(
+                conn, board_id=str(turn.board_id), card_id=card_id, topic_id=topic_id
+            )
+            if found is not None:
+                archived.append(found)
+                continue
+            rejected.append(card_id)
+        if rejected:
+            return _fail(
+                self.name,
+                "not_referenceable",
+                "这些卡片既不在本轮可见范围，也没有在本话题里真实读过归档："
+                + "、".join(rejected[:5])
+                + "（不会按编号或名称猜测，也没有写入任何引用）",
+                data={
+                    "board_id": str(turn.board_id),
+                    "not_referenceable": rejected,
+                    "visible_count": len(visible),
+                },
+            )
+        message_id = _turn_user_message(self, turn)
+        if not message_id:
+            return _fail(
+                self.name,
+                "message_unavailable",
+                "本轮还没有可挂载的用户消息：引用没有写入，原消息不受影响，可以重试。",
+                recoverable=True,
+                data={"board_id": str(turn.board_id)},
+            )
+        try:
+            refs = card_references.archive_and_attach(
+                conn,
+                board_id=str(turn.board_id),
+                topic_id=topic_id,
+                message_id=message_id,
+                cards=visible_cards,
+                archived=[str(item.get("id")) for item in archived],
+                source="model",
+                attachments=service,
+            )
+        except card_references.CardReferenceError as exc:
+            return _fail(
+                self.name,
+                exc.code,
+                str(exc),
+                recoverable=True,
+                data={"board_id": str(turn.board_id), "message_id": message_id},
+            )
+        return _ok(
+            self.name,
+            {
+                "board_id": str(turn.board_id),
+                "submission_id": str(turn.submission_id or ""),
+                "message_id": message_id,
+                "basis": basis,
+                "note": str(args.note or ""),
+                "count": len(refs),
+                "refs": refs,
+                # 只引用了已读归档的卡片（本轮没有重新归档 / 没有增版）
+                "archived_only": [str(item.get("id")) for item in archived],
+            },
+            code="card_references_attached",
         )
 
 
@@ -1560,6 +1690,7 @@ class BoardFinishIntentTool(_BoardTool):
 TOOL_CLASSES: tuple[type[_BoardTool], ...] = (
     BoardInspectTool,
     BoardReadCardsTool,
+    ReferenceBoardCardsTool,
     BoardProposeIntentsTool,
     BoardUpdateIntentTool,
     BoardWaitForInputTool,
