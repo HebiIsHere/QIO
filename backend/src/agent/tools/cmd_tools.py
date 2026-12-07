@@ -1787,7 +1787,9 @@ class ProcListTool(_CmdTool):
                     stderr=asyncio.subprocess.PIPE,
                 )
 
-        return await _run_child(_create, timeout=20, label="进程列表")
+        # 只读进程列表；Windows CI / 全量并行负载下 tasklist 曾超过 20s（R29 与本轮全量各一次）。
+        # 30s 仍是有界超时，且该工具无副作用，避免把 runner 负载误报成工具失败。
+        return await _run_child(_create, timeout=30, label="进程列表")
 
 
 def process_creation_token(pid: object) -> str | None:

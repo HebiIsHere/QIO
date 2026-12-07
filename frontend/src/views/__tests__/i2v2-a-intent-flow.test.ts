@@ -187,6 +187,8 @@ describe("F02 意图状态唯一维护位置与乱序保护", () => {
     mocks.api.fetchIntentViews.mockResolvedValue({ available: true, source: "service", intents: [intentView()] });
     await store.loadIntentViews();
     await flushPromises();
+    // 全量并行负载下，store 更新后的这一帧渲染可能还没 flush：再等一帧再读 DOM（断言不变）。
+    await flushPromises();
     expect(store.intentViews.length).toBe(1);
     expect(byIm(wrapper, "virtual-intent").length).toBe(1);
     wrapper.unmount();
