@@ -47,6 +47,8 @@ MIN_SIZE = 1.0
 MAX_SIZE = 20_000.0
 MAX_GAP = 10_000.0
 MAX_REF_CHARS = 200
+#: 卡片引用工具的可选说明长度上限（note 是人读备注，不参与归档内容哈希）。
+MAX_NOTE_CHARS = 500
 
 #: 意图允许的板面动作（与 scope.allowed_actions 枚举同源）。
 ALLOWED_BOARD_ACTIONS: tuple[str, ...] = (
@@ -500,6 +502,19 @@ class BoardAddLinkArgs(BaseModel):
         return self
 
 
+class BoardReferenceCardsArgs(BaseModel):
+    """把本轮真实看到 / 已读归档的卡片挂到讨论它的用户消息上（只引用，不改卡）。"""
+
+    model_config = ConfigDict(extra="forbid")
+    card_ids: list[str] = Field(min_length=1, max_length=MAX_CARD_IDS)
+    note: str | None = Field(default=None, max_length=MAX_NOTE_CHARS)
+
+    @field_validator("card_ids", mode="before")
+    @classmethod
+    def _ids(cls, value: Any) -> list[str]:
+        return _clean_ids(value, limit=MAX_CARD_IDS)
+
+
 class BoardFinishIntentArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
     intent_id: str = Field(min_length=1, max_length=MAX_REF_CHARS)
@@ -527,6 +542,7 @@ TOOL_ARG_MODELS: dict[str, type[BaseModel]] = {
     "board_group_cards": BoardGroupCardsArgs,
     "board_order_group": BoardOrderGroupArgs,
     "board_add_link": BoardAddLinkArgs,
+    "reference_board_cards": BoardReferenceCardsArgs,
     "board_finish_intent": BoardFinishIntentArgs,
 }
 
