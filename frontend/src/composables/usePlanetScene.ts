@@ -171,6 +171,8 @@ export function usePlanetScene(canvas: { value: HTMLCanvasElement | null }) {
 
   let dotMeshes: THREE.Mesh[] = [];
   let raf = 0;
+  /** 场景是否已经被手动销毁（R29-D 的临时转场用完即弃；init 会重置） */
+  let disposed = false;
   /** 渲染循环是否在跑（隐藏/暂停时停掉，避免不可见时仍然绘帧） */
   let loopActive = false;
   let paused = false;
@@ -194,6 +196,24 @@ export function usePlanetScene(canvas: { value: HTMLCanvasElement | null }) {
    */
   let returnOrientation: THREE.Quaternion | null = null;
   let orientationTween: { from: THREE.Quaternion; to: THREE.Quaternion; t: number; dur: number } | null = null;
+  /**
+   * R29-D 话题转场的「可等待短弧转向」（见 rotateToTopic）。
+   *
+   * 与聚焦用的 targetQuat 分开：targetQuat 是指数 slerp（没有时长/完成信号），
+   * 这里有时长、有逐帧回调、结束时 resolve，覆盖层据此把目标点/短标题贴在实时投影上。
+   * 只有新调用方会写它；为空时渲染分支与既有行为完全一致。
+   */
+  let aimTween: {
+    from: THREE.Quaternion;
+    to: THREE.Quaternion;
+    /** 相机距离同步收束到既有聚焦距离（RADII.focus），形成连续推近镜头 */
+    fromDistance: number;
+    toDistance: number;
+    t: number;
+    dur: number;
+    onFrame?: (progress: number) => void;
+    resolve: () => void;
+  } | null = null;
   let focusedDot: THREE.Mesh | null = null;
   let waveStart = -1e9;
   /** pointerdown 坐标/时间；pointerup 判定后立即消费清空，避免陈旧状态吞掉后续点击 */
@@ -287,6 +307,35 @@ function motionDuration(ms: number): number {
   function init() {
     if (renderer) return; // 幂等：已初始化则直接跳过
     if (!canvas.value) return;
+    /**
+     * 手动 dispose 之后允许再次 init（R29-D 每次转场临时挂同一个场景）。
+     * 上一场景的对象池 / 网格 / 补间引用已经随 renderer 一起丢弃，这里清掉引用，
+     * 避免把旧对象挂到新场景上。首次 init 时这些集合本来就是空的，行为不变。
+     */
+    disposed = false;
+    gridMats = [];
+    gridBase = [];
+    dotMeshes = [];
+    dotPool = null;
+    browseSession = null;
+    currentData = [];
+    slotDirs = [];
+    markers.value = [];
+    tween = null;
+    orientationTween = null;
+    targetQuat = null;
+    if (aimTween) {
+      const previous = aimTween;
+      aimTween = null;
+      previous.resolve();
+    }
+    focusedDot = null;
+    lastCanvasW = 0;
+    lastCanvasH = 0;
+    loopActive = false;
+    idleFrames = 0;
+    dirtyFrames = 0;
+    lastNow = performance.now();
     try {
       /**
        * alpha: true —— 画布本身**不画背景**，球体之外的像素是透明的。
@@ -692,6 +741,11 @@ function motionDuration(ms: number): number {
     tween = null;
     targetQuat = null;
     orientationTween = null;
+    if (aimTween) {
+      const done = aimTween;
+      aimTween = null;
+      done.resolve();
+    }
     if (controls) controls.enabled = true;
   }
 
@@ -798,12 +852,110 @@ function motionDuration(ms: number): number {
     if (opts?.wave !== false) waveStart = performance.now(); // 环波
   }
 
+  /**
+   * R29-D：按**短弧**把某个话题点转到镜头正前方，可等待、可逐帧回调。
+   *
+   * 与 focusTopic 的区别（刻意不改既有聚焦行为）：
+   * - focusTopic 是既有聚焦：写相机 tween + 指数 slerp，没有时长/完成信号；
+   * - 这里只转球体朝向（写 planetGroup.quaternion），不改相机距离、不改聚焦距离常量、
+   *   不改环波与选中样式；固定时长 + easeInOutCubic 走完，结束时 resolve；
+   * - onFrame 每帧给出 0..1 的缓动进度，覆盖层用 projectTopic 实时推动圆点与短标题。
+   *
+   * 目标是对象池里的真实点（背面点也先转过来）；拿不到点时立即 resolve，
+   * 由调用方按「投影失败 → 降级」处理，绝不假装转完了。
+   */
+  function rotateToTopic(
+    topicId: string,
+    durationMs: number,
+    onFrame?: (progress: number) => void,
+  ): Promise<void> {
+    if (poseLocked) return Promise.resolve();
+    const cam = camera;
+    const pg = planetGroup;
+    if (!cam || !pg) return Promise.resolve();
+    const dot = dotPool?.meshOfTopic(topicId) ?? null;
+    if (!dot) return Promise.resolve();
+    selectedTopicId.value = topicId;
+    focusedDot = dot;
+    pg.updateMatrixWorld(true);
+    pg.getWorldPosition(_centerV);
+    _worldDir.copy(dot.position).normalize().applyQuaternion(pg.quaternion);
+    _camDirV.subVectors(cam.position, _centerV).normalize();
+    _q.setFromUnitVectors(_worldDir, _camDirV);
+    /**
+     * 管理态下姿态组也会转：把「世界空间的旋转」换算回姿态组内部再做乘法
+     * （与 focusTopic 同一套换算；姿态为 0 时结果完全一致）。
+     */
+    if (poseGroup) {
+      poseGroup.getWorldQuaternion(_poseQ).normalize();
+      if (Math.abs(_poseQ.w) < 0.999999) {
+        _q.premultiply(_poseQ.clone().invert()).multiply(_poseQ);
+      }
+    }
+    const to = _q.multiply(pg.quaternion.clone()).normalize();
+    const from = pg.quaternion.clone();
+    const dur = Math.max(1, Math.min(20000, Number.isFinite(durationMs) ? durationMs : 1));
+    /**
+     * 与既有 focusTopic 用同一个聚焦距离常量（当前 RADII.focus；仓库文档旧值 2.25
+     * 已在第二阶段因构图留白后撤，这里不复制旧数字、也不修改那个常量）。
+     * 相机沿当前视线推近，球体在转向中持续放大，读起来是一段连续镜头。
+     */
+    const fromDistance = cam.position.length();
+    const toDistance = RADII.focus;
+    return new Promise((resolve) => {
+      // 覆盖旧转向：先让旧 promise 落地，避免调用方 await 永远挂住
+      if (aimTween) {
+        const previous = aimTween;
+        aimTween = null;
+        previous.resolve();
+      }
+      targetQuat = null;
+      orientationTween = null;
+      aimTween = { from, to, fromDistance, toDistance, t: 0, dur, onFrame, resolve };
+      if (controls) controls.enabled = false;
+      requestFrame();
+    });
+  }
+
   /** 话题点在屏幕上的位置（相对视口），用于放大命中范围与悬停标签定位 */
   function screenPosOf(dot: THREE.Mesh): { x: number; y: number; z: number } | null {
     if (!camera || !canvas.value) return null;
     dot.getWorldPosition(tmpV2).project(camera);
     const rect = canvas.value.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
+    return {
+      x: rect.left + ((tmpV2.x + 1) / 2) * rect.width,
+      y: rect.top + ((1 - tmpV2.y) / 2) * rect.height,
+      z: tmpV2.z,
+    };
+  }
+
+  /**
+   * R29-D：按 topic_id 取话题点的**视口坐标**（与 screenPosOf 同一套换算）。
+   *
+   * 优先用真实渲染出来的对象池点；点还没进窗口时退回暂存列表的球面位置并乘以
+   * 当前世界朝向（含姿态组），保证这一帧仍有确定投影。场景未就绪返回 null。
+   */
+  function projectTopic(topicId: string): { x: number; y: number; z: number } | null {
+    const cam = camera;
+    const el = canvas.value;
+    if (!cam || !el) return null;
+    const dot = dotPool?.meshOfTopic(topicId) ?? null;
+    if (dot) {
+      cam.updateMatrixWorld();
+      planetGroup?.updateMatrixWorld(true);
+      return screenPosOf(dot);
+    }
+    const topic = topicsRef.value.find((item) => item.topic_id === topicId);
+    if (!topic || !planetGroup) return null;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    planetGroup.updateMatrixWorld(true);
+    cam.updateMatrixWorld();
+    planetGroup.getWorldPosition(_centerV);
+    planetGroup.getWorldQuaternion(_worldQ).normalize();
+    tmpV2.set(topic.position[0], topic.position[1], topic.position[2]).normalize();
+    tmpV2.applyQuaternion(_worldQ).add(_centerV).project(cam);
     return {
       x: rect.left + ((tmpV2.x + 1) / 2) * rect.width,
       y: rect.top + ((1 - tmpV2.y) / 2) * rect.height,
@@ -921,7 +1073,28 @@ function motionDuration(ms: number): number {
      * 它写的是同一个 `planetGroup.quaternion`，和聚焦 slerp、空闲自转的 `rotation.y +=`
      * 同时写会互相抵消。
      */
-    if (orientationTween) {
+    if (aimTween) {
+      aimTween.t += dt * 1000;
+      const k = Math.min(1, aimTween.t / aimTween.dur);
+      const eased = easeInOutCubic(k);
+      planetGroup.quaternion.slerpQuaternions(aimTween.from, aimTween.to, eased);
+      // 连续镜头：转向的同时沿当前视线推到既有聚焦距离（不新增第二个相机状态）
+      camera.position.setLength(
+        aimTween.fromDistance + (aimTween.toDistance - aimTween.fromDistance) * eased,
+      );
+      try {
+        aimTween.onFrame?.(k);
+      } catch {
+        // 回调（覆盖层）失败不影响转向本身；时间线继续走完
+      }
+      if (k >= 1) {
+        const done = aimTween;
+        aimTween = null;
+        if (controls) controls.enabled = true;
+        controls?.update();
+        done.resolve();
+      }
+    } else if (orientationTween) {
       orientationTween.t += dt * 1000;
       const k = Math.min(1, orientationTween.t / orientationTween.dur);
       planetGroup.quaternion.slerpQuaternions(orientationTween.from, orientationTween.to, easeInOutCubic(k));
@@ -1082,6 +1255,7 @@ function motionDuration(ms: number): number {
     if (dirtyFrames > 0) dirtyFrames -= 1;
     const busy =
       tween !== null ||
+      aimTween !== null ||
       orientationTween !== null ||
       targetQuat !== null ||
       // 与 animate 里那条自转分支同源：没有焦点（或显式 idleSpin）时球一直在缓慢自转，
@@ -1245,7 +1419,24 @@ function motionDuration(ms: number): number {
     };
   }
 
-  onScopeDispose(() => {
+  /**
+   * 立即销毁这个场景：RAF、document/画布监听、WebGL renderer 与对象池引用。
+   * R29-D 的转场场景是临时挂载的，结束就要把这一整套还回去；重复调用是空操作，
+   * 之后可以再次 init（init 会把 disposed 复位并清掉旧引用）。
+   * 既有生命周期不变：组件卸载时 onScopeDispose 仍走这里。
+   */
+  function dispose(): void {
+    if (disposed) return;
+    disposed = true;
+    if (aimTween) {
+      const done = aimTween;
+      aimTween = null;
+      done.resolve();
+    }
+    tween = null;
+    orientationTween = null;
+    targetQuat = null;
+    focusedDot = null;
     stopLoop();
     if (devHook && typeof window !== "undefined") {
       const w = window as unknown as Record<string, unknown>;
@@ -1259,9 +1450,18 @@ function motionDuration(ms: number): number {
       canvas.value.removeEventListener("pointermove", pointerHandlers.move);
       canvas.value.removeEventListener("pointerleave", pointerHandlers.leave);
     }
+    pointerHandlers = null;
     selRing?.geometry.dispose();
     (selRing?.material as THREE.Material | undefined)?.dispose();
     selRing = null;
+    dotPool = null;
+    dotMeshes = [];
+    browseSession = null;
+    markers.value = [];
+    currentData = [];
+    slotDirs = [];
+    gridMats = [];
+    gridBase = [];
     renderer?.dispose();
     renderer = null;
     scene = null;
@@ -1269,11 +1469,19 @@ function motionDuration(ms: number): number {
     controls = null;
     poseGroup = null;
     planetGroup = null;
-  });
+  }
+  onScopeDispose(dispose);
 
   return {
     webglOK, fps, cameraState, selectedTopicId, markers, hoverTopicId, hoverLabel, selectedLabel,
     init, attachBrowse, go, focusTopic, handleClick, cancelAnimation, resize, setTheme,
+    /**
+     * R29-D：按 topic_id 的可等待短弧转向 / 视口投影（只增，不改既有聚焦默认值）。
+     * 覆盖层用 projectTopic 把圆点与短标题贴到真实节点上。
+     */
+    rotateToTopic, projectTopic,
+    /** 手动销毁这个场景（临时转场结束即还；组件卸载仍由 onScopeDispose 调用） */
+    dispose,
     setPaused, setLowPower, setIdleSpin,
     /** 环在屏幕上的目标宽度（像素）；补偿倍数由渲染器按当时几何现算，见 setRingScreenWidth */
     setRingScreenWidth,
