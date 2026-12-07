@@ -988,6 +988,26 @@ export const useConversationPreviewStore = defineStore("conversationPreview", {
       if (active) this.ensureLoaded(active.id);
     },
 
+    /**
+     * R29 卡片引用：把外部已经读好的运行时内容挂到一个**不进入布局**的临时标签上。
+     *
+     * 为什么需要：引用面板要复用同一个 PreviewReader（单一一套阅读器），但引用属于
+     * 「当时版本」的归档，不是对话页的文件标签 —— 它不能写进 conversationShell 的
+     * previewTabs（那是服务端持久化的对话布局）。所以正文/信封由面板自己按 refId 读取，
+     * 这里只负责把结果放进阅读器读的那份运行时表；关面板时由 releaseSeededRuntime 清掉。
+     */
+    applySeededRuntime(tabId: string, runtime: PreviewRuntime): void {
+      if (!tabId) return;
+      this.runtime[tabId] = runtime;
+    },
+
+    /** 释放一个临时（非布局）标签的运行时内容：面板关闭 / 换引用时调用。 */
+    releaseSeededRuntime(tabId: string): void {
+      if (!tabId) return;
+      delete this.runtime[tabId];
+      delete this.documents[tabId];
+    },
+
     /** 仅供测试：把模块级状态全部清掉（生产不调用）。 */
     resetForTests(): void {
       for (const controller of controllers.values()) controller.abort();

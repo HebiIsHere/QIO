@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 /**
  * 管理区（契约 §3.5）—— 记忆 / 知识 / 实体三个标签页 + 待处理 / 整理记录两条辅助入口，
  * 全部占据**同一块**管理内容区域（不是额外侧栏、不是抽屉）。
@@ -24,6 +24,8 @@ import EntityPanel from "./EntityPanel.vue";
 import PendingItems from "./PendingItems.vue";
 import MaintenanceRecords from "./MaintenanceRecords.vue";
 import GlobalSearchPanel from "./GlobalSearchPanel.vue";
+import CardReferencePanel from "../cardrefs/CardReferencePanel.vue";
+import type { CardReferenceSummary } from "../../services/cardReferences";
 import { usePlanetPendingStore } from "../../stores/planetPending";
 import {
   resolveInitialRequest,
@@ -42,6 +44,15 @@ interface KnowledgePanelApi {
   hasUnsavedDraft?: () => boolean;
   /** true = 已允许并完成跳转；false = 用户选择继续编辑 / 保存失败，未跳转 */
   requestOpenKnowledge?: (id: string) => Promise<boolean>;
+}
+
+/**
+ * 记忆页的跨分支接口：从卡片引用预览返回时恢复讨论记录的位置，
+ * 以及移除引用后把本地那条胶囊去掉（服务端已解绑）。两者都可选。
+ */
+interface MemoryTabApi {
+  restoreAfterCardRef?: () => void;
+  dropCardReference?: (refId: string) => void;
 }
 
 const props = withDefaults(
@@ -114,6 +125,54 @@ const entityNodeId = ref<string | null>(null);
 const pendingFocusId = ref<string | null>(null);
 const memoryFocusTopicId = ref<string | null>(null);
 const memoryFocusTicket = ref(0);
+/** 记忆页实例：引用预览返回时恢复现场（位置 / 本地胶囊） */
+const memoryRef = ref<MemoryTabApi | null>(null);
+
+/**
+ * 卡片引用预览（契约 §3.3）：从讨论记录里的一条引用**深入一层**。
+ *
+ * 只在管理内容区里换视图，不新开侧栏 / 抽屉；记忆页用 v-show 保活，
+ * 所以「返回」天然恢复消息位置、片段与筛选，不需要重新加载。
+ */
+interface CardRefView {
+  refId: string;
+  summary: CardReferenceSummary;
+  messageId: string;
+}
+const cardRefView = ref<CardRefView | null>(null);
+
+function openCardReference(payload: {
+  reference: CardReferenceSummary;
+  messageId: string;
+  fragmentId: string | null;
+}): void {
+  const reference = payload?.reference;
+  if (!reference?.refId) return;
+  activateTab("memory");
+  cardRefView.value = {
+    refId: reference.refId,
+    summary: reference,
+    messageId: String(payload.messageId || ""),
+  };
+  view.value = "cardref";
+}
+
+/** 从引用预览返回讨论记录：回到记忆页原位置（片段 / 筛选 / 已读分页都还在）。 */
+function backFromCardRef(): void {
+  view.value = "tabs";
+  tab.value = "memory";
+  mountedTabs.memory = true;
+  cardRefView.value = null;
+  void nextTick(() => {
+    memoryRef.value?.restoreAfterCardRef?.();
+  });
+}
+
+/** 移除这条引用成功：把本地那条胶囊也去掉（不留下点了没用的入口）。 */
+function onCardRefDetached(payload: { refId: string }): void {
+  memoryRef.value?.dropCardReference?.(payload?.refId ?? "");
+  backFromCardRef();
+}
 
 /**
  * 同一个 id 再次定位也要生效：先把 prop 清空，等一帧再写入。
@@ -194,6 +253,10 @@ function onAuxChanged() {
 
 /** 返回：从辅助视图回原标签页；从搜索回进入搜索前的上下文 */
 function backFromView() {
+  if (view.value === "cardref") {
+    backFromCardRef();
+    return;
+  }
   if (view.value === "search") {
     closeSearch();
     return;
@@ -314,6 +377,11 @@ onMounted(() => {
  * 这样 Esc 永远是「一次退一层」，而不是从搜索里一按就整层收起。
  */
 function escapeLayer(): boolean {
+  // 引用预览是最内一层：先退回讨论记录，再退搜索 / 辅助视图，最后才收起管理区
+  if (view.value === "cardref") {
+    backFromCardRef();
+    return true;
+  }
   if (view.value === "search") {
     closeSearch();
     return true;
@@ -372,7 +440,15 @@ defineExpose({ selectTab, escapeLayer });
       </div>
       <div v-else class="ma-context">
         <button class="qio-btn quiet mini ma-back" type="button" data-mp-context-back @click="backFromView">← 返回</button>
-        <span class="ma-context-title serif">{{ view === "pending" ? "待处理" : view === "records" ? "整理记录" : "全局搜索" }}</span>
+        <span class="ma-context-title serif">{{
+          view === "pending"
+            ? "待处理"
+            : view === "records"
+              ? "整理记录"
+              : view === "cardref"
+                ? "卡片引用"
+                : "全局搜索"
+        }}</span>
       </div>
       <span class="spacer"></span>
       <div class="ma-aux">
@@ -422,6 +498,7 @@ defineExpose({ selectTab, escapeLayer });
       <div v-show="view === 'tabs' && tab === 'memory'" class="ma-view" data-view-panel="memory">
         <MemoryTab
           v-if="mountedTabs.memory"
+          ref="memoryRef"
           :focus-topic-id="memoryFocusTopicId"
           :focus-ticket="memoryFocusTicket"
           :continue-busy="continueBusy"
@@ -431,6 +508,7 @@ defineExpose({ selectTab, escapeLayer });
           @topics-changed="emit('topics-changed')"
           @focus-knowledge="openKnowledgeHit"
           @focus-entity="focusEntity"
+          @open-card-ref="openCardReference"
         />
       </div>
       <div v-show="view === 'tabs' && tab === 'knowledge'" class="ma-view" data-view-panel="knowledge">
@@ -462,6 +540,21 @@ defineExpose({ selectTab, escapeLayer });
           v-if="mountedAux.search"
           :active="view === 'search'"
           @open="openHit"
+        />
+      </div>
+      <!--
+        卡片引用预览：从讨论记录里的一条引用**深入一层**（同一块管理内容区）。
+        复用唯一的引用面板（inline 形态），返回时记忆页的现场原样还在。
+      -->
+      <div v-show="view === 'cardref'" class="ma-view" data-view-panel="cardref">
+        <CardReferencePanel
+          v-if="view === 'cardref' && cardRefView"
+          :key="cardRefView.refId"
+          :ref-id="cardRefView.refId"
+          :summary="cardRefView.summary"
+          variant="inline"
+          @close="backFromCardRef"
+          @detached="onCardRefDetached"
         />
       </div>
     </div>
