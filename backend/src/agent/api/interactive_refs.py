@@ -5,8 +5,10 @@
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | /api/interactive/boards/{board_id}/cards/{card_id}/references | 引用过这张卡的真实消息（SQL 分页） |
+| GET | /api/interactive/boards/{board_id}/cards/{card_id}/archives | 这张卡可改绑的真实历史归档（只读；不泄路径） |
 | GET | /api/interactive/card-references/{ref_id} | 一条引用的详情（正文 / 材料 / 可用性 / 文件事实） |
 | POST | /api/interactive/card-references/{ref_id}/detach | 只解绑这一条（state='detached'） |
+| POST | /api/interactive/card-references/{ref_id}/rebind | 只把这一条改绑到同一卡片的另一个历史版本 |
 
 三条硬边界：
 
@@ -26,6 +28,7 @@ import re
 import sqlite3
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
 
 from agent.interactive import card_references
 
@@ -61,6 +64,12 @@ def _require_board(conn: sqlite3.Connection, board_id: str) -> None:
     row = conn.execute("SELECT id FROM boards WHERE id = ?", (board_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="board_not_found")
+
+
+class RebindBody(BaseModel):
+    """改绑只接收目标归档 id（契约：body {archiveId}）。"""
+
+    archiveId: str = Field(min_length=1, max_length=200)
 
 
 @router.get("/api/interactive/boards/{board_id}/cards/{card_id}/references")
@@ -109,3 +118,66 @@ async def detach_card_reference(request: Request, ref_id: str) -> dict:
     except card_references.ReferenceNotFound as exc:
         raise HTTPException(status_code=404, detail="reference_not_found") from exc
     return result
+
+
+@router.get("/api/interactive/boards/{board_id}/cards/{card_id}/archives")
+async def list_card_archives(
+    request: Request,
+    board_id: str,
+    card_id: str,
+    topic_id: str | None = None,
+    limit: int = 100,
+) -> dict:
+    """这张卡可改绑的历史归档（只读；可按话题收敛，不返回任何存储路径）。
+
+    列出 cleaned 条目但标 selectable=false：前端可以如实显示「已清理」并禁用，
+    不把「归档存在」包装成「可以改绑」。
+    """
+    board = _identifier(board_id, "board_id")
+    card = _identifier(card_id, "card_id")
+    conn = _conn(request)
+    _require_board(conn, board)
+    return card_references.list_card_archives(
+        conn,
+        board_id=board,
+        card_id=card,
+        topic_id=topic_id,
+        limit=limit,
+        attachments=_attachments(request),
+    )
+
+
+@router.post("/api/interactive/card-references/{ref_id}/rebind")
+async def rebind_card_reference(
+    request: Request, ref_id: str, body: RebindBody
+) -> dict:
+    """只把这一条 active 引用改绑到同一卡片的另一个真实历史归档。
+
+    失败口径：缺少 / 不合法的参数 400；引用或归档不存在 404；跨板面 / 跨话题 /
+    跨卡片 / cleaned / 引用已移除 / 并发冲突 409；响应带稳定 code 与可读原因。
+    失败时原引用保持不变，可重试。
+    """
+    reference_id = _identifier(ref_id, "ref_id")
+    archive_id = _identifier(body.archiveId, "archiveId")
+    conn = _conn(request)
+    try:
+        return card_references.rebind_reference(
+            conn,
+            reference_id,
+            archive_id,
+            attachments=_attachments(request),
+        )
+    except (
+        card_references.ReferenceNotFound,
+        card_references.ArchiveNotFound,
+        card_references.MessageNotFound,
+    ) as exc:
+        raise HTTPException(
+            status_code=404, detail=exc.code + ": " + str(exc)
+        ) from exc
+    except card_references.CardReferenceError as exc:
+        # 跨板面 / 跨话题 / 跨卡片 / cleaned / 已移除 / 并发冲突 / 写入失败：
+        # 都是「这次改绑不被接受」，原引用保留，带稳定 code 让前端给可读原因与重试。
+        raise HTTPException(
+            status_code=409, detail=exc.code + ": " + str(exc)
+        ) from exc

@@ -18,7 +18,9 @@ import type { CardReferenceDetail, CardReferenceSummary } from "../../../service
 
 const mocks = vi.hoisted(() => ({
   fetchCardReferenceDetail: vi.fn(),
+  fetchCardArchives: vi.fn(),
   detachCardReference: vi.fn(async () => ({ ok: true, detached: true })),
+  rebindCardReference: vi.fn(),
 }));
 
 vi.mock("../../../services/cardReferences", async (importOriginal) => {
@@ -26,7 +28,9 @@ vi.mock("../../../services/cardReferences", async (importOriginal) => {
   return {
     ...actual,
     fetchCardReferenceDetail: mocks.fetchCardReferenceDetail,
+    fetchCardArchives: mocks.fetchCardArchives,
     detachCardReference: mocks.detachCardReference,
+    rebindCardReference: mocks.rebindCardReference,
   };
 });
 
@@ -69,9 +73,73 @@ function mountPanel(over: Partial<CardReferenceDetail> = {}, props: Record<strin
   });
 }
 
+/** 可改绑的归档列表：第 4 版可读、第 2 版已清理（不可选）、第 3 版是当前版本。 */
+function archiveOptions() {
+  return {
+    boardId: "b1",
+    cardId: "card_1",
+    topicId: "t1",
+    card: { exists: true, title: "课程笔记", currentVersion: 3 },
+    archives: [
+      {
+        archiveId: "arc_4",
+        cardId: "card_1",
+        version: 4,
+        title: "课程笔记",
+        kind: "text",
+        availability: "readable" as const,
+        selectable: true,
+        archivedAt: "2026-09-15T09:00:00Z",
+        availabilityReason: "",
+      },
+      {
+        archiveId: "arc_3",
+        cardId: "card_1",
+        version: 3,
+        title: "课程笔记",
+        kind: "text",
+        availability: "readable" as const,
+        selectable: true,
+        archivedAt: "2026-09-14T09:00:00Z",
+        availabilityReason: "",
+      },
+      {
+        archiveId: "arc_2",
+        cardId: "card_1",
+        version: 2,
+        title: "课程笔记",
+        kind: "text",
+        availability: "cleaned" as const,
+        selectable: false,
+        archivedAt: "2026-09-13T09:00:00Z",
+        availabilityReason: "历史副本已清理",
+      },
+    ],
+    total: 3,
+  };
+}
+
+function rebindReceipt(over: Record<string, unknown> = {}) {
+  return {
+    ok: true,
+    changed: true,
+    deduped: false,
+    refId: "ref_1",
+    requestedRefId: "ref_1",
+    messageId: "m1",
+    previousArchiveId: "arc_1",
+    archiveId: "arc_4",
+    reference: { ...REF, archiveId: "arc_4", version: 4 },
+    detail: detail({ archiveId: "arc_4", version: 4, content: "这是第四版正文", currentVersion: 4 }),
+    ...over,
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.detachCardReference.mockResolvedValue({ ok: true, detached: true });
+  mocks.fetchCardArchives.mockResolvedValue(archiveOptions());
+  mocks.rebindCardReference.mockResolvedValue(rebindReceipt());
 });
 
 describe("卡片引用胶囊", () => {
@@ -182,13 +250,117 @@ describe("引用面板：焦点与移除", () => {
     const w = mountPanel();
     await flushPromises();
     await w.find("[data-crp-more]").trigger("click");
-    expect(w.find("[data-crp-rebind]").attributes("disabled")).toBeDefined();
+    expect(w.find("[data-crp-rebind]").attributes("disabled")).toBeUndefined();
     await w.find("[data-crp-detach]").trigger("click");
     await flushPromises();
     expect(mocks.detachCardReference).toHaveBeenCalledWith("ref_1");
     const detached = w.emitted("detached") ?? [];
     expect(detached).toHaveLength(1);
     expect(detached[0][0]).toMatchObject({ refId: "ref_1" });
+    w.unmount();
+  });
+});
+
+describe("引用面板：改绑到其它版本", () => {
+  async function openRebind(w: ReturnType<typeof mountPanel>) {
+    await flushPromises();
+    await w.find("[data-crp-more]").trigger("click");
+    await w.find("[data-crp-rebind]").trigger("click");
+    await flushPromises();
+  }
+
+  it("按需读取这张卡的历史版本：卡名 / 版号 / 可用状态；cleaned 与当前版本禁用", async () => {
+    const w = mountPanel({ archiveId: "arc_3" });
+    await openRebind(w);
+    expect(mocks.fetchCardArchives).toHaveBeenCalledWith("b1", "card_1", "t1");
+    const options = w.findAll("[data-crp-archive-option]");
+    expect(options).toHaveLength(3);
+    expect(options[0].text()).toContain("课程笔记 · 第 4 版");
+    expect(options[0].text()).toContain("可读");
+    expect(options[0].attributes("data-availability")).toBe("readable");
+    // cleaned 如实标注并禁用
+    expect(options[2].text()).toContain("已清理");
+    expect(options[2].attributes("disabled")).toBeDefined();
+    // 当前版本禁用（不重复改绑到同一版本）
+    const current = w.find("[data-crp-archive-option][data-archive-id='arc_3']");
+    expect(current.attributes("data-current")).toBe("true");
+    expect(current.attributes("disabled")).toBeDefined();
+    w.unmount();
+  });
+
+  it("改绑成功：用服务端回执更新侧栏详情并上报 rebound（只改这一条）", async () => {
+    const w = mountPanel();
+    await openRebind(w);
+    await w.find("[data-crp-archive-option][data-archive-id='arc_4']").trigger("click");
+    await flushPromises();
+
+    expect(mocks.rebindCardReference).toHaveBeenCalledWith("ref_1", "arc_4");
+    expect(w.find("[data-crp-version]").text()).toContain("第 4 版");
+    expect(w.find("[data-crp-text]").exists()).toBe(true);
+    expect(w.find("[data-crp-action-error]").exists()).toBe(false);
+    expect(w.find("[data-crp-rebind-panel]").exists()).toBe(false);
+    expect(w.find("[data-crp-action-note]").text()).toContain("已改绑到");
+    const events = w.emitted("rebound") ?? [];
+    expect(events).toHaveLength(1);
+    expect(events[0][0]).toMatchObject({
+      refId: "ref_1",
+      previousArchiveId: "arc_1",
+      reference: { refId: "ref_1", archiveId: "arc_4", version: 4 },
+    });
+    w.unmount();
+  });
+
+  it("改绑失败：保留原版本展示与可读错误，同一项可以重试成功", async () => {
+    mocks.rebindCardReference
+      .mockRejectedValueOnce(new Error("topic_mismatch: 这份归档不属于当前话题"))
+      .mockResolvedValueOnce(rebindReceipt());
+    const w = mountPanel();
+    await openRebind(w);
+    const option = w.find("[data-crp-archive-option][data-archive-id='arc_4']");
+    await option.trigger("click");
+    await flushPromises();
+
+    expect(w.find("[data-crp-version]").text()).toContain("第 3 版");
+    expect(w.find("[data-crp-action-error]").text()).toContain("topic_mismatch");
+    expect(w.find("[data-crp-action-error]").text()).toContain("原引用保持不变");
+    expect(w.emitted("rebound") ?? []).toHaveLength(0);
+    // 列表还在、同一项可重试
+    expect(w.find("[data-crp-rebind-panel]").exists()).toBe(true);
+    await w.find("[data-crp-archive-option][data-archive-id='arc_4']").trigger("click");
+    await flushPromises();
+    expect(mocks.rebindCardReference).toHaveBeenCalledTimes(2);
+    expect(w.find("[data-crp-version]").text()).toContain("第 4 版");
+    expect((w.emitted("rebound") ?? [])).toHaveLength(1);
+    w.unmount();
+  });
+
+  it("目标版本已被这条消息引用：去重提示，不改标签、不重复上报", async () => {
+    mocks.rebindCardReference.mockResolvedValue(
+      rebindReceipt({ changed: false, deduped: true, refId: "ref_existing" }),
+    );
+    const w = mountPanel();
+    await openRebind(w);
+    await w.find("[data-crp-archive-option][data-archive-id='arc_4']").trigger("click");
+    await flushPromises();
+    expect(w.find("[data-crp-action-note]").text()).toContain("已经引用了这个版本");
+    expect(w.find("[data-crp-version]").text()).toContain("第 3 版");
+    expect(w.emitted("rebound") ?? []).toHaveLength(0);
+    expect(mocks.fetchCardReferenceDetail).toHaveBeenCalledTimes(2);
+    w.unmount();
+  });
+
+  it("读取归档列表失败：给出可读原因与重试，原详情不受影响", async () => {
+    mocks.fetchCardArchives
+      .mockRejectedValueOnce(new Error("backend busy"))
+      .mockResolvedValueOnce(archiveOptions());
+    const w = mountPanel();
+    await openRebind(w);
+    expect(w.find("[data-crp-archives-error]").text()).toContain("backend busy");
+    expect(w.find("[data-crp-version]").text()).toContain("第 3 版");
+    await w.find("[data-crp-archives-retry]").trigger("click");
+    await flushPromises();
+    expect(mocks.fetchCardArchives).toHaveBeenCalledTimes(2);
+    expect(w.findAll("[data-crp-archive-option]")).toHaveLength(3);
     w.unmount();
   });
 });

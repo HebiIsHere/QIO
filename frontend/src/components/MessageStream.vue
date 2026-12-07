@@ -1140,6 +1140,71 @@ function onOpenCardRef(reference: CardReferenceSummary): void {
   activeCardRef.value = reference;
 }
 
+/** 按引用 id 在当前已加载消息里找所属消息（移除后焦点回退用）。 */
+function messageIdOfCardRef(refId: string): string {
+  for (const message of session.messages) {
+    if (message.cardRefs?.some((ref) => ref.refId === refId)) return message.id;
+  }
+  return "";
+}
+
+/** 焦点兜底：优先所属消息；消息不在 DOM 时退回可聚焦的消息流容器（不掉到 body）。 */
+function focusMessageOrStream(messageId: string): void {
+  const host = containerRef.value;
+  if (!host) return;
+  let target: HTMLElement | null = null;
+  if (messageId) {
+    target = host.querySelector<HTMLElement>(
+      '[data-message-id="' + messageId.replace(/["\\]/g, "\\$&") + '"]',
+    );
+  }
+  if (!target) target = host;
+  if (target.getAttribute("tabindex") === null) target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
+}
+
+/**
+ * 移除引用成功（@detached 必须携带准确 refId）。
+ *
+ * 只按 refId 去掉这一条：同一条消息的其它引用保留，别的消息不受影响；
+ * 面板关闭后若原触发胶囊已随移除消失，焦点移回所属消息（或消息流容器），
+ * 不让键盘用户掉到 body。本地同时记下已移除 refId，迟到的历史读取不会回填。
+ */
+function onCardRefDetached(payload: { refId?: string }): void {
+  const refId = String(payload?.refId || "").trim();
+  const messageId = refId ? messageIdOfCardRef(refId) : "";
+  activeCardRef.value = null;
+  if (!refId) return;
+  session.dropCardReference(refId);
+  void nextTick(() => {
+    const active = document.activeElement as HTMLElement | null;
+    const lost =
+      !active || active === document.body || active.isConnected === false;
+    if (!lost) return;
+    focusMessageOrStream(messageId);
+  });
+}
+
+/** 改绑成功：用服务端回执更新当前消息的引用标签（同一 refId 原地替换）。 */
+function onCardRefRebound(payload: {
+  refId?: string;
+  reference?: CardReferenceSummary;
+}): void {
+  const refId = String(payload?.refId || "").trim();
+  const reference = payload?.reference;
+  if (!refId || !reference) return;
+  session.rebaseCardReference(refId, {
+    refId: reference.refId || refId,
+    archiveId: reference.archiveId,
+    cardId: reference.cardId,
+    version: reference.version,
+    title: reference.title,
+    kind: reference.kind,
+    availability: reference.availability,
+  });
+  activeCardRef.value = { ...reference, refId: reference.refId || refId };
+}
+
 /** 短暂高亮刚定位到的消息（只改显示，不改消息状态） */
 const revealedMessageId = ref("");
 let revealTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1407,7 +1472,8 @@ const phaseLabel = computed(() => {
         :summary="activeCardRef"
         variant="overlay"
         @close="activeCardRef = null"
-        @detached="activeCardRef = null"
+        @detached="onCardRefDetached"
+        @rebound="onCardRefRebound"
       />
     </Teleport>
     <!--

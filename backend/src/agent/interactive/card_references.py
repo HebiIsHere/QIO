@@ -7,6 +7,9 @@
   内容哈希复用同一归档与同一 content_version；内容变化才 +1。
 * 把归档挂到**实际讨论该卡**的消息上（interactive_message_card_refs）：同消息同归档
   唯一，重复引用幂等；detach 只改本条关联 state='detached'，不删归档、不动别的消息。
+* rebind 只把**一条** active 关联的 archive_id 换成同一板面 / 同一话题 / 同一张卡的
+  另一个真实历史归档（cleaned 不可改绑）；同消息已有目标版本时去重返回既有结果，
+  原引用与别的关联都不动。改绑失败（含事务失败）原引用保持不变。
 * 给消息 / 卡片历史 / 详情提供轻量摘要与可用性（readable | retryable | cleaned）。
 
 内容哈希（唯一口径）
@@ -159,8 +162,38 @@ class ReferenceNotFound(CardReferenceError):
     code = "reference_not_found"
 
 
+class ReferenceInactive(CardReferenceError):
+    """已移除（detached）的引用不能再改绑；原关联保持不变。"""
+
+    code = "reference_inactive"
+
+
 class BoardMismatch(CardReferenceError):
     code = "board_mismatch"
+
+
+class TopicMismatch(CardReferenceError):
+    """改绑目标必须与原引用属于同一话题（不跨话题搬引用）。"""
+
+    code = "topic_mismatch"
+
+
+class CardMismatch(CardReferenceError):
+    """改绑目标必须是同一张卡的另一版归档（不把引用换成别的卡）。"""
+
+    code = "card_mismatch"
+
+
+class ArchiveCleaned(CardReferenceError):
+    """已按清理规则清除的历史副本不可改绑（只剩历史标题）。"""
+
+    code = "archive_cleaned"
+
+
+class ReferenceConflict(CardReferenceError):
+    """关联在本次读取之后被别的操作改过；不覆盖，原引用保留，可重试。"""
+
+    code = "reference_conflict"
 
 
 class ReferenceFailed(CardReferenceError):
@@ -1595,3 +1628,218 @@ def detach_reference(conn: sqlite3.Connection, ref_id: str) -> dict[str, Any]:
         "refId": str(ref_id),
         "state": REF_STATE_DETACHED,
     }
+
+
+# --- 改绑（引用另一个历史版本） -----------------------------------------
+
+
+def _archive_option(
+    conn: sqlite3.Connection,
+    row: Any,
+    service: Any,
+) -> dict[str, Any]:
+    """一条可改绑归档的只读事实：版本 / 标题 / 可用性 / 是否可选（不泄路径）。"""
+    archive = _archive_facts(row)
+    availability, reason, _file_payload = _availability(conn, archive, service)
+    option: dict[str, Any] = {
+        "archiveId": _text(archive.get("id")),
+        "cardId": _text(archive.get("card_id")),
+        "version": _int(archive.get("content_version")),
+        "title": _text(archive.get("title")),
+        "kind": _text(archive.get("kind")),
+        "availability": availability,
+        "archivedAt": _text(archive.get("archived_at")),
+        # cleaned 只剩历史标题：可以看见（诚实标注），但不能作为改绑目标。
+        "selectable": availability != AVAILABILITY_CLEANED,
+    }
+    if reason:
+        option["availabilityReason"] = reason
+    return option
+
+
+def list_card_archives(
+    conn: sqlite3.Connection,
+    *,
+    board_id: str,
+    card_id: str,
+    topic_id: str | None = None,
+    limit: int = 100,
+    attachments: Any = None,
+) -> dict[str, Any]:
+    """列出这张卡可改绑的历史归档（只读；同一板面 / 可选话题过滤）。
+
+    只返回版本 / 标题 / 可用性等事实，不返回任何存储路径；cleaned 条目仍会列出，
+    但 selectable=false（前端据此禁用，不伪造「可改绑」）。
+    """
+    board = _text(board_id).strip()
+    card = _text(card_id).strip()
+    if not board or not card:
+        raise CardNotFound("board_id 与 card_id 必须提供")
+    page_limit = _clamp(limit, default=100, low=1, high=100)
+    service = _service_for(conn, attachments)
+    info, _card = _card_ref_info(conn, board, card)
+    filters = ["board_id = ?", "card_id = ?"]
+    params: list[Any] = [board, card]
+    if topic_id is not None:
+        # 改绑目标必须同话题：空话题按「空」精确匹配（不把空当通配）。
+        filters.append("COALESCE(topic_id, '') = ?")
+        params.append(_text(topic_id))
+    where = " AND ".join(filters)
+    total_row = conn.execute(
+        "SELECT COUNT(*) AS n FROM interactive_card_archives WHERE " + where,
+        tuple(params),
+    ).fetchone()
+    total = _int(total_row["n"]) if total_row is not None else 0
+    rows = conn.execute(
+        "SELECT " + _ARCHIVE_COLUMNS + " FROM interactive_card_archives WHERE " + where
+        + " ORDER BY content_version DESC, archived_at DESC LIMIT ?",
+        tuple(params) + (page_limit,),
+    ).fetchall()
+    return {
+        "boardId": board,
+        "cardId": card,
+        "topicId": (_text(topic_id) if topic_id is not None else None),
+        "card": info,
+        "archives": [_archive_option(conn, row, service) for row in rows],
+        "total": total,
+        "limit": page_limit,
+    }
+
+
+def _rebind_payload(
+    conn: sqlite3.Connection,
+    row: Any,
+    *,
+    requested_ref_id: str,
+    previous_archive_id: str,
+    target_archive_id: str,
+    changed: bool,
+    deduped: bool,
+    service: Any,
+) -> dict[str, Any]:
+    """改绑回执：摘要 + 关联 / 消息身份；detail 由调用方在事务外补齐。"""
+    summary = _ref_summary(conn, row, service)
+    return {
+        "ok": True,
+        "changed": bool(changed),
+        "deduped": bool(deduped),
+        "requestedRefId": requested_ref_id,
+        "refId": _text(_field(row, "ref_id")),
+        "messageId": _text(_field(row, "message_id")),
+        "previousArchiveId": previous_archive_id,
+        "archiveId": target_archive_id,
+        "reference": summary,
+        "detail": None,
+    }
+
+
+def rebind_reference(
+    conn: sqlite3.Connection,
+    ref_id: str,
+    archive_id: str,
+    *,
+    attachments: Any = None,
+) -> dict[str, Any]:
+    """把一条 active 引用改绑到同一张卡片的另一个真实历史归档。
+
+    硬边界（按顺序校验，失败保留原引用并给稳定 code）：
+
+    * 引用必须存在且 state='active'（已移除 -> reference_inactive）；
+    * 目标归档必须真实存在（archive_not_found）；
+    * 目标必须同板面（board_mismatch）/ 同话题（topic_mismatch）/
+      同卡片（card_mismatch）；
+    * 目标可用性不能是 cleaned（archive_cleaned；readable / retryable 允许）；
+    * 同一条消息已经引用目标版本时去重（deduped=true，不重复写入、不改原关联）；
+    * 真正写入时只在一个事务里 UPDATE 这一条关联的 archive_id；事务失败整体回滚，
+      原引用保持不变（reference_failed），可重试。
+
+    返回更新后的引用摘要 + 同一条引用的完整 detail（正文 / 材料 / 可用性 / 文件事实）。
+    """
+    requested = _text(ref_id).strip()
+    target = _text(archive_id).strip()
+    if not requested:
+        raise ReferenceNotFound("缺少引用 id")
+    if not target:
+        raise ArchiveNotFound("缺少要改绑的归档 id")
+    service = _service_for(conn, attachments)
+    row = _ref_row(conn, requested)
+    if row is None:
+        raise ReferenceNotFound("找不到这条卡片引用")
+    if _text(_field(row, "ref_state")) != REF_STATE_ACTIVE:
+        raise ReferenceInactive("这条引用已经移除，不能再改绑（原关联保持不变）")
+    ref_board = _text(_field(row, "ref_board_id"))
+    ref_topic = _text(_field(row, "ref_topic_id"))
+    current_archive = _row_archive(row)
+    ref_card = _text(current_archive.get("card_id"))
+    previous_archive_id = _text(current_archive.get("id"))
+    target_row = _select_archive(conn, target)
+    if target_row is None:
+        raise ArchiveNotFound("找不到要改绑的历史归档")
+    target_archive = _archive_facts(target_row)
+    if _text(target_archive.get("board_id")) != ref_board:
+        raise BoardMismatch("这份归档不属于当前板面（跨板面改绑被拒绝）")
+    if _text(target_archive.get("topic_id")) != ref_topic:
+        raise TopicMismatch("这份归档不属于当前话题（跨话题改绑被拒绝）")
+    if _text(target_archive.get("card_id")) != ref_card:
+        raise CardMismatch("这份归档不是同一张卡片（不能把引用换成别的卡）")
+    availability, _reason, _file_payload = _availability(conn, target_archive, service)
+    if availability == AVAILABILITY_CLEANED:
+        raise ArchiveCleaned("目标版本的历史副本已按清理规则移除，不能改绑（原引用保持不变）")
+    changed = False
+    deduped = False
+    final_ref_id = requested
+    with transaction(conn):
+        current = conn.execute(
+            "SELECT id, state, archive_id FROM interactive_message_card_refs WHERE id = ?",
+            (requested,),
+        ).fetchone()
+        if current is None:
+            raise ReferenceNotFound("找不到这条卡片引用")
+        if _text(current["state"]) != REF_STATE_ACTIVE:
+            raise ReferenceInactive("这条引用已经移除，不能再改绑（原关联保持不变）")
+        final_row: Any
+        if _text(current["archive_id"]) == target:
+            # 幂等重试：这条关联已经指向目标版本，不重复写入。
+            deduped = True
+            final_row = _ref_row(conn, requested)
+        else:
+            message_id = _text(_field(row, "message_id"))
+            duplicate = conn.execute(
+                "SELECT id FROM interactive_message_card_refs "
+                "WHERE message_id = ? AND archive_id = ? AND state = ? AND id <> ?",
+                (message_id, target, REF_STATE_ACTIVE, requested),
+            ).fetchone()
+            if duplicate is not None:
+                # 同一条消息已经引用了目标版本：去重返回既有那条，不改原关联。
+                deduped = True
+                final_ref_id = _text(duplicate["id"])
+                final_row = _ref_row(conn, final_ref_id)
+            else:
+                try:
+                    cursor = conn.execute(
+                        "UPDATE interactive_message_card_refs SET archive_id = ? "
+                        "WHERE id = ? AND state = ? AND archive_id = ?",
+                        (target, requested, REF_STATE_ACTIVE, previous_archive_id),
+                    )
+                except sqlite3.Error as exc:  # 事务内失败：整体回滚，原引用保留
+                    raise ReferenceFailed(
+                        "改绑没有保存，原引用保持不变，可以重试"
+                    ) from exc
+                if cursor.rowcount != 1:
+                    raise ReferenceConflict("这条引用刚被改过，原引用保持不变，请重试")
+                changed = True
+                final_row = _ref_row(conn, requested)
+        if final_row is None:  # pragma: no cover - 更新后必然存在
+            raise ReferenceFailed("改绑后读不到这条引用，原引用保持不变")
+        payload = _rebind_payload(
+            conn,
+            final_row,
+            requested_ref_id=requested,
+            previous_archive_id=previous_archive_id,
+            target_archive_id=target,
+            changed=changed,
+            deduped=deduped,
+            service=service,
+        )
+    payload["detail"] = reference_detail(conn, final_ref_id, attachments=service)
+    return payload
