@@ -502,17 +502,45 @@ class BoardAddLinkArgs(BaseModel):
         return self
 
 
-class BoardReferenceCardsArgs(BaseModel):
-    """把本轮真实看到 / 已读归档的卡片挂到讨论它的用户消息上（只引用，不改卡）。"""
+class BoardReferenceCardItem(BaseModel):
+    """一条卡片引用：卡片 id + 可选的**本轮实际读到的版本** + 人读备注。"""
 
     model_config = ConfigDict(extra="forbid")
-    card_ids: list[str] = Field(min_length=1, max_length=MAX_CARD_IDS)
+
+    card_id: str = Field(min_length=1, max_length=MAX_REF_CHARS)
+    #: 本轮 board_read_cards 返回的版本（对象 version / 历史版归档版本）。
+    #: 同卡只读到一个版本时可为空；读到多个版本时必须明确指定，否则程序拒绝。
+    version: int | None = Field(default=None, ge=1)
+    note: str | None = Field(default=None, max_length=MAX_NOTE_CHARS)
+
+
+class BoardReferenceCardsArgs(BaseModel):
+    """把本轮真实读到、且在可见范围内的卡片挂到讨论它的用户消息上（只引用，不改卡）。
+
+    两种写法：
+
+    * references：{card_id, version?, note?} 列表——版本锁定本轮实际读到的候选；
+    * card_ids：兼容写法，等价于只写 card_id；同一张卡本轮读到多个版本时无法确定，
+      程序会明确失败（reference_version_ambiguous），不猜当前版本。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    references: list[BoardReferenceCardItem] = Field(
+        default_factory=list, max_length=MAX_CARD_IDS
+    )
+    card_ids: list[str] = Field(default_factory=list, max_length=MAX_CARD_IDS)
     note: str | None = Field(default=None, max_length=MAX_NOTE_CHARS)
 
     @field_validator("card_ids", mode="before")
     @classmethod
     def _ids(cls, value: Any) -> list[str]:
         return _clean_ids(value, limit=MAX_CARD_IDS)
+
+    @model_validator(mode="after")
+    def _at_least_one(self) -> "BoardReferenceCardsArgs":
+        if not self.references and not self.card_ids:
+            raise ValueError("references 与 card_ids 至少提供一项（引用本轮实际读到的版本）")
+        return self
 
 
 class BoardFinishIntentArgs(BaseModel):

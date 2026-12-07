@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 from typing import Any, Callable, Mapping
@@ -42,9 +43,10 @@ PROTOCOL_VERSION = TOOL_RESULT_PROTOCOL_VERSION
 #: 这里只保证「注册不会因为少一条文案而抛 KeyError」。
 _DEFAULT_TOOL_DESCRIPTIONS: dict[str, str] = {
     "reference_board_cards": (
-        "把本轮真实看到、或在本话题里已经真实读过归档的卡片，引用到实际讨论它的用户消息上。"
-        "只引用卡片身份与当时的内容版本，不修改卡片；既不在可见范围也没有读过归档的卡片一律拒绝，"
-        "不从编号或名称猜测。版本固定为调用时服务端读到的内容版本，之后卡片变化不回写。"
+        "把本轮**实际读到**的卡片版本引用到实际讨论它的用户消息上。"
+        "references 给出 card_id 与本轮 board_read_cards 返回的 version；card_ids 是只给卡片 id 的"
+        "兼容写法，同一张卡读到多个版本时明确失败。没读到的卡片或版本一律拒绝，不从编号或名称猜测，"
+        "也不把引用改成当前保存的新版本。"
     ),
 }
 
@@ -545,6 +547,65 @@ def _endpoint_versions(state: Mapping[str, Any], endpoints: list[str]) -> dict[s
                 out["cards"][endpoint_id] = int(card.get("version", 1) or 1)
     return out
 
+# -- 本轮读取账本（R29 修复轮 B） -------------------------------------------
+
+
+def _record_card_reads(
+    tool: "_BoardTool",
+    turn: Any,
+    *,
+    page: list[dict[str, Any]],
+    source: str,
+    basis: str = "",
+) -> list[Any]:
+    """把 board_read_cards **实际返回给模型**的这一页卡片记进 runtime 读取账本。
+
+    - 只记 page（offset / limit 之后真正返回的卡片）：没返回给模型的卡不算「读到」；
+    - 只记可见卡片：page 已经过可见范围过滤，这里不额外放宽；
+    - 冻结快照：card dict 深拷贝 + 文件附件身份事实（不读文件字节）；
+    - 记录失败只写日志，不影响读取结果本身（读取事实由下一次读取重建）。
+    """
+    entries: list[dict[str, Any]] = []
+    service = _attachments(tool)
+    for card in page:
+        if not isinstance(card, dict) or not card.get("id"):
+            continue
+        snapshot = copy.deepcopy(card)
+        try:
+            identity = card_references.snapshot_content_identity(snapshot)
+            file_facts = card_references.snapshot_file_facts(
+                snapshot, attachments=service
+            )
+        except Exception:  # noqa: BLE001 - 身份事实失败不阻断读取结果
+            logger.warning("card read snapshot facts failed", exc_info=True)
+            identity = ""
+            file_facts = {}
+        entries.append(
+            {
+                "board_id": str(getattr(turn, "board_id", "") or ""),
+                "card_id": str(snapshot.get("id")),
+                "card_version": int(snapshot.get("version", 1) or 1),
+                "version_source": runtime.CARD_READ_VERSION_OBJECT,
+                "content_identity": identity,
+                "source": str(source),
+                "basis": str(basis),
+                "submission_id": str(getattr(turn, "submission_id", "") or ""),
+                "topic_id": str(getattr(turn, "topic_id", "") or ""),
+                "card": snapshot,
+                "file_facts": file_facts,
+                "archive_id": "",
+                "archive_version": None,
+            }
+        )
+    if not entries:
+        return []
+    try:
+        return runtime.record_card_reads(entries)
+    except Exception:  # noqa: BLE001 - 账本失败不能让读取工具失败
+        logger.warning("record card reads failed", exc_info=True)
+        return []
+
+
 # -- 写操作事务封装 ----------------------------------------------------------
 
 
@@ -881,6 +942,16 @@ class BoardReadCardsTool(_BoardTool):
                     "file_ref": _card_file_ref(card, _attachments(self)),
                 }
             )
+        # R29 修复轮 B：把**本轮实际返回给模型**的这一页卡片记进读取账本
+        # （引用工具只从这里取候选，不再重新读当前板面）。只记账不判定：
+        # 上面的可见范围过滤已经决定了哪些卡能出现在 out 里。
+        _record_card_reads(
+            self,
+            turn,
+            page=page,
+            source=source,
+            basis=str(basis.get("source") or ""),
+        )
         return _ok(
             self.name,
             {
@@ -897,48 +968,274 @@ class BoardReadCardsTool(_BoardTool):
         )
 
 
+# -- 引用解析（R29 修复轮 B：只引用本轮实际读到的版本） ----------------------
+
+
+def _reference_requests(args: Any) -> list[dict[str, Any]]:
+    """把 references / card_ids 两种写法归一成去重后的请求列表。
+
+    - references：{card_id, version?, note?}，version 是本轮读取结果里看到的版本；
+    - card_ids：兼容写法 = 只给 card_id、不指定版本，由读取账本判断是否唯一。
+    """
+    out: list[dict[str, Any]] = []
+    seen: dict[tuple[str, int | None], int] = {}
+
+    def _add(card_id: Any, version: Any, note: Any) -> None:
+        text = str(card_id or "").strip()
+        if not text:
+            return
+        try:
+            number = int(version) if version is not None else None
+        except (TypeError, ValueError):
+            number = None
+        key = (text, number)
+        if key in seen:
+            index = seen[key]
+            if note and not out[index].get("note"):
+                out[index]["note"] = str(note)
+            return
+        seen[key] = len(out)
+        out.append({"card_id": text, "version": number, "note": str(note or "")})
+
+    for item in getattr(args, "references", None) or []:
+        _add(
+            getattr(item, "card_id", ""),
+            getattr(item, "version", None),
+            getattr(item, "note", None),
+        )
+    for raw in getattr(args, "card_ids", None) or []:
+        _add(raw, None, None)
+    return out
+
+
+def _fact_int(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _fact_version(fact: Any) -> int:
+    return _fact_int(getattr(fact, "card_version", 0))
+
+
+def _read_version_facts(facts: list[Any]) -> list[dict[str, Any]]:
+    """读取账本里某张卡的轻量版本事实（给失败结果 / 诊断，不含正文）。"""
+    return [
+        {
+            "card_version": _fact_version(fact),
+            "version_source": str(getattr(fact, "version_source", "") or ""),
+            "read_index": _fact_int(getattr(fact, "read_index", 0)),
+            "source": str(getattr(fact, "source", "") or ""),
+            "archive_version": getattr(fact, "archive_version", None),
+        }
+        for fact in facts
+    ]
+
+
+def _resolve_reference_candidate(
+    reads: list[Any], request: Mapping[str, Any]
+) -> dict[str, Any]:
+    """用**本轮读取账本**核对一条引用请求（只读，不写库、不猜）。
+
+    规则：
+
+    - 本轮没读到这张卡 → reference_not_read；
+    - 指定了 version 但本轮没读到该版本 → reference_version_not_read；
+    - 没指定 version 且本轮读到了多个**真的不同**的版本 → reference_version_ambiguous；
+    - 恰好一个可证实的候选 → 返回该冻结快照。
+    """
+    card_id = str(request.get("card_id") or "")
+    requested = request.get("version")
+    facts = [fact for fact in reads if str(getattr(fact, "card_id", "")) == card_id]
+    read_versions = _read_version_facts(facts)
+    if not facts:
+        return {
+            "ok": False,
+            "code": "reference_not_read",
+            "card_id": card_id,
+            "version": requested,
+            "read_cards": [],
+        }
+    if requested is not None:
+        matching = [
+            fact
+            for fact in facts
+            if _fact_version(fact) == int(requested)
+            or (
+                getattr(fact, "archive_version", None) is not None
+                and _fact_int(getattr(fact, "archive_version", None)) == int(requested)
+            )
+        ]
+        if not matching:
+            return {
+                "ok": False,
+                "code": "reference_version_not_read",
+                "card_id": card_id,
+                "version": requested,
+                "read_cards": read_versions,
+            }
+    else:
+        matching = facts
+    distinct: dict[tuple[Any, ...], Any] = {}
+    for fact in matching:
+        key = (
+            str(getattr(fact, "board_id", "") or ""),
+            _fact_version(fact),
+            str(getattr(fact, "content_identity", "") or ""),
+            str(getattr(fact, "archive_id", "") or ""),
+        )
+        distinct.setdefault(key, fact)
+    if len(distinct) > 1:
+        return {
+            "ok": False,
+            "code": "reference_version_ambiguous",
+            "card_id": card_id,
+            "version": requested,
+            "candidates": _read_version_facts(list(distinct.values())),
+            "read_cards": read_versions,
+        }
+    fact = next(iter(distinct.values()))
+    snapshot = getattr(fact, "card", None)
+    file_facts = getattr(fact, "file_facts", None)
+    return {
+        "ok": True,
+        "candidate": {
+            "card_id": card_id,
+            "board_id": str(getattr(fact, "board_id", "") or ""),
+            "topic_id": str(getattr(fact, "topic_id", "") or ""),
+            "submission_id": str(getattr(fact, "submission_id", "") or ""),
+            "card_version": _fact_version(fact),
+            "version_source": str(getattr(fact, "version_source", "") or ""),
+            "read_index": _fact_int(getattr(fact, "read_index", 0)),
+            "read_at": str(getattr(fact, "read_at", "") or ""),
+            "read_source": str(getattr(fact, "source", "") or ""),
+            "read_basis": str(getattr(fact, "basis", "") or ""),
+            "archive_id": str(getattr(fact, "archive_id", "") or ""),
+            "archive_version": getattr(fact, "archive_version", None),
+            "card": dict(snapshot) if isinstance(snapshot, Mapping) else {},
+            "file_facts": dict(file_facts) if isinstance(file_facts, Mapping) else {},
+            "note": str(request.get("note") or ""),
+        },
+    }
+
+
+def _reference_failure_message(error: Mapping[str, Any]) -> str:
+    """把解析失败翻译成一句可执行的中文（不暴露内部结构）。"""
+    code = str(error.get("code") or "")
+    card_id = str(error.get("card_id") or "")
+    versions = [
+        "v" + str(item.get("card_version"))
+        for item in error.get("read_cards") or []
+        if item.get("card_version")
+    ]
+    read_note = "（本轮实际读到：" + "、".join(versions) + "）" if versions else ""
+    if code == "reference_version_ambiguous":
+        candidates = [
+            "v" + str(item.get("card_version"))
+            for item in error.get("candidates") or []
+            if item.get("card_version")
+        ]
+        return (
+            "同一张卡本轮读到了多个版本（"
+            + "、".join(candidates)
+            + "），必须用 references 明确 version 才能引用；本次没有写入任何引用。"
+        )
+    if code == "reference_version_not_read":
+        return (
+            "本轮没有读到这张卡这个版本" + read_note + "：不能用没读到的版本创建引用，"
+            "本次没有写入任何引用。"
+        )
+    if code == "reference_not_read":
+        return (
+            "本轮没有实际读到这张卡片"
+            + ("（" + card_id + "）" if card_id else "")
+            + "：先用 board_read_cards 读取，本次没有写入任何引用。"
+        )
+    return "这次引用没有通过程序核对，本次没有写入任何引用。"
+
+
 class ReferenceBoardCardsTool(_BoardTool):
-    """把本轮真实看到 / 已读归档的卡片引用到讨论它的用户消息上（只引用，不改卡）。"""
+    """把**本轮实际读到**的卡片版本引用到讨论它的用户消息上（只引用，不改卡）。"""
 
     name = "reference_board_cards"
 
     async def _run(self, turn: Any, args: Any) -> ToolResult:
         conn = _conn(self)
-        # 本轮依据：绑定提交时用提交冻结快照，否则用当前已保存板面（与 board_read_cards 同口径）。
-        state, basis = _submission_basis(self, turn)
-        if not basis.get("available", True):
-            return _submission_unavailable_failure(self.name, turn, basis)
-        visible = _visible_ids(state)
+        board_id = str(getattr(turn, "board_id", "") or "")
         topic_id = str(getattr(turn, "topic_id", "") or "")
-        service = _attachments(self)
-        visible_cards: list[dict[str, Any]] = []
-        archived: list[dict[str, Any]] = []
-        rejected: list[str] = []
-        for card_id in [str(item) for item in args.card_ids or []]:
-            card = _card_by_id(state, card_id)
-            if card is not None and card_id in visible and not card.get("deleted"):
-                visible_cards.append(dict(card))
-                continue
-            found = card_references.topic_archive(
-                conn, board_id=str(turn.board_id), card_id=card_id, topic_id=topic_id
-            )
-            if found is not None:
-                archived.append(found)
-                continue
-            rejected.append(card_id)
-        if rejected:
+        requests = _reference_requests(args)
+        if not requests:
             return _fail(
                 self.name,
-                "not_referenceable",
-                "这些卡片既不在本轮可见范围，也没有在本话题里真实读过归档："
-                + "、".join(rejected[:5])
-                + "（不会按编号或名称猜测，也没有写入任何引用）",
+                "invalid_reference",
+                "没有可引用的卡片：references 与 card_ids 至少提供一项；本次没有写入任何引用。",
+                data={"board_id": board_id, "zero_writes": True},
+            )
+        # 1. 只用**本轮读取账本**里的候选（由 board_read_cards 写入，模型不可伪造）；
+        #    这里不重新读当前板面：用户后来保存的新版本不会被当成「读到过」。
+        reads = runtime.current_card_reads()
+        resolved: list[dict[str, Any]] = []
+        errors: list[dict[str, Any]] = []
+        for request in requests:
+            outcome = _resolve_reference_candidate(reads, request)
+            if outcome.get("ok"):
+                resolved.append(outcome["candidate"])
+            else:
+                errors.append(outcome)
+        if errors:
+            code = str(errors[0].get("code") or "reference_not_read")
+            return _fail(
+                self.name,
+                code,
+                _reference_failure_message(errors[0]),
+                status=ToolStatus.FAILED.value,
+                recoverable=True,
                 data={
-                    "board_id": str(turn.board_id),
-                    "not_referenceable": rejected,
-                    "visible_count": len(visible),
+                    "board_id": board_id,
+                    "zero_writes": True,
+                    "errors": errors,
+                    "read_cards": [
+                        {
+                            "card_id": str(getattr(fact, "card_id", "") or ""),
+                            **_read_version_facts([fact])[0],
+                        }
+                        for fact in reads
+                    ][:64],
                 },
             )
+        # 2. 板面 / 话题 / 可见范围核对：读取事实必须属于本轮可信绑定，
+        #    冻结快照必须仍是「读取当时可见」的那张卡。
+        for candidate in resolved:
+            if candidate.get("board_id") != board_id:
+                return _fail(
+                    self.name,
+                    "reference_board_mismatch",
+                    "读取事实不属于本轮板面，引用没有写入。",
+                    data={"board_id": board_id, "zero_writes": True},
+                )
+            if candidate.get("topic_id") and topic_id and candidate.get("topic_id") != topic_id:
+                return _fail(
+                    self.name,
+                    "reference_topic_mismatch",
+                    "读取事实不属于本轮话题，引用没有写入。",
+                    data={"board_id": board_id, "zero_writes": True},
+                )
+            snapshot = candidate.get("card")
+            if (
+                not isinstance(snapshot, Mapping)
+                or snapshot.get("deleted")
+                or snapshot.get("hidden")
+                or models.card_participation(dict(snapshot)) != models.PARTICIPATION_INCLUDED
+                or str(snapshot.get("id") or "") != candidate.get("card_id")
+            ):
+                return _fail(
+                    self.name,
+                    "reference_not_referenceable",
+                    "读取快照不在可引用范围（已删除 / 隐藏 / 未参与），引用没有写入。",
+                    data={"board_id": board_id, "zero_writes": True},
+                )
+        # 3. 引用必须挂在**本轮真实用户消息**上（台账身份，不猜）。
         message_id = _turn_user_message(self, turn)
         if not message_id:
             return _fail(
@@ -946,18 +1243,36 @@ class ReferenceBoardCardsTool(_BoardTool):
                 "message_unavailable",
                 "本轮还没有可挂载的用户消息：引用没有写入，原消息不受影响，可以重试。",
                 recoverable=True,
-                data={"board_id": str(turn.board_id)},
+                data={"board_id": board_id, "zero_writes": True},
             )
+        # 4. 用**冻结的读取快照**归档 + 挂载（不读当前板面；同一张卡多个版本各自归档）。
+        snapshots = [
+            {
+                "card": candidate["card"],
+                "cardId": candidate["card_id"],
+                "cardVersion": candidate["card_version"],
+                "versionSource": candidate["version_source"],
+                "readIndex": candidate["read_index"],
+                "readAt": candidate["read_at"],
+                "readSource": candidate["read_source"],
+                "readBasis": candidate["read_basis"],
+                "submissionId": candidate["submission_id"],
+                "turnId": str(getattr(turn, "turn_id", "") or ""),
+                "fileFacts": candidate["file_facts"],
+                "archiveId": candidate["archive_id"],
+                "note": candidate["note"],
+            }
+            for candidate in resolved
+        ]
         try:
-            refs = card_references.archive_and_attach(
+            attached = card_references.archive_and_attach_snapshots(
                 conn,
-                board_id=str(turn.board_id),
+                board_id=board_id,
                 topic_id=topic_id,
                 message_id=message_id,
-                cards=visible_cards,
-                archived=[str(item.get("id")) for item in archived],
+                snapshots=snapshots,
                 source="model",
-                attachments=service,
+                attachments=_attachments(self),
             )
         except card_references.CardReferenceError as exc:
             return _fail(
@@ -965,20 +1280,22 @@ class ReferenceBoardCardsTool(_BoardTool):
                 exc.code,
                 str(exc),
                 recoverable=True,
-                data={"board_id": str(turn.board_id), "message_id": message_id},
+                data={"board_id": board_id, "message_id": message_id, "zero_writes": True},
             )
         return _ok(
             self.name,
             {
-                "board_id": str(turn.board_id),
+                "board_id": board_id,
                 "submission_id": str(turn.submission_id or ""),
                 "message_id": message_id,
-                "basis": basis,
                 "note": str(args.note or ""),
-                "count": len(refs),
-                "refs": refs,
-                # 只引用了已读归档的卡片（本轮没有重新归档 / 没有增版）
-                "archived_only": [str(item.get("id")) for item in archived],
+                "count": len(attached.get("refs") or []),
+                "refs": attached.get("refs") or [],
+                # 每条引用对应的读取版本事实：cardVersion = 本轮读到的版本，
+                # version = 归档内容版本（实际打开的那一版）。
+                "items": attached.get("items") or [],
+                # 只引用了已经存在的真实归档（本次没有新建内容版本）
+                "archived_only": attached.get("reused") or [],
             },
             code="card_references_attached",
         )
