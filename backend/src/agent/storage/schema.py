@@ -2130,7 +2130,45 @@ MIGRATIONS.append(
     )
 )
 
+# ── R29（2026-12-07）：话题—板绑定 + 卡片归档/消息引用（迁移 85/86/87/88）──
+# 只追加；历史迁移一条不动。语义见 docs/multi-board-20261207-contract.md §2.1/§3.1。
+from agent.storage.migration_r29_topic_boards import (  # noqa: E402
+    COMPENSATION_DDL as _R29_A_COMPENSATION_DDL,
+)
+from agent.storage.migration_r29_topic_boards import MIGRATION as _R29_A_TOPIC_BOARDS  # noqa: E402
+
+MIGRATIONS.append(_R29_A_TOPIC_BOARDS)
+
+# 补偿入口（新，86）：补偿 84 的全部语句 + 迁移 85 的建对象语句。
+MIGRATIONS.append(
+    (
+        86,
+        _dedupe_statements(
+            [stmt for target, stmts in MIGRATIONS if target == 84 for stmt in stmts]
+            + list(_R29_A_COMPENSATION_DDL)
+        ),
+    )
+)
+
+from agent.storage.migration_r29_card_refs import (  # noqa: E402
+    COMPENSATION_DDL as _R29_B_COMPENSATION_DDL,
+)
+from agent.storage.migration_r29_card_refs import MIGRATION as _R29_B_CARD_REFS  # noqa: E402
+
+MIGRATIONS.append(_R29_B_CARD_REFS)
+
+# 补偿入口（新，88）：补偿 86 的全部语句 + 迁移 87 的建对象语句。
+MIGRATIONS.append(
+    (
+        88,
+        _dedupe_statements(
+            [stmt for target, stmts in MIGRATIONS if target == 86 for stmt in stmts]
+            + list(_R29_B_COMPENSATION_DDL)
+        ),
+    )
+)
+
 SCHEMA_VERSION = MIGRATIONS[-1][0]
-# R16-A 契约 §8/§14.9：补偿版本 = max(MIGRATIONS 版本)（与 76/78/80/82 同口径）。
-COMPENSATION_VERSION = 84
+# R29：补偿版本 = max(MIGRATIONS 版本)（与 76/78/80/82/84 同口径）。
+COMPENSATION_VERSION = 88
 

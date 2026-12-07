@@ -30,6 +30,8 @@ class BoardTurnContext:
     submission_id: str = ""
     #: 原提交的话题 / 续作身份（由程序从提交记录与 turn 绑定恢复）。
     topic_id: str = ""
+    #: 本轮真实用户消息（卡片引用必须挂到这条消息；由程序在装配后写入）。
+    user_message_id: str = ""
     attempt: int = 1
     #: 本次续作要执行的已确认意图；空表示本轮是提案 / 澄清轮。
     intent_ids: tuple[str, ...] = ()

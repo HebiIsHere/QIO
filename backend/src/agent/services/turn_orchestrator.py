@@ -1634,6 +1634,9 @@ class TurnOrchestrator:
                             or getattr(ctx, "current_topic", "")
                             or ""
                         ),
+                        user_message_id=str(
+                            getattr(ctx, "user_message_id", "") or ""
+                        ),
                         attempt=int(getattr(ctx, "board_attempt", 1) or 1),
                         intent_ids=tuple(getattr(ctx, "board_intent_ids", ()) or ()),
                     )

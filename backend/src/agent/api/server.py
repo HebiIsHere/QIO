@@ -2649,6 +2649,30 @@ def create_app(
         ):
             # 续作保持**原话题**（即使界面已切换话题）；普通对话完全不变。
             topic_id = interactive_binding["topicId"]
+        if interactive_binding is not None and interactive_binding["mode"] == "interactive":
+            # R29：新绑定板核对「板 ↔ 话题」归属；客户端误把 A 当成 B 时明确冲突，
+            # 绝不把消息/工具写进错误的默认板。既有未绑定板保持原样放行。
+            try:
+                from agent.interactive import board_store as interactive_boards
+
+                conflict = interactive_boards.board_topic_conflict(
+                    ctx.conn,
+                    interactive_binding["boardId"],
+                    str(topic_id or ""),
+                )
+            except Exception as exc:  # noqa: BLE001 - 归属核对不可用时不阻挡普通互动
+                logger.warning("互动板归属核对失败：%s", redact_text(str(exc)))
+                conflict = None
+            if conflict:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "error": "board_topic_mismatch",
+                        "reason": conflict,
+                        "boardId": interactive_binding["boardId"],
+                        "topicId": str(topic_id or ""),
+                    },
+                )
         # 受理时就已经有 turn_id：前端可以立刻用它做乐观消息关联与取消，
         # 不必等 SSE 的 TURN_START（SSE 是异步状态通道，不承担请求身份）。
         # 提交这一刻捕获待落实的接续选择：之后再选别的，只影响后续提交
@@ -3365,6 +3389,36 @@ def create_app(
             )
         return out
 
+    def _attach_card_refs(messages: list[dict]) -> list[dict]:
+        """给一页消息补上轻量卡片引用摘要（R29）。
+
+        只带真实引用 ID 与显示所需字段（卡名 / 版本 / 可用性），不带文件本体或存储路径；
+        读取失败只记日志，历史照常返回。来源：interactive/card_references.py 的同一份服务。
+        """
+        if not messages:
+            return messages
+        try:
+            from agent.interactive import card_references
+
+            by_message = card_references.message_ref_summaries(
+                ctx.conn, [str(item.get("id") or "") for item in messages]
+            )
+        except Exception as exc:  # noqa: BLE001 - 引用摘要失败不能影响历史返回
+            logger.warning("card ref decoration failed: %s", redact_text(str(exc)))
+            return messages
+        if not by_message:
+            return messages
+        enriched: list[dict] = []
+        for message in messages:
+            refs = by_message.get(str(message.get("id") or ""))
+            if not refs:
+                enriched.append(message)
+                continue
+            updated = dict(message)
+            updated["cardRefs"] = refs
+            enriched.append(updated)
+        return enriched
+
     def _history_page_with_attachments(page: dict, *, topic_id: str | None = None) -> dict:
         """给一页历史消息补上附件（问题 5：刷新 / 重进历史后附件行必须还在）。
 
@@ -3400,6 +3454,8 @@ def create_app(
             )
         except Exception as exc:  # noqa: BLE001 - 展示派生失败不能影响历史返回
             logger.warning("intent execution decoration failed: %s", redact_text(str(exc)))
+        # R29：卡片引用摘要（只加 cardRefs，不改既有字段）
+        enriched = _attach_card_refs(enriched)
         # 结束事实（R4 S6）：刷新 / 换设备后失败轮仍要说得出为什么、还有哪些操作。
         # 只查这一页涉及的轮次（一次批量），旧记录没有事实就不出现。
         return {
@@ -3671,17 +3727,44 @@ def create_app(
         )
 
     @app.get("/api/fragments/{fragment_id}/messages")
-    async def fragment_messages(fragment_id: str, offset: int = 0, limit: int = 50) -> dict:
+    async def fragment_messages(
+        fragment_id: str, offset: int = 0, limit: int = 50, card_id: str | None = None
+    ) -> dict:
         fragment = ctx.fragments.get(fragment_id)
         if fragment is None:
             raise HTTPException(status_code=404, detail="fragment not found")
         offset = max(0, int(offset))
         limit = max(1, min(int(limit), 200))
-        rows = ctx.conn.execute(
-            "SELECT id, role, content, content_type, created_at, raw, turn_id FROM messages "
-            "WHERE fragment_id = ? ORDER BY created_at, id LIMIT ? OFFSET ?",
-            (fragment_id, limit, offset),
-        ).fetchall()
+        wanted_card = str(card_id or "").strip()
+        if wanted_card:
+            # R29：按真实卡片筛整个片段的分页（SQL 过滤，不筛当前缓存页）。
+            # 只认 active 关联；历史归档仍在，删卡后可读。
+            rows = ctx.conn.execute(
+                "SELECT m.id, m.role, m.content, m.content_type, m.created_at, m.raw, m.turn_id "
+                "FROM messages m WHERE m.fragment_id = ? AND EXISTS ("
+                "  SELECT 1 FROM interactive_message_card_refs r"
+                "  JOIN interactive_card_archives a ON a.id = r.archive_id"
+                "  WHERE r.message_id = m.id AND r.state = 'active' AND a.card_id = ?"
+                ") ORDER BY m.created_at, m.id LIMIT ? OFFSET ?",
+                (fragment_id, wanted_card, limit, offset),
+            ).fetchall()
+            total = int(
+                ctx.conn.execute(
+                    "SELECT COUNT(*) AS n FROM messages m WHERE m.fragment_id = ? AND EXISTS ("
+                    "  SELECT 1 FROM interactive_message_card_refs r"
+                    "  JOIN interactive_card_archives a ON a.id = r.archive_id"
+                    "  WHERE r.message_id = m.id AND r.state = 'active' AND a.card_id = ?"
+                    ")",
+                    (fragment_id, wanted_card),
+                ).fetchone()["n"]
+            )
+        else:
+            rows = ctx.conn.execute(
+                "SELECT id, role, content, content_type, created_at, raw, turn_id FROM messages "
+                "WHERE fragment_id = ? ORDER BY created_at, id LIMIT ? OFFSET ?",
+                (fragment_id, limit, offset),
+            ).fetchall()
+            total = ctx.fragments.message_count(fragment_id)
         messages = [dict(row) for row in rows]
         # 互动意图执行记录（R2 契约 §三）：这条通道同样给展示就绪对象；
         # raw 是派生输入，不新增到响应表面（保持既有字段集合，只加 intent_execution）。
@@ -3693,15 +3776,18 @@ def create_app(
             )
         except Exception as exc:  # noqa: BLE001 - 展示派生失败不能影响历史返回
             logger.warning("intent execution decoration failed: %s", redact_text(str(exc)))
+        # R29：卡片引用摘要（真实引用 ID + 卡名 + 版本 + 可用性）
+        messages = _attach_card_refs(messages)
         for message in messages:
             message.pop("raw", None)
         return {
             "fragment_id": fragment_id,
             "topic_id": fragment.topic_id,
             "messages": messages,
-            "total": ctx.fragments.message_count(fragment_id),
+            "total": total,
             "offset": offset,
             "limit": limit,
+            "filter": {"cardId": wanted_card or None},
         }
 
     # -- onboarding（首次引导 / 欢迎页）----------------------------------

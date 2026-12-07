@@ -177,6 +177,11 @@ REQUIRED_OBJECTS: dict[str, tuple[str, ...]] = {
         # 重放/冲突/失效判断全部失效；补偿迁移 84 里有对应 CREATE TABLE / INDEX。
         "position_state",
         "navigation_commands",
+        # R29（迁移 85/87）：话题—板绑定 / 卡片归档版本 / 消息引用关联。
+        # 缺了它们，话题解析会落到默认板、历史引用只剩当前内容；补偿 86/88 有建表语句。
+        "topic_boards",
+        "interactive_card_archives",
+        "interactive_message_card_refs",
     ),
     "columns": (
         "turn_journal.owner_instance_id",
@@ -360,6 +365,12 @@ REQUIRED_OBJECTS: dict[str, tuple[str, ...]] = {
         # 补偿迁移 84 里有对应 CREATE INDEX。
         "idx_navigation_commands_identity",
         "idx_navigation_commands_created",
+        # R29（迁移 85/87）：话题绑定反向查询 / 归档内容去重与版本排序 / 消息引用双向查询。
+        "idx_topic_boards_board",
+        "idx_card_archives_content",
+        "idx_card_archives_card",
+        "idx_message_card_refs_message",
+        "idx_message_card_refs_archive",
     ),
 }
 

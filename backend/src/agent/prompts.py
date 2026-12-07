@@ -877,6 +877,7 @@ CONTEXT_LABELS = {
     "attachments": "本轮附件的实际可用状态",
     "media": "本轮实际提供的多媒体内容与范围",
     "interactive": "当前互动板面的可信运行信息",
+    "card_references": "讨论中引用过的卡片历史版本",
     "submission_snapshot": "提交时保存的材料快照",
     "latest_materials": "最新已保存且获准读取的材料",
     "subtask": "原任务的子任务状态与结果引用",
@@ -1423,6 +1424,8 @@ PROMPTS.update({
 用户指定的成果位置优先作为新成果落点，实际几何和必要避让由程序校验。移动意图预览不代表已经移动真实材料。
 
 通过 board_finish_intent 声明真实结果。只有工具核验支持时才能说明已经完成；部分完成、失败、等待回答和等待授权应分别说明。自然语言中的“完成”不能替代程序状态。
+
+讨论中明确谈到某张卡时，可以用 reference_board_cards 把这张卡**当时的内容版本**挂到实际讨论它的那条消息上。只引用本轮确实读到或由程序提供的卡片与版本，指代不明确时不猜；引用只表示谈论过这张卡，不代表修改卡片、扩大授权或改变参与范围。程序会按真实绑定、版本与可见范围做最终校验。
 """.strip(),
 
     "INTERACTIVE_RETRY_POLICY": """
@@ -1454,6 +1457,7 @@ TOOL_DESCRIPTIONS.update({
     "board_order_group": "按 group_id、member_order 和 expected_versions 调整成员顺序，arrange 可为 none、row 或 column。检查受影响组和卡片，使用 operation_key 防止重复，不遗漏并发用户编辑。",
     "board_add_link": "在意图授权范围内连接 src 与 dst，端点可以是程序允许且获准访问的卡片或分组，operation_key 防止重复。direction 和 meaning 可选；方向和关系说明必须有实际依据，不从位置或连线自动推断因果、支持或执行顺序。组关系作用于该组当前获准成员，不能借组引用访问范围外内容。",
     "board_finish_intent": "按 intent_id 和 expected_version 声明本次 outcome、summary 与 operation_keys。完成前检查实际成果和未完成事项；程序会核对完整账本、子任务、等待、冲突与依赖。部分完成保留成果并允许恢复，文字说明不能替代完成证据。",
+    "reference_board_cards": "把讨论中明确提到的卡片（card_ids）当时的内容版本引用到本轮实际讨论它的消息上。只引用本轮确实读到或由程序提供的卡片；程序校验卡片、板面、消息、版本与参与范围，指代不明确时不要猜测。引用只表示谈论过该卡，不修改内容、不扩大授权、不改变参与状态。",
 })
 
 ARGUMENT_DESCRIPTIONS.update({
