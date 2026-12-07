@@ -204,8 +204,21 @@ export interface DeliveryInfo {
   boardId?: string | null;
   /** 这次受理对应的提交 id（服务端回显；缺省不猜）。 */
   submissionId?: string | null;
+  /**
+   * 这次受理保存的**原发起话题**（提交—turn 绑定的 resumeState.topicId）。
+   * 旧后端 / 旧记录可能没有；缺省不猜，前端只在恢复旧台账时用它补足归属。
+   */
+  topicId?: string | null;
   /** F6：这次提交携带的客户端冻结视图（合法时原样回显，否则 / 没给为 null） */
   view?: FrozenView | null;
+}
+
+/** 服务端保存的「提交—主循环 turn」绑定（只读；话题归属的可信来源）。 */
+export interface SubmissionTurnBinding {
+  submissionId?: string;
+  boardId?: string;
+  turnId?: string;
+  resumeState?: { topicId?: string | null; [key: string]: unknown } | null;
 }
 
 export interface BaselineInfo {
@@ -231,6 +244,8 @@ export interface SubmissionResult {
    * （没有新建提交、没有新建理解请求、没有重复调用模型）。
    */
   replayed?: boolean;
+  /** 受理成功后服务端写下的提交—turn 绑定（含原发起话题；没有就不猜）。 */
+  turnBinding?: SubmissionTurnBinding | null;
 }
 
 /**
@@ -253,6 +268,8 @@ export interface AcceptanceLookup {
   createdAt?: string;
   /** true = 服务端返回的是原记录（同身份重放），不是这次新建的 */
   replayed?: boolean;
+  /** 这次受理保存的提交—turn 绑定（旧后端可能没有；可信话题归属从这里补）。 */
+  turnBinding?: SubmissionTurnBinding | null;
 }
 
 /**

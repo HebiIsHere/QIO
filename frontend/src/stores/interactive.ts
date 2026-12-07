@@ -600,6 +600,13 @@ export const useInteractiveStore = defineStore("interactive", () => {
    * 回执 / 查证到达时绝不再读「此刻的当前话题」。
    */
   const submissionOwnerTopicId = ref<string | null>(null);
+  /**
+   * 这次发起话题是否**可信已知**。
+   *
+   * 新台账与提交入口写 true（空串也是「当时没有话题」这一确定事实）；
+   * 旧台账没有话题 = false —— 恢复时只允许可信的服务端绑定补足，补不齐就不猜。
+   */
+  const submissionOwnerTopicKnown = ref(false);
   /** 这次「已受理」是**按请求身份精确查证**确认的：本机没有完整回执，界面不得编造改动条数 */
   const submitAcceptedByLookup = ref(false);
   /** 查证结论的如实说明（没查到 / 查询失败时也写清「结果仍然未知」） */
@@ -608,6 +615,20 @@ export const useInteractiveStore = defineStore("interactive", () => {
   const acceptanceLookupPending = ref(false);
   /** 最近一次**精确查证**命中的受理事实（服务端事实；查不到时为 null） */
   const lastAcceptance = ref<AcceptanceLookup | null>(null);
+  /**
+   * 本次提交自己的**受理记录**（直接回执与查证命中共同更新）。
+   *
+   * 只记这一轮服务端确认的提交身份与真实 turnId：进度单调守卫（roundKey）与本轮回复
+   * 认领（roundReplyTurnId / roundReplySeen / roundReplyEnded）都只从这里取，
+   * 绝不回落到上一次 lastSubmission —— 否则第二笔查证命中会被第一笔的轮次抢占。
+   */
+  interface RoundAcceptanceRecord {
+    submissionId: string;
+    turnId: string;
+    clientRequestId: string | null;
+    boardId: string;
+  }
+  const roundAcceptance = ref<RoundAcceptanceRecord | null>(null);
   /**
    * 第三轮返修 3：同一笔逻辑提交的**连续失败次数**（按板面 + 稳定原因标识）。
    *
@@ -1100,11 +1121,18 @@ export const useInteractiveStore = defineStore("interactive", () => {
    */
   /** 每轮（submission:attempt）已经到达过的最高阶段：迟到的低阶段事实不许倒退主状态。 */
   const roundPeak = new Map<string, RoundStatus>();
+  /**
+   * 这一轮的唯一身份：**本次受理记录**优先；还没有受理事实时用本次未决请求身份。
+   *
+   * 不再把 lastSubmission 排在最前：第二笔提交的查证命中不能被第一笔的受理记录顶替
+   * （否则单调守卫会把第一笔的终态当成第二笔的峰值，进度永远不前进）。
+   * 只有既没有本次受理、也没有未决请求时才回退到既有回执（兼容只写 lastSubmission 的调用方）。
+   */
   function roundKey(): string {
     const submissionId =
-      lastSubmission.value?.submission?.id ??
-      lastAcceptance.value?.submissionId ??
-      pendingSubmission.value?.clientRequestId ??
+      roundAcceptance.value?.submissionId ||
+      pendingSubmission.value?.clientRequestId ||
+      lastSubmission.value?.submission?.id ||
       "";
     const attempt = understanding.value?.attempt ?? 0;
     return submissionId + ":" + String(attempt);
@@ -1192,11 +1220,17 @@ export const useInteractiveStore = defineStore("interactive", () => {
    * （不猜、不按时间近似）。
    */
   const roundReplyTurnId = computed<string>(() => {
-    const fromReceipt = lastSubmission.value?.delivery?.turnId ?? null;
-    const fromLookup = submitAcceptedByLookup.value
-      ? lastAcceptance.value?.delivery?.turnId ?? null
-      : null;
-    return String(fromReceipt ?? fromLookup ?? "").trim();
+    /**
+     * 只认**本次受理记录**：直接回执与查证命中都写它，历史 lastSubmission 不参与。
+     * 兼容：没有任何本次受理记录、也没有更晚的未决请求时，既有回执仍是这一轮的受理事实
+     * （只设置 lastSubmission 的调用方不因此失效）。
+     */
+    const current = roundAcceptance.value;
+    if (current) return String(current.turnId ?? "").trim();
+    if (!pendingSubmission.value) {
+      return String(lastSubmission.value?.delivery?.turnId ?? "").trim();
+    }
+    return "";
   });
   /**
    * 这一轮的第一段**可见且正文非空**的助手回复是否已经出现。
@@ -1310,6 +1344,91 @@ export const useInteractiveStore = defineStore("interactive", () => {
     const claimedBoard = String(delivery?.boardId ?? "").trim();
     if (claimedBoard && claimedBoard !== String(ownerBoardId ?? "").trim()) return;
     armReplyAutoExpand(turnId, ownerBoardId, ownerTopicId);
+  }
+  /** 话题归属的解析结果：known=false 表示没有任何可信依据，绝不能拿当前话题猜。 */
+  interface ResolvedOwnerTopic {
+    known: boolean;
+    topicId: string;
+  }
+  /**
+   * 可信的服务端绑定（delivery 形态）：板面 / 提交都必须是**这一次**的，且服务端明确给出
+   * 话题字段（空串也是明确事实），才允许补足旧台账缺失的话题归属。
+   */
+  function trustedTopicFromDelivery(
+    delivery:
+      | { boardId?: string | null; submissionId?: string | null; topicId?: string | null }
+      | null
+      | undefined,
+    ownerBoardId: string,
+    expectedSubmissionId?: string | null,
+  ): ResolvedOwnerTopic | null {
+    if (!delivery) return null;
+    const claimedBoard = String(delivery.boardId ?? "").trim();
+    if (!claimedBoard || claimedBoard !== String(ownerBoardId ?? "").trim()) return null;
+    const claimedSubmission = String(delivery.submissionId ?? "").trim();
+    const expected = String(expectedSubmissionId ?? "").trim();
+    if (claimedSubmission && expected && claimedSubmission !== expected) return null;
+    if (typeof delivery.topicId !== "string") return null;
+    return { known: true, topicId: delivery.topicId.trim() };
+  }
+  /** 可信的服务端绑定（提交—turn binding 形态）：旧记录可由它补回原话题。 */
+  function trustedTopicFromTurnBinding(
+    binding:
+      | {
+          boardId?: string | null;
+          submissionId?: string | null;
+          resumeState?: { topicId?: unknown } | null;
+        }
+      | null
+      | undefined,
+    ownerBoardId: string,
+    expectedSubmissionId?: string | null,
+  ): ResolvedOwnerTopic | null {
+    if (!binding) return null;
+    const claimedBoard = String(binding.boardId ?? "").trim();
+    if (!claimedBoard || claimedBoard !== String(ownerBoardId ?? "").trim()) return null;
+    const claimedSubmission = String(binding.submissionId ?? "").trim();
+    const expected = String(expectedSubmissionId ?? "").trim();
+    if (claimedSubmission && expected && claimedSubmission !== expected) return null;
+    const topic = binding.resumeState?.topicId;
+    if (typeof topic !== "string" || !topic.trim()) return null;
+    return { known: true, topicId: topic.trim() };
+  }
+  /**
+   * 本轮回复自动展开的发起话题：本机台账记下的可信话题优先；旧台账没有话题时，
+   * 只接受服务端明确绑定的话题；两者都没有就**跳过自动展开**（保留查证结果，不猜）。
+   */
+  function resolveOwnerTopicForRound(
+    ownerBoardId: string,
+    expectedSubmissionId?: string | null,
+    delivery?: { boardId?: string | null; submissionId?: string | null; topicId?: string | null } | null,
+    turnBinding?: {
+      boardId?: string | null;
+      submissionId?: string | null;
+      resumeState?: { topicId?: unknown } | null;
+    } | null,
+  ): ResolvedOwnerTopic {
+    const owner = readSubmissionFor(ownerBoardId);
+    if (owner.ownerTopicKnown) {
+      return { known: true, topicId: String(owner.ownerTopicId ?? "") };
+    }
+    return (
+      trustedTopicFromDelivery(delivery, ownerBoardId, expectedSubmissionId) ??
+      trustedTopicFromTurnBinding(turnBinding, ownerBoardId, expectedSubmissionId) ?? {
+        known: false,
+        topicId: "",
+      }
+    );
+  }
+  /** 服务端补足的话题归属写回原板面会话（只影响后续展开判定，不改提交事实）。 */
+  function rememberOwnerTopic(ownerBoardId: string, topic: ResolvedOwnerTopic): void {
+    if (!topic.known) return;
+    const owner = readSubmissionFor(ownerBoardId);
+    if (owner.ownerTopicKnown && String(owner.ownerTopicId ?? "") === topic.topicId) return;
+    patchSubmissionFor(ownerBoardId, {
+      ownerTopicId: topic.topicId,
+      ownerTopicKnown: true,
+    });
   }
   /**
    * 会话消息变化入口（页面只负责把当前消息与话题传进来，判定只在这里）。
@@ -6825,10 +6944,14 @@ writeSaveResultToStashedSession(ownerBoardId, {
     submitAcceptedByLookup: boolean;
     acceptanceLookupNote: string | null;
     lastAcceptance: AcceptanceLookup | null;
+    /** 本次提交自己的受理记录（直接回执 / 查证命中共同更新）。 */
+    roundAcceptance: RoundAcceptanceRecord | null;
     lastSubmission: SubmissionResult | null;
     pendingSubmission: SubmissionIdentity | null;
     /** 第四轮返修 1：这次提交发起时的话题（按板面记账；没有就是 null）。 */
     ownerTopicId: string | null;
+    /** 发起话题是否可信已知（旧台账没有话题 = false；恢复时不许拿当前话题补）。 */
+    ownerTopicKnown: boolean;
     understanding: Understanding | null;
     understandings: Understanding[];
     understandingStatus: UnderstandingStatus | null;
@@ -6883,9 +7006,11 @@ writeSaveResultToStashedSession(ownerBoardId, {
       submitAcceptedByLookup: false,
       acceptanceLookupNote: null,
       lastAcceptance: null,
+      roundAcceptance: null,
       lastSubmission: null,
       pendingSubmission: null,
       ownerTopicId: null,
+      ownerTopicKnown: false,
       understanding: null,
       understandings: [],
       understandingStatus: null,
@@ -6922,9 +7047,11 @@ writeSaveResultToStashedSession(ownerBoardId, {
       submitAcceptedByLookup: submitAcceptedByLookup.value,
       acceptanceLookupNote: acceptanceLookupNote.value,
       lastAcceptance: lastAcceptance.value,
+      roundAcceptance: roundAcceptance.value,
       lastSubmission: lastSubmission.value,
       pendingSubmission: pendingSubmission.value,
       ownerTopicId: submissionOwnerTopicId.value,
+      ownerTopicKnown: submissionOwnerTopicKnown.value,
       understanding: understanding.value,
       understandings: [...understandings.value],
       understandingStatus: understandingStatus.value,
@@ -6954,9 +7081,11 @@ writeSaveResultToStashedSession(ownerBoardId, {
     submitAcceptedByLookup.value = session.submitAcceptedByLookup;
     acceptanceLookupNote.value = session.acceptanceLookupNote;
     lastAcceptance.value = session.lastAcceptance;
+    roundAcceptance.value = session.roundAcceptance;
     lastSubmission.value = session.lastSubmission;
     pendingSubmission.value = session.pendingSubmission;
     submissionOwnerTopicId.value = session.ownerTopicId;
+    submissionOwnerTopicKnown.value = session.ownerTopicKnown;
     understanding.value = session.understanding;
     understandings.value = [...session.understandings];
     understandingStatus.value = session.understandingStatus;
@@ -7015,9 +7144,15 @@ writeSaveResultToStashedSession(ownerBoardId, {
     }
     if ("acceptanceLookupNote" in patch) acceptanceLookupNote.value = patch.acceptanceLookupNote ?? null;
     if ("lastAcceptance" in patch) lastAcceptance.value = patch.lastAcceptance ?? null;
+    if ("roundAcceptance" in patch) {
+      roundAcceptance.value = patch.roundAcceptance ?? null;
+    }
     if ("lastSubmission" in patch) lastSubmission.value = patch.lastSubmission ?? null;
     if ("pendingSubmission" in patch) pendingSubmission.value = patch.pendingSubmission ?? null;
     if ("ownerTopicId" in patch) submissionOwnerTopicId.value = patch.ownerTopicId ?? null;
+    if ("ownerTopicKnown" in patch && patch.ownerTopicKnown !== undefined) {
+      submissionOwnerTopicKnown.value = patch.ownerTopicKnown;
+    }
     if ("understanding" in patch) understanding.value = patch.understanding ?? null;
     if ("understandings" in patch && patch.understandings) understandings.value = [...patch.understandings];
     if ("understandingStatus" in patch) understandingStatus.value = patch.understandingStatus ?? null;
@@ -7291,7 +7426,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
     }
     const ownerBaseVersion = saveFacts.seq;
     /** 契约 §1.3：请求身份在发出提交之前生成，并先落到**原板面**的本机台账。 */
-    const existingIdentity = owned().pendingSubmission;
+    const previousOwner = owned();
+    const existingIdentity = previousOwner.pendingSubmission;
     const identity = submissionIdentityFor({
       boardId: ownerBoardId,
       baseStateVersion: ownerBaseVersion,
@@ -7302,13 +7438,28 @@ writeSaveResultToStashedSession(ownerBoardId, {
      * 第四轮返修 1：话题归属跟**这一次请求身份**走 ——
      * 新身份用这次发起时的话题；复用旧身份重试时沿用当时记下的话题
      * （服务端按同一身份重放的就是当时受理的那一轮）。
+     *
+     * 旧台账没有话题（ownerTopicKnown=false）时不拿当前话题补：否则刷新后停在 B
+     * 会把自己的话题当成发起归属。只等查证 / 回执里的可信服务端绑定补足。
      */
     const reusingIdentity = Boolean(
       existingIdentity && existingIdentity.clientRequestId === identity.clientRequestId,
     );
+    const nextOwnerTopicId = reusingIdentity
+      ? previousOwner.ownerTopicKnown
+        ? previousOwner.ownerTopicId
+        : null
+      : ownerTopicId;
+    const nextOwnerTopicKnown = reusingIdentity ? previousOwner.ownerTopicKnown : true;
     setOwned({
-      ownerTopicId: reusingIdentity ? owned().ownerTopicId ?? ownerTopicId : ownerTopicId,
+      ownerTopicId: nextOwnerTopicId,
+      ownerTopicKnown: nextOwnerTopicKnown,
+      roundAcceptance: null,
     });
+    if (nextOwnerTopicKnown) {
+      identity.ownerBoardId = ownerBoardId;
+      identity.ownerTopicId = nextOwnerTopicId ?? "";
+    }
     writePendingIdentity(identity, ownerBoardId);
     /**
      * 理解状态归属于**本次**提交：换一次提交就换一代查询请求。
@@ -7408,6 +7559,24 @@ writeSaveResultToStashedSession(ownerBoardId, {
     const noNewWork = result.status === "empty" || result.status === "duplicate";
     setOwned({ lastSubmission: noNewWork && previousAccepted ? previousAccepted : result });
     const delivery = result.delivery;
+    /**
+     * 本次受理记录：直接回执达到成功就写它，roundKey / roundReplyTurnId 只认它。
+     * 空提交 / 重复提交 / 明确失败没有新的受理事实，不写记录（也就不会改写上一轮）。
+     */
+    if (
+      result.status === "succeeded" &&
+      result.submission?.id &&
+      delivery?.delivered !== false
+    ) {
+      setOwned({
+        roundAcceptance: {
+          submissionId: String(result.submission.id),
+          turnId: String(delivery?.turnId ?? "").trim(),
+          clientRequestId: identity.clientRequestId,
+          boardId: ownerBoardId,
+        },
+      });
+    }
     const acceptedByReceipt = result.status === "succeeded" && delivery?.status === "accepted";
     if (acceptedByReceipt && delivery?.delivered === false) {
       writePendingIdentity(null, ownerBoardId);
@@ -7460,8 +7629,20 @@ writeSaveResultToStashedSession(ownerBoardId, {
       });
     }
     if (result.status === "succeeded") {
-      // 受理回执里的真实 turnId：只对**发起时**的板面 / 话题布防（与查证成功同一条路径）。
-      armReplyAutoExpandFromDelivery(delivery, ownerBoardId, owned().ownerTopicId ?? ownerTopicId);
+      /**
+       * 受理回执里的真实 turnId：只对**发起时**的板面 / 话题布防（与查证成功同一条路径）。
+       * 旧台账没有话题时，只接受服务端明确绑定的话题；补不齐就跳过自动展开（不猜当前话题）。
+       */
+      const receiptTopic = resolveOwnerTopicForRound(
+        ownerBoardId,
+        result.submission?.id ?? null,
+        delivery,
+        result.turnBinding,
+      );
+      if (receiptTopic.known) {
+        rememberOwnerTopic(ownerBoardId, receiptTopic);
+        armReplyAutoExpandFromDelivery(delivery, ownerBoardId, receiptTopic.topicId);
+      }
       if (!result.replayed && result.after) rememberAcceptedBaseline(result, ownerBoardId);
       const submissionId = result.submission?.id ?? null;
       const understandingId = delivery?.understandingId ?? null;
@@ -7569,6 +7750,19 @@ writeSaveResultToStashedSession(ownerBoardId, {
     }
     pendingSubmission.value = remembered;
     if (!remembered) return;
+    /**
+     * 恢复**原发起话题**：只有台账里属于同一请求的归属才可信 ——
+     * ownerBoardId 必须等于身份 boardId（也就是这条台账的板面），且话题字段确实存在。
+     * 旧台账没有这两项 = 归属未知（ownerTopicKnown=false），绝不拿恢复时的当前话题猜。
+     */
+    const rememberedTopicKnown =
+      remembered.ownerBoardId === remembered.boardId &&
+      typeof remembered.ownerTopicId === "string";
+    submissionOwnerTopicId.value = rememberedTopicKnown
+      ? remembered.ownerTopicId ?? null
+      : null;
+    submissionOwnerTopicKnown.value = rememberedTopicKnown;
+    roundAcceptance.value = null;
     submitStatus.value = "unknown";
     submitResultUnknown.value = true;
     submitNote.value = null;
@@ -8795,15 +8989,6 @@ writeSaveResultToStashedSession(ownerBoardId, {
     const ownerIsCurrent = () => boardId.value === ownerBoardId && statusBoardId === ownerBoardId;
     const owned = () => readSubmissionFor(ownerBoardId);
     const setOwned = (patch: Partial<BoardSubmissionSession>) => patchSubmissionFor(ownerBoardId, patch);
-    /**
-     * 第四轮返修 1：查证成功也要能自动展开回复 —— 话题归属按**发起时**记下的那份
-     * （提交发出前与请求身份一起写入），不读查证回来那一刻的当前话题；
-     * 页面重载后本机没有记下时才退回当前话题（仅当原板面正在显示）。
-     */
-    const ownerTopicId = String(
-      owned().ownerTopicId ??
-        (boardId.value === ownerBoardId ? useSessionStore().currentTopicId ?? "" : ""),
-    );
     const identity = owned().pendingSubmission;
     setOwned({ acceptanceLookupNote: null });
     if (!canLookupAcceptance(identity)) {
@@ -8874,6 +9059,16 @@ writeSaveResultToStashedSession(ownerBoardId, {
       submitStatus: "succeeded",
       submitResultUnknown: false,
       submitError: null,
+      /**
+       * 本次受理记录同样由查证命中写入：第二笔提交的回执丢了、按身份查证命中时，
+       * 后续进度与回复只认这份记录，不再读上一次 lastSubmission。
+       */
+      roundAcceptance: {
+        submissionId: String(acceptance.submissionId),
+        turnId: String(acceptance.delivery?.turnId ?? "").trim(),
+        clientRequestId: acceptance.clientRequestId ?? identity?.clientRequestId ?? null,
+        boardId: ownerBoardId,
+      },
       acceptedUnderstandingId:
         acceptance.understandingId ?? acceptance.delivery?.understandingId ?? null,
       understandingBoundSubmissionId: acceptance.submissionId,
@@ -8885,9 +9080,19 @@ writeSaveResultToStashedSession(ownerBoardId, {
     });
     /**
      * 第四轮返修 1：查证成功与直接受理走**同一条**回复展开路径 ——
-     * 用服务端返回的真实 turnId，绑定发起时的板面与话题。
+     * 用服务端返回的真实 turnId，绑定发起时的板面与话题。旧台账缺话题时只接受
+     * 服务端明确绑定的话题；补不齐就保留查证结果、跳过自动展开。
      */
-    armReplyAutoExpandFromDelivery(acceptance.delivery, ownerBoardId, ownerTopicId);
+    const lookupTopic = resolveOwnerTopicForRound(
+      ownerBoardId,
+      acceptance.submissionId,
+      acceptance.delivery,
+      acceptance.turnBinding,
+    );
+    if (lookupTopic.known) {
+      rememberOwnerTopic(ownerBoardId, lookupTopic);
+      armReplyAutoExpandFromDelivery(acceptance.delivery, ownerBoardId, lookupTopic.topicId);
+    }
     /** 第四轮返修 3：查证确认受理 = 这次提交已经有明确结论，旧的连续失败计数一并清掉。 */
     clearSubmissionFailureFor(ownerBoardId);
     // 这次未决身份已经有明确结论：收掉本机台账（重放由服务端的原记录负责）

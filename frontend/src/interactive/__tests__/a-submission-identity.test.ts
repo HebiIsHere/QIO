@@ -146,6 +146,42 @@ describe("请求身份的纯函数（契约 §1.3）", () => {
     );
   });
 
+  it("发起归属随身份保存；旧记录照常读回，板面不属于同一请求时按未知处理", () => {
+    const base = submissionIdentityFor({
+      boardId: "board_default",
+      baseStateVersion: 3,
+      note: "",
+      makeId: () => "creq_owner1234_0011223344556677",
+      now: 43,
+    });
+
+    const owned = parseStoredSubmissionIdentity(
+      serializeSubmissionIdentity({
+        ...base,
+        ownerBoardId: "board_default",
+        ownerTopicId: "topic_a",
+      }),
+    );
+    expect(owned?.ownerBoardId).toBe("board_default");
+    expect(owned?.ownerTopicId, "同一条请求里的话题归属必须原样读回").toBe("topic_a");
+
+    const legacy = parseStoredSubmissionIdentity(
+      JSON.stringify({ v: 1, ...base }),
+    );
+    expect(legacy?.ownerBoardId, "旧台账没有发起板面 = 归属未知").toBeUndefined();
+    expect(legacy?.ownerTopicId, "旧台账没有话题 = 归属未知").toBeUndefined();
+
+    const mismatched = parseStoredSubmissionIdentity(
+      JSON.stringify({
+        v: 2,
+        ...base,
+        ownerBoardId: "board_other",
+        ownerTopicId: "topic_a",
+      }),
+    );
+    expect(mismatched?.ownerTopicId, "板面不属于同一请求：话题不许被当成本次归属").toBeUndefined();
+  });
+
   it("身份冲突（409 request_identity_conflict）按冲突如实说明，不认领受理", () => {
     const conflict = Object.assign(new Error("409"), {
       status: 409,

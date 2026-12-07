@@ -9,12 +9,13 @@
  * - 回执丢失后按同一身份查证命中：只产生一次 POST，回复到达同样展开。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPinia, setActivePinia } from "pinia";
-import { flushPromises } from "@vue/test-utils";
+import { createPinia, getActivePinia, setActivePinia } from "pinia";
+import { flushPromises, mount } from "@vue/test-utils";
 import { useInteractiveStore } from "../interactive";
 import { useSessionStore } from "../session";
 import * as imApi from "../../services/interactive";
 import { addCard, emptyState } from "../../interactive/board";
+import SubmitCluster from "../../components/interactive/SubmitCluster.vue";
 import type { BoardState, BoardStateResponse, SubmissionResult } from "../../interactive/types";
 
 vi.mock("../../services/interactive", () => ({
@@ -43,10 +44,14 @@ function boardState(): BoardState {
   });
 }
 
-function succeeded(state: BoardState, turnId = "turn_reply"): SubmissionResult {
+function succeeded(
+  state: BoardState,
+  turnId = "turn_reply",
+  submissionId = "s1",
+): SubmissionResult {
   return {
     status: "succeeded",
-    submission: { id: "s1", seq: 2, status: "succeeded", createdAt: STAMP },
+    submission: { id: submissionId, seq: 2, status: "succeeded", createdAt: STAMP },
     before: { cards: [], groups: [], links: [], selection: [], empty: true },
     after: { cards: state.cards, groups: [], links: [], selection: [], empty: false },
     expressions: [],
@@ -72,21 +77,26 @@ function unknownReceipt(): Error {
 }
 
 /** 查证接口按请求身份回显事实：命中同一次提交（服务端原记录）。 */
-function acceptanceForTurn(turnId: string) {
+function acceptanceForTurn(
+  turnId: string,
+  submissionId = "s1",
+  deliveryExtra: Record<string, unknown> = {},
+) {
   return async (_boardId: string, clientRequestId: string) =>
     ({
       acceptance: {
         clientRequestId,
-        submissionId: "s1",
+        submissionId,
         status: "succeeded",
         delivery: {
           delivered: true,
           status: "accepted",
           turnId,
           boardId: BOARD_ID,
-          submissionId: "s1",
+          submissionId,
           reason: "",
           detail: "",
+          ...deliveryExtra,
         },
         understandingId: null,
         understandingStatus: "accepted",
@@ -284,16 +294,16 @@ describe("受理回执的真实 turnId → 第一段可见回复自动展开", (
 
   it("同一身份再次查证命中：用户收起后，同一轮次不再被重放重新打开", async () => {
     const { store, session } = await ready();
-    const identity = {
-      clientRequestId: "creq_replay_00000001",
-      boardId: BOARD_ID,
-      baseStateVersion: 1,
-      note: "",
-      createdAt: 0,
-    };
-    store.pendingSubmission = identity;
-    store.submitStatus = "unknown";
-    store.submitResultUnknown = true;
+    // 一次真实的「回执丢失」提交：新台账会把发起话题与请求身份一起记下。
+    vi.mocked(imApi.submitBoard).mockRejectedValue(unknownReceipt());
+    vi.mocked(imApi.fetchAcceptance).mockResolvedValueOnce({
+      acceptance: null,
+      reason: "还没查到",
+    } as never);
+    await store.submit();
+    const identity = store.pendingSubmission;
+    expect(identity, "未知回执必须留下请求身份与发起归属").toBeTruthy();
+    expect(store.submitStatus).toBe("unknown");
     vi.mocked(imApi.fetchAcceptance).mockImplementation(acceptanceForTurn("turn_replay") as never);
     session.messages = [
       {
@@ -316,7 +326,7 @@ describe("受理回执的真实 turnId → 第一段可见回复自动展开", (
     store.submitStatus = "unknown";
     store.submitResultUnknown = true;
     await store.confirmAcceptanceAfterUnclear(BOARD_ID);
-    expect(imApi.fetchAcceptance, "第二次查证也真的执行了").toHaveBeenCalledTimes(2);
+    expect(imApi.fetchAcceptance, "第二次查证也真的执行了").toHaveBeenCalledTimes(3);
     expect(store.submitStatus).toBe("succeeded");
     expect(store.chatOpen).toBe(false);
     expect(store.noteConversationMessages(session.messages, "topic_a")).toBe(false);
@@ -363,5 +373,215 @@ describe("受理回执的真实 turnId → 第一段可见回复自动展开", (
         "topic_a",
       ),
     ).toBe(false);
+  });
+});
+
+/**
+ * 第四轮返修 2（续）：进度与回复都绑定**本次受理记录**。
+ *
+ * 反例：同一板面第二笔提交回执丢失、按身份查证命中后，roundKey / roundReplyTurnId 仍读
+ * 上一次 lastSubmission，第二笔被第一笔的终态与 turnId 抢占 —— 界面直接显示「已收到回复」
+ * 或「已提交」，永远到不了第二笔自己的结束事件。
+ */
+describe("本轮受理记录绑定本次提交：历史 lastSubmission 不抢占查证结果", () => {
+  it("同一板面连续提交：第二笔查证命中后按第二笔推进，并且只发一次 POST", async () => {
+    const { store, session, state } = await ready();
+    vi.mocked(imApi.submitBoard).mockResolvedValueOnce(succeeded(state, "turn_first", "s1"));
+    await store.submit();
+    expect(store.lastSubmission?.submission.id).toBe("s1");
+
+    // 第一笔正常完成：首段回复与真实结束事件都按第一笔的 turnId 到达。
+    session.messages = [
+      { role: "assistant", content: "第一笔的回复", turnId: "turn_first" },
+    ] as never;
+    session.turnFacts = {
+      turn_first: { turnId: "turn_first", status: "completed" },
+    } as never;
+    store.understandingStatus = "understood";
+    expect(store.roundReplyTurnId).toBe("turn_first");
+    expect(["replied", "settled"]).toContain(store.roundStatus);
+
+    // 第二笔：内容确实变了；POST 回执丢失，按请求身份查证命中第二笔。
+    const secondState = {
+      ...state,
+      cards: state.cards.map((card) => ({ ...card, content: "第二笔的内容" })),
+    } as BoardState;
+    store.commit(secondState, "改正文");
+    vi.mocked(imApi.saveBoardState).mockResolvedValue({
+      ok: true,
+      seq: 2,
+      savedAt: STAMP,
+      state: secondState,
+    } as never);
+    vi.mocked(imApi.submitBoard).mockRejectedValueOnce(unknownReceipt());
+    vi.mocked(imApi.fetchAcceptance).mockImplementation(
+      acceptanceForTurn("turn_second", "s2") as never,
+    );
+
+    const pinia = getActivePinia();
+    const wrapper = mount(SubmitCluster, { global: { plugins: [pinia!] } });
+    await flushPromises();
+    const submitText = () => wrapper.get('[data-im="submit"]').text();
+
+    await store.submit();
+    await flushPromises();
+
+    expect(imApi.submitBoard, "第二笔只发一次 POST").toHaveBeenCalledTimes(2);
+    expect(imApi.fetchAcceptance, "查证只读，只查一次").toHaveBeenCalledTimes(1);
+    expect(store.submitStatus).toBe("succeeded");
+    expect(store.lastAcceptance?.submissionId, "查证命中的是第二笔").toBe("s2");
+    expect(store.roundReplyTurnId, "本轮回复只认第二笔的 turnId").toBe("turn_second");
+    expect(store.roundReplySeen, "第一笔的回复不算第二笔已回复").toBe(false);
+    expect(store.roundStatus, "第二笔的进度从自己的已受理开始").toBe("queued");
+    expect(submitText(), "查证命中后先显示处理中").toBe("已提交，处理中…");
+
+    session.messages = [
+      { role: "assistant", content: "第一笔的回复", turnId: "turn_first" },
+      { role: "assistant", content: "第二笔的首段回复", turnId: "turn_second" },
+    ] as never;
+    await flushPromises();
+    expect(submitText(), "第二笔自己的首段回复到达").toBe("已收到回复");
+
+    session.turnFacts = {
+      turn_first: { turnId: "turn_first", status: "completed" },
+      turn_second: { turnId: "turn_second", status: "completed" },
+    } as never;
+    await flushPromises();
+    expect(submitText(), "第二笔自己的结束事件到达后进入终态").toBe("提交给 QIO");
+    expect(wrapper.get('[data-im="submit-status"]').text()).toBe("本次提交：已提交");
+    expect(imApi.submitBoard, "查证与回复都没有重复 POST").toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+  });
+});
+
+/**
+ * 第四轮返修 1（续）：刷新后恢复**原发起话题**。
+ *
+ * 未决请求身份与发起话题一起落本机台账；恢复时校验归属同一请求，旧台账没有话题时
+ * 只接受可信的服务端绑定补足；补不齐就保留查证结果、跳过自动展开（不拿当前话题猜）。
+ */
+describe("刷新后恢复原发起话题", () => {
+  const IDENTITY_KEY = "qio.interactive.pending-submission." + BOARD_ID;
+
+  it("A 发起、B 刷新并查证、回 A 收到本轮首段回复：B 不展开，A 只展开一次", async () => {
+    const { store: first, session: firstSession } = await ready();
+    expect(firstSession.currentTopicId).toBe("topic_a");
+    vi.mocked(imApi.submitBoard).mockRejectedValueOnce(unknownReceipt());
+    vi.mocked(imApi.fetchAcceptance).mockResolvedValueOnce({
+      acceptance: null,
+      reason: "还没有这条记录",
+    } as never);
+    await first.submit();
+    expect(first.submitStatus).toBe("unknown");
+    const identity = first.pendingSubmission;
+    expect(identity, "未知回执必须留下请求身份").toBeTruthy();
+    expect(identity!.ownerTopicId, "台账同时记下发起话题").toBe("topic_a");
+    expect(localStorage.getItem(IDENTITY_KEY) ?? "", "存储里确实带上了发起话题").toContain(
+      "topic_a",
+    );
+
+    // 刷新：新的 pinia / store，打开时当前话题是 B；未决身份按原话题查证命中。
+    setActivePinia(createPinia());
+    vi.mocked(imApi.fetchAcceptance).mockImplementation(
+      acceptanceForTurn("turn_lookup", "s1") as never,
+    );
+    const session = useSessionStore();
+    const restarted = useInteractiveStore();
+    restarted.boardId = BOARD_ID;
+    session.currentTopicId = "topic_b";
+    await restarted.load();
+    await flushPromises();
+
+    expect(restarted.submitStatus, "查证命中：恢复为已受理").toBe("succeeded");
+    expect(restarted.lastAcceptance?.submissionId).toBe("s1");
+    const reply = [{ role: "assistant", content: "本轮首段回复", turnId: "turn_lookup" }];
+    expect(
+      restarted.noteConversationMessages(reply, "topic_b"),
+      "B 不是发起话题：不展开",
+    ).toBe(false);
+    expect(restarted.chatOpen).toBe(false);
+
+    session.currentTopicId = "topic_a";
+    expect(
+      restarted.noteConversationMessages(reply, "topic_a"),
+      "回到发起话题 A：展开一次",
+    ).toBe(true);
+    expect(restarted.chatOpen).toBe(true);
+
+    restarted.chatOpen = false;
+    expect(
+      restarted.noteConversationMessages(reply, "topic_a"),
+      "手动收起后同轮重放不再打开",
+    ).toBe(false);
+    expect(restarted.chatOpen).toBe(false);
+    expect(imApi.submitBoard, "刷新与查证都不得重复 POST").toHaveBeenCalledTimes(1);
+  });
+
+  it("旧台账没有话题：保留查证结果，但无法核实归属时跳过自动展开", async () => {
+    await ready();
+    localStorage.setItem(
+      IDENTITY_KEY,
+      JSON.stringify({
+        v: 1,
+        clientRequestId: "creq_legacy_00000000000001",
+        boardId: BOARD_ID,
+        baseStateVersion: 1,
+        note: "",
+        createdAt: 0,
+      }),
+    );
+    setActivePinia(createPinia());
+    vi.mocked(imApi.fetchAcceptance).mockImplementation(
+      acceptanceForTurn("turn_legacy", "s9") as never,
+    );
+    const session = useSessionStore();
+    const restarted = useInteractiveStore();
+    restarted.boardId = BOARD_ID;
+    session.currentTopicId = "topic_b";
+    await restarted.load();
+    await flushPromises();
+
+    expect(restarted.submitStatus, "查证命中的结果必须保留").toBe("succeeded");
+    expect(restarted.lastAcceptance?.submissionId).toBe("s9");
+    const reply = [{ role: "assistant", content: "旧台账对应的回复", turnId: "turn_legacy" }];
+    expect(restarted.noteConversationMessages(reply, "topic_b")).toBe(false);
+    expect(restarted.noteConversationMessages(reply, "topic_a")).toBe(false);
+    expect(restarted.chatOpen).toBe(false);
+  });
+
+  it("旧台账没有话题、但可信服务端绑定给出原话题：按服务端归属恢复", async () => {
+    await ready();
+    localStorage.setItem(
+      IDENTITY_KEY,
+      JSON.stringify({
+        v: 1,
+        clientRequestId: "creq_legacy_00000000000002",
+        boardId: BOARD_ID,
+        baseStateVersion: 1,
+        note: "",
+        createdAt: 0,
+      }),
+    );
+    setActivePinia(createPinia());
+    vi.mocked(imApi.fetchAcceptance).mockImplementation(
+      acceptanceForTurn("turn_bound", "s9", {
+        boardId: BOARD_ID,
+        submissionId: "s9",
+        topicId: "topic_a",
+      }) as never,
+    );
+    const session = useSessionStore();
+    const restarted = useInteractiveStore();
+    restarted.boardId = BOARD_ID;
+    session.currentTopicId = "topic_b";
+    await restarted.load();
+    await flushPromises();
+
+    expect(restarted.submitStatus).toBe("succeeded");
+    const reply = [{ role: "assistant", content: "服务端绑定话题的回复", turnId: "turn_bound" }];
+    expect(restarted.noteConversationMessages(reply, "topic_b"), "B 不展开").toBe(false);
+    session.currentTopicId = "topic_a";
+    expect(restarted.noteConversationMessages(reply, "topic_a"), "A 展开一次").toBe(true);
+    expect(restarted.chatOpen).toBe(true);
   });
 });

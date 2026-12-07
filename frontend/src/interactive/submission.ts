@@ -1231,6 +1231,15 @@ export interface SubmissionIdentity {
   note: string;
   /** 本机**生成身份**的时间：只用于展示与本地排序，**不得**作为受理证据 */
   createdAt: number;
+  /**
+   * 本机台账额外保存的**发起归属**（只在本地台账里使用；提交请求只发送 clientRequestId）。
+   *
+   * - 新台账：ownerBoardId === boardId，ownerTopicId 为发起时的话题（空串 = 当时没有话题）；
+   * - 旧台账：两项都没有 = 归属未知。旧记录缺少话题时只允许可信的服务端绑定补足，
+   *   补不齐就跳过自动展开（绝不拿恢复时的当前话题猜）。
+   */
+  ownerBoardId?: string | null;
+  ownerTopicId?: string | null;
 }
 
 const REQUEST_ID_RE = /^creq_[A-Za-z0-9_-]{8,}$/;
@@ -1333,7 +1342,19 @@ export function acceptanceMatchesIdentity(
 }
 
 export function serializeSubmissionIdentity(identity: SubmissionIdentity): string {
-  return JSON.stringify({ v: 1, ...identity });
+  /**
+   * 旧形状（v1 + 身份）保持原样，方便旧版本读回；只有确实带了发起板面时才写 v2 归属。
+   * ownerTopicId 即使是空串也原样保存：它表示「当时确定没有话题」，与旧记录的「未知」不同。
+   */
+  if (typeof identity.ownerBoardId !== "string" || identity.ownerBoardId.length === 0) {
+    return JSON.stringify({ v: 1, ...identity });
+  }
+  return JSON.stringify({
+    v: 2,
+    ...identity,
+    ownerBoardId: identity.ownerBoardId,
+    ownerTopicId: typeof identity.ownerTopicId === "string" ? identity.ownerTopicId : null,
+  });
 }
 
 /** 读回本机台账：形状不合法一律当没有（不许拿半条记录去当身份）。 */
@@ -1351,13 +1372,23 @@ export function parseStoredSubmissionIdentity(raw: string | null | undefined): S
   const version = typeof box.baseStateVersion === "number" && Number.isFinite(box.baseStateVersion)
     ? box.baseStateVersion
     : null;
-  return {
+  const identity: SubmissionIdentity = {
     clientRequestId: box.clientRequestId,
     boardId: box.boardId,
     baseStateVersion: version,
     note: typeof box.note === "string" ? box.note : "",
     createdAt: typeof box.createdAt === "number" && Number.isFinite(box.createdAt) ? box.createdAt : 0,
   };
+  /**
+   * 归属只在**同一条请求**里才可信：ownerBoardId 必须与身份板面逐字一致；
+   * 缺 ownerBoardId（旧台账）或话题缺失都按「未知」处理，绝不把半条归属当事实。
+   */
+  const ownerBoardId = typeof box.ownerBoardId === "string" ? box.ownerBoardId.trim() : "";
+  if (ownerBoardId && ownerBoardId === identity.boardId) {
+    identity.ownerBoardId = ownerBoardId;
+    identity.ownerTopicId = typeof box.ownerTopicId === "string" ? box.ownerTopicId : null;
+  }
+  return identity;
 }
 
 export function submissionIdentityStorageKey(boardId: string): string {
