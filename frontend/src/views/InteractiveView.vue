@@ -9,9 +9,17 @@
 -->
 <script setup lang="ts">
 import { vQioTip } from "../composables/useQioTip";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import type { Component, Ref } from "vue";
 import { useRouter } from "vue-router";
 import { useInteractiveStore } from "../stores/interactive";
+import { useSessionStore } from "../stores/session";
+import {
+  boardTransitionRenderer,
+  loadBoardTransitionRenderer,
+  useBoardSwitchStore,
+  type BoardSwitchPhase,
+} from "../stores/boardSwitch";
 import { registerEscapeLayer } from "../composables/useEscapeLayer";
 import { panelSpaceMode } from "../components/interactive/v2/layout";
 import { contentViewport } from "../utils/windowFrame";
@@ -42,6 +50,249 @@ import { understandingSettled, understandingText } from "../interactive/approval
 
 const store = useInteractiveStore();
 const router = useRouter();
+/** 话题位置权威只读：本页不改 session，只在它变化时决定「等转场」还是「绑定目标板」。 */
+const session = useSessionStore();
+const boardSwitch = useBoardSwitchStore();
+
+/* ------------------------------------------------------------------
+ * R29-C（契约 §4.2 / §5）：话题审批 → 权威事件 → 板面转场
+ *
+ * 「这次批准是哪一次」与「只消费一次」都在 stores/boardSwitch（身份登记 + 权威事件匹配）；
+ * 本页只做三件事：
+ * 1. 有已匹配的转场时渲染 D 的覆盖层 BoardTopicTransition（props run/sourceEl/targetTitle，
+ *    emits complete/cancel/phase），并把阶段写回 store；
+ * 2. 转场期间把板面、HUD、任务入口与输入区置 inert，并用 aria-busy / data-switch-phase
+ *    把阶段讲给辅助技术；统一审批层不在舞台内，原审批入口照常可用；
+ * 3. 收口前核对**真实目标板**（A 的 bindToTopic / 基线页面级 load），成功才结束；
+ *    失败就停在目标话题给出真实重试，绝不把上一个话题的板面当目标板。
+ *
+ * 动效、几何、减少动态 / 无 WebGL / 投影失败降级全部由 D 的组件负责，这里不做第二套动画；
+ * D 的组件尚未交付时按「即时切换」降级，身份与收口语义不变。
+ * ------------------------------------------------------------------ */
+/** 来源 / 目标舞台：与覆盖层用的是同一个 [data-im="interactive-stage"] 元素（视口坐标）。 */
+const stageEl = ref<HTMLElement | null>(null);
+/**
+ * D 的转场组件。显式标注为 `Ref<Component | null>`：`shallowRef<Component | null>` 的
+ * UnwrapRef 会把组件类型联合抹平成 null，后面的赋值就通不过类型检查。
+ */
+const transitionRenderer = shallowRef<Component | null>(null) as Ref<Component | null>;
+transitionRenderer.value = boardTransitionRenderer();
+const rendererSettled = ref(false);
+const switchActive = computed(() => boardSwitch.activeRun !== null);
+const switchPhase = computed<BoardSwitchPhase>(() => boardSwitch.phase);
+const switchBusy = ref(false);
+const switchError = ref("");
+/** 目标话题的真实名称：优先审批 payload 里的真实字段，其次 session 已接受的目标话题名。 */
+const switchTargetTitle = computed(() => boardSwitch.activeTitle || session.topicName || "");
+const switchStageText = computed(() => {
+  switch (switchPhase.value) {
+    case "awaiting-authority":
+      return "正在等待话题操作完成…";
+    case "compressing":
+      return "正在收束当前板面…";
+    case "rotating":
+      return "正在转向目标话题…";
+    case "expanding":
+      return "正在展开目标板面…";
+    default:
+      return "正在切换话题…";
+  }
+});
+
+/**
+ * 互动 store 上的话题板契约（A 的 `stores/interactive.ts`：topicId / bindToTopic）。
+ *
+ * 本分支还没有这些字段：这里全部走**可选调用 + 真实回读**，缺方法时退回基线页面级 load。
+ * 合并时的接线：A 落地后无需改本页 —— `bindToTopic` 存在即被使用，`topicId` 存在即按话题核对。
+ */
+interface TopicBoardCapableStore {
+  topicId?: string | null;
+  board?: unknown;
+  loadError?: string | null;
+  bindToTopic?: (topicId: string) => Promise<unknown> | unknown;
+  selectTopicBoard?: (topicId: string) => Promise<unknown> | unknown;
+  load?: () => Promise<unknown> | unknown;
+}
+const topicBoard = computed(() => store as unknown as TopicBoardCapableStore);
+
+/** 页面是否有「按话题解析板面」的能力（看契约字段是否存在，不看值是否为空）。 */
+function hasTopicBoardAuthority(): boolean {
+  return "topicId" in (store as object);
+}
+
+/** store 真实回读的当前话题（没有这个能力时为 null）。 */
+function boundTopicId(): string | null {
+  const raw = topicBoard.value.topicId;
+  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+}
+
+/** 调用 A 的契约绑定方法（bindToTopic / selectTopicBoard，存在哪个用哪个）。 */
+async function callTopicBinding(topicId: string): Promise<boolean> {
+  const target = topicBoard.value;
+  for (const method of ["bindToTopic", "selectTopicBoard"] as const) {
+    const fn = target[method];
+    if (typeof fn !== "function") continue;
+    try {
+      await fn.call(store, topicId);
+      return true;
+    } catch {
+      // 失败不在这里猜：由调用方按 store 的真实回读判定
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * 转场收口前的真实核对：目标话题的板面确实已经加载。
+ *
+ * * 有话题板能力（A 已接入）：只认 store 回读的 topicId 等于目标且板面存在 —— 旧板不算；
+ * * 基线没有该能力：页面级 load 成功且没有读取失败（此时本来就没有「按话题分板」的事实）。
+ */
+async function ensureTargetBoard(topicId: string): Promise<boolean> {
+  const wanted = String(topicId ?? "").trim();
+  if (!wanted) return false;
+  const target = topicBoard.value;
+  if (boundTopicId() === wanted && Boolean(target.board)) return true;
+  const attempted = await callTopicBinding(wanted);
+  if (attempted || hasTopicBoardAuthority()) {
+    return boundTopicId() === wanted && Boolean(target.board);
+  }
+  if (typeof target.load !== "function") return false;
+  try {
+    await target.load.call(store);
+  } catch {
+    return false;
+  }
+  return !target.loadError && Boolean(target.board);
+}
+
+/** 话题变化（不是这次转场带来的变化）时的绑定入口：A 落地后就是唯一的 per-topic 绑定。 */
+async function bindTopicBoard(topicId: string): Promise<void> {
+  await callTopicBinding(topicId);
+}
+
+/** 把焦点还给目标输入框；没有输入框（对话收起）时落到折叠把手。 */
+function restoreSwitchFocus(): void {
+  if (typeof document === "undefined") return;
+  const root = stageEl.value ?? document.querySelector<HTMLElement>('[data-im="interactive-stage"]');
+  if (!root) return;
+  const composer = root.querySelector<HTMLElement>(
+    "[data-ic-composer] textarea, [data-ic-composer] input, [data-ic-composer] [contenteditable='true']",
+  );
+  const foldHandle = root.querySelector<HTMLElement>("[data-ic-toggle]");
+  const target = composer ?? foldHandle;
+  if (!target) return;
+  target.focus({ preventScroll: true } as FocusOptions);
+}
+
+/** 转场开始：焦点若在即将 inert 的舞台里，先移到舞台本身，避免焦点掉进不可交互区。 */
+function holdSwitchFocus(): void {
+  if (typeof document === "undefined") return;
+  const root = stageEl.value;
+  const active = document.activeElement as HTMLElement | null;
+  if (root && active && root.contains(active)) root.focus({ preventScroll: true } as FocusOptions);
+}
+
+/**
+ * 收口：等真实目标板加载成功后才结束覆盖层；失败保留覆盖层（停在目标话题）并给重试。
+ * 这里的成败只从 store 回读，不从动画结果推断。
+ */
+async function finishSwitch(): Promise<void> {
+  const run = boardSwitch.activeRun;
+  if (!run || switchBusy.value) return;
+  switchBusy.value = true;
+  switchError.value = "";
+  try {
+    const ready = await ensureTargetBoard(run.toTopicId);
+    if (!ready) {
+      switchError.value =
+        "目标话题的板面没有加载出来（停留在这个话题，不显示上一个话题的板面）；可以重试。";
+      await nextTick();
+      if (typeof document !== "undefined") {
+        document
+          .querySelector<HTMLElement>('[data-im="board-switch-retry"]')
+          ?.focus({ preventScroll: true } as FocusOptions);
+      }
+      return;
+    }
+    boardSwitch.complete();
+    await nextTick();
+    restoreSwitchFocus();
+  } finally {
+    switchBusy.value = false;
+  }
+}
+
+/** 清掉覆盖层与等待（离开 / 缩窗 / 断线 / 更高代次的新导航）：位置事实仍在 session。 */
+function cancelSwitch(reason: string): void {
+  if (boardSwitch.activeRun || boardSwitch.pending) boardSwitch.cancel(reason);
+  switchBusy.value = false;
+  switchError.value = "";
+}
+
+function onTransitionPhase(phase: BoardSwitchPhase): void {
+  boardSwitch.setPhase(phase);
+}
+function onTransitionComplete(): void {
+  void finishSwitch();
+}
+function onTransitionCancel(reason?: string): void {
+  const run = boardSwitch.activeRun;
+  // 导航已经落在目标话题（session 已接受）而只是动效被放弃时：仍然把目标板绑定好，
+  // 不因为「没播放」就把用户留在旧板上；被更高代次取代时 session 已经是别的话题，这里自然跳过。
+  const landed = Boolean(run && session.currentTopicId === run.toTopicId);
+  cancelSwitch(typeof reason === "string" && reason.trim() ? reason.trim() : "transition_cancel");
+  restoreSwitchFocus();
+  if (landed && run) void ensureTargetBoard(run.toTopicId);
+}
+
+/** 取 D 的覆盖层组件（缺失时保持 null → 即时切换降级；不抛错、不阻塞页面）。 */
+function ensureTransitionRenderer(): void {
+  if (transitionRenderer.value) {
+    rendererSettled.value = true;
+    return;
+  }
+  void loadBoardTransitionRenderer().then((component) => {
+    if (component && !transitionRenderer.value) transitionRenderer.value = component;
+    rendererSettled.value = true;
+  });
+}
+
+/** 断线：覆盖层与等待都不能跨着断线继续（导航事实仍以 session 为准）。 */
+function onOffline(): void {
+  cancelSwitch("offline");
+}
+
+/** 没有 D 的组件（本分支 / 降级）：即时切换，但同样要等真实目标板加载成功。 */
+watch(
+  [switchActive, rendererSettled, transitionRenderer],
+  ([active, settled, renderer]) => {
+    if (active && settled && !renderer) void finishSwitch();
+  },
+  { immediate: true },
+);
+
+watch(switchActive, (active) => {
+  if (!active) return;
+  switchError.value = "";
+  holdSwitchFocus();
+});
+
+/**
+ * 话题变化：这次变化来自已经匹配的转场 → 等转场收口（不重复绑定）；
+ * 否则按契约绑定目标板；有更高代次的新导航 → 清掉覆盖层（导航以 session 为准）。
+ */
+watch(
+  () => session.currentTopicId,
+  (topicId) => {
+    const next = String(topicId ?? "").trim();
+    if (!next) return;
+    if (boardSwitch.matchesActiveRun(next)) return;
+    if (boardSwitch.activeRun) boardSwitch.cancel("superseded");
+    void bindTopicBoard(next);
+  },
+);
 
 /* ------------------------------------------------------------------
  * #05 / #71：面板空间规则（纯函数在 v2/layout.ts，按实际可用宽度分档）
@@ -159,6 +410,8 @@ function syncConversationMaxHeight(): void {
   viewportWidth.value = contentViewport().width;
   // 对话浮在板面上：最多长到仍露出约 220px 板面（70 全局栏 + 220 板面 + 16 边距）。
   conversationMaxHeight.value = Math.max(280, Math.min(720, contentViewport().height - 306));
+  // R29-C：缩窗会让覆盖层几何失效 → 清掉覆盖层（导航已发生就停在目标话题，不退回旧板）。
+  if (boardSwitch.activeRun) boardSwitch.cancel("resized");
 }
 
 /* ------------------------------------------------------------------
@@ -338,6 +591,9 @@ onMounted(() => {
   window.addEventListener("resize", syncConversationMaxHeight);
   document.addEventListener("visibilitychange", onPageVisibility);
   window.addEventListener("online", onOnline);
+  window.addEventListener("offline", onOffline);
+  // R29-C：D 的转场组件按需接入（缺失时本地降级，不影响任何审批与导航）
+  ensureTransitionRenderer();
   publishDisplay();
   void store.load().then(() => {
     displayAuthority.applyServerViews(store.intentViews);
@@ -348,6 +604,9 @@ onBeforeUnmount(() => {
   window.removeEventListener("resize", syncConversationMaxHeight);
   document.removeEventListener("visibilitychange", onPageVisibility);
   window.removeEventListener("online", onOnline);
+  window.removeEventListener("offline", onOffline);
+  // R29-C：离开页面清掉覆盖层与等待（不写回旧话题：导航事实仍在 session）
+  cancelSwitch("page_left");
   // F02.7：离开互动页时停掉轮询与监听（重新进入时 load() 会重新核实）
   store.disposePageRuntime();
 });
@@ -413,8 +672,16 @@ const boardSize = computed(() => {
 
     <InteractiveWorkspace :bookmarks-open="bookmarksOpen">
       <template #board>
-        <div class="im-board-stage" data-im="interactive-stage">
-          <BoardCanvas :inert="boardReadOnly || undefined">
+        <div
+          ref="stageEl"
+          class="im-board-stage"
+          data-im="interactive-stage"
+          :class="{ 'is-switching': switchActive }"
+          :aria-busy="switchActive ? 'true' : undefined"
+          :data-switch-phase="switchActive ? switchPhase : undefined"
+          :tabindex="switchActive ? -1 : undefined"
+        >
+          <BoardCanvas :inert="boardReadOnly || switchActive || undefined">
             <template #overlay="{ scale, width, height }">
               <IntentLayer
                 v-if="intentViews.length"
@@ -436,7 +703,7 @@ const boardSize = computed(() => {
           </BoardCanvas>
 
           <!-- 板面 HUD：板面名 / 数量 / 真实理解状态 / 旧能力入口；不再占一条标题栏。 -->
-          <div class="im-board-hud">
+          <div class="im-board-hud" :inert="switchActive || undefined">
             <div class="im-hud-left">
               <h1 class="im-title">互动板面</h1>
               <span v-if="boardSize" class="im-count" data-im="board-counts">{{ boardSize }}</span>
@@ -486,7 +753,7 @@ const boardSize = computed(() => {
           </div>
 
           <!-- FU6：任务入口钉在板面右上角（不再和状态行挤在一行）。 -->
-          <div class="im-board-corner">
+          <div class="im-board-corner" :inert="switchActive || undefined">
             <button
               class="im-chip"
               type="button"
@@ -520,7 +787,7 @@ const boardSize = computed(() => {
           />
 
           <!-- 悬浮对话：板面保持完整高度；工具栏与输入区固定在对话卡底部，消息向上展开。 -->
-          <div class="im-floating-chat" data-im="floating-chat">
+          <div class="im-floating-chat" data-im="floating-chat" :inert="switchActive || undefined">
             <div class="im-conversation-slot">
               <SaveFailureBanner />
               <InteractiveConversation
@@ -538,7 +805,7 @@ const boardSize = computed(() => {
                     ref="toolbarRef"
                     rail
                     floating
-                    :inert="boardReadOnly || undefined"
+                    :inert="boardReadOnly || switchActive || undefined"
                     :bookmarks-open="bookmarksOpen"
                     @toggle-bookmarks="bookmarksOpen = !bookmarksOpen"
                     @panel-open="onSubmitPanelOpen"
@@ -602,6 +869,57 @@ const boardSize = computed(() => {
               上次没有结束的任务已经暂停（{{ store.recoverNotice.length }} 项）：重新打开不会自动继续，需要你确认后才会开始。
             </p>
 
+          </div>
+
+          <!--
+            R29-C：话题转场覆盖层（D 的 BoardTopicTransition，契约 §5）。
+            只覆盖「板面舞台」这一块：统一审批层在舞台之外，审批入口不会被转场挡住。
+            没有该组件时（本分支 / 降级）不渲染，收口仍等真实目标板加载。
+          -->
+          <div
+            v-if="switchActive && transitionRenderer"
+            class="im-switch-overlay"
+            data-im="board-switch-overlay"
+          >
+            <component
+              :is="transitionRenderer"
+              :run="boardSwitch.activeRun"
+              :source-el="stageEl"
+              :target-title="switchTargetTitle"
+              @complete="onTransitionComplete"
+              @cancel="onTransitionCancel"
+              @phase="onTransitionPhase"
+            />
+          </div>
+
+          <!--
+            转场阶段 / 目标板加载 / 失败重试：只用真实状态说话。
+            失败时覆盖层保留、位置停在目标话题（session 已接受），重试只重做「读目标板」。
+          -->
+          <div
+            v-if="switchActive"
+            class="im-switch-status"
+            data-im="board-switch-status"
+            role="status"
+            aria-live="polite"
+            :data-switch-phase="switchPhase"
+          >
+            <span class="im-switch-phase mono" data-im="board-switch-phase-text">{{ switchStageText }}</span>
+            <span v-if="switchBusy" class="im-switch-busy" data-im="board-switch-busy">
+              正在读取目标话题的板面…
+            </span>
+            <template v-if="switchError">
+              <span class="im-switch-error" role="alert" data-im="board-switch-error">{{ switchError }}</span>
+              <button
+                class="im-link"
+                type="button"
+                data-im="board-switch-retry"
+                :disabled="switchBusy"
+                @click="finishSwitch"
+              >
+                {{ switchBusy ? "重试中…" : "重试加载目标板面" }}
+              </button>
+            </template>
           </div>
         </div>
       </template>
@@ -684,6 +1002,58 @@ const boardSize = computed(() => {
     bottom: 8px;
     width: calc(100% - 12px);
   }
+}
+/* ------------------------------------------------------------------
+ * R29-C：话题转场覆盖层与阶段说明
+ *
+ * 覆盖层只压在板面舞台上（审批层在舞台之外，不被遮住）；它不可交互，
+ * 板面 / HUD / 输入区在转场期间由 inert 停用，结束后焦点回到目标输入框。
+ * 层级：高于对话卡（+20）与执行记录（+24/25），低于统一审批 / 影响确认（+30）。
+ * ------------------------------------------------------------------ */
+.im-switch-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--im-z-dialog) + 26);
+  pointer-events: none;
+}
+.im-switch-status {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: calc(var(--im-z-dialog) + 27);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
+  max-width: min(720px, calc(100vw - 32px));
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-1);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  pointer-events: auto;
+  overflow-wrap: anywhere;
+}
+.im-switch-phase {
+  color: var(--text-secondary);
+}
+.im-switch-busy {
+  color: var(--text-muted);
+}
+.im-switch-error {
+  color: var(--danger);
+}
+/* 转场期间舞台整体的指针语义：board / HUD / 输入已经 inert，这里只表达「正在处理」。 */
+.im-board-stage.is-switching {
+  cursor: progress;
+}
+.im-board-stage.is-switching:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 /* 板面槽内舞台：现有 BoardCanvas 的定位祖先。 */
 .im-conversation-slot {
