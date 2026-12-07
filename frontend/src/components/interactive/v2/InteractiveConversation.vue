@@ -16,7 +16,7 @@
   - 真实可见几何继续发布到 chatFrameState（展开发布、收起 / 卸载发布 null）。
 -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 import { vQioTip } from "../../../composables/useQioTip";
 import MessageStream from "../../MessageStream.vue";
 import Composer from "../../Composer.vue";
@@ -767,11 +767,31 @@ onBeforeUnmount(() => {
   publishChatFrame(null, false);
 });
 
+/* ------------------------------------------------------------------
+ * R29 卡片引用「相关对话」：展开对话并按消息 id 定位到那一条。
+ * 只做显示动作：展开面板（不清草稿、不打断回复）后把定位交给消息流自己
+ * （分页补载 + 虚拟列表滚动都在 MessageStream.revealMessage 里，口径唯一）。
+ * ------------------------------------------------------------------ */
+const streamRef = ref<{ revealMessage?: (messageId: string) => Promise<boolean> } | null>(null);
+
+async function revealMessage(messageId: string): Promise<boolean> {
+  const target = String(messageId || "").trim();
+  if (!target) return false;
+  expand();
+  // 第一次展开才挂载消息流：等它真的挂上再定位（不伪造成功）
+  await nextTick();
+  if (!streamRef.value) await nextTick();
+  const stream = streamRef.value;
+  if (!stream || typeof stream.revealMessage !== "function") return false;
+  return stream.revealMessage(target);
+}
+
 defineExpose({
   expand,
   collapse,
   toggle,
   focusInput,
+  revealMessage,
   expanded: expandedState,
   height: panelHeight,
   progress,
@@ -835,7 +855,7 @@ function onComposerPointerDown(): void {
       :inert="expandedState ? undefined : true"
     >
       <div ref="streamEl" class="ic-stream" data-ic-stream :id="panelId">
-        <MessageStream empty-variant="interactive" />
+        <MessageStream ref="streamRef" empty-variant="interactive" />
       </div>
     </div>
 

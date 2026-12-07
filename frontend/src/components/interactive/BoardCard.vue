@@ -306,6 +306,7 @@ import { mergeAttachmentIntoMeta } from "../../interactive/fileCardRef";
 import { useTransientNotice, type NoticeRetry } from "../../composables/useTransientNotice";
 import type { BoardCard, BoardGroup } from "../../interactive/types";
 import SelectionMenu from "./SelectionMenu.vue";
+import CardReferenceList from "./CardReferenceList.vue";
 import CardDraftHint from "./CardDraftHint.vue";
 import CardAttachmentPreview from "./CardAttachmentPreview.vue";
 import FileCardMaterialPanel from "./FileCardMaterialPanel.vue";
@@ -378,6 +379,11 @@ const emit = defineEmits<{
   (e: "visibility", cardId: string, state: CardVisibilityState): void;
   (e: "remove", cardId: string): void;
   (e: "duplicate", cardId: string): void;
+  /**
+   * 相关对话里点了某一行：展开原板对话并按消息 id 定位。
+   * 卡片自己不动画布、不加载消息 —— 由板面 / 页面壳按既有显示态桥接处理。
+   */
+  (e: "open-reference-message", payload: { messageId: string; refId: string; boardId: string; topicId: string }): void;
   (e: "leave-group", cardId: string): void;
   (e: "join-group", cardId: string, groupId: string): void;
 }>();
@@ -1464,6 +1470,7 @@ const morePanelHeight = ref(0);
 function toggleMore(): void {
   if (moreOpen.value) {
     moreOpen.value = false;
+    referencesOpen.value = false;
     return;
   }
   moreOpensUp.value = menuFitsAbove();
@@ -1481,6 +1488,49 @@ function toggleMore(): void {
     const shouldOpenUp = menuFitsAbove();
     if (shouldOpenUp !== moreOpensUp.value) moreOpensUp.value = shouldOpenUp;
   });
+}
+
+/* ------------------------------------------------------------------------
+ * 相关对话（R29 契约 §3.3 / 任务 §5）
+ *
+ * 「更多」里的一个低频入口：列出**这条卡片在互动对话里被引用过**的记录
+ * （服务端真实分页：board_id + card_id）。
+ * - 点一行 = 展开原板对话并按消息 id 定位（事件交给画布 → 页面壳，卡片不自己滚消息）；
+ * - 「在互动板中查看」= 沿用既有的 `qio:interactive:locate-card` 视口定位 / 高亮；
+ * - 卡片已删除：历史照常可读，定位入口由列表按 server 的 card.exists 隐藏。
+ * 列表只读显示，不改板面状态、不产生保存 / 模型调用 / 审批。
+ * ---------------------------------------------------------------------- */
+const referencesOpen = ref(false);
+
+function toggleReferences(): void {
+  referencesOpen.value = !referencesOpen.value;
+  // 面板高度会变（列表插进来）：重测一次方向，避免把菜单开到自己身上
+  void nextTick(() => {
+    const element = morePanel.value;
+    const rect =
+      element && typeof element.getBoundingClientRect === "function" ? element.getBoundingClientRect() : null;
+    if (rect && rect.height > 0) morePanelHeight.value = rect.height;
+    moreOpensUp.value = menuFitsAbove();
+  });
+}
+
+/** 「在互动板中查看」：只发既有定位事件（显示态桥，不进板面状态）。 */
+function locateReferenceCard(): void {
+  window.dispatchEvent(
+    new CustomEvent("qio:interactive:locate-card", { detail: { cardId: props.card.id } }),
+  );
+}
+
+/** 相关对话点行：先收起菜单，再把「展开对话 + 定位消息」交给画布 / 页面壳。 */
+function openReferenceMessage(payload: {
+  messageId: string;
+  refId: string;
+  boardId: string;
+  topicId: string;
+}): void {
+  moreOpen.value = false;
+  referencesOpen.value = false;
+  emit("open-reference-message", payload);
 }
 
 /** 面板打开期间几何变化（窗口 / 缩放 / 宿主裁切）也要跟着实测方向走 —— 包括传给整理菜单的偏好 */
@@ -2554,6 +2604,17 @@ watch(
           :data-card-id="card.id"
           @click="moreAction(() => emit('toggle', card.id, 'bookmarked'))"
         >{{ card.bookmarked ? "取消书签" : "书签" }}</button>
+        <!-- 相关对话：这张卡被引用的记录（真实分页；点行展开原板对话并定位消息） -->
+        <button
+          class="tb"
+          type="button"
+          role="menuitem"
+          data-im="card-related-conversations"
+          :data-card-id="card.id"
+          :aria-expanded="referencesOpen"
+          v-qio-tip="'这张卡片在互动对话里被引用过的记录'"
+          @click="toggleReferences"
+        >相关对话</button>
         <!-- 分组类操作（成组 / 加入组 / 移出组 / 解除组 / 序号 / 合并 / 删除所选）都在整理菜单里 -->
         <SelectionMenu :open-up="menuOpensUp" />
         <button
@@ -2564,6 +2625,21 @@ watch(
           :data-card-id="card.id"
           @click="moreAction(() => emit('remove', card.id))"
         >删除</button>
+
+        <!--
+          引用列表放在「更多」面板内部（低频、只读）：
+          卡片已删除时仍显示历史（deleted 传下去，列表自己隐藏失效定位）。
+        -->
+        <CardReferenceList
+          v-if="referencesOpen"
+          class="more-references"
+          data-im="card-reference-list"
+          :card-id="card.id"
+          :board-id="store.boardId"
+          :deleted="card.deleted"
+          @locate-card="locateReferenceCard"
+          @open-message="openReferenceMessage"
+        />
       </div>
       </template>
     </div>
@@ -3231,6 +3307,11 @@ watch(
 }
 .more-panel.up { top: auto; bottom: calc(100% + var(--sp-1)); }
 .more-panel .tb { text-align: left; }
+/* 相关对话列表：卡片工具栏宿主里的一块只读区域，宽度有界、内部滚动 */
+.more-references {
+  width: min(340px, 78vw);
+  max-width: 100%;
+}
 .divider { width: 1px; height: 16px; background: var(--border-subtle); flex: none; }
 .tb {
   font: inherit;

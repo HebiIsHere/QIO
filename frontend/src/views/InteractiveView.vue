@@ -333,11 +333,47 @@ function openRecordById(intentId: string): void {
   if (view) recordIntent.value = view as IntentView;
 }
 
+/* ------------------------------------------------------------------
+ * R29 卡片引用：卡片「相关对话」点一行 → 展开原板对话并按消息 id 定位。
+ *
+ * 画布只发显示态事件（与 locate-card / locate-preview 同一个约定），
+ * 展开与定位放在页面壳的唯一会话实例上；失败只留一句可读说明，
+ * 不假装已经定位成功。
+ * ------------------------------------------------------------------ */
+const conversationRef = ref<{
+  revealMessage?: (messageId: string) => Promise<boolean>;
+} | null>(null);
+const revealMessageNote = ref("");
+let revealNoteTimer: ReturnType<typeof setTimeout> | null = null;
+
+function noteRevealFailure(text: string): void {
+  revealMessageNote.value = text;
+  if (revealNoteTimer) clearTimeout(revealNoteTimer);
+  revealNoteTimer = setTimeout(() => {
+    revealNoteTimer = null;
+    revealMessageNote.value = "";
+  }, 4000);
+}
+
+async function onRevealMessageEvent(event: Event): Promise<void> {
+  const detail = (event as CustomEvent<{ messageId?: string }>).detail;
+  const messageId = String(detail?.messageId ?? "").trim();
+  if (!messageId) return;
+  const conversation = conversationRef.value;
+  if (!conversation || typeof conversation.revealMessage !== "function") {
+    noteRevealFailure("没有找到互动对话，无法定位这条消息");
+    return;
+  }
+  const found = await conversation.revealMessage(messageId);
+  if (!found) noteRevealFailure("这条消息不在当前话题里，无法定位到它");
+}
+
 onMounted(() => {
   syncConversationMaxHeight();
   window.addEventListener("resize", syncConversationMaxHeight);
   document.addEventListener("visibilitychange", onPageVisibility);
   window.addEventListener("online", onOnline);
+  window.addEventListener("qio:interactive:reveal-message", onRevealMessageEvent as EventListener);
   publishDisplay();
   void store.load().then(() => {
     displayAuthority.applyServerViews(store.intentViews);
@@ -348,6 +384,8 @@ onBeforeUnmount(() => {
   window.removeEventListener("resize", syncConversationMaxHeight);
   document.removeEventListener("visibilitychange", onPageVisibility);
   window.removeEventListener("online", onOnline);
+  window.removeEventListener("qio:interactive:reveal-message", onRevealMessageEvent as EventListener);
+  if (revealNoteTimer) clearTimeout(revealNoteTimer);
   // F02.7：离开互动页时停掉轮询与监听（重新进入时 load() 会重新核实）
   store.disposePageRuntime();
 });
@@ -519,11 +557,20 @@ const boardSize = computed(() => {
             @open-record="openRecordById"
           />
 
+          <!-- 「相关对话」定位失败时的一句可读说明（成功不提示；几秒后自动消失） -->
+          <p
+            v-if="revealMessageNote"
+            class="im-reveal-note"
+            role="status"
+            data-im="reveal-message-note"
+          >{{ revealMessageNote }}</p>
+
           <!-- 悬浮对话：板面保持完整高度；工具栏与输入区固定在对话卡底部，消息向上展开。 -->
           <div class="im-floating-chat" data-im="floating-chat">
             <div class="im-conversation-slot">
               <SaveFailureBanner />
               <InteractiveConversation
+                ref="conversationRef"
                 v-model:expanded="store.chatOpen"
                 :binding="store.chatBinding"
                 :max-height="conversationMaxHeight"
@@ -615,6 +662,25 @@ const boardSize = computed(() => {
 </template>
 
 <style scoped>
+/* 定位失败说明：一条安静的提示，不遮挡板面交互，也不假装定位成功 */
+.im-reveal-note {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--sp-6) * 2);
+  transform: translateX(-50%);
+  z-index: 5;
+  margin: 0;
+  max-width: min(560px, calc(100vw - var(--sp-6)));
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  box-shadow: var(--shadow-2);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
 .interactive {
   position: relative;
   display: flex;
