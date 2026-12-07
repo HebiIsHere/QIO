@@ -1,0 +1,138 @@
+{
+  "dataDir": "D:\\qio-dev\\r29-e\\_evidence-data",
+  "topics": {
+    "A": {
+      "id": "topic_b16789d7402b",
+      "name": "R29 验收话题甲"
+    },
+    "B": {
+      "id": "topic_0f662cb3802c",
+      "name": "R29 验收话题乙"
+    }
+  },
+  "boards": {
+    "A": "tb_56cb9821b8a39f7f",
+    "B": "tb_10fba45e3169ca47"
+  },
+  "messages": {
+    "A": {
+      "user": "msg_76a62de58c19",
+      "assistant": "msg_4e6f5dc79f4e",
+      "file": "msg_d840e1a267f5",
+      "cleaned": "msg_406103deb293"
+    },
+    "B": {
+      "user": "msg_3c19ddfff8c0"
+    }
+  },
+  "cards": {
+    "historyVersions": [
+      {
+        "version": 1,
+        "archiveId": "arch_e2e7b1fde151",
+        "content": "历史说明卡：第1版正文（版本1，真实内容不同）"
+      },
+      {
+        "version": 2,
+        "archiveId": "arch_96d0bfec8d6f",
+        "content": "历史说明卡：第2版正文（版本2，真实内容不同）"
+      },
+      {
+        "version": 3,
+        "archiveId": "arch_5bdb0271d5ce",
+        "content": "历史说明卡：第3版正文（版本3，真实内容不同）"
+      },
+      {
+        "version": 4,
+        "archiveId": "arch_5a39d3d31615",
+        "content": "历史说明卡：第4版正文（版本4，真实内容不同）"
+      },
+      {
+        "version": 5,
+        "archiveId": "arch_cad56405865c",
+        "content": "历史说明卡：第5版正文（版本5，真实内容不同）"
+      },
+      {
+        "version": 6,
+        "archiveId": "arch_ba924cc69157",
+        "content": "历史说明卡：第6版正文（版本6，真实内容不同）"
+      },
+      {
+        "version": 7,
+        "archiveId": "arch_e4264e48869b",
+        "content": "历史说明卡：第7版正文（版本7，真实内容不同）"
+      },
+      {
+        "version": 8,
+        "archiveId": "arch_7fb1e8ad7f49",
+        "content": "历史说明卡：第8版正文（版本8，真实内容不同）"
+      }
+    ],
+    "fileReadable": {
+      "cardId": "c_file_ok",
+      "attachmentId": "att_ee012f064283"
+    },
+    "fileCleaned": {
+      "cardId": "c_file_clean",
+      "attachmentId": "att_1db13ba79b97"
+    }
+  },
+  "refs": [
+    {
+      "messageId": "msg_76a62de58c19",
+      "archiveId": "arch_e4264e48869b",
+      "refId": "cref_d9fd51c2451a",
+      "cardId": "c_history",
+      "version": 7
+    },
+    {
+      "messageId": "msg_4e6f5dc79f4e",
+      "archiveId": "arch_e4264e48869b",
+      "refId": "cref_937663337dbf",
+      "cardId": "c_history",
+      "version": 7
+    },
+    {
+      "messageId": "msg_5fd5c07579d0",
+      "archiveId": "arch_e3581a5f9971",
+      "refId": "cref_b822631bf8e4",
+      "cardId": "c_copy_a",
+      "version": 1
+    },
+    {
+      "messageId": "msg_c570d3195349",
+      "archiveId": "arch_e794fff3f875",
+      "refId": "cref_bbf60732a301",
+      "cardId": "c_copy_b",
+      "version": 1
+    },
+    {
+      "messageId": "msg_d840e1a267f5",
+      "archiveId": "arch_b91b48fb9fe8",
+      "refId": "cref_dd2c23555fff",
+      "cardId": "c_file_ok",
+      "version": 1
+    },
+    {
+      "messageId": "msg_406103deb293",
+      "archiveId": "arch_7e36d93f9a47",
+      "refId": "cref_5e005028b49f",
+      "cardId": "c_file_clean",
+      "version": 1
+    },
+    {
+      "messageId": "msg_3c19ddfff8c0",
+      "archiveId": "arch_262e533c1374",
+      "refId": "cref_5e74681a6ba8",
+      "cardId": "c_b1",
+      "version": 1
+    }
+  ],
+  "historyCardCurrentContent": "历史说明卡：第8版正文（当前卡、未参与）",
+  "serverCheck": {
+    "topicAMessageCount": 0,
+    "firstCardRefs": [],
+    "stateVersionA": 13,
+    "cleanAvailability": "readable"
+  }
+}
