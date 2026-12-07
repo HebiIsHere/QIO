@@ -535,8 +535,9 @@ function formatSize(bytes: number | null): string {
 }
 .card-ref-panel.overlay {
   position: fixed;
-  top: calc(var(--sp-4) + env(safe-area-inset-top, 0px));
-  right: calc(var(--sp-4) + env(safe-area-inset-right, 0px));
+  /* 不压住全局窗口栏：从窗口栏下沿开始，右侧覆盖内容区（不参与布局）。 */
+  top: calc(var(--chrome-top) + var(--sp-2));
+  right: calc(var(--sp-3) + env(safe-area-inset-right, 0px));
   width: min(480px, calc(100vw - var(--sp-6)));
   max-height: min(78vh, 760px);
   z-index: 70;

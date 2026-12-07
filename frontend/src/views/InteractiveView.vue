@@ -323,6 +323,8 @@ watch(
     if (boardSwitch.activeRun) boardSwitch.cancel("superseded");
     void bindTopicBoard(next);
   },
+  // 首次进入时话题可能早于本组件就绪：立即按当前真实话题绑定自己的板面。
+  { immediate: true },
 );
 
 /* ------------------------------------------------------------------

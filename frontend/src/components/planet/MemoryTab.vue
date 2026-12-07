@@ -977,6 +977,7 @@ onMounted(() => void loadTopics());
 }
 .raw-item {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-2);
   font-size: var(--fs-sm);
   line-height: 1.65;
@@ -989,6 +990,8 @@ onMounted(() => void loadTopics());
   letter-spacing: 0.04em;
 }
 .raw-content {
+  /* 正文占满角色列之后的空间；有卡片引用时引用行换到下一行，不挤压正文。 */
+  flex: 1 1 220px;
   min-width: 0;
   color: var(--text-secondary);
   white-space: pre-wrap;
@@ -1002,6 +1005,7 @@ onMounted(() => void loadTopics());
   flex: 1 0 100%;
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 6px;
   margin-left: 42px;
   min-width: 0;
