@@ -745,6 +745,8 @@ def _availability(
         )
     if state in (STATE_READY, STATE_CHANGED) and readable:
         file_payload["available"] = True
+        # 前端预览器按附件身份打开历史副本；这条身份只在真实可读时给出。
+        file_payload["attachmentId"] = copy_id or declared_id
         if copy_id:
             file_payload["downloadUrl"] = "/api/attachments/" + copy_id + "/content"
         return AVAILABILITY_READABLE, None, file_payload

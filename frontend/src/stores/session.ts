@@ -48,6 +48,46 @@ function historyAttachmentRefs(raw: unknown): MessageAttachment[] {
   return out;
 }
 
+/**
+ * R29：历史 / 实时消息里的卡片引用摘要（服务端 cardRefs 或 card_refs）。
+ * 只接受真实引用 ID 与非空标题；版本号必须是有限数字 —— 形状不对整条跳过，
+ * 绝不编造一条「第 1 版」。
+ */
+function historyCardRefs(raw: unknown): MessageCardRef[] {
+  const source = Array.isArray(raw) ? raw : [];
+  const out: MessageCardRef[] = [];
+  const seen = new Set<string>();
+  for (const row of source) {
+    if (!row || typeof row !== "object") continue;
+    const item = row as Record<string, unknown>;
+    const refId = String(item.refId ?? item.ref_id ?? "").trim();
+    const archiveId = String(item.archiveId ?? item.archive_id ?? "").trim();
+    const cardId = String(item.cardId ?? item.card_id ?? "").trim();
+    const versionRaw = item.version ?? item.contentVersion ?? item.content_version;
+    const version = typeof versionRaw === "number" && Number.isFinite(versionRaw)
+      ? Math.trunc(versionRaw)
+      : null;
+    if (!refId || !cardId || version === null) continue;
+    if (seen.has(refId)) continue;
+    seen.add(refId);
+    const availabilityRaw = String(item.availability ?? "").trim();
+    const availability =
+      availabilityRaw === "readable" || availabilityRaw === "retryable" || availabilityRaw === "cleaned"
+        ? availabilityRaw
+        : "retryable";
+    out.push({
+      refId,
+      archiveId,
+      cardId,
+      version,
+      title: String(item.title ?? "").trim(),
+      kind: String(item.kind ?? "text").trim() || "text",
+      availability,
+    });
+  }
+  return out;
+}
+
 // ── 互动线（并入 main）：共享草稿 / 话题归属 / 失败原文恢复 ──────────────
 import { effectScope, watch } from "vue";
 import type { Pinia } from "pinia";
@@ -1588,6 +1628,17 @@ export interface ToolFileReadFact {
   diagnostic: string;
 }
 
+/** 一条消息携带的卡片引用摘要（R29 契约 §3.3；只带显示所需字段，不带正文/路径）。 */
+export interface MessageCardRef {
+  refId: string;
+  archiveId: string;
+  cardId: string;
+  version: number;
+  title: string;
+  kind: string;
+  availability: "readable" | "retryable" | "cleaned";
+}
+
 export interface StreamMessage {
   id: string;
   /**
@@ -1702,6 +1753,11 @@ export interface StreamMessage {
   attachmentIds?: string[];
   /** 附件展示元数据（与 C 的 AttachmentRef 同形；拿不到就不编造名称与状态） */
   attachments?: MessageAttachment[];
+  /**
+   * R29：这条消息引用过的卡片历史版本（服务端 cardRefs → 内部 camelCase）。
+   * 只用于渲染「卡名 · 第 N 版」胶囊；缺省 = 没有引用。
+   */
+  cardRefs?: MessageCardRef[];
   /**
    * 这条消息携带的多媒体读取事实（契约 §4.4）：已交付 / 抽样 / 转写 / 未支持各带原因与时间位置。
    * 缺省 = 这次没有任何媒体事实（界面什么都不显示，不编造）。
@@ -7430,6 +7486,9 @@ const sessionStoreDefinition = defineStore("session", {
         raw?: string;
         /** 意图执行记录对象（content_type === "intent_execution" 时服务端附带） */
         intent_execution?: unknown;
+        /** R29：卡片引用摘要（服务端 cardRefs / card_refs） */
+        cardRefs?: unknown;
+        card_refs?: unknown;
       }[],
       records: ToolRecordPreview[],
     ): StreamMessage[] {
@@ -7559,8 +7618,12 @@ const sessionStoreDefinition = defineStore("session", {
       attachments?: unknown;
       /** 意图执行记录对象（content_type === "intent_execution" 时服务端附带） */
       intent_execution?: unknown;
+      /** R29：卡片引用摘要（服务端 cardRefs / card_refs） */
+      cardRefs?: unknown;
+      card_refs?: unknown;
     }): StreamMessage {
       const attachments = historyAttachmentRefs(m.attachments);
+      const cardRefs = historyCardRefs(m.cardRefs ?? m.card_refs);
       // 只认服务端字段：content_type 命中且有对象才当记录；缺对象按普通消息降级
       const intentExecution =
         m.content_type === "intent_execution" ? parseIntentExecution(m.intent_execution) : null;
@@ -7612,6 +7675,8 @@ const sessionStoreDefinition = defineStore("session", {
         ...(parsedRaw?.verified ? { verified: parsedRaw.verified } : {}),
         // 附件行：名称/大小/保存方式/可用性（打开与重新定位入口在 MessageItem）
         ...(attachments.length ? { attachments } : {}),
+        // R29：引用过的卡片历史版本（胶囊入口在 MessageItem）
+        ...(cardRefs.length ? { cardRefs } : {}),
       };
     },
     /**

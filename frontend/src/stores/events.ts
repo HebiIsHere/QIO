@@ -21,6 +21,7 @@ import { api, type TurnFactsRow } from "../services/api";
 import { resetBackend } from "../services/backend";
 import { invalidateRestore, restoreRuntimeState } from "./restore";
 import { useInteractiveStore } from "./interactive";
+import { useBoardSwitchStore } from "./boardSwitch";
 
 /**
  * 续作轮里「本轮 user 消息已经落库之后」才会出现的事件（见后端 turn_orchestrator 的写入顺序：
@@ -1014,7 +1015,15 @@ export const useEventStore = defineStore("events", {
            * 事件层**不再**自己 setAnchor / setPendingContinuation / 判断历史重载。
            */
           const d = event.data as Record<string, unknown>;
-          session.acceptPositionState(d, "anchor");
+          const acceptance = session.acceptPositionState(d, "anchor");
+          /**
+           * R29：只有**这次位置事件真的被接受**、且来源是真实话题操作时，
+           * 才把一次已批准的切换交给转场身份 store 匹配。HTTP 200 / 受理 /
+           * 普通通知都不会走到这里；旧 / 重复 / 被拒绝的事件不触发动效。
+           */
+          if (acceptance.adopted) {
+            useBoardSwitchStore().consumeAuthority(d);
+          }
           break;
         }
         case "TOPIC_SWITCH_SUGGESTED": {

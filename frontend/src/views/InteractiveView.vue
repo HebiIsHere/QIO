@@ -198,13 +198,38 @@ function holdSwitchFocus(): void {
  * 收口：等真实目标板加载成功后才结束覆盖层；失败保留覆盖层（停在目标话题）并给重试。
  * 这里的成败只从 store 回读，不从动画结果推断。
  */
+/**
+ * 目标板预加载（R29 §5）：权威结果一到就开始读目标板，旧板由覆盖层挡住；
+ * 展开阶段只认这份真实结果。失败不提前换板，收口时给真实重试。
+ */
+let targetPreload: Promise<boolean> | null = null;
+function preloadTargetBoard(topicId: string): Promise<boolean> {
+  if (!targetPreload) {
+    targetPreload = ensureTargetBoard(topicId).catch(() => false);
+  }
+  return targetPreload;
+}
+
+/** D 的 targetReady 门：目标板真实加载完成才允许展开（不传则视为已就绪）。 */
+function targetReadyForTransition(): Promise<boolean> {
+  const run = boardSwitch.activeRun;
+  return run ? preloadTargetBoard(run.toTopicId) : Promise.resolve(false);
+}
+
+/** 重试目标板读取：清掉上一次的失败结果，按同一次权威切换重新读。 */
+function retrySwitch(): void {
+  if (switchBusy.value) return;
+  targetPreload = null;
+  void finishSwitch();
+}
+
 async function finishSwitch(): Promise<void> {
   const run = boardSwitch.activeRun;
   if (!run || switchBusy.value) return;
   switchBusy.value = true;
   switchError.value = "";
   try {
-    const ready = await ensureTargetBoard(run.toTopicId);
+    const ready = await (targetPreload ?? preloadTargetBoard(run.toTopicId));
     if (!ready) {
       switchError.value =
         "目标话题的板面没有加载出来（停留在这个话题，不显示上一个话题的板面）；可以重试。";
@@ -274,9 +299,15 @@ watch(
 );
 
 watch(switchActive, (active) => {
-  if (!active) return;
+  if (!active) {
+    targetPreload = null;
+    return;
+  }
   switchError.value = "";
   holdSwitchFocus();
+  // 权威结果一到就预加载目标板（旧板仍由覆盖层呈现，提前换的只是数据）
+  const run = boardSwitch.activeRun;
+  if (run) void preloadTargetBoard(run.toTopicId);
 });
 
 /**
@@ -935,6 +966,7 @@ const boardSize = computed(() => {
               :run="boardSwitch.activeRun"
               :source-el="stageEl"
               :target-title="switchTargetTitle"
+              :target-ready="targetReadyForTransition"
               @complete="onTransitionComplete"
               @cancel="onTransitionCancel"
               @phase="onTransitionPhase"
@@ -964,7 +996,7 @@ const boardSize = computed(() => {
                 type="button"
                 data-im="board-switch-retry"
                 :disabled="switchBusy"
-                @click="finishSwitch"
+                @click="retrySwitch"
               >
                 {{ switchBusy ? "重试中…" : "重试加载目标板面" }}
               </button>

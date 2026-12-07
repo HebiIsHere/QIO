@@ -381,12 +381,14 @@ describe("R29-C · 互动页：权威事件之后的转场接线", () => {
     startRun(boardSwitch);
     await nextTick();
 
+    // R29 §5：权威结果一进来就先预加载目标板（旧板仍由覆盖层呈现）
+    expect(store.bindToTopic).toHaveBeenCalledWith("t2");
     (store.bindToTopic as ReturnType<typeof vi.fn>).mockClear();
     wrapper.findComponent(TransitionStub).vm.$emit("complete");
     await flushPromises();
     await nextTick();
 
-    expect(store.bindToTopic).toHaveBeenCalledWith("t2");
+    expect(store.topicId).toBe("t2");
     expect(boardSwitch.activeRun).toBeNull();
     expect(boardSwitch.phase).toBe("idle");
     expect(document.activeElement).toBe(wrapper.find('[data-test="composer-input"]').element);
@@ -396,12 +398,11 @@ describe("R29-C · 互动页：权威事件之后的转场接线", () => {
     const { wrapper, store, boardSwitch } = mountPage({ withTransition: true });
     mounted = wrapper;
     await flushPromises();
-    startRun(boardSwitch);
-    await nextTick();
-
-    // A 的绑定失败：topicId 仍是来源话题
+    // A 的绑定失败：预加载就失败，topicId 仍是来源话题
     const bind = store.bindToTopic as ReturnType<typeof vi.fn>;
     bind.mockImplementation(async () => false);
+    startRun(boardSwitch);
+    await nextTick();
     wrapper.findComponent(TransitionStub).vm.$emit("complete");
     await flushPromises();
     await nextTick();
@@ -494,9 +495,8 @@ describe("R29-C · 互动页：权威事件之后的转场接线", () => {
     await nextTick();
     session.currentTopicId = "t2";
     await nextTick();
-    const bind = store.bindToTopic as ReturnType<typeof vi.fn>;
-    bind.mockClear();
-    expect(bind).not.toHaveBeenCalled();
+    // 预加载已经读了目标板（数据层换板，旧板仍由覆盖层挡住）
+    expect(store.topicId).toBe("t2");
 
     wrapper.findComponent(TransitionStub).vm.$emit("cancel", "reduced_motion");
     await flushPromises();
@@ -504,7 +504,7 @@ describe("R29-C · 互动页：权威事件之后的转场接线", () => {
 
     expect(boardSwitch.activeRun).toBeNull();
     expect(wrapper.find('[data-test="board-topic-transition"]').exists()).toBe(false);
-    expect(bind).toHaveBeenCalledWith("t2");
+    expect(store.topicId).toBe("t2");
   });
 
   it("没有 D 的组件时就地降级：仍等真实目标板加载成功才收口", async () => {

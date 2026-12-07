@@ -33,7 +33,9 @@ BOARD_TOOLS = (
     "board_inspect", "board_read_cards", "board_propose_intents",
     "board_update_intent", "board_wait_for_input", "board_create_card",
     "board_update_card", "board_move_card", "board_group_cards",
-    "board_order_group", "board_add_link", "board_finish_intent",
+    "board_order_group", "board_add_link",
+    # R29：卡片引用工具是冻结面的显式扩展（契约 §3.4）
+    "reference_board_cards", "board_finish_intent",
 )
 
 

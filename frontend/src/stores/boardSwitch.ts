@@ -151,11 +151,19 @@ const transitionModules = import.meta.glob<{ default: Component }>(
 
 let transitionRenderer: Component | null = null;
 let transitionLoading: Promise<Component | null> | null = null;
+/**
+ * 显式禁用自动加载（测试 / 无组件降级）。
+ *
+ * `setBoardTransitionRenderer(null)` 的语义是「本次明确没有覆盖层」：不能再去 glob
+ * 里把真实组件加载回来，否则「没有 D 组件」的降级路径永远测不到。
+ */
+let transitionDisabled = false;
 
 /** 测试替身 / 静态注册（只影响渲染，不影响任何身份判定）。 */
 export function setBoardTransitionRenderer(component: Component | null): void {
   transitionRenderer = component ?? null;
   transitionLoading = null;
+  transitionDisabled = !component;
 }
 
 export function boardTransitionRenderer(): Component | null {
@@ -165,6 +173,7 @@ export function boardTransitionRenderer(): Component | null {
 /** 按需加载 D 的组件（只会成功一次；缺失时返回 null，不抛错）。 */
 export async function loadBoardTransitionRenderer(): Promise<Component | null> {
   if (transitionRenderer) return transitionRenderer;
+  if (transitionDisabled) return null;
   const loader = Object.values(transitionModules)[0];
   if (!loader) return null;
   if (!transitionLoading) {
