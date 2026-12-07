@@ -55,6 +55,29 @@ const REF: CardReferenceSummary = {
   availability: "readable",
 };
 
+const REF_2: CardReferenceSummary = {
+  refId: "ref_2",
+  archiveId: "arc_2",
+  cardId: "card_2",
+  version: 7,
+  title: "会议纪要",
+  kind: "text",
+  availability: "readable",
+};
+
+/** 引用面板替身：只验证管理区对 detached / rebound 的同步（真面板另有定向用例）。 */
+const CardRefPanelStub = {
+  emits: ["close", "detached", "rebound"],
+  template: `<div data-crp-stub="1">
+    <button data-crp-detach-stub type="button" @click="$emit('detached', { refId: 'ref_1' })">移除</button>
+    <button data-crp-rebound-stub type="button" @click="$emit('rebound', {
+      refId: 'ref_1',
+      previousArchiveId: 'arc_1',
+      reference: { refId: 'ref_1', archiveId: 'arc_9', cardId: 'card_1', version: 9, title: '课程笔记', kind: 'text', availability: 'readable' },
+    })">改绑</button>
+  </div>`,
+};
+
 const TOPIC: TopicFingerprint = {
   topic_id: "t1",
   title: "话题 A",
@@ -114,11 +137,12 @@ async function mountArea() {
   setActivePinia(pinia);
   const w = mount(ManagementArea, {
     props: {},
+    attachTo: document.body,
     global: {
       plugins: [pinia],
       stubs: {
         // 引用面板自己的用例在 cardrefs/__tests__ 里；这里只验「深入一层」与返回恢复
-        CardReferencePanel: { template: '<div data-crp-stub="1"></div>' },
+        CardReferencePanel: CardRefPanelStub,
       },
     },
   });
@@ -143,7 +167,10 @@ beforeEach(() => {
     total: 2,
     offset,
     limit,
-    messages: [apiMessage("msg_1", "讨论这张卡", [REF]), apiMessage("msg_2", "没有引用的记录")],
+    messages: [
+      apiMessage("msg_1", "讨论这张卡", [REF, REF_2]),
+      apiMessage("msg_2", "没有引用的记录"),
+    ],
   }));
   mocks.fetchFragmentMessages.mockImplementation(async () => filteredPage());
 });
@@ -156,7 +183,7 @@ describe("讨论记录：只列有引用卡片的记录", () => {
     // 未筛选：走既有 api.fragmentMessages
     expect(mocks.apiMock.fragmentMessages).toHaveBeenCalledWith("f1", 0, 20);
     const chips = w.findAll("[data-test='memory-card-refs'] .card-ref-chip");
-    expect(chips).toHaveLength(1);
+    expect(chips).toHaveLength(2);
     expect(chips[0].text()).toContain("课程笔记 · 第 3 版");
 
     // 点胶囊 → 深入一层打开引用预览
@@ -222,5 +249,48 @@ describe("讨论记录：只列有引用卡片的记录", () => {
     const events = w.emitted("continue") ?? [];
     expect(events).toHaveLength(1);
     expect(events[0][0]).toMatchObject({ topicId: "t1", fragmentId: "f1" });
+  });
+});
+
+describe("讨论记录：引用移除 / 改绑后的同步", () => {
+  it("移除成功后只去掉这一条胶囊，焦点移回所属消息", async () => {
+    const w = await mountArea();
+    await openRecord(w);
+    expect(w.findAll("[data-memory-message-id='msg_1'] .card-ref-chip")).toHaveLength(2);
+
+    await w.findAll("[data-test='memory-card-refs'] .card-ref-chip")[0].trigger("click");
+    await flushPromises();
+    expect(w.attributes("data-view")).toBe("cardref");
+
+    await w.find("[data-crp-detach-stub]").trigger("click");
+    await flushPromises();
+    await nextTick();
+
+    expect(w.attributes("data-view")).toBe("tabs");
+    const remaining = w.findAll("[data-memory-message-id='msg_1'] .card-ref-chip");
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0].text()).toContain("会议纪要 · 第 7 版");
+    // 焦点没有掉到 body：回到这条引用所属的消息行
+    const row = w.find("[data-memory-message-id='msg_1']").element as HTMLElement;
+    expect(document.activeElement).toBe(row);
+    w.unmount();
+  });
+
+  it("改绑成功后讨论记录里的同一 refId 胶囊用服务端回执更新版本", async () => {
+    const w = await mountArea();
+    await openRecord(w);
+    await w.find(".card-ref-chip[data-ref-id='ref_1']").trigger("click");
+    await flushPromises();
+    expect(w.attributes("data-view")).toBe("cardref");
+
+    await w.find("[data-crp-rebound-stub]").trigger("click");
+    await flushPromises();
+
+    const chip = w.find("[data-memory-message-id='msg_1'] .card-ref-chip[data-ref-id='ref_1']");
+    expect(chip.text()).toContain("课程笔记 · 第 9 版");
+    // 同消息的另一条引用不受影响
+    expect(w.find("[data-memory-message-id='msg_1'] .card-ref-chip[data-ref-id='ref_2']").text())
+      .toContain("会议纪要 · 第 7 版");
+    w.unmount();
   });
 });

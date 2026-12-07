@@ -16,8 +16,10 @@
  * - 打开方式（桌面右侧覆盖 / 管理区里深入一层）由宿主决定；覆盖打开时**不改变布局**，
  *   不平移、不缩放画布；窄窗整幅可滚动，关闭入口始终可见；
  * - 面板**不带切题按钮**，也不发起任何话题导航（切题只走现有审批与锚点导航）；
- * - 「更多」里只有改绑与移除：移除走真实的 \`detachCardReference\`（只解绑这一条）。
- *   改绑需要后端接口，目前没有 —— 这里如实禁用，不做假动作。
+ * - 「更多」里只有改绑与移除：移除走真实的 \`detachCardReference\`（只解绑这一条）；
+ *   改绑按需读取这张卡的历史版本（卡名 / 版号 / 可用性），成功后用**服务端回执**更新
+ *   当前引用与消息标签，失败保留原展示并给出可读原因与重试。cleaned 版本如实禁用；
+ * - 改绑只动当前消息的这一条关联：原消息文本、板面卡片、其它消息引用都不动。
  */
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref } from "vue";
 import { vQioTip } from "../../composables/useQioTip";
@@ -33,7 +35,10 @@ import { downloadAttachment, fetchAttachmentPreview, type AttachmentRef } from "
 import {
   cardReferenceChipLabel,
   detachCardReference,
+  fetchCardArchives,
   fetchCardReferenceDetail,
+  rebindCardReference,
+  type CardArchiveOption,
   type CardReferenceDetail,
   type CardReferenceSummary,
 } from "../../services/cardReferences";
@@ -55,6 +60,15 @@ const props = withDefaults(
 const emit = defineEmits<{
   (e: "close"): void;
   (e: "detached", payload: { refId: string }): void;
+  /** 改绑成功：宿主据此用服务端回执更新当前消息的引用标签。 */
+  (
+    e: "rebound",
+    payload: {
+      refId: string;
+      previousArchiveId: string;
+      reference: CardReferenceSummary;
+    },
+  ): void;
 }>();
 
 const previewStore = useConversationPreviewStore();
@@ -276,6 +290,111 @@ async function detach(): Promise<void> {
   }
 }
 
+/* ── 改绑：按需读取这张卡的历史版本 ───────────────────────────────────── */
+
+const actionNote = ref("");
+const rebindOpen = ref(false);
+const archives = ref<CardArchiveOption[]>([]);
+const archivesLoading = ref(false);
+const archivesError = ref("");
+const rebindingId = ref("");
+let archivesSeq = 0;
+
+function closeRebind(): void {
+  rebindOpen.value = false;
+  archivesError.value = "";
+}
+
+async function openRebind(): Promise<void> {
+  moreOpen.value = false;
+  actionError.value = "";
+  actionNote.value = "";
+  rebindOpen.value = true;
+  await loadArchives();
+}
+
+/** 只读列表：卡名 / 版号 / 可用状态；失败可重试，不清空原详情。 */
+async function loadArchives(): Promise<void> {
+  const mine = ++archivesSeq;
+  const current = detail.value;
+  if (!current) {
+    archives.value = [];
+    archivesLoading.value = false;
+    archivesError.value = "引用详情还没读出来，稍后再试";
+    return;
+  }
+  archivesLoading.value = true;
+  archivesError.value = "";
+  try {
+    const list = await fetchCardArchives(current.boardId, current.cardId, current.topicId);
+    if (mine !== archivesSeq) return;
+    archives.value = list.archives;
+  } catch (error) {
+    if (mine !== archivesSeq) return;
+    archives.value = [];
+    archivesError.value = "读取可改绑版本失败：" + messageOf(error);
+  } finally {
+    if (mine === archivesSeq) archivesLoading.value = false;
+  }
+}
+
+function archiveStateLabel(option: CardArchiveOption): string {
+  if (option.availability === "cleaned") return "已清理";
+  if (option.availability === "retryable") return "待重试";
+  return "可读";
+}
+
+function archiveOptionLabel(option: CardArchiveOption): string {
+  const name = option.title || title.value || "未命名卡片";
+  return cardReferenceChipLabel({ title: name, version: option.version });
+}
+
+function isCurrentArchive(option: CardArchiveOption): boolean {
+  return Boolean(detail.value && option.archiveId === detail.value.archiveId);
+}
+
+/**
+ * 改绑这一条。成功后用服务端回执更新详情并上报 rebound；失败保留原展示，
+ * 可以点同一项重试（不关闭列表、不先改本地状态）。
+ */
+async function rebindTo(option: CardArchiveOption): Promise<void> {
+  if (rebindingId.value || !option?.archiveId) return;
+  if (!option.selectable || option.availability === "cleaned") return;
+  if (isCurrentArchive(option)) return;
+  rebindingId.value = option.archiveId;
+  actionError.value = "";
+  actionNote.value = "";
+  try {
+    const result = await rebindCardReference(props.refId, option.archiveId);
+    if (result.deduped && !result.changed) {
+      // 同一条消息已有目标版本：不重复添加，原引用不动，按服务端事实重读详情。
+      rebindOpen.value = false;
+      actionNote.value = "这条消息已经引用了这个版本，没有重复添加。";
+      await load();
+      return;
+    }
+    if (result.detail) detail.value = result.detail;
+    else await load();
+    rebindOpen.value = false;
+    actionNote.value = result.changed
+      ? "已改绑到" + archiveOptionLabel(option) + "。"
+      : "这条引用已经指向该版本。";
+    if (result.changed && result.reference) {
+      emit("rebound", {
+        refId: props.refId,
+        previousArchiveId: result.previousArchiveId,
+        reference: result.reference,
+      });
+    }
+  } catch (error) {
+    // 失败保留原展示与当前详情；可点同一项重试。
+    actionError.value =
+      "改绑没有成功：" + messageOf(error) + "（原引用保持不变，可以重试）";
+  } finally {
+    rebindingId.value = "";
+  }
+}
+
 /* ── 关闭与焦点返回 ───────────────────────────────────────────────────── */
 
 /** 打开时记住触发元素（引用胶囊）：关闭后焦点必须回到它，而不是掉到 body 上。 */
@@ -372,9 +491,9 @@ function formatSize(bytes: number | null): string {
               type="button"
               role="menuitem"
               data-crp-rebind
-              disabled
-              aria-disabled="true"
-              v-qio-tip="'后端还没有提供改绑接口，这里不做假动作'"
+              :aria-expanded="rebindOpen"
+              v-qio-tip="'改绑到这张卡的其它历史版本（只改这条引用）'"
+              @click="openRebind"
             >改绑到其它版本</button>
             <button
               class="qio-btn quiet mini danger"
@@ -400,6 +519,66 @@ function formatSize(bytes: number | null): string {
 
     <div class="crp-body" v-qio-scrollbar="{ policy: 'auto', axis: 'y' }">
       <p v-if="actionError" class="crp-error" role="alert" data-crp-action-error>{{ actionError }}</p>
+      <p v-if="actionNote" class="crp-note" role="status" data-crp-action-note>{{ actionNote }}</p>
+
+      <!-- 改绑：按需读取这张卡的历史版本；cleaned 如实标注并禁用 -->
+      <section
+        v-if="rebindOpen"
+        class="crp-rebind"
+        aria-label="改绑到其它版本"
+        data-crp-rebind-panel
+      >
+        <div class="crp-rebind-head">
+          <span class="crp-rebind-title">改绑到其它版本</span>
+          <button
+            class="qio-btn quiet mini"
+            type="button"
+            data-crp-rebind-cancel
+            @click="closeRebind"
+          >取消</button>
+        </div>
+        <p
+          v-if="archivesLoading"
+          class="crp-state-text"
+          role="status"
+          data-crp-archives-loading
+        >正在读取这张卡的历史版本…</p>
+        <div v-else-if="archivesError" class="crp-rebind-error" role="alert">
+          <p class="crp-state-text" data-crp-archives-error>{{ archivesError }}</p>
+          <button class="qio-btn mini" type="button" data-crp-archives-retry @click="loadArchives">重试</button>
+        </div>
+        <p v-else-if="!archives.length" class="crp-state-text" data-crp-archives-empty>
+          这张卡没有其它可改绑的历史版本。
+        </p>
+        <ul v-else class="crp-archive-list" data-crp-archive-list>
+          <li v-for="option in archives" :key="option.archiveId">
+            <button
+              class="qio-btn quiet mini crp-archive-option"
+              type="button"
+              data-crp-archive-option
+              :data-archive-id="option.archiveId"
+              :data-version="option.version"
+              :data-availability="option.availability"
+              :data-current="isCurrentArchive(option) ? 'true' : undefined"
+              :disabled="!option.selectable || rebindingId !== '' || isCurrentArchive(option)"
+              @click="rebindTo(option)"
+            >
+              <span class="crp-archive-label">{{ archiveOptionLabel(option) }}</span>
+              <span
+                class="mono crp-archive-state"
+                :data-state="option.availability"
+              >{{ archiveStateLabel(option) }}</span>
+              <span v-if="isCurrentArchive(option)" class="crp-archive-current mono">当前</span>
+              <span v-else-if="rebindingId === option.archiveId" class="crp-archive-current mono">改绑中…</span>
+            </button>
+          </li>
+        </ul>
+        <p v-if="rebindingId" class="crp-note" role="status" data-crp-rebinding>正在改绑…</p>
+        <p v-if="archives.length" class="crp-note">
+          只改这条引用；原消息文本、板面卡片和其它消息引用都不动。
+        </p>
+      </section>
+
       <p v-if="newerVersionNote" class="crp-note" data-crp-newer>{{ newerVersionNote }}</p>
 
       <!-- loading -->
@@ -653,6 +832,70 @@ function formatSize(bytes: number | null): string {
   color: var(--text-secondary);
   font-size: var(--fs-xs);
   overflow-wrap: anywhere;
+}
+.crp-rebind {
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--qio-ui-radius);
+  background: var(--bg-inset);
+}
+.crp-rebind-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+.crp-rebind-title {
+  font-size: var(--fs-sm);
+  color: var(--text-strong);
+}
+.crp-rebind-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+}
+.crp-archive-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.crp-archive-option {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--sp-2);
+  width: 100%;
+  text-align: left;
+}
+.crp-archive-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crp-archive-state {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.crp-archive-state[data-state="retryable"] {
+  color: var(--warning);
+}
+.crp-archive-current {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.crp-archive-option:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 .crp-text {
   min-width: 0;

@@ -16,7 +16,7 @@
  * 关联知识 / 关联实体点击不在这里自己开面板：emit 出去由管理区切标签页并用 focusId 定位，
  * 这样「记忆页的状态」原样留在原地（v-show 保活）。
  */
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { api, type TopicDetail, type TopicDetailFragment, type TopicFingerprint } from "../../services/api";
 import CardReferenceChip from "../CardReferenceChip.vue";
 import {
@@ -356,15 +356,50 @@ function restoreAfterCardRef(): void {
   if (container) container.scrollTop = savedRecordScroll.value;
 }
 
+/**
+ * 引用移除后的焦点兜底：原触发胶囊已经随移除消失时，焦点移回它所属的消息行；
+ * 消息行不在 DOM 时退回可聚焦的讨论记录容器，不让键盘用户掉到 body。
+ */
+function focusRecordMessage(messageId: string): void {
+  void nextTick(() => {
+    const container = recordScrollRef.value;
+    if (!container) return;
+    let target: HTMLElement | null = null;
+    if (messageId) {
+      target = container.querySelector<HTMLElement>(
+        '[data-memory-message-id="' + messageId.replace(/["\\]/g, "\\$&") + '"]',
+      );
+    }
+    if (!target) target = container;
+    if (target.getAttribute("tabindex") === null) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  });
+}
+
 /** 移除引用之后把这条胶囊从本地列表里去掉（服务端已解绑，界面不留下点了没用的入口） */
 function dropCardReference(refId: string): void {
   if (!refId) return;
+  let ownerMessageId = "";
   for (const message of page.value.items) {
+    if (!ownerMessageId && message.cardRefs.some((reference) => reference.refId === refId)) {
+      ownerMessageId = message.id;
+    }
     message.cardRefs = message.cardRefs.filter((reference) => reference.refId !== refId);
+  }
+  focusRecordMessage(ownerMessageId);
+}
+
+/** 改绑成功：按服务端回执把讨论记录里的同一 refId 胶囊更新为新版本（其它引用不动）。 */
+function updateCardReference(refId: string, reference: CardReferenceSummary): void {
+  if (!refId || !reference) return;
+  for (const message of page.value.items) {
+    message.cardRefs = message.cardRefs.map((item) =>
+      item.refId === refId ? { ...reference, refId: reference.refId || refId } : item,
+    );
   }
 }
 
-defineExpose({ restoreAfterCardRef, dropCardReference });
+defineExpose({ restoreAfterCardRef, dropCardReference, updateCardReference });
 
 const hasMore = computed(() => hasMoreMessages(page.value));
 
@@ -638,7 +673,13 @@ onMounted(() => void loadTopics());
         </div>
         <template v-else>
           <ul class="raw-list">
-            <li v-for="m in page.items" :key="m.id" class="raw-item" :class="m.role">
+            <li
+              v-for="m in page.items"
+              :key="m.id"
+              class="raw-item"
+              :class="m.role"
+              :data-memory-message-id="m.id"
+            >
               <span class="raw-role mono">{{ roleLabel(m.role) }}</span>
               <span class="raw-content">{{ m.content }}</span>
               <!-- 消息内容末尾的卡片引用（与对话消息同一种胶囊与键盘行为） -->

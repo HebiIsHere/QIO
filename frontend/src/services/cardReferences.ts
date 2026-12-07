@@ -103,6 +103,52 @@ export interface CardReferenceDetail extends CardReferenceSummary {
   message: CardReferenceMessageSummary | null;
 }
 
+/** 可改绑的历史归档（只读入口）：不含存储路径，只给版本 / 可用性等事实。 */
+export interface CardArchiveOption {
+  archiveId: string;
+  cardId: string;
+  version: number;
+  title: string;
+  kind: string;
+  availability: CardReferenceAvailability;
+  /** cleaned 只剩历史标题：可以看见，但不能作为改绑目标。 */
+  selectable: boolean;
+  archivedAt: string;
+  availabilityReason: string;
+}
+
+/** `GET /api/interactive/boards/{board}/cards/{card}/archives` 的响应。 */
+export interface CardArchiveList {
+  boardId: string;
+  cardId: string;
+  topicId: string;
+  card: {
+    exists: boolean;
+    title: string;
+    currentVersion: number | null;
+  };
+  archives: CardArchiveOption[];
+  total: number;
+}
+
+/** `POST /api/interactive/card-references/{ref}/rebind` 的回执。 */
+export interface CardReferenceRebindResult {
+  ok: boolean;
+  /** 真的改了这一条关联。 */
+  changed: boolean;
+  /** 同一条消息已经引用了目标版本：没有重复写入（此时 refId 可能是既有那条）。 */
+  deduped: boolean;
+  refId: string;
+  requestedRefId: string;
+  messageId: string;
+  previousArchiveId: string;
+  archiveId: string;
+  /** 改绑后的轻量摘要（服务端回执，不是前端推断）。 */
+  reference: CardReferenceSummary | null;
+  /** 改绑后的完整详情（正文 / 材料 / 文件事实 / 来源消息）。 */
+  detail: CardReferenceDetail | null;
+}
+
 /** 片段消息（`/api/fragments/{id}/messages`）里的一条，带可选引用摘要。 */
 export interface FragmentMessagePageItem {
   id: string;
@@ -317,19 +363,13 @@ export async function fetchCardReferences(
   };
 }
 
-/** 一条引用的详情（正文 / 材料 / 文件事实 / 来源消息摘要 / availability）。 */
-export async function fetchCardReferenceDetail(refId: string): Promise<CardReferenceDetail> {
-  const id = String(refId || "").trim();
-  if (!id) throw new Error("缺少引用 id，无法读取这次引用");
-  const data = await request<JsonRecord>(
-    `/api/interactive/card-references/${encodeURIComponent(id)}`,
-    { timeoutMs: API_TIMEOUT_MS.bulk },
-  );
-  const summary = normalizeCardReference({ ...data, refId: pick(data, "refId", "ref_id") ?? id });
+/** 引用详情响应 → 前端形状（详情接口与改绑回执共用同一份归一化）。 */
+function normalizeDetail(data: JsonRecord, fallbackId: string): CardReferenceDetail {
+  const summary = normalizeCardReference({ ...data, refId: pick(data, "refId", "ref_id") ?? fallbackId });
   const currentVersion = versionOf(pick(data, "currentVersion", "current_version"));
   const cardFacts = isRecord(pick(data, "card")) ? (pick(data, "card") as JsonRecord) : {};
   return {
-    refId: summary?.refId ?? id,
+    refId: summary?.refId ?? fallbackId,
     archiveId: summary?.archiveId ?? "",
     cardId: summary?.cardId ?? "",
     version: summary?.version ?? 0,
@@ -350,6 +390,141 @@ export async function fetchCardReferenceDetail(refId: string): Promise<CardRefer
       pick(data, "cardExists", "card_exists") === true ||
       pick(cardFacts, "exists") === true,
     message: normalizeMessageSummary(pick(data, "message", "source_message", "sourceMessage")),
+  };
+}
+
+/** 一条引用的详情（正文 / 材料 / 文件事实 / 来源消息摘要 / availability）。 */
+export async function fetchCardReferenceDetail(refId: string): Promise<CardReferenceDetail> {
+  const id = String(refId || "").trim();
+  if (!id) throw new Error("缺少引用 id，无法读取这次引用");
+  const data = await request<JsonRecord>(
+    `/api/interactive/card-references/${encodeURIComponent(id)}`,
+    { timeoutMs: API_TIMEOUT_MS.bulk },
+  );
+  return normalizeDetail(data, id);
+}
+
+function normalizeArchiveOption(raw: unknown): CardArchiveOption | null {
+  if (!isRecord(raw)) return null;
+  const archiveId = textOf(pick(raw, "archiveId", "archive_id", "id")).trim();
+  if (!archiveId) return null;
+  const availability = availabilityOf(pick(raw, "availability"));
+  const selectableRaw = pick(raw, "selectable");
+  return {
+    archiveId,
+    cardId: textOf(pick(raw, "cardId", "card_id")),
+    version: versionOf(pick(raw, "version", "content_version")),
+    title: textOf(pick(raw, "title")),
+    kind: textOf(pick(raw, "kind")),
+    availability,
+    // 后端没给 selectable 时按可用性推断；cleaned 一律不可选（不伪造「可改绑」）。
+    selectable:
+      selectableRaw === undefined
+        ? availability !== "cleaned"
+        : selectableRaw === true && availability !== "cleaned",
+    archivedAt: textOf(pick(raw, "archivedAt", "archived_at")),
+    availabilityReason: textOf(
+      pick(raw, "availabilityReason", "availability_reason", "reason"),
+    ),
+  };
+}
+
+/**
+ * 这张卡可改绑的历史归档（只读；按话题收敛）。
+ *
+ * 只负责事实：版本 / 标题 / 可用性 / 是否可选；没有存储路径。cleaned 条目仍会返回，
+ * 但 selectable=false —— 前端据此禁用，不把「归档存在」包装成「可以改绑」。
+ */
+export async function fetchCardArchives(
+  boardId: string,
+  cardId: string,
+  topicId?: string | null,
+  limit = 100,
+): Promise<CardArchiveList> {
+  const board = String(boardId || "").trim();
+  const card = String(cardId || "").trim();
+  const safeLimit = Math.min(100, Math.max(1, Math.trunc(Number(limit) || 100)));
+  const empty: CardArchiveList = {
+    boardId: board,
+    cardId: card,
+    topicId: topicId === undefined || topicId === null ? "" : String(topicId).trim(),
+    card: { exists: false, title: "", currentVersion: null },
+    archives: [],
+    total: 0,
+  };
+  if (!board || !card) return empty;
+  // topicId 传 undefined / null = 不按话题过滤；传空串 = 只列「没有话题」的归档（精确匹配）。
+  const topicParam =
+    topicId === undefined || topicId === null
+      ? ""
+      : `&topic_id=${encodeURIComponent(String(topicId).trim())}`;
+  const data = await request<JsonRecord>(
+    `/api/interactive/boards/${encodeURIComponent(board)}/cards/${encodeURIComponent(card)}` +
+      `/archives?limit=${safeLimit}${topicParam}`,
+    { timeoutMs: API_TIMEOUT_MS.bulk },
+  );
+  const cardFacts = isRecord(pick(data, "card")) ? (pick(data, "card") as JsonRecord) : {};
+  const listRaw = pick(data, "archives", "items");
+  const archives: CardArchiveOption[] = [];
+  if (Array.isArray(listRaw)) {
+    for (const item of listRaw) {
+      const option = normalizeArchiveOption(item);
+      if (option) archives.push(option);
+    }
+  }
+  const currentVersion = versionOf(pick(cardFacts, "currentVersion", "current_version"));
+  return {
+    boardId: textOf(pick(data, "boardId", "board_id")) || board,
+    cardId: textOf(pick(data, "cardId", "card_id")) || card,
+    topicId: textOf(pick(data, "topicId", "topic_id")) || empty.topicId,
+    card: {
+      exists: pick(cardFacts, "exists") === true,
+      title: textOf(pick(cardFacts, "title")),
+      currentVersion: currentVersion > 0 ? currentVersion : null,
+    },
+    archives,
+    total: numberOf(pick(data, "total")) || archives.length,
+  };
+}
+
+/**
+ * 把**这一条**引用改绑到同一卡片的另一个真实历史版本（契约 §3.3 的 `/rebind`）。
+ *
+ * 服务端校验同板面 / 同话题 / 同卡片 / 非 cleaned；失败返回稳定 code，原引用保持不变，
+ * 同一请求可重试。成功回执带更新后的摘要与详情，界面直接用它更新标签与侧栏。
+ */
+export async function rebindCardReference(
+  refId: string,
+  archiveId: string,
+): Promise<CardReferenceRebindResult> {
+  const id = String(refId || "").trim();
+  const target = String(archiveId || "").trim();
+  if (!id) throw new Error("缺少引用 id，无法改绑这次引用");
+  if (!target) throw new Error("缺少目标版本，无法改绑这次引用");
+  const data = await request<JsonRecord>(
+    `/api/interactive/card-references/${encodeURIComponent(id)}/rebind`,
+    {
+      method: "POST",
+      body: JSON.stringify({ archiveId: target }),
+      timeoutMs: API_TIMEOUT_MS.write,
+    },
+  );
+  const referenceRaw = pick(data, "reference");
+  const reference = isRecord(referenceRaw)
+    ? normalizeCardReference(referenceRaw)
+    : normalizeCardReference({ ...data, refId: pick(data, "refId", "ref_id") ?? id });
+  const detailRaw = pick(data, "detail");
+  return {
+    ok: data.ok !== false,
+    changed: data.changed === true,
+    deduped: data.deduped === true,
+    refId: textOf(pick(data, "refId", "ref_id")) || reference?.refId || id,
+    requestedRefId: textOf(pick(data, "requestedRefId", "requested_ref_id")) || id,
+    messageId: textOf(pick(data, "messageId", "message_id")),
+    previousArchiveId: textOf(pick(data, "previousArchiveId", "previous_archive_id")),
+    archiveId: textOf(pick(data, "archiveId", "archive_id")) || target,
+    reference: reference ?? null,
+    detail: isRecord(detailRaw) ? normalizeDetail(detailRaw, reference?.refId || id) : null,
   };
 }
 

@@ -53,6 +53,8 @@ interface KnowledgePanelApi {
 interface MemoryTabApi {
   restoreAfterCardRef?: () => void;
   dropCardReference?: (refId: string) => void;
+  /** 改绑成功：按服务端回执更新讨论记录里同一 refId 的胶囊。 */
+  updateCardReference?: (refId: string, reference: CardReferenceSummary) => void;
 }
 
 const props = withDefaults(
@@ -172,6 +174,19 @@ function backFromCardRef(): void {
 function onCardRefDetached(payload: { refId: string }): void {
   memoryRef.value?.dropCardReference?.(payload?.refId ?? "");
   backFromCardRef();
+}
+
+/** 改绑成功：只按服务端回执更新讨论记录里这一条引用，面板继续显示新版本。 */
+function onCardRefRebound(payload: {
+  refId: string;
+  reference: CardReferenceSummary;
+}): void {
+  const refId = payload?.refId || payload?.reference?.refId || "";
+  if (!refId || !payload?.reference) return;
+  memoryRef.value?.updateCardReference?.(refId, payload.reference);
+  if (cardRefView.value) {
+    cardRefView.value = { ...cardRefView.value, summary: payload.reference };
+  }
 }
 
 /**
@@ -555,6 +570,7 @@ defineExpose({ selectTab, escapeLayer });
           variant="inline"
           @close="backFromCardRef"
           @detached="onCardRefDetached"
+          @rebound="onCardRefRebound"
         />
       </div>
     </div>
