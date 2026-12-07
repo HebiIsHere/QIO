@@ -23,6 +23,7 @@ import sqlite3
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from agent.interactive import board_store, models, submission
 
@@ -79,6 +80,37 @@ def _pending_or_empty(conn: sqlite3.Connection, board_id: str) -> dict:
         return {"baselineSeq": None, "expressions": [], "updatedAt": None}
 
 
+# --- R29 §2.3：话题归属核对（写入入口用，只读）-----------------------------
+#
+# 请求体可带 `topicId`：板已绑定、且带的不是它的绑定话题 → 409 board_topic_mismatch，
+# **零写入**（不落板面、不写快照、不建提交、不预判、不暂停任务）。
+# 板已绑定而没带 topicId = 兼容旧客户端，放行；板未绑定也放行（不推断归属）。
+
+def _topic_id_from(payload: dict) -> str:
+    raw = payload.get("topicId")
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raise HTTPException(status_code=400, detail="topicId 必须是字符串")
+    return raw.strip()
+
+
+def _reject_topic_mismatch(conn: sqlite3.Connection, board_id: str, topic_id: str) -> None:
+    reason = board_store.board_topic_conflict(conn, board_id, topic_id)
+    if reason is None:
+        return
+    raise HTTPException(
+        status_code=409,
+        detail={
+            "error": "board_topic_mismatch",
+            "boardId": board_id,
+            "boundTopicId": board_store.topic_of_board(conn, board_id),
+            "topicId": topic_id,
+            "reason": reason,
+        },
+    )
+
+
 @router.get("/api/interactive/boards")
 async def list_boards(request: Request) -> dict:
     conn = _conn(request)
@@ -103,6 +135,38 @@ async def create_board(request: Request, body: dict | None = None) -> dict:
         conn, board_id=board_id, title=(title or "").strip() or None
     )
     return {"board": board, "created": existing is None}
+
+
+@router.get("/api/interactive/topics/{topic_id}/board")
+async def get_topic_board(request: Request, topic_id: str):
+    """按真实话题解析板面（契约 §2.3）：只解析 / 按需建立绑定，**不返回整板内容**。
+
+    整板内容仍走既有的 GET /boards/{board_id}/state：
+    -> `{topicId, topicName, boardId, created, stateVersion}`；
+    未知话题 404 `{error: "topic_not_found"}`；节点不是话题 409 `{error: "not_a_topic"}`。
+    既有未绑定板保持原样：这里只在**这个话题第一次被解析**时按确定性 id 建它自己的板，
+    绝不把话题落到默认板，也不改动任何既有板面。
+    """
+    conn = _conn(request)
+    try:
+        resolved = board_store.ensure_topic_board(conn, topic_id)
+    except board_store.TopicNotFound as exc:
+        return JSONResponse(
+            status_code=404, content={"error": "topic_not_found", "reason": str(exc)}
+        )
+    except board_store.NotATopic as exc:
+        return JSONResponse(
+            status_code=409, content={"error": "not_a_topic", "reason": str(exc)}
+        )
+    board_id = str(resolved.get("boardId") or "")
+    version = board_store.saved_seq(conn, board_id)
+    return {
+        "topicId": resolved["topicId"],
+        "topicName": resolved["topicName"],
+        "boardId": board_id,
+        "created": bool(resolved.get("created")),
+        "stateVersion": int(version or 0),
+    }
 
 
 @router.get("/api/interactive/boards/{board_id}/state")
@@ -147,6 +211,8 @@ async def put_board_state(request: Request, board_id: str, body: dict) -> dict:
     conn = _conn(request)
     bid = _board_id(board_id)
     payload = _body(body)
+    # --- R29 §2.3：话题归属核对必须在任何写入 / 影响预判之前（不符 → 零写入）---
+    _reject_topic_mismatch(conn, bid, _topic_id_from(payload))
     state = _state_or_400(payload.get("state") or {})
     reason = payload.get("reason") or "op"
     if not isinstance(reason, str):
@@ -337,6 +403,8 @@ async def submit(request: Request, board_id: str, body: dict | None = None) -> d
     conn = _conn(request)
     bid = _board_id(board_id)
     payload = _body(body)
+    # --- R29 §2.3：提交入口同样按真实归属核对；不符 → 409、零写入 ---
+    _reject_topic_mismatch(conn, bid, _topic_id_from(payload))
     requested = payload.get("requestedVisible")
     if requested is not None and not isinstance(requested, list):
         raise HTTPException(status_code=400, detail="requestedVisible 必须是卡片 id 数组")

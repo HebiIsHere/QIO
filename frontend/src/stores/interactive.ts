@@ -12,6 +12,7 @@ import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
 import { useSessionStore } from "./session";
 import * as api from "../services/interactive";
+import type { TopicBoard } from "../services/interactive";
 // 阅读位置的读写属于**预览服务**（不是板面状态）：位置按「附件 + 文件版本」归属，
 // 写它不产生表达、不改板面版本（契约 §3.3）。
 import {
@@ -405,6 +406,17 @@ export const useInteractiveStore = defineStore("interactive", () => {
     // 旧标记不参与任何新逻辑：删不掉（隐私模式 / 配额 / 被禁用）不影响启动与草稿保存
   }
   const boardId = ref(DEFAULT_BOARD_ID);
+  /**
+   * R29（契约 docs/multi-board-20261207-contract.md §2.4）：当前板面所属的**真实话题**。
+   *
+   * - 非空 = 当前板面已按真实 topic_id 解析；保存 / 提交把它一并带上，服务端据此核对归属；
+   * - 空串 = 还不知道 / 这块板未绑定（旧默认板、从结果入口直接打开的板面）：这时**不带**
+   *   topicId，服务端按「板未绑定 / 未带话题」放行，绝不猜测归属。
+   */
+  const topicId = ref("");
+  /** 话题—板面绑定解析的独立状态：失败只改这里，绝不覆盖当前板面与内容。 */
+  const topicBindState = ref<"idle" | "binding" | "bound" | "error">("idle");
+  const topicBindError = ref<string | null>(null);
   const board = ref<BoardState | null>(null);
   const loading = ref(false);
   const loadError = ref<string | null>(null);
@@ -1326,6 +1338,29 @@ export const useInteractiveStore = defineStore("interactive", () => {
   }
   /** 按板面 id 存起来的待保存会话（只有「切走时还有未保存内容」的板面才会在这里）。 */
   const boardSaveSessions = new Map<string, BoardSaveSession>();
+  /**
+   * R29：已知的「板面 → 真实话题」绑定（按板面记，不随当前板面切换丢失）。
+   *
+   * 保存 / 提交按**这份候选的归属板面**取话题 id：切走后发出的保存也带着它自己那个话题，
+   * 绝不用新板面的话题（那会被服务端按 board_topic_mismatch 正确拒绝）。
+   */
+  const boardTopicById = new Map<string, string>();
+
+  /** 某块板面已知的真实话题；当前板面用内存里的权威值，切走的板面用记下的绑定。 */
+  function topicIdForBoard(targetBoardId: string): string {
+    if (!targetBoardId) return "";
+    if (targetBoardId === boardId.value) return topicId.value;
+    return boardTopicById.get(targetBoardId) ?? "";
+  }
+
+  /** 记住某块板面属于哪个话题；只写绑定关系，不改板面内容、版本与保存状态。 */
+  function rememberBoardTopic(targetBoardId: string, value: string): void {
+    if (!targetBoardId) return;
+    const clean = String(value ?? "").trim();
+    if (clean) boardTopicById.set(targetBoardId, clean);
+    else boardTopicById.delete(targetBoardId);
+    if (targetBoardId === boardId.value) topicId.value = clean;
+  }
   /**
    * 用户已确认的影响检查句柄（M4）：
    * - `pendingConfirm` 在用户点「确认」后设置，随这一次保存的 PUT 一起提交；
@@ -2816,6 +2851,11 @@ export const useInteractiveStore = defineStore("interactive", () => {
      */
     const opLabel = lastOpLabel.value || "op";
     const confirmPayload = impactConfirmed && pendingConfirm ? { ...pendingConfirm } : undefined;
+    /**
+     * R29（契约 §2.4）：这次写入按**候选的归属板面**带上它自己那个真实话题。
+     * 切走后发出的保存不许用新板面的话题（服务端据此做 board_topic_mismatch 归属核对）。
+     */
+    const topicPayload = topicIdForBoard(ownerBoardId) || undefined;
     const attempt: SaveAttempt = {
       boardId: ownerBoardId,
       putRev,
@@ -2970,7 +3010,13 @@ export const useInteractiveStore = defineStore("interactive", () => {
          */
         if (boardId.value === ownerBoardId) saveStatus.value = "saving";
 
-        const result = await api.saveBoardState(ownerBoardId, snapshot, opLabel, confirmPayload);
+        const result = await api.saveBoardState(
+          ownerBoardId,
+          snapshot,
+          opLabel,
+          confirmPayload,
+          topicPayload,
+        );
         /**
          * #46（第三轮）：**处理回执前先定位归属**。
          *
@@ -3991,6 +4037,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
   function stashCurrentBoardSession(): void {
     const owner = boardId.value;
     if (!owner) return;
+    // R29：板面—话题绑定随候选一起按板面记住（切回来仍按它自己那个话题保存 / 提交）
+    if (topicId.value) boardTopicById.set(owner, topicId.value);
     // 这块板面自己的防抖保存：切走后不许再按新板面的身份发出
     if (saveTimer) {
       clearTimeout(saveTimer);
@@ -4036,6 +4084,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
 
   /** 把目标板面的待保存会话取回来（切换板面后调用）；没有会话 = 这块板面还没有候选。 */
   function restoreBoardSession(targetBoardId: string): void {
+    // R29：取回这块板面自己的话题绑定（没有记录 = 还不知道，保存时不带 topicId，不猜归属）
+    topicId.value = boardTopicById.get(targetBoardId) ?? "";
     const session = boardSaveSessions.get(targetBoardId);
     if (!session) {
       // 新板面：清掉上一块板面的候选与记账，等它的读取落地
@@ -4918,6 +4968,102 @@ writeSaveResultToStashedSession(ownerBoardId, {
   /** 这次选择是否仍是当前有效的一次（组件据此决定要不要为它跳转路由）。 */
   function isBoardSelectionCurrent(selectionSeq: number | undefined | null): boolean {
     return typeof selectionSeq === "number" && selectionSeq === boardSelectSeq;
+  }
+
+  /** 一次「话题 → 板面」解析 / 切换的结果（失败时当前板面与内容都不动）。 */
+  interface TopicBindResult {
+    ok: boolean;
+    reason: string;
+    boardId?: string;
+    topicId?: string;
+    created?: boolean;
+    selectionSeq?: number;
+    superseded?: boolean;
+  }
+
+  /**
+   * R29（契约 docs/multi-board-20261207-contract.md §2.4）：按**真实话题**打开它的板面。
+   *
+   * 步骤与边界：
+   * 1) 先 `resolveTopicBoard`（服务端只解析 / 按需建立绑定，不返回整板内容）；
+   * 2) 成功才走既有 `selectBoard(boardId)` —— 不新建第二套切板逻辑，
+   *    所以「板面清单确认存在 / 整板读取 / 切板时的候选与草稿 stash 恢复」全部沿用既有保护；
+   * 3) 解析失败只改**自己的**绑定状态（topicBindState / topicBindError），
+   *    当前板面、内容、保存状态一概不动；
+   * 4) 被更新的一次话题选择取代后，旧响应既不切换板面也不写错误（与 selectBoard 同口径）。
+   *
+   * A→B→A 的正确性由既有机制承担：切走时 `stashCurrentBoardSession` 存下候选与版本记账，
+   * `boardLoadSeq` / `boardSelectSeq` 丢弃迟到的旧读取与旧选择；本函数只额外记住
+   * 「这块板面属于哪个话题」，不碰内容。
+   */
+  let topicSelectSeq = 0;
+
+  async function selectTopicBoard(targetTopicId: string): Promise<TopicBindResult> {
+    const id = String(targetTopicId ?? "").trim();
+    if (!id) return { ok: false, reason: "没有给出要打开的话题编号" };
+    if (!apiSupports("resolveTopicBoard")) {
+      return { ok: false, reason: "当前版本没有话题—板面解析能力，无法按话题打开板面" };
+    }
+    const seq = ++topicSelectSeq;
+    const supersededResult: TopicBindResult = {
+      ok: false,
+      superseded: true,
+      reason: "这次话题板面解析已被更新的选择取代",
+    };
+    const stillCurrent = () => seq === topicSelectSeq;
+    topicBindState.value = "binding";
+    topicBindError.value = null;
+    let resolved: TopicBoard;
+    try {
+      resolved = await api.resolveTopicBoard(id);
+    } catch (err) {
+      if (!stillCurrent()) return supersededResult;
+      const reason = `话题—板面解析失败：${(err as Error)?.message || "原因未知"}`;
+      topicBindState.value = "error";
+      topicBindError.value = reason;
+      return { ok: false, reason };
+    }
+    if (!stillCurrent()) return supersededResult;
+    const board = String(resolved?.boardId ?? "").trim();
+    if (!board) {
+      const reason = "服务端没有给出这个话题的板面：本次没有切换板面（原板面与内容保留）";
+      topicBindState.value = "error";
+      topicBindError.value = reason;
+      return { ok: false, reason };
+    }
+    const realTopic = String(resolved?.topicId ?? "").trim() || id;
+    // 先记住服务端事实（即使这次选中被更新的一次取代，绑定关系本身仍然成立）
+    boardTopicById.set(board, realTopic);
+    const selected = await selectBoard(board);
+    if (!stillCurrent()) return { ...supersededResult, selectionSeq: selected.selectionSeq };
+    if (!selected.ok) {
+      const reason = selected.reason || "打开话题板面失败";
+      topicBindState.value = "error";
+      topicBindError.value = reason;
+      return { ok: false, reason, boardId: board, selectionSeq: selected.selectionSeq };
+    }
+    // 选中成功：当前板面的真实话题以服务端解析为准（服务端可能规范化 id）
+    rememberBoardTopic(boardId.value, realTopic);
+    topicBindState.value = "bound";
+    topicBindError.value = null;
+    return {
+      ok: true,
+      reason: "",
+      boardId: boardId.value,
+      topicId: realTopic,
+      created: Boolean(resolved?.created),
+      selectionSeq: selected.selectionSeq,
+    };
+  }
+
+  /**
+   * 契约 §2.4 / §4.3：话题变化时的绑定入口 = `resolveTopicBoard` → `selectBoard(boardId)`。
+   *
+   * 与 selectTopicBoard 共用**同一条**路径（不写第二套切板逻辑，避免两条路径各自失步）；
+   * 失败只改绑定状态，当前板面、内容与保存状态一概不动。
+   */
+  async function bindToTopic(targetTopicId: string): Promise<TopicBindResult> {
+    return selectTopicBoard(targetTopicId);
   }
 
   /** 某个草稿键当前的保存状态（没有记录就是 idle）。 */
@@ -6676,6 +6822,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
      * 之后无论用户切到哪块板面，提交都回原板面；A 的状态 / 视口 / 内容只由 A 自己的操作更新。
      */
     const ownerBoardId = boardId.value;
+    /** R29（契约 §2.4）：提交同样带上这次提交所属板面的真实话题（归属核对用）。 */
+    const ownerTopicId = topicIdForBoard(ownerBoardId) || undefined;
     const ownerIsCurrent = () => boardId.value === ownerBoardId && statusBoardId === ownerBoardId;
     const owned = () => readSubmissionFor(ownerBoardId);
     const setOwned = (patch: Partial<BoardSubmissionSession>) => patchSubmissionFor(ownerBoardId, patch);
@@ -6809,6 +6957,7 @@ writeSaveResultToStashedSession(ownerBoardId, {
         saveFacts.confirmedCheckId,
         identity.clientRequestId,
         ownerViewPayload,
+        ownerTopicId,
       );
     } catch (err) {
       const status = (err as { status?: number }).status;
@@ -10157,6 +10306,12 @@ writeSaveResultToStashedSession(ownerBoardId, {
     /** R2 返修二：意图执行记录「结果入口」的板面定位（只选中已存在的板面，不新建） */
     selectBoard,
     isBoardSelectionCurrent,
+    /** R29：当前板面真实话题、绑定状态与「按话题打开板面」入口（契约 §2.4） */
+    topicId,
+    topicBindState,
+    topicBindError,
+    bindToTopic,
+    selectTopicBoard,
     refreshBoardFromServer,
     setDraft,
     draftFor,
