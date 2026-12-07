@@ -147,6 +147,8 @@ beforeEach(() => {
 
 afterEach(() => {
   document.documentElement.removeAttribute("data-motion");
+  // 断言失败时 wrapper 可能来不及 unmount：清掉挂在 body 上的覆盖层，避免污染下一个用例
+  document.body.innerHTML = "";
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -166,17 +168,24 @@ function sourceEl(): HTMLElement {
   el.className = "im-board-stage";
   el.setAttribute("data-im", "interactive-stage");
   el.id = "old-board";
+  // 结构与真实舞台一致：[data-im="interactive-stage"] > HUD + [data-im="board"] 容器
+  // （板面指纹要用真实的 [data-im="board"] / [data-im="card"][data-card-id] / 计数文本）。
   el.innerHTML = [
     '<div class="window-bar" id="winbar"><span>窗口栏</span></div>',
     '<div class="im-board-hud" id="hud" tabindex="0" aria-label="板面">',
     '  <h1 class="im-title">旧板</h1>',
+    '  <span class="im-count" data-im="board-counts">1 张卡片</span>',
     '  <button id="btn" type="button">操作</button>',
     '  <input id="inp" value="draft" tabindex="1" aria-label="输入" />',
     "</div>",
-    '<div class="board-viewport" style="overflow:auto">',
-    '  <div class="board-surface" id="surface"><span class="card" role="button">卡片</span></div>',
-    "</div>",
-    '<canvas id="preview-canvas" width="800" height="600" style="width:400px;height:300px"></canvas>',
+    '<section class="board-shell" data-im="board">',
+    '  <div class="board-viewport" style="overflow:auto">',
+    '    <div class="board-surface" id="surface">',
+    '      <span class="card" role="button" data-im="card" data-card-id="card-a">卡片</span>',
+    "    </div>",
+    "  </div>",
+    '  <canvas id="preview-canvas" width="800" height="600" style="width:400px;height:300px"></canvas>',
+    "</section>",
   ].join("");
   el.getBoundingClientRect = () =>
     ({
@@ -196,18 +205,47 @@ function sourceEl(): HTMLElement {
   return el;
 }
 
+interface MountExtra {
+  targetReady?: (() => boolean | Promise<boolean>) | null;
+  targetTitle?: string;
+}
+
 async function mountTransition(
   run: BoardSwitchRunLike | null = RUN,
   el: HTMLElement | null = sourceEl(),
+  extra: MountExtra = {},
 ): Promise<VueWrapper> {
   const wrapper = mount(BoardTopicTransition, {
-    props: { run, sourceEl: el, targetTitle: "目标话题" },
+    props: { run, sourceEl: el, targetTitle: "目标话题", ...extra },
     attachTo: document.body,
   });
   await flushPromises();
   await nextTick();
   await flushPromises();
   return wrapper;
+}
+
+/** 把真实舞台画成另一块板：真实卡 id / 计数文本 / 可选的当前话题标识。 */
+function paintBoard(el: HTMLElement, cardIds: string[], topicId?: string | null): void {
+  if (topicId === null) el.removeAttribute("data-topic-id");
+  else if (typeof topicId === "string") el.setAttribute("data-topic-id", topicId);
+  const surface = (el.querySelector(".board-surface") ?? el) as HTMLElement;
+  surface.innerHTML = cardIds
+    .map((id) => `<article data-im="card" data-card-id="${id}">${id}</article>`)
+    .join("");
+  const counts = el.querySelector('[data-im="board-counts"]');
+  if (counts) counts.textContent = `${cardIds.length} 张卡片`;
+}
+
+function targetClone(wrapper: VueWrapper): HTMLElement | null {
+  return wrapper.find(".btt-target-host").element.firstElementChild as HTMLElement | null;
+}
+
+function targetScale(wrapper: VueWrapper): { x: number; y: number } | null {
+  const style = (wrapper.find(".btt-target").element as HTMLElement).style.transform;
+  const match = /scale\(([-\d.]+),\s*([-\d.]+)\)/.exec(style);
+  if (!match) return null;
+  return { x: Number(match[1]), y: Number(match[2]) };
 }
 
 async function advance(ms: number, step = 16): Promise<void> {
@@ -360,6 +398,142 @@ describe("BoardTopicTransition 端口编排", () => {
     expect(wrapper.emitted("complete")).toBeUndefined();
     expect(h.cancelAnimation).toHaveBeenCalled();
     expect(h.dispose).toHaveBeenCalledTimes(1);
+    expect(clock.pending()).toBe(0);
+  });
+});
+
+describe("BoardTopicTransition 目标板副本（展开空白修复）", () => {
+  /** 真实旧板被隐藏后，克隆根会继承 visibility:hidden；目标副本必须把这次转场写入的值还原。 */
+  it("目标副本根节点恢复可见，卡片随副本出现，不把旧板卡片带进目标", async () => {
+    const el = sourceEl();
+    el.querySelector(".window-bar")?.remove(); // 不含窗口栏时真实旧板才会被隐藏（本次转场的写法）
+    paintBoard(el, ["card-a"]);
+    const wrapper = await mountTransition(RUN, el, {
+      targetReady: async () => {
+        paintBoard(el, ["card-b"], "topic-b");
+        return true;
+      },
+    });
+    expect(el.style.visibility).toBe("hidden"); // 真实舞台在转场期间确实是隐藏态
+
+    await advance(1900); // 800 + 920 之后进入 expanding；目标副本在下一跳构建
+    const clone = targetClone(wrapper);
+    expect(clone).toBeTruthy();
+    // 根节点不能带着 hideRealSource 写入的 visibility:hidden
+    expect(clone!.style.visibility).toBe("");
+    expect(window.getComputedStyle(clone!).visibility).not.toBe("hidden");
+    expect(clone!.getAttribute("aria-hidden")).toBe("true");
+    expect(clone!.style.pointerEvents).toBe("none");
+    // 克隆的是真实目标板（topic-b 的 card-b），不是旧板
+    expect(clone!.querySelector("[data-card-id='card-b']")).not.toBeNull();
+    expect(clone!.querySelector("[data-card-id='card-a']")).toBeNull();
+    expect(wrapper.find(".btt-target").attributes("data-btt-target-clone")).toBe("built");
+    wrapper.unmount();
+  });
+
+  it("展开中间帧：目标副本 scale 在 (最小,1) 之间、卡片节点在 DOM 且目标层已开始显现", async () => {
+    const el = sourceEl();
+    el.querySelector(".window-bar")?.remove();
+    paintBoard(el, ["card-a"]);
+    const wrapper = await mountTransition(RUN, el, {
+      targetReady: async () => {
+        paintBoard(el, ["card-b"], "topic-b");
+        return true;
+      },
+    });
+    await advance(2120); // expanding 中段（约 p≈0.5，动画尚未结束）
+    const scale = targetScale(wrapper);
+    expect(scale).not.toBeNull();
+    // 收束点是 24x24、目标舞台是 800x600：x/y 比例接近但不要求逐位相等（非线性展开）
+    expect(scale!.x).toBeGreaterThan(0.05);
+    expect(scale!.x).toBeLessThan(0.999);
+    expect(scale!.y).toBeGreaterThan(0.05);
+    expect(scale!.y).toBeLessThan(0.999);
+    expect(Math.abs(scale!.x - scale!.y)).toBeLessThan(0.05);
+    const target = wrapper.find(".btt-target").element as HTMLElement;
+    expect(Number(target.style.opacity)).toBeGreaterThan(0);
+    const clone = targetClone(wrapper);
+    expect(clone).toBeTruthy();
+    expect(clone!.querySelectorAll("[data-im='card']")).toHaveLength(1);
+    expect(window.getComputedStyle(clone!).visibility).not.toBe("hidden");
+    expect(wrapper.emitted("complete")).toBeUndefined(); // 确实还在动画里
+    wrapper.unmount();
+  });
+
+  it("两个克隆容器钉在真实舞台矩形上（否则 absolute 宿主 + overflow 会把副本裁成 0×0）", async () => {
+    const el = sourceEl();
+    el.querySelector(".window-bar")?.remove();
+    const wrapper = await mountTransition(RUN, el);
+    const crop = wrapper.find(".btt-board-crop").element as HTMLElement;
+    expect(crop.style.left).toBe("100px");
+    expect(crop.style.top).toBe("100px");
+    expect(crop.style.width).toBe("800px");
+    expect(crop.style.height).toBe("600px");
+    await advance(1900);
+    const target = wrapper.find(".btt-target").element as HTMLElement;
+    expect(target.style.left).toBe("100px");
+    expect(target.style.top).toBe("100px");
+    expect(target.style.width).toBe("800px");
+    expect(target.style.height).toBe("600px");
+    wrapper.unmount();
+  });
+
+  it("targetReady 已通过但真实舞台没换成目标板：保留底纹兜底，不把旧板克隆成目标", async () => {
+    const el = sourceEl();
+    el.querySelector(".window-bar")?.remove();
+    paintBoard(el, ["card-a"]);
+    const wrapper = await mountTransition(RUN, el, { targetReady: async () => true });
+    await advance(2250); // expanding 中段，覆盖层仍在
+    const target = wrapper.find(".btt-target");
+    expect(target.attributes("data-btt-target-clone")).toBe("degraded");
+    expect(target.attributes("data-btt-target-reason")).toBe("target-not-verified");
+    expect(wrapper.find(".btt-target-host").element.children).toHaveLength(0);
+    expect(wrapper.find(".btt-target-host").html()).not.toContain("card-a");
+    await advance(700);
+    expect(wrapper.emitted("complete")).toHaveLength(1);
+    expect(document.querySelector(".btt-target-host")).toBeNull(); // 结束即移除覆盖层与副本
+    wrapper.unmount();
+  });
+
+  it("run 清空（取消）时恢复真实舞台 visibility 并移除目标副本", async () => {
+    const el = sourceEl();
+    el.querySelector(".window-bar")?.remove();
+    paintBoard(el, ["card-a"]);
+    const wrapper = await mountTransition(RUN, el, {
+      targetReady: async () => {
+        paintBoard(el, ["card-b"], "topic-b");
+        return true;
+      },
+    });
+    expect(el.style.visibility).toBe("hidden");
+    await advance(1900);
+    expect(document.querySelector(".btt-target-host > *")).not.toBeNull();
+    await wrapper.setProps({ run: null });
+    await flushPromises();
+    await nextTick();
+    expect(el.style.visibility).toBe(""); // 原值（空 = 未内联）原样还回
+    expect(wrapper.find(".btt").exists()).toBe(false);
+    expect(document.querySelector(".btt-target-host")).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("转场中卸载：真实舞台 visibility 恢复、目标副本 DOM 移除", async () => {
+    const el = sourceEl();
+    el.querySelector(".window-bar")?.remove();
+    paintBoard(el, ["card-a"]);
+    const wrapper = await mountTransition(RUN, el, {
+      targetReady: async () => {
+        paintBoard(el, ["card-b"], "topic-b");
+        return true;
+      },
+    });
+    expect(el.style.visibility).toBe("hidden");
+    await advance(1900);
+    expect(document.querySelector(".btt-target-host > *")).not.toBeNull();
+    wrapper.unmount();
+    await flushPromises();
+    expect(el.style.visibility).toBe("");
+    expect(document.querySelector(".btt-target-host")).toBeNull();
     expect(clock.pending()).toBe(0);
   });
 });

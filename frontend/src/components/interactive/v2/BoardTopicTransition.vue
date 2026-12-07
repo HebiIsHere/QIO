@@ -71,6 +71,13 @@ const targetHostEl = ref<HTMLElement | null>(null);
 const targetEl = ref<HTMLElement | null>(null);
 const markerEl = ref<HTMLElement | null>(null);
 const labelEl = ref<HTMLElement | null>(null);
+/**
+ * 目标板副本的状态（给真实浏览器验收与降级留事实）：
+ * - idle 未到展开段；pending 已进展开、正在等真实舞台更新；
+ * - built 已从**真实目标板**克隆；degraded 无法核对目标身份 → 保留底纹兜底。
+ */
+const targetCloneState = ref<"idle" | "pending" | "built" | "degraded">("idle");
+const targetCloneReason = ref("");
 
 /**
  * DEV 诊断钩子（__qioPlanetScene 等）是**单例**：临时场景在 setup 时会把它们覆盖成
@@ -109,6 +116,10 @@ let unmounted = false;
 /** 转场期间临时隐藏的真实旧板：副本负责“被看见”，权威板面在结束时原样还回。 */
 let hiddenSource: HTMLElement | null = null;
 let hiddenSourceVisibility = "";
+/** 转场开始时真实舞台的板面内容指纹：展开阶段用它核对「舞台已经换成目标板」。 */
+let sourceBoardSignature = "";
+/** 目标副本构建代次：取消 / 重播 / 卸载之后迟到的下一跳不许再写 DOM。 */
+let targetCloneSeq = 0;
 
 function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -394,6 +405,117 @@ function restoreRealSource(): void {
   hiddenSourceVisibility = "";
 }
 
+/**
+ * 目标副本的**根节点**还原 hideRealSource 之前的那次 visibility。
+ *
+ * cloneNode(true) 会把真实舞台根上的内联 visibility:hidden 一起复制进副本，
+ * 于是展开阶段「外层 opacity>0.6、卡片在 DOM」却整块不可见。这里只还根节点
+ * 被这次转场覆盖的原值（可能为空），**不动**任何子元素自己的 visibility：
+ * 真实板里本来用 visibility 做的细节必须原样保留。
+ */
+function restoreCloneRootVisibility(clone: HTMLElement, source: HTMLElement): void {
+  if (hiddenSource !== source) return; // 不是被本次转场隐藏的舞台：克隆根上的值不是我们写的
+  if (hiddenSourceVisibility) clone.style.visibility = hiddenSourceVisibility;
+  else clone.style.removeProperty("visibility");
+}
+
+/* ------------------------------------------------------------------ *
+ * 目标身份核对：只认真实目标板，认不出来就保留底纹兜底
+ * ------------------------------------------------------------------ */
+
+const TOPIC_ID_ATTRIBUTES = [
+  "data-topic-id",
+  "data-topic",
+  "data-active-topic-id",
+  "data-bound-topic-id",
+  "data-current-topic-id",
+] as const;
+
+/**
+ * 真实舞台的板面内容指纹：真实板容器 + 卡 id 集合 + 计数文本。
+ *
+ * 用于展开前的第二道核对：targetReady 只说明「数据侧已经绑定目标话题」，
+ * 这里要确认 Vue 真的把舞台换成那块板了（两次 nextTick 之后仍然没换 =
+ * 无法核对 → 保留底纹兜底，绝不把旧板克隆成目标）。
+ */
+function stageBoardSignature(root: HTMLElement): string {
+  const board = root.querySelector<HTMLElement>('[data-im="board"]');
+  if (!board) return "";
+  const cards = Array.from(board.querySelectorAll<HTMLElement>("[data-im='card'][data-card-id]"))
+    .map((node) => node.getAttribute("data-card-id") || "")
+    .filter(Boolean)
+    .sort();
+  const counts =
+    root.querySelector<HTMLElement>('[data-im="board-counts"]')?.textContent?.trim() ?? "";
+  return `${cards.join("|")}::${counts}`;
+}
+
+/** 舞台根/后代上明确写出的当前话题标识（dataset / data-*). */
+function explicitTopicMarkers(root: HTMLElement): string[] {
+  const values: string[] = [];
+  const push = (value: string | null | undefined): void => {
+    const text = (value ?? "").trim();
+    if (text) values.push(text);
+  };
+  for (const attribute of TOPIC_ID_ATTRIBUTES) push(root.getAttribute(attribute));
+  push(root.dataset.topicId);
+  push(root.dataset.topic);
+  push(root.dataset.activeTopicId);
+  push(root.dataset.boundTopicId);
+  push(root.dataset.currentTopicId);
+  root
+    .querySelectorAll<HTMLElement>(
+      "[data-topic-id], [data-topic], [data-active-topic-id], [data-bound-topic-id]",
+    )
+    .forEach((node) => {
+      for (const attribute of TOPIC_ID_ATTRIBUTES) push(node.getAttribute(attribute));
+      push(node.dataset.topicId);
+      push(node.dataset.topic);
+    });
+  return values;
+}
+
+function markerMatchesTopic(markers: string[], topicId: string): boolean {
+  const wanted = topicId.trim();
+  if (!wanted) return false;
+  return markers.some((marker) => marker === wanted || marker.includes(wanted));
+}
+
+/** 标题文本里出现真实 topic id 也算证据（只作为**正向**证据，不用来判负）。 */
+function titleMentionsTopic(root: HTMLElement, topicId: string): boolean {
+  const wanted = topicId.trim();
+  if (!wanted) return false;
+  const text = [
+    root.getAttribute("aria-label"),
+    root.getAttribute("title"),
+    root.querySelector<HTMLElement>("h1, [data-topic-title], [data-im='topic-title']")?.textContent,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return text.includes(wanted);
+}
+
+/**
+ * 核对「现在真实舞台上的就是目标话题的板」：
+ * 1. 有明确话题标识 → 必须包含 toTopicId，否则判负（宁可降级也不克隆旧板）；
+ * 2. 没有标识但标题文本里出现 toTopicId → 通过；
+ * 3. 都没有 → 板面指纹必须相对转场开始时变了（内容真的被换掉）。
+ */
+function verifyTargetStage(root: HTMLElement, topicId: string): { ok: boolean; reason: string } {
+  const markers = explicitTopicMarkers(root);
+  if (markers.length) {
+    return markerMatchesTopic(markers, topicId)
+      ? { ok: true, reason: "topic-marker" }
+      : { ok: false, reason: "topic-identity-mismatch" };
+  }
+  if (titleMentionsTopic(root, topicId)) return { ok: true, reason: "topic-title" };
+  const signature = stageBoardSignature(root);
+  if (signature && signature !== sourceBoardSignature) {
+    return { ok: true, reason: "board-content-changed" };
+  }
+  return { ok: false, reason: "target-not-verified" };
+}
+
 function buildClone(source: HTMLElement): void {
   const host = cloneHostEl.value;
   if (!host || !sourceRect) return;
@@ -417,15 +539,19 @@ function buildClone(source: HTMLElement): void {
 /**
  * 目标板副本：展开阶段使用**真实目标板**的静态副本（点阵/卡片/连线都在），
  * 而不是一个只有底纹的空舞台。只在 targetReady 门通过后构建，失败则保留底纹兜底。
+ *
+ * 真实舞台此时已被 hideRealSource 写成 visibility:hidden（为了让旧板副本独占画面），
+ * 克隆根会继承这条内联样式；这里把**这次转场写入的值**还原成隐藏之前的值，
+ * 否则目标板会「外层 opacity 已经上来、卡片也在 DOM 里，但整块还是 hidden」。
  */
-function buildTargetClone(): void {
+function buildTargetClone(source: HTMLElement): boolean {
   const host = targetHostEl.value;
-  const source = props.sourceEl;
-  if (!host || !source || !targetRect) return;
+  if (!host || !targetRect) return false;
   host.textContent = "";
   try {
     const clone = source.cloneNode(true) as HTMLElement;
     sanitizeClone(clone);
+    restoreCloneRootVisibility(clone, source);
     snapshotCanvases(source, clone);
     syncCloneState(source, clone);
     clone.style.position = "absolute";
@@ -435,9 +561,53 @@ function buildTargetClone(): void {
     clone.style.height = `${targetRect.height}px`;
     clone.style.pointerEvents = "none";
     host.appendChild(clone);
+    return true;
   } catch {
     host.textContent = "";
+    return false;
   }
+}
+
+/** 移除目标副本并让迟到的下一跳失效（完成 / 取消 / run 清空 / 卸载都走这里）。 */
+function clearTargetClone(): void {
+  targetCloneSeq += 1;
+  targetCloneState.value = "idle";
+  targetCloneReason.value = "";
+  if (targetHostEl.value) targetHostEl.value.textContent = "";
+}
+
+/**
+ * 展开段构建目标副本：targetReady 已解析（数据侧已绑定目标话题），
+ * 再等两跳 Vue 渲染让**真实舞台**真的换成目标板，然后核对身份再克隆。
+ * 核对不过就保留底纹兜底并如实标 degraded，绝不把旧板克隆成目标。
+ */
+function scheduleTargetClone(): void {
+  const seq = ++targetCloneSeq;
+  targetCloneState.value = "pending";
+  targetCloneReason.value = "";
+  void (async () => {
+    // 第一跳：targetReady 解析后父级/子组件的响应式更新被 flush；
+    // 第二跳：板面内容（BoardCanvas 的卡片/连线）随新 board 重渲染完成。
+    await nextTick();
+    await nextTick();
+    if (unmounted || seq !== targetCloneSeq || localPhase.value !== "expanding") return;
+    const source = props.sourceEl;
+    const run = currentRun;
+    if (!source || !run) {
+      targetCloneState.value = "degraded";
+      targetCloneReason.value = "no-stage";
+      return;
+    }
+    const verdict = verifyTargetStage(source, run.toTopicId);
+    if (!verdict.ok) {
+      targetCloneState.value = "degraded";
+      targetCloneReason.value = verdict.reason;
+      return;
+    }
+    const built = buildTargetClone(source);
+    targetCloneState.value = built ? "built" : "degraded";
+    targetCloneReason.value = built ? verdict.reason : "clone-failed";
+  })();
 }
 
 /* ------------------------------------------------------------------ *
@@ -497,6 +667,31 @@ function applyPoint(point: Point | null): void {
   livePoint = point;
 }
 
+/**
+ * 把两个克隆容器钉在真实矩形上（视口坐标）。
+ *
+ * 覆盖层根是 fixed inset:0，子容器必须显式给出 left/top/width/height：
+ * 只写 transform 的话，绝对定位容器会被内部的 absolute 宿主收缩成 0×0，
+ * overflow:hidden 再把副本整块裁掉——「DOM 里什么都有、屏幕上什么都看不见」。
+ */
+function syncOverlayBoxes(): void {
+  if (!sourceRect || !targetRect) return;
+  const crop = boardCropEl.value;
+  if (crop) {
+    crop.style.left = `${sourceRect.left}px`;
+    crop.style.top = `${sourceRect.top}px`;
+    crop.style.width = `${sourceRect.width}px`;
+    crop.style.height = `${sourceRect.height}px`;
+  }
+  const target = targetEl.value;
+  if (target) {
+    target.style.left = `${targetRect.left}px`;
+    target.style.top = `${targetRect.top}px`;
+    target.style.width = `${targetRect.width}px`;
+    target.style.height = `${targetRect.height}px`;
+  }
+}
+
 transition = useBoardTopicTransition({
   planet: createPort(),
   targetReady: () => {
@@ -514,10 +709,10 @@ transition = useBoardTopicTransition({
     localPhase.value = phase;
     emit("phase", phase);
     if (phase === "expanding") {
-      // 此时目标板已由页面预加载完成；等一帧让真实舞台换成目标板再克隆。
-      void nextTick().then(() => {
-        if (!unmounted && localPhase.value === "expanding") buildTargetClone();
-      });
+      // targetReady 已解析且旋转已结束才会进到这里；再等两跳真实舞台渲染，核对身份后克隆。
+      scheduleTargetClone();
+    } else if (phase === "idle" && targetCloneState.value !== "idle") {
+      clearTargetClone();
     }
   },
   onFrame: (geometry, phase) => applyFrame(geometry, phase),
@@ -530,6 +725,7 @@ async function begin(run: BoardSwitchRunLike | null): Promise<void> {
     activeKey = "";
     if (transition?.running.value) transition.cancel("run-cleared");
     restoreRealSource();
+    clearTargetClone();
     active.value = false;
     session = null;
     return;
@@ -538,6 +734,8 @@ async function begin(run: BoardSwitchRunLike | null): Promise<void> {
   // 同一次权威结果只播一次：完成/取消后再次收到同一个 run 不重放
   if (key === activeKey) return;
   if (transition?.running.value) transition.cancel("superseded");
+  // 上一次转场可能已经把真实舞台隐藏；本次必须以可见态克隆，否则源副本也会继承 hidden。
+  restoreRealSource();
   finished = false;
   currentRun = { ...run };
   activeKey = key;
@@ -553,11 +751,15 @@ async function begin(run: BoardSwitchRunLike | null): Promise<void> {
   const source = props.sourceEl;
   sourceRect = rectOf(source);
   targetRect = targetStageRect(source, sourceRect);
+  // 隐藏之前先记下旧板的真实内容指纹，展开段据此核对舞台是否已经换成目标板。
+  sourceBoardSignature = stageBoardSignature(source);
+  clearTargetClone();
   active.value = true;
   await nextTick();
   if (seq !== beginSeq) return;
 
   if (targetHostEl.value) targetHostEl.value.textContent = "";
+  syncOverlayBoxes();
   buildClone(source);
   const initial = switchFrame(
     "compressing",
@@ -583,6 +785,7 @@ async function begin(run: BoardSwitchRunLike | null): Promise<void> {
         emit("cancel", outcome.reason);
       }
       restoreRealSource();
+      clearTargetClone();
       if (!unmounted) active.value = false;
       session = null;
     });
@@ -601,6 +804,7 @@ onBeforeUnmount(() => {
   beginSeq += 1;
   if (transition?.running.value) transition.cancel("unmount");
   restoreRealSource();
+  clearTargetClone();
   session = null;
   active.value = false;
 });
@@ -621,7 +825,12 @@ onBeforeUnmount(() => {
     <div ref="boardCropEl" class="btt-board-crop">
       <div ref="cloneHostEl" class="btt-clone-host" />
     </div>
-    <div ref="targetEl" class="btt-target">
+    <div
+      ref="targetEl"
+      class="btt-target"
+      :data-btt-target-clone="targetCloneState"
+      :data-btt-target-reason="targetCloneReason || undefined"
+    >
       <div ref="targetHostEl" class="btt-target-host" />
       <span class="btt-target-title">{{ heading }}</span>
     </div>
@@ -642,6 +851,13 @@ onBeforeUnmount(() => {
   overflow: hidden;
   pointer-events: none;
   contain: layout paint;
+  /*
+   * 覆盖层挂在 [data-im="interactive-stage"] 内部，而 hideRealSource 会把舞台根节点
+   * 写成 visibility:hidden 让真实旧板让位（visibility 会沿 DOM 继承）。覆盖层必须
+   * 显式重新可见，否则整段转场（含旧板副本、星球、目标副本）都跟着舞台一起隐藏，
+   * 用户看到的就只有一块空白，直到动画结束才露出真实板面。
+   */
+  visibility: visible;
 }
 
 .btt-veil {
