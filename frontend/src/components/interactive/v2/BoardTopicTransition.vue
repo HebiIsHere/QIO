@@ -66,6 +66,8 @@ const planetEl = ref<HTMLElement | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const boardCropEl = ref<HTMLElement | null>(null);
 const cloneHostEl = ref<HTMLElement | null>(null);
+/** 目标板静态副本宿主：展开阶段显示真实目标板的点阵/卡片/连线（预加载完成后才有内容）。 */
+const targetHostEl = ref<HTMLElement | null>(null);
 const targetEl = ref<HTMLElement | null>(null);
 const markerEl = ref<HTMLElement | null>(null);
 const labelEl = ref<HTMLElement | null>(null);
@@ -266,6 +268,13 @@ const EARLY_FADE_SELECTOR = [
 ].join(",");
 
 function sanitizeClone(clone: HTMLElement): void {
+  // 源舞台此时**包含转场覆盖层自身**（overlay 是 stage 的子节点）：
+  // 克隆时必须剔除，否则副本里套着第二份覆盖层/标记，出现目标层恒透明与递归空板。
+  clone
+    .querySelectorAll(
+      '[data-im="board-switch-overlay"], [data-im="board-switch-status"], .btt',
+    )
+    .forEach((node) => node.remove());
   const nodes: HTMLElement[] = [clone, ...Array.from(clone.querySelectorAll<HTMLElement>("*"))];
   for (const node of nodes) {
     node.removeAttribute("id");
@@ -405,6 +414,32 @@ function buildClone(source: HTMLElement): void {
   hideRealSource(source);
 }
 
+/**
+ * 目标板副本：展开阶段使用**真实目标板**的静态副本（点阵/卡片/连线都在），
+ * 而不是一个只有底纹的空舞台。只在 targetReady 门通过后构建，失败则保留底纹兜底。
+ */
+function buildTargetClone(): void {
+  const host = targetHostEl.value;
+  const source = props.sourceEl;
+  if (!host || !source || !targetRect) return;
+  host.textContent = "";
+  try {
+    const clone = source.cloneNode(true) as HTMLElement;
+    sanitizeClone(clone);
+    snapshotCanvases(source, clone);
+    syncCloneState(source, clone);
+    clone.style.position = "absolute";
+    clone.style.left = "0";
+    clone.style.top = "0";
+    clone.style.width = `${targetRect.width}px`;
+    clone.style.height = `${targetRect.height}px`;
+    clone.style.pointerEvents = "none";
+    host.appendChild(clone);
+  } catch {
+    host.textContent = "";
+  }
+}
+
 /* ------------------------------------------------------------------ *
  * 逐帧落到 DOM（transform / opacity，不写布局尺寸）
  * ------------------------------------------------------------------ */
@@ -478,6 +513,12 @@ transition = useBoardTopicTransition({
   onPhase: (phase) => {
     localPhase.value = phase;
     emit("phase", phase);
+    if (phase === "expanding") {
+      // 此时目标板已由页面预加载完成；等一帧让真实舞台换成目标板再克隆。
+      void nextTick().then(() => {
+        if (!unmounted && localPhase.value === "expanding") buildTargetClone();
+      });
+    }
   },
   onFrame: (geometry, phase) => applyFrame(geometry, phase),
   onPoint: (point) => applyPoint(point),
@@ -516,6 +557,7 @@ async function begin(run: BoardSwitchRunLike | null): Promise<void> {
   await nextTick();
   if (seq !== beginSeq) return;
 
+  if (targetHostEl.value) targetHostEl.value.textContent = "";
   buildClone(source);
   const initial = switchFrame(
     "compressing",
@@ -580,6 +622,7 @@ onBeforeUnmount(() => {
       <div ref="cloneHostEl" class="btt-clone-host" />
     </div>
     <div ref="targetEl" class="btt-target">
+      <div ref="targetHostEl" class="btt-target-host" />
       <span class="btt-target-title">{{ heading }}</span>
     </div>
     <div ref="markerEl" class="btt-marker" />
@@ -663,6 +706,13 @@ onBeforeUnmount(() => {
   opacity: 0;
   pointer-events: none;
   will-change: transform, opacity;
+}
+
+.btt-target-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .btt-target-title {

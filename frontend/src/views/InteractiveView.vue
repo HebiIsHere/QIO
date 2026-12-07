@@ -9,7 +9,7 @@
 -->
 <script setup lang="ts">
 import { vQioTip } from "../composables/useQioTip";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, effectScope, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import type { Component, Ref } from "vue";
 import { useRouter } from "vue-router";
 import { useInteractiveStore } from "../stores/interactive";
@@ -50,8 +50,15 @@ import { understandingSettled, understandingText } from "../interactive/approval
 
 const store = useInteractiveStore();
 const router = useRouter();
-/** 话题位置权威只读：本页不改 session，只在它变化时决定「等转场」还是「绑定目标板」。 */
-const session = useSessionStore();
+/**
+ * 话题位置权威只读：本页不改 session，只在它变化时决定「等转场」还是「绑定目标板」。
+ *
+ * 会话 store 在首屏板面读取完成后再取用（不在 setup 里抢初始化）：页面自己的板面加载
+ * 不依赖会话，先读自己的事实；随后再订阅话题变化，避免两个初始化互相拖慢/互相打断。
+ */
+const currentTopicId = ref("");
+const currentTopicName = ref<string | null>(null);
+const topicSessionScope = effectScope();
 const boardSwitch = useBoardSwitchStore();
 
 /* ------------------------------------------------------------------
@@ -83,7 +90,7 @@ const switchPhase = computed<BoardSwitchPhase>(() => boardSwitch.phase);
 const switchBusy = ref(false);
 const switchError = ref("");
 /** 目标话题的真实名称：优先审批 payload 里的真实字段，其次 session 已接受的目标话题名。 */
-const switchTargetTitle = computed(() => boardSwitch.activeTitle || session.topicName || "");
+const switchTargetTitle = computed(() => boardSwitch.activeTitle || currentTopicName.value || "");
 const switchStageText = computed(() => {
   switch (switchPhase.value) {
     case "awaiting-authority":
@@ -266,7 +273,7 @@ function onTransitionCancel(reason?: string): void {
   const run = boardSwitch.activeRun;
   // 导航已经落在目标话题（session 已接受）而只是动效被放弃时：仍然把目标板绑定好，
   // 不因为「没播放」就把用户留在旧板上；被更高代次取代时 session 已经是别的话题，这里自然跳过。
-  const landed = Boolean(run && session.currentTopicId === run.toTopicId);
+  const landed = Boolean(run && currentTopicId.value === run.toTopicId);
   cancelSwitch(typeof reason === "string" && reason.trim() ? reason.trim() : "transition_cancel");
   restoreSwitchFocus();
   if (landed && run) void ensureTargetBoard(run.toTopicId);
@@ -305,27 +312,44 @@ watch(switchActive, (active) => {
   }
   switchError.value = "";
   holdSwitchFocus();
+  // 只有真的要播时再加载覆盖层组件；没有组件时由 rendererSettled 触发即时切换降级。
+  ensureTransitionRenderer();
   // 权威结果一到就预加载目标板（旧板仍由覆盖层呈现，提前换的只是数据）
   const run = boardSwitch.activeRun;
   if (run) void preloadTargetBoard(run.toTopicId);
 });
 
 /**
- * 话题变化：这次变化来自已经匹配的转场 → 等转场收口（不重复绑定）；
- * 否则按契约绑定目标板；有更高代次的新导航 → 清掉覆盖层（导航以 session 为准）。
+ * 话题变化（首屏读取完成之后才订阅）：这次变化来自已经匹配的转场 → 等转场收口
+ * （不重复绑定）；否则按契约绑定目标板；有更高代次的新导航 → 清掉覆盖层。
  */
-watch(
-  () => session.currentTopicId,
-  (topicId) => {
-    const next = String(topicId ?? "").trim();
-    if (!next) return;
-    if (boardSwitch.matchesActiveRun(next)) return;
-    if (boardSwitch.activeRun) boardSwitch.cancel("superseded");
-    void bindTopicBoard(next);
-  },
-  // 首次进入时话题可能早于本组件就绪：立即按当前真实话题绑定自己的板面。
-  { immediate: true },
-);
+function subscribeTopicSession(): void {
+  try {
+    const session = useSessionStore();
+    const apply = (topicId: string | null | undefined): void => {
+      currentTopicId.value = String(topicId ?? "").trim();
+      currentTopicName.value = session.topicName ?? null;
+    };
+    apply(session.currentTopicId);
+    topicSessionScope.run(() => {
+      watch(
+        () => session.currentTopicId,
+        (topicId) => {
+          apply(topicId);
+          const next = currentTopicId.value;
+          if (!next) return;
+          if (boardSwitch.matchesActiveRun(next)) return;
+          if (boardSwitch.activeRun) boardSwitch.cancel("superseded");
+          void bindTopicBoard(next);
+        },
+        // 首次进入时话题可能早于本组件就绪：立即按当前真实话题绑定自己的板面。
+        { immediate: true },
+      );
+    });
+  } catch {
+    // 会话尚未就绪：保持当前板面，等下一次话题事实变化再绑定（不伪造归属）
+  }
+}
 
 /* ------------------------------------------------------------------
  * #05 / #71：面板空间规则（纯函数在 v2/layout.ts，按实际可用宽度分档）
@@ -660,14 +684,16 @@ onMounted(() => {
   document.addEventListener("visibilitychange", onPageVisibility);
   window.addEventListener("online", onOnline);
   window.addEventListener("offline", onOffline);
-  // R29-C：D 的转场组件按需接入（缺失时本地降级，不影响任何审批与导航）
-  ensureTransitionRenderer();
+  // R29-C：D 的转场组件只在真正需要播放时按需加载（首屏不做额外动态 import，
+  // 缺失时本地降级，不影响任何审批与导航）。
   // R29-C2：卡片「相关对话」定位（沿用 locate-card 的显示态事件约定）
   window.addEventListener("qio:interactive:reveal-message", onRevealMessageEvent as EventListener);
   publishDisplay();
   void store.load().then(() => {
     displayAuthority.applyServerViews(store.intentViews);
     publishDisplay();
+    // 页面事实先落地，再订阅会话话题（避免两个初始化互相打断）。
+    subscribeTopicSession();
   });
 });
 onBeforeUnmount(() => {
@@ -680,6 +706,7 @@ onBeforeUnmount(() => {
   // R29-C2：离开页面清理定位说明与监听
   window.removeEventListener("qio:interactive:reveal-message", onRevealMessageEvent as EventListener);
   if (revealNoteTimer) clearTimeout(revealNoteTimer);
+  topicSessionScope.stop();
   // F02.7：离开互动页时停掉轮询与监听（重新进入时 load() 会重新核实）
   store.disposePageRuntime();
 });

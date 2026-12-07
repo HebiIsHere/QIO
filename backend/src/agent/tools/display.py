@@ -63,6 +63,7 @@ TOOL_LABELS: dict[str, str] = {
     "board_group_cards": "分组卡片",
     "board_order_group": "调整组内顺序",
     "board_add_link": "添加卡片关系",
+    "reference_board_cards": "引用卡片历史版本",
     "board_finish_intent": "结束板面意图",
     "list_available_credentials": "可用凭据目录",
 }

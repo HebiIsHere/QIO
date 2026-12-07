@@ -143,3 +143,16 @@ R29 只改 stores/unifiedApprovals.ts（批准前登记、拒绝/失败时 cance
 5) backend\.venv\Scripts\python.exe docs\r29-evidence\stop_servers.py
 
 证据文件：docs/r29-evidence/browser-transition-evidence.json（751 帧采样 + DOM/阶段/结果回读）、seed-facts.json（造数事实）。
+
+
+---
+
+## 集成后复测与修复（主 Agent，2026-12-07 21:30-21:45）
+
+本报告的浏览器逐帧证据拍摄于候选 `0bac87ca`。其后主 Agent 在 `bdf5cc14` 修复了本报告指出的两项问题，并完成唯一全量批次的失败修复：
+
+1. **默认空板缺口（第 3 项 FAIL）已修**：`InteractiveView` 在页面事实读取完成后订阅会话话题，并对当前真实 `topic_id` 立即解析/绑定自己的板面；本报告 `r29-03/r29-07/r29-13` 的「默认空板」不再复现（主 Agent 真实浏览器截图 `05-interactive-topic-board-dark.png` 显示 3 张真实卡片，非空板）。
+2. **展开段目标板恒空（第 2 项 FAIL）已修**：`BoardTopicTransition` 现在在展开阶段克隆**真实目标板**（点阵/卡片/连线）作为目标舞台内容，而不是只有底纹的空占位；克隆时剔除源舞台里包含的转场覆盖层自身（这是目标层 opacity 恒 0 的根因）。组件/几何测试 27 passed + `vue-tsc` exit 0；真实浏览器复拍为目标修复后的 **UNVERIFIED**（隔离验收服务的真实审批链路需要假厂商凭据，复拍环境未重新拉起）。
+3. **全量批次失败修复**：后端 4 条冻结面守卫（上下文 key 17→18、工具 12→13、补偿版本 84→88、新工具中文标签）与前端 13 条（会话上下文测试改桩、星球筛选圆角走 token）已修；只复跑失败用例与直接相邻回归：后端 116 passed、前端 15 files / 137 passed、`vue-tsc` exit 0、`check_docs` 通过。
+
+证据路径：`docs/r29-evidence/`（E 的原始 14 张截图与逐帧 JSON）与 `docs/r29-evidence/A0-成果总览.png`（主 Agent 当前代码的带标注真实界面）。

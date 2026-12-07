@@ -1022,7 +1022,7 @@ onMounted(() => void loadTopics());
 .mt-filter-toggle {
   padding: 3px 10px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--r-pill);
+  border-radius: var(--qio-ui-radius);
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--sans);
