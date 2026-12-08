@@ -284,14 +284,24 @@ function Sync-ModelPack {
     if ([string]$fallback -eq $url) { continue }
     if ([string]$fallback -match '^https://github\.com/(?<repo>[^/]+/[^/]+)/releases/download/(?<tag>[^/]+)/(?<asset>[^/]+)$') {
       $modelTag = $Matches['tag']
-      $have = $false
-      try { gh release view $modelTag --repo $repo --json tagName 2>$null | Out-Null; $have = ($LASTEXITCODE -eq 0) } catch { $have = $false }
-      if ($have) {
-        gh release upload $modelTag $zip --repo $repo --clobber
-        if ($LASTEXITCODE -ne 0) { throw ("模型备用资产上传失败：" + $modelTag) }
-      } else {
-        gh release create $modelTag --title ("QIO 模型包 " + $modelTag) --notes "内容寻址的模型包（与 models.json 指向的字节一致）。" $zip --repo $repo
-        if ($LASTEXITCODE -ne 0) { throw ("模型备用资产创建失败：" + $modelTag) }
+      # 资产名必须是清单里写的那个（<模型名>.zip），不是内容哈希文件名 —— 否则
+      # 下载地址 404（0.3.7 首次发布实测：gh 用本地文件名当资产名）。
+      $uploadDir = Join-Path $env:TEMP ("qio-model-upload-" + $PID + "-" + [guid]::NewGuid().ToString("N"))
+      New-Item -ItemType Directory -Force $uploadDir | Out-Null
+      $assetPath = Join-Path $uploadDir ($model.name + ".zip")
+      try {
+        Copy-Item $zip $assetPath -Force
+        $have = $false
+        try { gh release view $modelTag --repo $repo --json tagName 2>$null | Out-Null; $have = ($LASTEXITCODE -eq 0) } catch { $have = $false }
+        if ($have) {
+          gh release upload $modelTag $assetPath --repo $repo --clobber
+          if ($LASTEXITCODE -ne 0) { throw ("模型备用资产上传失败：" + $modelTag) }
+        } else {
+          gh release create $modelTag --title ("QIO 模型包 " + $modelTag) --notes "内容寻址的模型包（与 models.json 指向的字节一致）。" $assetPath --repo $repo
+          if ($LASTEXITCODE -ne 0) { throw ("模型备用资产创建失败：" + $modelTag) }
+        }
+      } finally {
+        Remove-Item $uploadDir -Recurse -Force -ErrorAction SilentlyContinue
       }
       # GitHub 上传完成后 CDN 需要一点时间：给它最多 30 秒，仍不行就判失败。
       $ready = $false
