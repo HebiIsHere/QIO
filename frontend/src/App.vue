@@ -4,6 +4,7 @@ import { useRoute } from "vue-router";
 import { useEventStore } from "./stores/events";
 import { useUiStore } from "./stores/ui";
 import { useOnboardingStore } from "./stores/onboarding";
+import { useModelPackStore } from "./stores/modelPack";
 import { useApprovalsStore } from "./stores/approvals";
 import { useSecurityStore } from "./stores/security";
 import NonChatApprovalEntry from "./components/approval/NonChatApprovalEntry.vue";
@@ -30,6 +31,11 @@ useWindowFrame();
 const events = useEventStore();
 const ui = useUiStore();
 const onboarding = useOnboardingStore();
+/**
+ * 语义检索模型包：首启后台下载完成后要**立刻热接**进后端（用户不重启）。
+ * 这一段只看「壳就绪 → 后端未生效」这个组合，下载本身仍由壳负责。
+ */
+const modelPack = useModelPackStore();
 const approvals = useApprovalsStore();
 /**
  * 路由可能不存在（组件单测会直接挂载 App，不经过 router）。
@@ -100,6 +106,10 @@ async function boot() {
     void security.load();
     // 审批生命周期 v2：断线/刷新/重启后主动恢复待审批项（旧后端没有该接口时静默跳过）
     void approvals.recoverPending();
+    // 模型包：磁盘已就位、后端还用着 BM25（上次下载完没热接/刚下完）→ 这次启动顺手接上。
+    void modelPack.refresh().then(() => {
+      if (modelPack.ready && !modelPack.active) void modelPack.activate();
+    });
   } catch (err) {
     bootState.value = "failed";
     bootDetail.value = (err as Error)?.message || "未知原因";
@@ -118,7 +128,11 @@ async function checkResetThenBoot() {
   await boot();
 }
 
-onMounted(checkResetThenBoot);
+onMounted(() => {
+  // 先订阅再启动：首启下载可能在窗口刚起来时就完成，晚订阅会漏掉 ready 事件。
+  void modelPack.subscribe();
+  void checkResetThenBoot();
+});
 onUnmounted(stopTicker);
 </script>
 

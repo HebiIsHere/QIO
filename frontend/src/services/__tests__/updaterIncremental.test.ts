@@ -77,11 +77,33 @@ describe("增量更新优先", () => {
     await api.downloadAndInstall(() => {}, { onStage: (stage) => stages.push(stage) });
 
     expect(mocks.check).not.toHaveBeenCalled();
-    expect(mocks.invoke).toHaveBeenCalledWith("qio_update_prepare");
+    // 没有界面目标版本时明确传 null：壳按「只比本机版本」处理
+    expect(mocks.invoke).toHaveBeenCalledWith("qio_update_prepare", { expectedVersion: null });
     expect(mocks.invoke).toHaveBeenCalledWith("qio_update_apply", { version: "0.3.7" });
     expect(mocks.requestClose).toHaveBeenCalledWith("quit");
     expect(stages).toContain("preparing");
     expect(stages).toContain("installing");
+  });
+
+  it("把界面确认的目标版本交给壳：增量清单版本对不上时由壳拒绝、回退整包", async () => {
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === "qio_refresh_updater_proxy") return null;
+      if (command === "qio_update_prepare") {
+        throw new Error("增量清单的版本是 0.3.6，界面显示的是 0.3.7");
+      }
+      if (command === "qio_prepare_for_update") return PREP_OK;
+      return null;
+    });
+    const stub = updateStub();
+    mocks.check.mockResolvedValue(stub);
+
+    const api = await tauriUpdaterApi();
+    await api.downloadAndInstall(() => {}, { expectedVersion: "0.3.7" });
+
+    expect(mocks.invoke).toHaveBeenCalledWith("qio_update_prepare", { expectedVersion: "0.3.7" });
+    // 增量被拒 → 走整包（这里只证明它没有停在增量，也没有把错误吞掉）
+    expect(stub.download).toHaveBeenCalledTimes(1);
+    expect(stub.install).toHaveBeenCalledTimes(1);
   });
 
   it("进度事件映射成百分比", async () => {

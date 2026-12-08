@@ -69,6 +69,9 @@ param(
   [string]$DistDir = "",
   # 显式产出「未签名测试产物」：见文件头说明。签名材料缺失时唯一诚实的出路。
   [switch]$UnsignedTestArtifact,
+  # 显式「无 Authenticode 发布」：产物可发布、带更新签名，但不做 Windows 发布者签名
+  # （与 0.3.5/0.3.6 一致）。构建 manifest / 发布台账都会记 signing=unsigned-release。
+  [switch]$UnsignedRelease,
   # 只输出签名/构建顺序计划：不跑模型、运行时、cargo、tauri，也不改 dist。
   [switch]$DryRun,
   [switch]$Plan,
@@ -82,7 +85,8 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $python = "python"
 $version = (Get-Content -Raw (Join-Path $root "frontend\src-tauri\tauri.conf.json") | ConvertFrom-Json).version
-$mode = if ($UnsignedTestArtifact) { "unsigned-test" } else { "formal" }
+$mode = if ($UnsignedTestArtifact) { "unsigned-test" } elseif ($UnsignedRelease) { "unsigned-release" } else { "formal" }
+if ($UnsignedRelease) { $env:QIO_UNSIGNED_RELEASE = "1" }
 $signScript = Join-Path $PSScriptRoot "release_signing.py"
 
 # -DryRun/-Plan：在碰任何构建资源之前就返回。正式模式仍会校验签名材料 ——
@@ -129,8 +133,9 @@ function Write-Utf8NoBom {
 
 # 正式模式在开始任何昂贵构建之前就解析签名材料：缺证书/缺 signtool/缺 updater 私钥时
 # 立即报具体错误，而不是先跑 15 分钟再在 tauri build 或 finalize 里失败。
+# unsigned-release 仍然要校验更新签名私钥（应用内更新的信任根），只是不要求 Authenticode 证书。
 if (-not $UnsignedTestArtifact) {
-  Write-Host "== 0/8 校验 Windows 代码签名材料 =="
+  Write-Host "== 0/8 校验代码签名材料（$mode） =="
   Invoke-External "校验 Windows 代码签名材料" { & $python $signScript check-config }
   if (-not $env:TAURI_SIGNING_PRIVATE_KEY_PATH) {
     throw "缺少更新签名私钥路径：请设置 TAURI_SIGNING_PRIVATE_KEY_PATH（finalize 要用它对最终安装包重新生成 .sig）。"
@@ -264,6 +269,13 @@ if ($UnsignedTestArtifact) {
       windows               = [ordered]@{ signCommand = $null }
     }
   }
+} elseif ($UnsignedRelease) {
+  # 不签 Windows 发布者，但更新产物照旧生成（createUpdaterArtifacts 保持配置值）。
+  $overrideObject = [ordered]@{
+    bundle = [ordered]@{
+      windows = [ordered]@{ signCommand = $null }
+    }
+  }
 } else {
   $overrideObject = [ordered]@{
     bundle = [ordered]@{
@@ -320,7 +332,7 @@ $finalizeArgs = @(
   "--sidecar", $sidecarFile.FullName,
   "--json-out", $finalizeReport
 )
-if (-not $UnsignedTestArtifact) {
+if (-not $UnsignedTestArtifact -and -not $UnsignedRelease) {
   $qioExe = Join-Path $root "frontend\src-tauri\target\release\qio.exe"
   if (-not (Test-Path $qioExe)) { throw "找不到主程序 $qioExe：signCommand 没有产出可签名的 qio.exe？" }
   # 入包前签的三个程序必须**真的**带可信签名；否则打包用的就是未签字节。
@@ -330,6 +342,11 @@ if (-not $UnsignedTestArtifact) {
     "--verify-artifact", "main_exe=$qioExe"
   )
 }
+# tauri 的打包器读私钥**内容**（TAURI_SIGNING_PRIVATE_KEY），而 finalize 用 -f 路径
+# 对最终字节重签：两者同时存在会被 CLI 判成冲突（0.3.7 构建实测：
+# "the argument '--private-key-path' cannot be used with '--private-key'"）。
+# 打包已经结束，这里把它摘掉，只留路径 + 口令给 finalize。
+Remove-Item Env:\TAURI_SIGNING_PRIVATE_KEY -ErrorAction SilentlyContinue
 Invoke-External "安装器最终签名与更新清单" { & $python @finalizeArgs }
 
 if (-not (Test-Path $finalizeReport)) { throw "finalize 没有写出报告：$finalizeReport" }
@@ -344,6 +361,11 @@ if ($UnsignedTestArtifact) {
   Write-Host "  签名：  （无 —— 未签名测试产物；没有 Authenticode、没有 .sig）"
   Write-Host "  清单：  （未更新 latest.json）"
   Write-Host "下一步：先拿到 Authenticode 证书与更新签名私钥口令，再按不带 -UnsignedTestArtifact 的方式重跑本脚本。"
+} elseif ($UnsignedRelease) {
+  Write-Host "  签名：  $(Join-Path $DistDir "$fileName.sig")（更新签名，已对最终字节重建）"
+  Write-Host "  Authenticode：未签名（unsigned-release；与 0.3.5/0.3.6 一致）"
+  Write-Host "  清单：  $(Join-Path $DistDir 'latest.json')"
+  Write-Host "下一步：powershell -File scripts\publish_release.ps1 -Version $version -UnsignedRelease"
 } else {
   Write-Host "  签名：  $(Join-Path $DistDir "$fileName.sig")（已对最终字节重建）"
   Write-Host "  Authenticode：$($report.authenticode.installer.state)（安装器）+ 三个入包前已签的随包程序"

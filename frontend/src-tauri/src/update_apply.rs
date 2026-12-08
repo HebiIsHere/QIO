@@ -51,6 +51,8 @@ pub fn prepare(
     install_dir: &Path,
     manifest_url: &str,
     pubkey_base64: &str,
+    expected_version: Option<&str>,
+    current_version: &str,
     on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<PreparedUpdate, String> {
     let bytes = http_get_bytes(manifest_url, MANIFEST_LIMIT)?;
@@ -58,6 +60,13 @@ pub fn prepare(
     update_manifest::verify_signature(&bytes, &signature, pubkey_base64)?;
     let text = std::str::from_utf8(&bytes).map_err(|e| format!("清单不是 UTF-8：{e}"))?;
     let manifest = update_manifest::parse_manifest(text)?;
+
+    // 先判版本，再判文件：清单和整包入口是两条发布路径，清单滞后时绝不能拿它去装。
+    update_manifest::check_target_version(
+        &manifest.version,
+        expected_version,
+        current_version,
+    )?;
 
     let plan = update_manifest::plan_update(install_dir, &manifest)?;
     if plan.is_empty() {
@@ -120,6 +129,13 @@ pub fn apply(
     update_manifest::verify_signature(&bytes, &signature, pubkey_base64)?;
     let text = std::str::from_utf8(&bytes).map_err(|e| format!("清单不是 UTF-8：{e}"))?;
     let manifest = update_manifest::parse_manifest(text)?;
+    // 准备阶段与应用阶段之间清单可能被换掉：这里再核对一次「装的就是准备好的那一版」。
+    if manifest.version != version {
+        return Err(format!(
+            "已准备的清单版本是 {}，要应用的是 {version}：拒绝应用",
+            manifest.version
+        ));
+    }
 
     let helper = install_dir.join("qio-update-helper.exe");
     if !helper.is_file() {
@@ -206,7 +222,7 @@ mod tests {
             std::path::PathBuf::from(std::env::var("QIO_TEST_UPDATE_INSTALL").expect("缺 install"));
         let version = std::env::var("QIO_TEST_UPDATE_VERSION").expect("缺 version");
 
-        let prepared = prepare(&data, &install, &url, &pubkey, &mut |_, _| {})
+        let prepared = prepare(&data, &install, &url, &pubkey, None, "0.0.0", &mut |_, _| {})
             .expect("prepare 必须成功（状态码/验签/差分/下载/补丁任一失败都会报错）");
         assert_eq!(prepared.version, version);
         assert!(prepared.files > 0, "至少应该有一个文件需要更新");

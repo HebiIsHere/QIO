@@ -39,6 +39,9 @@ param(
   # 上一版安装树：给了就为「两边都有、内容不同」的文件生成增量补丁。
   # 留空则自动探测：读已发布清单的 version，找 dist\.update-tree\<该版本>。
   [string]$PreviousTree = "",
+  # 显式「无 Authenticode 发布」：与 0.3.5/0.3.6 一致。闸门把两项签名检查记 WARN，
+  # 台账里写 authenticode=unsigned；不传这个开关时，缺证书仍然阻断发布。
+  [switch]$UnsignedRelease,
   # 演练：只跑到发布闸门为止，不上传、不发 Release（用来确认清单会写成什么地址）
   [switch]$DryRun
 )
@@ -104,6 +107,26 @@ $json.platforms.'windows-x86_64'.url = $assetDir + "/" + $exeName
 Write-Utf8NoBom -Path $manifest -Text ($json | ConvertTo-Json -Depth 4)
 Write-Host ("清单里的下载地址：" + $json.platforms.'windows-x86_64'.url)
 
+# ---------------------------------------------------------------- 增量更新清单（v2）
+# 先生成、再进闸门：闸门要能证明「这份清单就是客户端会拿到的清单」。
+# 0.3.6 时它是闸门之后才生成、直接上传的 —— 产物不一致只能发布完才发现。
+Write-Host "== 生成增量更新清单（v2） =="
+if ($SkipOss) {
+  Write-Warning "跳过 OSS：本次不生成/发布增量清单（客户端走整包）"
+} else {
+  # 增量补丁是可选项：显式 -PreviousTree，或自动用「已发布版本」的安装树。
+  # 探测不到就只发文件级增量（客户端仍会跳过未变文件），绝不让发布失败。
+  $prevTree = Resolve-PreviousTree -Explicit $PreviousTree -DistDir $DistDir -ManifestUrl ($publicBase + "/updates/qio-update.json")
+  $manifestArgs = @{ Version = $Version; OutDir = $DistDir }
+  if ($prevTree) { $manifestArgs["PreviousTree"] = $prevTree }
+  & (Join-Path $PSScriptRoot "build_update_manifest.ps1") @manifestArgs
+  if ($LASTEXITCODE -ne 0) { throw "增量更新清单生成失败" }
+  $treeForThisVersion = Join-Path $DistDir (".update-tree\" + $Version)
+  if (Test-Path $treeForThisVersion) {
+    Write-Host ("  保留这次的应用树：{0}（下一版生成补丁要用，别清理）" -f $treeForThisVersion)
+  }
+}
+
 # ---------------------------------------------------------------- 发布闸门
 # 先判、再发。闸门查的是「这份 dist 到底能不能被客户端信任」
 # （安装包里的后端是不是这次构建的、清单版本/哈希/签名对不对得上、模型包是否自洽、
@@ -121,7 +144,15 @@ Write-Host "== 发布闸门（--formal） =="
 # 演练（-DryRun）不写台账：台账是「真的发过一版」的记录，演练不该往里塞重复条目。
 $historyArgs = @()
 if ($DryRun) { $historyArgs = @("--no-history") }
-python (Join-Path $PSScriptRoot "release_gate.py") --repo $root --dist $DistDir --installer $exe --formal @historyArgs
+# 应急只发整包（-SkipOss）时本来就没有 v2 清单：让闸门把「缺清单」记为有意的 WARN，
+# 而不是拿正式发布的标准把应急路径判红。
+$gateArgs = @()
+if ($SkipOss) { $gateArgs += "--skip-incremental" }
+if ($UnsignedRelease) {
+  Write-Warning "无 Authenticode 发布：安装包会显示「未知发布者」（与 0.3.5/0.3.6 一致）；应用内更新签名不受影响。"
+  $gateArgs += "--allow-unsigned-authenticode"
+}
+python (Join-Path $PSScriptRoot "release_gate.py") --repo $root --dist $DistDir --installer $exe --formal @gateArgs @historyArgs
 if ($LASTEXITCODE -ne 0) {
   throw "发布闸门未通过（见上面逐项结果）：不要发布。修好产物后重跑 scripts\build_installer.ps1。"
 }
@@ -132,6 +163,14 @@ if ($DryRun) {
   Write-Host ("  签名    " + $sig)
   Write-Host ("  清单    " + $manifest)
   Write-Host ("  目标    " + $json.platforms.'windows-x86_64'.url)
+  $dryModel = Join-Path $DistDir "models\models.json"
+  if (Test-Path $dryModel) {
+    $dry = Get-Content -Raw $dryModel | ConvertFrom-Json
+    Write-Host ("  模型    " + $dry.name + " " + $dry.sha256 + "（" + $dry.size + " 字节）")
+    foreach ($u in @($dry.urls)) { Write-Host ("    地址  " + $u) }
+  } else {
+    Write-Warning ("DryRun：没有模型包清单 " + $dryModel)
+  }
   return
 }
 
@@ -189,70 +228,151 @@ function Assert-PublicObject {
   Write-Host ("  可下载：" + $Url + "（" + $length + " 字节）")
 }
 
-# ---------------------------------------------------------------- 增量更新清单（v2）
-# 只有同时发布了 qio-update.json + .sig，客户端才会走增量；任何一步缺失都会自动回退整包。
-Write-Host "== 生成增量更新清单（v2） =="
-if ($SkipOss) {
-  Write-Warning "跳过 OSS：本次不生成/发布增量清单（客户端走整包）"
-} else {
-  # 增量补丁是可选项：显式 -PreviousTree，或自动用「已发布版本」的安装树。
-  # 探测不到就只发文件级增量（客户端仍会跳过未变文件），绝不让发布失败。
-  $prevTree = Resolve-PreviousTree -Explicit $PreviousTree -DistDir $DistDir -ManifestUrl ($publicBase + "/updates/qio-update.json")
-  $manifestArgs = @{ Version = $Version; OutDir = $DistDir }
-  if ($prevTree) { $manifestArgs["PreviousTree"] = $prevTree }
-  & (Join-Path $PSScriptRoot "build_update_manifest.ps1") @manifestArgs
-  if ($LASTEXITCODE -ne 0) { throw "增量更新清单生成失败" }
-  $treeForThisVersion = Join-Path $DistDir (".update-tree\" + $Version)
-  if (Test-Path $treeForThisVersion) {
-    Write-Host ("  保留这次的应用树：{0}（下一版生成补丁要用，别清理）" -f $treeForThisVersion)
+function Assert-PublicJsonVersion {
+  param([string]$Url, [string]$Version)
+  $remote = Invoke-RestMethod -Uri $Url -TimeoutSec 60 -UseBasicParsing
+  if ([string]$remote.version -ne $Version) {
+    throw ("公开清单版本不符（期望 " + $Version + "，实际 " + $remote.version + "）：" + $Url)
+  }
+  Write-Host ("  版本正确：" + $Url + " → " + $remote.version)
+  return $remote
+}
+
+# 公开的那份必须与本地过闸门的那份**逐字节一致**：只比长度挡不住被替换的内容。
+function Assert-PublicFileMatches {
+  param([string]$Url, [string]$Path)
+  $temp = Join-Path $env:TEMP ("qio-publish-compare-" + $PID + "-" + [guid]::NewGuid().ToString("N") + ".bin")
+  try {
+    Invoke-WebRequest -Uri $Url -OutFile $temp -UseBasicParsing -TimeoutSec 300
+    $localHash = (Get-FileHash $Path -Algorithm SHA256).Hash
+    $remoteHash = (Get-FileHash $temp -Algorithm SHA256).Hash
+    if ($localHash -ne $remoteHash) { throw ("公开文件与本地不一致（可能被替换）：" + $Url) }
+    Write-Host ("  内容一致：" + $Url)
+  } finally {
+    Remove-Item $temp -Force -ErrorAction SilentlyContinue
   }
 }
 
+# 模型包：内容寻址。地址上已有同内容对象就跳过上传，但仍然要验证可下载；
+# 清单里声明的备用地址如果指向 GitHub Release，缺资产就在这里补建。
+function Sync-ModelPack {
+  $modelsDir = Join-Path $DistDir "models"
+  $manifestPath = Join-Path $modelsDir "models.json"
+  if (-not (Test-Path $manifestPath)) { throw "缺模型包清单：$manifestPath" }
+  $model = Get-Content -Raw $manifestPath | ConvertFrom-Json
+  $zip = Join-Path (Join-Path $modelsDir $model.name) ($model.sha256 + ".zip")
+  if (-not (Test-Path $zip)) { throw "缺模型包文件：$zip" }
+  if ((Get-Item $zip).Length -ne [long]$model.size) { throw ("模型包体积与清单不符：" + $zip) }
+
+  $key = "models/" + $model.name + "/" + $model.sha256 + ".zip"
+  $url = $publicBase + "/" + $key
+  $exists = $false
+  try {
+    $head = Invoke-WebRequest -Uri $url -Method Head -UseBasicParsing -TimeoutSec 30 -ErrorAction Stop
+    $exists = ([int]$head.StatusCode -eq 200)
+  } catch {
+    $exists = $false
+  }
+  if ($exists) {
+    Write-Host ("  模型包已在主源（内容未变），跳过上传：" + $url)
+  } else {
+    Send-OssPut -Key $key -Path $zip -ContentType "application/octet-stream"
+  }
+  Assert-PublicObject -Url $url -ExpectedBytes ([long]$model.size)
+
+  foreach ($fallback in @($model.urls)) {
+    if ([string]$fallback -eq $url) { continue }
+    if ([string]$fallback -match '^https://github\.com/(?<repo>[^/]+/[^/]+)/releases/download/(?<tag>[^/]+)/(?<asset>[^/]+)$') {
+      $modelTag = $Matches['tag']
+      $have = $false
+      try { gh release view $modelTag --repo $repo --json tagName 2>$null | Out-Null; $have = ($LASTEXITCODE -eq 0) } catch { $have = $false }
+      if ($have) {
+        gh release upload $modelTag $zip --repo $repo --clobber
+        if ($LASTEXITCODE -ne 0) { throw ("模型备用资产上传失败：" + $modelTag) }
+      } else {
+        gh release create $modelTag --title ("QIO 模型包 " + $modelTag) --notes "内容寻址的模型包（与 models.json 指向的字节一致）。" $zip --repo $repo
+        if ($LASTEXITCODE -ne 0) { throw ("模型备用资产创建失败：" + $modelTag) }
+      }
+      # GitHub 上传完成后 CDN 需要一点时间：给它最多 30 秒，仍不行就判失败。
+      $ready = $false
+      for ($i = 0; $i -lt 6 -and -not $ready; $i++) {
+        try {
+          Assert-PublicObject -Url ([string]$fallback) -ExpectedBytes ([long]$model.size)
+          $ready = $true
+        } catch {
+          Start-Sleep -Seconds 5
+        }
+      }
+      if (-not $ready) { throw ("模型备用地址仍然不可下载：" + $fallback) }
+    } else {
+      Write-Warning ("模型清单里有一条既不是主源也不是 GitHub 的地址，未校验：" + $fallback)
+    }
+  }
+  return $model
+}
+
+# ---------------------------------------------------------------- OSS 上传
+# 顺序是契约：先让「升级要用的一切」可下载，最后才换整包入口 latest.json。
+# 反过来时，入口已经是 0.3.7、升级清单还是 0.3.6 的那段时间里，老客户端会拿旧清单装。
 if (-not $SkipOss) {
   Write-Host "== 上传到 OSS =="
+
+  # 1) 模型包：地址由内容哈希决定；已有同内容对象就跳过上传，但仍然要验证可下载。
+  $modelInfo = Sync-ModelPack
+
+  # 2) 安装包与签名
   Send-OssPut -Key ("qio/" + $Version + "/" + $exeName) -Path $exe -ContentType "application/octet-stream"
   Send-OssPut -Key ("qio/" + $Version + "/" + $exeName + ".sig") -Path $sig -ContentType "application/octet-stream"
-  Send-OssPut -Key "updates/latest.json" -Path $manifest -ContentType "application/json"
 
-  if (-not $SkipOss) {
-    Write-Host "== 上传应用文件与增量清单 =="
-    $treeRoot = Join-Path $DistDir ".update-tree\$Version"
-    if (Test-Path $treeRoot) {
-      $count = 0
-      Get-ChildItem -Path $treeRoot -Recurse -File | ForEach-Object {
-        $relative = $_.FullName.Substring($treeRoot.Length).TrimStart('\', '/') -replace '\\', '/'
-        Send-OssPut -Key ("app/" + $Version + "/" + $relative) -Path $_.FullName -ContentType "application/octet-stream"
-        $count++
-      }
-      Write-Host ("  应用文件：" + $count + " 个")
-    } else {
-      throw "缺增量更新树目录：$treeRoot"
+  # 3) 应用文件树与增量补丁
+  Write-Host "== 上传应用文件 =="
+  $treeRoot = Join-Path $DistDir (".update-tree\" + $Version)
+  if (-not (Test-Path $treeRoot)) { throw "缺增量更新树目录：$treeRoot" }
+  $count = 0
+  Get-ChildItem -Path $treeRoot -Recurse -File | ForEach-Object {
+    $relative = $_.FullName.Substring($treeRoot.Length).TrimStart('\', '/') -replace '\\', '/'
+    Send-OssPut -Key ("app/" + $Version + "/" + $relative) -Path $_.FullName -ContentType "application/octet-stream"
+    $count++
+  }
+  Write-Host ("  应用文件：" + $count + " 个")
+
+  $patchDir = Join-Path $DistDir ("patches\" + $Version)
+  if (Test-Path $patchDir) {
+    $patchCount = 0
+    Get-ChildItem -Path $patchDir -File | ForEach-Object {
+      Send-OssPut -Key ("patches/" + $Version + "/" + $_.Name) -Path $_.FullName -ContentType "application/octet-stream"
+      $patchCount++
     }
-    $v2 = Join-Path $DistDir "updates\qio-update.json"
-    $v2sig = Join-Path $DistDir "updates\qio-update.json.sig"
-    if (-not (Test-Path $v2) -or -not (Test-Path $v2sig)) { throw "缺增量清单或签名：$v2 / $v2sig" }
-    $patchDir = Join-Path $DistDir "patches\$Version"
-    if (Test-Path $patchDir) {
-      $patchCount = 0
-      Get-ChildItem -Path $patchDir -File | ForEach-Object {
-        Send-OssPut -Key ("patches/" + $Version + "/" + $_.Name) -Path $_.FullName -ContentType "application/octet-stream"
-        $patchCount++
-      }
-      Write-Host ("  增量补丁：" + $patchCount + " 个")
-    }
-    Send-OssPut -Key "updates/qio-update.json" -Path $v2 -ContentType "application/json"
-    Send-OssPut -Key "updates/qio-update.json.sig" -Path $v2sig -ContentType "application/octet-stream"
+    Write-Host ("  增量补丁：" + $patchCount + " 个")
   }
 
-  # 匿名 HEAD：确认「客户端现在能不能下」，而不是「我们刚才上传成功没有」。
-  Write-Host "== 校验 OSS 上的三件套（匿名访问） =="
+  # 4) 升级清单与签名：必须在整包入口之前
+  $v2 = Join-Path $DistDir "updates\qio-update.json"
+  $v2sig = Join-Path $DistDir "updates\qio-update.json.sig"
+  if (-not (Test-Path $v2) -or -not (Test-Path $v2sig)) { throw "缺增量清单或签名：$v2 / $v2sig" }
+  Send-OssPut -Key "updates/qio-update.json" -Path $v2 -ContentType "application/json"
+  Send-OssPut -Key "updates/qio-update.json.sig" -Path $v2sig -ContentType "application/octet-stream"
+
+  # 5) 匿名校验升级通道：版本对、字节与过闸门的那份一致、清单里的文件能下。
+  Write-Host "== 校验公开升级通道（匿名） =="
+  $remoteV2 = Assert-PublicJsonVersion -Url ($publicBase + "/updates/qio-update.json") -Version $Version
+  Assert-PublicFileMatches -Url ($publicBase + "/updates/qio-update.json") -Path $v2
+  # 清单里的每个文件都必须来自刚才那次成功上传：文件数对不上说明树与清单脱节。
+  $manifestFiles = @($remoteV2.files).Count
+  if ($manifestFiles -ne $count) {
+    throw ("增量清单文件数（" + $manifestFiles + "）与本次上传的应用文件数（" + $count + "）不一致")
+  }
+  Assert-PublicObject -Url ($publicBase + "/updates/qio-update.json.sig") -ExpectedBytes (Get-Item $v2sig).Length
+  $sample = @($remoteV2.files)[0]
+  if ($null -eq $sample) { throw "公开增量清单里没有文件条目" }
+  Assert-PublicObject -Url ([string]$sample.urls[0]) -ExpectedBytes ([long]$sample.size)
+
+  # 6) 最后才换整包入口
+  Write-Host "== 更新并校验整包入口（匿名） =="
+  Send-OssPut -Key "updates/latest.json" -Path $manifest -ContentType "application/json"
   Assert-PublicObject -Url ($publicBase + "/qio/" + $Version + "/" + $exeName) -ExpectedBytes (Get-Item $exe).Length
   Assert-PublicObject -Url ($publicBase + "/qio/" + $Version + "/" + $exeName + ".sig") -ExpectedBytes (Get-Item $sig).Length
   Assert-PublicObject -Url ($publicBase + "/updates/latest.json") -ExpectedBytes (Get-Item $manifest).Length
-  if (Test-Path (Join-Path $DistDir "updates\qio-update.json")) {
-    Assert-PublicObject -Url ($publicBase + "/updates/qio-update.json") -ExpectedBytes (Get-Item (Join-Path $DistDir "updates\qio-update.json")).Length
-    Assert-PublicObject -Url ($publicBase + "/updates/qio-update.json.sig") -ExpectedBytes (Get-Item (Join-Path $DistDir "updates\qio-update.json.sig")).Length
-  }
 }
 
 # ---------------------------------------------------------------- GitHub Release

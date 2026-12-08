@@ -11,12 +11,17 @@ const mocks = vi.hoisted(() => ({
   readModelPackStatus: vi.fn(),
   installModelPack: vi.fn(),
   listenModelPackProgress: vi.fn(),
+  reloadLocalModel: vi.fn(),
 }));
 
 vi.mock("../../../services/modelPack", () => ({
   readModelPackStatus: mocks.readModelPackStatus,
   installModelPack: mocks.installModelPack,
   listenModelPackProgress: mocks.listenModelPackProgress,
+}));
+
+vi.mock("../../../services/localModel", () => ({
+  reloadLocalModel: mocks.reloadLocalModel,
 }));
 
 import ModelPackCard from "../ModelPackCard.vue";
@@ -52,6 +57,8 @@ beforeEach(() => {
       return () => {};
     },
   );
+  // 默认：下完就能热接成功（热接是一条独立的能力，下面的用例按需覆盖失败分支）
+  mocks.reloadLocalModel.mockResolvedValue({ enabled: true, backend: "onnx" });
 });
 
 afterEach(() => {
@@ -96,7 +103,10 @@ describe("ModelPackCard · 真实状态", () => {
     resolveInstall({ installed: true, reason: "downloaded", bytes_used: 60 * 1024 * 1024, source: "https://example/x.zip" });
     await flushPromises();
     expect(wrapper.find('[data-testid="model-pack-progress"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="model-pack-installed"]').text()).toContain("重启 QIO");
+    // 热接成功：切到「无需重启」，不再要求用户重启应用
+    expect(wrapper.find('[data-testid="model-pack-installed"]').text()).toContain("已启用");
+    expect(wrapper.find('[data-testid="model-pack-installed"]').text()).toContain("无需重启");
+    expect(mocks.reloadLocalModel).toHaveBeenCalledTimes(1);
   });
 
   it("安装失败：主界面只说可重试，原始错误收进技术详情；重试重发真实安装", async () => {
@@ -129,7 +139,8 @@ describe("ModelPackCard · 真实状态", () => {
   });
 
   it("迁移完成：重启要求来自原回执（migrated），不把已就位说成必须重启", async () => {
-    mocks.readModelPackStatus.mockResolvedValue(status());
+    mocks.readModelPackStatus.mockResolvedValueOnce(status());
+    mocks.readModelPackStatus.mockResolvedValue(status({ ready: true, state: "ok" }));
     mocks.installModelPack.mockResolvedValueOnce({
       installed: false,
       reason: "migrated",
@@ -139,10 +150,8 @@ describe("ModelPackCard · 真实状态", () => {
     const wrapper = await mountCard();
     await wrapper.find('[data-testid="model-pack-install"]').trigger("click");
     await flushPromises();
-    expect(wrapper.find('[data-testid="model-pack-installed"]').text()).toContain(
-      "从安装目录迁移完成",
-    );
-    expect(wrapper.find('[data-testid="model-pack-installed"]').text()).toContain("重启 QIO");
+    expect(wrapper.find('[data-testid="model-pack-installed"]').text()).toContain("已启用");
+    expect(wrapper.find('[data-testid="model-pack-installed"]').text()).toContain("无需重启");
   });
 
   it("already-ready：本次没有变化，不声称需要重启", async () => {
@@ -158,6 +167,24 @@ describe("ModelPackCard · 真实状态", () => {
     await flushPromises();
     expect(wrapper.find('[data-testid="model-pack-installed"]').text()).toContain("无需重启");
     expect(wrapper.find('[data-testid="model-pack-installed"]').text()).not.toContain("重启 QIO");
+  });
+
+  it("热接失败时如实退回「重启后生效」，不冒充已启用", async () => {
+    mocks.readModelPackStatus.mockResolvedValueOnce(status());
+    mocks.readModelPackStatus.mockResolvedValue(status({ ready: true, state: "ok" }));
+    mocks.installModelPack.mockResolvedValueOnce({
+      installed: false,
+      reason: "already-ready",
+      bytes_used: 0,
+      source: "",
+    });
+    mocks.reloadLocalModel.mockRejectedValueOnce(new Error("后端还没起来"));
+    const wrapper = await mountCard();
+    await wrapper.find('[data-testid="model-pack-install"]').trigger("click");
+    await flushPromises();
+    const text = wrapper.find('[data-testid="model-pack-installed"]').text();
+    expect(text).toContain("重启");
+    expect(text).not.toContain("已启用");
   });
 
   it("浏览器预览没有桌面壳：如实说明不能下载，不伪造安装按钮", async () => {

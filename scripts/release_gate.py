@@ -701,6 +701,7 @@ def check_authenticode(
     *,
     formal: bool = False,
     payload_extractor=None,
+    allow_unsigned: bool = False,
 ) -> None:
     """Authenticode：最终安装器 + **从候选安装包内部解出来的**三个随包程序。
 
@@ -711,6 +712,17 @@ def check_authenticode(
     普通诊断模式没有 signtool / 7-Zip 时 SKIP（明确说"本机能力不足"）；formal=True
     时同样的 SKIP 一律变 FAIL，缺文件 / 解包失败也是 FAIL。
     """
+    if allow_unsigned:
+        # 显式无签名发布（-UnsignedRelease）：不是"没查"，是"这一版决定不签"。
+        # 两项都记 WARN 并说清后果，绝不装作通过；其余检查（更新签名/清单/模型）照旧。
+        detail = (
+            "本次发布显式不带 Authenticode（unsigned-release，与 0.3.5/0.3.6 一致）："
+            "Windows 会显示未知发布者；应用内更新的 minisign 签名仍单独校验"
+        )
+        gate.add("authenticode.installer", WARN, detail)
+        gate.add("authenticode.payloads", WARN, detail)
+        return
+
     result = _gate_authenticode(installer, trust_verifier, formal=formal)
     gate.add("authenticode.installer", result["state"], result["detail"])
 
@@ -960,6 +972,83 @@ def check_model_pack(gate: Gate, dist: Path) -> None:
             "model_pack",
             PASS,
             f"{name} {digest[:12]}…（{size} 字节，{len(files)} 个文件，{len(urls)} 个下载地址）",
+        )
+
+
+def check_update_manifest(gate: Gate, dist: Path, conf: dict, *, required: bool = True) -> None:
+    """增量更新清单（v2）：客户端据此决定「装哪些文件、装成哪一版」。
+
+    latest.json 只说明「有新版本」，真正写文件的是这份清单。它在 0.3.6 的发布链里
+    生成、签名、上传都排在闸门之后，产物不一致只能等发布完才发现；这里把它拉进闸门：
+    版本必须等于本次发布的版本、每个文件必须有地址与哈希、签名必须能被内置公钥验证。
+    """
+    path = dist / "updates" / "qio-update.json"
+    sig_path = dist / "updates" / "qio-update.json.sig"
+    if not path.is_file():
+        if required:
+            gate.add(
+                "update_manifest",
+                FAIL,
+                f"缺少增量清单：{path}（没有它客户端只能走整包；如确实要只发整包，用 --skip-incremental）",
+            )
+        else:
+            gate.add(
+                "update_manifest",
+                WARN,
+                "本次显式跳过增量（--skip-incremental）：没有 v2 清单，客户端走整包",
+            )
+        return
+    try:
+        raw = path.read_bytes()
+        manifest = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError) as exc:
+        gate.add("update_manifest", FAIL, f"增量清单解析失败：{exc}")
+        return
+
+    problems: list[str] = []
+    version = str(manifest.get("version") or "")
+    conf_version = str(conf.get("version") or "")
+    if version != conf_version:
+        problems.append(f"清单版本 {version!r} != tauri.conf.json {conf_version!r}")
+    if int(manifest.get("schema") or 0) != 2:
+        problems.append(f"schema 不是 2：{manifest.get('schema')!r}")
+    files = manifest.get("files") or []
+    if not files:
+        problems.append("files 为空")
+    broken = [
+        str(entry.get("path") or "<无路径>")
+        for entry in files
+        if not (entry.get("urls") or [])
+        or not re.fullmatch(r"[0-9a-f]{64}", str(entry.get("sha256") or ""))
+    ]
+    if broken:
+        problems.append(f"{len(broken)} 个文件条目缺下载地址或哈希：{broken[:3]}")
+
+    pubkey = str(((conf.get("plugins") or {}).get("updater") or {}).get("pubkey") or "")
+    sig_text = ""
+    if not sig_path.is_file():
+        problems.append("缺少 qio-update.json.sig")
+    else:
+        sig_text = sig_path.read_text(encoding="utf-8", errors="replace")
+    if not pubkey:
+        problems.append("tauri.conf.json 里没有内嵌 updater 公钥")
+
+    verified_key = ""
+    if sig_path.is_file() and pubkey:
+        try:
+            info = _verify_minisign_file(pubkey, sig_text, path)
+        except (OSError, ValueError) as exc:
+            problems.append(f"清单签名验签失败：{exc}")
+        else:
+            verified_key = str(info.get("key_id") or "")
+
+    if problems:
+        gate.add("update_manifest", FAIL, "；".join(problems))
+    else:
+        gate.add(
+            "update_manifest",
+            PASS,
+            f"{version}，{len(files)} 个文件，签名 key id {verified_key}",
         )
 
 
@@ -1372,6 +1461,7 @@ def build_fixture(
     missing_payloads: tuple[str, ...] = (),
     payload_unsigned: str | None = None,
     pack: str = "good",
+    update_manifest: str = "good",
 ) -> Path:
     """造一个最小的发布产物目录（自检与历史回归测试共用，只写合成数据）。
 
@@ -1476,6 +1566,30 @@ def build_fixture(
     )
     (root / "frontend" / "src-tauri" / "resources" / "qio-uninstall-helper.exe").write_bytes(
         _fake_pe(signed=not unsigned, payload=b"QIO-HELPER")
+    )
+    # 增量清单（v2）：正常夹具签名有效；update_manifest 用来注入两类缺陷。
+    updates = dist / "updates"
+    updates.mkdir(parents=True, exist_ok=True)
+    v2 = {
+        "schema": 2,
+        "version": "9.9.8" if update_manifest == "bad-version" else "9.9.9",
+        "min_from": "",
+        "notes_url": "https://example.invalid/notes",
+        "files": [
+            {
+                "path": "qio.exe",
+                "size": len(installer_bytes),
+                "sha256": digest,
+                "urls": ["https://example.invalid/qio.exe"],
+            }
+        ],
+    }
+    v2_bytes = json.dumps(v2, ensure_ascii=False).encode("utf-8")
+    (updates / "qio-update.json").write_bytes(v2_bytes)
+    (updates / "qio-update.json.sig").write_text(
+        "not-a-signature" if update_manifest == "unsigned"
+        else minisign_verify.sign_bytes_for_tests(keypair, v2_bytes),
+        encoding="utf-8",
     )
     if pack != "missing":
         payload = b"MODEL"
@@ -1650,6 +1764,8 @@ def run_checks(
     trust_verifier=None,
     formal: bool = False,
     payload_extractor=None,
+    skip_incremental: bool = False,
+    allow_unsigned_authenticode: bool = False,
 ) -> str:
     """闸门的检查清单。
 
@@ -1678,11 +1794,14 @@ def run_checks(
             trust_verifier,
             formal=formal,
             payload_extractor=payload_extractor,
+            allow_unsigned=allow_unsigned_authenticode,
         )
         if conf:
             check_updater_signature_verified(gate, dist, installer, conf)
     check_sidecar(gate, installer)
     check_model_pack(gate, dist)
+    if conf:
+        check_update_manifest(gate, dist, conf, required=not skip_incremental)
     manifest = check_build_manifest(gate, installer, digest, conf) if installer.exists() else None
     if conf:
         check_updater_artifacts(gate, installer, conf, manifest)
@@ -1768,6 +1887,16 @@ def _selftest() -> int:
             kwargs={"pack": "bad_url"},
             expect_fail={"model_pack"},
         ),
+        dict(
+            label="增量清单版本与本版不一致",
+            kwargs={"update_manifest": "bad-version"},
+            expect_fail={"update_manifest"},
+        ),
+        dict(
+            label="增量清单签名不是内置公钥签的",
+            kwargs={"update_manifest": "unsigned"},
+            expect_fail={"update_manifest"},
+        ),
     )
 
     failures: list[str] = []
@@ -1852,6 +1981,17 @@ def main() -> int:
     )
     parser.add_argument("--history-file", help=f"发布历史 JSONL（默认 {DEFAULT_HISTORY}）")
     parser.add_argument("--no-history", action="store_true", help="只判定，不写历史")
+    parser.add_argument(
+        "--allow-unsigned-authenticode",
+        action="store_true",
+        help="显式接受「不带 Windows 发布者签名」的发布（与 0.3.5/0.3.6 一致）："
+        "两项 Authenticode 记 WARN 而不是 FAIL；其它检查不变",
+    )
+    parser.add_argument(
+        "--skip-incremental",
+        action="store_true",
+        help="本次有意不发布增量清单（应急只发整包时用）：缺 v2 清单只记 WARN，不判失败",
+    )
     parser.add_argument("--history", action="store_true", help="读历史：最近几条 + 最近两条的差异")
     parser.add_argument("--history-limit", type=int, default=10, help="--history 打印最近几条")
     args = parser.parse_args()
@@ -1888,6 +2028,8 @@ def main() -> int:
         dist,
         installer,
         conf,
+        skip_incremental=args.skip_incremental,
+        allow_unsigned_authenticode=args.allow_unsigned_authenticode,
         trust_verifier=trust_verifier,
         formal=args.formal,
         payload_extractor=payload_extractor,
@@ -1933,6 +2075,9 @@ def main() -> int:
     # 结果落库：先跟上一条比较（明确说出增减），再追加本次记录。
     if not args.no_history:
         record = make_record(gate, installer, digest, str(conf.get("version") or ""))
+        if args.allow_unsigned_authenticode:
+            # 台账里必须是可查的「这一版没做 Authenticode」，不能只靠当时的命令行。
+            record["authenticode"] = "unsigned"
         previous = load_history(history_path)
         if previous:
             print()

@@ -123,10 +123,11 @@ dist/models/models.json             # 清单：体积 / 逐文件 sha256 / 下�
 
 安装包因此从约 123MB 降到约 73MB。**构建时缺模型会让构建失败**，不会静默出一个没模型可发的版本。
 
-> 过渡说明：客户端「首启自动下载模型包」在下一个里程碑接入。在那之前，从本仓库构建出来的
-> 安装包**不含模型**，新装机器会退回 BM25；已有安装（数据目录里已有模型）不受影响。
+> 运行期行为（0.3.6 起）：安装包**不含模型**；首启在后台下载模型包（不阻塞窗口与后端），
+> 下完立刻调 `POST /api/local-model/reload` 热接进后端，**不需要重启应用**。下载失败只影响
+> 语义检索（退回 BM25），可以稍后在「设置 → 模型与服务」重试；断点会保留、下次续传。
 > 手动补救：把模型包解到 `<数据目录>\models\bge-small-zh-v1.5\`（数据目录默认 `%APPDATA%\qio`，
-> 设了 `QIO_DATA_DIR` 时以它为准）。
+> 设了 `QIO_DATA_DIR` 时以它为准），再打开设置页点「立即启用」或重启一次。
 
 打包命令：
 
@@ -180,7 +181,10 @@ $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "<你的口令>"
 #    删不掉自己的临时文件，报一堆与代码无关的假故障）：
 powershell -File scripts\build_installer.ps1 -TempDir "$env:LOCALAPPDATA\Temp\qio-build"
 
-# 4) 发布（OSS 主源 + GitHub Releases：exe / exe.sig / latest.json / 增量清单 v2 / 应用文件树）
+# 4) 发布（OSS 主源 + GitHub Releases）
+#    顺序固定：模型包 → 安装包/签名 → 应用文件树/补丁 → 增量清单+签名 → 匿名校验 → 最后换 latest.json
+#    模型包按内容哈希寻址：地址上已有同一份内容就跳过上传，但仍会下载校验；
+#    清单里声明的 GitHub 备用资产缺失时会自动补建，并做匿名下载校验。
 powershell -File scripts\publish_release.ps1 -Version X.Y.Z
 ```
 
@@ -214,8 +218,8 @@ powershell -File scripts\publish_release.ps1 -Version X.Y.Z
 （幂等，之后启动跳过）→ 后端加载 fp32 模型（日志 `loaded bge-small-zh-v1.5（model.onnx…）`）
 → 在「设置 → 凭据」填入 API Key 即可开始对话。
 
-> 现状（M1 之后、M2 之前）：安装包不再内置模型，壳启动时也没有模型包可拿 ——
-> 新装机器会退回 BM25（日志写明原因）。模型包的自动下载在 M2 落地。
+> 现状：安装包不含模型；首启后台下载 + 热接（见上一节）。下载完成前后端一直可用，
+> 区别只是检索走向量还是关键词（日志 `model_pack` / `onnx embedding backend` 两处会写明）。
 
 只用 **fp32**（`model.onnx`，90.5MB，无量化损失）；2026-11-30 起不做档位切换。
 

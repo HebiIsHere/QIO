@@ -11,10 +11,34 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+const packMocks = vi.hoisted(() => ({
+  readModelPackStatus: vi.fn(),
+  listenModelPackProgress: vi.fn(),
+  listenModelPackReady: vi.fn(),
+  installModelPack: vi.fn(),
+  readLocalModelStatus: vi.fn(),
+  reloadLocalModel: vi.fn(),
+}));
+
+vi.mock("../../../services/modelPack", () => ({
+  readModelPackStatus: packMocks.readModelPackStatus,
+  listenModelPackProgress: packMocks.listenModelPackProgress,
+  listenModelPackReady: packMocks.listenModelPackReady,
+  installModelPack: packMocks.installModelPack,
+}));
+
+vi.mock("../../../services/localModel", () => ({
+  readLocalModelStatus: packMocks.readLocalModelStatus,
+  reloadLocalModel: packMocks.reloadLocalModel,
+}));
+
 import SetupIncompleteNotice, {
   SETUP_INCOMPLETE_NOTICE_KEY,
   SETUP_INCOMPLETE_SHOWN_KEY,
+  MODEL_PACK_NOTICE_KEY,
+  MODEL_PACK_SHOWN_KEY,
 } from "../SetupIncompleteNotice.vue";
+import { useModelPackStore } from "../../../stores/modelPack";
 import { useOnboardingStore } from "../../../stores/onboarding";
 import { useNotificationsStore, noticeActivation } from "../../../stores/notifications";
 import { useModalArbiterStore } from "../../../stores/modalArbiter";
@@ -46,9 +70,68 @@ async function mountNotice() {
 beforeEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
+  vi.clearAllMocks();
+  packMocks.readModelPackStatus.mockResolvedValue(null);
+  packMocks.readLocalModelStatus.mockResolvedValue(null);
+  packMocks.listenModelPackProgress.mockResolvedValue(() => {});
+  packMocks.listenModelPackReady.mockResolvedValue(() => {});
 });
 
 describe("初始设置未完成轻提醒", () => {
+  it("模型包未就绪且向导没开着：入队一条轻提醒，点它打开引导（不另做一套 toast）", async () => {
+    // 初始设置已经完成：只剩「模型包没下」这一条待办，避免两条通知互相排队
+    stubStatus({ done: true });
+    packMocks.readModelPackStatus.mockResolvedValue({
+      ready: false,
+      state: "not-ready",
+      name: "bge-small-zh-v1.5",
+      variant: "fp32",
+      version: "9e1a582d241c",
+      detail: "未就位",
+      downloaded: 0,
+      total: 55370028,
+      error: "",
+    });
+    const { w } = await mountNotice();
+    const onboarding = useOnboardingStore();
+    const modelPack = useModelPackStore();
+    const notifications = useNotificationsStore();
+    await onboarding.load();
+    await modelPack.refresh();
+    await flushPromises();
+
+    expect(notifications.activeKey).toBe(MODEL_PACK_NOTICE_KEY);
+    const activate = noticeActivation(notifications.active);
+    activate?.();
+    expect(onboarding.showWizard).toBe(true);
+    w.unmount();
+  });
+
+  it("模型包已就绪：不提醒", async () => {
+    stubStatus({ done: true });
+    packMocks.readModelPackStatus.mockResolvedValue({
+      ready: true,
+      state: "ok",
+      name: "bge-small-zh-v1.5",
+      variant: "fp32",
+      version: "9e1a582d241c",
+      detail: "已就位",
+      downloaded: 0,
+      total: 55370028,
+      error: "",
+    });
+    const { w } = await mountNotice();
+    const onboarding = useOnboardingStore();
+    const modelPack = useModelPackStore();
+    const notifications = useNotificationsStore();
+    await onboarding.load();
+    await modelPack.refresh();
+    await flushPromises();
+
+    expect(notifications.activeKey).not.toBe(MODEL_PACK_NOTICE_KEY);
+    w.unmount();
+  });
+
   it("未完成且已允许进主页：入队并在真正显示时写「已显示过」", async () => {
     stubStatus();
     const { w } = await mountNotice();

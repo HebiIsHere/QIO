@@ -101,6 +101,53 @@ impl UpdateManifest {
     }
 }
 
+/// 比较两个版本号：按 `.` 分段，两段都是数字时按数值比，否则按字符串比。
+///
+/// 返回 -1 / 0 / 1。只用于「增量清单的版本是不是更高」这一类判断；
+/// QIO 的版本号是纯数字段（0.3.6 / 0.3.10），预发布后缀按字符串比较，不做语义排序。
+pub fn compare_versions(a: &str, b: &str) -> i32 {
+    let left: Vec<&str> = a.trim().split('.').collect();
+    let right: Vec<&str> = b.trim().split('.').collect();
+    let len = left.len().max(right.len());
+    for i in 0..len {
+        let x = left.get(i).copied().unwrap_or("0");
+        let y = right.get(i).copied().unwrap_or("0");
+        let ord = match (x.parse::<u64>(), y.parse::<u64>()) {
+            (Ok(nx), Ok(ny)) => nx.cmp(&ny),
+            _ => x.cmp(y),
+        };
+        if ord != std::cmp::Ordering::Equal {
+            return if ord == std::cmp::Ordering::Less { -1 } else { 1 };
+        }
+    }
+    0
+}
+
+/// 增量更新只允许装「用户确认过的那个版本，且它比本机已装版本新」。
+///
+/// 这两条都不是「防御性编程」：清单与整包入口是两条独立发布路径，前者滞后时
+/// 客户端会拿着过期清单去装另一个版本；清单版本等于/低于本机时则是一次降级。
+/// 任何一条不成立都返回错误，由调用方回退整包（绝不静默换版本）。
+pub fn check_target_version(
+    manifest_version: &str,
+    expected_version: Option<&str>,
+    current_version: &str,
+) -> Result<(), String> {
+    if let Some(expected) = expected_version.map(str::trim).filter(|v| !v.is_empty()) {
+        if compare_versions(manifest_version, expected) != 0 {
+            return Err(format!(
+                "增量清单的版本是 {manifest_version}，界面显示的是 {expected}：放弃增量，改为整包"
+            ));
+        }
+    }
+    if compare_versions(manifest_version, current_version) <= 0 {
+        return Err(format!(
+            "增量清单的版本是 {manifest_version}，不高于本机已安装的 {current_version}：放弃增量，改为整包"
+        ));
+    }
+    Ok(())
+}
+
 /// 解析并校验 `qio-update.json`。
 pub fn parse_manifest(json: &str) -> Result<UpdateManifest, String> {
     let value: serde_json::Value =
@@ -449,6 +496,32 @@ mod tests {
         assert!(manifest.files.iter().all(|f| !f.urls.is_empty()));
         // 生成脚本必须产出无 BOM 的 UTF-8
         assert!(!text.starts_with('﻿'), "清单不能带 BOM");
+    }
+
+    #[test]
+    fn compares_versions_numerically() {
+        assert_eq!(compare_versions("0.3.7", "0.3.7"), 0);
+        assert_eq!(compare_versions("0.3.10", "0.3.9"), 1);
+        assert_eq!(compare_versions("0.3.6", "0.3.10"), -1);
+        assert_eq!(compare_versions("0.4", "0.3.9"), 1);
+        assert_eq!(compare_versions(" 0.3.7 ", "0.3.7"), 0);
+    }
+
+    /// 增量只允许装「界面确认过的版本」且「比本机新」：两条都不成立时给可读原因。
+    #[test]
+    fn target_version_rules() {
+        assert!(check_target_version("0.3.7", Some("0.3.7"), "0.3.6").is_ok());
+        assert!(check_target_version("0.3.7", None, "0.3.6").is_ok());
+        // 空字符串 == 没有确认目标（老调用方），不参与比对
+        assert!(check_target_version("0.3.7", Some("  "), "0.3.6").is_ok());
+
+        let mismatch = check_target_version("0.3.6", Some("0.3.7"), "0.3.5").unwrap_err();
+        assert!(mismatch.contains("界面显示的是 0.3.7"), "实际：{mismatch}");
+
+        // 不高于本机：0.3.6 装到 0.3.6 上、或 0.3.5 装到 0.3.6 上，都拒绝
+        assert!(check_target_version("0.3.6", Some("0.3.6"), "0.3.6").is_err());
+        let older = check_target_version("0.3.5", None, "0.3.6").unwrap_err();
+        assert!(older.contains("不高于本机"), "实际：{older}");
     }
 
     /// 真实产物验签：只有设置了 QIO_TEST_SIGNED_ARTIFACT 才会跑（默认不读 100MB 级文件）。

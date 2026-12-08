@@ -66,6 +66,7 @@ ENV_TIMESTAMP_MODE = "QIO_SIGN_TIMESTAMP_MODE"
 ENV_DIGEST = "QIO_SIGN_DIGEST"
 ENV_SIGNTOOL = "QIO_SIGNTOOL"
 ENV_CERT_STORE = "QIO_SIGN_CERT_STORE"
+ENV_UNSIGNED = "QIO_UNSIGNED_RELEASE"
 ENV_UPDATER_KEY_PATH = "TAURI_SIGNING_PRIVATE_KEY_PATH"
 ENV_UPDATER_KEY_PASSWORD = "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
 
@@ -332,6 +333,15 @@ class SigningConfig:
 
     def describe(self) -> dict:
         """可安全写进日志/plan 的描述；永不包含口令。"""
+        if self.method == "none":
+            return {
+                "method": "none",
+                "credential": "无（unsigned-release：本版不做 Authenticode，与 0.3.5/0.3.6 一致）",
+                "timestamp_url": "",
+                "timestamp_mode": "",
+                "digest": "",
+                "signtool": "",
+            }
         if self.method == "store":
             credential = f"证书存储指纹 {self.cert_thumbprint}（store={self.cert_store}）"
         else:
@@ -346,9 +356,17 @@ class SigningConfig:
         }
 
 
+def _is_unsigned_release(env: Mapping[str, str]) -> bool:
+    return str(env.get(ENV_UNSIGNED) or "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def load_config(env: Mapping[str, str] | None = None) -> SigningConfig:
     """正式模式必须解析出签名材料；缺什么就明确报什么（绝不静默出未签名包）。"""
     env = os.environ if env is None else env
+    if _is_unsigned_release(env):
+        # 显式选择了「无 Authenticode 发布」（与 0.3.5/0.3.6 一致）：
+        # 这条路必须由调用方用开关打开，且构建/发布都会把它记进产物与台账。
+        return SigningConfig(method="none", signtool="")
     thumbprint = str(env.get(ENV_THUMBPRINT) or "").strip()
     pfx_path = str(env.get(ENV_PFX_PATH) or "").strip()
     pfx_password = env.get(ENV_PFX_PASSWORD)
@@ -427,6 +445,18 @@ def sign_path(
     if not path.is_file():
         raise SigningError(f"待签文件不存在：{path}")
     before = sha256_file(path)
+    if config.method == "none":
+        log(f"跳过 Authenticode 签名 {label or path.name}：unsigned-release（显式无签名发布）")
+        return {
+            "label": label or path.name,
+            "path": str(path),
+            "sha256_before": before,
+            "sha256_after": before,
+            "verification": {
+                "state": "SKIPPED",
+                "detail": "unsigned-release：本版显式不做 Authenticode 签名（与 0.3.5/0.3.6 一致）",
+            },
+        }
     log(f"Authenticode 签名 {label or path.name}：{path}")
     cmd = [config.signtool] + config.sign_args(path)
     proc = _run(runner, cmd)
@@ -564,12 +594,14 @@ def build_plan(
     env: Mapping[str, str] | None = None,
 ) -> dict:
     repo = Path(repo)
-    if mode not in ("formal", "unsigned-test"):
+    if mode not in ("formal", "unsigned-test", "unsigned-release"):
         raise SigningError(f"未知构建模式：{mode}")
     env = os.environ if env is None else env
     config = None
-    if mode == "formal":
+    if mode in ("formal", "unsigned-release"):
         config = load_config(env)
+    does_authenticode = mode == "formal"
+    has_updater = mode in ("formal", "unsigned-release")
 
     signing = config.describe() if config else None
     steps: list[dict] = [
@@ -589,7 +621,7 @@ def build_plan(
     ]
     order = ["build-model", "build-runtime", "build-sidecar"]
     next_order = 4
-    if config:
+    if does_authenticode:
         steps += [
             {
                 "order": next_order,
@@ -641,20 +673,24 @@ def build_plan(
                     "command": "release_signing.py sign-tauri-binary --path %1",
                     "when": "NSIS 打包之前",
                 }
-                if config
+                if does_authenticode
                 else None
             ),
         }
     )
     order.append("tauri-build")
     next_order += 1
-    if config:
+    if has_updater:
         steps += [
             {
                 "order": next_order,
                 "id": "sign-installer",
                 "artifact": "最终 QIO_*_x64-setup.exe",
-                "mechanism": "Authenticode + 时间戳",
+                "mechanism": (
+                    "Authenticode + 时间戳"
+                    if does_authenticode
+                    else "跳过（unsigned-release：不签 Windows 发布者）"
+                ),
                 "when": "NSIS 补丁与编译全部完成之后",
             },
             {
@@ -695,7 +731,12 @@ def build_plan(
         "notes": (
             "正式模式：任何一步缺材料/验签失败都必须让构建失败。"
             if mode == "formal"
-            else "未签名测试产物：不生成 .sig/latest.json，不能发布。"
+            else (
+                "无 Authenticode 发布：不签 Windows 发布者，但会生成更新签名与 latest.json，"
+                "可发布（与 0.3.5/0.3.6 一致）。"
+                if mode == "unsigned-release"
+                else "未签名测试产物：不生成 .sig/latest.json，不能发布。"
+            )
         ),
     }
 
@@ -743,7 +784,8 @@ def _build_manifest(
         "installer_sha256": sha256_file(installer),
         "installer_bytes": installer.stat().st_size,
         "sidecar": _summarize_artifact(sidecar) if sidecar else None,
-        "updater_artifacts": signing == "signed",
+        # 两种可发布产物都带更新签名（unsigned-release 只是没有 Windows 发布者签名）。
+        "updater_artifacts": signing in ("signed", "unsigned-release"),
         "config_overrides": overrides,
         "signing": signing,
         "authenticode": authenticode,
@@ -776,7 +818,7 @@ def finalize_release(
     dist = Path(dist)
     repo = Path(repo)
     env = os.environ if env is None else env
-    if mode not in ("formal", "unsigned-test"):
+    if mode not in ("formal", "unsigned-test", "unsigned-release"):
         raise SigningError(f"未知构建模式：{mode}")
     if not installer.is_file():
         raise SigningError(f"找不到安装器：{installer}")
@@ -822,22 +864,35 @@ def finalize_release(
             "warning": "unsigned-test：不可发布；未生成 updater .sig/latest.json",
         }
 
-    config = load_config(env)
     order: list[str] = []
-    log("== 安装器 Authenticode 签名（NSIS 编译完成之后） ==")
-    installer_auth = sign_path(config, installer, runner=runner, log=log, label="installer")
-    order.append("sign-installer")
+    if mode == "unsigned-release":
+        # 显式无签名发布：不签安装器、也不核对入包前的签名；更新签名（minisign）照常重建。
+        log("== 跳过安装器 Authenticode（unsigned-release：与 0.3.5/0.3.6 一致） ==")
+        installer_auth = {
+            "sha256_before": sha256_file(installer),
+            "verification": {
+                "state": "SKIPPED",
+                "detail": "unsigned-release：本版显式不做 Authenticode 签名",
+            },
+        }
+        payload_auth: dict[str, dict] = {}
+        order.append("skip-authenticode")
+    else:
+        config = load_config(env)
+        log("== 安装器 Authenticode 签名（NSIS 编译完成之后） ==")
+        installer_auth = sign_path(config, installer, runner=runner, log=log, label="installer")
+        order.append("sign-installer")
 
-    payload_auth: dict[str, dict] = {}
-    for label, path in (verify_artifacts or {}).items():
-        result = inspect_authenticode(path, signtool=config.signtool, runner=runner)
-        if result["state"] != "PASS":
-            raise SigningError(
-                f"打包所用 {label} 没有可信 Authenticode 签名：{result['detail']}"
-            )
-        payload_auth[label] = result
-        log(f"  已核对 {label} 的 Authenticode：{Path(path).name}")
-    order.append("verify-payload-authenticode")
+        payload_auth = {}
+        for label, path in (verify_artifacts or {}).items():
+            result = inspect_authenticode(path, signtool=config.signtool, runner=runner)
+            if result["state"] != "PASS":
+                raise SigningError(
+                    f"打包所用 {label} 没有可信 Authenticode 签名：{result['detail']}"
+                )
+            payload_auth[label] = result
+            log(f"  已核对 {label} 的 Authenticode：{Path(path).name}")
+        order.append("verify-payload-authenticode")
 
     sig_path = installer.with_name(installer.name + ".sig")
     updater = regenerate_updater_signature(
@@ -892,7 +947,7 @@ def finalize_release(
         commit=commit,
         bundles=bundles,
         sidecar=sidecar_path,
-        signing="signed",
+        signing=("unsigned-release" if mode == "unsigned-release" else "signed"),
         overrides={},
         authenticode={
             "installer": installer_auth["verification"],
@@ -922,6 +977,7 @@ def finalize_release(
         "latest_json": str(latest_path),
         "signing_order": order,
         "authenticode": manifest["authenticode"],
+        "authenticode_skipped": mode == "unsigned-release",
     }
 
 
@@ -1033,7 +1089,9 @@ def main(argv: list[str] | None = None) -> int:
 
     plan = sub.add_parser("plan", help="输出签名顺序计划（不构建）")
     plan.add_argument("--repo", default=str(repo_default))
-    plan.add_argument("--mode", choices=("formal", "unsigned-test"), default="formal")
+    plan.add_argument(
+        "--mode", choices=("formal", "unsigned-test", "unsigned-release"), default="formal"
+    )
     plan.set_defaults(func=_cmd_plan)
 
     check = sub.add_parser("check-config", help="校验签名材料是否齐全（缺什么明确报什么）")
@@ -1051,7 +1109,9 @@ def main(argv: list[str] | None = None) -> int:
     finalize.add_argument("--installer", required=True)
     finalize.add_argument("--dist", required=True)
     finalize.add_argument("--version", required=True)
-    finalize.add_argument("--mode", choices=("formal", "unsigned-test"), default="formal")
+    finalize.add_argument(
+        "--mode", choices=("formal", "unsigned-test", "unsigned-release"), default="formal"
+    )
     finalize.add_argument("--repo", default=str(repo_default))
     finalize.add_argument("--notes-url")
     finalize.add_argument("--commit", default="")

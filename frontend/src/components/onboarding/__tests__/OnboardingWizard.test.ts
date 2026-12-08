@@ -109,12 +109,15 @@ function mountWizard(status: Record<string, unknown> = {}) {
 }
 
 async function toProfile(wrapper: ReturnType<typeof mountWizard>) {
-  // 欢迎 → 连接模型（老用户可以跳过）→ 认识你
+  // 欢迎 → 连接模型（老用户可以跳过）→ 本地模型（可稍后再说）→ 认识你
   await wrapper.find(".onboarding-actions .primary").trigger("click");
   const skip = wrapper.find(".onboarding-actions .skip");
   if (skip.exists()) await skip.trigger("click");
   // 已有可用密钥时「跳过」与主按钮合并，主按钮就是「下一步」
   else await wrapper.find(".onboarding-actions .credential-primary").trigger("click");
+  await flushPromises();
+  // 本地模型这一步不阻塞：直接下一步
+  await wrapper.find(".onboarding-actions .primary").trigger("click");
   await flushPromises();
 }
 
@@ -125,10 +128,10 @@ describe("首次引导向导 v2", () => {
     localStorage.clear();
   });
 
-  it("七步进度条，首屏是欢迎页", async () => {
+  it("八步进度条，首屏是欢迎页", async () => {
     const w = mountWizard();
     await flushPromises();
-    expect(w.findAll(".onboarding-steps .step")).toHaveLength(7);
+    expect(w.findAll(".onboarding-steps .step")).toHaveLength(8);
     expect(w.find(".onboarding-steps .step.current").attributes("aria-current")).toBe("step");
     expect(w.find(".onboarding-actions .primary").text()).toBe("开始设置");
     expect(api.markOnboardingSeen).toHaveBeenCalledTimes(1);
@@ -164,7 +167,8 @@ describe("首次引导向导 v2", () => {
     // 保存通过就自动进入下一步：同一个按钮同时完成保存与前进
     // （「已保存，模型可用」这段反馈由 CredentialForm 自己的用例守着；
     //   引导页这里成功后立刻换步，所以状态区只会在瞬间出现）
-    expect(w.find(".onboarding-steps .step.current").text()).toContain("认识你");
+    // 保存通过后进入「本地模型」一步（下载不阻塞，可稍后再说）
+    expect(w.find(".onboarding-steps .step.current").text()).toContain("本地模型");
     expect(w.find(".onboarding-body .btn-submit").exists()).toBe(false);
   });
 
@@ -209,6 +213,9 @@ describe("首次引导向导 v2", () => {
     expect(w.find(".onboarding-actions .skip").exists()).toBe(false);
     await w.find(".onboarding-actions .credential-primary").trigger("click");
     await flushPromises();
+    expect(w.find(".onboarding-steps .step.current").text()).toContain("本地模型");
+    await w.find(".onboarding-actions .primary").trigger("click");
+    await flushPromises();
     expect(w.find(".onboarding-steps .step.current").text()).toContain("认识你");
   });
 
@@ -231,6 +238,9 @@ describe("首次引导向导 v2", () => {
     const skip = w.find(".onboarding-actions .skip");
     expect(skip.exists()).toBe(true);
     await skip.trigger("click");
+    await flushPromises();
+    expect(w.find(".onboarding-steps .step.current").text()).toContain("本地模型");
+    await w.find(".onboarding-actions .primary").trigger("click");
     await flushPromises();
     expect(w.find(".onboarding-steps .step.current").text()).toContain("认识你");
   });
@@ -271,7 +281,10 @@ describe("首次引导向导 v2", () => {
     await w.find(".onboarding-actions .primary").trigger("click"); // → 连接模型
     expect(w.text()).toContain("已有一把通过验证的密钥");
 
-    await w.find(".onboarding-actions .credential-primary").trigger("click"); // → 认识你
+    await w.find(".onboarding-actions .credential-primary").trigger("click"); // → 本地模型
+    await flushPromises();
+    expect(w.find(".onboarding-steps .step.current").text()).toContain("本地模型");
+    await w.find(".onboarding-actions .primary").trigger("click"); // → 认识你
     await flushPromises();
     expect(w.find(".onboarding-steps .step.current").text()).toContain("认识你");
   });

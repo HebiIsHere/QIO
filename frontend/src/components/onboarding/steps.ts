@@ -1,10 +1,14 @@
 /**
- * 首次引导的六步元数据（spec 2026-08-18-onboarding-design §2）。
- * 顺序即向导顺序：欢迎 → 连接模型 → 认识你 → 偏好 → 目标 → 完成。
+ * 首次引导的步骤元数据（spec 2026-08-18-onboarding-design §2）。
+ * 顺序即向导顺序：欢迎 → 连接模型 → 本地模型 → 认识你 → 偏好 → 目标 → 追问 → 核对并完成。
+ *
+ * 「本地模型」是 2026-12-08 加的：下载失败也不阻塞（可以稍后再说），
+ * 所以它不参与「核对前什么都不写」的提交事务，只负责展示进度与触发下载/热接。
  */
 export type StepKey =
   | "welcome"
   | "credential"
+  | "local-model"
   | "profile"
   | "preference"
   | "goal"
@@ -14,6 +18,7 @@ export type StepKey =
 export const ONBOARDING_STEPS: { key: StepKey; title: string }[] = [
   { key: "welcome", title: "欢迎" },
   { key: "credential", title: "连接模型" },
+  { key: "local-model", title: "本地模型" },
   { key: "profile", title: "认识你" },
   { key: "preference", title: "偏好" },
   { key: "goal", title: "目标" },

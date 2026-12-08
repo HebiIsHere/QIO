@@ -14,12 +14,24 @@ import { inTauriShell } from "./desktop";
 
 export interface ModelPackStatus {
   ready: boolean;
-  /** ok / not-ready / no-manifest / invalid-manifest */
+  /**
+   * ok / not-ready / downloading / paused / failed / no-manifest / invalid-manifest
+   *
+   * - downloading：此刻有装包任务在跑（壳里的单飞闸）；
+   * - paused：有断点文件、没在跑（下次可以续传）；
+   * - failed：上次失败，原始原因在 error 里。
+   */
   state: string;
   name: string;
   variant: string;
   version: string;
   detail: string;
+  /** 断点文件已有字节（0 = 没有断点） */
+  downloaded: number;
+  /** 清单里的整包体积（界面据此算百分比） */
+  total: number;
+  /** 最近一次失败原因（空 = 没有失败过） */
+  error: string;
 }
 
 export interface ModelPackOutcome {

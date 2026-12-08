@@ -15,34 +15,49 @@
 export const SETUP_INCOMPLETE_NOTICE_KEY = "setup-incomplete:v1";
 /** 「确实显示过」的本地标记（现有 localStorage 键风格；换版本时可加后缀升级）。 */
 export const SETUP_INCOMPLETE_SHOWN_KEY = "qio.onboarding.setup-notice-shown-v1";
+/** 本地模型包还没就绪时的轻提醒（与上一条共用同一个通知出口，不新做一套 toast）。 */
+export const MODEL_PACK_NOTICE_KEY = "model-pack-pending:v1";
+export const MODEL_PACK_SHOWN_KEY = "qio.model-pack.notice-shown-v1";
 </script>
 
 <script setup lang="ts">
 import { onBeforeUnmount, watch } from "vue";
 import { useOnboardingStore } from "../../stores/onboarding";
+import { useModelPackStore } from "../../stores/modelPack";
 import { useNotificationsStore } from "../../stores/notifications";
 
 const SETUP_INCOMPLETE_NOTICE_KEY = "setup-incomplete:v1";
 const SETUP_INCOMPLETE_SHOWN_KEY = "qio.onboarding.setup-notice-shown-v1";
+const MODEL_PACK_NOTICE_KEY = "model-pack-pending:v1";
+const MODEL_PACK_SHOWN_KEY = "qio.model-pack.notice-shown-v1";
 
 const onboarding = useOnboardingStore();
+const modelPack = useModelPackStore();
 const notifications = useNotificationsStore();
 
 /** 本组件生命周期内是否已经入过队（避免 watch 反复触发产生重复入队）。 */
 let enqueued = false;
+let modelEnqueued = false;
 
-function readShownFlag(): boolean {
+/** 模型包是否「还没就绪、但用户该知道」：只认会自己消失的临时态，终态不骚扰。 */
+function modelPending(): boolean {
+  const status = modelPack.status;
+  if (!status || status.ready) return false;
+  return ["not-ready", "paused", "failed"].includes(status.state);
+}
+
+function readShownFlag(key: string = SETUP_INCOMPLETE_SHOWN_KEY): boolean {
   try {
-    return localStorage.getItem(SETUP_INCOMPLETE_SHOWN_KEY) === "1";
+    return localStorage.getItem(key) === "1";
   } catch {
     // 读不到 localStorage（隐私模式等）：本次仍可提醒一次，只是跨重启去重会失效
     return false;
   }
 }
 
-function persistShownFlag(): void {
+function persistShownFlag(key: string = SETUP_INCOMPLETE_SHOWN_KEY): void {
   try {
-    localStorage.setItem(SETUP_INCOMPLETE_SHOWN_KEY, "1");
+    localStorage.setItem(key, "1");
   } catch {
     /* 存不下只影响下次启动的默认值 */
   }
@@ -83,10 +98,37 @@ function continueSetup(): void {
   onboarding.reopen();
 }
 
+/** 第一次读不到状态时也给一次机会：模型包状态是异步读回来的。 */
+function maybeEnqueueModel(): void {
+  if (modelEnqueued || !modelPending() || onboarding.showWizard) return;
+  if (readShownFlag(MODEL_PACK_SHOWN_KEY)) return;
+  modelEnqueued = true;
+  notifications.enqueue({
+    key: MODEL_PACK_NOTICE_KEY,
+    kind: "setup_incomplete",
+    text: "本地检索模型还没下载",
+    mergeable: false,
+    focus: false,
+    stillRelevant: () => modelPending() && !onboarding.showWizard,
+    onActivate: () => {
+      notifications.dismiss(MODEL_PACK_NOTICE_KEY);
+      // 复用同一套引导：里面就有「本地模型」这一步（进度 / 重试 / 稍后再说）。
+      onboarding.reopen();
+    },
+  });
+}
+
 // 完成状态可能在任意时刻到达（后端 load / 用户完成设置 / 关闭向导）。
 watch(
   () => [onboarding.loaded, onboarding.status?.done, onboarding.showWizard] as const,
   () => maybeEnqueue(),
+  { immediate: true },
+);
+
+// 模型包状态同样是异步的：就绪 / 失败 / 开始下载都会改变可用性。
+watch(
+  () => [modelPack.loaded, modelPack.ready, modelPack.status?.state, onboarding.showWizard] as const,
+  () => maybeEnqueueModel(),
   { immediate: true },
 );
 
@@ -95,6 +137,9 @@ watch(
   () => notifications.activeKey,
   (key) => {
     if (key === SETUP_INCOMPLETE_NOTICE_KEY && !readShownFlag()) persistShownFlag();
+    if (key === MODEL_PACK_NOTICE_KEY && !readShownFlag(MODEL_PACK_SHOWN_KEY)) {
+      persistShownFlag(MODEL_PACK_SHOWN_KEY);
+    }
   },
 );
 
@@ -102,6 +147,7 @@ onBeforeUnmount(() => {
   // 离开时不要把这条通知留在队列里（它不是任务失败，没有重放价值）。
   try {
     notifications.dismiss(SETUP_INCOMPLETE_NOTICE_KEY);
+    notifications.dismiss(MODEL_PACK_NOTICE_KEY);
   } catch {
     /* store 已销毁时忽略 */
   }

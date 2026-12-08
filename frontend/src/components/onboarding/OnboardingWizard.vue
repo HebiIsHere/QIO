@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * 首次引导 v2：七步向导（欢迎 / 连接模型 / 认识你 / 偏好 / 目标 / 追问 / 核对并完成）。
+ * 首次引导 v2：八步向导（欢迎 / 连接模型 / 本地模型 / 认识你 / 偏好 / 目标 / 追问 / 核对并完成）。
+ * 「本地模型」可跳过：下载失败只影响语义检索，应用照常可用。
  *
  * 三条硬性规则（来自产品决策）：
  * - **核对之前什么都不写**：所有输入只存在这里，走完最后一步确认后才一次性提交；
@@ -14,6 +15,7 @@ import { useOnboardingStore } from "../../stores/onboarding";
 import { api, type CredentialMeta, type OnboardingSubmitPayload, type VerifyReport } from "../../services/api";
 import { getTheme, setTheme, type Theme } from "../../utils/theme";
 import CredentialForm from "../credentials/CredentialForm.vue";
+import LocalModelStep from "./LocalModelStep.vue";
 import QConfirm from "../ui/QConfirm.vue";
 import QInput from "../ui/QInput.vue";
 import QIconButton from "../ui/QIconButton.vue";
@@ -676,6 +678,15 @@ async function finish() {
           <p v-if="credentialSaved && credentialReport?.ok" class="note ok">
             已保存，模型可用；用途：{{ usageSummary(credentialSaved.tags) }}。
           </p>
+        </section>
+
+        <section v-else-if="step === 'local-model'" class="panel">
+          <h2>本地模型</h2>
+          <p class="hint">
+            QIO 的记忆检索、话题判定与工具挑选默认用本地语义模型（bge-small-zh-v1.5）。
+            不装也能用：会退回关键词匹配，只是记得没那么准。可以现在下载，也可以稍后在设置里继续。
+          </p>
+          <LocalModelStep />
         </section>
 
         <section v-else-if="step === 'profile'" class="panel">

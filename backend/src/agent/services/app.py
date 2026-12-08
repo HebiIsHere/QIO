@@ -1492,6 +1492,65 @@ class AppContext:
             return onnx
         return None
 
+    # -- 本地模型热接（模型包下载完成后无需重启） ---------------------------
+
+    def embedding_status(self) -> dict:
+        """当前**进程内**生效的召回后端（只读事实，不读文件、不联网）。
+
+        注意与桌面壳的 `qio_model_pack_status` 的区别：那个回答「磁盘上有没有
+        模型包」，这个回答「这个后端进程现在到底用的是什么」——两者会不一致
+        （模型刚下完、还没热接），界面要能区分。
+        """
+        embedding = self.embedding
+        active = embedding is not None and embedding.available()
+        return {
+            "enabled": bool(active),
+            "backend": "onnx" if active else "bm25",
+            "model": str(getattr(embedding, "model_name", "") or ""),
+            "identity": str(getattr(embedding, "model_identity", "") or ""),
+            "dims": int(getattr(embedding, "dims", 0) or 0),
+            "docs": len(getattr(self.selector, "_docs", []) or []),
+        }
+
+    def _embedding_reload_result(self, *, changed: bool, reason: str) -> dict:
+        result = self.embedding_status()
+        result["changed"] = changed
+        result["reason"] = reason
+        return result
+
+    def reload_embedding(self) -> dict:
+        """把已经就位的本地模型热接进当前进程；幂等。
+
+        三步：重建后端 → 换掉所有持有者的引用 → 用新后端重建召回索引。
+
+        为什么必须一次换全：检索、话题判定、工具路由、实体卡片向量各自持有一份
+        引用（见 __init__ 的构造点），漏掉任何一个都会出现「检索用向量、判定用
+        BM25」的混合状态，从界面上看不出来但结果不可信。
+
+        代价：首次热接要把没有向量缓存的文档嵌入一遍（一次性的，之后命中
+        `embeddings` 表）。这一步在事件循环上同步执行 —— 与启动时的
+        `_refresh_selector` 同一条路径、同一份代价，不额外引入线程碰共享连接。
+
+        失败（模型缺失/加载失败）保持现状返回 enabled=False，绝不把 BM25 索引打坏。
+        """
+        current = self.embedding
+        if current is not None and current.available():
+            return self._embedding_reload_result(changed=False, reason="already-active")
+
+        backend = self._build_embedding_backend()
+        if backend is None or not backend.available():
+            return self._embedding_reload_result(changed=False, reason="model-missing")
+
+        self.embedding = backend
+        self.predictor.embedding = backend
+        self.memory_lifecycle.embedding = backend
+        self.tool_router.embedding = backend
+        # 工具描述向量按「后端身份 + 文本」缓存：不失效会继续用旧后端的向量比。
+        self.tool_router.invalidate()
+        self.services.register("embedding", backend)
+        self.selector.swap_recall(backend)
+        return self._embedding_reload_result(changed=True, reason="loaded")
+
     # -- 对话页任务栏：子任务展示记录 -------------------------------------
 
     def _on_subagent_task_change(self, record) -> None:

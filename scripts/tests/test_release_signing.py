@@ -378,3 +378,52 @@ def test_finalize_unsigned_test_has_no_sig_or_latest(tmp_path: Path):
     assert manifest["updater_artifacts"] is False
     assert manifest["config_overrides"] == {"bundle": {"createUpdaterArtifacts": False}}
     assert "sign-installer" not in manifest["signing_order"]
+
+def test_finalize_unsigned_release_keeps_updater_signature_only(tmp_path: Path):
+    """无 Authenticode 发布：可发布、带更新签名、manifest 如实记录。"""
+    keypair = mv.generate_test_keypair()
+    repo = tmp_path / "repo"
+    conf_path = write_conf(repo, keypair)
+    dist = tmp_path / "dist"
+    installer = tmp_path / "QIO_9.9.9_x64-setup.exe"
+    installer.write_bytes(make_pe(payload=b"Nullsoft" + "9.9.9".encode("utf-16-le") + b"QIO" + b"x" * 128))
+
+    def updater_signer(artifact: Path, sig_path: Path):
+        sig_path.write_text(mv.sign_bytes_for_tests(keypair, artifact.read_bytes()), encoding="utf-8")
+
+    report = rs.finalize_release(
+        installer=installer,
+        dist=dist,
+        version="9.9.9",
+        mode="unsigned-release",
+        repo=repo,
+        commit="b" * 40,
+        tauri_conf=conf_path,
+        env={"QIO_UNSIGNED_RELEASE": "1"},
+        updater_signer=updater_signer,
+        now="2026-12-08T00:00:00Z",
+        log=lambda _m: None,
+    )
+
+    final_path = dist / installer.name
+    assert report["authenticode_skipped"] is True
+    assert report["authenticode"]["installer"]["state"] == "SKIPPED"
+    # 更新签名仍然对最终字节有效：无 Authenticode 不等于没有更新信任根
+    sig_text = (dist / (installer.name + ".sig")).read_text(encoding="utf-8")
+    assert mv.verify_file(keypair["public_key"], sig_text, final_path)["key_id"] == keypair["key_id"].hex()
+    latest = json.loads((dist / "latest.json").read_text(encoding="utf-8"))
+    assert latest["version"] == "9.9.9"
+    assert mv.verify_file(
+        keypair["public_key"],
+        latest["platforms"]["windows-x86_64"]["signature"],
+        final_path,
+    )["key_id"] == keypair["key_id"].hex()
+
+    manifest = json.loads((dist / (installer.name + ".build.json")).read_text(encoding="utf-8"))
+    assert manifest["signing"] == "unsigned-release"
+    assert manifest["updater_artifacts"] is True
+    assert manifest["authenticode"]["installer"]["state"] == "SKIPPED"
+    assert "sign-installer" not in manifest["signing_order"]
+    assert "skip-authenticode" in manifest["signing_order"]
+    assert "regenerate-updater-signature" in manifest["signing_order"]
+

@@ -406,10 +406,15 @@ async function tryIncrementalUpdate(
   invoke: Invoke,
   onProgress: (progress: UpdateProgress) => void,
   onStage?: (stage: UpdateStage) => void,
+  expectedVersion?: string,
 ): Promise<boolean> {
   let prepared: PreparedUpdate;
   try {
-    prepared = await invoke<PreparedUpdate>("qio_update_prepare");
+    // 把「界面上显示、用户确认过的版本」交给壳：壳比对增量清单，不一致或
+    // 不高于本机就直接报错，调用方下面的整包路径会接手（不会静默换版本）。
+    prepared = await invoke<PreparedUpdate>("qio_update_prepare", {
+      expectedVersion: expectedVersion?.trim() || null,
+    });
   } catch (error) {
     console.info("[qio] 增量更新不可用（回退整包）：", error);
     return false;
@@ -519,7 +524,14 @@ export async function tauriUpdaterApi(): Promise<UpdaterApi> {
     },
     downloadAndInstall: async (onProgress, options) => {
       // 0) 先试增量：成功就直接进入退出流程，失败再走下面的整包路径。
-      if (await tryIncrementalUpdate(invokeCommand, onProgress, options?.onStage)) {
+      if (
+        await tryIncrementalUpdate(
+          invokeCommand,
+          onProgress,
+          options?.onStage,
+          options?.expectedVersion,
+        )
+      ) {
         return;
       }
 

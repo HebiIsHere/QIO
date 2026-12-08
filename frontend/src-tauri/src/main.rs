@@ -457,7 +457,8 @@ fn prepare_models(app: &tauri::AppHandle) -> Option<PathBuf> {
     if !bundled.join("model_manifest.json").exists() {
         // 2026-12-01 起安装包不再内置模型，改为「独立模型包」形态（见 docs 设计 §1.2）。
         // 这里不阻塞启动：数据目录里已就绪就直接用；缺的话在后台下载，
-        // 装好后发事件给界面提示「重启后启用」，本轮仍可能退回关键词检索。
+        // 装好后发事件给界面，由前端调后端 `/api/local-model/reload` 热接
+        // （2026-12-08 起不需要重启应用），本轮仍可能先走关键词检索。
         eprintln!(
             "[qio] 安装包里没有内置模型（{}）：改为检查模型包",
             bundled.display()
@@ -508,10 +509,27 @@ fn ensure_model_pack_at_startup(app: &tauri::AppHandle) -> Option<PathBuf> {
         let install_dir = std::env::current_exe()
             .ok()
             .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()));
-        match model_pack::ensure_model_pack(&data, install_dir.as_deref(), &manifest) {
+        // 启动期下载也要发进度：首启向导要展示「常驻进度」，而它订阅的正是这条事件。
+        let progress_emitter = handle.clone();
+        let mut last = Instant::now() - Duration::from_secs(1);
+        let mut on_progress = |done: u64, total: u64| {
+            if done == total || last.elapsed() >= Duration::from_millis(200) {
+                last = Instant::now();
+                let _ = progress_emitter.emit(
+                    "qio://model-pack-progress",
+                    serde_json::json!({ "downloaded": done, "total": total }),
+                );
+            }
+        };
+        match model_pack::ensure_model_pack_with_progress(
+            &data,
+            install_dir.as_deref(),
+            &manifest,
+            &mut on_progress,
+        ) {
             Ok(outcome) => {
                 log::info!(
-                    "[qio] 模型包安装完成：{}（{} 字节，来源 {}）；重启后语义检索生效",
+                    "[qio] 模型包安装完成：{}（{} 字节，来源 {}）；界面收到事件后会热接后端",
                     outcome.reason,
                     outcome.bytes_used,
                     outcome.source
@@ -679,7 +697,11 @@ fn read_bundled_model_manifest(app: &tauri::AppHandle) -> Option<String> {
 #[tauri::command]
 fn qio_model_pack_status(app: tauri::AppHandle) -> model_pack::ModelPackStatus {
     let manifest = read_bundled_model_manifest(&app);
-    let status = model_pack::status_from_json(&data_dir(), manifest.as_deref());
+    let status = model_pack::status_with_live(
+        &data_dir(),
+        manifest.as_deref(),
+        model_pack::install_in_progress(),
+    );
     log::info!("[qio] 模型包状态：{}（{}）", status.state, status.detail);
     status
 }
@@ -755,8 +777,12 @@ fn updater_public_key(app: &tauri::AppHandle) -> Option<String> {
 #[tauri::command]
 async fn qio_update_prepare(
     app: tauri::AppHandle,
+    expected_version: Option<String>,
 ) -> Result<update_apply::PreparedUpdate, String> {
     let pubkey = updater_public_key(&app).ok_or("壳配置里没有 updater 公钥")?;
+    // 「界面上显示、用户确认过的版本」由前端传入；本机已装版本由壳自己给。
+    // 两个都对不上就不做增量，交给整包路径（整包那边还有一次同样的核对）。
+    let current_version = app.package_info().version.to_string();
     let data = data_dir();
     let install_dir = std::env::current_exe()
         .ok()
@@ -779,6 +805,8 @@ async fn qio_update_prepare(
             &install_dir,
             UPDATE_MANIFEST_URL,
             &pubkey,
+            expected_version.as_deref(),
+            &current_version,
             &mut on_progress,
         );
         match &result {

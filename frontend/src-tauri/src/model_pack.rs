@@ -14,6 +14,7 @@
 //! 3. 任何一步失败都只影响「语义检索是否可用」，绝不阻塞启动（调用方负责降级）。
 
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 清单里的一个文件。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,16 +189,96 @@ pub fn is_ready(data_dir: &Path, manifest: &PackManifest) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct ModelPackStatus {
     pub ready: bool,
-    /// `ok` / `no-manifest` / `invalid-manifest` / `not-ready`
+    /// `ok` / `no-manifest` / `invalid-manifest` / `not-ready` /
+    /// `downloading`（此刻有装包任务在跑）/ `paused`（有断点、没在跑）/
+    /// `failed`（上次失败，带 `error`）
     pub state: String,
     pub name: String,
     pub variant: String,
     pub version: String,
     pub detail: String,
+    /// 断点文件已有字节（0 = 没有断点）
+    pub downloaded: u64,
+    /// 清单里的整包体积（界面据此算百分比）
+    pub total: u64,
+    /// 最近一次失败原因（空 = 没有失败过；就绪时恒为空）
+    pub error: String,
+}
+
+/// 安装任务的单飞闸：同一时刻只允许一个装包任务。
+///
+/// 不加闸时，启动线程与用户在设置页点「下载模型包」会同时写同一个
+/// `.partial/<sha256>.zip`，两个写入者交错，最终必然整包校验失败。
+static INSTALLING: AtomicBool = AtomicBool::new(false);
+
+/// 装包任务是否正在跑（状态接口据此显示 `downloading`）。
+pub fn install_in_progress() -> bool {
+    INSTALLING.load(Ordering::SeqCst)
+}
+
+struct InstallGuard;
+
+fn acquire_install_guard() -> Option<InstallGuard> {
+    if INSTALLING.swap(true, Ordering::SeqCst) {
+        None
+    } else {
+        Some(InstallGuard)
+    }
+}
+
+impl Drop for InstallGuard {
+    fn drop(&mut self) {
+        INSTALLING.store(false, Ordering::SeqCst);
+    }
+}
+
+/// 断点文件路径（与 `download_pack` 写的位置必须一致）。
+fn partial_zip_path(data_dir: &Path, manifest: &PackManifest) -> PathBuf {
+    data_dir
+        .join("models")
+        .join(".partial")
+        .join(format!("{}.zip", manifest.sha256))
+}
+
+/// 最近一次安装失败的原因（落盘，跨重启可见）。
+fn last_error_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("models").join(".last-error.txt")
+}
+
+fn read_last_error(data_dir: &Path) -> String {
+    std::fs::read_to_string(last_error_path(data_dir))
+        .map(|text| text.trim().to_string())
+        .unwrap_or_default()
+}
+
+fn record_last_error(data_dir: &Path, message: &str) {
+    let path = last_error_path(data_dir);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(&path, message);
+}
+
+fn clear_last_error(data_dir: &Path) {
+    let _ = std::fs::remove_file(last_error_path(data_dir));
 }
 
 /// 读清单 + 判断本地就绪；清单缺失或损坏都只返回状态，不返回错误（调用方据此降级）。
+///
+/// 这一层只看磁盘事实（就绪指纹、断点文件、上次错误），不触发下载。
 pub fn status_from_json(data_dir: &Path, manifest_json: Option<&str>) -> ModelPackStatus {
+    status_with_live(data_dir, manifest_json, false)
+}
+
+/// 与 `status_from_json` 相同，但额外带上「此刻是否有装包任务在跑」。
+///
+/// 分成两个入口而不是读全局原子量，是为了让纯逻辑可以单独测：
+/// `status_with_live` 只在参数里接收运行期事实。
+pub fn status_with_live(
+    data_dir: &Path,
+    manifest_json: Option<&str>,
+    installing: bool,
+) -> ModelPackStatus {
     let Some(json) = manifest_json else {
         return ModelPackStatus {
             ready: false,
@@ -206,28 +287,69 @@ pub fn status_from_json(data_dir: &Path, manifest_json: Option<&str>) -> ModelPa
             variant: String::new(),
             version: String::new(),
             detail: "安装包里没有 models.json：本次构建未附带模型包清单".to_string(),
+            downloaded: 0,
+            total: 0,
+            error: String::new(),
         };
     };
     match parse_manifest(json) {
         Ok(manifest) => {
             let ready = is_ready(data_dir, &manifest);
-            ModelPackStatus {
-                ready,
-                state: if ready { "ok" } else { "not-ready" }.to_string(),
-                name: manifest.name.clone(),
-                variant: manifest.variant.clone(),
-                version: manifest.version.clone(),
-                detail: if ready {
-                    format!("{} {} 已就位", manifest.name, manifest.variant)
-                } else {
+            if ready {
+                // 就绪时旧错误已经过期：留着会让界面一直显示「上次失败」。
+                return ModelPackStatus {
+                    ready: true,
+                    state: "ok".to_string(),
+                    name: manifest.name.clone(),
+                    variant: manifest.variant.clone(),
+                    version: manifest.version.clone(),
+                    detail: format!("{} {} 已就位", manifest.name, manifest.variant),
+                    downloaded: 0,
+                    total: manifest.size,
+                    error: String::new(),
+                };
+            }
+            let downloaded = std::fs::metadata(partial_zip_path(data_dir, &manifest))
+                .map(|meta| meta.len())
+                .unwrap_or(0);
+            let error = read_last_error(data_dir);
+            let (state, detail) = if installing {
+                (
+                    "downloading",
+                    format!(
+                        "正在下载 {} {}（已有 {} / {} 字节）",
+                        manifest.name, manifest.variant, downloaded, manifest.size
+                    ),
+                )
+            } else if !error.is_empty() {
+                ("failed", format!("上次安装失败：{error}"))
+            } else if downloaded > 0 {
+                (
+                    "paused",
+                    format!("下载中断：已有 {downloaded} 字节断点，可以继续"),
+                )
+            } else {
+                (
+                    "not-ready",
                     format!(
                         "{} {} 未就位（需下载 {} 字节，{} 个下载地址）",
                         manifest.name,
                         manifest.variant,
                         manifest.size,
                         manifest.urls.len()
-                    )
-                },
+                    ),
+                )
+            };
+            ModelPackStatus {
+                ready: false,
+                state: state.to_string(),
+                name: manifest.name.clone(),
+                variant: manifest.variant.clone(),
+                version: manifest.version.clone(),
+                detail,
+                downloaded,
+                total: manifest.size,
+                error,
             }
         }
         Err(err) => ModelPackStatus {
@@ -237,6 +359,9 @@ pub fn status_from_json(data_dir: &Path, manifest_json: Option<&str>) -> ModelPa
             variant: String::new(),
             version: String::new(),
             detail: format!("models.json 不合法：{err}"),
+            downloaded: 0,
+            total: 0,
+            error: String::new(),
         },
     }
 }
@@ -247,7 +372,7 @@ pub fn status_from_json(data_dir: &Path, manifest_json: Option<&str>) -> ModelPa
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
@@ -585,6 +710,9 @@ pub fn ensure_model_pack(
 }
 
 /// 带进度回调的版本：`on_progress(已下载, 总大小)` 在下载过程中被调用（含续传起点）。
+///
+/// 三个前置判定都**不产生副作用**：已就绪 / 已有任务在跑 / 才开始真正安装。
+/// 装包结果（成功或失败）都会落盘成界面的状态（就绪清错误、失败写原因）。
 pub fn ensure_model_pack_with_progress(
     data_dir: &Path,
     install_dir: Option<&Path>,
@@ -592,8 +720,35 @@ pub fn ensure_model_pack_with_progress(
     on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<ModelPackOutcome, String> {
     if is_ready(data_dir, manifest) {
+        // 就绪即视为「上次失败已经不再成立」：不抹掉这条记录，换清单/换档位后
+        // 界面会继续显示一条早就过期的失败原因。
+        clear_last_error(data_dir);
         return Ok(outcome(false, "already-ready", 0, ""));
     }
+    let Some(_guard) = acquire_install_guard() else {
+        // 并发的第二个任务绝不能也去写断点文件：让调用方按「已有任务在跑」处理。
+        log::warn!("[qio] 已有模型包装任务在跑，本次跳过");
+        return Ok(outcome(false, "already-running", 0, ""));
+    };
+    match ensure_model_pack_inner(data_dir, install_dir, manifest, on_progress) {
+        Ok(result) => {
+            clear_last_error(data_dir);
+            Ok(result)
+        }
+        Err(err) => {
+            record_last_error(data_dir, &err);
+            Err(err)
+        }
+    }
+}
+
+/// 真正的装包动作（调用方已拿到单飞闸）。
+fn ensure_model_pack_inner(
+    data_dir: &Path,
+    install_dir: Option<&Path>,
+    manifest: &PackManifest,
+    on_progress: &mut dyn FnMut(u64, u64),
+) -> Result<ModelPackOutcome, String> {
     if let Some(dir) = install_dir {
         if try_migrate(data_dir, dir, manifest)? {
             return Ok(outcome(false, "migrated", 0, "install-dir"));
@@ -856,6 +1011,75 @@ mod tests {
         let ready = status_from_json(&dir, Some(&json));
         assert!(ready.ready);
         assert_eq!(ready.state, "ok");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 界面上要能看出「下到一半 / 正在下 / 上次失败」，否则「常驻进度 + 重试」
+    /// 就只能靠猜测：status 必须带断点字节数与最近一次失败原因。
+    #[test]
+    fn status_reports_partial_progress_and_last_error() {
+        let dir = std::env::temp_dir().join(format!("qio-model-pack-live-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let json = sample_json();
+        let manifest = parse_manifest(&json).unwrap();
+        let partial = partial_zip_path(&dir, &manifest);
+        std::fs::create_dir_all(partial.parent().unwrap()).unwrap();
+        std::fs::write(&partial, vec![0u8; 4096]).unwrap();
+
+        let paused = status_with_live(&dir, Some(&json), false);
+        assert_eq!(paused.state, "paused");
+        assert_eq!(paused.downloaded, 4096);
+        assert_eq!(paused.total, manifest.size);
+        assert!(!paused.ready);
+
+        let downloading = status_with_live(&dir, Some(&json), true);
+        assert_eq!(downloading.state, "downloading");
+
+        std::fs::write(last_error_path(&dir), "全部下载地址都失败：HTTP 404").unwrap();
+        let failed = status_with_live(&dir, Some(&json), false);
+        assert_eq!(failed.state, "failed");
+        assert!(failed.error.contains("HTTP 404"), "要带回原始错误：{}", failed.error);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 同一时刻只允许一个装包任务：两个写入者交错写同一个 .partial 文件，
+    /// 最后必然校验失败，用户看到的是「下载完成但校验失败」的死循环。
+    #[test]
+    fn install_is_single_flight() {
+        let _first = acquire_install_guard().expect("第一个任务应当拿到闸");
+        let dir = std::env::temp_dir().join(format!("qio-model-pack-single-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let manifest = parse_manifest(&sample_json()).unwrap();
+
+        let outcome = ensure_model_pack(&dir, None, &manifest).expect("并发调用不应报错");
+
+        assert_eq!(outcome.reason, "already-running");
+        assert!(!outcome.installed);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 成功装包后必须抹掉上一次的失败记录，否则界面会一直显示「上次失败」。
+    #[test]
+    fn ready_status_clears_stale_error() {
+        let dir = std::env::temp_dir().join(format!("qio-model-pack-clear-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let json = sample_json();
+        let manifest = parse_manifest(&json).unwrap();
+        std::fs::create_dir_all(last_error_path(&dir).parent().unwrap()).unwrap();
+        std::fs::write(last_error_path(&dir), "旧失败").unwrap();
+        let ready_path = ready_file(&dir, &manifest.name);
+        std::fs::create_dir_all(ready_path.parent().unwrap()).unwrap();
+        std::fs::write(&ready_path, manifest.fingerprint()).unwrap();
+
+        let status = status_with_live(&dir, Some(&json), false);
+        assert_eq!(status.state, "ok");
+        assert!(status.error.is_empty(), "就绪时不该再报旧错误：{}", status.error);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

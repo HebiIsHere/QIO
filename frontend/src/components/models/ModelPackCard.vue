@@ -20,6 +20,7 @@ import {
   type ModelPackProgress,
   type ModelPackStatus,
 } from "../../services/modelPack";
+import { reloadLocalModel } from "../../services/localModel";
 
 const status = ref<ModelPackStatus | null>(null);
 const busy = ref(false);
@@ -52,6 +53,12 @@ const stateText = computed(() => {
       return "已就位：" + status.value.name + "（" + status.value.variant + "）";
     case "not-ready":
       return "未下载：首次使用语义检索前需要下载一次模型包";
+    case "downloading":
+      return "正在下载模型包…";
+    case "paused":
+      return "上次下载中断：断点已保留，可以继续";
+    case "failed":
+      return "上次下载失败：可以重试";
     case "no-manifest":
       return "本次构建没有附带模型包清单，语义检索不可用";
     case "invalid-manifest":
@@ -63,15 +70,22 @@ const stateText = computed(() => {
   }
 });
 
-const canInstall = computed(() => !busy.value && status.value?.state === "not-ready");
+const RETRYABLE_STATES = ["not-ready", "paused", "failed"];
+const canInstall = computed(
+  () => !busy.value && RETRYABLE_STATES.includes(status.value?.state ?? ""),
+);
 
-/** 安装回执决定重启口径；没有回执（本来就已经就位）时不冒充需要重启。 */
+/** 热接是否成功：成功就明确说「无需重启」，失败才给重启这一条退路。 */
+const activated = ref(false);
+
+/** 安装回执 + 热接结果决定口径；没有回执时不冒充完成了什么。 */
 const restartText = computed(() => {
   if (!installed.value) return "";
   const reason = outcome.value?.reason ?? "";
-  if (reason === "already-ready") return "模型包已经就位，无需重启。";
-  if (reason === "migrated") return "模型包已从安装目录迁移完成，重启 QIO 后语义检索生效。";
-  return "已下载完成，重启 QIO 后语义检索生效。";
+  if (activated.value) return "已启用语义检索（本机推理），无需重启。";
+  if (reason === "already-ready") return "模型包已经就位，无需重启（后端暂未启用，下次启动重试）。";
+  if (reason === "migrated") return "模型包已从安装目录迁移完成；重启 QIO 后语义检索生效。";
+  return "已下载完成；重启 QIO 后语义检索生效。";
 });
 
 /** 大小 / 版本 / 原始错误都放「技术详情」按需展开，主界面只留结论与动作。 */
@@ -94,6 +108,9 @@ async function refresh(): Promise<void> {
         variant: "",
         version: "",
         detail: "浏览器预览里没有桌面壳：模型包由安装版管理，不能在这里下载。",
+        downloaded: 0,
+        total: 0,
+        error: "",
       };
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
@@ -114,6 +131,16 @@ async function start(): Promise<void> {
     installed.value =
       reply.installed || reply.reason === "migrated" || reply.reason === "already-ready";
     await refresh();
+    // 下完不等于可用：立刻热接后端，成功就不用重启（失败时退回「重启后生效」）。
+    activated.value = false;
+    if (status.value?.ready) {
+      try {
+        const live = await reloadLocalModel();
+        activated.value = Boolean(live.enabled);
+      } catch {
+        activated.value = false;
+      }
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
   } finally {
@@ -154,7 +181,7 @@ onUnmounted(() => {
       <span class="pack__progress-text mono">{{ progressText || "准备中…" }}</span>
     </div>
     <button
-      v-if="status && status.state === 'not-ready'"
+      v-if="status && RETRYABLE_STATES.includes(status.state)"
       type="button"
       class="pack__button"
       :disabled="!canInstall"

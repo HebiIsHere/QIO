@@ -72,6 +72,27 @@ class Selector:
                 self.recall.name,
             )
 
+    def swap_recall(self, backend: RecallBackend) -> int:
+        """换召回后端，并立刻用当前文档集重建它的索引（模型热接用）。
+
+        为什么用现有的 `_docs` 而不是回数据库重读：Selector 的文档集本来就是增量
+        维护的（upsert / remove 都同步维护 `_docs`），热接发生在运行期；重读整表只会
+        多一次全量扫描，而两边不一致时以 Selector 当前文档为准，下一次索引变更还会对齐。
+
+        返回交给新后端的文档条数（后端不可用时 0，保留原后端以外的状态不动）。
+        """
+        self.recall = backend
+        if not backend.available():
+            logger.warning(
+                "selector: recall swapped to '%s', but it is unavailable", backend.name
+            )
+            return 0
+        backend.index(self._docs)
+        logger.info(
+            "selector: recall swapped to '%s' with %d docs", backend.name, len(self._docs)
+        )
+        return len(self._docs)
+
     # -- 增量更新 ---------------------------------------------------------
     #
     # 每关闭 / 新增一个 Fragment 都全量重建索引，会让单次新增的成本随历史条数

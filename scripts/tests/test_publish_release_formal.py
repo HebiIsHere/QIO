@@ -139,6 +139,14 @@ def test_publish_script_runs_gate_in_formal_mode_before_gh():
     # 闸门必须在 OSS 上传与 GitHub Release **之前**：0.3.6 的发布链先传 OSS 再建 Release。
     assert text.index("release_gate.py") < text.index('Send-OssPut -Key ("qio/"')
     assert text.index("release_gate.py") < text.index("gh release create")
+    # 增量清单必须在闸门**之前**生成：闸门要验的就是客户端会拿到的那份清单。
+    assert text.index("build_update_manifest.ps1") < text.index("release_gate.py")
+    # 整包入口（latest.json）最后更换：在此之前升级清单、签名、文件都必须已可下载。
+    latest_upload = text.index('Send-OssPut -Key "updates/latest.json"')
+    assert text.index('Send-OssPut -Key "updates/qio-update.json"') < latest_upload
+    assert text.index("Assert-PublicFileMatches") < latest_upload, "先验升级清单，再换整包入口"
+    # 模型包在同一段上传里、且在整包入口之前处理（重试要有可用来源）。
+    assert text.index("Sync-ModelPack") < latest_upload
 
 
 def test_failed_formal_gate_stops_before_any_upload(tmp_path: Path):
