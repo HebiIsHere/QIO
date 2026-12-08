@@ -2089,6 +2089,10 @@ export interface OnboardingStatus {
   app_version: string;
   show_wizard: boolean;
   hint_dismissed: boolean;
+  /** 首次必需配置是否完成（含「已有可用模型」）；新后端才提供，旧后端缺省 */
+  required_setup_complete?: boolean;
+  /** 老用户（有内容 / 已完成）能否跳过模型配置；新后端才提供 */
+  can_skip_credential?: boolean;
 }
 
 export interface OnboardingSubmitPayload {

@@ -19,6 +19,19 @@ def client(db_conn: sqlite3.Connection, settings: Settings):
         yield c
 
 
+def _create_usable_credential(client) -> None:
+    created = client.post(
+        "/api/credentials",
+        json={
+            "secret": "sk-abcdefghijklmnopqrstuvwxyz0123456789",
+            "provider": "deepseek",
+            "endpoint": "https://api.deepseek.com/v1",
+            "default_model": "deepseek-v4-flash",
+        },
+    )
+    assert created.json()["verify"]["ok"] is True
+
+
 def test_status_first_run_shows_wizard(client):
     body = client.get("/api/onboarding/status").json()
     assert body["done"] is False
@@ -30,17 +43,23 @@ def test_status_first_run_shows_wizard(client):
     assert body["hint_dismissed"] is False
 
 
-def test_seen_stamps_current_version_and_stops_forcing(client):
+def test_seen_stamps_current_version_and_still_shows_until_setup_complete(client):
     version = client.get("/api/instance").json()["version"]
     seen = client.post("/api/onboarding/seen").json()
     assert seen["wizard_seen"] is True
     assert seen["welcome_version"] == version
-    assert seen["show_wizard"] is False
-    # 幂等：再打一次仍然稳定
+    # 空库还没完成首次必需配置：见过欢迎页不能永久跳过
+    assert seen["required_setup_complete"] is False
+    assert seen["show_wizard"] is True
+
+    # 配好可用模型之后，重启不再展开；seen 幂等
+    _create_usable_credential(client)
+    assert client.get("/api/onboarding/status").json()["show_wizard"] is False
     assert client.post("/api/onboarding/seen").json()["show_wizard"] is False
 
 
 def test_new_version_forces_wizard_once_even_when_done(client, db_conn):
+    _create_usable_credential(client)
     client.post("/api/onboarding/seen")
     client.post("/api/onboarding/complete")
     assert client.get("/api/onboarding/status").json()["show_wizard"] is False
@@ -99,6 +118,7 @@ def test_profile_requires_name(client):
 
 
 def test_complete_and_hint_roundtrip(client):
+    _create_usable_credential(client)
     assert client.post("/api/onboarding/complete").json()["done"] is True
     assert (
         client.post("/api/onboarding/hint", json={"dismissed": True}).json()["hint_dismissed"]

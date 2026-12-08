@@ -19,6 +19,18 @@ def client(db_conn: sqlite3.Connection, settings: Settings):
     app = create_app(settings, db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     with TestClient(app) as c:
+        # 首次设置提交前必须先有可用模型（#3 服务端门禁）；这里用 fake 验证
+        # 建一把可用凭据，不联网、不依赖真实 Key。
+        created = c.post(
+            "/api/credentials",
+            json={
+                "secret": "sk-abcdefghijklmnopqrstuvwxyz0123456789",
+                "provider": "deepseek",
+                "endpoint": "https://api.deepseek.com/v1",
+                "default_model": "deepseek-v4-flash",
+            },
+        )
+        assert created.json()["verify"]["ok"] is True
         yield c
 
 

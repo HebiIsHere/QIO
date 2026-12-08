@@ -9,7 +9,7 @@
  * 逻辑全部在 `services/credentials.ts`（`useCredentialForm`），这个文件只负责
  * 渲染与把用户动作转进去 —— 两处入口因此不可能出现「默认值/提示语不一样」。
  */
-import { computed, onBeforeUnmount } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import type { CredentialMeta, VerifyReport } from "../../services/api";
 import {
   USAGE_OPTIONS,
@@ -48,10 +48,40 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
+/**
+ * 「有没有一离开就会丢的草稿」。
+ *
+ * 只看 touched 会把「已经保存成功 / 已落库但验证没通过」的表单也算成草稿：
+ * 那会在一把 Key 已经写进凭据库后还提示「丢弃」。这里记住上一次成功保存时的
+ * 完整表单值，只有当前值真的与它不同（或从未保存过）才算未保存修改。
+ * Key 明文只存在当前组件内存，签名也不落任何持久化位置。
+ */
+const lastSavedSignature = ref<string | null>(null);
+function formSignature(): string {
+  return JSON.stringify({
+    providerId: form.form.providerId,
+    secret: form.form.secret,
+    endpoint: form.form.endpoint,
+    kind: form.form.kind,
+    model: form.form.model,
+    note: form.form.note,
+    budget: form.form.budget,
+    tags: form.tags.value,
+  });
+}
+function onFormSaved(payload: {
+  credential: CredentialMeta | null;
+  report: VerifyReport | null;
+  mode: CredentialMode;
+}): void {
+  lastSavedSignature.value = formSignature();
+  emit("saved", payload);
+}
+
 const form = useCredentialForm({
   mode: props.mode,
   initial: props.initial ?? null,
-  onSaved: (payload) => emit("saved", payload),
+  onSaved: onFormSaved,
 });
 
 /** 连接协议：短选项用 QSelect（QIO 自己外观的下拉，不用原生 select）。 */
@@ -75,6 +105,11 @@ const saveLabel = computed(() => {
   return form.primaryLabel.value;
 });
 const showRetry = computed(() => form.status.value?.kind === "warn" && Boolean(form.savedKeyId.value));
+/** 与上次成功保存的值不同（或从未保存过）才算草稿；空表单 / 已保存表单都不是。 */
+const hasUnsavedChanges = computed(() => {
+  if (!form.touched.value) return false;
+  return lastSavedSignature.value === null || formSignature() !== lastSavedSignature.value;
+});
 
 // 给父组件（首次引导）用的最小接口：点主按钮 = 提交这个表单
 defineExpose({
@@ -82,6 +117,7 @@ defineExpose({
   retry: () => form.retry(),
   busy: form.busy,
   touched: form.touched,
+  hasUnsavedChanges,
 });
 
 onBeforeUnmount(() => form.dispose());

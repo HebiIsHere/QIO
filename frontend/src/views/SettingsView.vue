@@ -96,14 +96,26 @@ function openSearch(): void {
  * #67：Esc 关闭后焦点必须回到搜索入口 —— 否则焦点落在被隐藏的面板/输入框上，
  * 键盘用户会「丢焦点」（下一次 Tab 从文档开头重新数）。
  */
-function closeSearch(reason?: "escape" | "dismiss"): void {
+function closeSearch(reason?: "escape" | "dismiss", restoreScroll = true): void {
   if (!searchOpen.value) return;
   searchOpen.value = false;
   const restoreFocus = reason === "escape";
   void nextTick(() => {
-    if (rootRef.value) rootRef.value.scrollTop = contentScroll;
+    // 外部定位（#5）不能把本次落点顶回搜索前的位置：交给 reveal 自己滚动。
+    if (restoreScroll && rootRef.value) rootRef.value.scrollTop = contentScroll;
     if (restoreFocus) focusSearchEntry();
   });
+}
+
+/**
+ * 离开搜索去定位：与「返回搜索结果」共用同一套现场。
+ *
+ * 外部定位先把搜索收起，但不恢复旧滚动位置 —— 否则 closeSearch 的延迟回填会和
+ * reveal 的滚动互相覆盖，用户看到的是「跳过去又被弹回去」。
+ */
+function exitSearchForReveal(): void {
+  if (!searchOpen.value) return;
+  closeSearch(undefined, false);
 }
 
 /** 搜索入口（12）：输入框在顶部全局栏中部；Esc 关闭后焦点回到这里。 */
@@ -151,8 +163,27 @@ function findRevealTarget(key: string): HTMLElement | null {
   if (!root) return null;
   const target = root.querySelector<HTMLElement>(`[data-settings-key="${key}"]`);
   if (!target) return null;
+  // 目标或它的祖先被 display:none 隐藏（折叠组未展开 / 搜索面板还盖着）时，
+  // DOM 里有这个 key 也不等于用户看得见 —— 这时不能滚动、不能高亮，继续等。
+  if (!isShownInLayout(target)) return null;
   if (key === "models.panel" && !modelsPanelSettled(target)) return null;
   return target;
+}
+
+/** 目标在布局里是否真的显示（逐级检查 display；jsdom 下看内联/computed）。 */
+function isShownInLayout(target: HTMLElement): boolean {
+  if (typeof document === "undefined") return true;
+  let node: HTMLElement | null = target;
+  while (node) {
+    if (node === rootRef.value || node === document.body) break;
+    if (typeof getComputedStyle === "function") {
+      if (getComputedStyle(node).display === "none") return false;
+    } else if (node.style && node.style.display === "none") {
+      return false;
+    }
+    node = node.parentElement;
+  }
+  return true;
 }
 
 /** 模型面板是否已经走完初始化（loading 不算「可见」，失败态也算初始化结束）。 */
@@ -246,7 +277,7 @@ async function onSearchSelect(entry: SettingsSearchEntry): Promise<void> {
  * 两者都不动搜索的返回现场（关键词/结果滚动位置），返回结果仍回到原来那一屏。
  */
 async function revealFromExternal(key: string, category: SettingsCategoryId): Promise<void> {
-  if (searchOpen.value) closeSearch();
+  exitSearchForReveal();
   if (activeCategory.value !== category) activeCategory.value = category;
   await nextTick();
   await revealWhenReady(key);

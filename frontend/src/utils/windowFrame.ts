@@ -120,6 +120,30 @@ export function contentViewport(): ContentViewport {
   return { width: rect.width, height: rect.height, inset: frameInsetPx() };
 }
 
+/** 实际标题条高度（CSS px）。读 --titlebar-height；读不到时按 32 兜底。 */
+export function titlebarHeightPx(): number {
+  const value = readPxVar("--titlebar-height");
+  if (value !== null) return Math.max(0, value);
+  return 32;
+}
+
+/**
+ * 标题条下方的可用内容区（fixed 层坐标，CSS px）。
+ * top = 可见内容区顶 + 标题条实际高度；left / right / bottom 与 contentRect 相同。
+ */
+export function chromeContentBounds(): ContentRect {
+  const rect = contentRect();
+  const top = Math.min(rect.bottom, rect.top + titlebarHeightPx());
+  return {
+    left: rect.left,
+    top,
+    right: rect.right,
+    bottom: rect.bottom,
+    width: Math.max(0, rect.right - rect.left),
+    height: Math.max(0, rect.bottom - top),
+  };
+}
+
 /**
  * 把 fixed 浮层矩形钳进可见内容区（左右锚点菜单/提示/下拉的共用规则）：
  * 保持既有 margin 语义，但边界是可见内容区而不是整个 WebView 视口，

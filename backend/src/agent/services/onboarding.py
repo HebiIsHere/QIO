@@ -7,6 +7,8 @@ spec: docs/superpowers/specs/2026-08-18-onboarding-design.md
 
 from __future__ import annotations
 
+import json
+
 import hashlib
 import sqlite3
 import unicodedata
@@ -24,6 +26,9 @@ from agent.knowledge.lifecycle import KnowledgeItem, KnowledgeService
 from agent.services.followups import MAX_QUESTION_CHARS, MAX_QUESTIONS
 from agent.storage.db import transaction
 from agent.storage.settings import SettingsStore
+
+AUTO_TOPIC_ORIGIN = "system_default"
+USER_TOPIC_ORIGINS = frozenset({"user", "onboarding"})
 
 DONE_KEY = "onboarding.done"
 SEEN_KEY = "onboarding.wizard_seen"
@@ -296,6 +301,8 @@ class OnboardingStatus:
     app_version: str
     show_wizard: bool
     hint_dismissed: bool
+    required_setup_complete: bool
+    can_skip_credential: bool
 
     def to_dict(self) -> dict:
         return {
@@ -308,6 +315,8 @@ class OnboardingStatus:
             "app_version": self.app_version,
             "show_wizard": self.show_wizard,
             "hint_dismissed": self.hint_dismissed,
+            "required_setup_complete": self.required_setup_complete,
+            "can_skip_credential": self.can_skip_credential,
         }
 
 
@@ -339,6 +348,89 @@ class OnboardingService:
 
     # -- 状态 -------------------------------------------------------------
 
+    def _has_content(self) -> bool:
+        """「主页有没有内容」= 这个客户端不是空白：聊过、建过话题、有过知识或实体卡。"""
+        return (
+            sum(
+                self.conn.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()["n"]
+                for table in ("messages", "nodes", "knowledge", "entity_cards")
+            )
+            > 0
+        )
+
+    def _first(self, sql: str, params: tuple = ()):
+        return self.conn.execute(sql, params).fetchone()
+
+    def _topic_origin(self, meta: dict) -> str:
+        return str(meta.get("origin") or meta.get("source") or "").strip()
+
+    def _topic_has_provable_history(self, topic_id: str) -> bool:
+        """旧库话题没有来源标记时，只有能证实「确实用过」才算内容。"""
+        checks: tuple[tuple[str, tuple], ...] = (
+            ("SELECT 1 FROM fragments WHERE topic_id = ? LIMIT 1", (topic_id,)),
+            ("SELECT 1 FROM memory_index WHERE topic_id = ? LIMIT 1", (topic_id,)),
+            ("SELECT 1 FROM entity_mentions WHERE topic_id = ? LIMIT 1", (topic_id,)),
+            ("SELECT 1 FROM cursor WHERE topic_id = ? LIMIT 1", (topic_id,)),
+            (
+                "SELECT 1 FROM knowledge WHERE topic_id = ? OR instr(node_ids, ?) > 0 LIMIT 1",
+                (topic_id, topic_id),
+            ),
+            ("SELECT 1 FROM edges WHERE src = ? OR dst = ? LIMIT 1", (topic_id, topic_id)),
+            ("SELECT 1 FROM board_states WHERE instr(state, ?) > 0 LIMIT 1", (topic_id,)),
+            (
+                "SELECT 1 FROM board_submissions WHERE instr(resume_state, ?) > 0 "
+                "OR instr(before_state, ?) > 0 OR instr(after_state, ?) > 0 LIMIT 1",
+                (topic_id, topic_id, topic_id),
+            ),
+        )
+        return any(self._first(sql, params) is not None for sql, params in checks)
+
+    def _has_gate_content(self) -> bool:
+        """首次必需配置判定用的「真实内容」：排除程序自动补的空话题与空用户根。
+
+        与 status.has_content 分开：后者是「主页看起来是不是空白」的展示口径；
+        门禁只认真实产物（消息 / 知识 / 实体卡 / 板面提交 / 实体节点 / 用户话题）。
+        """
+        if self._first("SELECT 1 FROM messages LIMIT 1") is not None:
+            return True
+        if self._first("SELECT 1 FROM knowledge LIMIT 1") is not None:
+            return True
+        if self._first("SELECT 1 FROM entity_cards LIMIT 1") is not None:
+            return True
+        if self._first("SELECT 1 FROM board_submissions LIMIT 1") is not None:
+            return True
+        if self._first("SELECT 1 FROM nodes WHERE type = 'entity' LIMIT 1") is not None:
+            return True
+        rows = self.conn.execute(
+            "SELECT id, meta FROM nodes WHERE type = 'topic'"
+        ).fetchall()
+        for row in rows:
+            try:
+                meta = json.loads(row["meta"] or "{}")
+            except (TypeError, ValueError):
+                meta = {}
+            if not isinstance(meta, dict):
+                meta = {}
+            origin = self._topic_origin(meta)
+            if origin == AUTO_TOPIC_ORIGIN:
+                continue
+            if origin in USER_TOPIC_ORIGINS:
+                return True
+            if self._topic_has_provable_history(row["id"]):
+                return True
+        return False
+
+    def _finish_gate(self) -> bool:
+        """能否完成首次设置：有可用模型，或本来就是有内容/已完成的老用户。"""
+        done = self.settings.get_bool(DONE_KEY, False)
+        return done or self._has_gate_content() or self._usable_credential()
+
+    def _require_finish_gate(self) -> None:
+        if not self._finish_gate():
+            raise ValueError(
+                "首次设置需要先配置并验证一把可用的模型凭据（设置 → 模型与服务 / 添加 Key）"
+            )
+
     def status(self) -> OnboardingStatus:
         # 「主页有没有内容」= 这个客户端**不是空白**：聊过、建过话题、有过知识或实体卡，
         # 任何一样都算。新用户（完全没有内容）不能在密钥那一步跳过，也不能关掉引导；
@@ -346,10 +438,13 @@ class OnboardingService:
         #
         # 早期实现只数消息，导致「有 6 个话题、14 条知识、只是没聊过天」的客户端
         # 被判成新用户、引导关不掉 —— 与产品语义不符。
-        content_count = sum(
-            self.conn.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()["n"]
-            for table in ("messages", "nodes", "knowledge", "entity_cards")
-        )
+        # 老用户（有内容 / 已完成）可以跳过模型配置，也可以关闭设置助手；
+        # 全新空库（哪怕已经被自动建了「默认话题」）不可以。
+        done = self.settings.get_bool(DONE_KEY, False)
+        has_credential = self._usable_credential()
+        has_content = self._has_content()
+        can_skip_credential = done or self._has_gate_content()
+        required_setup_complete = can_skip_credential or has_credential
         wizard_seen = self.settings.get_bool(SEEN_KEY, False)
         welcome_version = self.settings.get(WELCOME_VERSION_KEY) or ""
         crossing_migration = (
@@ -358,15 +453,20 @@ class OnboardingService:
             <= _version_tuple(self.app_version)
         )
         return OnboardingStatus(
-            done=self.settings.get_bool(DONE_KEY, False),
-            has_credential=self._usable_credential(),
+            done=done,
+            has_credential=has_credential,
             has_name=bool((self.settings.get(NAME_KEY) or "").strip()),
-            has_content=content_count > 0,
+            has_content=has_content,
             wizard_seen=wizard_seen,
             welcome_version=welcome_version,
             app_version=self.app_version,
-            show_wizard=(not wizard_seen) or crossing_migration,
+            # 欢迎页展示状态与首次必需配置分开：
+            # - 没见过 / 跨迁移版本 → 展示一次；
+            # - 必需配置没完成 → 即使 wizard_seen=true 也要再次展开（中途退出不能永久跳过）。
+            show_wizard=(not wizard_seen) or crossing_migration or (not required_setup_complete),
             hint_dismissed=self.settings.get_bool(HINT_DISMISSED_KEY, False),
+            required_setup_complete=required_setup_complete,
+            can_skip_credential=can_skip_credential,
         )
 
     def mark_seen(self) -> OnboardingStatus:
@@ -376,6 +476,8 @@ class OnboardingService:
         return self.status()
 
     def complete(self) -> OnboardingStatus:
+        # 服务端也核对首次必需配置：不能只靠前端按钮显隐。
+        self._require_finish_gate()
         self.settings.set(DONE_KEY, "1")
         self.settings.set(DONE_AT_KEY, _now())
         return self.status()
@@ -479,6 +581,7 @@ class OnboardingService:
 
     def submit(self, payload: dict) -> dict:
         """核对清单确认后的一次性写入（先校验整份提交，再原子落盘）。"""
+        self._require_finish_gate()
         name = str(payload.get("name") or "").strip()
         if not name:
             raise ValueError("name is required")
