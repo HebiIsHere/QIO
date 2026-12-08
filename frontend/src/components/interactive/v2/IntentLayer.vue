@@ -43,6 +43,7 @@ import {
   DEFAULT_INTENT_CARD_SIZE,
 } from "./intentDisplay";
 import { canRecover, isConfirmable, statusLabel, statusTone, type IntentView } from "../../../interactive/intentWorkbench";
+import { useInteractiveStore } from "../../../stores/interactive";
 
 const props = withDefaults(
   defineProps<{
@@ -110,6 +111,28 @@ watch(
 const dragPoint = ref<Record<string, IntentDisplayPoint>>({});
 const checkedIds = ref<string[]>([]);
 const busy = ref("");
+const store = useInteractiveStore();
+
+/** 任务面板删除后，「取消执行」搬到这里：只对执行中 / 排队中的意图出现。 */
+const canCancelSelected = computed(() => {
+  const status = selectedView.value?.view.status;
+  return status === "running" || status === "queued";
+});
+
+async function cancelSelected(): Promise<void> {
+  const view = selectedView.value?.view;
+  if (!view) return;
+  busy.value = "cancel:" + view.intent_id;
+  error.value = "";
+  try {
+    await store.cancelExecution(view.intent_id);
+    emit("refresh");
+  } catch (cause) {
+    error.value = errorMessage(cause);
+  } finally {
+    busy.value = "";
+  }
+}
 const notice = ref("");
 const error = ref("");
 const summary = ref<ConfirmSummary | null>(null);
@@ -673,6 +696,15 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
           :disabled="Boolean(busy)"
           @click="openRecovery(selectedView.view)"
         >恢复预览</button>
+        <button
+          v-if="canCancelSelected"
+          class="btn"
+          type="button"
+          data-im="intent-cancel"
+          :disabled="Boolean(busy) || props.factsStale"
+          title="取消这条任务的执行（不等于停止聊天）"
+          @click="cancelSelected"
+        >{{ busy === "cancel:" + selectedView.view.intent_id ? "取消中…" : "取消执行" }}</button>
         <button
           class="btn quiet"
           type="button"

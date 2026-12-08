@@ -136,6 +136,9 @@ async function requestOnce<T>(
     return (await resp.json()) as T;
   } catch (err) {
     if (timedOut) throw new ApiTimeoutError(path, timeoutMs);
+    // 网络层失败（连接被拒、后端刚重启、端口已变）：让**下一次**请求重新解析地址与令牌。
+    // 不这么做时，缓存会一直指向旧端口，用户看到的是反复出现的「Failed to fetch」。
+    if (err instanceof TypeError) resetBackend();
     throw err;
   } finally {
     clearTimeout(timer);

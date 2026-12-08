@@ -42,7 +42,25 @@ const cancelFinalRef = ref<HTMLButtonElement | null>(null);
 let unlisten: (() => void) | null = null;
 let generation = 0;
 
-const CONFIRM_PHRASE = "重置 QIO";
+// 确认文字必须是**看得见**的字符：以前这里是 "重置 QIO"，要求用户输入一个半角空格，
+// 全角空格 / 漏空格 / 多一个尾随空格都会让按钮静默变灰（2026-12-08 实测：用户以为按钮坏了）。
+// 现在改成无空格的 "重置QIO"，并且比较时忽略一切空白，让旧习惯和输入法差异都能通过。
+const CONFIRM_PHRASE = "重置QIO";
+
+/** 去掉所有空白（半角、全角、换行）：确认文字里不要求、也不惩罚不可见字符。 */
+function normalizeConfirm(value: string): string {
+  return value.replace(/[\s\u3000]+/g, "");
+}
+
+const confirmMatches = computed(
+  () => normalizeConfirm(confirmText.value) === CONFIRM_PHRASE,
+);
+
+/** 用户已经开始输入但还没对上：给一句可行动的原因，而不是让按钮默默变灰。 */
+const confirmHint = computed(() => {
+  if (!confirmText.value || confirmMatches.value) return "";
+  return "请完整输入“重置QIO”（中间的空白会被忽略）";
+});
 
 const title = computed(() => {
   switch (phase.value) {
@@ -157,7 +175,7 @@ function goConfirm(): void {
 }
 
 function goFinal(): void {
-  if (confirmText.value !== CONFIRM_PHRASE) return;
+  if (!confirmMatches.value) return;
   phase.value = "final";
 }
 
@@ -231,13 +249,16 @@ async function retry(): Promise<void> {
     </div>
 
     <div v-else-if="phase === 'confirm'" class="reset-body" data-testid="reset-confirm">
-      <p class="reset-lede">请输入“重置 QIO”以确认。</p>
+      <p class="reset-lede">请输入“重置QIO”以确认。</p>
       <QInput
         v-model="confirmText"
         class="reset-confirm-input"
-        placeholder="请输入“重置 QIO”"
+        placeholder="请输入“重置QIO”"
         aria-label="输入重置确认文字"
       />
+      <p v-if="confirmHint" class="reset-note reset-hint" data-testid="reset-confirm-hint">
+        {{ confirmHint }}
+      </p>
     </div>
 
     <div v-else-if="phase === 'final'" class="reset-body" data-testid="reset-final">
@@ -272,7 +293,7 @@ async function retry(): Promise<void> {
           <button
             class="qio-btn primary reset-next"
             type="button"
-            :disabled="confirmText !== CONFIRM_PHRASE"
+            :disabled="!confirmMatches"
             @click="goFinal"
           >
             下一步
@@ -334,6 +355,9 @@ async function retry(): Promise<void> {
 }
 .reset-confirm-input {
   width: 100%;
+}
+.reset-hint {
+  color: var(--text-secondary);
 }
 /* 预检失败：按任务书把「关闭」放在底部左侧，右侧留等宽占位，不引入假按钮。 */
 .reset-action-spacer {

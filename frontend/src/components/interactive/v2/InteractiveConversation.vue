@@ -100,7 +100,7 @@ const rightPathEl = ref<SVGPathElement | null>(null);
 const streamWrapEl = ref<HTMLElement | null>(null);
 const streamEl = ref<HTMLElement | null>(null);
 const railEl = ref<HTMLElement | null>(null);
-const entriesEl = ref<HTMLElement | null>(null);
+
 const composerEl = ref<HTMLElement | null>(null);
 const leverEl = ref<HTMLButtonElement | null>(null);
 
@@ -635,7 +635,7 @@ function focusInput(): void {
 }
 
 /* ── chatFrameState：发布真实可见几何（展开 → 矩形；收起 / 卸载 → null） ── */
-const VISIBLE_PART_SELECTORS = ["[data-ic-stream]", "[data-ic-rail]", "[data-ic-entries]", "[data-ic-composer]"] as const;
+const VISIBLE_PART_SELECTORS = ["[data-ic-stream]", "[data-ic-rail]", "[data-ic-composer]"] as const;
 
 /** 当前实际可见内容的外接矩形（屏幕坐标）；量不到真实几何时返回 null（不编造）。 */
 function measureVisibleFrame(): ChatFrame | null {
@@ -729,7 +729,7 @@ onMounted(() => {
   window.addEventListener("resize", onWindowResize);
   if (typeof ResizeObserver !== "undefined") {
     observer = new ResizeObserver(() => onGeometryChanged());
-    for (const target of [railEl.value, entriesEl.value, composerEl.value]) {
+    for (const target of [railEl.value, composerEl.value]) {
       if (target) observer.observe(target);
     }
   }
@@ -862,9 +862,7 @@ function onComposerPointerDown(): void {
     <!-- 操作行：左＝真实状态；中＝常驻把手（绝对居中，不随左右内容宽度偏移）；右＝板面工具。
          模式切换不在这一行：它只出现在顶部全局栏（品牌右侧、搜索左侧），底部不再有第二份。 -->
     <div ref="railEl" class="ic-rail" data-ic-rail>
-      <div class="ic-rail-left">
-        <span v-if="statusText" class="ic-status mono" data-ic-status role="status">{{ statusText }}</span>
-      </div>
+      <div class="ic-rail-left"></div>
       <button
         ref="leverEl"
         class="ic-lever"
@@ -887,17 +885,8 @@ function onComposerPointerDown(): void {
     </div>
 
     <div class="ic-dock">
-      <!-- 五入口（附件 / 失败恢复 / 排队 / 历史继续 / 话题建议 / 审批）：始终在输入区正上方 -->
-      <div ref="entriesEl" class="ic-entries" data-ic-entries>
-        <ComposerEntries context="interactive" :extra-entries="props.extraEntries">
-          <template #extra-panel="scope">
-            <slot name="extra-panel" v-bind="scope" />
-          </template>
-        </ComposerEntries>
-      </div>
-
-      <!-- 输入区：始终挂载；收起只改变可见区域，不清草稿 / 附件 / 排队，也不停止回复。
-           点击 / 聚焦输入区时自动展开消息面板。 -->
+      <!-- 事项入口已收进板面工具栏（「添加」左边）；这里只保留输入区。
+           回复状态改在输入框内部显示，不再单独占一行。 -->
       <div
         ref="composerEl"
         class="ic-composer"
@@ -905,6 +894,7 @@ function onComposerPointerDown(): void {
         @focusin="expand"
         @pointerdown="onComposerPointerDown"
       >
+        <p v-if="statusText" class="ic-status-inline mono" data-ic-status role="status">{{ statusText }}</p>
         <div class="ic-composer-input">
           <Composer :chat-binding="sendBinding">
             <template #leading>
@@ -1147,4 +1137,7 @@ function onComposerPointerDown(): void {
 .ic[data-ic-reduced="true"] .ic-outline {
   transition: opacity var(--dur-fast) var(--ease);
 }
+
+/* 回复状态：放进输入框内部，不占输入框上方一行 */
+.ic-status-inline { margin: 0 0 4px 12px; font-size: 11px; color: var(--text-secondary); }
 </style>

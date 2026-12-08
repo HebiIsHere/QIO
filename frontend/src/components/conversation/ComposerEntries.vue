@@ -55,8 +55,13 @@ const props = withDefaults(
     context?: "conversation" | "interactive";
     /** 额外入口（同上）；不传 = 内置五入口。 */
     extraEntries?: ExtraComposerEntry[];
+    /**
+     * 紧凑模式：不渲染整行，只渲染一个 28×28 的「事项」按钮 + 向上弹出的列表。
+     * 供互动页把事项收进板面工具栏（放在「添加」左边）。
+     */
+    compact?: boolean;
   }>(),
-  { context: "conversation", extraEntries: () => [] },
+  { context: "conversation", extraEntries: () => [], compact: false },
 );
 
 const emit = defineEmits<{
@@ -77,6 +82,8 @@ const results = useApprovalResultsStore();
 
 /** 当前展开的入口（null = 全部收起）：内置与额外入口共用这一个状态。 */
 const openEntry = ref<string | null>(null);
+/** 紧凑模式下的「事项列表」是否展开（与面板互斥：选一项后列表收起、面板出现）。 */
+const listOpen = ref(false);
 
 const extraVisible = computed(() => props.extraEntries.filter((entry) => entry.visible !== false));
 const extraById = computed(() => new Map(props.extraEntries.map((entry) => [entry.id, entry])));
@@ -136,6 +143,35 @@ const visibleEntries = computed(() =>
       entry.id === "approvals" ? { ...entry, visible: true, count: unified.count } : entry,
     ),
 );
+
+/** 紧凑模式的合计数量与「有无事项」。 */
+const mattersItems = computed(() => [...visibleEntries.value, ...extraVisible.value]);
+const mattersTotal = computed(() =>
+  mattersItems.value.reduce((sum, entry) => sum + (Number(entry.count) || 0), 0),
+);
+const mattersAny = computed(() => mattersItems.value.length > 0);
+/** 规整成列表行：id / 标题 / 数量（数量缺失按 0，模板里不做可选链判断）。 */
+const matterRows = computed(() =>
+  mattersItems.value.map((entry) => ({
+    id: entry.id,
+    title: (entry as { title?: string }).title ?? "",
+    count: Number(entry.count) || 0,
+  })),
+);
+
+/** 紧凑列表里的一项叫什么：审批用更能说明用途的名字，其余沿用原入口标题。 */
+function matterLabel(entry: { id: string; title?: string }): string {
+  if (entry.id === "approvals") return "待审批 / 结果与历史";
+  const text = COMPOSER_ENTRY_TEXT[entry.id as ComposerEntryId];
+  return text?.title ?? entry.title ?? entry.id;
+}
+
+/** 列表里点一项：列表收起，交给 toggle 打开对应的面板 / 统一审批弹窗。 */
+function openMatter(id: string): void {
+  listOpen.value = false;
+  if (openEntry.value === id) return;
+  toggle(id);
+}
 
 /* ------------------------------------------------------------------ */
 /* 输入框上方的接续起点行（对话页唯一显示处）                            */
@@ -336,7 +372,49 @@ const panelTitle = computed(() => {
 </script>
 
 <template>
-  <div class="composer-entries" data-qio-fit @keydown="onKeydown">
+  <div class="composer-entries" :class="{ compact: props.compact }" data-qio-fit @keydown="onKeydown">
+    <!-- 紧凑模式（互动页工具栏）：一个 28×28 的「事项」按钮，点开向上列出五类事项 -->
+    <template v-if="props.compact">
+      <button
+        v-if="mattersAny"
+        class="entry-btn matters-trigger"
+        type="button"
+        data-entry="matters"
+        :aria-expanded="listOpen ? 'true' : 'false'"
+        aria-label="事项：发送异常、接续、话题申请、待发送消息、待审批"
+        v-qio-tip="'事项：发送异常 / 接续 / 话题申请 / 待发送 / 审批'"
+        @click="listOpen = !listOpen"
+      >
+        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+          <path d="M3 4.5h10M3 8h10M3 11.5h6" />
+        </svg>
+        <span v-if="mattersTotal > 0" class="count">{{ mattersTotal }}</span>
+        <span v-else class="dot" aria-hidden="true"></span>
+      </button>
+      <section v-if="listOpen" class="panel matters-list" role="dialog" aria-label="事项">
+        <header class="panel-head">
+          <span class="panel-title">事项</span>
+          <span class="panel-hint mono">点一项查看</span>
+          <button class="panel-close" type="button" aria-label="关闭事项列表" @click="listOpen = false">×</button>
+        </header>
+        <div class="panel-body" data-qio-fit>
+          <button
+            v-for="entry in matterRows"
+            :key="'m-' + entry.id"
+            class="matters-row"
+            type="button"
+            :data-entry="entry.id"
+            @click="openMatter(entry.id)"
+          >
+            <span class="matters-label">{{ matterLabel(entry) }}</span>
+            <span v-if="entry.count > 0" class="matters-count">{{ entry.count }}</span>
+            <span v-else class="matters-dot" aria-hidden="true"></span>
+          </button>
+          <p v-if="!mattersItems.length" class="matters-empty">没有需要处理的事项</p>
+        </div>
+      </section>
+    </template>
+
     <!-- 面板在前（贴着输入区向上生长），图标行紧随输入框上缘 -->
     <transition name="qio-rise">
       <section
@@ -403,7 +481,7 @@ const panelTitle = computed(() => {
     </transition>
 
     <div
-      v-if="visibleEntries.length || extraVisible.length || showBackToLatest"
+      v-if="!props.compact && (visibleEntries.length || extraVisible.length || showBackToLatest)"
       class="entry-row"
       role="toolbar"
       :aria-label="props.context === 'interactive' ? '输入区事项入口' : '输入区快捷入口'"
@@ -867,4 +945,14 @@ const panelTitle = computed(() => {
 .entry-label {
   letter-spacing: 0.02em;
 }
+
+/* 紧凑模式（互动页工具栏）：28×28 图标，列表/面板向上弹出，不占输入框上方一行 */
+.composer-entries.compact { position: relative; display: inline-flex; align-items: center; }
+.composer-entries.compact .matters-trigger { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.composer-entries.compact .panel { position: absolute; right: 0; bottom: calc(100% + 8px); width: 264px; max-height: 320px; z-index: 40; }
+.composer-entries.compact .matters-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.composer-entries.compact .matters-row:hover, .composer-entries.compact .matters-row:focus-visible { background: var(--bg-inset); border-color: var(--border-subtle); }
+.composer-entries.compact .matters-count { min-width: 18px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; line-height: 18px; text-align: center; }
+.composer-entries.compact .matters-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--warning); }
+.composer-entries.compact .matters-empty { margin: 6px; color: var(--text-secondary); font-size: 12px; }
 </style>

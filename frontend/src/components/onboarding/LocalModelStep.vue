@@ -46,7 +46,11 @@ const action = computed<"install" | "activate" | null>(() => {
 });
 
 const actionLabel = computed(() =>
-  action.value === "activate" ? "立即启用" : action.value === "install" ? "下载模型包" : "",
+  action.value === "activate"
+    ? (store.error ? "重试启用" : "立即启用")
+    : action.value === "install"
+      ? (store.error ? "重试下载" : "下载模型包")
+      : "",
 );
 
 async function run(): Promise<void> {

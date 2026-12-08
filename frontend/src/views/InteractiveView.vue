@@ -36,7 +36,6 @@ import {
   RecoveryPanel,
   SaveFailureBanner,
   ImpactConfirmLayer,
-  TaskCenterPanel,
   RECOVERY_ENTRY_TEXT,
   recoveryEntryVisible,
   IntentDisplayAuthority,
@@ -542,8 +541,7 @@ function backToConversation(): void {
 }
 
 /* #07：任务读取失败只在任务入口标记（消息区不再重复同一条失败）。 */
-const tasksEntryError = computed(() => store.intentViewsLoadState === "error");
-const tasksEntryTip = computed(() => (tasksEntryError.value ? "互动任务（读取失败）" : "互动任务"));
+
 
 /** 执行记录：唯一的新入口，查看确认材料、范围、操作、结果、失败与重试事实。 */
 const recordIntent = ref<IntentView | null>(null);
@@ -982,38 +980,12 @@ const boardSize = computed(() => {
             </div>
           </div>
 
-          <!-- FU6：任务入口钉在板面右上角（不再和状态行挤在一行）。 -->
-          <div class="im-board-corner" :inert="switchActive || undefined">
-            <button
-              class="im-chip"
-              type="button"
-              data-im="tasks-entry"
-              :aria-expanded="store.tasksOpen"
-              :aria-invalid="tasksEntryError ? 'true' : undefined"
-              :title="tasksEntryError ? '互动任务（读取失败）' : '互动任务'"
-              v-qio-tip="tasksEntryTip"
-              @click="store.tasksOpen ? store.closeTaskCenter() : store.openTaskCenter('tasks')"
-            >
-              任务{{ store.taskRows.length ? " " + store.taskRows.length : "" }}
-              <!-- #07：同一次任务读取失败只在这里标记一次；可重试错误在任务面板内。 -->
-              <span v-if="tasksEntryError" class="im-entry-err" data-im="tasks-entry-error" aria-hidden="true">!</span>
-            </button>
-          </div>
-
           <ExecutionRecordPanel
             v-if="recordIntent"
             :intent="recordIntent"
             :board-id="store.board?.boardId ?? ''"
             :open="true"
             @close="recordIntent = null"
-          />
-
-          <!-- F03：任务 / 批量入口的真实承接界面（内容与操作资格都来自 store.taskRows） -->
-          <TaskCenterPanel
-            v-if="store.tasksOpen"
-            :focus="store.taskCenterFocus"
-            @close="store.closeTaskCenter()"
-            @open-record="openRecordById"
           />
 
           <!-- 「相关对话」定位失败时的一句可读说明（成功不提示；几秒后自动消失） -->
@@ -1042,9 +1014,19 @@ const boardSize = computed(() => {
                     floating
                     :inert="boardReadOnly || switchActive || undefined"
                     :bookmarks-open="bookmarksOpen"
+                    :extra-entries="recoveryEntries"
                     @toggle-bookmarks="bookmarksOpen = !bookmarksOpen"
                     @view-all="onViewAll"
-                  />
+                  >
+                    <template #extra-panel="{ id }">
+                      <RecoveryPanel
+                        v-if="id === 'recovery'"
+                        :board-id="store.board?.boardId ?? ''"
+                        :active="true"
+                        @recovered="refreshAfterIntentAction"
+                      />
+                    </template>
+                  </BoardToolbar>
                 </template>
                 <template #extra-panel="{ id }">
                   <!-- F05：面板只在被点开时挂载，因此它一挂载就是「正在查看」：
