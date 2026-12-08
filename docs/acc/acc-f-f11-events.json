@@ -11,7 +11,7 @@
  },
  {
   "type": "ASSISTANT",
-  "id": "evt_fixture_07",
+  "id": "evt_fixture_09",
   "ts": "2026-10-09T00:00:00+00:00",
   "data": {
    "content": "====正文====\n这是这一轮唯一的正式回答。",
@@ -27,7 +27,7 @@
  },
  {
   "type": "TURN_END",
-  "id": "evt_fixture_10",
+  "id": "evt_fixture_12",
   "ts": "2026-10-09T00:00:00+00:00",
   "data": {
    "turn_id": "turn_accf11",
