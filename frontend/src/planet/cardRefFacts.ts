@@ -139,10 +139,17 @@ export function withRebasedCardRef(
 }
 
 /**
- * 用本机事实校正一份引用列表（**返回新数组，不改入参**）。
+ * 用本机事实校正一份引用列表（**返回新数组，不改入参**）。按下面的顺序逐条处理：
  *
- * - 已移除的 refId 丢弃：迟到的历史分页不许把胶囊带回来；
- * - 改绑过的 refId 用新摘要替换：迟到的旧版本分页不许把标签退回旧版。
+ * 1. 已移除的 refId 丢弃：迟到的历史分页不许把胶囊带回来；
+ * 2. 没有改绑事实的保留服务端返回的条目；
+ * 3. 事实与分页指向的归档相同（`archiveId` 相等）时保留服务端条目：分页已经反映
+ *    改绑结果，它比回执更新 —— 副本后来被清理（`cleaned`）、重试（`retryable`）、
+ *    或恢复可读（`readable`），都采用这一次的服务端状态；
+ * 4. 分页仍返回改绑前的归档时按回执校正：迟到的旧分页不许把标签退回旧版。
+ *
+ * 归档身份只认 `archiveId`：用户可以改绑到**更早**的版本，`version` 的大小不能表示
+ * 回执先后。回执本身没带归档 id 时无法比对身份，按第 4 条处理（沿用旧行为）。
  *
  * 没有任何事实时原样返回同一个数组（既省一次分配，也让调用方能判断「没改动」）。
  */
@@ -155,6 +162,11 @@ export function applyCardRefFacts<T extends CardRefFact>(refs: T[], facts: CardR
   for (const ref of refs) {
     if (facts.removedCardRefIds.includes(ref.refId)) continue;
     const rebased = facts.rebasedCardRefs[ref.refId];
+    // 分页已指向改绑目标：服务端这份更新（可用性可能已变），不再用旧回执覆盖它。
+    if (rebased && rebased.archiveId && rebased.archiveId === ref.archiveId) {
+      out.push(ref);
+      continue;
+    }
     // 事实与 T 同形（改绑只换摘要字段）：保留 T 的形态，不改任何其它字段。
     out.push(rebased ? { ...ref, ...rebased } : ref);
   }
