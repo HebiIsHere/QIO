@@ -28,6 +28,12 @@ import {
   type TopicAnswerRetryResult,
 } from "../services/approvalLifecycle";
 import { useUnifiedApprovalsStore } from "./unifiedApprovals";
+import {
+  MAX_CARD_REF_FACTS,
+  applyCardRefFacts,
+  withRebasedCardRef,
+  withRemovedCardRef,
+} from "../planet/cardRefFacts";
 import { newClientRequestId, setNextSendRequestId } from "../services/sendIdentity";
 import { toAttachmentRef, type AttachmentRef } from "../services/attachments";
 
@@ -88,11 +94,9 @@ function historyCardRefs(raw: unknown): MessageCardRef[] {
   return out;
 }
 
-/**
- * R29：本机已确认的引用移除 / 改绑事实保留上限（有界，避免会话内无限增长）。
- * 只用于挡住迟到的历史读取回填，不需要持久化：刷新后服务端已经是新事实。
- */
-const MAX_CARD_REF_FACTS = 500;
+/* R29：本机已确认的引用移除 / 改绑事实（上限 / 校正规则）唯一实现在
+ * `planet/cardRefFacts.ts` —— 星球页的分页合并与这里共用同一套「迟到响应按 refId
+ * 校正」的规则，不再各维护一份。事实只在内存里：刷新后服务端已经是新事实。 */
 
 // ── 互动线（并入 main）：共享草稿 / 话题归属 / 失败原文恢复 ──────────────
 import { effectScope, watch } from "vue";
@@ -7625,17 +7629,10 @@ const sessionStoreDefinition = defineStore("session", {
      * 建消息条目时都要过这里 —— 已移除的 refId 丢弃，改绑过的用新摘要替换。
      */
     _applyCardRefFacts(refs: MessageCardRef[]): MessageCardRef[] {
-      if (!refs.length) return refs;
-      if (!this.removedCardRefIds.length && Object.keys(this.rebasedCardRefs).length === 0) {
-        return refs;
-      }
-      const out: MessageCardRef[] = [];
-      for (const ref of refs) {
-        if (this.removedCardRefIds.includes(ref.refId)) continue;
-        const rebased = this.rebasedCardRefs[ref.refId];
-        out.push(rebased ? { ...rebased } : ref);
-      }
-      return out;
+      return applyCardRefFacts(refs, {
+        removedCardRefIds: this.removedCardRefIds,
+        rebasedCardRefs: this.rebasedCardRefs,
+      });
     },
 
     /**
@@ -7648,14 +7645,12 @@ const sessionStoreDefinition = defineStore("session", {
     dropCardReference(refId: string): boolean {
       const id = String(refId || "").trim();
       if (!id) return false;
-      if (!this.removedCardRefIds.includes(id)) {
-        this.removedCardRefIds = [...this.removedCardRefIds, id].slice(-MAX_CARD_REF_FACTS);
-      }
-      if (this.rebasedCardRefs[id]) {
-        const next = { ...this.rebasedCardRefs };
-        delete next[id];
-        this.rebasedCardRefs = next;
-      }
+      const facts = withRemovedCardRef(
+        { removedCardRefIds: this.removedCardRefIds, rebasedCardRefs: this.rebasedCardRefs },
+        id,
+      );
+      this.removedCardRefIds = facts.removedCardRefIds;
+      this.rebasedCardRefs = facts.rebasedCardRefs;
       let touched = false;
       for (const message of this.messages) {
         const refs = message.cardRefs;
@@ -7675,20 +7670,15 @@ const sessionStoreDefinition = defineStore("session", {
     rebaseCardReference(refId: string, reference: MessageCardRef): boolean {
       const id = String(refId || reference?.refId || "").trim();
       if (!id || !reference) return false;
-      if (this.removedCardRefIds.includes(id)) return false;
-      const normalized: MessageCardRef = {
-        refId: String(reference.refId || id),
-        archiveId: String(reference.archiveId || ""),
-        cardId: String(reference.cardId || ""),
-        version: Math.trunc(Number(reference.version) || 0),
-        title: String(reference.title || ""),
-        kind: String(reference.kind || "text"),
-        availability: reference.availability,
-      };
-      const next = { ...this.rebasedCardRefs, [id]: normalized };
-      const keys = Object.keys(next);
-      if (keys.length > MAX_CARD_REF_FACTS) delete next[keys[0]];
-      this.rebasedCardRefs = next;
+      const stored = withRebasedCardRef(
+        { removedCardRefIds: this.removedCardRefIds, rebasedCardRefs: this.rebasedCardRefs },
+        id,
+        reference,
+      );
+      // 已移除的 id 是终态：不接受改绑（与回归前的返回值一致）
+      if (!stored.reference) return false;
+      this.rebasedCardRefs = stored.facts.rebasedCardRefs;
+      const normalized: MessageCardRef = stored.reference;
       let touched = false;
       for (const message of this.messages) {
         const refs = message.cardRefs;

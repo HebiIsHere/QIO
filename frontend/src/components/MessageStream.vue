@@ -19,6 +19,7 @@ import { useChatViewportStore, type SavedReadingPosition } from "../stores/chatV
 import MessageItem from "./MessageItem.vue";
 import CardReferencePanel from "./cardrefs/CardReferencePanel.vue";
 import type { CardReferenceSummary } from "../services/cardReferences";
+import { cardRefRebaseOf } from "../planet/cardRefFacts";
 import TurnProcess from "./TurnProcess.vue";
 import ContinueBar from "./ContinueBar.vue";
 import { hasUserMessageTime, turnLabel } from "../utils/turnLabel";
@@ -1185,24 +1186,24 @@ function onCardRefDetached(payload: { refId?: string }): void {
   });
 }
 
-/** 改绑成功：用服务端回执更新当前消息的引用标签（同一 refId 原地替换）。 */
+/**
+ * 改绑成功：用服务端回执更新当前消息的引用标签（同一 refId 原地替换）。
+ *
+ * 回执字段的处理与星球页共用 `planet/cardRefFacts` 的同一条路径：两边拿到的是
+ * 同一种 payload，就绝不允许各自写一份「refId 取哪个、版本怎么取整」的映射。
+ */
 function onCardRefRebound(payload: {
   refId?: string;
+  previousArchiveId?: string;
   reference?: CardReferenceSummary;
 }): void {
-  const refId = String(payload?.refId || "").trim();
-  const reference = payload?.reference;
-  if (!refId || !reference) return;
-  session.rebaseCardReference(refId, {
-    refId: reference.refId || refId,
-    archiveId: reference.archiveId,
-    cardId: reference.cardId,
-    version: reference.version,
-    title: reference.title,
-    kind: reference.kind,
-    availability: reference.availability,
-  });
-  activeCardRef.value = { ...reference, refId: reference.refId || refId };
+  const rebased = cardRefRebaseOf(payload);
+  if (!rebased) return;
+  session.rebaseCardReference(rebased.refId, rebased.reference);
+  activeCardRef.value = {
+    ...rebased.reference,
+    refId: rebased.reference.refId || rebased.refId,
+  } as CardReferenceSummary;
 }
 
 /** 短暂高亮刚定位到的消息（只改显示，不改消息状态） */

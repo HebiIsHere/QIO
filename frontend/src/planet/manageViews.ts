@@ -226,13 +226,21 @@ export interface PagedMessages<T> {
 /**
  * 分页拼接：offset === 0 是换页（替换），否则是继续读取（追加）。
  * 期间若用户切了片段，调用方用请求序号丢弃过期响应（见 MemoryTab 的 loadPage）。
+ *
+ * `reconcile` 是**可选**的迟到校正（R29 卡片引用）：请求发出之后发生的改绑 / 移除，
+ * 在响应落地时必须按引用 id 校正这份分页，否则旧响应会把新版本改回旧版、
+ * 或把已经移除的胶囊重新挂回来。调用方从共享 store 取同一份事实传进来；
+ * 不传 = 不改动（纯分页行为与回归前完全一致）。
  */
 export function mergeMessagePage<T>(
   previous: PagedMessages<T>,
   page: { messages: T[]; total: number },
   offset: number,
+  reconcile?: (messages: T[]) => T[],
 ): PagedMessages<T> {
-  const items = offset === 0 ? [...page.messages] : [...previous.items, ...page.messages];
+  const incoming = reconcile ? page.messages.map((message) => reconcile([message])[0]) : page.messages;
+  // 校正后同一页里可能一条都不剩（唯一的引用被移除）：那也不要凭空造一条回来
+  const items = offset === 0 ? [...incoming] : [...previous.items, ...incoming];
   return { items, total: Math.max(0, page.total) };
 }
 

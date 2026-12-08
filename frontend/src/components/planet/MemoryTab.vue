@@ -36,6 +36,7 @@ import {
   mergeMessagePage,
   type PagedMessages,
 } from "../../planet/manageViews";
+import { applyCardRefFacts } from "../../planet/cardRefFacts";
 
 /** 一页取多少条讨论记录：够读一段，不把整段历史一次拉回来 */
 const RAW_PAGE = 20;
@@ -364,7 +365,24 @@ async function loadPage(offset: number) {
         cardRefs: normalizeCardRefs(raw.cardRefs ?? raw.card_refs),
       };
     });
-    page.value = mergeMessagePage(page.value, { messages: items, total: pageResult.total }, offset);
+    /**
+     * 迟到分页校正（R29 卡片引用）：这份响应是**请求发出时**的快照，期间用户可能
+     * 已在星球页或聊天里改绑 / 移除了某条引用。合并前按引用 id 过一遍共享 store 的
+     * 事实 —— 已移除的不回填、改绑过的用新摘要（不把新版本改回旧版）。
+     */
+    page.value = mergeMessagePage(
+      page.value,
+      { messages: items, total: pageResult.total },
+      offset,
+      (messages) =>
+        messages.map((message) => ({
+          ...message,
+          cardRefs: applyCardRefFacts(message.cardRefs, {
+            removedCardRefIds: session.removedCardRefIds,
+            rebasedCardRefs: session.rebasedCardRefs,
+          }),
+        })),
+    );
   } catch (e) {
     if (seq !== pageSeq) return;
     pageError.value = `读取讨论记录失败：${(e as Error).message}`;

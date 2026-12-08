@@ -28,6 +28,8 @@ import GlobalSearchPanel from "./GlobalSearchPanel.vue";
 import CardReferencePanel from "../cardrefs/CardReferencePanel.vue";
 import type { CardReferenceSummary } from "../../services/cardReferences";
 import { usePlanetPendingStore } from "../../stores/planetPending";
+import { useSessionStore } from "../../stores/session";
+import { cardRefRebaseOf } from "../../planet/cardRefFacts";
 import {
   resolveInitialRequest,
   type ManageTab,
@@ -126,6 +128,11 @@ const emit = defineEmits<{
 }>();
 
 const pending = usePlanetPendingStore();
+/**
+ * 共享会话状态：聊天渲染读的就是这一份。
+ * 引用在星球页被改绑 / 移除后必须落到这里，否则关掉星球回到聊天还显示旧版本。
+ */
+const session = useSessionStore();
 
 const tab = ref<ManageTab>("memory");
 const view = ref<ManageView>("tabs");
@@ -223,22 +230,46 @@ function backFromCardRef(): void {
   });
 }
 
-/** 移除这条引用成功：把本地那条胶囊也去掉（不留下点了没用的入口）。 */
-function onCardRefDetached(payload: { refId: string }): void {
-  memoryRef.value?.dropCardReference?.(payload?.refId ?? "");
+/**
+ * 移除这条引用成功（@detached 携带准确的 refId，只有服务端确认后才上报）。
+ *
+ * 两处都要更新，缺一不可：
+ * - **共享会话状态**：聊天读的是 store，不写它的话关掉星球回聊天，胶囊还在；
+ * - **记忆页本地列表**：当前这页讨论记录就地去掉胶囊，并把焦点移回所属消息行。
+ *
+ * 粒度是引用 id：同一条消息的其它引用原样保留，别的消息不受影响。
+ */
+function onCardRefDetached(payload: { refId?: string }): void {
+  const refId = String(payload?.refId || "").trim();
+  if (refId) session.dropCardReference(refId);
+  memoryRef.value?.dropCardReference?.(refId);
   backFromCardRef();
 }
 
-/** 改绑成功：只按服务端回执更新讨论记录里这一条引用，面板继续显示新版本。 */
+/**
+ * 改绑成功：按服务端回执用**原 refId** 更新这一条引用，面板继续显示新版本。
+ *
+ * 与聊天（MessageStream）走同一条路径：回执字段的解析与 store 的改绑记录共用
+ * `planet/cardRefFacts`，所以星球详情、讨论记录和已加载的聊天都显示服务端确认的
+ * 新版本，迟到的历史分页也不会把它改回旧版。
+ */
 function onCardRefRebound(payload: {
-  refId: string;
-  reference: CardReferenceSummary;
+  refId?: string;
+  previousArchiveId?: string;
+  reference?: CardReferenceSummary;
 }): void {
-  const refId = payload?.refId || payload?.reference?.refId || "";
-  if (!refId || !payload?.reference) return;
-  memoryRef.value?.updateCardReference?.(refId, payload.reference);
+  const rebased = cardRefRebaseOf(payload);
+  if (!rebased) return;
+  session.rebaseCardReference(rebased.refId, rebased.reference);
+  memoryRef.value?.updateCardReference?.(
+    rebased.refId,
+    rebased.reference as CardReferenceSummary,
+  );
   if (cardRefView.value) {
-    cardRefView.value = { ...cardRefView.value, summary: payload.reference };
+    cardRefView.value = {
+      ...cardRefView.value,
+      summary: rebased.reference as CardReferenceSummary,
+    };
   }
 }
 
