@@ -23,6 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 mod attachment_picker;
+mod close_request;
 mod backend_lifecycle;
 // 桌面全机单实例（R9 #46 Task 1）：Global 命名互斥 + 同会话激活 + 更新重启交接。
 // 必须在 main() 最前面、任何共享写操作（job/日志/令牌/窗口/后端）之前取锁。
@@ -1228,6 +1229,28 @@ struct CloseOutcome {
     detail: String,
 }
 
+/// ask 档回执/取消的结果（与前端 ShellCloseResult 同构）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ShellCloseResult {
+    /// false = 这个 request_id 已经不是当前等待中的请求（旧 ID 不能影响新请求）
+    accepted: bool,
+    /// 当前（被拒绝时）/已处理（被接受时）的请求 ID
+    request_id: Option<String>,
+    /// waiting-ack / dialog-shown / completed / cancelled / none
+    state: String,
+}
+
+impl From<close_request::Ack> for ShellCloseResult {
+    fn from(ack: close_request::Ack) -> Self {
+        Self {
+            accepted: ack.accepted,
+            request_id: ack.request_id,
+            state: ack.state.to_string(),
+        }
+    }
+}
+
 /// 外壳的运行时状态：后端进程、归属记录、生命周期闸门、更新网络策略。
 ///
 /// 加锁顺序（避免死锁）：**先 `phase`，后 `child` / `lease_path` / `residual_pids`**。
@@ -1252,8 +1275,9 @@ struct ShellRuntime {
     /// 为什么壳要自己缓存/读设置：真机 E2E 实测前端在启动握手异常时会停在启动页，
     /// 若关闭行为只由前端决定，点 X 就变成「没有任何反应」。壳侧必须能独立执行。
     close_behavior: Mutex<Option<String>>,
-    /// ask 档：前端是否已确认收到关闭请求（收到后马上 invoke request_close("ask")）。
-    close_ack: AtomicBool,
+    /// ask 档关闭请求的单一状态机（#12）：重复关闭复用同一 request_id，
+    /// 回执/取消/超时只认当前 ID，迟到的旧事件不能再影响新请求。
+    close_requests: close_request::CloseCoordinator,
     /// 重置命令的幂等闸门：重复点击只产生一次重置。
     reset_running: AtomicBool,
     /// 启动时解析出的 WebView 持久数据目录（Tauri 按 bundle identifier 解析）。
@@ -1471,6 +1495,9 @@ impl ShellRuntime {
     fn begin_quit(&self) -> bool {
         if self.quitting.swap(true, Ordering::SeqCst) {
             return false;
+        }
+        if let Some(request_id) = self.close_requests.finish_all(close_request::Phase::Cancelled) {
+            log::info!("[qio] 退出流程结束等待中的关闭请求：request_id {request_id}");
         }
         *lock(&self.phase) = BackendPhase::Exiting;
         log::info!("[qio] 进入真正退出流程：停止受理新工作、等待后端进程树退出");
@@ -2946,6 +2973,7 @@ fn handle_shell_close(app: tauri::AppHandle, runtime: Arc<ShellRuntime>) {
     match behavior.as_str() {
         "tray" => hide_main_window(&app, "ui.close_behavior=tray"),
         "quit" => {
+            runtime.close_requests.complete(close_request::Phase::Completed);
             if !runtime.begin_quit() {
                 return;
             }
@@ -2966,20 +2994,44 @@ fn handle_shell_close(app: tauri::AppHandle, runtime: Arc<ShellRuntime>) {
             exit_app(&app, 0);
         }
         _ => {
-            runtime.close_ack.store(false, Ordering::SeqCst);
+            // 单一状态机（#12）：等待中的请求复用同一个 request_id，回执/超时/取消都只认它。
+            let ticket = runtime.close_requests.begin();
+            if ticket.duplicate {
+                log::info!(
+                    "[qio] 关闭请求仍在等待确认：复用 request_id {}（不重置兜底窗口）",
+                    ticket.request_id
+                );
+            } else {
+                log::info!(
+                    "[qio] 新的关闭请求：request_id {}（{:?} 内等前端回执）",
+                    ticket.request_id,
+                    ASK_FALLBACK_WAIT
+                );
+            }
+            let request_id = ticket.request_id.clone();
             if let Some(window) = app.get_webview_window("main") {
                 // forcedBehavior 保留给真机脚本的进程级覆盖（正常用户路径恒为 null）。
+                // request_id 让前端只显示一个确认框、并用同一个 ID 回执/取消。
                 if let Err(err) = window.emit(
                     "qio://close-requested",
-                    serde_json::json!({ "forcedBehavior": close_behavior_override() }),
+                    serde_json::json!({
+                        "request_id": request_id.clone(),
+                        "forcedBehavior": close_behavior_override(),
+                    }),
                 ) {
                     log::warn!("[qio] 关闭请求事件发送失败：{err}");
                 }
             }
-            std::thread::sleep(ASK_FALLBACK_WAIT);
-            if !runtime.close_ack.load(Ordering::SeqCst) && !runtime.is_quitting() {
+            if ticket.duplicate {
+                // 重复请求由第一次请求的兜底计时负责：不再睡一轮，也不重置超时。
+                return;
+            }
+            std::thread::sleep(runtime.close_requests.fallback());
+            // 只有「仍是 waiting-ack 的同一 ID」才会被这个回调结束；确认框已经打开时
+            // 不会再被误藏进托盘，迟到的旧 ID 也一律无效。
+            if runtime.close_requests.expire(&request_id) && !runtime.is_quitting() {
                 log::warn!(
-                    "[qio] 前端 {:?} 内没有确认收到关闭请求（启动握手/WebView 异常）：壳兜底隐藏到托盘",
+                    "[qio] 前端 {:?} 内没有确认收到关闭请求（request_id {request_id}；启动握手/WebView 异常）：壳兜底隐藏到托盘",
                     ASK_FALLBACK_WAIT
                 );
                 hide_main_window(&app, "前端未响应兜底");
@@ -3083,8 +3135,14 @@ async fn request_close(
     }
     match action.as_str() {
         "ask" => {
-            // 前端确认收到问询（壳在等这个 ACK 决定要不要走「隐藏到托盘」兜底）。
-            runtime.close_ack.store(true, Ordering::SeqCst);
+            // 旧前端不带 request_id：只在 waiting-ack 阶段接受（新前端走 qio_close_ack）。
+            let ack = runtime.close_requests.ack(None);
+            if !ack.accepted {
+                log::warn!(
+                    "[qio] request_close(ask) 没有对应的等待请求（当前状态 {}）：可能是重复/迟到的调用",
+                    ack.state
+                );
+            }
             Ok(CloseOutcome {
                 action: "ask".to_string(),
                 hidden: false,
@@ -3093,6 +3151,7 @@ async fn request_close(
             })
         }
         "tray" => {
+            runtime.close_requests.complete(close_request::Phase::Completed);
             let window = app
                 .get_webview_window("main")
                 .ok_or_else(|| "找不到主窗口，无法隐藏到托盘".to_string())?;
@@ -3168,8 +3227,46 @@ fn qio_set_close_behavior(
 ///
 /// 正常 WebView 里前端会在收到 qio://close-requested 后立刻调用（见 WindowChrome）。
 #[tauri::command]
-fn qio_close_ack(state: tauri::State<'_, Arc<ShellRuntime>>) {
-    state.close_ack.store(true, Ordering::SeqCst);
+fn qio_close_ack(
+    state: tauri::State<'_, Arc<ShellRuntime>>,
+    request_id: Option<String>,
+) -> ShellCloseResult {
+    let result: ShellCloseResult = state.close_requests.ack(request_id.as_deref()).into();
+    if result.accepted {
+        log::info!(
+            "[qio] 关闭请求已确认：request_id {:?} → {}",
+            result.request_id, result.state
+        );
+    } else {
+        log::warn!(
+            "[qio] 忽略无效的关闭回执：request_id {:?}（当前状态 {}）",
+            request_id, result.state
+        );
+    }
+    result
+}
+
+/// 用户取消关闭询问：只结束当前这个 request_id；之后可以重新弹出确认框。
+///
+/// 冻结接口：invoke('qio_close_cancel', { requestId })。旧 ID 返回 accepted=false。
+#[tauri::command]
+fn qio_close_cancel(
+    state: tauri::State<'_, Arc<ShellRuntime>>,
+    request_id: Option<String>,
+) -> ShellCloseResult {
+    let result: ShellCloseResult = state.close_requests.cancel(request_id.as_deref()).into();
+    if result.accepted {
+        log::info!(
+            "[qio] 关闭询问已取消：request_id {:?}（下一次关闭会重新弹确认框）",
+            result.request_id
+        );
+    } else {
+        log::warn!(
+            "[qio] 忽略无效的关闭取消：request_id {:?}（当前状态 {}）",
+            request_id, result.state
+        );
+    }
+    result
 }
 
 /// 创建主窗口并按平台初始化窗口层：Windows 走 0.3.2 透明圆角/overlay/poll 实现，
@@ -3324,7 +3421,7 @@ fn main() {
         quitting: AtomicBool::new(false),
         // 壳侧关闭行为兜底：前端会同步一次；未同步时壳自己读后端设置。
         close_behavior: Mutex::new(None),
-        close_ack: AtomicBool::new(false),
+        close_requests: close_request::CloseCoordinator::new(ASK_FALLBACK_WAIT),
         reset_running: AtomicBool::new(false),
         webview_data_dir: Mutex::new(None),
         startup_reset: Mutex::new(None),
@@ -3579,6 +3676,7 @@ fn main() {
             // 前端同步关闭行为给壳侧兜底 + ask 事件 ACK（壳侧不依赖 IPC 也能关窗）。
             qio_set_close_behavior,
             qio_close_ack,
+            qio_close_cancel,
             qio_prepare_for_update,
             qio_restore_backend,
             qio_refresh_updater_proxy,

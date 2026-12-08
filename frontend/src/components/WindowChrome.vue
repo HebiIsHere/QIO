@@ -47,6 +47,7 @@ import { vQioTip } from "../composables/useQioTip";
 import { CLOSE_BEHAVIOR_OPTIONS, type CloseBehavior } from "../services/quitGuard";
 import {
   ackCloseRequest,
+  cancelCloseRequest,
   listenCaptionHover,
   listenShellEvent,
   listenWindowState,
@@ -83,8 +84,56 @@ const ui = useUiStore();
 
 /** 关闭确认框（仅在关闭行为 = ask 时出现）。 */
 const askOpen = ref(false);
+/**
+ * 壳当前等待答复的关闭请求 ID（qio://close-requested -> { request_id }）。
+ *
+ * 一个真实关闭请求只有一个稳定 ID：重复的 X / Alt+F4 复用同一个 ID，前端据此只显示
+ * 一个确认框；回执与取消都必须带回同一个 ID —— 旧 ID 的 ACK/取消结果永远不能影响
+ * 已经换上的新请求。旧壳没有该字段时为 null（兼容路径）。
+ */
+const currentCloseRequestId = ref<string | null>(null);
 const rememberChoice = ref(false);
 const busy = ref(false);
+
+/* ---- 关闭请求 ID 的墓碑与代次（#12） ---- */
+const ENDED_CLOSE_REQUEST_LIMIT = 32;
+const endedCloseRequestIds: string[] = [];
+
+/** 记一条墓碑（重复记时移到最新，超出上限丢最旧的）。 */
+function rememberEndedCloseRequest(requestId: string | null): void {
+  if (!requestId) return;
+  const existing = endedCloseRequestIds.indexOf(requestId);
+  if (existing >= 0) endedCloseRequestIds.splice(existing, 1);
+  endedCloseRequestIds.push(requestId);
+  if (endedCloseRequestIds.length > ENDED_CLOSE_REQUEST_LIMIT) {
+    endedCloseRequestIds.splice(0, endedCloseRequestIds.length - ENDED_CLOSE_REQUEST_LIMIT);
+  }
+}
+
+function isEndedCloseRequest(requestId: string | null): boolean {
+  return requestId !== null && endedCloseRequestIds.includes(requestId);
+}
+
+/** 最近一次到达、且当时还不算结束的关闭请求 ID（事件代次的最新项）。 */
+let latestCloseRequestId: string | null = null;
+
+/** 从壳事件 payload 里取 request_id；字段缺失/类型不对按旧壳处理（null）。 */
+function closeRequestIdOf(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const raw = (payload as { request_id?: unknown }).request_id;
+  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+}
+
+/** 把焦点拉回已打开的确认框（同一 ID 重复到达 / 新 ID 替换时用，不重复开框）。 */
+async function focusCloseAsk() {
+  await nextTick();
+  if (!askOpen.value) return;
+  askCancelRef.value?.focus();
+  const root = askDialogRef.value;
+  if (root && typeof root.scrollIntoView === "function") {
+    root.scrollIntoView({ block: "nearest" });
+  }
+}
 
 /* ---- 0.3.2 命中区上报需要的 DOM（物理 px 几何从这里量） ---- */
 const chromeRoot = ref<HTMLElement | null>(null);
@@ -261,11 +310,37 @@ async function requestWindowClose() {
   }
 }
 
-/** 壳发来 ask 问询：先 ACK（壳 1.8s 没收到会兜底隐藏到托盘），再弹确认框。 */
-async function onShellCloseRequested() {
-  if (busy.value || askOpen.value) return;
+/**
+ * 壳发来 ask 问询：**先 ACK**（壳 1.8s 没收到会兜底隐藏到托盘），再决定界面。
+ *
+ * 每次到达都 ACK；ACK 的结果决定这次事件还能不能改变界面（壳会拒绝已经结束的旧请求：
+ * accepted=false）。迟到的旧事件不许重新弹框、不许改当前 ID、不许抢焦点。
+ */
+async function onShellCloseRequested(payload?: unknown) {
+  const requestId = closeRequestIdOf(payload);
+  if (requestId !== null && !isEndedCloseRequest(requestId)) {
+    latestCloseRequestId = requestId;
+  }
+  const result = await ackCloseRequest(requestId);
+  if (requestId !== null) {
+    // 已结束的 ID：回执晚到、哪怕 accepted=true 也不许把弹窗复活。
+    if (isEndedCloseRequest(requestId)) return;
+    // 更新的请求已经到达：这份结果不再适用，不能覆盖它。
+    if (latestCloseRequestId !== null && latestCloseRequestId !== requestId) return;
+    // 旧壳没有该命令 / IPC 失败：拿不到「壳接受」这个事实，不能据此开框。
+    if (!result || result.accepted !== true) {
+      if (latestCloseRequestId === requestId) latestCloseRequestId = null;
+      return;
+    }
+    if (result.request_id && result.request_id !== requestId) return;
+    currentCloseRequestId.value = requestId;
+  }
+  if (busy.value) return;
   chromeFailure.value = null;
-  void ackCloseRequest();
+  if (askOpen.value) {
+    await focusCloseAsk();
+    return;
+  }
   enterCloseAsk();
 }
 
@@ -273,6 +348,9 @@ async function onShellCloseRequested() {
 async function chooseTray() {
   if (busy.value) return;
   if (askOpen.value) leaveCloseAsk();
+  /* 这一次请求由「托盘」动作作答，壳侧不再等它：记墓碑，迟到的 ACK 不许复活弹窗 */
+  rememberEndedCloseRequest(currentCloseRequestId.value);
+  currentCloseRequestId.value = null;
   chromeFailure.value = null;
   try {
     await requestClose("tray");
@@ -290,6 +368,9 @@ async function chooseTray() {
 async function chooseQuit() {
   if (busy.value) return;
   if (askOpen.value) leaveCloseAsk();
+  /* 这一次请求由「退出」动作作答：记墓碑，迟到的 ACK 不许复活弹窗 */
+  rememberEndedCloseRequest(currentCloseRequestId.value);
+  currentCloseRequestId.value = null;
   chromeFailure.value = null;
   busy.value = true;
   // 有界等待：壳正常会在预算内退出（页面不再返回）；如果 10 秒后页面还在，
@@ -348,10 +429,40 @@ async function chooseClose(action: "tray" | "quit") {
   else await chooseQuit();
 }
 
-function cancelAsk() {
+/**
+ * 取消当前关闭请求：先让壳确认取消（cancelCloseRequest(当前 ID)），成功（或壳不可用的
+ * 等价结束）之后才关框 —— 否则界面显示「已取消」，壳却仍停在等待态。
+ *
+ * - 旧 ID 在 await 之前就记进墓碑：它的 ACK 晚到也不能把框重开；
+ * - await 之后只有「当前 ID 仍是它」且壳接受，才关框；旧取消结果不能关掉新请求的框；
+ * - 壳拒绝取消、且回执指向另一个仍在等待的有效请求时：不关框，改喂那个有效 ID。
+ */
+async function cancelAsk() {
   if (busy.value) return;
+  const requestId = currentCloseRequestId.value;
   rememberChoice.value = false;
   chromeFailure.value = null;
+  /* 先记墓碑：这个 ID 从这里起就算结束，之后到达的 ACK 不许再复活界面。 */
+  rememberEndedCloseRequest(requestId);
+  if (requestId) {
+    const result = await cancelCloseRequest(requestId);
+    /* 等待期间来了新请求：这次取消属于旧 ID，不能清掉新请求的等待态 */
+    if (currentCloseRequestId.value !== requestId) return;
+    if (result && result.accepted !== true) {
+      const pendingId = result.request_id;
+      const stillWaiting =
+        typeof pendingId === "string" &&
+        pendingId.length > 0 &&
+        pendingId !== requestId &&
+        (result.state === "waiting-ack" || result.state === "dialog-shown");
+      if (stillWaiting) {
+        currentCloseRequestId.value = pendingId;
+        await focusCloseAsk();
+        return;
+      }
+    }
+  }
+  currentCloseRequestId.value = null;
   leaveCloseAsk();
 }
 
@@ -582,8 +693,8 @@ onMounted(async () => {
     }
     // 系统关闭（Alt+F4 / 任务栏关闭 / WM_CLOSE / 标题条 X）由壳按设置执行；
     // 只有 ask 档会发这个事件回来 —— 前端只负责 ACK + 渲染确认框。
-    unlistenClose = await listenShellEvent("qio://close-requested", () => {
-      void onShellCloseRequested();
+    unlistenClose = await listenShellEvent("qio://close-requested", (payload) => {
+      void onShellCloseRequested(payload);
     });
     // 壳侧退出（托盘菜单 / 系统关闭 quit）：前端只置守卫、断开 SSE 长连接，
     // 让后端 uvicorn 不必等这条连接就能在预算内退出（否则只能被超时强杀）。

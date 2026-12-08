@@ -82,14 +82,53 @@ export function syncCloseBehaviorToShell(behavior: CloseAction): Promise<void> {
   return next;
 }
 
-/** 确认收到壳的关闭问询（ask 档）：壳 1.8s 内没等到会走「隐藏到托盘」兜底。 */
-export async function ackCloseRequest(): Promise<void> {
-  if (!inTauriShell()) return;
+/**
+ * 壳 → 前端的关闭问询。
+ *
+ * 每一次真实关闭请求只有一个稳定 ID；重复的 X / Alt+F4 复用同一个 ID，
+ * 前端据此只显示一个确认框。回执必须带回同一个 ID，壳只接受当前等待中的那个。
+ */
+export interface ShellCloseRequest {
+  request_id: string;
+}
+
+/** 回执/取消的结果：accepted=false 表示 ID 已过期（旧请求不能影响新请求）。 */
+export interface ShellCloseResult {
+  accepted: boolean;
+  request_id: string | null;
+  /** waiting-ack / dialog-shown / completed / cancelled / none */
+  state: string;
+}
+
+/**
+ * 确认收到壳的关闭问询（ask 档）：壳 1.8s 内没等到会走「隐藏到托盘」兜底。
+ * requestId 是壳事件里的 request_id；旧壳没有该命令时静默降级。
+ */
+export async function ackCloseRequest(requestId?: string | null): Promise<ShellCloseResult | null> {
+  if (!inTauriShell()) return null;
   try {
     const { invoke } = await import("@tauri-apps/api/core");
-    await invoke("qio_close_ack");
+    const result = await invoke("qio_close_ack", { requestId: requestId ?? null });
+    return (result ?? null) as ShellCloseResult | null;
   } catch (err) {
     console.warn("[qio] 关闭问询 ACK 失败（壳会走兜底）", err);
+    return null;
+  }
+}
+
+/**
+ * 用户取消关闭询问：只结束**当前这个**请求 ID；壳随后可以接受下一次真实关闭。
+ * 旧 ID 在这里返回 accepted=false，绝不清掉新请求的等待态。
+ */
+export async function cancelCloseRequest(requestId?: string | null): Promise<ShellCloseResult | null> {
+  if (!inTauriShell()) return null;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const result = await invoke("qio_close_cancel", { requestId: requestId ?? null });
+    return (result ?? null) as ShellCloseResult | null;
+  } catch (err) {
+    console.warn("[qio] 取消关闭询问失败（壳会按超时兜底）", err);
+    return null;
   }
 }
 
