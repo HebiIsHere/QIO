@@ -1,60 +1,60 @@
 {
   "route_async_exists": true,
-  "main_thread_id": 28448,
+  "main_thread_id": 190560,
   "sync_route_blocks_loop": true,
   "sync_route_beats_in_window": 0,
   "sync_route_beats_by_time": 0,
-  "sync_route_window_secs": 4.016,
+  "sync_route_window_secs": 4.026,
   "route_async_blocks_loop": false,
   "route_async_beats_in_window": 64,
-  "route_async_window_secs": 2.014,
-  "embed_thread_id": 36216,
+  "route_async_window_secs": 2.005,
+  "embed_thread_id": 172316,
   "embed_off_main_thread": true,
   "fs_find_blocks_loop": false,
   "fs_find_beats_in_window": 64,
-  "fs_find_window_secs": 2.011,
-  "fs_find_thread_id": 36216,
+  "fs_find_window_secs": 2.018,
+  "fs_find_thread_id": 172316,
   "fs_find_off_main_thread": true,
   "records": [
     {
       "op": "embed_texts",
-      "thread_id": 28448,
-      "t": 61051.6028
+      "thread_id": 190560,
+      "t": 315061.3348
     },
     {
       "op": "embed_texts_done",
-      "thread_id": 28448,
-      "t": 61053.6059
+      "thread_id": 190560,
+      "t": 315063.3475
     },
     {
       "op": "embed_texts",
-      "thread_id": 28448,
-      "t": 61053.6059
+      "thread_id": 190560,
+      "t": 315063.3476
     },
     {
       "op": "embed_texts_done",
-      "thread_id": 28448,
-      "t": 61055.6182
+      "thread_id": 190560,
+      "t": 315065.3603
     },
     {
       "op": "embed_texts",
-      "thread_id": 36216,
-      "t": 61055.713
+      "thread_id": 172316,
+      "t": 315065.4559
     },
     {
       "op": "embed_texts_done",
-      "thread_id": 36216,
-      "t": 61057.7257
+      "thread_id": 172316,
+      "t": 315067.4592
     },
     {
       "op": "_find_files",
-      "thread_id": 36216,
-      "t": 61057.8956
+      "thread_id": 172316,
+      "t": 315067.6625
     },
     {
       "op": "_find_files_done",
-      "thread_id": 36216,
-      "t": 61059.9034
+      "thread_id": 172316,
+      "t": 315069.6754
     }
   ]
 }
