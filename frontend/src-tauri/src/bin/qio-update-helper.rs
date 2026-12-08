@@ -296,6 +296,16 @@ fn main() {
         Err((code, payload)) => (code, payload),
     };
     write_result(&job.result_path, &payload);
+    if code != EXIT_OK {
+        // 失败也要把用户带回应用：助手跑完就退出，不重启的话用户面对的是空桌面
+        // （0.3.6 → 0.3.7 实测：swap 失败后 QIO 窗口再也没回来）。
+        if let Some(exe) = &job.relaunch {
+            match std::process::Command::new(exe).spawn() {
+                Ok(_) => log_line("更新未完成，已重新启动旧版本"),
+                Err(err) => log_line(&format!("更新未完成，且重启失败（请手动启动）：{err}")),
+            }
+        }
+    }
     if args.json {
         println!("{}", serde_json::to_string(&payload).unwrap_or_default());
     }

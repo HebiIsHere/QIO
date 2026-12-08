@@ -42,6 +42,9 @@ param(
   # 显式「无 Authenticode 发布」：与 0.3.5/0.3.6 一致。闸门把两项签名检查记 WARN，
   # 台账里写 authenticode=unsigned；不传这个开关时，缺证书仍然阻断发布。
   [switch]$UnsignedRelease,
+  # 本次不发布增量清单（客户端走整包）。用于「旧客户端的增量链路有缺陷、先让大家整包升上来」
+  # 这种窗口：闸门把缺清单记 WARN，应用文件树与补丁也不上传。
+  [switch]$NoIncremental,
   # 演练：只跑到发布闸门为止，不上传、不发 Release（用来确认清单会写成什么地址）
   [switch]$DryRun
 )
@@ -111,7 +114,12 @@ Write-Host ("清单里的下载地址：" + $json.platforms.'windows-x86_64'.url
 # 先生成、再进闸门：闸门要能证明「这份清单就是客户端会拿到的清单」。
 # 0.3.6 时它是闸门之后才生成、直接上传的 —— 产物不一致只能发布完才发现。
 Write-Host "== 生成增量更新清单（v2） =="
-if ($SkipOss) {
+if ($NoIncremental) {
+  Write-Warning "本次不发布增量清单（-NoIncremental）：客户端走整包；应用文件树与补丁也不上传"
+  # 清掉上一次留在 dist 里的清单，否则闸门会拿旧版本去比对本次发布。
+  Remove-Item (Join-Path $DistDir "updates\qio-update.json") -Force -ErrorAction SilentlyContinue
+  Remove-Item (Join-Path $DistDir "updates\qio-update.json.sig") -Force -ErrorAction SilentlyContinue
+} elseif ($SkipOss) {
   Write-Warning "跳过 OSS：本次不生成/发布增量清单（客户端走整包）"
 } else {
   # 增量补丁是可选项：显式 -PreviousTree，或自动用「已发布版本」的安装树。
@@ -147,7 +155,7 @@ if ($DryRun) { $historyArgs = @("--no-history") }
 # 应急只发整包（-SkipOss）时本来就没有 v2 清单：让闸门把「缺清单」记为有意的 WARN，
 # 而不是拿正式发布的标准把应急路径判红。
 $gateArgs = @()
-if ($SkipOss) { $gateArgs += "--skip-incremental" }
+if ($SkipOss -or $NoIncremental) { $gateArgs += "--skip-incremental" }
 if ($UnsignedRelease) {
   Write-Warning "无 Authenticode 发布：安装包会显示「未知发布者」（与 0.3.5/0.3.6 一致）；应用内更新签名不受影响。"
   $gateArgs += "--allow-unsigned-authenticode"
@@ -334,48 +342,52 @@ if (-not $SkipOss) {
   Send-OssPut -Key ("qio/" + $Version + "/" + $exeName) -Path $exe -ContentType "application/octet-stream"
   Send-OssPut -Key ("qio/" + $Version + "/" + $exeName + ".sig") -Path $sig -ContentType "application/octet-stream"
 
-  # 3) 应用文件树与增量补丁
-  Write-Host "== 上传应用文件 =="
-  $treeRoot = Join-Path $DistDir (".update-tree\" + $Version)
-  if (-not (Test-Path $treeRoot)) { throw "缺增量更新树目录：$treeRoot" }
-  $count = 0
-  Get-ChildItem -Path $treeRoot -Recurse -File | ForEach-Object {
-    $relative = $_.FullName.Substring($treeRoot.Length).TrimStart('\', '/') -replace '\\', '/'
-    Send-OssPut -Key ("app/" + $Version + "/" + $relative) -Path $_.FullName -ContentType "application/octet-stream"
-    $count++
-  }
-  Write-Host ("  应用文件：" + $count + " 个")
-
-  $patchDir = Join-Path $DistDir ("patches\" + $Version)
-  if (Test-Path $patchDir) {
-    $patchCount = 0
-    Get-ChildItem -Path $patchDir -File | ForEach-Object {
-      Send-OssPut -Key ("patches/" + $Version + "/" + $_.Name) -Path $_.FullName -ContentType "application/octet-stream"
-      $patchCount++
+  if (-not $NoIncremental) {
+    # 3) 应用文件树与增量补丁
+    Write-Host "== 上传应用文件 =="
+    $treeRoot = Join-Path $DistDir (".update-tree\" + $Version)
+    if (-not (Test-Path $treeRoot)) { throw "缺增量更新树目录：$treeRoot" }
+    $count = 0
+    Get-ChildItem -Path $treeRoot -Recurse -File | ForEach-Object {
+      $relative = $_.FullName.Substring($treeRoot.Length).TrimStart('\', '/') -replace '\\', '/'
+      Send-OssPut -Key ("app/" + $Version + "/" + $relative) -Path $_.FullName -ContentType "application/octet-stream"
+      $count++
     }
-    Write-Host ("  增量补丁：" + $patchCount + " 个")
-  }
+    Write-Host ("  应用文件：" + $count + " 个")
 
-  # 4) 升级清单与签名：必须在整包入口之前
-  $v2 = Join-Path $DistDir "updates\qio-update.json"
-  $v2sig = Join-Path $DistDir "updates\qio-update.json.sig"
-  if (-not (Test-Path $v2) -or -not (Test-Path $v2sig)) { throw "缺增量清单或签名：$v2 / $v2sig" }
-  Send-OssPut -Key "updates/qio-update.json" -Path $v2 -ContentType "application/json"
-  Send-OssPut -Key "updates/qio-update.json.sig" -Path $v2sig -ContentType "application/octet-stream"
+    $patchDir = Join-Path $DistDir ("patches\" + $Version)
+    if (Test-Path $patchDir) {
+      $patchCount = 0
+      Get-ChildItem -Path $patchDir -File | ForEach-Object {
+        Send-OssPut -Key ("patches/" + $Version + "/" + $_.Name) -Path $_.FullName -ContentType "application/octet-stream"
+        $patchCount++
+      }
+      Write-Host ("  增量补丁：" + $patchCount + " 个")
+    }
 
-  # 5) 匿名校验升级通道：版本对、字节与过闸门的那份一致、清单里的文件能下。
-  Write-Host "== 校验公开升级通道（匿名） =="
-  $remoteV2 = Assert-PublicJsonVersion -Url ($publicBase + "/updates/qio-update.json") -Version $Version
-  Assert-PublicFileMatches -Url ($publicBase + "/updates/qio-update.json") -Path $v2
-  # 清单里的每个文件都必须来自刚才那次成功上传：文件数对不上说明树与清单脱节。
-  $manifestFiles = @($remoteV2.files).Count
-  if ($manifestFiles -ne $count) {
-    throw ("增量清单文件数（" + $manifestFiles + "）与本次上传的应用文件数（" + $count + "）不一致")
+    # 4) 升级清单与签名：必须在整包入口之前
+    $v2 = Join-Path $DistDir "updates\qio-update.json"
+    $v2sig = Join-Path $DistDir "updates\qio-update.json.sig"
+    if (-not (Test-Path $v2) -or -not (Test-Path $v2sig)) { throw "缺增量清单或签名：$v2 / $v2sig" }
+    Send-OssPut -Key "updates/qio-update.json" -Path $v2 -ContentType "application/json"
+    Send-OssPut -Key "updates/qio-update.json.sig" -Path $v2sig -ContentType "application/octet-stream"
+
+    # 5) 匿名校验升级通道：版本对、字节与过闸门的那份一致、清单里的文件能下。
+    Write-Host "== 校验公开升级通道（匿名） =="
+    $remoteV2 = Assert-PublicJsonVersion -Url ($publicBase + "/updates/qio-update.json") -Version $Version
+    Assert-PublicFileMatches -Url ($publicBase + "/updates/qio-update.json") -Path $v2
+    # 清单里的每个文件都必须来自刚才那次成功上传：文件数对不上说明树与清单脱节。
+    $manifestFiles = @($remoteV2.files).Count
+    if ($manifestFiles -ne $count) {
+      throw ("增量清单文件数（" + $manifestFiles + "）与本次上传的应用文件数（" + $count + "）不一致")
+    }
+    Assert-PublicObject -Url ($publicBase + "/updates/qio-update.json.sig") -ExpectedBytes (Get-Item $v2sig).Length
+    $sample = @($remoteV2.files)[0]
+    if ($null -eq $sample) { throw "公开增量清单里没有文件条目" }
+    Assert-PublicObject -Url ([string]$sample.urls[0]) -ExpectedBytes ([long]$sample.size)
+  } else {
+    Write-Host "== 跳过应用文件树与增量清单（-NoIncremental） =="
   }
-  Assert-PublicObject -Url ($publicBase + "/updates/qio-update.json.sig") -ExpectedBytes (Get-Item $v2sig).Length
-  $sample = @($remoteV2.files)[0]
-  if ($null -eq $sample) { throw "公开增量清单里没有文件条目" }
-  Assert-PublicObject -Url ([string]$sample.urls[0]) -ExpectedBytes ([long]$sample.size)
 
   # 6) 最后才换整包入口
   Write-Host "== 更新并校验整包入口（匿名） =="
