@@ -272,6 +272,29 @@ function shiftRowAwayFromPorts(
  *    向内调整时额外避开传入的连接点。
  * 4. 可用矩形量不到时退回既有行为（按卡片自身尺寸分列）。
  */
+/**
+ * 把「按可用区算出的位置」夹回「按卡片算出的位置」附近：每个按钮位移不超过 maxDrift。
+ *
+ * 为什么要有这一步：`toolbarButtonLayout` 会在放不下时把整条按钮「向内调整」进可用区，
+ * 卡片贴边 / 窗口又窄又高时，这条调整会把按钮推到板面另一头（用户 2026-12-09 截图：
+ * 卡片在顶部，5 颗按钮贴着板面底部）。用户口径是「按钮的位置只随着卡片」，所以任何
+ * 调整都只能是小幅修正，不能改变按钮相对卡片的归属。
+ */
+export function clampToolbarDrift(
+  planned: ToolbarButtonBox[],
+  natural: ToolbarButtonBox[],
+  maxDrift = 12,
+): ToolbarButtonBox[] {
+  if (planned.length !== natural.length) return planned;
+  const drift = Math.max(0, finiteOr(maxDrift, 12));
+  const clamp = (value: number, base: number): number =>
+    Math.max(base - drift, Math.min(base + drift, value));
+  return planned.map((box, index) => {
+    const base = natural[index];
+    return { ...box, x: clamp(box.x, base.x), y: clamp(box.y, base.y) };
+  });
+}
+
 export function toolbarButtonLayout(input: ToolbarButtonLayoutInput): ToolbarButtonBox[] {
   const count = Math.max(0, Math.floor(finiteOr(input.count, TOOLBAR_BUTTON_COUNT)));
   const size = Math.max(1, finiteOr(input.size, TOOLBAR_BUTTON_SIZE));
