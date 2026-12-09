@@ -110,6 +110,64 @@ export function intentDisplayMap(
   return map;
 }
 
+/**
+ * 意图卡落点解析：在**实时板面**上把 QIO 给的坐标挪到一个不压任何已有矩形的位置。
+ *
+ * 为什么不在后端做：QIO 给的是"打算放哪"，它是提前算的；用户可能正在拖卡片，
+ * 或者同一轮里还有别的意图——真正保证不重叠只能发生在放置那一刻，以实时几何为准。
+ * 这里只做纯函数：输入首选点 + 已占用矩形，输出最近的空位（24px 步长向外找）。
+ *
+ * @param preferred QIO 给的首选点（板面坐标）
+ * @param cardSize 意图卡尺寸
+ * @param bounds   板面范围（w/h）
+ * @param occupied 已占用的矩形（板面卡片 + 已解析过的意图卡，板面坐标）
+ */
+export function placeIntentDisplayAvoidingOverlap(
+  preferred: IntentDisplayPoint,
+  cardSize: { w: number; h: number } = DEFAULT_INTENT_CARD_SIZE,
+  bounds: { w: number; h: number } = { w: 0, h: 0 },
+  occupied: ReadonlyArray<{ x: number; y: number; w: number; h: number }> = [],
+  step = 24,
+  rings = 24,
+): IntentDisplayPoint {
+  const base = clampIntentDisplay(preferred, bounds, cardSize);
+  const w = Math.max(1, finiteNumber(cardSize?.w) ?? DEFAULT_INTENT_CARD_SIZE.w);
+  const h = Math.max(1, finiteNumber(cardSize?.h) ?? DEFAULT_INTENT_CARD_SIZE.h);
+  const gap = Math.max(0, finiteNumber(step) ?? 24);
+  const maxRings = Math.max(0, Math.floor(finiteNumber(rings) ?? 24));
+
+  const hits = (x: number, y: number): boolean =>
+    occupied.some((other) => {
+      const ox = finiteNumber(other?.x) ?? 0;
+      const oy = finiteNumber(other?.y) ?? 0;
+      const ow = Math.max(0, finiteNumber(other?.w) ?? 0);
+      const oh = Math.max(0, finiteNumber(other?.h) ?? 0);
+      return x < ox + ow && x + w > ox && y < oy + oh && y + h > oy;
+    });
+
+  if (!hits(base.x, base.y)) return base;
+
+  /* 由内向外找：每圈看一个十字（右/左/下/上），先近后远，夹进板面范围后再判一次重叠。 */
+  for (let ring = 1; ring <= maxRings; ring += 1) {
+    const d = ring * gap;
+    const candidates: Array<{ x: number; y: number }> = [
+      { x: base.x + d, y: base.y },
+      { x: base.x - d, y: base.y },
+      { x: base.x, y: base.y + d },
+      { x: base.x, y: base.y - d },
+      { x: base.x + d, y: base.y + d },
+      { x: base.x - d, y: base.y + d },
+      { x: base.x + d, y: base.y - d },
+      { x: base.x - d, y: base.y - d },
+    ];
+    for (const candidate of candidates) {
+      const spot = clampIntentDisplay(candidate, bounds, cardSize);
+      if (!hits(spot.x, spot.y)) return spot;
+    }
+  }
+  return base;
+}
+
 /** 拖动后钳进板面范围：不把虚拟卡拖到看不见的地方，也不产生 NaN。 */
 export function clampIntentDisplay(
   point: IntentDisplayPoint,
