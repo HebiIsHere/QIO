@@ -73,15 +73,12 @@ describe("#80 重复提交（UI）：只显示「已提交过」，旧进度入�
     });
     await flushPromises();
 
-    // 主状态：本次提交：已提交过（不再显示失败/未知/待确认）
-    const status = wrapper.get('[data-im="submit-status"]').text();
-    expect(status).toContain("已提交过");
-    expect(status).not.toContain("失败");
+    // 2026-12-09 定稿：重复提交没有新动作，不再常驻状态卡（整块 .sc-notes 不渲染）
+    expect(wrapper.find('[data-im="submit-notes"]').exists()).toBe(false);
+    expect(wrapper.find('[data-im="submit-status"]').exists()).toBe(false);
+    expect(wrapper.find('[data-im="submit-duplicate"]').exists()).toBe(false);
     expect(wrapper.find('[data-im="submit-failure"]').exists()).toBe(false);
     expect(wrapper.find('[data-im="submit-unknown"]').exists()).toBe(false);
-
-    const duplicate = wrapper.get('[data-im="submit-duplicate"]');
-    expect(duplicate.text()).toContain("已提交过");
     expect(wrapper.find('[data-im="submit-duplicate-view"]').exists()).toBe(false);
     expect(wrapper.find('[data-im="submit-result-panel"]').exists()).toBe(false);
     // 原受理记录仍由 store 保留（UI 不再读取它做第二份进度面板）

@@ -111,10 +111,13 @@ describe("#15/#86 底部操作区：轻量操作行 + 胶囊输入；唯一开�
     expect(leverTag).toContain('class="ic-lever"');
   });
 
-  it("板面「添加」与随消息附件入口是两个用途（工具槽 vs 输入区入口行）", () => {
+  it("板面「添加」与事项入口是两个用途（画布工具 vs 会话事项），事项收在工具栏里", () => {
     expect(view).toContain("<template #toolbar>");
-    expect(conversation).toContain("<ComposerEntries");
-    expect(conversation).toContain("context=\"interactive\"");
+    // 事项入口从输入区搬到板面工具栏（「添加」左边），对话面板不再渲染入口行
+    expect(conversation).not.toContain("<ComposerEntries");
+    expect(toolbar).toContain("<ComposerEntries");
+    expect(toolbar).toContain("compact");
+    expect(view).toContain(":extra-entries=\"recoveryEntries\"");
   });
 });
 
@@ -289,9 +292,9 @@ describe("文案 1/2/3：回执/改动/详情", () => {
     expect(toolbar).not.toContain("提交详情");
   });
 
-  it("文案 5：任务入口悬停只写「互动任务」", () => {
-    expect(view).toContain('"互动任务"');
-    expect(view).toContain("tasksEntryTip");
-    expect(view).not.toContain("互动任务：执行中可暂停");
+  it("文案 5：任务入口已下线（2026-12-08 定稿），页面不再有任务悬停文案", () => {
+    expect(view).not.toContain("tasksEntryTip");
+    expect(view).not.toContain('data-im="tasks-entry"');
+    expect(view).not.toContain("<TaskCenterPanel");
   });
 });

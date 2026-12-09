@@ -324,6 +324,21 @@ const outcomeLabel = computed(() => {
   return state ? understandingStatusLabel(state) : "";
 });
 
+/**
+ * 提交已经落定、且没有任何需要用户处理的事（2026-12-09 用户要求）：
+ * 「本次提交 / 已受理 / 已提交过」这张常驻状态卡不再显示，输入框上方保持干净。
+ * 失败、结果未知、刷新失败、冲突、待审批、需要补充——这些仍然照常出现。
+ */
+const quietSettled = computed(() => {
+  // 只收掉「已提交过」这一张：重复提交没有新动作，不该在输入框上方常驻一张卡。
+  // 进行中（正在提交 / 已提交处理中）、失败、结果未知、冲突、待审批、需要补充仍照常显示。
+  if (store.submitStatus !== "duplicate") return false;
+  if (failure.value || refreshFailed.value || removalConflicts.value.length || impactCheckErrorText.value) return false;
+  if (pendingApprovals.value.length || understandingActionNote.value) return false;
+  if (uOutcome.value === "clarification" || uStatus.value === "failed") return false;
+  return true;
+});
+
 const hasNotes = computed(
   () =>
     feedback.value !== "ready" ||
@@ -357,7 +372,7 @@ function isPanelOpen(): boolean {
     :data-feedback="feedback"
   >
     <!-- 说明区：提交进度 / 失败与重试 / 待审批 / 冲突处理；默认可见，不再藏进面板。 -->
-    <div v-if="hasNotes" class="sc-notes" data-im="submit-notes">
+    <div v-if="hasNotes && !quietSettled" class="sc-notes" data-im="submit-notes">
       <p
         v-if="feedback !== 'ready'"
         class="line state-line"
