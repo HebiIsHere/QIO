@@ -1176,9 +1176,8 @@ function onComposerPointerDown(): void {
 .ic-entries { align-self: stretch; padding: 0 16px; }
 .ic-entries :deep(.entry-row) { justify-content: flex-start; flex-wrap: nowrap; }
 
-/* 消息区与输入区之间不再硬切：消息可以滚到操作行下面，底部逐渐淡出。 */
-.ic-stream-wrap { margin-bottom: -30px; }
-.ic-stream :deep(.stream) { padding-bottom: 34px; }
+/* 消息区与输入区之间不再硬切：底部渐隐，不改变流区高度计算。 */
+.ic-stream :deep(.stream) { padding-bottom: 18px; }
 .ic-stream::after {
   content: "";
   position: absolute;
