@@ -68,7 +68,6 @@ import {
   placeToolbarRelativeToCard,
   rectsIntersect,
   toolbarButtonLayout,
-  clampToolbarDrift,
   type OverlayRect,
 } from "../../interactive/overlayPlacement";
 import { prefersReducedMotion } from "../../utils/motion";
@@ -1071,11 +1070,7 @@ function toolbarButtonPositions(card: BoardCardModel): Array<{ x: number; y: num
     { x: rect.w / 2, y: rect.h, r: TOOLBAR_PORT_RADIUS },
     { x: 0, y: rect.h / 2, r: TOOLBAR_PORT_RADIUS },
   ];
-  /* 按可用区排布（保证「一侧一条」），但位移夹在「按卡片排布」的 ±12px 内 ——
-     于是任何窗口尺寸下按钮都不会被推到板面另一头（用户 2026-12-09 反馈的反复出现那条）。 */
-  const planned = toolbarButtonLayout({ card: rect, visible, ports });
-  const natural = toolbarButtonLayout({ card: rect, visible: null, ports });
-  return clampToolbarDrift(planned, natural, 12).map((box) => ({ x: box.x, y: box.y }));
+  return toolbarButtonLayout({ card: rect, visible, ports }).map((box) => ({ x: box.x, y: box.y }));
 }
 
 /**

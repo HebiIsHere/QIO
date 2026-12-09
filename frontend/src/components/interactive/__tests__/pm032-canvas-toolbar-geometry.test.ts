@@ -14,13 +14,10 @@ import {
   TOOLBAR_BUTTON_SIZE,
   TOOLBAR_BUTTON_STEP,
   toolbarButtonLayout,
-  clampToolbarDrift,
   type ToolbarButtonBox,
 } from "../../../interactive/overlayPlacement";
 
 const VISIBLE = { x: 0, y: 0, w: 1200, h: 800 };
-
-const box = (x: number, y: number): ToolbarButtonBox => ({ x, y, w: 28, h: 28, side: "above" });
 
 function card(x: number, y: number, w: number, h: number) {
   return { x, y, w, h };
@@ -129,24 +126,5 @@ describe("#04 工具栏按钮：向内调整时避开连接点", () => {
       const distance = Math.hypot(30 - nearestX, 20 - nearestY);
       expect(distance, "向内调整的按钮压住了连接点").toBeGreaterThanOrEqual(8);
     }
-  });
-});
-
-describe("位移上限：任何窗口尺寸下按钮都不会被推到板面另一头", () => {
-  it("超出 ±12px 的调整被夹回卡片附近", () => {
-    const planned = [box(10, 900), box(60, 900)];
-    const natural = [box(10, 40), box(60, 40)];
-    expect(clampToolbarDrift(planned, natural, 12).map((b) => b.y)).toEqual([52, 52]);
-  });
-
-  it("本来就是小幅修正时原样保留", () => {
-    const planned = [box(10, 45)];
-    const natural = [box(10, 40)];
-    expect(clampToolbarDrift(planned, natural, 12)).toEqual(planned);
-  });
-
-  it("两边数量不一致时不做夹取", () => {
-    const planned = [box(1, 2), box(3, 4)];
-    expect(clampToolbarDrift(planned, [box(0, 0)], 12)).toEqual(planned);
   });
 });
