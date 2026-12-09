@@ -1046,12 +1046,24 @@ function toolbarButtonPositions(card: BoardCardModel): Array<{ x: number; y: num
     层级上对话窗口（z 80）本来就压在工具栏宿主（z 50）之上，盖住即可，不需要躲。
   */
   /*
-    2026-12-09 用户口径：「按钮的位置只随着卡片」——
-    所以这里**不再传可用区**：按钮固定按卡片自身尺寸分列在卡片四周，
-    不再因为卡片贴边 / 贴顶 / 被对话窗口盖住而换边或向内滑。
-    卡片被拖到画面外时，按钮跟着卡片一起出去；被对话窗口盖住时，盖住即可。
+    可用区 = 板面视口本身（**不扣对话窗口 / 底部工具栏**，屏幕像素 ÷ 缩放换算成板面单位）。
+    2026-12-09 用户口径：
+    - 「消息区可以把按钮压在下面」→ 不能再把对话窗口从可用区里扣掉（否则那个边一升起来，
+      贴边内收的按钮就被带着走）；
+    - 但要保留「按可用区排成一条」的规则 —— 不传可用区会退化成按卡片尺寸分列，
+      按钮会散成两三列（用户 2026-12-09 截图）。
   */
-  const visible = null;
+  const scale = safeScale(view.value.scale);
+  const stage = stageSize.value;
+  const visible =
+    stage.w > 0 && stage.h > 0
+      ? {
+          x: -finiteNumber(view.value.x) / scale,
+          y: -finiteNumber(view.value.y) / scale,
+          w: stage.w / scale,
+          h: stage.h / scale,
+        }
+      : null;
   const ports = [
     { x: rect.w / 2, y: 0, r: TOOLBAR_PORT_RADIUS },
     { x: rect.w, y: rect.h / 2, r: TOOLBAR_PORT_RADIUS },
