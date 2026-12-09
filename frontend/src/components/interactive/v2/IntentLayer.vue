@@ -628,7 +628,17 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
           data-im="intent-display-failed"
         >位置保存失败：{{ displayStateOf(item.view.intent_id)?.error }}</p>
         <p v-if="item.progressText" class="vi-meta mono" data-im="intent-progress">{{ item.progressText }}</p>
-        <p v-if="item.view.operations_summary" class="vi-meta mono" data-im="intent-operations-summary">
+        <p
+          v-if="
+            item.view.operations_summary &&
+            (item.view.operations_summary.applied ||
+              item.view.operations_summary.running ||
+              item.view.operations_summary.pending ||
+              item.view.operations_summary.failed)
+          "
+          class="vi-meta mono"
+          data-im="intent-operations-summary"
+        >
           操作：已完成 {{ item.view.operations_summary.applied ?? 0 }} · 执行中 {{ item.view.operations_summary.running ?? 0 }} ·
           未开始 {{ item.view.operations_summary.pending ?? 0 }} · 失败 {{ item.view.operations_summary.failed ?? 0 }}
         </p>
@@ -842,10 +852,20 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
   padding: var(--sp-2);
   border: 1px dashed var(--link);
   border-radius: var(--r-lg);
-  background: var(--bg-surface);
+  /*
+    2026-12-09 用户反馈「意图卡信息严重错乱不可读」：
+    - 绝对定位 + 没有宽度约束 → 缩到 min-content，中文变成一字一行并互相压住；
+    - 半透明底 + opacity 0.94 → 背后板面 / PDF 透上来，与卡内文字混在一起。
+    这里给最小/最大宽度，改成不透明底、去掉整体透明。
+  */
+  min-width: 220px;
+  max-width: 320px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+  background: var(--bg-elevated);
   color: var(--text-primary);
   font-size: var(--fs-sm);
-  opacity: 0.94;
   cursor: grab;
   pointer-events: auto;
   user-select: none;
