@@ -4269,29 +4269,33 @@ onBeforeUnmount(() => {
   原来它们排在 flex 列里占一行 —— 一出现，板面与所有卡片整体下移，看起来像「板面跳了一下」。
   现在绝对定位到板面顶部、半透明底、pointer-events: none（不挡任何板面操作）。
 */
+/* 2026-12-09 用户口径：这类提示全部改成**悬浮通知**（复用互动页 .im-notice 的观感），
+   不再是一条通栏横条。位置仍绝对定位、不占布局、不吃板面操作。 */
 .banner {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
+  left: 50%;
+  top: var(--sp-2);
+  transform: translateX(-50%);
   z-index: 40;
   margin: 0;
-  padding: var(--sp-1) var(--sp-4);
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
-  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
-  border-bottom: 1px solid var(--border-subtle);
-  pointer-events: none;
-}
-.banner {
+  width: max-content;
+  max-width: min(680px, calc(100% - 32px));
+  padding: var(--sp-2) var(--sp-3);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+  pointer-events: none;
 }
 .banner-text { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 /* #11：失败提示不自动消失，就地可关闭 / 可重试；成功提示短暂显示后自动消失。 */
-.banner.is-error { color: var(--text-strong); border-bottom-color: var(--danger); }
+.banner.is-error { color: var(--text-strong); border-color: var(--danger); }
 .banner.is-success { color: var(--text-secondary); }
 .banner-action {
   pointer-events: auto;
