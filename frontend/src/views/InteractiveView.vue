@@ -1017,14 +1017,6 @@ const boardSize = computed(() => {
               <span v-if="boardSize" class="im-count" data-im="board-counts">{{ boardSize }}</span>
             </div>
             <div class="im-hud-right">
-              <span
-                v-if="store.submissionStage === 'idle'"
-                class="im-note"
-                data-im="not-connected"
-                v-qio-tip="'保存只落库、不调用模型；提交之后 QIO 才会读取本次互动材料的内容并开始理解'"
-              >
-                还没有提交给 QIO
-              </span>
               <button
                 v-if="store.previewExpandedCount"
                 class="im-chip"
