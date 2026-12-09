@@ -1449,21 +1449,6 @@ const boardSize = computed(() => {
   font-family: var(--mono);
   white-space: nowrap;
 }
-.im-note {
-  max-width: min(340px, 38vw);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
-  border-bottom: 1px dashed var(--border-subtle);
-  white-space: nowrap;
-  cursor: help;
-}
-.im-note.tone-open { color: var(--link); }
-.im-note.tone-waiting { color: var(--warning); }
-.im-note.tone-active { color: var(--accent); }
-.im-note.tone-settled { color: var(--text-secondary); }
-.im-note.tone-problem { color: var(--danger); }
 .im-chip {
   font: inherit;
   font-size: var(--fs-xs);
@@ -1519,7 +1504,6 @@ const boardSize = computed(() => {
   .im-count { display: none; }
   .im-board-hud { top: 50px; left: 8px; right: 8px; }
   .im-hud-right { gap: 4px; }
-  .im-note { display: none; }
   .im-hud-right {
     flex-wrap: wrap;
     justify-content: flex-end;
