@@ -175,9 +175,48 @@ describe("动效与降级：出现/消失同速非线性；消息随把手升降
     const empty = conversation.slice(conversation.indexOf(".ic-stream :deep(.empty)"));
     expect(empty.slice(0, 400)).toContain("inset: 0 0 auto 0");
     expect(empty.slice(0, 400)).toContain("justify-content: flex-start");
-    expect(empty.slice(0, 400)).toContain("var(--ic-empty-top, 40px)");
+    // 顶部现在是渐隐（裁切线本身看不见），空态起点落在渐隐之下：56px。
+    expect(empty.slice(0, 400)).toContain("var(--ic-empty-top, 56px)");
     // 点击开合降低到同一条时间轴：收起 / 展开走同一个 startMotion
     expect(conversation).toContain("startMotion()");
+  });
+
+  it("操作行浮在消息区上：多出的重叠量与负外边距等量抵消，面板总高不变", () => {
+    // 消息区包一层 = 自身高度 + 压住操作行的重叠量。
+    const wrap = block(conversation, ".ic-stream-wrap");
+    expect(wrap).toContain("calc(var(--ic-stream-h, 0px) + var(--ic-rail-overlap, 0px))");
+    const rail = block(conversation, ".ic-rail");
+    expect(rail).toContain("margin-top: calc(-1 * var(--ic-rail-overlap, 0px))");
+    // 空档不吃指针事件：滚轮与选中照常落到下面的消息上，按钮自己保留命中。
+    expect(rail).toContain("pointer-events: none");
+    expect(conversation).toMatch(/\.ic-rail > \*[^{]*\{[^}]*pointer-events: auto/);
+    // 面板总高仍是「消息区 + 固定区」：drawFrame 写 --ic-panel-h 时不含重叠量。
+    expect(conversation).toContain('root.style.setProperty("--ic-panel-h", Math.round(streamH + chromeHeight.value)');
+    // 固定区直接量 操作行 + 输入区（反推会把重叠量算进固定区）。
+    expect(conversation).toContain("rail.offsetHeight + dock.offsetHeight");
+  });
+
+  it("把手挂在面板顶边（不在操作行里）：线框 / 玻璃 / 消息裁切都以它的中心线为顶边", () => {
+    // 模板顺序：把手在消息区之前、操作行之前 —— 一旦被挪进操作行，
+    // leverY 会变成「面板高 - 输入区」，线框、玻璃和消息 clip-path 全部落到面板外。
+    const leverAt = conversation.indexOf("data-ic-toggle");
+    const streamAt = conversation.indexOf("data-ic-stream-wrap");
+    const railAt = conversation.indexOf('class="ic-rail"');
+    expect(leverAt).toBeGreaterThan(-1);
+    expect(leverAt).toBeLessThan(streamAt);
+    expect(leverAt).toBeLessThan(railAt);
+    // 上级样式里不能再有把它压成流内元素的覆盖（那会让 15% 宽度按收缩容器求解 → 10px）。
+    expect(conversation).not.toContain(".ic-lever { position: static");
+    expect(block(conversation, ".ic-lever")).toContain("position: absolute");
+  });
+
+  it("消息区上下渐隐：不在裁切线 / 操作行交接处硬切", () => {
+    const stream = block(conversation, ".ic-stream");
+    expect(stream).toContain("mask-image");
+    expect(stream).toContain("transparent var(--ic-frame-top");
+    expect(stream).toContain("transparent 100%");
+    // 底部留白与渐隐同高：滚到底时最后一条不会被渐隐吃掉。
+    expect(conversation).toContain("padding-bottom: 76px");
   });
 
   it("减少动画：监听 prefers-reduced-motion，直接落位 + 极短淡入淡出", () => {

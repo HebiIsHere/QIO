@@ -125,8 +125,11 @@ describe("收起 / 展开：轻量操作行 + 常驻把手 + 胶囊输入", () =
     expect(lever.attributes("aria-label")).toBe("展开对话");
     expect(w.find('[data-ic-close]').exists()).toBe(false);
     expect(w.find('[data-stub="composer"]').exists()).toBe(true);
-    // 事项入口已收进板面工具栏（「添加」左边）：对话面板里不再渲染入口行
-    expect(w.find('[data-stub="entries"]').exists()).toBe(false);
+    // 事项入口回到输入框左上方（2026-12-08 用户口径）：入口行仍在面板里，不居中、从左往右追加。
+    expect(w.find('[data-stub="entries"]').exists()).toBe(true);
+    // 把手是面板顶边的控件，不在操作行里（挪进操作行会把线框 / 玻璃 / 消息裁切一起带偏）。
+    expect(w.find('[data-ic-rail] [data-ic-toggle]').exists()).toBe(false);
+    expect(w.find('[data-ic="conversation"] > [data-ic-toggle]').exists()).toBe(true);
     // 没有真实状态时状态行安静
     expect(w.find('[data-ic-status]').exists()).toBe(false);
     // 收起时线框不可见（隐藏），玻璃不可见

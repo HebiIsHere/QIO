@@ -107,6 +107,7 @@ const rightPathEl = ref<SVGPathElement | null>(null);
 const streamWrapEl = ref<HTMLElement | null>(null);
 const streamEl = ref<HTMLElement | null>(null);
 const railEl = ref<HTMLElement | null>(null);
+const dockEl = ref<HTMLElement | null>(null);
 
 const composerEl = ref<HTMLElement | null>(null);
 const entriesEl = ref<HTMLElement | null>(null);
@@ -160,8 +161,10 @@ function initialHeight(): number {
 }
 
 const panelHeight = ref(initialHeight());
-/** 操作行 + 事项行 + 输入区（不含消息区）的实测高度：面板总高 - 消息区高。 */
+/** 操作行 + 事项行 + 输入区的实测高度（不含消息区）：面板总高 = 消息区 + 它。 */
 const chromeHeight = ref(0);
+/** 操作行实测高度：消息区向下压住这一行（按钮浮在消息上），压多少由它决定。 */
+const railHeight = ref(0);
 
 watch(panelHeight, (value) => writeStoredHeight(value));
 
@@ -198,6 +201,15 @@ function motionAllowed(): boolean {
 }
 
 function measureChromeHeight(): number {
+  const rail = railEl.value;
+  const dock = dockEl.value;
+  /* 操作行 + 事项行 + 输入区：直接量各自高度。
+     不能用「面板高 - 消息区高」反推：消息区在自己高度之外还压着操作行（--ic-rail-overlap），
+     反推会把这段重叠算进固定区，拖动和开合的高度全部跟着漂。 */
+  if (rail && dock) {
+    railHeight.value = rail.offsetHeight;
+    return Math.max(0, rail.offsetHeight + dock.offsetHeight);
+  }
   const root = rootEl.value;
   if (!root) return 0;
   const streamH = streamWrapEl.value?.offsetHeight ?? 0;
@@ -306,7 +318,12 @@ function drawFrame(): void {
   const root = rootEl.value;
   if (!root) return;
   const streamH = Math.max(0, streamShown.value);
+  /* 操作行浮在消息区上：消息区在自己高度之外多长出 railOverlap，
+     操作行再用等量负外边距压回来 —— 两者相加恰好在 flex 流里抵消，
+     所以面板总高仍然是「消息区 + 固定区」，拖动和开合的口径不变。 */
+  const railOverlap = Math.max(0, railHeight.value) * Math.min(1, Math.max(0, progress.value));
   root.style.setProperty("--ic-stream-h", streamH.toFixed(2) + "px");
+  root.style.setProperty("--ic-rail-overlap", railOverlap.toFixed(2) + "px");
   root.style.setProperty("--ic-panel-h", Math.round(streamH + chromeHeight.value) + "px");
   const showStream = streamH > 0.5;
   if (streamVisible.value !== showStream) streamVisible.value = showStream;
@@ -852,6 +869,26 @@ function onComposerPointerDown(): void {
       />
     </svg>
 
+    <!-- 常驻把手：面板顶边的控件（线框 / 玻璃 / 消息裁切都以它的中心线为顶边）。
+         不能放进操作行：一旦随操作行落到面板底部，leverY 会变成「面板高 - 输入区」，
+         线框、玻璃和消息 clip-path 全部落到面板外（消息区看起来是空的）。 -->
+    <button
+      ref="leverEl"
+      class="ic-lever"
+      data-ic-toggle
+      data-ic-resize
+      type="button"
+      :aria-expanded="expandedState ? 'true' : 'false'"
+      :aria-controls="panelId"
+      :aria-label="leverLabel"
+      v-qio-tip="leverTip"
+      @click="onLeverClick"
+      @pointerdown="onLeverPointerDown"
+      @keydown="onLeverKeydown"
+    >
+      <span class="ic-lever-bar" aria-hidden="true"></span>
+    </button>
+
     <!-- 会话流：第一次展开才挂载，之后只把高度收为 0 —— 收起不等于清空阅读位置与已渲染内容。 -->
     <div
       v-if="openedOnce"
@@ -873,7 +910,7 @@ function onComposerPointerDown(): void {
       <div class="ic-rail-left"></div>
       <div class="ic-rail-center">
         <button
-          v-if="showBackToLatest"
+          v-if="showBackToLatest && expandedState"
           class="ic-back"
           type="button"
           data-im="back-to-latest"
@@ -885,29 +922,13 @@ function onComposerPointerDown(): void {
             <path d="M8 3v9" /><path d="m4.2 8.2 3.8 3.8 3.8-3.8" />
           </svg>
         </button>
-        <button
-          ref="leverEl"
-          class="ic-lever"
-          data-ic-toggle
-          data-ic-resize
-          type="button"
-          :aria-expanded="expandedState ? 'true' : 'false'"
-          :aria-controls="panelId"
-          :aria-label="leverLabel"
-          v-qio-tip="leverTip"
-          @click="onLeverClick"
-          @pointerdown="onLeverPointerDown"
-          @keydown="onLeverKeydown"
-        >
-          <span class="ic-lever-bar" aria-hidden="true"></span>
-        </button>
       </div>
       <div class="ic-rail-right">
         <slot name="toolbar" />
       </div>
     </div>
 
-    <div class="ic-dock">
+    <div ref="dockEl" class="ic-dock">
       <!-- 事项：输入框左上方，从左往右出现；没有事项时不显示（不占行高）。 -->
       <div ref="entriesEl" class="ic-entries" data-ic-entries>
         <ComposerEntries context="interactive" :extra-entries="props.extraEntries">
@@ -998,7 +1019,8 @@ function onComposerPointerDown(): void {
   position: relative;
   z-index: 1;
   flex: none;
-  height: var(--ic-stream-h, 0px);
+  /* 自己高度 + 压住操作行的重叠量：展开时消息区一直铺到输入区顶边，按钮浮在上面。 */
+  height: calc(var(--ic-stream-h, 0px) + var(--ic-rail-overlap, 0px));
   overflow: hidden;
   min-width: 0;
 }
@@ -1014,13 +1036,30 @@ function onComposerPointerDown(): void {
   /* 消息 / 滚动条只在「可见顶边线」以下绘制：面板顶到把手中心 17px 属于边框区域，
      不让滚动内容或指示条从这里溢到边框外（clip 值由 drawFrame 按实测 leverY 写入）。 */
   clip-path: inset(var(--ic-frame-top, 17px) 0 0 0);
+  /* 上下都渐隐，不做硬截断：顶部从裁剪线开始淡入（裁切线本身不可见），
+     底部在操作行 / 输入区交接处淡出 —— 滚到中间时文字是化开的，不是被切掉的。
+     渐变按元素自身高度定位，不随内容滚动。 */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent var(--ic-frame-top, 17px),
+    #000 calc(var(--ic-frame-top, 17px) + 30px),
+    #000 calc(100% - 72px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent var(--ic-frame-top, 17px),
+    #000 calc(var(--ic-frame-top, 17px) + 30px),
+    #000 calc(100% - 72px),
+    transparent 100%
+  );
 }
 .ic-stream :deep(.stream) {
   flex: 1;
   min-height: 0;
   height: 100%;
-  /* 顶边（把手 + 细线）占掉 30px：第一条消息不被线框压住。 */
-  padding-top: 30px;
+  /* 顶边（把手 + 细线）占掉 30px，再加 18px 让第一条整行都落在顶部渐隐之下。 */
+  padding-top: 48px;
   background: transparent;
   /* 开合时消息区高度随面板变化：关掉浏览器滚动锚定，消息内容才能与把手同速升降；
      历史插入/阅读位置的锚定由 MessageStream 自己的逻辑负责（见 readingAnchor）。 */
@@ -1031,7 +1070,7 @@ function onComposerPointerDown(): void {
 .ic-stream :deep(.empty) {
   inset: 0 0 auto 0;
   justify-content: flex-start;
-  padding: var(--ic-empty-top, 40px) var(--sp-3) 0;
+  padding: var(--ic-empty-top, 56px) var(--sp-3) 0;
 }
 /* 空态没有可滚动内容：不显示 QIO 滚动指示条（贴底 settle 早期会把空态算成可滚动）。 */
 .ic[data-ic-empty="true"] :deep(.qio-scroll-rail) {
@@ -1043,12 +1082,17 @@ function onComposerPointerDown(): void {
   overflow-wrap: anywhere;
 }
 /*
-  操作行：透明底；左右两组等距内边距，把手绝对居中（左右宽度变化不影响居中）。
-  刻意不给 .ic-rail 自身 position：把手是面板顶边的控件（展开后消息区把操作行往下推，
-  把手仍留在面板顶部），所以它的绝对定位包含块必须是 .ic（见 .ic-lever），而不是这一行。
+  操作行：透明底，浮在消息区上（见 --ic-rail-overlap）。左右两组等距内边距；
+  中间只放「回到最新消息」，把手不在这一行 —— 它是面板顶边的控件（见 .ic-lever）。
 */
 .ic-rail {
+  /* 浮在消息区上：等量负外边距把上面多出的重叠量压回来，面板总高不变。
+     空档本身不吃指针事件，滚轮与选中照常落在下面的消息上。 */
+  position: relative;
+  z-index: 3;
   flex: none;
+  margin-top: calc(-1 * var(--ic-rail-overlap, 0px));
+  pointer-events: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1060,6 +1104,9 @@ function onComposerPointerDown(): void {
      水平范围内，而不是顶到胶囊最外侧的直边端点（用户 2026-11-23 反馈）。 */
   padding: 1px var(--sp-6);
   background: transparent;
+}
+.ic-rail > * {
+  pointer-events: auto;
 }
 .ic-rail-left,
 .ic-rail-right {
@@ -1176,18 +1223,10 @@ function onComposerPointerDown(): void {
 .ic-entries { align-self: stretch; padding: 0 16px; }
 .ic-entries :deep(.entry-row) { justify-content: flex-start; flex-wrap: nowrap; }
 
-/* 消息区与输入区之间不再硬切：底部渐隐，不改变流区高度计算。 */
-.ic-stream :deep(.stream) { padding-bottom: 18px; }
-.ic-stream::after {
-  content: "";
-  position: absolute;
-  left: 0; right: 0; bottom: 0;
-  height: 58px;
-  pointer-events: none;
-  z-index: 3;
-  background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--bg-base) 82%, transparent) 78%, var(--bg-base) 100%);
-}
-/* 操作行：按钮浮在消息上方，把手与「回到最新消息」一起居中。 */
+/* 底部渐隐由 .ic-stream 的 mask 负责（不再叠一层色块，玻璃上不会出现一条不透明的白带）。
+   下内边距与渐隐同高：滚到底时最后一条仍完整落在渐隐之上。 */
+.ic-stream :deep(.stream) { padding-bottom: 76px; }
+/* 操作行中间：只有「回到最新消息」，水平正中（左右两组宽度变化不影响居中）。 */
 .ic-rail-center {
   position: absolute;
   left: 50%;
@@ -1197,7 +1236,6 @@ function onComposerPointerDown(): void {
   gap: var(--sp-1);
   z-index: 5;
 }
-.ic-lever { position: static; transform: none; }
 .ic-back {
   display: grid;
   place-items: center;
