@@ -567,7 +567,7 @@ const panelTitle = computed(() => {
         角标用页面底色 + 强调色文字，与实底清楚区分（不把所有辅助按钮都染成强调色）。
       -->
       <button
-        v-if="showBackToLatest"
+        v-if="showBackToLatest && props.context !== 'interactive'"
         class="entry-btn back-latest"
         type="button"
         data-entry="backToLatest"

@@ -23,6 +23,7 @@ import Composer from "../../Composer.vue";
 import ComposerEntries from "../../conversation/ComposerEntries.vue";
 import { useInteractiveStore } from "../../../stores/interactive";
 import { useSessionStore } from "../../../stores/session";
+import { useChatViewportStore } from "../../../stores/chatViewport";
 import { contentViewport } from "../../../utils/windowFrame";
 import { publishChatFrame } from "../../../interactive/chatFrameState";
 import { registerEscapeLayer } from "../../../composables/useEscapeLayer";
@@ -87,6 +88,12 @@ const emit = defineEmits<{
 
 const interactive = useInteractiveStore();
 const session = useSessionStore();
+const viewport = useChatViewportStore();
+/** 离开底部且确有消息时，才给「回到最新消息」；与消息流共用同一份阅读状态。 */
+const showBackToLatest = computed(() => !viewport.following && session.messages.length > 0);
+const backToLatestLabel = computed(() =>
+  viewport.unseen > 0 ? "回到最新消息（" + viewport.unseen + " 条新消息）" : "回到最新消息",
+);
 const uid = useId();
 const panelId = "ic-panel-" + uid;
 const fadeId = "ic-frame-fade-" + uid;
@@ -864,22 +871,37 @@ function onComposerPointerDown(): void {
          模式切换不在这一行：它只出现在顶部全局栏（品牌右侧、搜索左侧），底部不再有第二份。 -->
     <div ref="railEl" class="ic-rail" data-ic-rail>
       <div class="ic-rail-left"></div>
-      <button
-        ref="leverEl"
-        class="ic-lever"
-        data-ic-toggle
-        data-ic-resize
-        type="button"
-        :aria-expanded="expandedState ? 'true' : 'false'"
-        :aria-controls="panelId"
-        :aria-label="leverLabel"
-        v-qio-tip="leverTip"
-        @click="onLeverClick"
-        @pointerdown="onLeverPointerDown"
-        @keydown="onLeverKeydown"
-      >
-        <span class="ic-lever-bar" aria-hidden="true"></span>
-      </button>
+      <div class="ic-rail-center">
+        <button
+          v-if="showBackToLatest"
+          class="ic-back"
+          type="button"
+          data-im="back-to-latest"
+          :aria-label="backToLatestLabel"
+          v-qio-tip="backToLatestLabel"
+          @click="viewport.requestBackToLatest()"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 3v9" /><path d="m4.2 8.2 3.8 3.8 3.8-3.8" />
+          </svg>
+        </button>
+        <button
+          ref="leverEl"
+          class="ic-lever"
+          data-ic-toggle
+          data-ic-resize
+          type="button"
+          :aria-expanded="expandedState ? 'true' : 'false'"
+          :aria-controls="panelId"
+          :aria-label="leverLabel"
+          v-qio-tip="leverTip"
+          @click="onLeverClick"
+          @pointerdown="onLeverPointerDown"
+          @keydown="onLeverKeydown"
+        >
+          <span class="ic-lever-bar" aria-hidden="true"></span>
+        </button>
+      </div>
       <div class="ic-rail-right">
         <slot name="toolbar" />
       </div>
@@ -1153,4 +1175,41 @@ function onComposerPointerDown(): void {
 /* 事项行：贴在输入框左上方，从左往右追加；不居中、不换行。 */
 .ic-entries { align-self: stretch; padding: 0 16px; }
 .ic-entries :deep(.entry-row) { justify-content: flex-start; flex-wrap: nowrap; }
+
+/* 消息区与输入区之间不再硬切：消息可以滚到操作行下面，底部逐渐淡出。 */
+.ic-stream-wrap { margin-bottom: -30px; }
+.ic-stream :deep(.stream) { padding-bottom: 34px; }
+.ic-stream::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 58px;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--bg-base) 82%, transparent) 78%, var(--bg-base) 100%);
+}
+/* 操作行：按钮浮在消息上方，把手与「回到最新消息」一起居中。 */
+.ic-rail-center {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  z-index: 5;
+}
+.ic-lever { position: static; transform: none; }
+.ic-back {
+  display: grid;
+  place-items: center;
+  width: 28px; height: 28px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  background: var(--bg-inset);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.ic-back:hover { color: var(--accent); border-color: var(--accent); }
+.ic-back svg { width: 14px; height: 14px; }
 </style>
