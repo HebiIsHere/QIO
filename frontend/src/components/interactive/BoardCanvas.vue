@@ -1360,6 +1360,25 @@ const gridStyle = computed(() => {
   };
 });
 
+/**
+ * 同一份点阵发布到 :root —— 窗口表面（全局栏周围那圈留白）用它来铺点阵。
+ *
+ * 用户口径（2026-12-09）：全局栏「周围」必须是**真的板面**，不是另铺一层假底色。
+ * 所以这里把点阵的间距与相位（同一套 dotGridMetrics）发布出去，
+ * 窗口表面按「板面顶部在表面里的偏移（--titlebar-height）」对齐相位 ——
+ * 平移 / 缩放板面时，全局栏周围那圈点阵跟板面一起动，接缝处也不会出现两层点。
+ */
+function publishBoardGridVars(): void {
+  if (typeof document === "undefined") return;
+  const style = document.documentElement?.style;
+  if (!style) return;
+  const metrics = dotGridMetrics(view.value, 24, 8);
+  style.setProperty("--board-dot-size", `${metrics.spacing}px`);
+  style.setProperty("--board-dot-x", `${metrics.phaseX}px`);
+  style.setProperty("--board-dot-y", `${metrics.phaseY}px`);
+}
+watch(view, publishBoardGridVars, { immediate: true, deep: true });
+
 function finiteNumber(value: unknown, fallback = 0): number {
   const result = typeof value === "number" ? value : Number(value);
   return Number.isFinite(result) ? result : fallback;
