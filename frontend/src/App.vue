@@ -229,6 +229,21 @@ body { margin: 0; background: transparent; }
 /* 页面内容相对 surface 铺满；标题条是 fixed 窗口层，这里用 padding-top 让出一条 */
 .app-shell { width: 100%; height: 100%; overflow: hidden; padding-top: var(--titlebar-height); }
 /*
+ * 互动页：板面的点阵一直铺到窗口表面 —— 全局框上方那几 px、两侧 8px、以及框下面到板面顶部
+ * 的那 10px 都是点阵，于是全局框看起来是浮在板上，而不是贴在一块实底上。
+ * 全局框自己保持不透明实底（用户口径：全局框不变）；板面自己那一层是不透明同色底，
+ * 所以板面范围内不会叠出两重点。点阵只在互动页出现（.interactive-bar 是全局框的类名）。
+ */
+.window-frame__surface:has(.interactive-bar) {
+  background-color: var(--bg-surface);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--accent) 16%, transparent) 0 1px, transparent 1.1px);
+  background-size: 24px 24px;
+  background-repeat: repeat;
+}
+:root:not([data-theme="light"]) .window-frame__surface:has(.interactive-bar) {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--accent) 20%, transparent) 0 1px, transparent 1.1px);
+}
+/*
  * 顶部居中的提示条（待确认的审批 / 上次没执行的操作 / 没做完的开发任务）。
  * 容器 shrink-to-fit，空白区域不挡下面页面的点击。
  */

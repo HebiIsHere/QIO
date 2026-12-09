@@ -503,6 +503,8 @@ interface LeverDrag {
   startY: number;
   startTotal: number;
   moved: boolean;
+  /** 拖过了最低点（面板顶边落到操作行按钮下方）：松手就自动收起。 */
+  collapsePending: boolean;
 }
 
 let dragState: LeverDrag | null = null;
@@ -527,6 +529,7 @@ function onLeverPointerDown(event: PointerEvent): void {
     startY: event.clientY,
     startTotal: displayedTotalHeight(),
     moved: false,
+    collapsePending: false,
   };
   suppressClick = false;
   emit("resize-start");
@@ -556,7 +559,13 @@ function onLeverPointerMove(event: PointerEvent): void {
   if (!dragState.moved && Math.abs(delta) < 4) return;
   dragState.moved = true;
   dragging.value = true;
-  const total = effectiveHeight(dragState.startTotal + delta);
+  const raw = dragState.startTotal + delta;
+  /* 比最低点（= 操作行按钮上方一点）还低 = 这次拖动是要收起：
+     面板直接收到收起高度，松手时再真正收起 —— 拖动过程中就能看到「消息区没了」。 */
+  dragState.collapsePending = raw < handleMin.value;
+  const total = dragState.collapsePending
+    ? Math.max(chromeHeight.value, Math.min(handleMax.value, raw))
+    : effectiveHeight(raw);
   panelHeight.value = total;
   const streamTarget = Math.max(0, total - chromeHeight.value);
   /* 拖动是直接操作：停掉时间轴，消息高度跟手，线框保持全揭示（把手仍在面板顶边）。 */
@@ -571,11 +580,23 @@ function onLeverPointerMove(event: PointerEvent): void {
 function onLeverPointerUp(): void {
   if (!dragState) return;
   const moved = dragState.moved;
+  const collapse = dragState.collapsePending && panelHeight.value < handleMin.value;
+  const restore = dragState.startTotal;
   dragState = null;
   dragging.value = false;
   removeDragListeners();
   if (!moved) return;
   suppressClick = true;
+  if (collapse) {
+    /* 拖过最低点：自动收起。高度还原成拖动前的高度（下次展开不会贴地），
+       收起本身走已有的展开状态机（同一条时间轴、同一套事件）。 */
+    panelHeight.value = effectiveHeight(restore);
+    writeStoredHeight(panelHeight.value);
+    emit("update:height", panelHeight.value);
+    emit("resize-end", panelHeight.value);
+    setExpanded(false);
+    return;
+  }
   writeStoredHeight(panelHeight.value);
   emit("resize-end", panelHeight.value);
   syncTargets();

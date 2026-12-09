@@ -596,18 +596,24 @@ function backToConversation(): void {
 const recordIntent = ref<IntentView | null>(null);
 /** 书签栏纯查看状态；由工具栏切换，不写板面、不产生意图。 */
 const bookmarksOpen = ref(false);
-/** 底聊展开时的最大高度：保证板面始终留出约 220px，而不是把板面压到 128px。 */
+/**
+ * 底聊展开时的最大高度：消息区的顶边可以一直拉到板面顶部（全局栏下方），
+ * 只留面板底部那 12px 边距 —— 2026-12-09 用户口径，不再强制露出 220px 板面。
+ * 82 = 板面顶部在内容视口里的偏移（70 = 全局栏 + 间距）+ 面板底部边距 12。
+ */
+const CONVERSATION_TOP_INSET = 82;
+function conversationMaxHeightFor(height: number): number {
+  return Math.max(280, Math.floor(height - CONVERSATION_TOP_INSET));
+}
 const conversationMaxHeight = ref(
-  typeof window === "undefined"
-    ? 420
-    : Math.max(280, Math.min(720, contentViewport().height - 306)),
+  typeof window === "undefined" ? 420 : conversationMaxHeightFor(contentViewport().height),
 );
 function syncConversationMaxHeight(): void {
   if (typeof window === "undefined") return;
   // #05 / #71：面板空间规则量的是实际可用宽度（内容视口），不是 window 外框。
   viewportWidth.value = contentViewport().width;
-  // 对话浮在板面上：最多长到仍露出约 220px 板面（70 全局栏 + 220 板面 + 16 边距）。
-  conversationMaxHeight.value = Math.max(280, Math.min(720, contentViewport().height - 306));
+  // 对话浮在板面上：最高可以把顶边拉到板面顶部（全局栏下方），见 conversationMaxHeightFor。
+  conversationMaxHeight.value = conversationMaxHeightFor(contentViewport().height);
   // R29-C：缩窗会让覆盖层几何失效 → 清掉覆盖层（导航已发生就停在目标话题，不退回旧板）。
   if (boardSwitch.activeRun) boardSwitch.cancel("resized");
 }
