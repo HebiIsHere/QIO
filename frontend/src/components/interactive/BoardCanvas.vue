@@ -1075,7 +1075,13 @@ function toolbarButtonPositions(card: BoardCardModel): Array<{ x: number; y: num
      于是任何窗口尺寸下按钮都不会被推到板面另一头（用户 2026-12-09 反馈的反复出现那条）。 */
   const planned = toolbarButtonLayout({ card: rect, visible, ports });
   const natural = toolbarButtonLayout({ card: rect, visible: null, ports });
-  return clampToolbarDrift(planned, natural, 12).map((box) => ({ x: box.x, y: box.y }));
+  const shifted = clampToolbarDrift(planned, natural, 12);
+  /* 夹完之后若整条压到了卡片身上（布局本身绝不会压卡片，只有夹取会把它拉回去），
+     就退回「纯按卡片」的排布：宁可贴着卡片被板面上沿裁掉，也不盖住卡片自己的按钮与标题。 */
+  const overlapsCard = shifted.some(
+    (box) => box.x < rect.w && box.x + box.w > 0 && box.y < rect.h && box.y + box.h > 0,
+  );
+  return (overlapsCard ? natural : shifted).map((box) => ({ x: box.x, y: box.y }));
 }
 
 /**
