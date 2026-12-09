@@ -285,14 +285,21 @@ export function clampToolbarDrift(
   natural: ToolbarButtonBox[],
   maxDrift = 12,
 ): ToolbarButtonBox[] {
-  if (planned.length !== natural.length) return planned;
+  if (!planned.length || planned.length !== natural.length) return planned;
   const drift = Math.max(0, finiteOr(maxDrift, 12));
-  const clamp = (value: number, base: number): number =>
-    Math.max(base - drift, Math.min(base + drift, value));
-  return planned.map((box, index) => {
-    const base = natural[index];
-    return { ...box, x: clamp(box.x, base.x), y: clamp(box.y, base.y) };
-  });
+  /*
+    整条**一起平移**，不是每颗各夹各的：
+    按可用区算出的排布和按卡片算出的排布可能不是同一种（一行 ↔ 一列），
+    逐颗夹会让相邻按钮被拉向各自的目标而**叠在一起**（用户 2026-12-09 截图）。
+    这里只取第一颗的位移作为整条位移，夹住之后原样平移 —— 内部间距保持不变。
+  */
+  const rawDx = finiteOr(planned[0].x, 0) - finiteOr(natural[0].x, 0);
+  const rawDy = finiteOr(planned[0].y, 0) - finiteOr(natural[0].y, 0);
+  const dx = Math.max(-drift, Math.min(drift, rawDx));
+  const dy = Math.max(-drift, Math.min(drift, rawDy));
+  const shiftX = dx - rawDx;
+  const shiftY = dy - rawDy;
+  return planned.map((box) => ({ ...box, x: box.x + shiftX, y: box.y + shiftY }));
 }
 
 export function toolbarButtonLayout(input: ToolbarButtonLayoutInput): ToolbarButtonBox[] {
