@@ -1038,10 +1038,23 @@ const TOOLBAR_PORT_RADIUS = 9;
  */
 function toolbarButtonPositions(card: BoardCardModel): Array<{ x: number; y: number }> {
   const rect = displayRect(card);
-  const region = boardRegion.value;
+  /*
+    可用矩形只取**板面视口本身**，不扣对话窗口 / 底部工具栏。
+    2026-12-09 用户口径：消息区可以把按钮压在下面，按钮的位置只能跟着卡片走。
+    这里原来用 boardRegion（已经扣掉对话窗口），于是消息区一往上升、可用区跟着变矮，
+    贴边内收的按钮就被那条边「带着走」——正是用户截的两张图。
+    层级上对话窗口（z 80）本来就压在工具栏宿主（z 50）之上，盖住即可，不需要躲。
+  */
+  const scale = safeScale(view.value.scale);
+  const stage = stageSize.value;
   const visible =
-    region.size.w > 0 && region.size.h > 0
-      ? { x: region.origin.x, y: region.origin.y, w: region.size.w, h: region.size.h }
+    stage.w > 0 && stage.h > 0
+      ? {
+          x: -finiteNumber(view.value.x) / scale,
+          y: -finiteNumber(view.value.y) / scale,
+          w: stage.w,
+          h: stage.h,
+        }
       : null;
   const ports = [
     { x: rect.w / 2, y: 0, r: TOOLBAR_PORT_RADIUS },
