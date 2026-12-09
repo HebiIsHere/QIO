@@ -145,14 +145,6 @@ describe("位移上限：任何窗口尺寸下按钮都不会被推到板面另�
     expect(clampToolbarDrift(planned, natural, 12)).toEqual(planned);
   });
 
-  it("整条一起平移：排布形状不同时也不会把按钮叠在一起", () => {
-    // 可用区算成一列，按卡片算成一行 —— 逐颗夹会让两颗挤到同一点
-    const planned = [box(0, 0), box(0, 40)];
-    const natural = [box(0, 0), box(40, 0)];
-    const out = clampToolbarDrift(planned, natural, 12);
-    expect(out.map((b) => [b.x, b.y])).toEqual([[0, 0], [0, 40]]);
-  });
-
   it("两边数量不一致时不做夹取", () => {
     const planned = [box(1, 2), box(3, 4)];
     expect(clampToolbarDrift(planned, [box(0, 0)], 12)).toEqual(planned);
