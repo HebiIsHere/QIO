@@ -181,18 +181,16 @@ describe("动效与降级：出现/消失同速非线性；消息随把手升降
     expect(conversation).toContain("startMotion()");
   });
 
-  it("操作行浮在消息区上：多出的重叠量与负外边距等量抵消，面板总高不变", () => {
-    // 消息区包一层 = 自身高度 + 压住操作行的重叠量。
+  it("操作行在自己一行：消息区在它上面结束，按钮底下不压消息文字", () => {
+    // 消息区高度就是 --ic-stream-h，不多长一截去垫操作行。
     const wrap = block(conversation, ".ic-stream-wrap");
-    expect(wrap).toContain("calc(var(--ic-stream-h, 0px) + var(--ic-rail-overlap, 0px))");
+    expect(wrap).toContain("height: var(--ic-stream-h, 0px)");
+    // 操作行不吃负外边距，不叠到消息上（2026-12-09 用户口径：按钮永远在干净的空档里）。
     const rail = block(conversation, ".ic-rail");
-    expect(rail).toContain("margin-top: calc(-1 * var(--ic-rail-overlap, 0px))");
-    // 空档不吃指针事件：滚轮与选中照常落到下面的消息上，按钮自己保留命中。
-    expect(rail).toContain("pointer-events: none");
-    expect(conversation).toMatch(/\.ic-rail > \*[^{]*\{[^}]*pointer-events: auto/);
-    // 面板总高仍是「消息区 + 固定区」：drawFrame 写 --ic-panel-h 时不含重叠量。
+    expect(rail).not.toContain("margin-top");
+    expect(conversation).not.toContain("--ic-rail-overlap");
+    // 面板总高 = 消息区 + 固定区；固定区直接量 操作行 + 输入区，不靠反推。
     expect(conversation).toContain('root.style.setProperty("--ic-panel-h", Math.round(streamH + chromeHeight.value)');
-    // 固定区直接量 操作行 + 输入区（反推会把重叠量算进固定区）。
     expect(conversation).toContain("rail.offsetHeight + dock.offsetHeight");
   });
 

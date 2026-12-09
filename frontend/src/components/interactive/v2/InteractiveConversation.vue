@@ -163,8 +163,6 @@ function initialHeight(): number {
 const panelHeight = ref(initialHeight());
 /** 操作行 + 事项行 + 输入区的实测高度（不含消息区）：面板总高 = 消息区 + 它。 */
 const chromeHeight = ref(0);
-/** 操作行实测高度：消息区向下压住这一行（按钮浮在消息上），压多少由它决定。 */
-const railHeight = ref(0);
 
 watch(panelHeight, (value) => writeStoredHeight(value));
 
@@ -203,11 +201,9 @@ function motionAllowed(): boolean {
 function measureChromeHeight(): number {
   const rail = railEl.value;
   const dock = dockEl.value;
-  /* 操作行 + 事项行 + 输入区：直接量各自高度。
-     不能用「面板高 - 消息区高」反推：消息区在自己高度之外还压着操作行（--ic-rail-overlap），
-     反推会把这段重叠算进固定区，拖动和开合的高度全部跟着漂。 */
+  /* 操作行 + 事项行 + 输入区：直接量各自高度，不用「面板高 - 消息区高」反推
+     （反推对消息区的任何额外高度都很敏感，一改布局拖动和开合的口径就漂）。 */
   if (rail && dock) {
-    railHeight.value = rail.offsetHeight;
     return Math.max(0, rail.offsetHeight + dock.offsetHeight);
   }
   const root = rootEl.value;
@@ -318,12 +314,7 @@ function drawFrame(): void {
   const root = rootEl.value;
   if (!root) return;
   const streamH = Math.max(0, streamShown.value);
-  /* 操作行浮在消息区上：消息区在自己高度之外多长出 railOverlap，
-     操作行再用等量负外边距压回来 —— 两者相加恰好在 flex 流里抵消，
-     所以面板总高仍然是「消息区 + 固定区」，拖动和开合的口径不变。 */
-  const railOverlap = Math.max(0, railHeight.value) * Math.min(1, Math.max(0, progress.value));
   root.style.setProperty("--ic-stream-h", streamH.toFixed(2) + "px");
-  root.style.setProperty("--ic-rail-overlap", railOverlap.toFixed(2) + "px");
   root.style.setProperty("--ic-panel-h", Math.round(streamH + chromeHeight.value) + "px");
   const showStream = streamH > 0.5;
   if (streamVisible.value !== showStream) streamVisible.value = showStream;
@@ -1019,8 +1010,7 @@ function onComposerPointerDown(): void {
   position: relative;
   z-index: 1;
   flex: none;
-  /* 自己高度 + 压住操作行的重叠量：展开时消息区一直铺到输入区顶边，按钮浮在上面。 */
-  height: calc(var(--ic-stream-h, 0px) + var(--ic-rail-overlap, 0px));
+  height: var(--ic-stream-h, 0px);
   overflow: hidden;
   min-width: 0;
 }
@@ -1082,17 +1072,12 @@ function onComposerPointerDown(): void {
   overflow-wrap: anywhere;
 }
 /*
-  操作行：透明底，浮在消息区上（见 --ic-rail-overlap）。左右两组等距内边距；
+  操作行：透明底，自己一行（消息区在它上面结束）。左右两组等距内边距；
   中间只放「回到最新消息」，把手不在这一行 —— 它是面板顶边的控件（见 .ic-lever）。
 */
 .ic-rail {
-  /* 浮在消息区上：等量负外边距把上面多出的重叠量压回来，面板总高不变。
-     空档本身不吃指针事件，滚轮与选中照常落在下面的消息上。 */
-  position: relative;
-  z-index: 3;
+  /* 自己一行，落在消息区与输入区之间：消息区在它上面结束，按钮永远在干净的空档里。 */
   flex: none;
-  margin-top: calc(-1 * var(--ic-rail-overlap, 0px));
-  pointer-events: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1104,9 +1089,6 @@ function onComposerPointerDown(): void {
      水平范围内，而不是顶到胶囊最外侧的直边端点（用户 2026-11-23 反馈）。 */
   padding: 1px var(--sp-6);
   background: transparent;
-}
-.ic-rail > * {
-  pointer-events: auto;
 }
 .ic-rail-left,
 .ic-rail-right {

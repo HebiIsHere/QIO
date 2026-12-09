@@ -205,6 +205,22 @@ const continuationStripText = computed(() => {
 const showBackToLatest = computed(
   () => !viewport.following && session.messages.length > 0,
 );
+/** 「回到最新消息」在本页是否真的作为入口出现：互动页把它放在操作行正中，这条入口不渲染。 */
+const backToLatestEntryVisible = computed(
+  () => showBackToLatest.value && props.context !== "interactive",
+);
+/**
+ * 入口行是否真的有东西：只有真空时整行不渲染。
+ * 否则互动页滚上去时（只剩「回到最新消息」一条、而它又不在这里渲染）会撑出 12px 空行，
+ * 把整个操作行顶高 12px —— 按钮位置在「跟着最新消息」和「往上翻」之间跳。
+ */
+const showEntryRow = computed(
+  () =>
+    !props.compact &&
+    (visibleEntries.value.length > 0 ||
+      extraVisible.value.length > 0 ||
+      backToLatestEntryVisible.value),
+);
 const backToLatestLabel = computed(() =>
   viewport.unseen > 0
     ? `回到最新消息（${viewport.unseen} 条新消息）`
@@ -481,7 +497,7 @@ const panelTitle = computed(() => {
     </transition>
 
     <div
-      v-if="!props.compact && (visibleEntries.length || extraVisible.length || showBackToLatest)"
+      v-if="showEntryRow"
       class="entry-row"
       role="toolbar"
       :aria-label="props.context === 'interactive' ? '输入区事项入口' : '输入区快捷入口'"
@@ -567,7 +583,7 @@ const panelTitle = computed(() => {
         角标用页面底色 + 强调色文字，与实底清楚区分（不把所有辅助按钮都染成强调色）。
       -->
       <button
-        v-if="showBackToLatest && props.context !== 'interactive'"
+        v-if="backToLatestEntryVisible"
         class="entry-btn back-latest"
         type="button"
         data-entry="backToLatest"

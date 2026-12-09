@@ -116,3 +116,42 @@ describe("回到最新入口", () => {
     w.unmount();
   });
 });
+
+/**
+ * 互动页把「回到最新消息」放在操作行正中，这条入口不在这里渲染。
+ * 若行还按 showBackToLatest 出现，往上翻时会撑出 12px 空行，把整个操作行顶高 12px ——
+ * 用户看到的正是「按钮位置在两种状态下不一样」（2026-12-09）。
+ */
+describe("互动页：入口行只在真有事项时出现", () => {
+  function mountInteractive(extraEntries: { id: string; title: string; hint?: string; visible?: boolean }[] = []) {
+    const pinia = freshPinia();
+    const w = mount(ComposerEntries, {
+      props: { context: "interactive", extraEntries },
+      global: { plugins: [pinia] },
+    });
+    return { w, session: useSessionStore(), viewport: useChatViewportStore() };
+  }
+
+  it("往上翻、只剩「回到最新消息」时整行不出现（不留空行顶起操作行）", async () => {
+    const { w, session, viewport } = mountInteractive();
+    session.pushUser("一条消息");
+    viewport.setFollowing(false);
+    await nextTick();
+    expect(w.find('[data-test="back-to-latest"]').exists()).toBe(false);
+    expect(w.find(".entry-row").exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("真有事项时行照常出现，且行里没有「回到最新消息」", async () => {
+    const { w, session, viewport } = mountInteractive([
+      { id: "recovery", title: "恢复事项", hint: "需要你处理", visible: true },
+    ]);
+    session.pushUser("一条消息");
+    viewport.setFollowing(false);
+    await nextTick();
+    const row = w.find(".entry-row");
+    expect(row.exists()).toBe(true);
+    expect(row.findAll('button.entry-btn[data-entry="backToLatest"]').length).toBe(0);
+    w.unmount();
+  });
+});
