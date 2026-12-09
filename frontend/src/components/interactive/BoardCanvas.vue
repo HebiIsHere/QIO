@@ -1045,17 +1045,13 @@ function toolbarButtonPositions(card: BoardCardModel): Array<{ x: number; y: num
     贴边内收的按钮就被那条边「带着走」——正是用户截的两张图。
     层级上对话窗口（z 80）本来就压在工具栏宿主（z 50）之上，盖住即可，不需要躲。
   */
-  const scale = safeScale(view.value.scale);
-  const stage = stageSize.value;
-  const visible =
-    stage.w > 0 && stage.h > 0
-      ? {
-          x: -finiteNumber(view.value.x) / scale,
-          y: -finiteNumber(view.value.y) / scale,
-          w: stage.w,
-          h: stage.h,
-        }
-      : null;
+  /*
+    2026-12-09 用户口径：「按钮的位置只随着卡片」——
+    所以这里**不再传可用区**：按钮固定按卡片自身尺寸分列在卡片四周，
+    不再因为卡片贴边 / 贴顶 / 被对话窗口盖住而换边或向内滑。
+    卡片被拖到画面外时，按钮跟着卡片一起出去；被对话窗口盖住时，盖住即可。
+  */
+  const visible = null;
   const ports = [
     { x: rect.w / 2, y: 0, r: TOOLBAR_PORT_RADIUS },
     { x: rect.w, y: rect.h / 2, r: TOOLBAR_PORT_RADIUS },
