@@ -81,7 +81,8 @@ describe("操作行：状态 / 中常驻把手 / 右侧板面工具；模式切�
     // 操作行 30px、按钮 28px，下方 .ic-dock 顶部再让 6px：按钮与输入胶囊之间约 7px。
     expect(rail).toContain("min-height: 30px");
     const dock = block(conversation, ".ic-dock");
-    expect(dock).toContain("padding: 6px var(--sp-3) var(--sp-2)");
+    // 底部 20px：胶囊下面留出玻璃渐隐段（底边不再是硬切线）。
+    expect(dock).toContain("padding: 6px var(--sp-3) 20px");
     // 右侧：文字/图标/详情/提交都是 28px 高、同一套描边/底色/字号/圆角。
     expect(toolbar).toContain('[data-tb-rail="true"] .tb-btn');
     expect(toolbar).toContain("height: 28px");
@@ -129,6 +130,16 @@ describe("顶边线框与玻璃：面板范围 / 镜像路径 / 胶囊中线淡�
     expect(glass).toContain("bottom: 0");
     // 材质只有这一层：消息区不再各自叠模糊（FU7 的旧做法已随重做移除）
     expect(conversation).not.toContain("backdrop-filter: blur(26px)");
+  });
+
+  it("玻璃底部渐隐到透明：没有硬底边、也没有左右两个底角", () => {
+    const glass = block(conversation, ".ic-glass");
+    expect(glass).toContain("mask-image");
+    expect(glass).toContain("calc(100% - var(--ic-glass-fade");
+    expect(glass).toContain("rgba(0, 0, 0, 0) 100%");
+    // 起点按「输入胶囊垂直中线 → 面板底边」实测写入（胶囊变高时渐隐自动变长）
+    expect(conversation).toContain('root.style.setProperty("--ic-glass-fade"');
+    expect(conversation).toContain("panelHeight.value - frame.endY");
   });
 
   it("淡出终点以输入胶囊实测中线为准；线框高度 = 胶囊 top + 高度/2", () => {

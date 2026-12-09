@@ -375,6 +375,12 @@ function drawFrame(): void {
     glass.style.setProperty("--ic-glass-inset", frame.glassInset.toFixed(2) + "px");
     /* 透明度跟揭示进度走（宽度量不到时也保持正确语义；裁剪量由几何给出）。 */
     glass.style.opacity = reveal.toFixed(4);
+    /* 底部渐隐长度：从输入胶囊的垂直中线一直到面板底边。
+       面板底边不再是一条硬切线（也就不再有左右两个 90° 直角），玻璃在最后这一段溶解进板面。
+       用实测几何而不是写死像素：胶囊高度、dock 内边距变了，渐隐起点跟着走。 */
+    /* endY = 输入胶囊的垂直中线（线框竖边的终点，也是面板「可见底边」的起点）。 */
+    const fadeFromMid = Math.round(panelHeight.value - frame.endY);
+    root.style.setProperty("--ic-glass-fade", Math.min(180, Math.max(24, fadeFromMid)) + "px");
   }
 
   /* 线框：宽度 = 面板宽，高度 = 胶囊水平中线；两条镜像路径按弧长用 dasharray 揭示。 */
@@ -991,6 +997,18 @@ function onComposerPointerDown(): void {
     0 var(--ic-glass-inset, 50%) 0 var(--ic-glass-inset, 50%) round var(--qio-ui-radius)
       var(--qio-ui-radius) 0 0
   );
+  /* 底部渐隐到透明：面板没有硬底边、也没有左右两个直角，玻璃在最后一段溶解进板面。
+     起点由 drawFrame 按「输入胶囊中线 → 面板底边」实测写入（--ic-glass-fade）。 */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - var(--ic-glass-fade, 48px)),
+    rgba(0, 0, 0, 0) 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - var(--ic-glass-fade, 48px)),
+    rgba(0, 0, 0, 0) 100%
+  );
   opacity: var(--ic-glass-opacity, 0);
 }
 /* 浏览器不支持 backdrop-filter：退回更实的半透明底（不假装有模糊）。 */
@@ -1188,8 +1206,9 @@ function onComposerPointerDown(): void {
   z-index: 1;
   flex: none;
   min-width: 0;
-  /* 顶部 6px + 操作行按钮下方 1px：按钮与输入胶囊之间约 7px（按钮 28px 缩小后腾出）。 */
-  padding: 6px var(--sp-3) var(--sp-2);
+  /* 顶部 6px + 操作行按钮下方 1px：按钮与输入胶囊之间约 7px（按钮 28px 缩小后腾出）。
+     底部 20px：胶囊下面留出渐隐段，玻璃在这里溶解掉（底边不再是硬切线）。 */
+  padding: 6px var(--sp-3) 20px;
 }
 .ic-entries {
   width: 100%;
