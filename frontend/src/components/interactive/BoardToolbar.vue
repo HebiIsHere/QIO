@@ -42,8 +42,6 @@ import {
 } from "../../interactive/toolbarLayout";
 import AddMenu from "./AddMenu.vue";
 import SubmitCluster from "./SubmitCluster.vue";
-import ComposerEntries from "../conversation/ComposerEntries.vue";
-import type { ExtraComposerEntry } from "../conversation/ComposerEntries.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -51,8 +49,6 @@ const props = withDefaults(
     bookmarksOpen?: boolean;
     /** 嵌入悬浮对话卡时取消板面绝对定位，由对话卡布局接管。 */
     floating?: boolean;
-    /** 事项行的额外入口（恢复等）；紧凑模式下随「事项」按钮一起展示。 */
-    extraEntries?: ExtraComposerEntry[];
     /**
      * 互动页底部「操作行」形态：单行透明右对齐、独立按钮，按**自有实测宽度**三档降级
      * （full → icons → more）。默认 false 时保持上面的 dock 行为，一点不变。
@@ -270,17 +266,6 @@ function viewAll(): void {
 
     <div class="tb-main">
       <div class="tb-edit">
-        <!-- 事项：发送异常 / 接续 / 话题申请 / 待发送 / 审批，收成一个 28×28 图标，放在「添加」左边 -->
-        <ComposerEntries
-          v-if="isRail"
-          compact
-          context="interactive"
-          :extra-entries="props.extraEntries"
-        >
-          <template #extra-panel="scope">
-            <slot name="extra-panel" v-bind="scope" />
-          </template>
-        </ComposerEntries>
         <AddMenu :icon-only="railIconOnly" />
 
         <span class="tb-sep" aria-hidden="true"></span>

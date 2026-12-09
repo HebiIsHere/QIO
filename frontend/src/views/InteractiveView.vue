@@ -44,10 +44,59 @@ import {
 import IntentLayer from "../components/interactive/v2/IntentLayer.vue";
 import InteractiveBookmarks from "../components/interactive/v2/InteractiveBookmarks.vue";
 import ExecutionRecordPanel from "../components/interactive/ExecutionRecordPanel.vue";
+import { submitFailureBrief } from "../interactive/submission";
+import { humanizeFailure } from "../components/interactive/displayText";
 import type { IntentView } from "../interactive/intentWorkbench";
 import { saveIntentDisplay } from "../services/interactive";
 
 const store = useInteractiveStore();
+
+/* ── 提交：只有进行中 / 成功 / 失败三种状态（2026-12-09） ──────────────────
+ * 失败与其它需要用户知道的问题都走这块「板面上方提示」，输入框上方不再有说明区；
+ * 成功只闪一句「已提交给 QIO」，随后回到正常。冲突这类必须由用户决定的，走居中大弹窗。 */
+const submitSuccessNote = ref("");
+let submitSuccessTimer: number | null = null;
+watch(
+  () => store.submitStatus,
+  (next, prev) => {
+    if (next !== "succeeded" || prev === "succeeded") return;
+    submitSuccessNote.value = "已提交给 QIO";
+    if (submitSuccessTimer) window.clearTimeout(submitSuccessTimer);
+    submitSuccessTimer = window.setTimeout(() => (submitSuccessNote.value = ""), 3200);
+  },
+);
+onBeforeUnmount(() => {
+  if (submitSuccessTimer) window.clearTimeout(submitSuccessTimer);
+});
+
+const submitNotice = computed<{ tone: "err" | "warn"; text: string } | null>(() => {
+  const brief = submitFailureBrief({
+    status: store.submitStatus,
+    error: store.submitError,
+    saveStatus: store.saveStatus,
+    saveError: store.saveError,
+    dirty: store.dirty,
+    lastResult: store.lastSubmission,
+  });
+  if (store.submitStatus === "failed" || brief) {
+    const reason = brief?.reason ?? store.submitError ?? "原因未知";
+    return { tone: "err", text: "提交没有成功：" + humanizeFailure(reason).short + "（改动已保留，点「重试」再试）" };
+  }
+  if (store.submitStatus === "unknown" || store.submitResultUnknown) {
+    return { tone: "warn", text: "提交结果待确认：点「重试」沿用同一次提交，不会重复提交" };
+  }
+  if (store.submitRefreshState === "error") {
+    return { tone: "warn", text: "提交成功，但页面刷新失败：点「重试」重新读取板面" };
+  }
+  if (store.impactCheckError) {
+    return { tone: "warn", text: "提交前的检查没有通过：" + humanizeFailure(store.impactCheckError).short };
+  }
+  const missing = store.understanding?.clarification?.missing ?? [];
+  if (store.understanding?.clarification) {
+    return { tone: "warn", text: "需要你补充：" + (missing.length ? missing.join("、") : "请补充这次要做什么") };
+  }
+  return null;
+});
 const session = useSessionStore();
 const router = useRouter();
 /**
@@ -1014,19 +1063,9 @@ const boardSize = computed(() => {
                     floating
                     :inert="boardReadOnly || switchActive || undefined"
                     :bookmarks-open="bookmarksOpen"
-                    :extra-entries="recoveryEntries"
                     @toggle-bookmarks="bookmarksOpen = !bookmarksOpen"
                     @view-all="onViewAll"
-                  >
-                    <template #extra-panel="{ id }">
-                      <RecoveryPanel
-                        v-if="id === 'recovery'"
-                        :board-id="store.board?.boardId ?? ''"
-                        :active="true"
-                        @recovered="refreshAfterIntentAction"
-                      />
-                    </template>
-                  </BoardToolbar>
+                  />
                 </template>
                 <template #extra-panel="{ id }">
                   <!-- F05：面板只在被点开时挂载，因此它一挂载就是「正在查看」：
@@ -1083,6 +1122,12 @@ const boardSize = computed(() => {
             </p>
             <p v-if="store.recoverNotice.length" class="im-notice warn" role="status" data-im="recover-notice">
               上次没有结束的任务已经暂停（{{ store.recoverNotice.length }} 项）：重新打开不会自动继续，需要你确认后才会开始。
+            </p>
+            <p v-if="submitSuccessNote" class="im-notice" role="status" data-im="submit-success-note">
+              {{ submitSuccessNote }}
+            </p>
+            <p v-if="submitNotice" class="im-notice" :class="submitNotice.tone" role="status" data-im="submit-notice">
+              {{ submitNotice.text }}
             </p>
 
           </div>

@@ -102,6 +102,7 @@ const streamEl = ref<HTMLElement | null>(null);
 const railEl = ref<HTMLElement | null>(null);
 
 const composerEl = ref<HTMLElement | null>(null);
+const entriesEl = ref<HTMLElement | null>(null);
 const leverEl = ref<HTMLButtonElement | null>(null);
 
 /* ── 展开状态 / 高度记忆（口径不变：记忆的是「展开时整块面板总高」） ──────── */
@@ -635,7 +636,7 @@ function focusInput(): void {
 }
 
 /* ── chatFrameState：发布真实可见几何（展开 → 矩形；收起 / 卸载 → null） ── */
-const VISIBLE_PART_SELECTORS = ["[data-ic-stream]", "[data-ic-rail]", "[data-ic-composer]"] as const;
+const VISIBLE_PART_SELECTORS = ["[data-ic-stream]", "[data-ic-rail]", "[data-ic-entries]", "[data-ic-composer]"] as const;
 
 /** 当前实际可见内容的外接矩形（屏幕坐标）；量不到真实几何时返回 null（不编造）。 */
 function measureVisibleFrame(): ChatFrame | null {
@@ -729,7 +730,7 @@ onMounted(() => {
   window.addEventListener("resize", onWindowResize);
   if (typeof ResizeObserver !== "undefined") {
     observer = new ResizeObserver(() => onGeometryChanged());
-    for (const target of [railEl.value, composerEl.value]) {
+    for (const target of [railEl.value, entriesEl.value, composerEl.value]) {
       if (target) observer.observe(target);
     }
   }
@@ -885,8 +886,16 @@ function onComposerPointerDown(): void {
     </div>
 
     <div class="ic-dock">
-      <!-- 事项入口已收进板面工具栏（「添加」左边）；这里只保留输入区。
-           回复状态改在输入框内部显示，不再单独占一行。 -->
+      <!-- 事项：输入框左上方，从左往右出现；没有事项时不显示（不占行高）。 -->
+      <div ref="entriesEl" class="ic-entries" data-ic-entries>
+        <ComposerEntries context="interactive" :extra-entries="props.extraEntries">
+          <template #extra-panel="scope">
+            <slot name="extra-panel" v-bind="scope" />
+          </template>
+        </ComposerEntries>
+      </div>
+
+      <!-- 输入区：始终挂载；收起只改变可见区域，不清草稿 / 附件 / 排队，也不停止回复。 -->
       <div
         ref="composerEl"
         class="ic-composer"
@@ -1140,4 +1149,8 @@ function onComposerPointerDown(): void {
 
 /* 回复状态：放进输入框内部，不占输入框上方一行 */
 .ic-status-inline { margin: 0 0 4px 12px; font-size: 11px; color: var(--text-secondary); }
+
+/* 事项行：贴在输入框左上方，从左往右追加；不居中、不换行。 */
+.ic-entries { align-self: stretch; padding: 0 16px; }
+.ic-entries :deep(.entry-row) { justify-content: flex-start; flex-wrap: nowrap; }
 </style>
