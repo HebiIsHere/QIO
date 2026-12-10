@@ -260,6 +260,43 @@ def _operation_summary(operations: list[dict[str, Any]]) -> dict[str, int]:
     return summary
 
 
+#: 一条意图的账本最多给模型看多少条操作（最近的 N 条；账本本身仍全量保存在库里）。
+LEDGER_VIEW_LIMIT = 30
+
+
+def _operation_ledger_entry(operation: dict[str, Any]) -> dict[str, Any]:
+    """账本里一条操作的模型可见形状（不含 after / result 全文，避免重复塞上下文）。"""
+    result = operation.get("result") if isinstance(operation.get("result"), dict) else {}
+    result_id = ""
+    for name in ("card_id", "group_id", "link_id", "result_id", "id"):
+        value = result.get(name) if isinstance(result, dict) else None
+        if value:
+            result_id = str(value)
+            break
+    return {
+        "operation_key": str(operation["operation_key"]),
+        "operation_id": str(operation["operation_id"]),
+        "action": str(operation["action"]),
+        "status": str(operation["status"]),
+        "result_id": result_id,
+        "updated_at": str(operation["updated_at"]),
+    }
+
+
+def operation_ledger(conn: sqlite3.Connection, intent_id: str) -> list[dict[str, Any]]:
+    """意图的操作账本（键 / 动作 / 状态 / 结果 id），给 board_inspect 与完成核对用。
+
+    真实故障（2026-12-10）：恢复后的续作轮看不到历史已应用操作的 operation_key，
+    board_finish_intent 只能猜键 -> unknown_operation_keys；重新执行又被额度挡住，
+    意图永久停在 approved（前端一直显示「已确认（等待执行）」，已生成的卡片与意图卡 /
+    详情同时存在）。账本的真实键必须让模型读到，否则「写已应用、轮已结束」的意图无法收口。
+    """
+    operations = _operations(conn, str(intent_id))
+    if not operations:
+        return []
+    return [_operation_ledger_entry(operation) for operation in operations[-LEDGER_VIEW_LIMIT:]]
+
+
 def _authorization_valid(row: sqlite3.Row) -> bool:
     authorization = _loads(_row_value(row, "authorization", "{}"), {})
     if not isinstance(authorization, dict) or not authorization:
@@ -1924,6 +1961,7 @@ def reconcile_applied_operations(
     board_id: str,
     intent_id: str,
     reason: str = "",
+    progress_text: str = "",
 ) -> dict[str, Any]:
     """轮次失败 / 被取消后，按 board_operations 已应用项对账意图（不重置额度）。
 
@@ -1968,13 +2006,19 @@ def reconcile_applied_operations(
     private = {}
     if isinstance(current_progress, dict):
         private = {key: value for key, value in current_progress.items() if str(key).startswith("__")}
+    # progress_text 允许调用方按真实语境说明（失败轮说「收尾时中断」，成功轮说
+    # 「本轮已结束但还没收口」）；{applied} 由程序按真实条数替换，调用方不能编数。
+    if progress_text:
+        note = str(progress_text).replace("{applied}", str(len(applied)))
+    else:
+        note = (
+            "已应用 %d 项写入；本轮执行在收尾时中断，未完成部分保留，恢复后可继续"
+            % len(applied)
+        )
     progress_payload: dict[str, Any] = {
         "done": len(applied),
         "total": max(len(operations), len(applied), 1),
-        "text": (
-            "已应用 %d 项写入；本轮执行在收尾时中断，未完成部分保留，恢复后可继续"
-            % len(applied)
-        ),
+        "text": note,
     }
     progress_payload.update(private)
     # _update_row 会按 _JSON_COLUMNS 统一序列化 JSON 列：这里给结构化对象，
@@ -2009,6 +2053,68 @@ def reconcile_applied_operations(
         "applied": len(applied),
         "operations": _operation_summary(operations),
     }
+
+
+def _intent_has_active_turn(conn: sqlite3.Connection, intent_id: str) -> bool:
+    """意图当前是否被一个活跃 Turn 认领（自愈前必须确认没有正在跑的执行）。"""
+    try:
+        from agent.interactive import submission as submission_module
+    except Exception:  # noqa: BLE001 - 拿不到执行接线时按「有活跃轮」处理（保守不动）
+        return True
+    try:
+        return submission_module.active_intent_turn(conn, str(intent_id)) is not None
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def reconcile_stalled_applied_intents(
+    conn: sqlite3.Connection, *, board_id: str
+) -> list[dict[str, Any]]:
+    """读取清单 / 视图前的自愈：轮已结束、意图还停在 approved/running、账本已有 applied。
+
+    真实故障（2026-12-10 预览库）：成果卡早已写进板面（board_operations applied），但
+    那一轮收尾崩了（dict 无 mode，已修）；恢复后的重试又被额度挡住、finish_intent 猜错键
+    被拒，轮次 completed 而意图仍是 approved —— 前端如实显示「已确认（等待执行）」，
+    已生成的成果卡与意图卡 / 详情同时存在，再点确认只会重复一轮。
+
+    这里只把**已经发生的事实**记回意图（partially_completed + 「本轮已结束、尚未收口」的
+    progress），不伪造完成、不重置额度；有活跃 Turn 的意图一律不动（避免打断真实执行）。
+    返回真正被对账的意图结果（调用方只用于日志，不改变只读响应形状）。
+    """
+    board = str(board_id or "").strip()
+    if not board:
+        return []
+    try:
+        rows = conn.execute(
+            "SELECT id FROM board_intents WHERE board_id = ? AND status IN (?, ?)",
+            (board, STATUS_APPROVED, STATUS_RUNNING),
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    reconciled: list[dict[str, Any]] = []
+    for row in rows:
+        intent_id = str(row["id"])
+        if _intent_has_active_turn(conn, intent_id):
+            continue
+        try:
+            result = reconcile_applied_operations(
+                conn,
+                board_id=board,
+                intent_id=intent_id,
+                reason="turn_ended_without_completion",
+                progress_text=(
+                    "本轮已结束，已应用 {applied} 项写入但还没有收口"
+                    "（结果在板面上，可按账本 finish_intent）"
+                ),
+            )
+        except Exception:  # noqa: BLE001 - 单条自愈失败不影响其它意图 / 只读响应
+            logger.warning(
+                "reconcile stalled intent failed intent=%s", intent_id, exc_info=True
+            )
+            continue
+        if result.get("ok"):
+            reconciled.append(result)
+    return reconciled
 
 
 def new_objects_used(conn: sqlite3.Connection, intent_id: str) -> dict[str, int]:
@@ -2104,11 +2210,27 @@ def finish_intent(
     }
     missing_keys = [key for key in applied if key not in provided_keys]
     unknown_keys = [key for key in provided_keys if key not in applied]
+    applied_keys = list(applied)
     if unknown_keys:
+        # 真实故障（2026-12-10）：模型拿不到账本键，只能猜（猜成 i_...:create_dinner_card:v1，
+        # 真实键是 sub_...:i_...:create-dinner-card-v1）-> 完成核对永远失败 -> 意图停在
+        # approved、结果卡与意图卡同时存在。错误必须把真实键交还给模型，让它同一轮内改用。
+        hint = (
+            "；账本里已应用的操作键：" + ", ".join(applied_keys[:10])
+            if applied_keys
+            else "；这个意图还没有已应用的操作"
+        )
         return _fail(
             "unknown_operation_keys",
-            "operation_keys 引用了账本里不存在的操作：" + ", ".join(unknown_keys[:5]),
+            "operation_keys 引用了账本里不存在的操作："
+            + ", ".join(unknown_keys[:5])
+            + hint,
             status="conflict",
+            data={
+                "unknown_operation_keys": unknown_keys[:10],
+                "applied_operation_keys": applied_keys[:20],
+                "ledger": [_operation_ledger_entry(operation) for operation in operations[-10:]],
+            },
         )
     waits = _waiting_items(conn, board_id=board_id, submission_id=str(row["submission_id"] or ""))
     waiting_unavailable = waits is None
@@ -2306,6 +2428,22 @@ def recover_intent(
     if isinstance(authorization, dict) and authorization:
         authorization = dict(authorization)
         authorization["version"] = version + 1
+    # 恢复时把暂停/失败期遗留的 progress 文案换成真实下一步（否则界面一直显示
+    # 「已暂停：等待你确认继续」，而事实上已恢复、账本里可能已有已应用写入）。
+    applied_count = len([op for op in _operations(conn, str(intent_id)) if op["status"] == OP_APPLIED])
+    current_progress = _loads(_row_value(row, "progress", "{}"), {})
+    progress_payload = (
+        {key: value for key, value in current_progress.items() if str(key).startswith("__")}
+        if isinstance(current_progress, dict)
+        else {}
+    )
+    progress_payload.setdefault("done", applied_count)
+    progress_payload.setdefault("total", max(applied_count, 1))
+    progress_payload["text"] = (
+        "已恢复：账本里已有 %d 项已应用写入，等待继续收口" % applied_count
+        if applied_count
+        else "已恢复，等待继续执行"
+    )
     with transaction(conn):
         _update_row(
             conn,
@@ -2314,6 +2452,7 @@ def recover_intent(
             attempt=int(_row_value(row, "attempt", 0) or 0) + 1,
             version=version + 1,
             authorization=authorization,
+            progress=progress_payload,
         )
         new_row = _get_row(conn, intent_id)
         if new_row is not None:

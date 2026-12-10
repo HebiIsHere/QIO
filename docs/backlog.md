@@ -265,3 +265,42 @@
   [538,648,368,28] **垂直重叠 28px、中心线同为 y=662**；操作行高 36px；控制台无错误。
 - **测试**：pm032-layout-shell 的结构断言改为「事项在对话面板、与工具栏同一操作行」；
   Composer 占位符新增「只有排队项 → 已排队 N 条」；InteractiveConversation 的旧「排队单独一行」断言同步改口径。
+### D-15 「成果卡已生成、意图卡与详情仍在」：账本不可见 + 成功轮不收口（2026-12-10，用户返修）
+
+- **用户观察**：板上已经出现 QIO 生成的成果卡（「两套能直接做的」），但之前的意图卡仍显示
+  「已确认（等待执行）」+ 进度「已完成 1 / 共 1 项」，右侧详情也不消失，旁边还有「确认这条」。
+- **真实链路（预览库证据）**：
+  1) 08:43 首轮续作把成果卡写进板面（board_operations applied），随后轮收尾崩
+     （dict 无 mode，见 D-13）；
+  2) 08:45 起意图被暂停，7 次重试全部必然失败（D-13 已修）；
+  3) 21:05 恢复后重试：写工具被 scope_limit 挡住（额度按整个意图累计，先前 applied 已占住）；
+     模型改调 board_finish_intent(failed)，operation_keys 只能猜
+     （猜成 i_...:create_dinner_card:v1，真实账本键是 sub_...:i_...:create-dinner-card-v1）
+     -> unknown_operation_keys；轮次因此 completed，但意图始终停在 approved。
+- **根因（三个，互相叠加）**：
+  a) **账本对模型不可见**：board_inspect 只给 operations_summary 计数，不给真实 operation_key；
+     完成核对又要求逐字引用账本键 -> 恢复/续作轮结构性地无法收口；
+  b) **成功轮不对账已应用写入**：reconcile_applied_operations 原来只在失败/取消轮调用；
+     轮正常结束但模型没 finish 时，意图永远停在 approved（额度已被 applied 占住，再试必然
+     重复 scope_limit）；
+  c) **恢复不清旧 progress 文案**：恢复后仍显示暂停期写的「已暂停：等待你确认继续」。
+- **修复**：
+  - board_inspect 的每个意图带 `ledger`（operation_key / operation_id / action / status /
+    result_id / updated_at，最多 30 条）；工具说明要求续作/恢复轮先看账本、不重复执行；
+  - finish_intent 收到猜错的键时把**真实已应用键**（+ 最近 10 条账本）写进错误与 data，
+    模型可在同一轮内改用（工具说明同步写明「逐字使用 ledger 的 operation_key」）；
+  - 成功轮也做对账：只处理仍停在 approved/running、且本轮没有 finish 的意图（实时查库过滤），
+    置 partially_completed，progress 写「本轮已结束，已应用 N 项写入但还没有收口」；
+    不伪造完成、不改 version/authorization、不重置额度；模型已声明的 failed/partially_completed
+    不被覆盖；
+  - 读取自愈：`reconcile_stalled_applied_intents` 在 `/intents` 与 `/intent-views` 读取前，
+    对「无活跃 Turn（submission.active_intent_turn）+ 已有 applied 写入 + 仍 approved/running」
+    的意图做同一次对账（沿用「先恢复、再取列表」的既有口径）；
+  - recover_intent 重写 progress 文案（「已恢复：账本里已有 N 项已应用写入，等待继续收口」）。
+- **验证**：新增 `backend/tests/test_r3b_intent_ledger_reconcile.py` 8 例（账本可见、错误交还真实键、
+  真键收口、成功轮对账、不覆盖已声明失败、自愈、有活跃轮不动、恢复文案）；受影响 41 例定向全绿；
+  全量见当次运行。预览后端重启后调用 `/intent-views`：真实意图由 approved -> partially_completed
+  （progress「本轮已结束，已应用 1 项写入但还没有收口」，version 不变），页面卡片从
+  「已确认（等待执行）」变为「部分完成」，确认按钮消失。
+- **剩余**：已 applied 的结果仍需要一次模型轮按账本 finish 才能真正 completed 并让虚线卡消失；
+  自愈只负责把真实状态说清楚，不代替模型声明完成。

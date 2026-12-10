@@ -2341,6 +2341,23 @@ class TurnOrchestrator:
                     conn, board_id=board_id, intent_ids=intent_ids, reason=reason
                 )
             elif intent_ids:
+                # 成功轮也必须对账「已应用写入但没收口」的意图：模型本轮没有调用
+                # finish_intent（真实故障 2026-12-10：想 finish 但猜错 operation_key 被
+                # 拒，写又被额度挡住）时，意图会永远停在 approved —— 前端如实显示
+                # 「已确认（等待执行）」，已生成的结果卡与意图卡/详情同时存在，用户再点
+                # 确认只会重复一轮。对账把它改成 partially_completed 并写明「本轮已结束、
+                # 尚未收口」，不伪造完成、不重置额度。
+                self._reconcile_applied_writes(
+                    conn,
+                    board_id=board_id,
+                    intent_ids=intent_ids,
+                    reason="turn_ended_without_completion",
+                    progress_text=(
+                        "本轮已结束，已应用 {applied} 项写入但还没有收口"
+                        "（结果在板面上，可按账本 finish_intent）"
+                    ),
+                    only_statuses=("approved", "running"),
+                )
                 # 成功轮：只关闭真的 completed 的意图；failed / paused 仍保留重试系列。
                 placeholders = ", ".join("?" for _ in intent_ids)
                 rows = conn.execute(
@@ -2437,12 +2454,22 @@ class TurnOrchestrator:
 
 
     def _reconcile_applied_writes(
-        self, conn, *, board_id: str, intent_ids, reason: str
+        self,
+        conn,
+        *,
+        board_id: str,
+        intent_ids,
+        reason: str,
+        progress_text: str = "",
+        only_statuses: tuple[str, ...] | None = None,
     ) -> None:
-        """按 board_operations 已应用项对账失败 / 取消轮留下的意图（不重置额度）。
+        """按 board_operations 已应用项对账失败 / 取消 / 成功未收口的意图（不重置额度）。
 
         对账语义见 intent_service.reconcile_applied_operations；这里只做逐条调用与
         失败告警 —— 对账是收尾旁路，失败不能吞掉主轮的真实终态。
+
+        only_statuses 用于「成功轮」：只对账还在 approved / running 的意图（模型本轮
+        没有调用 finish_intent），不覆盖模型已声明的 failed / partially_completed。
         """
         if not intent_ids:
             return
@@ -2452,11 +2479,18 @@ class TurnOrchestrator:
             return
         for intent_id in intent_ids:
             try:
+                if only_statuses is not None:
+                    row = conn.execute(
+                        "SELECT status FROM board_intents WHERE id = ?", (str(intent_id),)
+                    ).fetchone()
+                    if row is None or str(row["status"]) not in only_statuses:
+                        continue
                 _intent_service.reconcile_applied_operations(
                     conn,
                     board_id=board_id,
                     intent_id=str(intent_id),
                     reason=reason,
+                    progress_text=progress_text,
                 )
             except Exception:  # noqa: BLE001 - 单条对账失败不影响其它意图/主轮事实
                 logging.getLogger(__name__).warning(

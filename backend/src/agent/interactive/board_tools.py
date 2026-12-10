@@ -803,6 +803,20 @@ class BoardInspectTool(_BoardTool):
                 links.append(_link_snapshot(link))
         intent_view = intent_service.list_intents_view(conn, turn.board_id)
         waiting = intent_service.list_waiting_view(conn, turn.board_id)
+        # 账本：board_finish_intent 必须引用**真实** operation_key 才能收口；只给计数时
+        # 模型只能猜键（真实故障 2026-12-10：猜成 i_...:create_dinner_card:v1，而账本键是
+        # sub_...:i_...:create-dinner-card-v1 -> unknown_operation_keys -> 意图永久停在
+        # approved，结果卡与意图卡/详情同时存在）。账本是模型可见事实，不是内部隐私。
+        intents_with_ledger = []
+        for raw_intent in intent_view.get("intents") or []:
+            if not isinstance(raw_intent, dict):
+                intents_with_ledger.append(raw_intent)
+                continue
+            enriched = dict(raw_intent)
+            enriched["ledger"] = intent_service.operation_ledger(
+                conn, str(enriched.get("intent_id") or "")
+            )
+            intents_with_ledger.append(enriched)
         return _ok(
             self.name,
             {
@@ -815,7 +829,7 @@ class BoardInspectTool(_BoardTool):
                 "cards": cards,
                 "groups": groups,
                 "links": links,
-                "intents": intent_view.get("intents") or [],
+                "intents": intents_with_ledger,
                 "operations": intent_view.get("operations") or {},
                 "waiting": waiting,
                 "counts": {
