@@ -2040,7 +2040,7 @@ function isBoardInteractive(target: EventTarget | null): boolean {
   if (!element || typeof element.closest !== "function") return false;
   return Boolean(
     element.closest(
-      "article[data-im='card'], button, input, textarea, select, a, label, [contenteditable='true'], [data-im='card-editor'], [data-im='card-link-row'], [data-im='card-editor-toolbar'], [data-im='card-selection-toolbar'], [data-im='card-toolbar'], [data-im='group'], [data-im='preview'], [data-im='link-draft'], [data-im='search'], [data-im='group-merge-hint'], [data-im='board-toolbar'], [data-im='resize-layer']",
+      "article[data-im='card'], article[data-im='virtual-intent'], button, input, textarea, select, a, label, [contenteditable='true'], [data-im='card-editor'], [data-im='card-link-row'], [data-im='card-editor-toolbar'], [data-im='card-selection-toolbar'], [data-im='card-toolbar'], [data-im='group'], [data-im='preview'], [data-im='link-draft'], [data-im='search'], [data-im='group-merge-hint'], [data-im='board-toolbar'], [data-im='resize-layer'], [data-im='intent-layer']",
     ),
   );
 }

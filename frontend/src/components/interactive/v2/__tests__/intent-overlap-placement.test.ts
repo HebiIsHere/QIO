@@ -222,6 +222,17 @@ describe("IntentLayer：两张意图卡不再叠死", () => {
     wrapper.unmount();
   });
 
+  it("意图卡上的按下不再冒泡：拖它不会带着下面的板面一起平移", () => {
+    const wrapper = mountLayer([view({ intent_id: "i1" })]);
+    const spy = vi.fn();
+    wrapper.find('[data-im="intent-layer"]').element.addEventListener("pointerdown", spy);
+    cardOf(wrapper, "i1").element.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+    );
+    expect(spy, "pointerdown 必须停在意图卡上，不能冒泡到板面").not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("可用区域：卡片被夹进可用区，层内矩形跟着可用区走（不被对话窗口压住）", () => {
     const area = { x: 40, y: 20, w: 600, h: 400 };
     const needle = mountLayer([view({ intent_id: "i1", display: { x: 900, y: 700 } })], { area });

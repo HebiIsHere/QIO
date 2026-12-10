@@ -327,6 +327,14 @@ interface DragState {
 const drag = ref<DragState | null>(null);
 
 function onCardPointerDown(view: IntentViewWithDisplay, event: PointerEvent): void {
+  /**
+   * 意图卡上的按下**只属于本层**：不再冒泡到板面视口。
+   *
+   * 板面的「拖动空白处平移」监听在 .board-viewport 上（冒泡阶段），而虚拟卡是普通
+   * article（不是 article[data-im=card]），不拦的话拖一张意图卡会同时拖动整块板面 ——
+   * 卡片位移 + 画布平移叠加，看起来就是「拖卡，板也跟着跑」。
+   */
+  event.stopPropagation();
   if (props.disabled) return;
   if (event.button !== undefined && event.button !== 0) return;
   const start = displays.value[view.intent_id] ?? { x: 0, y: 0 };
