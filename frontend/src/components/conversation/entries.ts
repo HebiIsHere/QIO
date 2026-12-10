@@ -25,7 +25,6 @@ import type {
 
 export type ComposerEntryId =
   | "sendIssues"
-  | "continuation"
   | "topicSwitch"
   | "queue"
   | "approvals";
@@ -43,7 +42,6 @@ export interface ComposerEntryBadge {
 
 export const COMPOSER_ENTRIES: readonly ComposerEntryId[] = [
   "sendIssues",
-  "continuation",
   "topicSwitch",
   "queue",
   "approvals",
@@ -58,11 +56,6 @@ export const COMPOSER_ENTRY_TEXT: Record<
     label: "发送异常与草稿",
     title: "发送异常与草稿恢复",
     hint: "查看发送失败、受理未确认、上次没有执行的消息与被让位的草稿",
-  },
-  continuation: {
-    label: "从历史继续",
-    title: "从历史继续",
-    hint: "说明下一条消息从哪段历史继续；收起不会取消已选位置",
   },
   topicSwitch: {
     label: "话题申请",
@@ -155,28 +148,8 @@ export function hasSendIssues(facts: SendIssueFacts): boolean {
 }
 
 /* ------------------------------------------------------------------ */
-/* 入口②③：从历史继续 / 话题切换建议                                    */
+/* 入口③：话题切换建议（历史接续已在全局栏只读展示，不再占输入区入口）  */
 /* ------------------------------------------------------------------ */
-
-export interface ContinuationFacts {
-  /** 已登记、尚未落实的接续选择（session.pendingContinuation） */
-  hasPendingIntent: boolean;
-  /** 当前位置停在历史片段上（session.anchorHistoric） */
-  anchorHistoric: boolean;
-}
-
-/** 入口②是否该出现：已登记接续，或当前位置本身就在历史上。 */
-export function hasContinuation(facts: ContinuationFacts): boolean {
-  return facts.hasPendingIntent || facts.anchorHistoric;
-}
-
-/** 接续说明：说清「哪一步生效」，不暴露 intent_id 这类内部术语。 */
-export function continuationText(pending: { sourceTitle: string | null } | null): string {
-  if (!pending) return "下一条消息将从所选历史继续";
-  return pending.sourceTitle
-    ? `下一条消息将从「${pending.sourceTitle}」继续`
-    : "下一条消息将从所选历史继续";
-}
 
 /* ------------------------------------------------------------------ */
 /* 入口④：还没开始执行的排队消息（待发送）                              */
@@ -411,7 +384,6 @@ export function pendingSendCount(
 
 export interface ComposerEntryInput {
   sendIssues: SendIssueFacts;
-  continuation: ContinuationFacts;
   /** 本对话有等待选择话题的申请（session.topicApprovalPending，只读派生自统一审批队列） */
   topicSwitch: boolean;
   queue: Pick<TurnQueueState, "running" | "queued" | "cancelled">;
@@ -421,9 +393,9 @@ export interface ComposerEntryInput {
 }
 
 /**
- * 五个入口的完整状态。
+ * 四个入口的完整状态。
  *
- * 顺序固定（发送异常 → 历史继续 → 话题申请 → 排队 → 审批），组件按顺序渲染；
+ * 顺序固定（发送异常 → 话题申请 → 排队 → 审批），组件按顺序渲染；
  * 不可见的入口不渲染 —— 有事项才显示，没有就不占位置。
  */
 export function deriveComposerEntries(input: ComposerEntryInput): ComposerEntryBadge[] {
@@ -436,12 +408,6 @@ export function deriveComposerEntries(input: ComposerEntryInput): ComposerEntryB
       visible: hasSendIssues(input.sendIssues),
       count: sendCount,
       tone: "warn",
-    },
-    continuation: {
-      id: "continuation",
-      visible: hasContinuation(input.continuation),
-      count: 0,
-      tone: input.continuation.hasPendingIntent ? "info" : "plain",
     },
     topicSwitch: {
       id: "topicSwitch",

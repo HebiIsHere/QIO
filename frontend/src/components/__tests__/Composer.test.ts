@@ -267,7 +267,7 @@ describe("Composer 运行中仍可书写（任务02 §1/§3/§4/§11）", () => 
   });
 });
 
-describe("话题位置与输入提示（接续起点行 + 输入区）", () => {
+describe("输入提示（占位符只说输入消息，接续提示已移到全局栏）", () => {
   function mountDock() {
     const pinia = createPinia();
     setActivePinia(pinia);
@@ -291,59 +291,14 @@ describe("话题位置与输入提示（接续起点行 + 输入区）", () => {
     w.unmount();
   });
 
-  it("用户「从这里继续」后接续行说明当前从哪个历史片段继续（唯一显示处）", async () => {
+  it("接续起点不再占用输入区（历史接续只读显示在全局栏）", async () => {
     const w = mountDock();
     const session = useSessionStore();
     session.setAnchor("t1", "f13", "话题A", { id: "f13", title: "Anchor 生命周期" });
     session.anchorHistoric = true;
-    await nextTick();
-    // 话题栏不再有第二份锚点胶囊；起点只在输入框上方
-    expect(w.find(".topic-anchor, [data-test='topic-anchor']").exists()).toBe(false);
-    const strip = w.find('[data-test="continuation-strip"]');
-    expect(strip.exists()).toBe(true);
-    expect(strip.text()).toContain("Anchor 生命周期");
-    expect(strip.text()).toContain("下一条消息");
-    expect(w.text()).not.toContain("anchor_fragment_id");
-    w.unmount();
-  });
-
-  it("没有片段标题时也能读懂的兜底文案", async () => {
-    const w = mountDock();
-    const session = useSessionStore();
-    session.setAnchor("t1", "f13", "话题A", { id: "f13", title: null });
-    session.anchorHistoric = true;
-    await nextTick();
-    expect(w.find('[data-test="continuation-strip"]').text()).toContain(
-      "下一条消息将从所选历史继续",
-    );
-    w.unmount();
-  });
-
-  it("成功一轮位置推进后不再显示历史提示（不会几十轮后仍显示旧片段）", async () => {
-    const w = mountDock();
-    const session = useSessionStore();
-    session.setAnchor("t1", "f13", "话题A", { id: "f13", title: "Anchor 生命周期" });
-    session.anchorHistoric = true;
-    await nextTick();
-    expect(w.find('[data-test="continuation-strip"]').exists()).toBe(true);
-
-    // 后端在成功一轮后推送 historic=false 的 ANCHOR 事件
-    session.setAnchor("t1", "f20", "话题A", { id: "f20", title: null });
-    session.anchorHistoric = false;
     await nextTick();
     expect(w.find('[data-test="continuation-strip"]').exists()).toBe(false);
-    w.unmount();
-  });
-
-  it("只读检索（memory_search）不产生历史提示变化", async () => {
-    const w = mountDock();
-    const session = useSessionStore();
-    session.setAnchor("t1", "f13", "话题A", { id: "f13", title: "Anchor 生命周期" });
-    session.anchorHistoric = true;
-    await nextTick();
-    const before = w.find('[data-test="continuation-strip"]').text();
-    await nextTick();
-    expect(w.find('[data-test="continuation-strip"]').text()).toBe(before);
+    expect(w.find('[data-entry="continuation"]').exists()).toBe(false);
     w.unmount();
   });
 });

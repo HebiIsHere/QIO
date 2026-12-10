@@ -9,7 +9,7 @@
  * 这里承担五件事：
  * 1. 可拖拽面（窗口没有系统标题栏，拖窗口只能靠它）；
  * 2. 最小化 / 最大化还原 / 关闭三个窗口按钮（Tauri 语义保持原样，R9 会替换关闭/托盘实现）；
- * 3. 品牌（轨道标志 + PERSONAL AGENT，不放副标题，也不显示当前话题标题 —— 话题在页面里）；
+ * 3. 上下文（轨道标志 + 当前话题；设置页显示「设置」；历史接续片段只读跟在话题后）；
  * 4. 设置入口（对话 / 互动页显示；打开现有完整设置页，返回时各 store 保留草稿/附件/阅读位置）；
  * 5. 互动页的 `#qio-interactive-chrome-extra` 挂载点（搜索 / 保存状态由互动页 Teleport 进来，
  *    位于品牌与设置之间；对话页不渲染它，现有视觉不回退）。
@@ -39,6 +39,7 @@ import { useUiStore } from "../stores/ui";
 import { useEventStore } from "../stores/events";
 import { useUpdaterStore } from "../stores/updater";
 import { useModalArbiterStore } from "../stores/modalArbiter";
+import { useSessionStore } from "../stores/session";
 import { useNotificationsStore } from "../stores/notifications";
 import QIcon from "./ui/QIcon.vue";
 import GlobalIssueEntry from "./feedback/GlobalIssueEntry.vue";
@@ -162,6 +163,7 @@ const chromeFailure = ref<ChromeFailure | null>(null);
 const QUIT_PENDING_TIMEOUT_MS = 10_000;
 let quitTimer: ReturnType<typeof setTimeout> | null = null;
 
+const session = useSessionStore();
 const updater = useUpdaterStore();
 const arbiter = useModalArbiterStore();
 /** 关闭询问在仲裁器里的稳定身份（最高优先级 close-ask）。 */
@@ -183,6 +185,44 @@ const isInteractive = computed(() => router.currentRoute.value.name === "interac
 
 /** 设置页专属：顶栏中部的「搜索设置」输入框挂载点。 */
 const isSettings = computed(() => router.currentRoute.value.name === "settings");
+
+/**
+ * 全局栏左侧的上下文（2026-12-10 用户定稿）：
+ * - 设置页显示「设置」；
+ * - 对话 / 互动（含星球覆盖层）显示当前话题；
+ * - 品牌只保留轨道标志，不再显示 PERSONAL AGENT 单词。
+ * 这里是**只读展示**，不做任何点击交互（拖动面因此不受影响）。
+ */
+const contextTitle = computed(() => {
+  if (isSettings.value) return "设置";
+  const name = String(session.topicName ?? "").trim();
+  if (name) return name;
+  return session.currentTopicId ? "当前话题" : "默认话题";
+});
+
+/** 历史接续片段在全局栏最多显示多少个字符（超出用省略号；不提供任何交互）。 */
+const CONTINUATION_DISPLAY_LIMIT = 18;
+/**
+ * 历史接续片段（只读）：只在**对话模式**显示，互动模式与设置页不显示。
+ * 已登记接续优先，其次是「当前位置停在历史片段」；没有就说没有，不占位。
+ */
+const continuationFullTitle = computed(() => {
+  if (isInteractive.value || isSettings.value) return "";
+  const pendingTitle = String(session.pendingContinuation?.sourceTitle ?? "").trim();
+  if (pendingTitle) return pendingTitle;
+  if (session.anchorHistoric) {
+    const anchorTitle = String(session.anchorFragment?.title ?? "").trim();
+    if (anchorTitle) return anchorTitle;
+  }
+  return "";
+});
+const continuationTitle = computed(() => {
+  const full = continuationFullTitle.value;
+  if (!full) return "";
+  return full.length > CONTINUATION_DISPLAY_LIMIT
+    ? full.slice(0, CONTINUATION_DISPLAY_LIMIT) + "…"
+    : full;
+});
 
 let shell: ShellWindow | null = null;
 let unlisten: (() => void) | null = null;
@@ -820,11 +860,16 @@ onBeforeUnmount(() => {
       只有模式按钮自己重新打开命中；非全局栏路由保持原来克制的 QIO 字标。
     -->
     <div class="chrome-left">
-      <div class="brand" aria-hidden="true">
+      <div class="brand">
         <template v-if="hasGlobalBar">
           <img class="brand-logo" :src="brandLogo" alt="" />
-          <span class="brand-sep"></span>
-          <span class="brand-caption">PERSONAL AGENT</span>
+          <span class="brand-sep" aria-hidden="true"></span>
+          <span class="brand-context" data-test="chrome-context">{{ contextTitle }}</span>
+          <!-- 历史接续片段：只读展示（2026-12-10 用户定稿：不做任何可交互），互动模式不显示 -->
+          <template v-if="continuationTitle">
+            <span class="brand-divider" aria-hidden="true"></span>
+            <span class="brand-continuation" data-test="chrome-continuation">续接 · {{ continuationTitle }}</span>
+          </template>
         </template>
         <template v-else>
           <span class="brand-dot"></span>
@@ -1279,12 +1324,34 @@ onBeforeUnmount(() => {
   margin: 0 2px;
   background: var(--border-subtle);
 }
-.brand-caption {
+.brand-context {
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-strong);
+  max-width: min(260px, 24vw);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brand-divider {
+  width: 1px;
+  height: 14px;
+  flex: none;
+  background: var(--border-subtle);
+}
+.brand-continuation {
   font-family: var(--sans);
-  font-size: 10px;
-  line-height: 1;
-  letter-spacing: 0.18em;
-  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+  color: var(--text-muted);
+  max-width: min(200px, 18vw);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .conversation-bar .window-controls {
   right: 8px;
@@ -1379,8 +1446,8 @@ onBeforeUnmount(() => {
   .interactive-bar .brand-logo {
     height: 24px;
   }
-  .interactive-bar .brand-caption,
-  .interactive-bar .brand-sep {
+  .interactive-bar .brand-continuation,
+  .interactive-bar .brand-divider {
     display: none;
   }
 }
@@ -1395,8 +1462,8 @@ onBeforeUnmount(() => {
   .conversation-bar .brand-logo {
     height: 24px;
   }
-  .conversation-bar .brand-caption,
-  .conversation-bar .brand-sep {
+  .conversation-bar .brand-continuation,
+  .conversation-bar .brand-divider {
     display: none;
   }
 }

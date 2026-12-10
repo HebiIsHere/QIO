@@ -189,16 +189,48 @@ describe("顶部全局栏布局", () => {
     w.unmount();
   });
 
-  it("对话页左侧是轨道标志 + PERSONAL AGENT 副标，不显示话题标题", async () => {
+  it("对话页左侧是轨道标志 + 当前话题（不再显示 PERSONAL AGENT 单词）", async () => {
     const w = await mountChrome();
     const logo = w.find(".brand-logo");
     expect(logo.exists()).toBe(true);
     expect(logo.attributes("src")).toBeTruthy();
     expect(w.find(".brand-name").exists()).toBe(false);
-    expect(w.find(".brand-caption").text()).toBe("PERSONAL AGENT");
-    // 话题标题属于中央工作区顶部，不在全局栏
-    expect(w.text()).not.toContain("话题");
+    // 2026-12-10 用户定稿：品牌只保留轨道标志，单词位显示真实上下文（话题）
+    expect(w.find(".brand-caption").exists()).toBe(false);
+    expect(w.find('[data-test="chrome-context"]').text()).toBe("默认话题");
+    // 没有历史接续位置时不占位
+    expect(w.find('[data-test="chrome-continuation"]').exists()).toBe(false);
     w.unmount();
+  });
+
+  it("互动页同样显示当前话题；设置在话题后只读展示接续片段（有才显示）", async () => {
+    const { useSessionStore } = await import("../../stores/session");
+
+    setRouteName("interactive");
+    const i = await mountChrome();
+    expect(i.find('[data-test="chrome-context"]').text()).toBe("默认话题");
+    // 互动模式不显示历史接续片段（2026-12-10 用户定稿）
+    useSessionStore().setPendingContinuation({
+      intentId: "intent_1",
+      sourceTitle: "早前讨论：滚动判定口径",
+    });
+    await flushPromises();
+    expect(i.find('[data-test="chrome-continuation"]').exists()).toBe(false);
+    i.unmount();
+
+    setRouteName("conversation");
+    const c = await mountChrome();
+    useSessionStore().setPendingContinuation({
+      intentId: "intent_1",
+      sourceTitle: "早前讨论：滚动判定口径",
+    });
+    await flushPromises();
+    // 只读展示：不是按钮、没有点击处理
+    const snippet = c.find('[data-test="chrome-continuation"]');
+    expect(snippet.exists()).toBe(true);
+    expect(snippet.element.tagName).toBe("SPAN");
+    expect(snippet.text()).toContain("续接 · 早前讨论：滚动判定口径");
+    c.unmount();
   });
 
   it("右侧固定顺序：设置入口 → 窗口控制（最右）", async () => {
@@ -246,7 +278,8 @@ it("设置页也使用同一条全局栏：不显示设置入口，但标志 / �
     expect(w.find('button[aria-label="设置"]').exists()).toBe(false);
     // 12：标志与权限状态沿用对话 / 互动模式；窗口按钮仍在最右。
     expect(w.find(".brand-logo").exists()).toBe(true);
-    expect(w.find(".brand-caption").text()).toBe("PERSONAL AGENT");
+    // 设置页的上下文位只显示「设置」，不再显示话题
+    expect(w.find('[data-test="chrome-context"]').text()).toBe("设置");
     expect(w.find(".chrome-mode").exists()).toBe(true);
     expect(w.find(".window-controls").exists()).toBe(true);
     expect(w.find("#qio-settings-chrome-search").exists()).toBe(true);

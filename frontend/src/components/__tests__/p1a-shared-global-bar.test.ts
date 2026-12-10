@@ -127,11 +127,12 @@ describe("互动页与对话页共用同一条全局栏", () => {
     w.unmount();
   });
 
-  it("互动路由的品牌与对话页一致：轨道标志 + PERSONAL AGENT", async () => {
+  it("互动路由与对话页一致：轨道标志 + 当前话题（不再显示 PERSONAL AGENT 单词）", async () => {
     setRouteName("interactive");
     const w = await mountChrome();
     expect(w.find(".brand-logo").exists()).toBe(true);
-    expect(w.find(".brand-caption").text()).toBe("PERSONAL AGENT");
+    expect(w.find('[data-test="chrome-context"]').text()).toBe("默认话题");
+    expect(w.find(".brand-caption").exists()).toBe(false);
     expect(w.find(".brand-name").exists()).toBe(false);
     w.unmount();
   });

@@ -1,5 +1,5 @@
 /**
- * 五入口的纯逻辑（可见性 / 计数去重 / 排队合并）。
+ * 四入口的纯逻辑（可见性 / 计数去重 / 排队合并）。
  *
  * 这些用例只断言状态映射与身份规则，不依赖挂载与样式：
  * - 没有事项就不出现入口（不是常驻横幅）；
@@ -9,9 +9,7 @@
 import { describe, expect, it } from "vitest";
 import {
   COMPOSER_ENTRIES,
-  continuationText,
   deriveComposerEntries,
-  hasContinuation,
   hasSendIssues,
   localQueuedOf,
   pendingQueueRows,
@@ -43,7 +41,6 @@ function emptyFacts(over: Partial<SendIssueFacts> = {}): SendIssueFacts {
 function input(over: Partial<ComposerEntryInput> = {}): ComposerEntryInput {
   return {
     sendIssues: emptyFacts(),
-    continuation: { hasPendingIntent: false, anchorHistoric: false },
     topicSwitch: false,
     queue: { running: null, queued: [], cancelled: [] },
     localQueued: [],
@@ -53,7 +50,7 @@ function input(over: Partial<ComposerEntryInput> = {}): ComposerEntryInput {
 }
 
 describe("入口可见性：有事项才显示", () => {
-  it("什么事项都没有时，五个入口全部不可见", () => {
+  it("什么事项都没有时，四个入口全部不可见", () => {
     const badges = deriveComposerEntries(input());
     expect(badges.map((b) => b.id)).toEqual([...COMPOSER_ENTRIES]);
     expect(badges.every((b) => !b.visible)).toBe(true);
@@ -82,13 +79,7 @@ describe("入口可见性：有事项才显示", () => {
     expect(badge?.visible).toBe(true);
   });
 
-  it("入口②：已登记接续或停在历史位置时可见", () => {
-    expect(hasContinuation({ hasPendingIntent: false, anchorHistoric: false })).toBe(false);
-    expect(hasContinuation({ hasPendingIntent: true, anchorHistoric: false })).toBe(true);
-    expect(hasContinuation({ hasPendingIntent: false, anchorHistoric: true })).toBe(true);
-  });
-
-  it("入口⑤只按审批队列数量出现（数量为 0 不显示空入口）", () => {
+  it("审批入口只按审批队列数量出现（数量为 0 不显示空入口）", () => {
     const none = deriveComposerEntries(input({ approvals: 0 }));
     expect(none.find((b) => b.id === "approvals")?.visible).toBe(false);
     const two = deriveComposerEntries(input({ approvals: 2 }));
@@ -293,11 +284,6 @@ describe("入口④排队行：服务端权威与本机乐观分开", () => {
 });
 
 describe("文案小工具", () => {
-  it("接续说明不暴露内部 intent 身份", () => {
-    expect(continuationText({ sourceTitle: "旧片段" })).toBe("下一条消息将从「旧片段」继续");
-    expect(continuationText(null)).toBe("下一条消息将从所选历史继续");
-  });
-
   it("受理未确认与刚发出的状态文案不同（不能把未知说成失败）", () => {
     expect(pendingSendStateText("needs-confirm")).toContain("未确认");
     expect(pendingSendStateText("needs-confirm")).not.toContain("失败");
