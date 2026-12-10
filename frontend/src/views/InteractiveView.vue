@@ -625,6 +625,22 @@ function syncConversationMaxHeight(): void {
  * 页面只做呈现与「重试读取」入口。
  * ------------------------------------------------------------------ */
 const intentViews = computed(() => store.intentViews);
+
+/**
+ * 意图详情「依据」用的卡片可读标题：内容首行去掉常见 markdown 记号。
+ * 拿不到内容时退回空串（详情会显示短 id），绝不编造标题。
+ */
+const intentCardLabels = computed<Record<string, string>>(() => {
+  const labels: Record<string, string> = {};
+  for (const card of store.board?.cards ?? []) {
+    if (!card || !card.id) continue;
+    const raw = String(card.content ?? "");
+    const lines = raw.split(/\r?\n/);
+    const first = lines.map((line) => line.replace(/^#{1,6}[ \t]*/, "")).find((line) => line.trim()) ?? "";
+    labels[card.id] = first.replace(/[*_>~]/g, "").trim().slice(0, 40);
+  }
+  return labels;
+});
 const intentReadFailed = computed(() => store.intentViewsLoadState === "error");
 /*
  * #07：同一次任务读取失败只在任务入口标记，并在任务面板提供一处可重试错误。
@@ -1000,6 +1016,7 @@ const boardSize = computed(() => {
                 :scale="scale"
                 :view="view"
                 :cards="cards"
+                :card-labels="intentCardLabels"
                 :display-overrides="displayOverrides"
                 :display-states="displayStates"
                 :facts-stale="intentReadFailed"

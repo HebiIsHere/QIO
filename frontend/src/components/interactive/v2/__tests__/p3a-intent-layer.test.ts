@@ -397,7 +397,10 @@ describe("IntentLayer：虚拟外观 / 选中 / 拖动 / 确认 / 恢复", () =>
     const button = wrapper.find('[data-im="intent-batch-confirm"]');
     expect(button.exists(), "勾满两条后出现批次按钮").toBe(true);
     expect(button.attributes("disabled")).toBeUndefined();
-    expect(wrapper.find('[data-im="intent-batch-hint"]').text()).toContain("已选 2");
+    // 设计口径：不用解释句，数量是按钮上的徽标
+    expect(button.text()).toContain("同批确认");
+    expect(button.get('[data-im="intent-batch-count"]').text()).toBe("2");
+    expect(wrapper.find('[data-im="intent-batch-hint"]').exists(), "不再有解释句").toBe(false);
     await button.trigger("click");
     await flushPromises();
 

@@ -11,7 +11,7 @@
      批量入口按 B2 收进卡片自己的工具栏（选中或勾选的卡才出现，不常驻）。
 -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import {
   batchConfirmIntents,
   confirmSingleIntent,
@@ -72,6 +72,8 @@ const props = withDefaults(
     scale?: number;
     /** 板面正式卡片的真实外框（含 id）：锚点、避让、屏外判定都用它 */
     cards?: Array<{ id: string; x: number; y: number; w: number; h: number }>;
+    /** 板面卡片的可读标题（id → 标题）：详情「依据」用标题而不是裸 id */
+    cardLabels?: Record<string, string> | null;
     /** 外部选中的意图 id（可选；不传就由本层自己管） */
     selectedId?: string | null;
     /** 外部覆盖的显示位置（例如 Lead 的乐观更新） */
@@ -89,6 +91,7 @@ const props = withDefaults(
     view: null,
     scale: 1,
     cards: () => [],
+    cardLabels: null,
     selectedId: null,
     displayOverrides: null,
     disabled: false,
@@ -411,7 +414,45 @@ function canReject(view: IntentViewWithDisplay | null | undefined): boolean {
 const batch = computed(() => batchConfirmState(props.views, checkedIds.value));
 const checkedCount = computed(() => batch.value.count);
 const selectedView = computed(() => rendered.value.find((item) => item.view.intent_id === selected.value) ?? null);
-const selectedRows = computed(() => (selectedView.value ? capabilityRows(selectedView.value.view) : []));
+/** 「范围」用可数的 chips 表达，而不是一句话（读起来先看结构）。 */
+const scopeChips = computed<Array<{ key: string; label: string; value: number; unit: string }>>(() => {
+  const scope = selectedView.value?.view.scope;
+  if (!scope) return [];
+  const count = (value: unknown): number => (Array.isArray(value) ? value.length : 0);
+  const chips: Array<{ key: string; label: string; value: number; unit: string }> = [];
+  const read = count(scope.read_card_ids);
+  const write = count(scope.write_card_ids);
+  const groups = count(scope.group_ids);
+  const actions = count(scope.allowed_actions);
+  const maxNew = Number((scope as { max_new_cards?: unknown }).max_new_cards ?? 0) || 0;
+  if (read) chips.push({ key: "read", label: "读取", value: read, unit: "张" });
+  if (write) chips.push({ key: "write", label: "修改", value: write, unit: "张" });
+  if (groups) chips.push({ key: "groups", label: "组", value: groups, unit: "个" });
+  if (actions) chips.push({ key: "actions", label: "动作", value: actions, unit: "类" });
+  if (maxNew > 0) chips.push({ key: "new", label: "新建", value: maxNew, unit: "个以内" });
+  return chips;
+});
+
+/** 「依据」：角色 + 卡片标题（拿不到标题才退回短 id）+ 版本。 */
+const basisRows = computed<Array<{ key: string; role: string; roleKey: string; name: string; version: number; cardId: string }>>(() => {
+  const basis = selectedView.value?.view.basis ?? [];
+  return basis.map((item, index) => {
+    const role = String(item.role ?? "");
+    const roleKey = role === "target" ? "target" : role === "source" ? "source" : role === "context" ? "context" : "other";
+    const roleLabel = roleKey === "target" ? "目标" : roleKey === "source" ? "来源" : roleKey === "context" ? "上下文" : "依据";
+    const cardId = String(item.card_id ?? "");
+    const label = props.cardLabels?.[cardId] || "";
+    const short = cardId.length > 18 ? cardId.slice(0, 8) + "…" + cardId.slice(-4) : cardId;
+    return { key: cardId + ":" + index, role: roleLabel, roleKey, name: label || short, version: Number(item.version ?? 0), cardId };
+  });
+});
+
+/** 详情里的其余能力行（范围 / 依据 / 授权已在专门区块里，不重复）。 */
+const selectedRows = computed(() =>
+  (selectedView.value ? capabilityRows(selectedView.value.view) : []).filter(
+    (row) => row.key === "dependencies" || row.key === "operations" || row.key === "outcome",
+  ),
+);
 const selectableCount = computed(() => rendered.value.filter((item) => item.selectable).length);
 const partialView = computed(() => partialConfirmView(summary.value));
 const retryFailedIds = computed(() => selectedConfirmIds(props.views, partialView.value.retryable));
@@ -429,22 +470,53 @@ function arrowDegrees(angle: number): number {
   return (angle * 180) / Math.PI - 90;
 }
 
+/* 工具栏宽度：按内容量（固定 200px 会留一片空白），量不到时用 140 兜底。 */
+const toolbarEl = ref<HTMLElement | null>(null);
+const toolbarWidth = ref(0);
+let toolbarResize: ResizeObserver | null = null;
+
+function measureToolbar(): void {
+  const el = toolbarEl.value;
+  if (!el) return;
+  const width = el.getBoundingClientRect?.().width || el.offsetWidth || 0;
+  toolbarWidth.value = width > 0 ? Math.ceil(width) : 0;
+}
+
+watch(
+  () => [activeItem.value?.view.intent_id ?? "", batch.value.enabled, batch.value.count, busy.value, props.factsStale],
+  async () => {
+    await nextTick();
+    measureToolbar();
+    const el = toolbarEl.value;
+    if (!toolbarResize && el && typeof ResizeObserver === "function") {
+      toolbarResize = new ResizeObserver(() => measureToolbar());
+      toolbarResize.observe(el);
+    }
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  toolbarResize?.disconnect();
+  toolbarResize = null;
+});
+
 const toolbarStyle = computed(() => {
   const item = activeItem.value;
   if (!item) return {};
   const screen = rectToScreen({ x: item.display.x, y: item.display.y, w: CARD.w, h: CARD.h }, overlayView.value);
   const vp = viewportSize.value;
-  const width = 200;
-  const height = 34;
+  const width = toolbarWidth.value || 140;
+  const height = 30;
   // 详情面板开着时，工具栏不许压到详情上（窄窗口里两者会撞在一起）。
-  const detailWidth = Math.min(360, vp.w * 0.46);
+  const detailWidth = Math.min(380, vp.w * 0.48);
   const rightLimit = selectedView.value && vp.w > detailWidth * 2 ? vp.w - detailWidth - 12 : vp.w - 8;
-  let left = screen.x + screen.w + 10;
-  if (left + width > rightLimit) left = screen.x - width - 10;
+  let left = screen.x + screen.w + 8;
+  if (left + width > rightLimit) left = screen.x - width - 8;
   left = Math.max(8, Math.min(left, Math.max(8, rightLimit - width)));
   let top = screen.y;
   if (top + height > vp.h - 8) top = Math.max(8, vp.h - height - 8);
-  return { left: Math.round(left) + "px", top: Math.round(top) + "px", width: width + "px" };
+  return { left: Math.round(left) + "px", top: Math.round(top) + "px" };
 });
 
 /* ---- 屏外水滴标记 ---------------------------------------------------------- */
@@ -853,56 +925,112 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
       </svg>
     </button>
 
-    <!-- 详情（屏幕空间右下固定，恒定尺寸） -->
+    <!--
+      详情（屏幕空间右侧固定，恒定尺寸）：
+      信息按「标题 → 目标/预期 → 范围 → 依据 → 依赖/账本 → 授权 → 进度 → 操作」分层，
+      数字用 chips、依据用「角色 + 卡名 + 版本」的行，不再把长句和裸 id 堆成一段。
+    -->
     <aside v-if="selectedView" class="detail" data-im="intent-detail" :data-intent-id="selectedView.view.intent_id">
-      <header class="detail-head">
-        <span class="detail-title">{{ selectedView.view.title || "待确认意图" }}</span>
-        <span class="vi-status" :class="selectedView.tone" data-im="intent-detail-status">{{ statusLabel(selectedView.view.status) }}</span>
-        <span class="detail-version mono" data-im="intent-detail-version">v{{ selectedView.view.version }}</span>
-        <button class="btn quiet" type="button" data-im="intent-detail-close" @click="closeDetail">关闭</button>
+      <header class="d-head">
+        <div class="d-head-main">
+          <h2 class="d-title">{{ selectedView.view.title || "待确认意图" }}</h2>
+          <div class="d-meta">
+            <span class="vi-status" :class="selectedView.tone" data-im="intent-detail-status">{{ statusLabel(selectedView.view.status) }}</span>
+            <span class="d-ver mono" data-im="intent-detail-version">v{{ selectedView.view.version }}</span>
+          </div>
+        </div>
+        <button class="d-close" type="button" data-im="intent-detail-close" aria-label="关闭详情" @click="closeDetail">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </button>
       </header>
-      <p v-if="selectedView.view.goal" class="row" data-im="intent-goal"><span class="label">目标</span>{{ selectedView.view.goal }}</p>
-      <p v-if="selectedView.view.expected" class="row" data-im="intent-expected"><span class="label">预期</span>{{ selectedView.view.expected }}</p>
-      <p v-for="row in selectedRows" :key="row.key" class="row" :class="'tone-' + row.tone" :data-im="'intent-row:' + row.key"><span class="label">{{ row.label }}</span>{{ row.text }}</p>
-      <p v-if="selectedView.blockText" class="warn" data-im="intent-needs-update">{{ selectedView.blockText }}</p>
-      <p v-if="selectedView.auth.state === 'reconfirm'" class="warn" role="status" data-im="intent-reauth-change">{{ selectedView.auth.reason }}</p>
-      <p v-else-if="selectedView.auth.state === 'pending'" class="hint" data-im="intent-auth-pending">{{ selectedView.auth.reason }}</p>
-      <p v-if="selectedView.progressText" class="row mono" data-im="intent-detail-progress">{{ selectedView.progressText }}</p>
-      <div class="detail-actions">
-        <button v-if="canReject(selectedView.view)" class="btn" type="button" data-im="intent-reject" :disabled="!canAct || Boolean(busy) || props.factsStale" title="拒绝这条待处理意图（板面原内容保留，不会执行）" @click="rejectOne(selectedView.view)">{{ busy === "reject:" + selectedView.view.intent_id ? "拒绝中…" : "拒绝" }}</button>
-        <button v-if="selectedView.recoverable" class="btn" type="button" data-im="intent-recover-preview" :disabled="Boolean(busy)" @click="openRecovery(selectedView.view)">恢复预览</button>
-        <button v-if="canCancelSelected" class="btn" type="button" data-im="intent-cancel" :disabled="Boolean(busy) || props.factsStale" title="取消这条任务的执行（不等于停止聊天）" @click="cancelSelected">{{ busy === "cancel:" + selectedView.view.intent_id ? "取消中…" : "取消执行" }}</button>
-        <button class="btn quiet" type="button" data-im="intent-execution-record" @click="emit('open-record', selectedView.view)">执行记录</button>
+
+      <div class="d-body">
+        <section v-if="selectedView.view.goal" class="d-section">
+          <h3 class="d-label">目标</h3>
+          <p class="d-goal" data-im="intent-goal">{{ selectedView.view.goal }}</p>
+        </section>
+        <section v-if="selectedView.view.expected" class="d-section">
+          <h3 class="d-label">预期结果</h3>
+          <p class="d-text" data-im="intent-expected">{{ selectedView.view.expected }}</p>
+        </section>
+
+        <section v-if="scopeChips.length" class="d-section">
+          <h3 class="d-label">范围</h3>
+          <ul class="d-chips" data-im="intent-row:scope">
+            <li v-for="chip in scopeChips" :key="chip.key" :data-scope="chip.key">{{ chip.label }}<b>{{ chip.value }}</b>{{ chip.unit }}</li>
+          </ul>
+        </section>
+
+        <section v-if="basisRows.length" class="d-section">
+          <h3 class="d-label">依据</h3>
+          <ul class="d-basis" data-im="intent-row:basis">
+            <li v-for="row in basisRows" :key="row.key">
+              <span class="d-role" :data-role="row.roleKey">{{ row.role }}</span>
+              <span class="d-basis-name" :title="row.cardId">{{ row.name }}</span>
+              <span class="d-basis-ver mono">v{{ row.version }}</span>
+            </li>
+          </ul>
+        </section>
+
+        <section v-for="row in selectedRows" :key="row.key" class="d-section" :data-im="'intent-row:' + row.key">
+          <h3 class="d-label">{{ row.label }}</h3>
+          <p class="d-text" :class="'tone-' + row.tone">{{ row.text }}</p>
+        </section>
+
+        <section v-if="selectedView.auth.state !== 'ok'" class="d-section">
+          <h3 class="d-label">授权</h3>
+          <p v-if="selectedView.auth.state === 'reconfirm'" class="d-auth is-reconfirm" role="status" data-im="intent-reauth-change">
+            <span class="d-dot"></span><span class="d-auth-state">{{ selectedView.auth.label }}</span>
+            <span class="d-auth-detail">{{ selectedView.auth.reason }}</span>
+          </p>
+          <p v-else class="d-auth" data-im="intent-auth-pending">
+            <span class="d-dot"></span><span class="d-auth-state">{{ selectedView.auth.label }}</span>
+            <span class="d-auth-detail">确认后才会开始执行。</span>
+          </p>
+        </section>
+
+        <p v-if="selectedView.blockText" class="d-warn" data-im="intent-needs-update">{{ selectedView.blockText }}</p>
+        <p v-if="selectedView.progressText" class="d-text mono" data-im="intent-detail-progress">{{ selectedView.progressText }}</p>
       </div>
-      <div v-if="recoveryTargetId === selectedView.view.intent_id && recovery" class="recovery" data-im="intent-recovery">
-        <p class="row" data-im="intent-recovery-text">{{ recovery.text }}</p>
-        <div class="detail-actions">
-          <button class="btn primary" type="button" data-im="intent-recover-confirm" :disabled="!recovery.canResume || !canAct || Boolean(busy)" @click="confirmRecovery(selectedView.view)">确认恢复</button>
-          <button class="btn quiet" type="button" data-im="intent-recover-cancel" @click="recoveryTargetId = ''">取消</button>
+
+      <footer class="d-foot">
+        <button v-if="canReject(selectedView.view)" class="d-btn" type="button" data-im="intent-reject" :disabled="!canAct || Boolean(busy) || props.factsStale" title="拒绝这条待处理意图（板面原内容保留，不会执行）" @click="rejectOne(selectedView.view)">{{ busy === "reject:" + selectedView.view.intent_id ? "拒绝中…" : "拒绝" }}</button>
+        <button v-if="selectedView.recoverable" class="d-btn" type="button" data-im="intent-recover-preview" :disabled="Boolean(busy)" @click="openRecovery(selectedView.view)">恢复预览</button>
+        <button v-if="canCancelSelected" class="d-btn" type="button" data-im="intent-cancel" :disabled="Boolean(busy) || props.factsStale" title="取消这条任务的执行（不等于停止聊天）" @click="cancelSelected">{{ busy === "cancel:" + selectedView.view.intent_id ? "取消中…" : "取消执行" }}</button>
+        <button class="d-link" type="button" data-im="intent-execution-record" @click="emit('open-record', selectedView.view)">执行记录</button>
+      </footer>
+
+      <div v-if="recoveryTargetId === selectedView.view.intent_id && recovery" class="d-recovery" data-im="intent-recovery">
+        <p class="d-text" data-im="intent-recovery-text">{{ recovery.text }}</p>
+        <div class="d-foot-actions">
+          <button class="d-btn primary" type="button" data-im="intent-recover-confirm" :disabled="!recovery.canResume || !canAct || Boolean(busy)" @click="confirmRecovery(selectedView.view)">确认恢复</button>
+          <button class="d-btn" type="button" data-im="intent-recover-cancel" @click="recoveryTargetId = ''">取消</button>
         </div>
       </div>
     </aside>
 
-    <!-- ③ B2：卡片工具栏（选中卡或最后勾选的卡才出现，不常驻） -->
-    <div v-if="activeItem" class="intent-card-toolbar" data-im="intent-card-toolbar" :style="toolbarStyle">
+    <!--
+      ③ B2 卡片工具栏：内容定宽，**只有一个主操作**。
+      勾选 1 条 = 确认这条；勾选 ≥2 条 = 同批确认（数量是按钮上的徽标，不用句子解释）。
+    -->
+    <div v-if="activeItem" ref="toolbarEl" class="intent-card-toolbar" data-im="intent-card-toolbar" :style="toolbarStyle">
       <button
+        v-if="batch.enabled"
+        type="button"
+        class="tb primary"
+        data-im="intent-batch-confirm"
+        :disabled="!canAct || Boolean(busy) || props.factsStale"
+        :aria-label="'同批确认已选 ' + batch.count + ' 条'"
+        @click="confirmBatch"
+      ><span class="tb-count" data-im="intent-batch-count">{{ batch.count }}</span>{{ busy === "batch" ? "提交中…" : "同批确认" }}</button>
+      <button
+        v-else
         type="button"
         class="tb primary"
         data-im="intent-confirm"
         :disabled="!activeItem.selectable || !canAct || Boolean(busy) || props.factsStale"
         @click="confirmOne(activeItem.view)"
       >{{ busy === activeItem.view.intent_id ? "提交中…" : "确认这条" }}</button>
-      <button
-        v-if="checkedCount >= 2"
-        type="button"
-        class="tb"
-        data-im="intent-batch-confirm"
-        :disabled="!batch.enabled || !canAct || Boolean(busy) || props.factsStale"
-        :title="batch.hint"
-        @click="confirmBatch"
-      >{{ busy === "batch" ? "提交中…" : "确认已选 " + checkedCount + " 条" }}</button>
-      <span v-if="checkedCount >= 2" class="tb-hint" data-im="intent-batch-hint">{{ batch.hint }}</span>
-      <span v-else-if="selectableCount > 1" class="tb-hint" data-im="intent-batch-hint">勾选多张可同批确认</span>
     </div>
 
     <p v-if="props.factsStale" class="stale" role="alert" data-im="intent-stale">
@@ -987,10 +1115,11 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
 .vi-status.settled { color: var(--success); }
 .vi-status.problem { color: var(--danger); }
 .vi-move { font-size: var(--fs-xs); color: var(--on-accent); background: var(--accent); border-radius: var(--r-pill); padding: 0 var(--sp-1); }
-.vi-check { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; font-size: var(--fs-xs); color: var(--text-secondary); }
-.vi-block, .warn { margin: 0; color: var(--warning); font-size: var(--fs-xs); line-height: 1.6; }
-.vi-note, .hint { margin: 0; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.6; }
-.vi-meta { margin: 0; color: var(--text-muted); font-size: var(--fs-xs); }
+.vi-check { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--text-secondary); cursor: pointer; }
+.vi-check input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.vi-block, .warn { margin: 0; color: var(--warning); font-size: var(--fs-sm); line-height: 1.65; }
+.vi-note, .hint { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.65; }
+.vi-meta { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); }
 
 /* ---- ① 新意图到达：整块板四边闪一次 ---- */
 .intent-arrival-flash {
@@ -1035,64 +1164,209 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
 .intent-arrow:hover svg path { fill: var(--accent-hover); }
 .intent-arrow:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 50%; }
 
-/* ---- ③ B2 卡片工具栏：只在选中/勾选的卡旁出现 ---- */
+/* ---- ③ B2 卡片工具栏：内容定宽，只有一个主操作 ---- */
 .intent-card-toolbar {
   position: absolute;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
-  flex-wrap: wrap;
-  padding: 4px;
-  border: 1px solid var(--border-strong);
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-1);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.tb {
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1;
+  color: var(--text-secondary);
+  background: none;
+  border: 0;
+  border-radius: var(--r-pill);
+  padding: 7px 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tb:hover { color: var(--text-strong); background: var(--bg-inset); }
+.tb:disabled { opacity: .5; cursor: default; background: none; }
+.tb.primary { color: var(--on-accent); background: var(--accent); }
+.tb.primary:hover { background: var(--accent-hover); color: var(--on-accent); }
+.tb-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  background: var(--on-accent);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 详情：信息分层（标题 / 目标 / 预期 / 范围 / 依据 / 授权 / 操作） ---- */
+.detail {
+  position: absolute;
+  right: var(--sp-3);
+  top: var(--sp-3);
+  width: min(380px, 48%);
+  max-height: 74%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--r-lg);
   background: var(--bg-elevated);
   box-shadow: var(--shadow-2);
   pointer-events: auto;
+  overflow: hidden;
 }
-.tb {
-  font: inherit;
+.d-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.d-head-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.d-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-strong);
+}
+.d-meta { display: flex; align-items: center; gap: var(--sp-2); }
+.d-ver { font-size: var(--fs-meta); color: var(--text-faint); }
+.d-close {
+  margin-left: auto;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.d-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.d-close:hover { background: var(--bg-inset); color: var(--text-strong); }
+.d-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  overflow-y: auto;
+  min-height: 0;
+}
+.d-section { display: flex; flex-direction: column; gap: 6px; }
+.d-label {
+  margin: 0;
   font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--text-muted);
+}
+.d-goal { margin: 0; font-size: var(--fs-base); line-height: 1.75; color: var(--text-primary); }
+.d-text { margin: 0; font-size: var(--fs-sm); line-height: 1.75; color: var(--text-secondary); overflow-wrap: anywhere; }
+.d-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.d-chips li {
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--text-secondary);
+  background: var(--bg-inset);
+  border-radius: var(--r-pill);
+  padding: 1px 10px;
+}
+.d-chips b { margin: 0 4px; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.d-basis { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.d-basis li { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.d-role {
+  flex: none;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--r-xs);
+  padding: 0 6px;
+}
+.d-basis-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+}
+.d-basis-ver { flex: none; font-size: var(--fs-meta); color: var(--text-faint); }
+.d-auth {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+.d-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warning); flex: none; align-self: center; }
+.d-auth.is-reconfirm .d-dot { background: var(--danger); }
+.d-auth-state { color: var(--text-strong); }
+.d-auth-detail { color: var(--text-muted); }
+.d-warn { margin: 0; font-size: var(--fs-sm); line-height: 1.7; color: var(--warning); }
+.d-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-top: 1px solid var(--border-subtle);
+}
+.d-foot-actions { display: flex; align-items: center; gap: var(--sp-2); }
+.d-btn {
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1;
   color: var(--text-secondary);
   background: none;
   border: 1px solid var(--border-subtle);
   border-radius: var(--r-pill);
-  padding: 2px var(--sp-2);
+  padding: 6px 12px;
   cursor: pointer;
-  white-space: nowrap;
 }
-.tb:hover { color: var(--text-strong); border-color: var(--border-strong); }
-.tb:disabled { opacity: .5; cursor: default; }
-.tb.primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
-.tb.primary:hover { background: var(--accent-hover); color: var(--on-accent); }
-.tb-hint { font-size: var(--fs-xs); color: var(--text-muted); padding: 0 var(--sp-1); }
-
-/* ---- 详情 / 提示 / 结果（屏幕空间固定位置，恒定尺寸） ---- */
-.detail {
-  position: absolute;
-  right: var(--sp-2);
-  top: var(--sp-2);
-  width: min(360px, 46%);
-  max-height: 72%;
-  overflow-y: auto;
+.d-btn:hover { color: var(--text-strong); border-color: var(--border-strong); }
+.d-btn:disabled { opacity: .5; cursor: default; }
+.d-btn.primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.d-btn.primary:hover { background: var(--accent-hover); color: var(--on-accent); }
+.d-link {
+  margin-left: auto;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--link);
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.d-link:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }
+.d-recovery {
+  border-top: 1px dashed var(--border-subtle);
+  padding: var(--sp-2) var(--sp-3);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-lg);
-  background: var(--bg-panel);
-  box-shadow: var(--shadow-2);
-  pointer-events: auto;
+  gap: var(--sp-2);
 }
-.detail-head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-.detail-title { font-family: var(--serif); font-size: var(--fs-sm); color: var(--text-strong); }
-.detail-version { font-size: var(--fs-xs); color: var(--text-muted); }
-.row { margin: 0; font-size: var(--fs-xs); line-height: 1.65; overflow-wrap: anywhere; color: var(--text-primary); }
+.row { margin: 0; font-size: var(--fs-sm); line-height: 1.7; overflow-wrap: anywhere; color: var(--text-primary); }
 .label { display: inline-block; margin-right: var(--sp-1); color: var(--text-muted); }
 .tone-problem { color: var(--danger); }
 .tone-waiting { color: var(--warning); }
-.detail-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-.recovery { border: 1px dashed var(--border-strong); border-radius: var(--r-lg); padding: var(--sp-1); display: flex; flex-direction: column; gap: var(--sp-1); }
 .stale {
   position: absolute; left: var(--sp-2); top: var(--sp-2);
   max-width: min(620px, 90%);

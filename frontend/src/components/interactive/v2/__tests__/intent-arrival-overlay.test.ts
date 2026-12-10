@@ -179,7 +179,10 @@ describe("B2 卡片工具栏", () => {
     }
     await flushPromises();
     expect(wrapper.find('[data-im="intent-batch-confirm"]').exists(), "勾满两条出现批次按钮").toBe(true);
-    expect(wrapper.find('[data-im="intent-batch-hint"]').text()).toContain("已选 2");
+    const batchButton = wrapper.find('[data-im="intent-batch-confirm"]');
+    expect(batchButton.text()).toContain("同批确认");
+    expect(batchButton.get('[data-im="intent-batch-count"]').text()).toBe("2");
+    expect(wrapper.find('[data-im="intent-batch-hint"]').exists(), "不再有解释句").toBe(false);
     wrapper.unmount();
   });
 });
