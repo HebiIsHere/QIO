@@ -436,9 +436,12 @@ const toolbarStyle = computed(() => {
   const vp = viewportSize.value;
   const width = 200;
   const height = 34;
+  // 详情面板开着时，工具栏不许压到详情上（窄窗口里两者会撞在一起）。
+  const detailWidth = Math.min(360, vp.w * 0.46);
+  const rightLimit = selectedView.value && vp.w > detailWidth * 2 ? vp.w - detailWidth - 12 : vp.w - 8;
   let left = screen.x + screen.w + 10;
-  if (left + width > vp.w - 8) left = screen.x - width - 10;
-  if (left < 8) left = Math.min(Math.max(8, vp.w - width - 8), Math.max(8, screen.x));
+  if (left + width > rightLimit) left = screen.x - width - 10;
+  left = Math.max(8, Math.min(left, Math.max(8, rightLimit - width)));
   let top = screen.y;
   if (top + height > vp.h - 8) top = Math.max(8, vp.h - height - 8);
   return { left: Math.round(left) + "px", top: Math.round(top) + "px", width: width + "px" };
