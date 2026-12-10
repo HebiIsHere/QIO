@@ -228,16 +228,30 @@ describe("文案 7 虚线意图：常态「待确认」，拖动预览时提示�
   });
 });
 
-describe("#74 意图层批量区：零个可处理项时收起", () => {
-  it("没有可处理待确认项时不占一块批量条", async () => {
+describe("#74 意图层批量入口：不再常驻，选中卡片才出现（B2）", () => {
+  it("没有可处理待确认项时没有任何批量 UI", async () => {
     const wrapper = mountLayer([view({ intent_id: "i1", status: "needs_update" })]);
     await flushPromises();
     expect(wrapper.find('[data-im="intent-batch-bar"]').exists()).toBe(false);
+    expect(wrapper.find('[data-im="intent-card-toolbar"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 
-  it("存在可处理待确认项时显示批量区", async () => {
+  it("可处理项不常驻批量条：选中卡片后出现卡片工具栏，而不是固定批量条", async () => {
     const wrapper = mountLayer([view({ intent_id: "i1", status: "proposed" })]);
     await flushPromises();
-    expect(wrapper.find('[data-im="intent-batch-bar"]').exists()).toBe(true);
+    expect(wrapper.find('[data-im="intent-batch-bar"]').exists(), "批量条不再常驻").toBe(false);
+    expect(wrapper.find('[data-im="intent-card-toolbar"]').exists(), "未选中时没有卡片工具栏").toBe(false);
+
+    cardOf(wrapper, "i1").element.dispatchEvent(
+      new MouseEvent("pointerdown", { button: 0, clientX: 10, clientY: 10, bubbles: true }),
+    );
+    window.dispatchEvent(new MouseEvent("pointerup", { clientX: 10, clientY: 10, bubbles: true }));
+    await flushPromises();
+
+    expect(wrapper.find('[data-im="intent-card-toolbar"]').exists(), "选中后出现卡片工具栏").toBe(true);
+    expect(wrapper.find('[data-im="intent-confirm"]').exists(), "工具栏里有唯一的单条确认").toBe(true);
+    expect(wrapper.find('[data-im="intent-batch-bar"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 });

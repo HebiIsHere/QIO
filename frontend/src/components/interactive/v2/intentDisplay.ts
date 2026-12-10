@@ -41,7 +41,34 @@ export type IntentViewWithDisplay = IntentView & {
   /** 契约 §6.2：确认/恢复响应给真实执行轮次（snake_case 与 camelCase 都兼容读取） */
   turn_id?: string | null;
   turnId?: string | null;
+  /**
+   * P2：QIO 给的**落点锚点**（相对哪张材料卡、哪一侧）。
+   * 有它时前端把意图卡放在那张卡旁边；用户拖过之后 display 变成 {x,y}，锚点失效（以拖为准）。
+   */
+  anchor?: { card_id?: unknown; side?: unknown; gap?: unknown } | null;
 };
+
+export type IntentAnchorSide = "right" | "left" | "below" | "above";
+
+export interface IntentAnchorFacts {
+  card_id: string;
+  side: IntentAnchorSide;
+  gap: number;
+}
+
+/** 读取 QIO 的锚点：只认合法卡 id 与四个方向；缺的方向按 right，间距缺省 24。 */
+export function readIntentAnchor(view: IntentViewWithDisplay | null | undefined): IntentAnchorFacts | null {
+  const raw = view?.anchor;
+  if (!raw || typeof raw !== "object") return null;
+  const cardId = typeof raw.card_id === "string" ? raw.card_id.trim() : "";
+  if (!cardId) return null;
+  const sideRaw = typeof raw.side === "string" ? raw.side : "";
+  const side: IntentAnchorSide = ["right", "left", "below", "above"].includes(sideRaw)
+    ? (sideRaw as IntentAnchorSide)
+    : "right";
+  const gap = Math.max(0, finiteNumber(raw.gap) ?? 24);
+  return { card_id: cardId, side, gap };
+}
 
 /** 虚拟卡默认尺寸（板面坐标；只用于命中与拖动边界，不是材料卡尺寸）。 */
 export const DEFAULT_INTENT_CARD_SIZE = { w: 260, h: 150 } as const;

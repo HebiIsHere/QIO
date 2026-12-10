@@ -75,7 +75,8 @@ describe("F03 批量入口：同批确认接到意图层批量栏", () => {
 
     harness = mountInteractivePage();
     await settlePage(harness.wrapper);
-    expect(harness!.wrapper.find('[data-im="intent-batch-bar"]').exists()).toBe(true);
+    // B2：批量入口不常驻（只在选中/勾选卡片的工具栏里出现）
+    expect(harness!.wrapper.find('[data-im="intent-batch-bar"]').exists(), "批量条不再常驻").toBe(false);
     for (const id of ["a", "b"]) {
       const card = harness!.wrapper.findAll('[data-im="virtual-intent"]').find((item) => item.attributes("data-intent-id") === id);
       await card!.find('[data-im="intent-check"]').setValue(true);

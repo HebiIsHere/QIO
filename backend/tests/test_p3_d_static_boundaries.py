@@ -103,7 +103,7 @@ def test_tool_models_and_runtime_frozen_surface():
         assert hasattr(runtime, name), f"{CLAUSE}：runtime 缺少冻结符号 {name}"
     fields = set(tool_models.IntentSpec.model_fields)
     assert fields == {"client_ref", "title", "goal", "expected", "basis", "scope",
-                      "depends_on", "conflicts_with"}, (
+                      "position", "depends_on", "conflicts_with"}, (
         f"{CLAUSE}：IntentSpec 字段被改写：{sorted(fields)}")
 
 

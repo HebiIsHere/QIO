@@ -1,13 +1,14 @@
 <!--
-  虚拟意图板面层（Phase 3-A，契约 §6.1 / §6.2）。
+  虚拟意图层（Phase 3-A 契约 §6.1 / §6.2；2026-12-10 重做为屏幕空间叠层）。
 
-  它画的是**确认前**的意图：虚线、轻量、明确写「虚拟 / 确认前不执行真实板面改动」，
-  不是成果卡，也不进材料范围。三件事：
-  1. 位置按 intent_id 绑定（view.display，后端 D 并行持久化）；没有就确定性落位，绝不用随机数；
-     可选中、可拖动；拖动只改显示位置，松手通过 emit("display-change") 交回持久化接口（Lead 接线）；
-  2. 单条 / 同批确认都只用**显式 ids**；needs_update / 未知状态 / 已开始的不冒充可确认；
-  3. 确认结果逐项反馈（部分失败分开列），只显示服务端真实 turn_id 与 status；「已确认」不写成「已完成」。
-     旧工作台 / BatchTray / StatusPopover 的有效能力（依赖、冲突、账本、恢复预览）在详情里迁移保留。
+  它画的是**确认前**的意图：虚线、轻量、明确写「虚拟 / 确认前不执行真实板面改动」。
+  三件事：
+  1. 卡片位置 = 板面里的**真实位置**（P2 锚点优先，其次用户拖过的位置），不夹进视口；
+     屏外可发现性交给「水滴指向标记」：卡进视野它自己消失；
+  2. 整层挂在**屏幕空间**（BoardCanvas 的 screen-overlay 插槽，不随缩放/平移）：
+     卡片自己复制一份 translate+scale 保持板面坐标，工具栏 / 详情 / 结果 / 标记全是恒定尺寸；
+  3. 单条 / 同批确认都只用**显式 ids**；needs_update / 未知状态 / 已开始的不冒充可确认。
+     批量入口按 B2 收进卡片自己的工具栏（选中或勾选的卡才出现，不常驻）。
 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
@@ -21,43 +22,56 @@ import {
 import {
   capabilityRows,
   batchConfirmState,
-  clampIntentDisplay,
   confirmBlockReason,
   confirmBlockText,
   cardBlockText,
-  displayEquals,
-  dragIntentDisplay,
   isNeedsUpdate,
   intentDisplayMap,
   intentProgressText,
   authorizationNotice,
   partialConfirmView,
   placeIntentDisplaysAvoidingOverlap,
+  readIntentAnchor,
+  readIntentDisplay,
   recoveryFacts,
   recoveryResultText,
   selectedConfirmIds,
   summarizeConfirm,
+  fallbackIntentDisplay,
+  DEFAULT_INTENT_CARD_SIZE,
   type ConfirmSummary,
   type IntentDisplayPoint,
   type IntentPlacementRect,
   type IntentViewWithDisplay,
   type RecoveryFacts,
-  DEFAULT_INTENT_CARD_SIZE,
 } from "./intentDisplay";
+import {
+  clampCardToBounds,
+  groupOffscreen,
+  rectToScreen,
+  resolveAnchorPoint,
+  viewToCenterCard,
+  viewToFitRects,
+  type OverlayView,
+  type Rect,
+} from "./intentOverlay";
 import { canRecover, isConfirmable, statusLabel, statusTone, type IntentView } from "../../../interactive/intentWorkbench";
 import { useInteractiveStore } from "../../../stores/interactive";
 
 const props = withDefaults(
   defineProps<{
-    /** 新链意图视图（真实 IntentView；display / turn_id 是 Phase 3 追加字段） */
+    /** 新链意图视图（真实 IntentView；display / anchor / turn_id 是 Phase 3 追加字段） */
     views: IntentViewWithDisplay[];
     /** 板面身份；没有时不发任何确认 / 恢复请求（如实禁用，不伪造结果） */
     boardId?: string;
-    /** 板面画布尺寸（拖动钳制范围） */
+    /** 画布视野（板面→屏幕：sx = view.x + boardX * view.scale） */
+    view?: { x: number; y: number; scale: number } | null;
+    /** 板面可视范围（板面坐标，用于屏外判定与夹取范围） */
     width: number;
     height: number;
-    /** 画布缩放：屏幕位移 ÷ scale = 板面位移 */
     scale?: number;
+    /** 板面正式卡片的真实外框（含 id）：锚点、避让、屏外判定都用它 */
+    cards?: Array<{ id: string; x: number; y: number; w: number; h: number }>;
     /** 外部选中的意图 id（可选；不传就由本层自己管） */
     selectedId?: string | null;
     /** 外部覆盖的显示位置（例如 Lead 的乐观更新） */
@@ -66,36 +80,21 @@ const props = withDefaults(
     disabled?: boolean;
     /** F10：每张卡的显示位置保存状态（等待保存 / 保存失败），由页面权威状态传入 */
     displayStates?: Record<string, { phase: string; error?: string | null }> | null;
-    /**
-     * F06：意图清单读取失败时，依赖最新事实的确认 / 恢复必须先核实。
-     * true = 本层展示的是上次读到的事实（可疑），确认与恢复暂停并说明原因。
-     */
+    /** F06：意图清单读取失败时，依赖最新事实的确认 / 恢复必须先核实。 */
     factsStale?: boolean;
     factsError?: string | null;
-    /**
-     * 已占用的矩形（板面坐标）：板面正式卡片的真实外框。
-     * 落点解析时绕开它们，虚拟卡就不会整张压在材料卡上看不清也点不到。
-     * 拖动中的意图卡自己不受约束（手比算法优先）。
-     */
-    obstacles?: IntentPlacementRect[];
-    /**
-     * 意图卡可以落在的**可用区域**（板面坐标）：板面已扣掉标题栏 / 底部工具栏 / 对话窗口。
-     * 不传就按 width/height 从板面原点算满幅（旧行为，测试与既有调用不变）。
-     * 传了之后卡片既不会跑到对话窗口下面，层内的提示 / 详情 / 结果面板也跟着贴在可用区里。
-     */
-    area?: { x: number; y: number; w: number; h: number } | null;
   }>(),
   {
     boardId: "",
+    view: null,
     scale: 1,
+    cards: () => [],
     selectedId: null,
     displayOverrides: null,
     disabled: false,
     displayStates: null,
     factsStale: false,
     factsError: null,
-    obstacles: () => [],
-    area: null,
   },
 );
 
@@ -109,215 +108,123 @@ const emit = defineEmits<{
   (e: "open-record", intent: IntentView): void;
 }>();
 
-const selected = ref<string | null>(props.selectedId ?? null);
-watch(
-  () => props.selectedId,
-  (value) => {
-    selected.value = value ?? null;
-  },
-);
-
-/**
- * 当前手势的**临时位置**（F10）。
- *
- * 只活在一次拖动里：松手把最终位置交给 display-change（父级权威状态立刻接管），
- * 取消 / 指针取消 / 卸载都直接丢弃 —— 所以既不会把未保存的位置永久压住父级更新，
- * 取消拖动也能回到本次手势开始的位置（而不是更早的默认位置）。
- */
-const dragPoint = ref<Record<string, IntentDisplayPoint>>({});
-const checkedIds = ref<string[]>([]);
-const busy = ref("");
+const CARD = DEFAULT_INTENT_CARD_SIZE;
 const store = useInteractiveStore();
-
-/** 任务面板删除后，「取消执行」搬到这里：只对执行中 / 排队中的意图出现。 */
-const canCancelSelected = computed(() => {
-  const status = selectedView.value?.view.status;
-  return status === "running" || status === "queued";
-});
-
-async function cancelSelected(): Promise<void> {
-  const view = selectedView.value?.view;
-  if (!view) return;
-  busy.value = "cancel:" + view.intent_id;
-  error.value = "";
-  try {
-    await store.cancelExecution(view.intent_id);
-    emit("refresh");
-  } catch (cause) {
-    error.value = errorMessage(cause);
-  } finally {
-    busy.value = "";
-  }
-}
-const notice = ref("");
-const error = ref("");
-const summary = ref<ConfirmSummary | null>(null);
-
-const recoveryTargetId = ref("");
-const recovery = ref<RecoveryFacts | null>(null);
-
-/**
- * 本层的矩形（板面坐标）：默认满幅；父级给了可用区域就用它。
- *
- * 为什么不是 inset:0：本层挂在 .board-surface 里，而那一层是 0×0 的锚点层（尺寸由卡片
- * 自己决定）。0×0 的包含块会让层里的百分比 / 收缩自适应全部塌掉 —— 提示条挤成一字一行、
- * 详情面板只有 26×18 点不到。这里给出真实宽高，层内每一块才有可用的参照。
- */
-const layerArea = computed<{ x: number; y: number; w: number; h: number }>(() => {
-  const area = props.area;
-  const x = finiteOr(area?.x, 0);
-  const y = finiteOr(area?.y, 0);
-  const w = finiteOr(area?.w, 0);
-  const h = finiteOr(area?.h, 0);
-  if (w > 0 && h > 0) return { x, y, w, h };
-  return { x: 0, y: 0, w: Math.max(0, finiteOr(props.width, 0)), h: Math.max(0, finiteOr(props.height, 0)) };
-});
-
-const layerStyle = computed(() => ({
-  left: layerArea.value.x + "px",
-  top: layerArea.value.y + "px",
-  width: layerArea.value.w + "px",
-  height: layerArea.value.h + "px",
-}));
 
 function finiteOr(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
-/**
- * 这一帧每张意图卡画在哪。
- *
- * 首选点（持久化 display / 父级覆盖 / 拖动中的临时点）只是「打算放哪」：
- * 真正画出来之前过一次**落点解析**——压住板面卡片或另一张意图卡就挪到最近空位。
- * 拖动中的那张 pinned（手决定它，别的卡绕开它），所以拖动时不会跟算法打架。
- */
-const displays = computed<Record<string, IntentDisplayPoint>>(() => {
-  const raw = intentDisplayMap(props.views, { ...(props.displayOverrides ?? {}), ...dragPoint.value });
-  const items = (props.views ?? [])
-    .filter((view) => view && typeof view.intent_id === "string" && view.intent_id)
-    .map((view) => ({
-      id: view.intent_id,
-      point: raw[view.intent_id] ?? { x: 0, y: 0 },
-      pinned: Boolean(dragPoint.value[view.intent_id]),
-    }));
-  const placed = placeIntentDisplaysAvoidingOverlap(
-    items,
-    DEFAULT_INTENT_CARD_SIZE,
-    layerArea.value,
-    props.obstacles ?? [],
-    24,
-    40,
-    // 可用区里放不下时退回整块板面：宁可被面板盖住，也不让两张卡叠成一张
-    { x: 0, y: 0, w: Math.max(0, finiteOr(props.width, 0)), h: Math.max(0, finiteOr(props.height, 0)) },
-  );
-  return { ...raw, ...placed };
+/* ---- 视野 / 屏幕空间 ----------------------------------------------------- */
+
+const overlayView = computed<OverlayView>(() => {
+  const raw = props.view;
+  const scale = finiteOr(raw?.scale, finiteOr(props.scale, 1));
+  return {
+    x: finiteOr(raw?.x, 0),
+    y: finiteOr(raw?.y, 0),
+    scale: scale > 0 ? scale : 1,
+  };
 });
 
-/** 这张卡的位置保存状态（没有 = 已确认；pending / failed 由页面权威状态给出）。 */
-function displayStateOf(intentId: string): { phase: string; error?: string | null } | null {
-  return props.displayStates?.[intentId] ?? null;
+/** 本层盒子 = 板面视口（屏幕像素）。宽高由板面可视范围 × 缩放得到。 */
+const viewportSize = computed<{ w: number; h: number }>(() => ({
+  w: Math.max(0, finiteOr(props.width, 0) * overlayView.value.scale),
+  h: Math.max(0, finiteOr(props.height, 0) * overlayView.value.scale),
+}));
+
+const worldStyle = computed(() => ({
+  transform: "translate(" + overlayView.value.x + "px," + overlayView.value.y + "px) scale(" + overlayView.value.scale + ")",
+}));
+
+const layerStyle = computed(() => ({ width: "100%", height: "100%" }));
+
+/* ---- 板面卡片与可放范围 --------------------------------------------------- */
+
+const boardCards = computed(() => (props.cards ?? []).filter((card) => card && typeof card.id === "string" && card.id));
+
+function cardFrameOf(cardId: string): Rect | null {
+  const card = boardCards.value.find((item) => item.id === cardId);
+  return card ? { x: card.x, y: card.y, w: card.w, h: card.h } : null;
 }
 
-interface RenderedIntent {
-  view: IntentViewWithDisplay;
-  display: IntentDisplayPoint;
-  persisted: boolean;
-  tone: string;
-  blockReason: ReturnType<typeof confirmBlockReason>;
-  /** 卡片上常态显示的拦截原因：只对真的需要先处理的状态（needs_update / 未知 / 缺身份） */
-  blockText: string;
-  selectable: boolean;
-  recoverable: boolean;
-  /** #27：授权状态（首次未授权=待确认 / 原授权失效=需重新确认） */
-  auth: ReturnType<typeof authorizationNotice>;
-  /** #14：已确认意图的真实进度（来自 operations_summary） */
-  progressText: string;
-  /** 卡片状态标签：授权需重新确认时用它自己的准确措辞 */
-  statusText: string;
+/**
+ * 卡片允许存在的世界范围：板面内容包围盒再向外一屏。
+ * 只防「离谱坐标」，**不再夹进视口** —— 夹进视口正是「永远看不到真实位置」的原因。
+ */
+const boardBounds = computed<Rect>(() => {
+  const cards = boardCards.value;
+  if (!cards.length) {
+    // 没有板面卡片可量（空板 / 首帧 / jsdom）：给一块足够大的世界范围。
+    // 绝不能退化成 1×1 —— 那会把所有意图卡夹到原点（真实位置的显示就丢了）。
+    const w = Math.max(2400, finiteOr(props.width, 0) * 2);
+    const h = Math.max(1600, finiteOr(props.height, 0) * 2);
+    return { x: 0, y: 0, w, h };
+  }
+  const minX = Math.min(...cards.map((card) => card.x));
+  const minY = Math.min(...cards.map((card) => card.y));
+  const maxX = Math.max(...cards.map((card) => card.x + card.w));
+  const maxY = Math.max(...cards.map((card) => card.y + card.h));
+  const pad = 800;
+  return { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
+});
+
+/**
+ * 首选落点（板面坐标）：拖动中的手 > 父级权威覆盖 > 用户拖过的持久化位置 > QIO 锚点 > 网格兜底。
+ * 锚点（P2）优先级低于用户已经拖过的位置：用户的手永远赢。
+ */
+interface PreferredPlacement {
+  point: IntentDisplayPoint;
+  /** 落点来自哪里（调试与测试用；也解释「为什么这张卡在这里」） */
+  source: "drag" | "override" | "display" | "anchor" | "grid";
+  anchorCardId: string | null;
 }
 
-const rendered = computed<RenderedIntent[]>(() =>
-  (props.views ?? [])
-    .filter((view) => view && typeof view.intent_id === "string" && view.intent_id)
-    .map((view) => {
-      const display = displays.value[view.intent_id] ?? { x: 0, y: 0 };
-      const stored = view.display;
-      const persisted = Boolean(
-        (stored && typeof stored === "object" && Number.isFinite(stored.x as number) && Number.isFinite(stored.y as number)) ||
-          (props.displayOverrides && props.displayOverrides[view.intent_id]) ||
-          dragPoint.value[view.intent_id],
-      );
-      const blockReason = confirmBlockReason(view);
-      const auth = authorizationNotice(view);
-      return {
-        view,
-        display,
-        persisted,
-        tone: statusTone(view.status),
-        blockReason,
-        blockText: cardBlockText(view),
-        selectable: blockReason === null,
-        recoverable: canRecover(view),
-        auth,
-        progressText: intentProgressText(view),
-        statusText: auth.state === "reconfirm" ? auth.label : statusLabel(view.status),
-      };
-    }),
-);
-
-/** F06：事实可疑时给用户看的一致说明（确认 / 恢复 / 拒绝都先停一下）。 */
-const staleBanner = computed(
-  () =>
-    (props.factsError
-      ? "意图清单更新失败（" + props.factsError + "）。"
-      : "意图清单更新失败。") +
-    "界面上是上次读到的事实：确认 / 恢复 / 拒绝会先暂停，请先重试读取最新事实。",
-);
-
-function staleText(): string {
-  return staleBanner.value + "（已暂停这次动作，不做猜测，也不会自动重试成确认。）";
+function preferredPointOf(view: IntentViewWithDisplay, index: number): PreferredPlacement {
+  const id = view.intent_id;
+  if (dragPoint.value[id]) {
+    const point = dragPoint.value[id];
+    return { point: { x: point.x, y: point.y }, source: "drag", anchorCardId: null };
+  }
+  const override = props.displayOverrides?.[id];
+  if (override && Number.isFinite(override.x) && Number.isFinite(override.y)) {
+    return { point: { x: override.x, y: override.y }, source: "override", anchorCardId: null };
+  }
+  const stored = readIntentDisplay(view);
+  if (stored) return { point: stored, source: "display", anchorCardId: null };
+  const anchor = readIntentAnchor(view) ?? basisAnchorOf(view);
+  if (anchor) {
+    const frame = cardFrameOf(anchor.card_id);
+    if (frame) {
+      const spot = resolveAnchorPoint(anchor, frame, CARD, boardBounds.value);
+      if (spot) return { point: spot, source: "anchor", anchorCardId: anchor.card_id };
+    }
+  }
+  return { point: fallbackIntentDisplay(index), source: "grid", anchorCardId: null };
 }
 
-/** 拒绝能力保留：只对旧链存储里的意图可用（raw_legacy_status 存在即证明该 id 属于旧链）。 */
-function canReject(view: IntentViewWithDisplay | null | undefined): boolean {
-  if (!view) return false;
-  return Boolean(view.raw_legacy_status) || isNeedsUpdate(view);
+/** 每张卡的首选落点与来源（落点解析前的那一步，单独可读）。 */
+const preferred = computed<Record<string, PreferredPlacement>>(() => {
+  const out: Record<string, PreferredPlacement> = {};
+  (props.views ?? []).forEach((view, index) => {
+    if (!view || typeof view.intent_id !== "string" || !view.intent_id) return;
+    out[view.intent_id] = preferredPointOf(view, index);
+  });
+  return out;
+});
+
+/** 没有 anchor 时的兜底锚点：依据里 role=target 的那张卡（没有就第一张）。 */
+function basisAnchorOf(view: IntentViewWithDisplay): { card_id: string; side: "right"; gap: number } | null {
+  const basis = (view.basis ?? []) as Array<{ card_id?: unknown; role?: unknown }>;
+  const target = basis.find((item) => item && item.role === "target") ?? basis[0];
+  const cardId = target && typeof target.card_id === "string" ? target.card_id : "";
+  return cardId ? { card_id: cardId, side: "right", gap: 24 } : null;
 }
 
-const batch = computed(() => batchConfirmState(props.views, checkedIds.value));
-const selectedView = computed(() => rendered.value.find((item) => item.view.intent_id === selected.value) ?? null);
-const selectedRows = computed(() => (selectedView.value ? capabilityRows(selectedView.value.view) : []));
-/** #74：零个可处理待确认项时批量区收起（批量条不常驻空白）。 */
-const selectableCount = computed(() => rendered.value.filter((item) => item.selectable).length);
-/** 文案 10：部分完成的标题 / 成功项 / 失败项 / 重试入口。 */
-const partialView = computed(() => partialConfirmView(summary.value));
-/** 重试只针对显式失败、且当前仍可确认的项（状态变了的交给最新事实处理）。 */
-const retryFailedIds = computed(() => selectedConfirmIds(props.views, partialView.value.retryable));
-const canAct = computed(() => Boolean(props.boardId) && !props.disabled);
+/* ---- 拖动 ---------------------------------------------------------------- */
 
-function errorMessage(cause: unknown): string {
-  return (cause as Error)?.message ?? String(cause) ?? "原因未知";
-}
+const dragPoint = ref<Record<string, IntentDisplayPoint>>({});
 
-function isChecked(intentId: string): boolean {
-  return checkedIds.value.includes(intentId);
-}
-
-function toggleChecked(intentId: string): void {
-  if (!rendered.value.find((item) => item.view.intent_id === intentId)?.selectable) return;
-  checkedIds.value = isChecked(intentId)
-    ? checkedIds.value.filter((item) => item !== intentId)
-    : [...checkedIds.value, intentId];
-}
-
-function select(intentId: string | null): void {
-  selected.value = intentId;
-  recoveryTargetId.value = "";
-  recovery.value = null;
-  emit("select", intentId);
-}
-
-/* ---- 拖动：只改显示位置（位置按 intent_id 绑定，松手交回持久化接口） ---- */
 interface DragState {
   intentId: string;
   startClient: { x: number; y: number };
@@ -327,13 +234,6 @@ interface DragState {
 const drag = ref<DragState | null>(null);
 
 function onCardPointerDown(view: IntentViewWithDisplay, event: PointerEvent): void {
-  /**
-   * 意图卡上的按下**只属于本层**：不再冒泡到板面视口。
-   *
-   * 板面的「拖动空白处平移」监听在 .board-viewport 上（冒泡阶段），而虚拟卡是普通
-   * article（不是 article[data-im=card]），不拦的话拖一张意图卡会同时拖动整块板面 ——
-   * 卡片位移 + 画布平移叠加，看起来就是「拖卡，板也跟着跑」。
-   */
   event.stopPropagation();
   if (props.disabled) return;
   if (event.button !== undefined && event.button !== 0) return;
@@ -356,17 +256,17 @@ function onPointerMove(event: PointerEvent): void {
   const dy = event.clientY - state.startClient.y;
   if (!state.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
   state.moved = true;
+  const scale = overlayView.value.scale;
   dragPoint.value = {
     ...dragPoint.value,
-    [state.intentId]: dragIntentDisplay(state.startDisplay, { dx, dy }, {
-      bounds: layerArea.value,
-      scale: props.scale,
-      cardSize: DEFAULT_INTENT_CARD_SIZE,
-    }),
+    [state.intentId]: clampCardToBounds(
+      { x: state.startDisplay.x + dx / scale, y: state.startDisplay.y + dy / scale },
+      CARD,
+      boardBounds.value,
+    ),
   };
 }
 
-/** 结束本次手势的临时位置：之后由父级权威状态（overrides）决定画在哪。 */
 function clearDragPoint(intentId: string): void {
   if (!Object.prototype.hasOwnProperty.call(dragPoint.value, intentId)) return;
   const next = { ...dragPoint.value };
@@ -392,7 +292,6 @@ function onPointerUp(): void {
 function onPointerCancel(): void {
   const state = drag.value;
   detachDrag();
-  // 取消拖动 = 回到本次手势开始的位置（父级 overrides 仍是手势开始那一刻的值）
   if (state) clearDragPoint(state.intentId);
 }
 
@@ -403,9 +302,265 @@ function detachDrag(): void {
   window.removeEventListener("pointercancel", onPointerCancel);
 }
 
-onBeforeUnmount(detachDrag);
+onBeforeUnmount(() => {
+  detachDrag();
+  clearArrivalTimers();
+});
 
-/* ---- 确认（显式 ids；部分失败逐项反馈；只认真实 turn_id / status） ---- */
+/* ---- 落点：锚点 → 真实位置 → 互相避让（不夹视口） ------------------------ */
+
+const displays = computed<Record<string, IntentDisplayPoint>>(() => {
+  const views = (props.views ?? []).filter((view) => view && typeof view.intent_id === "string" && view.intent_id);
+  const items = views.map((view) => ({
+    id: view.intent_id,
+    point: preferred.value[view.intent_id]?.point ?? { x: 0, y: 0 },
+    pinned: Boolean(dragPoint.value[view.intent_id]),
+  }));
+  const obstacles: IntentPlacementRect[] = boardCards.value.map((card) => ({ x: card.x, y: card.y, w: card.w, h: card.h }));
+  return placeIntentDisplaysAvoidingOverlap(items, CARD, boardBounds.value, obstacles);
+});
+
+/* ---- 选中 / 勾选 ---------------------------------------------------------- */
+
+const selected = ref<string | null>(props.selectedId ?? null);
+watch(
+  () => props.selectedId,
+  (value) => {
+    selected.value = value ?? null;
+  },
+);
+
+const checkedIds = ref<string[]>([]);
+const notice = ref("");
+const error = ref("");
+const busy = ref("");
+const summary = ref<ConfirmSummary | null>(null);
+const recoveryTargetId = ref("");
+const recovery = ref<RecoveryFacts | null>(null);
+
+const canCancelSelected = computed(() => {
+  const status = selectedView.value?.view.status;
+  return status === "running" || status === "queued";
+});
+
+function displayStateOf(intentId: string): { phase: string; error?: string | null } | null {
+  return props.displayStates?.[intentId] ?? null;
+}
+
+interface RenderedIntent {
+  view: IntentViewWithDisplay;
+  display: IntentDisplayPoint;
+  persisted: boolean;
+  tone: string;
+  blockReason: ReturnType<typeof confirmBlockReason>;
+  blockText: string;
+  selectable: boolean;
+  recoverable: boolean;
+  auth: ReturnType<typeof authorizationNotice>;
+  progressText: string;
+  statusText: string;
+  displaySource: PreferredPlacement["source"];
+  anchorCardId: string | null;
+}
+
+const rendered = computed<RenderedIntent[]>(() =>
+  (props.views ?? [])
+    .filter((view) => view && typeof view.intent_id === "string" && view.intent_id)
+    .map((view) => {
+      const display = displays.value[view.intent_id] ?? { x: 0, y: 0 };
+      const stored = readIntentDisplay(view);
+      const persisted = Boolean(
+        stored || (props.displayOverrides && props.displayOverrides[view.intent_id]) || dragPoint.value[view.intent_id],
+      );
+      const blockReason = confirmBlockReason(view);
+      const auth = authorizationNotice(view);
+      return {
+        view,
+        display,
+        persisted,
+        tone: statusTone(view.status),
+        blockReason,
+        blockText: cardBlockText(view),
+        selectable: blockReason === null,
+        recoverable: canRecover(view),
+        auth,
+        progressText: intentProgressText(view),
+        statusText: auth.state === "reconfirm" ? auth.label : statusLabel(view.status),
+        displaySource: preferred.value[view.intent_id]?.source ?? "grid",
+        anchorCardId: preferred.value[view.intent_id]?.anchorCardId ?? null,
+      };
+    }),
+);
+
+/** F06：事实可疑时给用户看的一致说明（确认 / 恢复 / 拒绝都先停一下）。 */
+const staleBanner = computed(
+  () =>
+    (props.factsError ? "意图清单更新失败（" + props.factsError + "）。" : "意图清单更新失败。") +
+    "界面上是上次读到的事实：确认 / 恢复 / 拒绝会先暂停，请先重试读取最新事实。",
+);
+
+function staleText(): string {
+  return staleBanner.value + "（已暂停这次动作，不做猜测，也不会自动重试成确认。）";
+}
+
+function canReject(view: IntentViewWithDisplay | null | undefined): boolean {
+  if (!view) return false;
+  return Boolean(view.raw_legacy_status) || isNeedsUpdate(view);
+}
+
+const batch = computed(() => batchConfirmState(props.views, checkedIds.value));
+const checkedCount = computed(() => batch.value.count);
+const selectedView = computed(() => rendered.value.find((item) => item.view.intent_id === selected.value) ?? null);
+const selectedRows = computed(() => (selectedView.value ? capabilityRows(selectedView.value.view) : []));
+const selectableCount = computed(() => rendered.value.filter((item) => item.selectable).length);
+const partialView = computed(() => partialConfirmView(summary.value));
+const retryFailedIds = computed(() => selectedConfirmIds(props.views, partialView.value.retryable));
+const canAct = computed(() => Boolean(props.boardId) && !props.disabled);
+
+/** 工具栏跟着「当前那张卡」：优先选中卡，其次最后勾选的卡。 */
+const activeItem = computed<RenderedIntent | null>(() => {
+  if (selectedView.value) return selectedView.value;
+  const lastChecked = checkedIds.value[checkedIds.value.length - 1];
+  if (!lastChecked) return null;
+  return rendered.value.find((item) => item.view.intent_id === lastChecked) ?? null;
+});
+
+function arrowDegrees(angle: number): number {
+  return (angle * 180) / Math.PI - 90;
+}
+
+const toolbarStyle = computed(() => {
+  const item = activeItem.value;
+  if (!item) return {};
+  const screen = rectToScreen({ x: item.display.x, y: item.display.y, w: CARD.w, h: CARD.h }, overlayView.value);
+  const vp = viewportSize.value;
+  const width = 200;
+  const height = 34;
+  let left = screen.x + screen.w + 10;
+  if (left + width > vp.w - 8) left = screen.x - width - 10;
+  if (left < 8) left = Math.min(Math.max(8, vp.w - width - 8), Math.max(8, screen.x));
+  let top = screen.y;
+  if (top + height > vp.h - 8) top = Math.max(8, vp.h - height - 8);
+  return { left: Math.round(left) + "px", top: Math.round(top) + "px", width: width + "px" };
+});
+
+/* ---- 屏外水滴标记 ---------------------------------------------------------- */
+
+const arrowsShown = ref(true);
+
+const arrows = computed(() => {
+  if (!arrowsShown.value) return [];
+  const frames = rendered.value.map((item) => ({
+    id: item.view.intent_id,
+    rect: { x: item.display.x, y: item.display.y, w: CARD.w, h: CARD.h },
+  }));
+  return groupOffscreen(
+    frames,
+    { x: 0, y: 0, w: viewportSize.value.w, h: viewportSize.value.h },
+    overlayView.value,
+  ).map((group) => ({
+    key: group.ids.join("|"),
+    ids: group.ids,
+    point: group.point,
+    big: group.big,
+    angle: group.angle,
+  }));
+});
+
+function onArrowClick(arrow: { ids: string[]; big: boolean }): void {
+  const frames = rendered.value
+    .filter((item) => arrow.ids.includes(item.view.intent_id))
+    .map((item) => ({ x: item.display.x, y: item.display.y, w: CARD.w, h: CARD.h }));
+  if (!frames.length) return;
+  const target =
+    frames.length > 1
+      ? viewToFitRects(frames, viewportSize.value, 60)
+      : viewToCenterCard(frames[0], viewportSize.value, overlayView.value);
+  window.dispatchEvent(
+    new CustomEvent("qio:interactive:pan-view", {
+      detail: { x: target.x, y: target.y, scale: target.scale, ms: frames.length > 1 ? 900 : 820 },
+    }),
+  );
+}
+
+/* ---- 新意图到达：整块板四边闪一次，闪动开始淡出时标记浮现 ---------------- */
+
+const FLASH_MS = 660;
+const ARROW_REVEAL_MS = Math.round(FLASH_MS * 0.3);
+
+const flashActive = ref(false);
+const flashKey = ref(0);
+let flashTimer = 0;
+let arrowTimer = 0;
+let knownIntentIds = new Set<string>();
+
+function clearArrivalTimers(): void {
+  if (flashTimer) window.clearTimeout(flashTimer);
+  if (arrowTimer) window.clearTimeout(arrowTimer);
+  flashTimer = 0;
+  arrowTimer = 0;
+}
+
+function runArrival(): void {
+  clearArrivalTimers();
+  arrowsShown.value = false;
+  flashActive.value = true;
+  flashKey.value += 1;
+  arrowTimer = window.setTimeout(() => {
+    arrowsShown.value = true;
+    arrowTimer = 0;
+  }, ARROW_REVEAL_MS);
+  flashTimer = window.setTimeout(() => {
+    flashActive.value = false;
+    flashTimer = 0;
+  }, FLASH_MS + 40);
+}
+
+watch(
+  () => (props.views ?? []).map((view) => view?.intent_id).filter(Boolean).join("\u0001"),
+  () => {
+    const ids = (props.views ?? []).map((view) => view?.intent_id).filter(Boolean) as string[];
+    const added = ids.filter((id) => !knownIntentIds.has(id));
+    const first = knownIntentIds.size === 0;
+    knownIntentIds = new Set(ids);
+    if (!added.length) return;
+    if (first) {
+      arrowsShown.value = true;
+      return;
+    }
+    runArrival();
+  },
+  { immediate: true },
+);
+
+/* ---- 确认 / 恢复 / 拒绝（沿用既有语义，只换界面位置） -------------------- */
+
+function errorMessage(cause: unknown): string {
+  return (cause as Error)?.message ?? String(cause) ?? "原因未知";
+}
+
+function isChecked(intentId: string): boolean {
+  return checkedIds.value.includes(intentId);
+}
+
+function toggleChecked(intentId: string): void {
+  if (!rendered.value.find((item) => item.view.intent_id === intentId)?.selectable) return;
+  checkedIds.value = isChecked(intentId)
+    ? checkedIds.value.filter((item) => item !== intentId)
+    : [...checkedIds.value, intentId];
+}
+
+function select(intentId: string | null): void {
+  selected.value = intentId;
+  recoveryTargetId.value = "";
+  recovery.value = null;
+  emit("select", intentId);
+}
+
+function closeDetail(): void {
+  select(null);
+}
+
 async function confirmOne(view: IntentViewWithDisplay): Promise<void> {
   error.value = "";
   notice.value = "";
@@ -428,10 +583,6 @@ async function confirmOne(view: IntentViewWithDisplay): Promise<void> {
     const response = await confirmSingleIntent(view.intent_id, props.boardId);
     const result = summarizeConfirm(response, [view.intent_id], { batch: false });
     summary.value = result;
-    /**
-     * A 的修复：确认已保存但**没有开始执行**（例如原提交话题无法确认）必须按错误呈现，
-     * 让真实原因（startError / turnStart.reason）落在用户可见的错误行，而不是绿色"已确认"。
-     */
     if (result.startFailed) {
       notice.value = "";
       error.value = result.notice;
@@ -466,7 +617,6 @@ async function confirmBatch(): Promise<void> {
   if (busy.value) return;
   busy.value = "batch";
   try {
-    // 显式 ids：只提交可确认的已选项，顺序稳定；不足两条不会到这里
     const response = await batchConfirmIntents(props.boardId, state.ids);
     const result = summarizeConfirm(response, state.ids, { batch: true });
     summary.value = result;
@@ -486,10 +636,6 @@ async function confirmBatch(): Promise<void> {
   }
 }
 
-/**
- * 文案 10：部分完成后的「重试失败项」——只对显式失败的 id 再确认一次。
- * 状态已变化 / 不再可确认的项不重试（交给最新事实），一次点击一次提交，不自动重放。
- */
 async function retryFailedConfirm(): Promise<void> {
   error.value = "";
   notice.value = "";
@@ -509,10 +655,7 @@ async function retryFailedConfirm(): Promise<void> {
   if (busy.value) return;
   busy.value = "retry-failed";
   try {
-    const response =
-      ids.length === 1
-        ? await confirmSingleIntent(ids[0], props.boardId)
-        : await batchConfirmIntents(props.boardId, ids);
+    const response = ids.length === 1 ? await confirmSingleIntent(ids[0], props.boardId) : await batchConfirmIntents(props.boardId, ids);
     const result = summarizeConfirm(response, ids, { batch: ids.length > 1 });
     summary.value = result;
     if (result.startFailed) {
@@ -530,7 +673,21 @@ async function retryFailedConfirm(): Promise<void> {
   }
 }
 
-/* ---- 恢复入口（旧工作台能力迁移；只回到可继续状态，不自动执行） ---- */
+async function cancelSelected(): Promise<void> {
+  const view = selectedView.value?.view;
+  if (!view) return;
+  busy.value = "cancel:" + view.intent_id;
+  error.value = "";
+  try {
+    await store.cancelExecution(view.intent_id);
+    emit("refresh");
+  } catch (cause) {
+    error.value = errorMessage(cause);
+  } finally {
+    busy.value = "";
+  }
+}
+
 async function openRecovery(view: IntentViewWithDisplay): Promise<void> {
   if (!canRecover(view)) return;
   if (props.factsStale) {
@@ -580,12 +737,6 @@ async function confirmRecovery(view: IntentViewWithDisplay): Promise<void> {
   }
 }
 
-/**
- * 拒绝（能力保留，不在迁移中丢失）：调用既有 /intents/{id}/reject。
- *
- * 只对旧链存储里的待处理意图出现；拒绝后板面原内容保留、不会执行，
- * 结果以服务端返回的真实状态为准，然后交回外层刷新意图事实。
- */
 async function rejectOne(view: IntentViewWithDisplay): Promise<void> {
   error.value = "";
   notice.value = "";
@@ -623,45 +774,15 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
 </script>
 
 <template>
-  <section
-    class="intent-layer"
-    data-im="intent-layer"
-    aria-label="虚拟意图（确认前不执行）"
-    :style="layerStyle"
-    :data-area="layerArea.x + ',' + layerArea.y + ',' + layerArea.w + ',' + layerArea.h"
-  >
-    <p class="layer-hint" data-im="intent-layer-hint">
-      虚拟意图（虚线）：确认前不执行真实板面改动；拖动只改预览位置，成果落点以服务端为准。
-    </p>
-
-    <p v-if="props.factsStale" class="stale" role="alert" data-im="intent-stale">
-      {{ staleBanner }}
-      <button class="btn" type="button" data-im="intent-stale-retry" @click="emit('refresh')">重试读取意图清单</button>
-    </p>
-
-    <!-- #74：批量区只在存在可处理待确认项时出现；零项收起（不占一块空白） -->
-    <div v-if="selectableCount > 0" class="batch-bar" data-im="intent-batch-bar">
-      <span class="batch-hint" data-im="intent-batch-hint">{{ batch.hint }}</span>
-      <button
-        class="btn primary"
-        type="button"
-        data-im="intent-batch-confirm"
-        :disabled="!batch.enabled || !canAct || Boolean(busy) || props.factsStale"
-        :title="batch.hint"
-        @click="confirmBatch"
-      >{{ busy === "batch" ? "提交中…" : "同批确认 " + batch.count + " 条" }}</button>
-    </div>
-
-    <p v-if="notice" class="notice" role="status" data-im="intent-layer-notice">{{ notice }}</p>
-    <p v-if="error" class="error" role="alert" data-im="intent-layer-error">{{ error }}</p>
-
-    <div class="objects">
+  <section class="intent-layer" data-im="intent-layer" aria-label="虚拟意图（确认前不执行）" :style="layerStyle">
+    <!-- 世界层：卡片保持板面坐标（自己复制画布的 translate + scale） -->
+    <div class="intent-world" :style="worldStyle">
       <article
         v-for="item in rendered"
         :key="item.view.intent_id"
         class="virtual-intent"
-        :class="[item.tone, { selected: selected === item.view.intent_id }]"
-        :style="{ left: item.display.x - layerArea.x + 'px', top: item.display.y - layerArea.y + 'px', width: DEFAULT_INTENT_CARD_SIZE.w + 'px', minHeight: DEFAULT_INTENT_CARD_SIZE.h + 'px' }"
+        :class="[item.tone, { selected: selected === item.view.intent_id, checked: isChecked(item.view.intent_id) }]"
+        :style="{ left: item.display.x + 'px', top: item.display.y + 'px', width: CARD.w + 'px', minHeight: CARD.h + 'px' }"
         data-im="virtual-intent"
         data-virtual="1"
         :data-intent-id="item.view.intent_id"
@@ -669,6 +790,8 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
         :data-selected="selected === item.view.intent_id ? 'true' : 'false'"
         :data-display-persisted="item.persisted ? 'true' : 'false'"
         :data-display-state="displayStateOf(item.view.intent_id)?.phase ?? 'confirmed'"
+        :data-display-source="item.displaySource"
+        :data-anchor-card-id="item.anchorCardId ?? undefined"
         @pointerdown="onCardPointerDown(item.view, $event)"
       >
         <header class="vi-head">
@@ -680,12 +803,7 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
             data-im="virtual-intent-status"
             :data-auth-state="item.auth.state"
           >{{ item.statusText }}</span>
-          <!-- 文案 7：常态显示真实状态（待确认）；拖动预览时按需提示「移动预览」 -->
-          <span
-            v-if="dragPoint[item.view.intent_id]"
-            class="vi-move"
-            data-im="intent-move-preview"
-          >移动预览</span>
+          <span v-if="dragPoint[item.view.intent_id]" class="vi-move" data-im="intent-move-preview">移动预览</span>
           <label v-if="item.selectable" class="vi-check" @pointerdown.stop>
             <input
               type="checkbox"
@@ -697,241 +815,140 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
           </label>
         </header>
         <p v-if="item.blockText" class="vi-block" data-im="intent-block">{{ item.blockText }}</p>
-        <!-- 定稿短版：只留「确认后会发生什么」这一句事实；推测性的「（本轮不代表已完成）」
-             已删（后端静态边界守卫要求 .vue 里存在「续作」，这里保留最小事实句）。 -->
         <p v-else-if="!item.progressText" class="vi-note" data-im="intent-virtual-note">确认后由服务端续作。</p>
-        <p
-          v-if="displayStateOf(item.view.intent_id)?.phase === 'pending'"
-          class="vi-meta mono"
-          data-im="intent-display-pending"
-        >位置等待保存…</p>
-        <p
-          v-else-if="displayStateOf(item.view.intent_id)?.phase === 'failed'"
-          class="vi-meta warn"
-          data-im="intent-display-failed"
-        >位置保存失败：{{ displayStateOf(item.view.intent_id)?.error }}</p>
+        <p v-if="displayStateOf(item.view.intent_id)?.phase === 'pending'" class="vi-meta mono" data-im="intent-display-pending">位置等待保存…</p>
+        <p v-else-if="displayStateOf(item.view.intent_id)?.phase === 'failed'" class="vi-meta warn" data-im="intent-display-failed">位置保存失败：{{ displayStateOf(item.view.intent_id)?.error }}</p>
         <p v-if="item.progressText" class="vi-meta mono" data-im="intent-progress">{{ item.progressText }}</p>
         <p
-          v-if="
-            item.view.operations_summary &&
-            (item.view.operations_summary.applied ||
-              item.view.operations_summary.running ||
-              item.view.operations_summary.pending ||
-              item.view.operations_summary.failed)
-          "
+          v-if="item.view.operations_summary && (item.view.operations_summary.applied || item.view.operations_summary.running || item.view.operations_summary.pending || item.view.operations_summary.failed)"
           class="vi-meta mono"
           data-im="intent-operations-summary"
-        >
-          操作：已完成 {{ item.view.operations_summary.applied ?? 0 }} · 执行中 {{ item.view.operations_summary.running ?? 0 }} ·
-          未开始 {{ item.view.operations_summary.pending ?? 0 }} · 失败 {{ item.view.operations_summary.failed ?? 0 }}
-        </p>
-        <p v-if="item.view.raw_legacy_status" class="vi-meta mono" data-im="intent-legacy-status">
-          旧状态 {{ item.view.raw_legacy_status }}（只读，不冒充新状态）
-        </p>
+        >操作：已完成 {{ item.view.operations_summary.applied ?? 0 }} · 执行中 {{ item.view.operations_summary.running ?? 0 }} · 未开始 {{ item.view.operations_summary.pending ?? 0 }} · 失败 {{ item.view.operations_summary.failed ?? 0 }}</p>
+        <p v-if="item.view.raw_legacy_status" class="vi-meta mono" data-im="intent-legacy-status">旧状态 {{ item.view.raw_legacy_status }}（只读，不冒充新状态）</p>
       </article>
     </div>
 
+    <!-- ① 新意图到达：整块板四边主题色闪一次（屏幕空间，恒定） -->
+    <div v-if="flashActive" :key="flashKey" class="intent-arrival-flash" data-im="intent-arrival-flash"></div>
+
+    <!-- ② 屏外指向标记：水滴（圆身 + 沿朝向收尖），一个方向一个；同向多张合并成大水滴 -->
+    <button
+      v-for="arrow in arrows"
+      :key="arrow.key"
+      type="button"
+      class="intent-arrow"
+      :class="{ big: arrow.big }"
+      :style="{ left: arrow.point.x + 'px', top: arrow.point.y + 'px' }"
+      data-im="intent-offscreen-arrow"
+      :data-intent-ids="arrow.ids.join(',')"
+      :data-big="arrow.big ? '1' : '0'"
+      :aria-label="arrow.big ? '移动到 ' + arrow.ids.length + ' 张屏外意图' : '移动到屏外意图'"
+      @click="onArrowClick(arrow)"
+    >
+      <svg viewBox="-14 -14 28 28" aria-hidden="true" :style="{ transform: 'rotate(' + arrowDegrees(arrow.angle) + 'deg)' }">
+        <path d="M0 -7 C-3.87 -7 -7 -3.87 -7 0 c0 5.25 7 13 7 13 s7 -7.75 7 -13 c0 -3.87 -3.13 -7 -7 -7 Z" />
+      </svg>
+    </button>
+
+    <!-- 详情（屏幕空间右下固定，恒定尺寸） -->
     <aside v-if="selectedView" class="detail" data-im="intent-detail" :data-intent-id="selectedView.view.intent_id">
       <header class="detail-head">
         <span class="detail-title">{{ selectedView.view.title || "待确认意图" }}</span>
         <span class="vi-status" :class="selectedView.tone" data-im="intent-detail-status">{{ statusLabel(selectedView.view.status) }}</span>
         <span class="detail-version mono" data-im="intent-detail-version">v{{ selectedView.view.version }}</span>
-        <button class="btn quiet" type="button" data-im="intent-detail-close" @click="select(null)">关闭</button>
+        <button class="btn quiet" type="button" data-im="intent-detail-close" @click="closeDetail">关闭</button>
       </header>
-
       <p v-if="selectedView.view.goal" class="row" data-im="intent-goal"><span class="label">目标</span>{{ selectedView.view.goal }}</p>
       <p v-if="selectedView.view.expected" class="row" data-im="intent-expected"><span class="label">预期</span>{{ selectedView.view.expected }}</p>
-      <p
-        v-for="row in selectedRows"
-        :key="row.key"
-        class="row"
-        :class="'tone-' + row.tone"
-        :data-im="'intent-row:' + row.key"
-      ><span class="label">{{ row.label }}</span>{{ row.text }}</p>
-
+      <p v-for="row in selectedRows" :key="row.key" class="row" :class="'tone-' + row.tone" :data-im="'intent-row:' + row.key"><span class="label">{{ row.label }}</span>{{ row.text }}</p>
       <p v-if="selectedView.blockText" class="warn" data-im="intent-needs-update">{{ selectedView.blockText }}</p>
-      <!-- #27：只有在原授权确实失效时才在前方给出真实变更（首次未授权不冒充「需重新确认」） -->
-      <p
-        v-if="selectedView.auth.state === 'reconfirm'"
-        class="warn"
-        role="status"
-        data-im="intent-reauth-change"
-      >{{ selectedView.auth.reason }}</p>
-      <p
-        v-else-if="selectedView.auth.state === 'pending'"
-        class="hint"
-        data-im="intent-auth-pending"
-      >{{ selectedView.auth.reason }}</p>
+      <p v-if="selectedView.auth.state === 'reconfirm'" class="warn" role="status" data-im="intent-reauth-change">{{ selectedView.auth.reason }}</p>
+      <p v-else-if="selectedView.auth.state === 'pending'" class="hint" data-im="intent-auth-pending">{{ selectedView.auth.reason }}</p>
       <p v-if="selectedView.progressText" class="row mono" data-im="intent-detail-progress">{{ selectedView.progressText }}</p>
-
       <div class="detail-actions">
-        <button
-          class="btn primary"
-          type="button"
-          data-im="intent-confirm"
-          :disabled="!selectedView.selectable || !canAct || Boolean(busy) || props.factsStale"
-          @click="confirmOne(selectedView.view)"
-        >{{ busy === selectedView.view.intent_id ? "提交中…" : "确认这一条" }}</button>
-        <button
-          v-if="canReject(selectedView.view)"
-          class="btn"
-          type="button"
-          data-im="intent-reject"
-          :disabled="!canAct || Boolean(busy) || props.factsStale"
-          title="拒绝这条待处理意图（板面原内容保留，不会执行）"
-          @click="rejectOne(selectedView.view)"
-        >{{ busy === "reject:" + selectedView.view.intent_id ? "拒绝中…" : "拒绝" }}</button>
-        <button
-          v-if="selectedView.recoverable"
-          class="btn"
-          type="button"
-          data-im="intent-recover-preview"
-          :disabled="Boolean(busy)"
-          @click="openRecovery(selectedView.view)"
-        >恢复预览</button>
-        <button
-          v-if="canCancelSelected"
-          class="btn"
-          type="button"
-          data-im="intent-cancel"
-          :disabled="Boolean(busy) || props.factsStale"
-          title="取消这条任务的执行（不等于停止聊天）"
-          @click="cancelSelected"
-        >{{ busy === "cancel:" + selectedView.view.intent_id ? "取消中…" : "取消执行" }}</button>
-        <button
-          class="btn quiet"
-          type="button"
-          data-im="intent-execution-record"
-          @click="emit('open-record', selectedView.view)"
-        >执行记录</button>
+        <button v-if="canReject(selectedView.view)" class="btn" type="button" data-im="intent-reject" :disabled="!canAct || Boolean(busy) || props.factsStale" title="拒绝这条待处理意图（板面原内容保留，不会执行）" @click="rejectOne(selectedView.view)">{{ busy === "reject:" + selectedView.view.intent_id ? "拒绝中…" : "拒绝" }}</button>
+        <button v-if="selectedView.recoverable" class="btn" type="button" data-im="intent-recover-preview" :disabled="Boolean(busy)" @click="openRecovery(selectedView.view)">恢复预览</button>
+        <button v-if="canCancelSelected" class="btn" type="button" data-im="intent-cancel" :disabled="Boolean(busy) || props.factsStale" title="取消这条任务的执行（不等于停止聊天）" @click="cancelSelected">{{ busy === "cancel:" + selectedView.view.intent_id ? "取消中…" : "取消执行" }}</button>
+        <button class="btn quiet" type="button" data-im="intent-execution-record" @click="emit('open-record', selectedView.view)">执行记录</button>
       </div>
-
       <div v-if="recoveryTargetId === selectedView.view.intent_id && recovery" class="recovery" data-im="intent-recovery">
         <p class="row" data-im="intent-recovery-text">{{ recovery.text }}</p>
         <div class="detail-actions">
-          <button
-            class="btn primary"
-            type="button"
-            data-im="intent-recover-confirm"
-            :disabled="!recovery.canResume || !canAct || Boolean(busy)"
-            @click="confirmRecovery(selectedView.view)"
-          >确认恢复</button>
+          <button class="btn primary" type="button" data-im="intent-recover-confirm" :disabled="!recovery.canResume || !canAct || Boolean(busy)" @click="confirmRecovery(selectedView.view)">确认恢复</button>
           <button class="btn quiet" type="button" data-im="intent-recover-cancel" @click="recoveryTargetId = ''">取消</button>
         </div>
       </div>
     </aside>
 
-    <div v-if="summary" class="summary" data-im="intent-confirm-summary">
-      <!-- 文案 10：部分完成 = 标题 + 成功项 + 失败项 + 重试入口 -->
-      <p
-        v-if="partialView.title"
-        class="row summary-title"
-        data-im="intent-confirm-partial-title"
-      >{{ partialView.title }}</p>
-      <!-- 文案：确认结果那句话只在层底的 role=status 行说一次（返回页面 / 读屏也读它），
-           这里不再把同一句抄进结果面板，面板只给标题、成功项、失败项与重试入口。 -->
-      <p
-        v-if="partialView.succeeded.length"
-        class="row ok"
-        data-im="intent-confirm-succeeded"
-      >成功项：{{ partialView.succeeded.join("、") }}</p>
-      <ul class="rows" data-im="intent-confirm-rows">
-        <li
-          v-for="row in summary.rows"
-          :key="row.intentId"
-          data-im="intent-confirm-row"
-          :data-intent-id="row.intentId"
-          :data-ok="row.ok ? 'true' : 'false'"
-          :data-turn-id="row.turnId ?? ''"
-          :data-completed="row.completed ? 'true' : 'false'"
-        >{{ row.intentId }} · {{ row.statusText }}<span v-if="row.turnId"> · 执行轮次 {{ row.turnId }}</span><span v-if="row.reason"> · {{ row.reason }}</span></li>
-      </ul>
-      <p v-if="summary.startFailed" class="warn" data-im="intent-confirm-start-failed">
-        本次没有开始执行：{{ summary.startError || "服务端没有返回具体原因" }}
-        <span v-if="summary.startCode">（{{ summary.startCode }}）</span>
-      </p>
-      <p v-if="summary.failedIds.length" class="warn" data-im="intent-confirm-partial">
-        失败项：{{ summary.failedIds.join("、") }}
-      </p>
+    <!-- ③ B2：卡片工具栏（选中卡或最后勾选的卡才出现，不常驻） -->
+    <div v-if="activeItem" class="intent-card-toolbar" data-im="intent-card-toolbar" :style="toolbarStyle">
       <button
-        v-if="partialView.failed.length"
-        class="btn"
         type="button"
-        data-im="intent-confirm-retry-failed"
-        :disabled="!retryFailedIds.length || !canAct || Boolean(busy) || props.factsStale"
-        :title="retryFailedIds.length ? '只重试这些失败项的显式 id，不重复提交已成功的项' : '失败项状态已变化，不能按旧结果重试'"
-        @click="retryFailedConfirm"
-      >{{ busy === "retry-failed" ? "重试中…" : "重试失败项（" + retryFailedIds.length + "）" }}</button>
-      <p v-if="summary.startedUnknownIds.length" class="warn" data-im="intent-confirm-started-unknown">
-        没有返回执行轮次：{{ summary.startedUnknownIds.join("、") }}（不能认为已经开始执行）
-      </p>
+        class="tb primary"
+        data-im="intent-confirm"
+        :disabled="!activeItem.selectable || !canAct || Boolean(busy) || props.factsStale"
+        @click="confirmOne(activeItem.view)"
+      >{{ busy === activeItem.view.intent_id ? "提交中…" : "确认这条" }}</button>
+      <button
+        v-if="checkedCount >= 2"
+        type="button"
+        class="tb"
+        data-im="intent-batch-confirm"
+        :disabled="!batch.enabled || !canAct || Boolean(busy) || props.factsStale"
+        :title="batch.hint"
+        @click="confirmBatch"
+      >{{ busy === "batch" ? "提交中…" : "确认已选 " + checkedCount + " 条" }}</button>
+      <span v-if="checkedCount >= 2" class="tb-hint" data-im="intent-batch-hint">{{ batch.hint }}</span>
+      <span v-else-if="selectableCount > 1" class="tb-hint" data-im="intent-batch-hint">勾选多张可同批确认</span>
+    </div>
+
+    <p v-if="props.factsStale" class="stale" role="alert" data-im="intent-stale">
+      {{ staleBanner }}
+      <button class="btn" type="button" data-im="intent-stale-retry" @click="emit('refresh')">重试读取意图清单</button>
+    </p>
+
+    <p v-if="notice" class="notice" role="status" data-im="intent-layer-notice">{{ notice }}</p>
+    <p v-if="error" class="error" role="alert" data-im="intent-layer-error">{{ error }}</p>
+
+    <div v-if="summary" class="summary" data-im="intent-confirm-summary">
+      <p v-if="partialView.title" class="row summary-title" data-im="intent-confirm-partial-title">{{ partialView.title }}</p>
+      <p v-if="partialView.succeeded.length" class="row ok" data-im="intent-confirm-succeeded">成功项：{{ partialView.succeeded.join("、") }}</p>
+      <ul class="rows" data-im="intent-confirm-rows">
+        <li v-for="row in summary.rows" :key="row.intentId" data-im="intent-confirm-row" :data-intent-id="row.intentId" :data-ok="row.ok ? 'true' : 'false'" :data-turn-id="row.turnId ?? ''" :data-completed="row.completed ? 'true' : 'false'">{{ row.intentId }} · {{ row.statusText }}<span v-if="row.turnId"> · 执行轮次 {{ row.turnId }}</span><span v-if="row.reason"> · {{ row.reason }}</span></li>
+      </ul>
+      <p v-if="summary.startFailed" class="warn" data-im="intent-confirm-start-failed">本次没有开始执行：{{ summary.startError || "服务端没有返回具体原因" }}<span v-if="summary.startCode">（{{ summary.startCode }}）</span></p>
+      <p v-if="summary.failedIds.length" class="warn" data-im="intent-confirm-partial">失败项：{{ summary.failedIds.join("、") }}</p>
+      <button v-if="partialView.failed.length" class="btn" type="button" data-im="intent-confirm-retry-failed" :disabled="!retryFailedIds.length || !canAct || Boolean(busy) || props.factsStale" :title="retryFailedIds.length ? '只重试这些失败项的显式 id，不重复提交已成功的项' : '失败项状态已变化，不能按旧结果重试'" @click="retryFailedConfirm">{{ busy === "retry-failed" ? "重试中…" : "重试失败项（" + retryFailedIds.length + "）" }}</button>
+      <p v-if="summary.startedUnknownIds.length" class="warn" data-im="intent-confirm-started-unknown">没有返回执行轮次：{{ summary.startedUnknownIds.join("、") }}（不能认为已经开始执行）</p>
     </div>
   </section>
 </template>
 
 <style scoped>
+/*
+  意图层 = 屏幕空间叠层（BoardCanvas 的 screen-overlay 插槽）：
+  - 不随画布缩放 / 平移，所以工具栏、详情、结果、屏外标记全是恒定尺寸；
+  - 卡片在 .intent-world 里，由本组件复制一份 translate+scale，保持板面坐标与缩放。
+*/
 .intent-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none; /* 整层不挡板面；卡片与浮层自己收回事件 */
+  z-index: 46;
+  font-family: var(--sans);
+}
+.intent-world {
   position: absolute;
   left: 0;
   top: 0;
-  /*
-    尺寸 / 原点由行内 style 给（可用区域，板面坐标）。
-    这里绝不用 inset:0：父级 .board-surface 是 0×0 锚点层，百分比与收缩自适应会全塌。
-  */
-  pointer-events: none; /* 整层不挡正式卡片；只有虚拟卡与详情可交互 */
-  z-index: 26;
-  font-family: var(--sans);
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
 }
-.layer-hint,
-.batch-bar,
-.notice,
-.error,
-.summary {
-  pointer-events: auto;
-}
-.layer-hint {
-  position: absolute;
-  left: var(--sp-2);
-  top: var(--sp-2);
-  margin: 0;
-  padding: 2px var(--sp-2);
-  border: 1px dashed var(--link);
-  border-radius: var(--r-pill);
-  background: var(--bg-surface);
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-}
-.batch-bar {
-  position: absolute;
-  left: var(--sp-2);
-  top: calc(var(--sp-2) + 24px);
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  max-width: min(560px, 90%);
-  padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-lg);
-  background: var(--bg-elevated);
-}
-.batch-hint { font-size: var(--fs-xs); color: var(--text-secondary); }
-.stale {
-  position: absolute;
-  left: var(--sp-2);
-  top: calc(var(--sp-2) + 66px);
-  max-width: min(620px, 90%);
-  margin: 0;
-  padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--warning);
-  border-radius: var(--r-lg);
-  background: var(--bg-elevated);
-  color: var(--warning);
-  font-size: var(--fs-xs);
-  line-height: 1.6;
-  pointer-events: auto;
-}
-.stale .btn { margin-left: var(--sp-2); }
-.objects { position: absolute; inset: 0; pointer-events: none; }
+
+/* ---- 卡片（板面坐标，随缩放） ---- */
 .virtual-intent {
   position: absolute;
   display: flex;
@@ -940,12 +957,6 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
   padding: var(--sp-2);
   border: 1px dashed var(--link);
   border-radius: var(--r-lg);
-  /*
-    2026-12-09 用户反馈「意图卡信息严重错乱不可读」：
-    - 绝对定位 + 没有宽度约束 → 缩到 min-content，中文变成一字一行并互相压住；
-    - 半透明底 + opacity 0.94 → 背后板面 / PDF 透上来，与卡内文字混在一起。
-    这里给最小/最大宽度，改成不透明底、去掉整体透明。
-  */
   min-width: 220px;
   max-width: 320px;
   overflow-wrap: anywhere;
@@ -959,47 +970,106 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
   user-select: none;
 }
 .virtual-intent.selected { border-style: solid; box-shadow: var(--shadow-1); }
+.virtual-intent.checked { border-color: var(--accent); }
 .virtual-intent.settled { border-color: var(--success); }
 .virtual-intent.problem { border-color: var(--danger); }
 .virtual-intent.waiting { border-color: var(--warning); }
 .vi-head { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
-.vi-badge {
-  font-size: var(--fs-xs);
-  color: var(--on-accent);
-  background: var(--link);
-  border-radius: var(--r-pill);
-  padding: 0 var(--sp-1);
-}
+.vi-badge { font-size: var(--fs-xs); color: var(--on-accent); background: var(--link); border-radius: var(--r-pill); padding: 0 var(--sp-1); }
 .vi-title { font-size: var(--fs-sm); color: var(--text-strong); }
-.vi-status {
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-lg);
-  padding: 0 var(--sp-1);
-}
+.vi-status { font-size: var(--fs-xs); color: var(--text-secondary); border: 1px solid var(--border-subtle); border-radius: var(--r-lg); padding: 0 var(--sp-1); }
 .vi-status.open { color: var(--link); }
 .vi-status.waiting { color: var(--warning); }
 .vi-status.active { color: var(--accent); }
 .vi-status.settled { color: var(--success); }
 .vi-status.problem { color: var(--danger); }
-.vi-move {
-  font-size: var(--fs-xs);
-  color: var(--on-accent);
-  background: var(--accent);
-  border-radius: var(--r-pill);
-  padding: 0 var(--sp-1);
-}
+.vi-move { font-size: var(--fs-xs); color: var(--on-accent); background: var(--accent); border-radius: var(--r-pill); padding: 0 var(--sp-1); }
 .vi-check { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; font-size: var(--fs-xs); color: var(--text-secondary); }
 .vi-block, .warn { margin: 0; color: var(--warning); font-size: var(--fs-xs); line-height: 1.6; }
 .vi-note, .hint { margin: 0; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.6; }
 .vi-meta { margin: 0; color: var(--text-muted); font-size: var(--fs-xs); }
+
+/* ---- ① 新意图到达：整块板四边闪一次 ---- */
+.intent-arrival-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    inset 0 0 22px 6px color-mix(in srgb, var(--accent) 34%, transparent),
+    inset 0 0 60px 12px color-mix(in srgb, var(--accent) 12%, transparent);
+  animation: intent-arrival-flash 660ms var(--ease-1) forwards;
+}
+@keyframes intent-arrival-flash {
+  0% { opacity: 0; }
+  16% { opacity: 1; }
+  30% { opacity: .92; }
+  62% { opacity: .55; }
+  100% { opacity: 0; }
+}
+
+/* ---- ② 屏外水滴标记（尺寸恒定，不进缩放层） ---- */
+.intent-arrow {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  margin: -16px 0 0 -16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0;
+  animation: intent-arrow-in 300ms var(--ease-1) forwards;
+}
+.intent-arrow.big { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+@keyframes intent-arrow-in {
+  from { opacity: 0; transform: scale(.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+.intent-arrow svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.intent-arrow svg path { fill: var(--accent); }
+.intent-arrow:hover svg path { fill: var(--accent-hover); }
+.intent-arrow:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 50%; }
+
+/* ---- ③ B2 卡片工具栏：只在选中/勾选的卡旁出现 ---- */
+.intent-card-toolbar {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-2);
+  pointer-events: auto;
+}
+.tb {
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  background: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill);
+  padding: 2px var(--sp-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tb:hover { color: var(--text-strong); border-color: var(--border-strong); }
+.tb:disabled { opacity: .5; cursor: default; }
+.tb.primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.tb.primary:hover { background: var(--accent-hover); color: var(--on-accent); }
+.tb-hint { font-size: var(--fs-xs); color: var(--text-muted); padding: 0 var(--sp-1); }
+
+/* ---- 详情 / 提示 / 结果（屏幕空间固定位置，恒定尺寸） ---- */
 .detail {
   position: absolute;
   right: var(--sp-2);
   top: var(--sp-2);
-  width: min(360px, 92%);
-  max-height: 70%;
+  width: min(360px, 46%);
+  max-height: 72%;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -1020,50 +1090,44 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
 .tone-waiting { color: var(--warning); }
 .detail-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .recovery { border: 1px dashed var(--border-strong); border-radius: var(--r-lg); padding: var(--sp-1); display: flex; flex-direction: column; gap: var(--sp-1); }
+.stale {
+  position: absolute; left: var(--sp-2); top: var(--sp-2);
+  max-width: min(620px, 90%);
+  margin: 0; padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--warning); border-radius: var(--r-lg);
+  background: var(--bg-elevated); color: var(--warning);
+  font-size: var(--fs-xs); line-height: 1.6; pointer-events: auto;
+}
+.stale .btn { margin-left: var(--sp-2); }
 .notice, .error {
-  position: absolute;
-  left: var(--sp-2);
-  bottom: var(--sp-2);
+  position: absolute; left: var(--sp-2); bottom: var(--sp-2);
   max-width: min(620px, 92%);
-  margin: 0;
-  padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-lg);
-  font-size: var(--fs-xs);
-  z-index: 2;
+  margin: 0; padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-lg); font-size: var(--fs-xs);
+  pointer-events: auto;
 }
 .notice { color: var(--success); background: var(--success-soft); border: 1px solid var(--success-soft); }
 .error { color: var(--danger); background: var(--danger-soft); border: 1px solid var(--border-danger); }
 .summary {
-  position: absolute;
-  right: var(--sp-2);
-  bottom: var(--sp-2);
-  width: min(420px, 92%);
-  max-height: 40%;
+  position: absolute; right: var(--sp-2); bottom: var(--sp-2);
+  width: min(420px, 46%); max-height: 42%;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
+  display: flex; flex-direction: column; gap: var(--sp-1);
   padding: var(--sp-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-lg);
-  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle); border-radius: var(--r-lg);
+  background: var(--bg-elevated); pointer-events: auto;
 }
 .summary-title { font-size: var(--fs-sm); color: var(--text-strong); }
 .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .rows li { font-size: var(--fs-xs); color: var(--text-secondary); }
 .btn {
-  font: inherit;
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
-  background: none;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-pill);
-  padding: 2px var(--sp-2);
-  cursor: pointer;
-  pointer-events: auto;
+  font: inherit; font-size: var(--fs-xs); color: var(--text-secondary);
+  background: none; border: 1px solid var(--border-subtle);
+  border-radius: var(--r-pill); padding: 2px var(--sp-2);
+  cursor: pointer; pointer-events: auto;
 }
 .btn:hover { color: var(--text-strong); border-color: var(--border-strong); }
-.btn:disabled { opacity: 0.5; cursor: default; }
+.btn:disabled { opacity: .5; cursor: default; }
 .btn.primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 .btn.primary:hover { background: var(--accent-hover); color: var(--on-accent); }
 .btn.quiet { border-color: transparent; }

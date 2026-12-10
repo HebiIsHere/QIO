@@ -258,6 +258,9 @@ class IntentSpec(BaseModel):
     expected: str = Field(min_length=1, max_length=MAX_EXPECTED_CHARS)
     basis: list[IntentBasisRef] = Field(default_factory=list, max_length=MAX_REF_IDS)
     scope: IntentScope = Field(default_factory=IntentScope)
+    #: 可选落点锚点：relative 指向一张依据卡（成果放在它旁边），absolute 是板面坐标点。
+    #: 只影响意图卡/成果卡的显示落点，不参与授权与执行语义。
+    position: Position | None = None
     depends_on: list[DependencyRef] = Field(default_factory=list, max_length=MAX_REF_IDS)
     conflicts_with: list[DependencyRef] = Field(default_factory=list, max_length=MAX_REF_IDS)
 

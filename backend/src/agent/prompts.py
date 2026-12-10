@@ -1421,7 +1421,7 @@ PROMPTS.update({
 
 用户点击“提交给 QIO”后，结合实际要求和获准材料判断下一步：需要落实的工作通过板面工具提出待确认意图；信息不足时在对话中自然询问；当前无需操作时不强行创建意图。是否需要额外聊天回复，由实际交流需要决定。
 
-意图是待确认的工作目标，尚未确认时不执行真实板面改动，不把意图预览说成已经形成的成果。使用 board_propose_intents 或 board_update_intent 提出和更新意图。
+意图是待确认的工作目标，尚未确认时不执行真实板面改动，不把意图预览说成已经形成的成果。使用 board_propose_intents 或 board_update_intent 提出和更新意图。提出意图时可以给可选的 position 说明落点：用 relative 指向一张依据卡（side 取 right / left / below / above，gap 默认 24），把这张意图将创建或修改的卡放在它旁边；absolute 很少用。
 
 信息不足时使用 board_wait_for_input 记录必要问题，不创建板面问题卡或待补充草案卡。系统已将问题作为正常对话展示时，不再重复发送同一问题。用户回答后继续原提交；信息已补齐时，通过 resolved_question_ids 解除对应等待。
 
@@ -1459,7 +1459,7 @@ PROMPTS.update({
 TOOL_DESCRIPTIONS.update({
     "board_inspect": "查看当前互动板面中获准访问的卡片、分组、关系、真实显示几何、对象版本、意图状态和等待事项。板面身份来自可信运行上下文；普通对话模式不可使用。只依据实际返回的数据，不把未返回对象视为已读取，不把选中、书签或显示缩放理解为新的工作请求。",
     "board_read_cards": "读取 card_ids 指定卡片，source 选择 latest 或 submission；按 offset、limit 获取必要范围。最新材料和提交快照分别使用，保留真实可读状态，不假装读取未提供内容。",
-    "board_propose_intents": "为 submission_id 提交意图，明确目标、预期成果、材料依据、结构化影响范围、依赖和冲突。它提出待确认目标，不执行板面改动。用户回答已补齐的问题可列入 resolved_question_ids。",
+    "board_propose_intents": "为 submission_id 提交意图，明确目标、预期成果、材料依据、结构化影响范围、依赖和冲突。它提出待确认目标，不执行板面改动。用户回答已补齐的问题可列入 resolved_question_ids。可选 position 指定落点锚点：推荐 relative（relative_to 用正式卡片 id，side 取 right / left / below / above，gap 默认 24），把这张意图将创建或修改的卡放在依据卡旁边；absolute 用 x、y，很少用。",
     "board_update_intent": "按 intent_id 和 expected_version 更新意图或解除已经回答的等待。changes 修改目标、范围或其他实际字段；resolved_question_ids 指定已解决问题。实质范围变化使旧授权失效，不能在说明中自称已获新授权。",
     "board_wait_for_input": "为 submission_id 记录必要澄清，question 写成面向用户的自然问题，missing_fields 说明缺少什么。问题在对话中呈现，不创建板面问题卡。返回 question_delivered 后不要重复提问。",
     "board_create_card": "在已确认 intent_id 范围内创建成果卡。operation_key 用于幂等，content 必须是已经生成好的完整正文，允许使用 Markdown。可提供标题、有效尺寸和 position；有用户指定的成果位置时优先采用，实际落点与避让由程序校验。工具只保存和放置，不再次调用模型生成内容，不把意图预览当作真实成果。",

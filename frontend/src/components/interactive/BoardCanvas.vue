@@ -920,10 +920,10 @@ const displayCards = computed<BoardCardModel[]>(() => {
  * 折叠卡按折叠后的 60 高算（BoardCard 折叠时只画一条标题行，不占整卡高度）。
  * 只发布显示态，不进板面状态、不参与任何写回。
  */
-const overlayObstacleRects = computed<Array<{ x: number; y: number; w: number; h: number }>>(() =>
+const overlayCardFrames = computed<Array<{ id: string; x: number; y: number; w: number; h: number }>>(() =>
   displayCards.value.map((card) => {
     const rect = displayRect(card);
-    return { x: rect.x, y: rect.y, w: rect.w, h: card.folded ? Math.min(60, rect.h) : rect.h };
+    return { id: card.id, x: rect.x, y: rect.y, w: rect.w, h: card.folded ? Math.min(60, rect.h) : rect.h };
   }),
 );
 
@@ -2066,6 +2066,8 @@ function insideScrollable(target: EventTarget | null): boolean {
 }
 
 function onSurfacePointerDown(event: PointerEvent) {
+  // 用户自己上手了：叠层请求的平滑平移立刻停下（手比动画优先）
+  cancelPanAnim();
   if (event.button !== 0 && event.button !== 1) return;
   if (isBoardInteractive(event.target) || insideScrollable(event.target)) return;
   // 输入框 / 可编辑内容里按下不启动板面操作（空格正常输入）
@@ -3951,6 +3953,72 @@ function onKeyUp(event: KeyboardEvent) {
   if (event.code === "Space" || event.key === " ") spaceDown.value = false;
 }
 
+/* ---- 叠层请求的视野平移（点屏外意图的水滴箭头） ---------------------------
+   只改查看状态，不碰板面内容；用 rAF 逐帧插值 + 前端统一的 ease-1 曲线
+   （cubic-bezier(.2,.8,.24,1)），所以是「非线性平滑」而不是瞬移。 */
+let panAnimFrame = 0;
+
+function cancelPanAnim(): void {
+  if (!panAnimFrame) return;
+  cancelAnimationFrame(panAnimFrame);
+  panAnimFrame = 0;
+}
+
+/** cubic-bezier 求值（Newton 迭代），与 CSS 的 --ease-1 同一条曲线。 */
+function easeValue(t: number): number {
+  const p1x = 0.2;
+  const p1y = 0.8;
+  const p2x = 0.24;
+  const p2y = 1;
+  const calc = (u: number, a1: number, a2: number): number =>
+    ((1 - 3 * a2 + 3 * a1) * u + (3 * a2 - 6 * a1)) * u * u + 3 * a1 * u;
+  const slope = (u: number, a1: number, a2: number): number =>
+    3 * (1 - 3 * a2 + 3 * a1) * u * u + 2 * (3 * a2 - 6 * a1) * u + 3 * a1;
+  let u = t;
+  for (let i = 0; i < 6; i += 1) {
+    const s = slope(u, p1x, p2x);
+    if (!s) break;
+    u -= (calc(u, p1x, p2x) - t) / s;
+  }
+  return calc(u, p1y, p2y);
+}
+
+function animateViewTo(target: { x: number; y: number; scale: number }, ms: number): void {
+  cancelPanAnim();
+  const from = { x: finiteNumber(view.value.x), y: finiteNumber(view.value.y), scale: safeScale(view.value.scale) };
+  const to = { x: finiteNumber(target.x), y: finiteNumber(target.y), scale: safeScale(target.scale) };
+  const start = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const duration = Math.max(0, ms);
+  if (!duration) {
+    view.value = { ...view.value, ...to };
+    return;
+  }
+  const step = (): void => {
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const p = Math.min(1, (now - start) / duration);
+    const e = easeValue(p);
+    view.value = {
+      ...view.value,
+      x: from.x + (to.x - from.x) * e,
+      y: from.y + (to.y - from.y) * e,
+      scale: from.scale + (to.scale - from.scale) * e,
+    };
+    panAnimFrame = p < 1 ? requestAnimationFrame(step) : 0;
+  };
+  panAnimFrame = requestAnimationFrame(step);
+}
+
+/** 叠层通过 window 事件请求移动视野（与 locate-card 同一模式：只发显示态）。 */
+function onPanViewRequest(event: Event): void {
+  const detail = (event as CustomEvent<{ x?: unknown; y?: unknown; scale?: unknown; ms?: unknown }>).detail ?? {};
+  const x = finiteNumber(detail.x);
+  const y = finiteNumber(detail.y);
+  const scale = finiteNumber(detail.scale);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  const ms = Math.max(0, finiteNumber(detail.ms));
+  animateViewTo({ x, y, scale: Number.isFinite(scale) && scale > 0 ? scale : safeScale(view.value.scale) }, ms);
+}
+
 // --- 生命周期 -------------------------------------------------------------
 
 onMounted(() => {
@@ -3965,6 +4033,7 @@ onMounted(() => {
   document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("qio:interactive:locate-preview", onLocatePreview as EventListener);
   window.addEventListener("qio:interactive:locate-card", onLocateCard as EventListener);
+  window.addEventListener("qio:interactive:pan-view", onPanViewRequest as EventListener);
   // 「查看全部」：工具栏 / 更多菜单发事件，视野由画布自己算（它知道可用区与遮挡）
   window.addEventListener("qio:interactive:view-all", onViewAllEvent as EventListener);
   // 工具栏宿主自己的尺寸变化（窗口 / 布局变化）也要重新定位
@@ -3994,6 +4063,8 @@ onBeforeUnmount(() => {
   document.removeEventListener("visibilitychange", onVisibilityChange);
   window.removeEventListener("qio:interactive:locate-preview", onLocatePreview as EventListener);
   window.removeEventListener("qio:interactive:locate-card", onLocateCard as EventListener);
+  window.removeEventListener("qio:interactive:pan-view", onPanViewRequest as EventListener);
+  cancelPanAnim();
   window.removeEventListener("qio:interactive:view-all", onViewAllEvent as EventListener);
   detachPointerListeners();
   // 卸载时同样复位：组件已经不在了，临时按键状态不许残留（20）
@@ -4180,7 +4251,7 @@ onBeforeUnmount(() => {
             :scale="scaleSafe"
             :width="visibleWorld.w"
             :height="visibleWorld.h"
-            :obstacles="overlayObstacleRects"
+            :obstacles="overlayCardFrames"
             :area="overlaySafeArea"
           />
 
@@ -4236,6 +4307,22 @@ onBeforeUnmount(() => {
           />
         </div>
       </div>
+
+      <!--
+        屏幕空间叠层（不随画布缩放 / 平移）：虚拟意图层用它画卡片、
+        屏外指向标记、卡片工具栏、详情与提示 —— 这些都必须是恒定尺寸的 UI，
+        不能挂在会 scale 的 .board-surface 里。
+        传 view / scale / cards：卡片按板面坐标自己复制一份 translate+scale；
+        cards 是含 id 的卡片真实外框（锚点、避让、屏外判定都用它）。
+      -->
+      <slot
+        name="screen-overlay"
+        :view="view"
+        :scale="scaleSafe"
+        :width="visibleWorld.w"
+        :height="visibleWorld.h"
+        :cards="overlayCardFrames"
+      />
 
       <!--
         工具栏宿主：**独立、不缩放**的浮层容器，与 .board-viewport 并列（在 .board-main 里），

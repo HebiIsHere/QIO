@@ -233,25 +233,23 @@ describe("IntentLayer：两张意图卡不再叠死", () => {
     wrapper.unmount();
   });
 
-  it("可用区域：卡片被夹进可用区，层内矩形跟着可用区走（不被对话窗口压住）", () => {
-    const area = { x: 40, y: 20, w: 600, h: 400 };
-    const needle = mountLayer([view({ intent_id: "i1", display: { x: 900, y: 700 } })], { area });
-    const section = needle.find('[data-im="intent-layer"]');
-    expect(section.attributes("style")).toContain("left: 40px");
-    expect(section.attributes("style")).toContain("top: 20px");
-    expect(section.attributes("style")).toContain("width: 600px");
-    expect(section.attributes("style")).toContain("height: 400px");
-    // 首选点 (900,700) 在可用区之外 → 夹进右下角；卡片坐标相对本层左上角，所以要减掉原点
-    const rect = rectOf(cardOf(needle, "i1").element);
-    expect(rect.x).toBe(area.w - CARD.w);
-    expect(rect.y).toBe(area.h - CARD.h);
-    needle.unmount();
+  it("P2 锚点：意图卡落在依据卡旁边（不是网格兜底、也不夹进视口）", () => {
+    const target = { id: "c_target", x: 500, y: 400, w: 300, h: 200 };
+    const wrapper = mountLayer(
+      [view({ intent_id: "i1", anchor: { card_id: "c_target", side: "right", gap: 24 } })],
+      { cards: [target] },
+    );
+    const rect = rectOf(cardOf(wrapper, "i1").element);
+    expect(rect.x, "右边 = 依据卡右边缘 + 间距").toBe(500 + 300 + 24);
+    expect(rect.y).toBeGreaterThanOrEqual(400);
+    expect(overlaps(rect, target)).toBe(false);
+    wrapper.unmount();
   });
 
-  it("压住板面卡片的意图卡会挪到卡片外（obstacles 生效）", () => {
-    const obstacle = { x: 300, y: 200, w: 340, h: 220 };
+  it("压住板面卡片的意图卡会挪到卡片外（cards 避让生效）", () => {
+    const obstacle = { id: "c1", x: 300, y: 200, w: 340, h: 220 };
     const wrapper = mountLayer([view({ intent_id: "i1", display: { x: 320, y: 210 } })], {
-      obstacles: [obstacle],
+      cards: [obstacle],
     });
     const rect = rectOf(cardOf(wrapper, "i1").element);
     expect(overlaps(rect, obstacle)).toBe(false);
@@ -259,9 +257,9 @@ describe("IntentLayer：两张意图卡不再叠死", () => {
   });
 
   it("拖动中的卡跟着手走：障碍物不让路（pinned），松手仍交回 display-change", async () => {
-    const obstacle = { x: 200, y: 100, w: 400, h: 400 };
+    const obstacle = { id: "c1", x: 200, y: 100, w: 400, h: 400 };
     const wrapper = mountLayer([view({ intent_id: "i1", display: { x: 200, y: 100 } })], {
-      obstacles: [obstacle],
+      cards: [obstacle],
     });
     const card = cardOf(wrapper, "i1");
     const start = rectOf(card.element);

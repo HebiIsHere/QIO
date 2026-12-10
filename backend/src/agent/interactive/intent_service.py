@@ -196,6 +196,33 @@ def _refs_payload(refs: Iterable[Any]) -> list[dict[str, str]]:
     return out
 
 
+def _display_payload(spec: Any) -> dict[str, Any]:
+    """意图落点（display 列）的持久化形状。
+
+    * 未提供 position：`{}`（与旧行为相同，前端按既有规则摆放）；
+    * relative：`{"kind": "relative", "relative_to": <卡 id>, "side": ..., "gap": ...}`；
+    * absolute：`{"kind": "absolute", "x": ..., "y": ...}`。
+
+    显示位置不属于材料/授权语义：只写 display 列，不推进 version 或授权快照。
+    """
+    position = getattr(spec, "position", None)
+    if position is None:
+        return {}
+    if str(getattr(position, "kind", "")) == "relative":
+        gap = getattr(position, "gap", None)
+        return {
+            "kind": "relative",
+            "relative_to": str(getattr(position, "relative_to", "") or ""),
+            "side": str(getattr(position, "side", "") or "right"),
+            "gap": float(24.0 if gap is None else gap),
+        }
+    return {
+        "kind": "absolute",
+        "x": float(getattr(position, "x")),
+        "y": float(getattr(position, "y")),
+    }
+
+
 # -- 意图视图 ---------------------------------------------------------------
 
 
@@ -415,6 +442,45 @@ def _authorization_facts(conn: sqlite3.Connection, row: sqlite3.Row) -> tuple[bo
     return True, _authorization_changes(conn, row, snapshot=snapshot)
 
 
+#: relative 锚点允许的方向（与 tool_models.Position 的 side 枚举同源）。
+_RELATIVE_SIDES: tuple[str, ...] = ("right", "left", "below", "above")
+#: 前端拖拽写入 `{x, y}` 之外的 relative 锚点默认间距。
+_DEFAULT_ANCHOR_GAP = 24.0
+
+
+def _display_and_anchor(raw: Any) -> tuple[dict[str, float] | None, dict[str, Any] | None]:
+    """解析 display 列 → (display, anchor)，两者互斥；损坏 / 未知形状一律 None。
+
+    * 有限数 `{x, y}`（前端拖拽写入，以及 absolute 提案）：display = 点，anchor = None；
+    * `kind == relative`：display = None，anchor = {card_id, side, gap}；
+    * 其余（空 / 损坏 / 未知 kind）：两者都 None，不猜坐标。
+    """
+    if not isinstance(raw, dict) or not raw:
+        return None, None
+    try:
+        x = float(raw.get("x"))
+        y = float(raw.get("y"))
+    except (TypeError, ValueError):
+        x = y = None
+    if x is not None and y is not None and math.isfinite(x) and math.isfinite(y):
+        return {"x": x, "y": y}, None
+    if str(raw.get("kind") or "") == "relative":
+        relative_to = str(raw.get("relative_to") or "").strip()
+        if not relative_to:
+            return None, None
+        side = str(raw.get("side") or "right")
+        if side not in _RELATIVE_SIDES:
+            side = "right"
+        try:
+            gap = float(24.0 if raw.get("gap") is None else raw.get("gap"))
+        except (TypeError, ValueError):
+            gap = _DEFAULT_ANCHOR_GAP
+        if not math.isfinite(gap) or gap < 0:
+            gap = _DEFAULT_ANCHOR_GAP
+        return None, {"card_id": relative_to, "side": side, "gap": gap}
+    return None, None
+
+
 def _intent_view(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     intent_id = str(row["id"])
     operations = _operations(conn, intent_id)
@@ -431,12 +497,7 @@ def _intent_view(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     authorization = _loads(_row_value(row, "authorization", "{}"), {})
     authorization_invalidated, authorization_changes = _authorization_facts(conn, row)
     raw_display = _loads(_row_value(row, "display", "{}"), {})
-    display = None
-    if isinstance(raw_display, dict) and raw_display:
-        try:
-            display = {"x": float(raw_display.get("x")), "y": float(raw_display.get("y"))}
-        except (TypeError, ValueError):
-            display = None
+    display, anchor = _display_and_anchor(raw_display)
     return {
         "intent_id": intent_id,
         "board_id": str(row["board_id"]),
@@ -466,6 +527,8 @@ def _intent_view(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
         "summary": str(row["summary"] or ""),
         "attempt": int(_row_value(row, "attempt", 0) or 0),
         "display": display,
+        # 意图提案给出的相对锚点（前端把意图卡放在依据卡旁边）；拖拽覆盖后为 None。
+        "anchor": anchor,
         "retry": retry_state(conn, intent_id),
         "operations_summary": _operation_summary(operations),
         "created_at": str(row["created_at"]),
@@ -1099,15 +1162,16 @@ def _insert_intent(
     intent_id = models.new_id("i")
     stamp = _now()
     scope = _scope_payload(spec)
+    display = _display_payload(spec)
     conn.execute(
         "INSERT INTO board_intents ("
         " id, board_id, submission_id, title, summary, status, preview, impact,"
         " depends_on, conflicts_with, conflict_key, material_refs, progress, applied,"
         " revert, reason, demo, created_at, updated_at, goal, expected, operations,"
         " basis, intent_key, understanding_id, client_ref, version, scope,"
-        " authorization, outcome, attempt, finished_at"
+        " authorization, outcome, attempt, finished_at, display"
         ") VALUES (?, ?, ?, ?, '', ?, '{}', '{}', ?, ?, '', '[]', '{}', '{}', '{}', '',"
-        " 0, ?, ?, ?, ?, '[]', ?, '', '', ?, 1, ?, '{}', '', 0, NULL)",
+        " 0, ?, ?, ?, ?, '[]', ?, '', '', ?, 1, ?, '{}', '', 0, NULL, ?)",
         (
             intent_id,
             board_id,
@@ -1123,6 +1187,7 @@ def _insert_intent(
             _dumps([ref.model_dump(mode="json") for ref in spec.basis]),
             spec.client_ref,
             _dumps(scope),
+            _dumps(display),
         ),
     )
     row = _get_row(conn, intent_id)

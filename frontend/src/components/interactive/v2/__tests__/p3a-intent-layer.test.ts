@@ -388,12 +388,14 @@ describe("IntentLayer：虚拟外观 / 选中 / 拖动 / 确认 / 恢复", () =>
       view({ intent_id: "i2", status: "needs_update" }),
       view({ intent_id: "i3", status: "awaiting_confirmation" }),
     ]);
-    expect(wrapper.find('[data-im="intent-batch-confirm"]').attributes("disabled")).toBeDefined();
+    // B2：批量按钮只在勾选 ≥2 条时出现（不常驻、不占位）
+    expect(wrapper.find('[data-im="intent-batch-confirm"]').exists()).toBe(false);
     for (const id of ["i1", "i3"]) {
       await cardOf(wrapper, id).find('[data-im="intent-check"]').setValue(true);
     }
     await flushPromises();
     const button = wrapper.find('[data-im="intent-batch-confirm"]');
+    expect(button.exists(), "勾满两条后出现批次按钮").toBe(true);
     expect(button.attributes("disabled")).toBeUndefined();
     expect(wrapper.find('[data-im="intent-batch-hint"]').text()).toContain("已选 2");
     await button.trigger("click");
@@ -484,4 +486,3 @@ describe("BoardPreviewLayer：display 位置按 intent_id 平移预览", () => {
     shifted.unmount();
   });
 });
-
