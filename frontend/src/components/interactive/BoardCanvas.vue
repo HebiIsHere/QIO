@@ -914,6 +914,32 @@ const displayCards = computed<BoardCardModel[]>(() => {
 });
 
 /**
+ * 叠层避让用的**卡片矩形**（板面坐标）：随 overlay 插槽发布，让虚拟意图层绕开正式卡片。
+ *
+ * 与渲染同一份几何（displayCards：含拖动中的实时坐标与组缩放预览），
+ * 折叠卡按折叠后的 60 高算（BoardCard 折叠时只画一条标题行，不占整卡高度）。
+ * 只发布显示态，不进板面状态、不参与任何写回。
+ */
+const overlayObstacleRects = computed<Array<{ x: number; y: number; w: number; h: number }>>(() =>
+  displayCards.value.map((card) => {
+    const rect = displayRect(card);
+    return { x: rect.x, y: rect.y, w: rect.w, h: card.folded ? Math.min(60, rect.h) : rect.h };
+  }),
+);
+
+/**
+ * 叠层**可用区域**（板面坐标）：与「添加」菜单、展开阅读读同一份「用户真的看得到 / 点得到」的区域
+ * （已扣自绘标题栏、底部工具栏、对话窗口、审批浮层）。
+ * 虚拟意图层挂在这块区域里，卡片就不会被对话窗口或工具栏压住。
+ */
+const overlaySafeArea = computed(() => ({
+  x: boardRegion.value.origin.x,
+  y: boardRegion.value.origin.y,
+  w: boardRegion.value.size.w,
+  h: boardRegion.value.size.h,
+}));
+
+/**
  * 组框也走**显示坐标**：组框的存储外框来自成员**正式位置**（board.ts 的 reflowGroup 口径），
  * 卡片被拖动 / 预览尺寸之后必须跟着重算 —— 否则框不住成员，读起来像是「分组变了」。
  *
@@ -4149,7 +4175,14 @@ onBeforeUnmount(() => {
           />
 
           <!-- 虚拟意图层等板面坐标系叠层：由页面注入，随画布一起缩放/平移。 -->
-          <slot name="overlay" :scale="scaleSafe" :width="visibleWorld.w" :height="visibleWorld.h" />
+          <slot
+            name="overlay"
+            :scale="scaleSafe"
+            :width="visibleWorld.w"
+            :height="visibleWorld.h"
+            :obstacles="overlayObstacleRects"
+            :area="overlaySafeArea"
+          />
 
             <div v-if="rectSelect" class="select-rect" :style="rectStyle"></div>
         </div>

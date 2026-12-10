@@ -125,10 +125,11 @@ export function intentDisplayMap(
 export function placeIntentDisplayAvoidingOverlap(
   preferred: IntentDisplayPoint,
   cardSize: { w: number; h: number } = DEFAULT_INTENT_CARD_SIZE,
-  bounds: { w: number; h: number } = { w: 0, h: 0 },
+  bounds: IntentDisplayBounds = { w: 0, h: 0 },
   occupied: ReadonlyArray<{ x: number; y: number; w: number; h: number }> = [],
   step = 24,
   rings = 24,
+  fallbackBounds: IntentDisplayBounds | null = null,
 ): IntentDisplayPoint {
   const base = clampIntentDisplay(preferred, bounds, cardSize);
   const w = Math.max(1, finiteNumber(cardSize?.w) ?? DEFAULT_INTENT_CARD_SIZE.w);
@@ -148,43 +149,161 @@ export function placeIntentDisplayAvoidingOverlap(
   if (!hits(base.x, base.y)) return base;
 
   /* 由内向外找：每圈看一个十字（右/左/下/上），先近后远，夹进板面范围后再判一次重叠。 */
-  for (let ring = 1; ring <= maxRings; ring += 1) {
-    const d = ring * gap;
-    const candidates: Array<{ x: number; y: number }> = [
-      { x: base.x + d, y: base.y },
-      { x: base.x - d, y: base.y },
-      { x: base.x, y: base.y + d },
-      { x: base.x, y: base.y - d },
-      { x: base.x + d, y: base.y + d },
-      { x: base.x - d, y: base.y + d },
-      { x: base.x + d, y: base.y - d },
-      { x: base.x - d, y: base.y - d },
-    ];
-    for (const candidate of candidates) {
-      const spot = clampIntentDisplay(candidate, bounds, cardSize);
-      if (!hits(spot.x, spot.y)) return spot;
+  const search = (searchBounds: IntentDisplayBounds, start: IntentDisplayPoint): IntentDisplayPoint | null => {
+    for (let ring = 1; ring <= maxRings; ring += 1) {
+      const d = ring * gap;
+      const candidates: Array<{ x: number; y: number }> = [
+        { x: start.x + d, y: start.y },
+        { x: start.x - d, y: start.y },
+        { x: start.x, y: start.y + d },
+        { x: start.x, y: start.y - d },
+        { x: start.x + d, y: start.y + d },
+        { x: start.x - d, y: start.y + d },
+        { x: start.x + d, y: start.y - d },
+        { x: start.x - d, y: start.y - d },
+      ];
+      for (const candidate of candidates) {
+        const spot = clampIntentDisplay(candidate, searchBounds, cardSize);
+        if (!hits(spot.x, spot.y)) return spot;
+      }
+    }
+    return null;
+  };
+
+  const inBounds = search(bounds, base);
+  if (inBounds) return inBounds;
+
+  /**
+   * 可用区里真的放不下（例如对话窗口拉得很高、这块区域比卡还矮）：
+   * 退回**整块板面**再找一次 —— 宁可让卡被面板盖住一部分，也不让两张卡叠成一张
+   * （重叠 = 两张都读不出来，被盖住至少收面板就能看见）。仍是找不到才回到首选点。
+   */
+  if (fallbackBounds) {
+    const fallbackW = Math.max(0, finiteNumber(fallbackBounds?.w) ?? 0);
+    const fallbackH = Math.max(0, finiteNumber(fallbackBounds?.h) ?? 0);
+    if (fallbackW > 0 && fallbackH > 0) {
+      const wideBase = clampIntentDisplay(preferred, fallbackBounds, cardSize);
+      if (!hits(wideBase.x, wideBase.y)) return wideBase;
+      const wide = search(fallbackBounds, wideBase);
+      if (wide) return wide;
     }
   }
   return base;
 }
 
+/** 一张待落位的意图卡（IntentLayer 渲染用的最小输入）。 */
+export interface IntentPlacementInput {
+  id: string;
+  /** 首选点：QIO 给的 / 持久化的 / 拖动中的（板面坐标）。 */
+  point: IntentDisplayPoint;
+  /**
+   * 用户正在拖动这张卡：位置由手决定，不被算法挪开，反过来作为别张卡的障碍。
+   * 手比算法优先——拖到哪就画到哪，只有别的卡要让开。
+   */
+  pinned?: boolean;
+}
+
+export interface IntentPlacementRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** 意图卡这一帧的真实落点表（intent_id → 板面坐标）。 */
+export function placeIntentDisplaysAvoidingOverlap(
+  items: readonly IntentPlacementInput[],
+  cardSize: { w: number; h: number } = DEFAULT_INTENT_CARD_SIZE,
+  bounds: IntentDisplayBounds = { w: 0, h: 0 },
+  obstacles: readonly IntentPlacementRect[] = [],
+  step = 24,
+  rings = 40,
+  fallbackBounds: IntentDisplayBounds | null = null,
+): Record<string, IntentDisplayPoint> {
+  const size = {
+    w: Math.max(1, finiteNumber(cardSize?.w) ?? DEFAULT_INTENT_CARD_SIZE.w),
+    h: Math.max(1, finiteNumber(cardSize?.h) ?? DEFAULT_INTENT_CARD_SIZE.h),
+  };
+  /** 已被占住的地方：板面卡片（障碍）+ 本层已经落位的意图卡。 */
+  const occupied: IntentPlacementRect[] = [];
+  for (const other of obstacles ?? []) {
+    const x = finiteNumber(other?.x);
+    const y = finiteNumber(other?.y);
+    const w = Math.max(0, finiteNumber(other?.w) ?? 0);
+    const h = Math.max(0, finiteNumber(other?.h) ?? 0);
+    if (x === null || y === null || w <= 0 || h <= 0) continue;
+    occupied.push({ x, y, w, h });
+  }
+
+  const unique: IntentPlacementInput[] = [];
+  const seen = new Set<string>();
+  for (const item of items ?? []) {
+    if (!item || typeof item.id !== "string" || !item.id) continue;
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    unique.push(item);
+  }
+
+  /**
+   * 量不到可用区域（jsdom / 还没挂载 / 首帧宽度为 0）时**不做任何挪动**：
+   * 没有几何就谈不上「最近空位」，硬夹只会把卡片全压到原点。
+   * 这正是接线前的老行为 —— 有几何才解析。
+   */
+  const boundsW = Math.max(0, finiteNumber(bounds?.w) ?? 0);
+  const boundsH = Math.max(0, finiteNumber(bounds?.h) ?? 0);
+  const boundsUsable = boundsW > 0 && boundsH > 0;
+
+  const out: Record<string, IntentDisplayPoint> = {};
+  const put = (item: IntentPlacementInput, avoid: boolean): void => {
+    const spot = !boundsUsable
+      ? {
+          x: Math.round(finiteNumber(item.point?.x) ?? 0),
+          y: Math.round(finiteNumber(item.point?.y) ?? 0),
+        }
+      : avoid
+        ? placeIntentDisplayAvoidingOverlap(item.point, size, bounds, occupied, step, rings, fallbackBounds)
+        : clampIntentDisplay(item.point, bounds, size);
+    out[item.id] = spot;
+    occupied.push({ x: spot.x, y: spot.y, w: size.w, h: size.h });
+  };
+  // 第一轮：拖动中的卡先行落位（手决定位置，别的卡绕开它）
+  for (const item of unique) if (item.pinned) put(item, false);
+  // 第二轮：其余按输入顺序解析，先到先占，后到的挪到最近空位
+  for (const item of unique) if (!item.pinned) put(item, true);
+  return out;
+}
+
+/**
+ * 意图卡允许落下的矩形（板面坐标）：`x` / `y` 可省略（= 从板面原点算），
+ * `w` / `h` 是这块区域的尺寸。传「可用区域」时卡片就不会跑到对话窗口下面。
+ */
+export interface IntentDisplayBounds {
+  x?: number;
+  y?: number;
+  w: number;
+  h: number;
+}
+
 /** 拖动后钳进板面范围：不把虚拟卡拖到看不见的地方，也不产生 NaN。 */
 export function clampIntentDisplay(
   point: IntentDisplayPoint,
-  bounds: { w: number; h: number },
+  bounds: IntentDisplayBounds,
   cardSize: { w: number; h: number } = DEFAULT_INTENT_CARD_SIZE,
 ): IntentDisplayPoint {
+  const left = finiteNumber(bounds?.x) ?? 0;
+  const top = finiteNumber(bounds?.y) ?? 0;
   const width = Math.max(0, finiteNumber(bounds?.w) ?? 0);
   const height = Math.max(0, finiteNumber(bounds?.h) ?? 0);
   const cardW = Math.max(1, finiteNumber(cardSize?.w) ?? DEFAULT_INTENT_CARD_SIZE.w);
   const cardH = Math.max(1, finiteNumber(cardSize?.h) ?? DEFAULT_INTENT_CARD_SIZE.h);
-  const x = finiteNumber(point?.x) ?? 0;
-  const y = finiteNumber(point?.y) ?? 0;
-  const maxX = Math.max(0, width - cardW);
-  const maxY = Math.max(0, height - cardH);
+  const x = finiteNumber(point?.x) ?? left;
+  const y = finiteNumber(point?.y) ?? top;
+  // 区域比卡还小时，右下界不能小于左上界（否则会被夹成负值 / 越界）
+  const maxX = Math.max(left, left + width - cardW);
+  const maxY = Math.max(top, top + height - cardH);
   return {
-    x: Math.round(Math.max(0, Math.min(maxX, x))),
-    y: Math.round(Math.max(0, Math.min(maxY, y))),
+    x: Math.round(Math.max(left, Math.min(maxX, x))),
+    y: Math.round(Math.max(top, Math.min(maxY, y))),
   };
 }
 
@@ -193,7 +312,7 @@ export function dragIntentDisplay(
   start: IntentDisplayPoint,
   screenDelta: { dx: number; dy: number },
   options: {
-    bounds: { w: number; h: number };
+    bounds: IntentDisplayBounds;
     scale?: number;
     cardSize?: { w: number; h: number };
   },

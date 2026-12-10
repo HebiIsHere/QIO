@@ -990,7 +990,7 @@ const boardSize = computed(() => {
             :inert="boardReadOnly || switchActive || undefined"
             @material-preview="onMaterialPreview"
           >
-            <template #overlay="{ scale, width, height }">
+            <template #overlay="{ scale, width, height, obstacles, area }">
               <IntentLayer
                 v-if="intentViews.length"
                 :views="intentViews"
@@ -998,6 +998,8 @@ const boardSize = computed(() => {
                 :width="width"
                 :height="height"
                 :scale="scale"
+                :obstacles="obstacles"
+                :area="area"
                 :display-overrides="displayOverrides"
                 :display-states="displayStates"
                 :facts-stale="intentReadFailed"

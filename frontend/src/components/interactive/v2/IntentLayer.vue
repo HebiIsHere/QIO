@@ -32,12 +32,14 @@ import {
   intentProgressText,
   authorizationNotice,
   partialConfirmView,
+  placeIntentDisplaysAvoidingOverlap,
   recoveryFacts,
   recoveryResultText,
   selectedConfirmIds,
   summarizeConfirm,
   type ConfirmSummary,
   type IntentDisplayPoint,
+  type IntentPlacementRect,
   type IntentViewWithDisplay,
   type RecoveryFacts,
   DEFAULT_INTENT_CARD_SIZE,
@@ -70,6 +72,18 @@ const props = withDefaults(
      */
     factsStale?: boolean;
     factsError?: string | null;
+    /**
+     * 已占用的矩形（板面坐标）：板面正式卡片的真实外框。
+     * 落点解析时绕开它们，虚拟卡就不会整张压在材料卡上看不清也点不到。
+     * 拖动中的意图卡自己不受约束（手比算法优先）。
+     */
+    obstacles?: IntentPlacementRect[];
+    /**
+     * 意图卡可以落在的**可用区域**（板面坐标）：板面已扣掉标题栏 / 底部工具栏 / 对话窗口。
+     * 不传就按 width/height 从板面原点算满幅（旧行为，测试与既有调用不变）。
+     * 传了之后卡片既不会跑到对话窗口下面，层内的提示 / 详情 / 结果面板也跟着贴在可用区里。
+     */
+    area?: { x: number; y: number; w: number; h: number } | null;
   }>(),
   {
     boardId: "",
@@ -80,6 +94,8 @@ const props = withDefaults(
     displayStates: null,
     factsStale: false,
     factsError: null,
+    obstacles: () => [],
+    area: null,
   },
 );
 
@@ -140,9 +156,62 @@ const summary = ref<ConfirmSummary | null>(null);
 const recoveryTargetId = ref("");
 const recovery = ref<RecoveryFacts | null>(null);
 
-const displays = computed<Record<string, IntentDisplayPoint>>(() =>
-  intentDisplayMap(props.views, { ...(props.displayOverrides ?? {}), ...dragPoint.value }),
-);
+/**
+ * 本层的矩形（板面坐标）：默认满幅；父级给了可用区域就用它。
+ *
+ * 为什么不是 inset:0：本层挂在 .board-surface 里，而那一层是 0×0 的锚点层（尺寸由卡片
+ * 自己决定）。0×0 的包含块会让层里的百分比 / 收缩自适应全部塌掉 —— 提示条挤成一字一行、
+ * 详情面板只有 26×18 点不到。这里给出真实宽高，层内每一块才有可用的参照。
+ */
+const layerArea = computed<{ x: number; y: number; w: number; h: number }>(() => {
+  const area = props.area;
+  const x = finiteOr(area?.x, 0);
+  const y = finiteOr(area?.y, 0);
+  const w = finiteOr(area?.w, 0);
+  const h = finiteOr(area?.h, 0);
+  if (w > 0 && h > 0) return { x, y, w, h };
+  return { x: 0, y: 0, w: Math.max(0, finiteOr(props.width, 0)), h: Math.max(0, finiteOr(props.height, 0)) };
+});
+
+const layerStyle = computed(() => ({
+  left: layerArea.value.x + "px",
+  top: layerArea.value.y + "px",
+  width: layerArea.value.w + "px",
+  height: layerArea.value.h + "px",
+}));
+
+function finiteOr(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+/**
+ * 这一帧每张意图卡画在哪。
+ *
+ * 首选点（持久化 display / 父级覆盖 / 拖动中的临时点）只是「打算放哪」：
+ * 真正画出来之前过一次**落点解析**——压住板面卡片或另一张意图卡就挪到最近空位。
+ * 拖动中的那张 pinned（手决定它，别的卡绕开它），所以拖动时不会跟算法打架。
+ */
+const displays = computed<Record<string, IntentDisplayPoint>>(() => {
+  const raw = intentDisplayMap(props.views, { ...(props.displayOverrides ?? {}), ...dragPoint.value });
+  const items = (props.views ?? [])
+    .filter((view) => view && typeof view.intent_id === "string" && view.intent_id)
+    .map((view) => ({
+      id: view.intent_id,
+      point: raw[view.intent_id] ?? { x: 0, y: 0 },
+      pinned: Boolean(dragPoint.value[view.intent_id]),
+    }));
+  const placed = placeIntentDisplaysAvoidingOverlap(
+    items,
+    DEFAULT_INTENT_CARD_SIZE,
+    layerArea.value,
+    props.obstacles ?? [],
+    24,
+    40,
+    // 可用区里放不下时退回整块板面：宁可被面板盖住，也不让两张卡叠成一张
+    { x: 0, y: 0, w: Math.max(0, finiteOr(props.width, 0)), h: Math.max(0, finiteOr(props.height, 0)) },
+  );
+  return { ...raw, ...placed };
+});
 
 /** 这张卡的位置保存状态（没有 = 已确认；pending / failed 由页面权威状态给出）。 */
 function displayStateOf(intentId: string): { phase: string; error?: string | null } | null {
@@ -282,7 +351,7 @@ function onPointerMove(event: PointerEvent): void {
   dragPoint.value = {
     ...dragPoint.value,
     [state.intentId]: dragIntentDisplay(state.startDisplay, { dx, dy }, {
-      bounds: { w: props.width, h: props.height },
+      bounds: layerArea.value,
       scale: props.scale,
       cardSize: DEFAULT_INTENT_CARD_SIZE,
     }),
@@ -546,7 +615,13 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
 </script>
 
 <template>
-  <section class="intent-layer" data-im="intent-layer" aria-label="虚拟意图（确认前不执行）">
+  <section
+    class="intent-layer"
+    data-im="intent-layer"
+    aria-label="虚拟意图（确认前不执行）"
+    :style="layerStyle"
+    :data-area="layerArea.x + ',' + layerArea.y + ',' + layerArea.w + ',' + layerArea.h"
+  >
     <p class="layer-hint" data-im="intent-layer-hint">
       虚拟意图（虚线）：确认前不执行真实板面改动；拖动只改预览位置，成果落点以服务端为准。
     </p>
@@ -578,7 +653,7 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
         :key="item.view.intent_id"
         class="virtual-intent"
         :class="[item.tone, { selected: selected === item.view.intent_id }]"
-        :style="{ left: item.display.x + 'px', top: item.display.y + 'px', width: DEFAULT_INTENT_CARD_SIZE.w + 'px', minHeight: DEFAULT_INTENT_CARD_SIZE.h + 'px' }"
+        :style="{ left: item.display.x - layerArea.x + 'px', top: item.display.y - layerArea.y + 'px', width: DEFAULT_INTENT_CARD_SIZE.w + 'px', minHeight: DEFAULT_INTENT_CARD_SIZE.h + 'px' }"
         data-im="virtual-intent"
         data-virtual="1"
         :data-intent-id="item.view.intent_id"
@@ -789,7 +864,12 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
 <style scoped>
 .intent-layer {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  /*
+    尺寸 / 原点由行内 style 给（可用区域，板面坐标）。
+    这里绝不用 inset:0：父级 .board-surface 是 0×0 锚点层，百分比与收缩自适应会全塌。
+  */
   pointer-events: none; /* 整层不挡正式卡片；只有虚拟卡与详情可交互 */
   z-index: 26;
   font-family: var(--sans);
