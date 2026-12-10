@@ -59,14 +59,12 @@ describe("工具栏密度与窄窗口重排", () => {
 });
 
 describe("入口可达", () => {
-  it("保存前的影响预判失败 / 确认过期有一次可达的重试入口（重新预判并保存）", () => {
-    expect(submitCluster).toContain('data-im="submit-recheck"');
-    expect(submitCluster).toContain("store.saveNow()");
-    // 没有错误时不许凭空占一行（humanizeFailure(null) 会返回「没有拿到失败原因」）
-    expect(submitCluster).toContain("const raw = store.impactCheckError;");
-    expect(submitCluster).toMatch(/return raw \? humanizeFailure/);
-  });
-
+  /*
+   * 2026-12-09：提交区说明区整块移除，旧的「影响预判被挡 → 原位重新预判并保存」
+   * 入口（data-im="submit-recheck"）已删除；预判失败后的重试入口改在页面影响确认层
+   * （ImpactConfirmLayer 的 impact-confirm-retry，已有 i2v2 / q46 用例覆盖）。
+   * 这里不再守提交区源码里的入口。
+   */
   it("关闭态卡片也能看到并处理本机 / 草稿异常（不必先点「编辑」）", () => {
     expect(boardCard).toContain("draftLocalRemovalErrorFor");
     expect(boardCard).toContain("cardDraftNeedsAttention");

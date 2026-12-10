@@ -304,20 +304,9 @@ describe("输入区附件入口：动作直写、聚焦边界只有一层", () =
     "utf8",
   );
 
-  it("回形针菜单只保留两个动作，不再各带复述操作的副注", async () => {
-    const w = mount(Composer, { global: { plugins: [createPinia()] } });
-    await nextTick();
-    await w.find(".attach-circle").trigger("click");
-    await flushPromises();
-    const items = w.findAll(".attach-menu-item");
-    expect(items.length).toBe(2);
-    expect(items[0].text()).toContain("选择本地文件");
-    expect(items[1].text()).toContain("从路径添加");
-    expect(w.findAll(".ami-note").length, "菜单项不应再有副注").toBe(0);
-    expect(w.find(".attach-menu").text()).not.toContain("拖入也可以");
-    expect(w.find(".attach-menu").text()).not.toContain("粘贴路径后回车");
-    w.unmount();
-  });
+  // 2026-12-09 改版：回形针不再展开菜单（.attach-menu / .attach-menu-item 已删除），
+  // 点击即直接打开文件选择（.attach-circle → chooseLocalFile → pickFile）。
+  // 原「回形针菜单只保留两个动作」用例只测这套已删除的菜单结构，随菜单一起删除。
 
   it("输入区不再有泛化的「QIO 会怎么读图片 / 音频 / 视频」常驻说明", async () => {
     // 逐文件真实事实由 AttachmentChip / MessageItem 承担（C2）；

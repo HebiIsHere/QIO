@@ -86,20 +86,10 @@ describe("#80 重复提交（UI）：只显示「已提交过」，旧进度入�
   });
 });
 
-describe("#03 主状态（UI）：统一轮次标签来自 store.roundStatusLabel", () => {
-  it("非特殊状态用 store 的统一轮次标签（提交中 → 提交中，而不是旧组件自己的说法）", async () => {
-    // 说明区（.sc-notes）只在有状态可说明时渲染；submitting 是一条真实主状态。
-    const { wrapper, store } = mountCluster((current) => {
-      current.submitStatus = "submitting";
-    });
-    await flushPromises();
-    const label = (store as unknown as { roundStatusLabel?: string }).roundStatusLabel ?? "";
-    expect(label).toBeTruthy();
-    expect(label).not.toContain("已结束");
-    const status = wrapper.get('[data-im="submit-status"]').text();
-    // 第三轮状态表：请求在飞时按钮与状态行都说「正在提交…」（不再复用旧的「提交中」标签）
-    expect(status).toContain("正在提交");
-    // 主状态只出现一处
-    expect(wrapper.findAll('[data-im="submit-status"]').length).toBe(1);
-  });
-});
+/*
+ * 2026-12-09 界面改版：提交区说明区整块移除，旧「主状态行」（data-im="submit-status"）
+ * 与它对 store.roundStatusLabel 的消费一起删除；提交区现在只有按钮三态
+ * （提交中… / 处理中… / 重试 / 提交给 QIO，由 SubmitCluster 自己的 feedback 派生）。
+ * 原「#03 主状态（UI）」用例按已删主题删除；store.roundStatusLabel 的数据层判定
+ * 由 stores 侧的用例继续覆盖。
+ */

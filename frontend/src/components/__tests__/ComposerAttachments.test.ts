@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   relocateAttachment: vi.fn(),
   restorePendingAttachments: vi.fn(),
   savePendingAttachments: vi.fn(),
+  /** 是否模拟桌面壳（真实路径入口：pickLocalPath 拿真实路径，而不是浏览器字节上传）。 */
+  desktopShell: { value: false },
 }));
 
 vi.mock("../../services/api", () => ({
@@ -44,7 +46,7 @@ vi.mock("../../services/attachments", async (importOriginal) => {
     relocateAttachment: mocks.relocateAttachment,
     restorePendingAttachments: mocks.restorePendingAttachments,
     savePendingAttachments: mocks.savePendingAttachments,
-    isDesktopShell: () => false,
+    isDesktopShell: () => mocks.desktopShell.value,
   };
 });
 
@@ -97,27 +99,28 @@ async function chooseFiles(w: VueWrapper, ...names: string[]) {
   await flushPromises();
 }
 
-/** 打开胶囊内的回形针菜单（v3：附件与路径都收进这一个圆形图标按钮）。 */
-async function openAttachMenu(w: VueWrapper) {
+/**
+ * 桌面端真实路径入口（2026-12-09 改版后唯一的真实路径入口）：
+ * 点胶囊内的回形针（.attach-circle）→ pickFile 走原生选择器 pickLocalPath → 登记真实路径。
+ * 浏览器回退（文件选择 / 字节上传）见 chooseFiles。
+ */
+async function attachViaDesktopPicker(w: VueWrapper, path: string) {
+  mocks.desktopShell.value = true;
+  mocks.pickLocalPath.mockResolvedValueOnce(path as never);
   await w.find(".attach-circle").trigger("click");
-  await flushPromises();
-}
-
-/** 真实路径入口：回形针菜单 → 从路径添加 → 粘贴路径后回车。 */
-async function pastePath(w: VueWrapper, path: string) {
-  await openAttachMenu(w);
-  const item = w.findAll(".attach-menu-item").find((b) => b.text().includes("从路径添加"));
-  expect(item, "回形针菜单里没有「从路径添加」").toBeTruthy();
-  await item!.trigger("click");
-  await flushPromises();
-  await w.find(".path-input").setValue(path);
-  await w.find(".path-input").trigger("keydown.enter");
   await flushPromises();
 }
 
 beforeEach(() => {
   localStorage.clear();
-  for (const key of Object.keys(mocks) as (keyof typeof mocks)[]) mocks[key].mockReset();
+  for (const key of Object.keys(mocks) as (keyof typeof mocks)[]) {
+    const value: unknown = mocks[key];
+    // vi.fn() 是 function；desktopShell 这类纯对象没有 mockReset，必须跳过。
+    if (typeof value === "function" && "mockReset" in value) {
+      (value as unknown as { mockReset: () => void }).mockReset();
+    }
+  }
+  mocks.desktopShell.value = false;
   mocks.removeAttachment.mockResolvedValue(undefined as never);
   mocks.pickLocalPath.mockResolvedValue(null as never);
   mocks.onPathDrop.mockResolvedValue(null as never);
@@ -154,10 +157,10 @@ describe("Composer 附件入口", () => {
     w.unmount();
   });
 
-  it("路径输入：粘贴本地路径走真实路径登记（不是字节上传）", async () => {
+  it("桌面端：选择本地文件走真实路径登记（不是字节上传）", async () => {
     mocks.waitUntilSettled.mockResolvedValue(ref({ name: "报告.docx", state: "ready" }));
     const { w } = await mountComposer();
-    await pastePath(w, "D:\\tmp\\报告.docx");
+    await attachViaDesktopPicker(w, "D:\\tmp\\报告.docx");
 
     // R9 源引用：真实路径登记必须声明来源（桌面选择），后端据此不复制内容、只记引用。
     expect(mocks.prepareAttachment).toHaveBeenCalledWith("D:\\tmp\\报告.docx", {
@@ -173,8 +176,10 @@ describe("Composer 附件入口", () => {
     const pinia = freshPinia();
     const { sendMock } = stubSend(true);
     const { w } = await mountComposer(pinia);
+    // 字节上传（浏览器回退）同样能产生「准备中」的待发附件，入口不再是已删除的路径菜单。
+    mocks.uploadAttachment.mockResolvedValueOnce(ref({ name: "还在复制.bin", state: "prepared" }));
     mocks.waitUntilSettled.mockImplementation(async (item: AttachmentRef) => item); // 一直准备中
-    await pastePath(w, "D:\\tmp\\还在复制.bin");
+    await chooseFiles(w, "还在复制.bin");
 
     await w.find("textarea").setValue("这条消息带着还在准备的附件");
     await w.find(".send-btn").trigger("click");
@@ -193,10 +198,13 @@ describe("Composer 附件入口", () => {
     const pinia = freshPinia();
     const { sendMock } = stubSend(true);
     const { w } = await mountComposer(pinia);
+    mocks.uploadAttachment.mockResolvedValueOnce(
+      ref({ name: "坏的.bin", state: "failed", error: "磁盘空间不足：无法保存副本" }),
+    );
     mocks.waitUntilSettled.mockResolvedValue(
       ref({ name: "坏的.bin", state: "failed", error: "磁盘空间不足：无法保存副本" }),
     );
-    await pastePath(w, "D:\\tmp\\坏的.bin");
+    await chooseFiles(w, "坏的.bin");
     expect(w.find(".chip").text()).toContain("准备失败");
     // 完整原因走统一用途说明（QTip），不再挂原生 title
     expect(w.find(".chip").attributes("title")).toBeUndefined();
@@ -292,7 +300,7 @@ describe("Composer 附件入口", () => {
   it("登记失败：说清原因且不产生假 chip（原文件不会被动）", async () => {
     mocks.prepareAttachment.mockRejectedValueOnce(new Error("找不到这个文件：C:\\fakepath\\x.txt"));
     const { w } = await mountComposer();
-    await pastePath(w, "C:\\fakepath\\x.txt");
+    await attachViaDesktopPicker(w, "C:\\fakepath\\x.txt");
 
     expect(w.find(".chip").exists()).toBe(false);
     expect(w.find(".attach-error").text()).toContain("没有登记成功");
@@ -373,7 +381,7 @@ describe("Composer 附件入口", () => {
   it("浏览器里重新定位：没有原生选择器时退回粘贴真实路径，回车走 relocate", async () => {
     mocks.waitUntilSettled.mockResolvedValue(ref({ name: "丢了.txt", state: "missing" }));
     const { w } = await mountComposer();
-    await pastePath(w, "D:\\tmp\\丢了.txt");
+    await chooseFiles(w, "丢了.txt");
     expect(w.find(".chip").text()).toContain("文件不在原位");
 
     await w.find(".chip .act.locate").trigger("click");

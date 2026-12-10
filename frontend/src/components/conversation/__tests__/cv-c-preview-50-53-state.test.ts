@@ -245,7 +245,20 @@ describe("文案 1：标题只留一次「只读」，关标签提示用「关�
     seedTabs();
     const wrapper = await mountPanel();
     const close = wrapper.findAll(".pv-tab-close")[0];
-    close.element.dispatchEvent(new Event("focusin"));
+    const closeEl = close.element as HTMLElement;
+
+    // 2026-12-09 起焦点说明只对**键盘聚焦**（:focus-visible）立即显示：
+    // 程序性 focusin（jsdom 里 matches(':focus-visible') 恒为 false）不得自己弹。
+    closeEl.dispatchEvent(new Event("focusin"));
+    await flushPromises();
+    expect(tipState.text, "程序性聚焦不应自己弹说明").toBe("");
+
+    // jsdom 不实现 :focus-visible（matches 恒 false）：显式模拟键盘聚焦后，
+    // 提示内容仍然走统一用途说明浮层（不是原生 title）。
+    const originalMatches = closeEl.matches.bind(closeEl);
+    closeEl.matches = (selector: string) =>
+      selector === ":focus-visible" ? true : originalMatches(selector);
+    closeEl.dispatchEvent(new Event("focusin"));
     await flushPromises();
     expect(tipState.text).toBe("关闭预览");
     wrapper.unmount();

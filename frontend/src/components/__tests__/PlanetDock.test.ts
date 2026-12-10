@@ -131,7 +131,17 @@ describe("进入/退出星球时清理入口用途说明（#37）", () => {
       expect(tipState.open).toBe(true);
       hideTip();
 
-      // 聚焦也能重新出现（键盘路径）
+      // 2026-12-09 起焦点说明只对**键盘聚焦**（:focus-visible）立即显示：
+      // 程序性 focusin（jsdom 里 matches(':focus-visible') 恒为 false）不得自己弹。
+      await dock.trigger("focusin");
+      expect(tipState.open, "程序性聚焦不应自己弹说明").toBe(false);
+
+      // 聚焦也能重新出现（键盘路径）：jsdom 不实现 :focus-visible（matches 恒 false），
+      // 显式模拟键盘聚焦后再触发 focusin。
+      const dockEl = dock.element as HTMLElement;
+      const originalMatches = dockEl.matches.bind(dockEl);
+      dockEl.matches = (selector: string) =>
+        selector === ":focus-visible" ? true : originalMatches(selector);
       await dock.trigger("focusin");
       expect(tipState.open).toBe(true);
 

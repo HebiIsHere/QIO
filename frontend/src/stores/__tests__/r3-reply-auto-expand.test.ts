@@ -421,7 +421,9 @@ describe("本轮受理记录绑定本次提交：历史 lastSubmission 不抢占
     const pinia = getActivePinia();
     const wrapper = mount(SubmitCluster, { global: { plugins: [pinia!] } });
     await flushPromises();
+    // 2026-12-09：提交区只剩三态按钮 + aria-label；「已收到回复」这一事实由 aria-label 承载
     const submitText = () => wrapper.get('[data-im="submit"]').text();
+    const submitAria = () => wrapper.get('[data-im="submit"]').attributes("aria-label") ?? "";
 
     await store.submit();
     await flushPromises();
@@ -433,14 +435,15 @@ describe("本轮受理记录绑定本次提交：历史 lastSubmission 不抢占
     expect(store.roundReplyTurnId, "本轮回复只认第二笔的 turnId").toBe("turn_second");
     expect(store.roundReplySeen, "第一笔的回复不算第二笔已回复").toBe(false);
     expect(store.roundStatus, "第二笔的进度从自己的已受理开始").toBe("queued");
-    expect(submitText(), "查证命中后先显示处理中").toBe("已提交，处理中…");
+    expect(submitText(), "查证命中后先显示处理中").toBe("处理中…");
 
     session.messages = [
       { role: "assistant", content: "第一笔的回复", turnId: "turn_first" },
       { role: "assistant", content: "第二笔的首段回复", turnId: "turn_second" },
     ] as never;
     await flushPromises();
-    expect(submitText(), "第二笔自己的首段回复到达").toBe("已收到回复");
+    expect(submitAria(), "第二笔自己的首段回复到达").toContain("已收到回复");
+    expect(submitText(), "首段回复到达后按钮不再停在进行中").toBe("提交给 QIO");
 
     session.turnFacts = {
       turn_first: { turnId: "turn_first", status: "completed" },
@@ -448,7 +451,7 @@ describe("本轮受理记录绑定本次提交：历史 lastSubmission 不抢占
     } as never;
     await flushPromises();
     expect(submitText(), "第二笔自己的结束事件到达后进入终态").toBe("提交给 QIO");
-    expect(wrapper.get('[data-im="submit-status"]').text()).toBe("本次提交：已提交");
+    expect(submitAria(), "结束事件到达后不再声称「已收到回复」").not.toContain("已收到回复");
     expect(imApi.submitBoard, "查证与回复都没有重复 POST").toHaveBeenCalledTimes(2);
     wrapper.unmount();
   });

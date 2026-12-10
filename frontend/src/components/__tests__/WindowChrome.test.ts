@@ -383,6 +383,19 @@ describe("窗口控制语义", () => {
       await nextTick();
       await nextTick();
       expect(document.querySelector('[role="tooltip"]')).toBeNull();
+
+      // 2026-12-09 起焦点说明只对**键盘聚焦**（:focus-visible）立即显示：
+      // 程序性 focusin（jsdom 里 matches(':focus-visible') 恒为 false）不得自己弹。
+      button.dispatchEvent(new Event("focusin"));
+      await nextTick();
+      await nextTick();
+      expect(document.querySelector('[role="tooltip"]'), "程序性聚焦不应自己弹说明").toBeNull();
+
+      // jsdom 不实现 :focus-visible（matches 恒 false）：显式模拟键盘聚焦后，
+      // 「键盘聚焦立即出现」这条仍然成立，覆盖不丢。
+      const originalMatches = button.matches.bind(button);
+      button.matches = (selector: string) =>
+        selector === ":focus-visible" ? true : originalMatches(selector);
       button.dispatchEvent(new Event("focusin"));
       await nextTick();
       await nextTick();

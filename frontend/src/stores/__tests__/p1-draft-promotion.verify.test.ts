@@ -401,37 +401,18 @@ describe("(d) 没有草稿可提升时行为不变", () => {
 /* ==========================================================================
  * (4) 组件级：用户可见文案
  * ======================================================================== */
-describe("(4) 提交区的用户可见说明", () => {
+describe("(4) 提交区的用户可见说明（2026-12-09 改版后）", () => {
   async function mountCluster(): Promise<ReturnType<typeof mount>> {
     const wrapper = mount(SubmitCluster, { attachTo: document.body });
     await flushPromises();
     return wrapper;
   }
 
-  it("【组件】有草稿随提交生效时给出条数与解释；没有草稿时这句不出现", async () => {
-    fakeServer([card("c1", "")]);
-    const store = useInteractiveStore();
-    await store.load();
-    await flushPromises();
-    store.setDraft(CARD_KEY, "为什么链路不可用？");
-    await flushPromises();
+  /* 2026-12-09：提交区说明区整块删除，「N 条未点完成编辑的文字已随提交生效」
+     这句用户可见说明也随之删除（store.promotedDraftsCount 的数据层行为仍由上面 (a)-(c) 覆盖）。
+     原【组件】有草稿时的条数/解释用例按已删主题删除；下方只保留「没有草稿时不许凭空声称」。 */
 
-    const wrapper = await mountCluster();
-    // 提交前不该提前声称「已随提交生效」
-    expect(wrapper.find('[data-im="submit-draft-promoted"]').exists()).toBe(false);
-
-    await wrapper.find('[data-im="submit"]').trigger("click");
-    await flushPromises();
-
-    const promoted = wrapper.find('[data-im="submit-draft-promoted"]');
-    expect(promoted.exists(), "提交后没有说明有文字随提交生效：用户会以为自己的输入没了").toBe(true);
-    expect(promoted.text(), "没有说清条数").toContain("1");
-    expect(promoted.text()).toContain("未点完成编辑");
-    expect(promoted.text()).toMatch(/已(随|在)本次提交生效/);
-    wrapper.unmount();
-  });
-
-  it("【组件】没有草稿可提升时，提交区文案与今天逐字一致", async () => {
+  it("【组件】没有草稿可提升时，提交区不声称任何文字随提交生效", async () => {
     fakeServer([card("c1", "正式正文")]);
     const store = useInteractiveStore();
     await store.load();
@@ -446,12 +427,14 @@ describe("(4) 提交区的用户可见说明", () => {
     await flushPromises();
 
     expect(store.promotedDraftsCount, "没有草稿就不该有任何提升记录").toBe(0);
+    // 提交区不再有旧面板 / 范围行，也没有任何「提升 / 随提交生效」的说法
+    expect(wrapper.find('[data-im="visible-range"]').exists()).toBe(false);
     expect(wrapper.find('[data-im="submit-draft-promoted"]').exists()).toBe(false);
     expect(wrapper.find('[data-im="submit-draft-not-promoted"]').exists()).toBe(false);
-    // 第三轮：范围行与对象清单已删除；提交后的真实状态仍在提交区原位
-    expect(wrapper.find('[data-im="visible-range"]').exists()).toBe(false);
-    expect(wrapper.find('[data-im="submit-cluster"]').text()).toContain("已提交");
-    expect(wrapper.find('[data-im="submit"]').text()).toContain("已提交");
+    expect(wrapper.text()).not.toContain("未点完成编辑");
+    expect(wrapper.text()).not.toContain("随本次提交生效");
+    // 提交成功后按三态推进到「处理中…」（受理回执已到、等待 QIO 回复）
+    expect(wrapper.get('[data-im="submit"]').text()).toBe("处理中…");
     wrapper.unmount();
   });
 });

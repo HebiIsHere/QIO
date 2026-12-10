@@ -111,12 +111,12 @@ describe("#15/#86 底部操作区：轻量操作行 + 胶囊输入；唯一开�
     expect(leverTag).toContain('class="ic-lever"');
   });
 
-  it("板面「添加」与事项入口是两个用途（画布工具 vs 会话事项），事项收在工具栏里", () => {
+  it("板面「添加」与事项入口是两个用途（画布工具 vs 会话事项），事项回到输入框左上方", () => {
     expect(view).toContain("<template #toolbar>");
-    // 事项入口从输入区搬到板面工具栏（「添加」左边），对话面板不再渲染入口行
-    expect(conversation).not.toContain("<ComposerEntries");
-    expect(toolbar).toContain("<ComposerEntries");
-    expect(toolbar).toContain("compact");
+    // 2026-12-09：事项从板面工具栏回到对话面板的输入框左上方（InteractiveConversation 渲染 ComposerEntries）
+    expect(conversation).toContain("<ComposerEntries");
+    expect(conversation).toContain('context="interactive"');
+    expect(toolbar).not.toContain("<ComposerEntries");
     expect(view).toContain(":extra-entries=\"recoveryEntries\"");
   });
 });
@@ -221,11 +221,12 @@ describe("#40 Esc 收起最上层可关闭的非模态面板（不清草稿、�
 });
 
 describe("#03/#13/#80/#81 提交区主状态与门禁（数据由 i-state 提供，UI 只消费）", () => {
-  it("#03 提交进度只在提交按钮与唯一状态行呈现", () => {
+  it("#03 提交进度只在提交按钮上呈现（2026-12-09 起提交区没有第二处状态行）", () => {
     expect(submit).toContain("const feedback = computed");
     expect(submit).toContain("store.roundStatus");
-    expect(count(submit, 'data-im="submit-status"')).toBe(1);
     expect(count(submit, 'data-im="submit"')).toBe(1);
+    expect(submit).toContain("data-submit-feedback");
+    expect(submit).not.toContain('data-im="submit-status"');
   });
 
   it("#13 无有效内容时仍由 store 门禁禁用提交并说明原因", () => {
@@ -234,22 +235,22 @@ describe("#03/#13/#80/#81 提交区主状态与门禁（数据由 i-state 提供
     expect(submit).toContain("没有可提交的有效改动");
   });
 
-  it("#80 重复提交显示「已提交过」，不再有旧进度面板入口", () => {
-    expect(submit).toContain('data-im="submit-duplicate"');
-    expect(submit).toContain("已提交过");
+  it("#80 重复提交不再常驻状态卡（2026-12-09 定稿）；旧进度面板入口不回来", () => {
+    // 2026-12-09 用户要求：重复提交没有新动作，整块说明区不再渲染（提交按钮照常可用）。
+    expect(submit).not.toContain('data-im="submit-duplicate"');
+    expect(submit).not.toContain('data-im="submit-status"');
     expect(submit).not.toContain("查看原进度");
     expect(submit).not.toContain("submit-result-panel");
   });
 
-  it("#81 回执待确认：一行短状态 +「查提交结果」，不再有详情面板", () => {
-    expect(submit).toContain("提交结果待确认，改动已保留");
-    expect(submit).toContain("查提交结果");
+  it("#81 回执待确认：板面上方提示区一行短状态 + 按钮「重试」，不再有详情面板", () => {
+    // 2026-12-09：提交区的状态行删除；待确认与「不会重复提交」由页面提示区
+    // （InteractiveView.submitNotice，data-im="submit-notice"）承担，提交按钮变为「重试」。
+    expect(view).toContain("提交结果待确认");
+    expect(view).toContain("不会重复提交");
+    expect(submit).toContain('return "重试";');
     expect(submit).not.toContain('data-im="submit-unknown-details"');
-    const unknownBlock = submit.slice(
-      submit.indexOf('data-im="submit-unknown"'),
-      submit.indexOf('data-im="submit-duplicate"'),
-    );
-    expect(unknownBlock).not.toContain("submit-unknown-refresh");
+    expect(submit).not.toContain("查提交结果");
   });
 });
 
@@ -263,19 +264,20 @@ describe("#76 操作行透明、按钮独立（不再给工具栏套整条胶囊
 });
 
 describe("#41 旧「上次提交结果 / 本次改动」面板已删除", () => {
-  it("读取三态与重试入口不再出现在提交区；理解重试仍从这次提交快照恢复", () => {
+  it("读取三态与重试入口不再出现在提交区（理解重试入口随说明区一起删除）", () => {
     expect(submit).not.toContain('data-im="submit-last-read-error"');
     expect(submit).not.toContain('data-im="submit-last-result-empty"');
     expect(submit).not.toContain('data-im="submit-details-retry"');
-    expect(submit).toContain('data-im="understanding-retry"');
-    expect(submit).toContain("store.retryUnderstanding()");
+    expect(submit).not.toContain('data-im="understanding-retry"');
   });
 });
 
 describe("文案 1/2/3：回执/改动/详情", () => {
-  it("文案 1：待确认只写「提交结果待确认，改动已保留」；查证无记录用「暂未查到这次提交」", () => {
-    expect(submit).toContain("提交结果待确认，改动已保留");
-    // 查证无记录文案由 store（i-state）给出；UI 不改写。这里守住 UI 不自己拼旧文案。
+  it("文案 1：待确认由页面提示区写「提交结果待确认」；查证无记录文案仍由 store 给出", () => {
+    // 2026-12-09：提交区不再有状态行，待确认文案改由页面提示区（submitNotice）写。
+    expect(view).toContain("提交结果待确认");
+    // 查证无记录文案由 store（interactive/submission）给出，UI 不改写。
+    expect(read("interactive/submission.ts")).toContain("暂未查到这次提交");
     expect(submit).not.toContain("查证受理结果（按请求身份）");
   });
 
