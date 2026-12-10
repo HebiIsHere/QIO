@@ -501,3 +501,29 @@ describe("BoardPreviewLayer：display 位置按 intent_id 平移预览", () => {
     shifted.unmount();
   });
 });
+describe("板上只画还需要处理的意图（2026-12-10 用户返修）", () => {
+  it("completed / cancelled / rejected 不再出现意图卡与详情；部分完成仍在", () => {
+    const wrapper = mountLayer([
+      view({ intent_id: "i_done", status: "completed" }),
+      view({ intent_id: "i_cancel", status: "cancelled" }),
+      view({ intent_id: "i_reject", status: "rejected" }),
+      view({ intent_id: "i_partial", status: "partially_completed" }),
+    ]);
+    const ids = wrapper
+      .findAll('[data-im="virtual-intent"]')
+      .map((card) => card.attributes("data-intent-id"));
+    expect(ids).toEqual(["i_partial"]);
+    expect(wrapper.find('[data-im="intent-detail"]').exists()).toBe(false);
+    // 选中已结束的意图也不能再打开详情（它没有卡）
+    wrapper.unmount();
+  });
+
+  it("选中已结束的意图时不渲染详情（避免「已完成」详情挂在板上）", () => {
+    const wrapper = mountLayer([view({ intent_id: "i_done", status: "completed" })], {
+      selectedId: "i_done",
+    });
+    expect(wrapper.findAll('[data-im="virtual-intent"]').length).toBe(0);
+    expect(wrapper.find('[data-im="intent-detail"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});

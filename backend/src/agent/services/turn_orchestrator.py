@@ -2361,7 +2361,11 @@ class TurnOrchestrator:
                 # 成功轮：只关闭真的 completed 的意图；failed / paused 仍保留重试系列。
                 placeholders = ", ".join("?" for _ in intent_ids)
                 rows = conn.execute(
-                    "SELECT id, status FROM board_intents WHERE id IN (" + placeholders + ")",
+                    # outcome 用于区分「模型本轮自己声明的 failed/partial」与「对账出来的未收口」：
+                    # 前者是模型的最终判断，不再自动重试（否则同一个阻塞被反复烧轮）。
+                    "SELECT id, status, outcome FROM board_intents WHERE id IN ("
+                    + placeholders
+                    + ")",
                     tuple(intent_ids),
                 ).fetchall()
                 completed = [str(row["id"]) for row in rows if str(row["status"]) == "completed"]
@@ -2376,6 +2380,10 @@ class TurnOrchestrator:
                     if intent_id in completed:
                         continue
                     series = _intent_service.retry_state(conn, intent_id)
+                    # 模型已声明的结论（outcome 非空）不再自动重试；只有对账出来的未收口
+                    # （outcome 为空）才允许自动补一轮。
+                    declared = str(row["outcome"] or "").strip()
+                    retryable = not bool(declared)
                     if series is None:
                         if intent_status in ("failed", "partially_completed"):
                             _intent_service.record_retry_failure(
@@ -2384,6 +2392,7 @@ class TurnOrchestrator:
                                 intent_ids=[intent_id],
                                 reason="turn_ended_without_completion",
                                 turn_id=str(getattr(ctx, "turn_id", "") or ""),
+                                retryable=retryable,
                             )
                         continue
                     if intent_status in ("failed", "partially_completed"):
@@ -2393,6 +2402,7 @@ class TurnOrchestrator:
                             intent_ids=[intent_id],
                             reason="turn_ended_without_completion",
                             turn_id=str(getattr(ctx, "turn_id", "") or ""),
+                            retryable=retryable,
                         )
                     else:
                         _intent_service.release_retry(

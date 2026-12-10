@@ -71,7 +71,7 @@ def _approved_intent(conn, *, title: str = "整理材料", max_new_cards: int = 
     return intent_id
 
 
-def _applied_operation(conn, intent_id: str) -> str:
+def _applied_operation(conn, intent_id: str, *, result_id: str = "c_dinner") -> str:
     """落一条真实形状的 applied 账本（故障现场：成果卡已写进板面、意图没收口）。"""
     key = SUBMISSION + ":" + intent_id + ":create-dinner-card-v1"
     stamp = models.now_iso()
@@ -87,8 +87,8 @@ def _applied_operation(conn, intent_id: str) -> str:
             key,
             "hash-" + key,
             models.dumps({}),
-            models.dumps({"id": "c_dinner"}),
-            models.dumps({"card_id": "c_dinner"}),
+            models.dumps({"id": result_id}),
+            models.dumps({"card_id": result_id}),
             stamp,
             stamp,
         ),
@@ -119,8 +119,11 @@ def _snapshot_submission(conn) -> None:
 async def test_board_inspect_exposes_real_operation_ledger(env):
     conn, _app, tools = env
     intent_id = _approved_intent(conn)
-    key = _applied_operation(conn, intent_id)
+    # 先拍提交快照（A 版：只有材料卡），再在当前板面写入成果卡 —— 正是真实故障的形状：
+    # 成果在提交之后写进板面，A 版永远看不到它。
     _snapshot_submission(conn)
+    result_card = add_visible_card(conn, content="## 两套能直接做的")
+    key = _applied_operation(conn, intent_id, result_id=result_card)
     with bound(board_id=BOARD, submission_id=SUBMISSION):
         inspected = await tools["board_inspect"].run()
     assert inspected.ok is True, inspected
@@ -129,7 +132,15 @@ async def test_board_inspect_exposes_real_operation_ledger(env):
     assert [op["operation_key"] for op in ledger] == [key], ledger
     assert ledger[0]["action"] == "create_card"
     assert ledger[0]["status"] == "applied"
-    assert ledger[0]["result_id"] == "c_dinner"
+    assert ledger[0]["result_id"] == result_card
+    # A 版（cards）里没有成果卡；当前板面的核对视图必须如实说它还在
+    assert result_card not in {item["id"] for item in inspected.data["cards"]}
+    applied = inspected.data["current_board"]["applied_results"]
+    assert len(applied) == 1, applied
+    assert applied[0]["intent_id"] == intent_id
+    assert applied[0]["operation_key"] == key
+    assert applied[0]["result_id"] == result_card
+    assert applied[0]["present"] is True
 
 
 def test_finish_intent_reports_real_ledger_keys_when_guess_is_wrong(env):
@@ -171,6 +182,8 @@ def test_finish_intent_accepts_real_ledger_key(env):
     view = intent_service.get_intent(conn, BOARD, intent_id)
     assert view["status"] == "completed"
     assert view["operations_summary"]["applied"] == 1
+    # 完成声明必须把 progress 从「已恢复 / 已暂停」改成真实完成文案
+    assert "已完成" in str(_progress(conn, intent_id).get("text") or "")
 
 
 def _reconcile_like_success_turn(conn, intent_id: str) -> None:
@@ -282,3 +295,32 @@ def test_self_heal_does_not_touch_intent_with_active_turn(env):
         submission_module.release_intent_turns(
             conn, intent_ids=[intent_id], turn_id="turn_r3b_active", status="done"
         )
+
+def test_finish_intent_can_complete_from_partially_completed(env):
+    """真实故障的收口路径：意图已 partially_completed + 账本 applied，用真实键声明 completed。"""
+    conn, *_ = env
+    intent_id = _approved_intent(conn)
+    key = _applied_operation(conn, intent_id)
+    # 真实现场：recover 把 version 与 authorization.version 一起提到 v3；这里照同样形状构造
+    row = _row(conn, intent_id)
+    authorization = models.loads(row["authorization"], {}) or {}
+    authorization["version"] = 3
+    conn.execute(
+        "UPDATE board_intents SET status = 'partially_completed', version = 3, authorization = ?"
+        " WHERE id = ?",
+        (models.dumps(authorization), intent_id),
+    )
+    conn.commit()
+    declared = intent_service.finish_intent(
+        conn,
+        board_id=BOARD,
+        intent_id=intent_id,
+        expected_version=3,
+        outcome="completed",
+        summary="成果卡一直在板面上，按账本收口",
+        operation_keys=[key],
+    )
+    assert declared["ok"] is True, declared
+    view = intent_service.get_intent(conn, BOARD, intent_id)
+    assert view["status"] == "completed"
+    assert "已完成" in str(_progress(conn, intent_id).get("text") or "")

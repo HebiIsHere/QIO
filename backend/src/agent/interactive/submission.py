@@ -1789,6 +1789,11 @@ def interactive_turn_message(
     lines.append(
         "只执行这些已确认意图的未完成部分，保护用户后来编辑；不得重新提案、扩大范围或重复已完成操作。"
     )
+    lines.append(
+        "核对成果：board_inspect 的 cards 是提交当时的快照（A 版），提交之后写入的成果不在其中；"
+        "账本里已应用的操作是否已落地，看 current_board.applied_results（present/title/version），"
+        "不要因为快照里没有就认定成果不见了。"
+    )
     lines.append("真实结果必须通过 board_finish_intent 记录；没有工具核验不得声称完成。")
     return "\n".join(lines)
 

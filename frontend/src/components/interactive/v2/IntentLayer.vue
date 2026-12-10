@@ -312,8 +312,20 @@ onBeforeUnmount(() => {
 
 /* ---- 落点：锚点 → 真实位置 → 互相避让（不夹视口） ------------------------ */
 
+/*
+ * 板上只画「还需要用户处理」的意图。
+ * completed / cancelled / rejected 是已结束的结论：成果已经落板（或被取消 / 拒绝），
+ * 板上不该再留虚线意图卡与详情 —— 2026-12-10 用户返修：成果卡出现后意图卡与详情仍在。
+ * 历史仍可在「执行记录 / 恢复」里查，不靠这块浮层承担。
+ */
+const TERMINAL_FOR_BOARD = new Set(["completed", "cancelled", "rejected"]);
+function visibleOnBoard(view: IntentViewWithDisplay | null | undefined): boolean {
+  if (!view || typeof view.intent_id !== "string" || !view.intent_id) return false;
+  return !TERMINAL_FOR_BOARD.has(String(view.status ?? ""));
+}
+
 const displays = computed<Record<string, IntentDisplayPoint>>(() => {
-  const views = (props.views ?? []).filter((view) => view && typeof view.intent_id === "string" && view.intent_id);
+  const views = (props.views ?? []).filter(visibleOnBoard);
   const items = views.map((view) => ({
     id: view.intent_id,
     point: preferred.value[view.intent_id]?.point ?? { x: 0, y: 0 },
@@ -368,7 +380,7 @@ interface RenderedIntent {
 
 const rendered = computed<RenderedIntent[]>(() =>
   (props.views ?? [])
-    .filter((view) => view && typeof view.intent_id === "string" && view.intent_id)
+    .filter(visibleOnBoard)
     .map((view) => {
       const display = displays.value[view.intent_id] ?? { x: 0, y: 0 };
       const stored = readIntentDisplay(view);

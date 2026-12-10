@@ -304,3 +304,31 @@
   「已确认（等待执行）」变为「部分完成」，确认按钮消失。
 - **剩余**：已 applied 的结果仍需要一次模型轮按账本 finish 才能真正 completed 并让虚线卡消失；
   自愈只负责把真实状态说清楚，不代替模型声明完成。
+### D-16 成果卡在板上、意图却「并没有消失」：提交快照看不到提交后的成果 + 完成意图仍被画在板上（2026-12-10，用户返修）
+
+- **用户观察（D-15 修完后的下一次实测）**：点「恢复」后跑了 4 轮续作，意图卡仍显示「部分完成」、
+  详情不消失；D-15 的自愈只把状态说真（approved -> partially_completed），并没有让卡消失。
+- **第二个根因（真实库证据）**：
+  1) 续作轮的 `board_inspect` 按 **提交快照 A 版** 返回 cards（#28 口径：绑定提交只读提交当时内容），
+     而成果卡是**提交之后**写入当前板面的 -> A 版里永远没有它；
+  2) 模型因此判定「成果卡不见了」，调用 `board_finish_intent(partially_completed)`（真实结果卡
+     `c_1e05f10b6e58` 一直躺在当前板面 seq 76 里）；
+  3) 成功轮里 partial 被 Orchestrator 记成 `turn_ended_without_completion` 并**自动重试** ——
+     3 分钟连烧 4 轮、每轮都得出同一结论；
+  4) 即使意图真的 completed，`/intent-views` 仍返回这条已完成意图，IntentLayer 不过滤终态 ->
+     板上的虚线意图卡与详情永远存在。
+- **修复**：
+  - `board_inspect` 新增 `current_board.applied_results`：按账本里**已应用操作的结果 id** 查当前
+    保存板面，给出 `present/title/version`（只核对结果，不展开无关卡片）；工具说明与续作轮提示
+    都写明「A 版没有不代表成果丢了，看 current_board.applied_results」；
+  - `board_finish_intent` 完成声明同步写 progress 文案（「已完成：账本里 N 项写入已应用」/
+    「部分完成：…」），不再停在「已恢复…」「已暂停…」这类旧文案；
+  - 成功轮的重试判定区分「模型本轮自己声明的 failed/partial」（outcome 非空 -> 不再自动重试，
+    只留手动）与「对账出来的未收口」（outcome 为空 -> 允许自动补一轮），避免同一阻塞反复烧轮；
+  - IntentLayer 只画**还需要用户处理**的意图：completed / cancelled / rejected 不再渲染意图卡与
+    详情（历史仍可在执行记录 / 恢复里查）。
+- **真实环境闭环验证**（预览库，一次手动重试）：`board_inspect` 返回 current_board 中成果卡
+  present=true -> `board_read_cards` 读 A 版如实地 not_readable -> `board_finish_intent` 返回
+  `intent_completed`；意图状态 completed、progress「已完成：账本里 1 项写入已应用」；
+  页面 DOM 实测 `intentCards=0`、旧意图标题不再出现、成果卡仍在板上。
+  新增后端 `test_r3b_intent_ledger_reconcile.py` 扩到 9 例、前端 p3a 新增 2 例过滤用例。

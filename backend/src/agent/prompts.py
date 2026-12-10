@@ -1457,7 +1457,7 @@ PROMPTS.update({
 })
 
 TOOL_DESCRIPTIONS.update({
-    "board_inspect": "查看当前互动板面中获准访问的卡片、分组、关系、真实显示几何、对象版本、意图状态、等待事项和每个意图的操作账本（intents[].ledger：真实 operation_key、动作、状态、结果 id）。板面身份来自可信运行上下文；普通对话模式不可使用。只依据实际返回的数据，不把未返回对象视为已读取，不把选中、书签或显示缩放理解为新的工作请求。续作 / 恢复轮必须先看账本：已经 applied 的操作是真实结果，不要重复执行。",
+    "board_inspect": "查看当前互动板面中获准访问的卡片、分组、关系、真实显示几何、对象版本、意图状态、等待事项和每个意图的操作账本（intents[].ledger：真实 operation_key、动作、状态、结果 id）。板面身份来自可信运行上下文；普通对话模式不可使用。只依据实际返回的数据，不把未返回对象视为已读取，不把选中、书签或显示缩放理解为新的工作请求。续作 / 恢复轮必须先看账本：已经 applied 的操作是真实结果，不要重复执行。绑定提交时 cards 是提交当时的快照（A 版），提交后写入的成果不在其中；成果是否已落地看 current_board.applied_results（present/title/version），据此声明 completed 而不是凭快照断言成果丢失。",
     "board_read_cards": "读取 card_ids 指定卡片，source 选择 latest 或 submission；按 offset、limit 获取必要范围。最新材料和提交快照分别使用，保留真实可读状态，不假装读取未提供内容。",
     "board_propose_intents": "为 submission_id 提交意图，明确目标、预期成果、材料依据、结构化影响范围、依赖和冲突。它提出待确认目标，不执行板面改动。用户回答已补齐的问题可列入 resolved_question_ids。可选 position 指定落点锚点：推荐 relative（relative_to 用正式卡片 id，side 取 right / left / below / above，gap 默认 24），把这张意图将创建或修改的卡放在依据卡旁边；absolute 用 x、y，很少用。",
     "board_update_intent": "按 intent_id 和 expected_version 更新意图或解除已经回答的等待。changes 修改目标、范围或其他实际字段；resolved_question_ids 指定已解决问题。实质范围变化使旧授权失效，不能在说明中自称已获新授权。",

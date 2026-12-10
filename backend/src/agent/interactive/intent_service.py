@@ -2289,6 +2289,23 @@ def finish_intent(
                 "created_at": operation["updated_at"],
             }
         )
+    # 完成声明也要更新 progress 文案：否则界面还停在「已恢复…」「已暂停…」这类旧文案，
+    # 出现「部分完成」但进度写着别的状态的自相矛盾。只写真实账本条数，不编完成度。
+    current_progress = _loads(_row_value(row, "progress", "{}"), {})
+    progress_payload = (
+        {key: value for key, value in current_progress.items() if str(key).startswith("__")}
+        if isinstance(current_progress, dict)
+        else {}
+    )
+    progress_payload["done"] = len(applied)
+    progress_payload["total"] = max(len(operations), len(applied), 1)
+    progress_payload["text"] = {
+        "completed": "已完成：账本里 %d 项写入已应用" % len(applied),
+        "partially_completed": (
+            "部分完成：账本里 %d 项写入已应用，未完成部分按说明保留" % len(applied)
+        ),
+        "failed": "失败：账本里 %d 项写入已应用，其余按说明保留" % len(applied),
+    }.get(outcome, progress_payload.get("text") or "")
     try:
         with transaction(conn):
             _update_row(
@@ -2298,6 +2315,7 @@ def finish_intent(
                 outcome=outcome,
                 summary=str(summary or "")[: tool_models.MAX_SUMMARY_CHARS],
                 finished_at=_now(),
+                progress=progress_payload,
             )
             new_row = _get_row(conn, intent_id)
             if new_row is not None:
