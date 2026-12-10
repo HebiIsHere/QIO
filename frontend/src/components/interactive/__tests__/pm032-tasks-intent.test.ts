@@ -177,7 +177,7 @@ describe("文案 10 部分完成：标题 / 成功项 / 失败项 / 重试入口
     });
     const wrapper = mountLayer([
       view({ intent_id: "i1", status: "proposed" }),
-      view({ intent_id: "i3", status: "awaiting_confirmation" }),
+      view({ intent_id: "i3", status: "awaiting_confirmation", title: "补充摘要" }),
     ]);
     for (const id of ["i1", "i3"]) {
       await cardOf(wrapper, id).find('[data-im="intent-check"]').setValue(true);
@@ -187,8 +187,13 @@ describe("文案 10 部分完成：标题 / 成功项 / 失败项 / 重试入口
     await flushPromises();
 
     expect(wrapper.get('[data-im="intent-confirm-partial-title"]').text()).toBe("部分完成");
-    expect(wrapper.get('[data-im="intent-confirm-succeeded"]').text()).toContain("i1");
-    expect(wrapper.get('[data-im="intent-confirm-partial"]').text()).toContain("i3");
+    // 结果说明用卡片标题（内部 id 只留在 data 属性里，不当主文案）
+    expect(wrapper.get('[data-im="intent-confirm-succeeded"]').text()).toContain("整理材料");
+    expect(wrapper.get('[data-im="intent-confirm-succeeded"]').text()).not.toContain("i1");
+    expect(wrapper.get('[data-im="intent-confirm-partial"]').text()).toContain("补充摘要");
+    expect(wrapper.get('[data-im="intent-confirm-partial"]').text()).not.toContain("i3");
+    const rows = wrapper.findAll('[data-im="intent-confirm-row"]');
+    expect(rows.map((row) => row.attributes("data-intent-id"))).toEqual(["i1", "i3"]);
     const retry = wrapper.get('[data-im="intent-confirm-retry-failed"]');
     expect(retry.text()).toContain("重试失败项");
     await retry.trigger("click");

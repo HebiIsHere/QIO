@@ -13,8 +13,12 @@ import {
   deriveComposerEntries,
   hasContinuation,
   hasSendIssues,
+  localQueuedOf,
+  pendingQueueRows,
+  pendingSendCount,
   pendingSendStateText,
   queueEntryCount,
+  queueRowKindOf,
   queueRows,
   sendIssueCount,
   snippetOf,
@@ -165,12 +169,116 @@ describe("入口④排队行：服务端权威与本机乐观分开", () => {
     expect(badge?.count).toBe(2);
   });
 
-  it("只有运行中时入口仍可见（可以按身份停止），但徽标计数为 0", () => {
+  it("只有运行中时入口不出现：「正在处理」不属于待发送（停止在输入区）", () => {
     const badge = deriveComposerEntries(
       input({ queue: { running, queued: [], cancelled: [] } }),
     ).find((b) => b.id === "queue");
-    expect(badge?.visible).toBe(true);
+    expect(badge?.visible).toBe(false);
     expect(badge?.count).toBe(0);
+  });
+
+  it("已取消的项不算待发送：只有已取消时入口不出现", () => {
+    const queue = { running: null, queued: [], cancelled: [{ turn_id: "c1", message: "已取消" }] };
+    const badge = deriveComposerEntries(input({ queue })).find((b) => b.id === "queue");
+    expect(badge?.visible).toBe(false);
+    expect(pendingSendCount(queue)).toBe(0);
+  });
+
+  it("待发送计数只含排队中 + 本机已提交；程序续作轮不算", () => {
+    const queue = {
+      running: { turn_id: "run_1", message: "正在跑的" },
+      queued: [
+        { turn_id: "q1", message: "排队一" },
+        {
+          turn_id: "q2",
+          message: "【互动意图续作】板面：tb_1 提交：sub_1 意图：i_1 尝试：第 7 次 授权版本：i_1=v1",
+          kind: "intent_execution",
+        },
+      ],
+      cancelled: [],
+    };
+    expect(pendingSendCount(queue)).toBe(1);
+    const badge = deriveComposerEntries(input({ queue })).find((b) => b.id === "queue");
+    expect(badge?.visible).toBe(true);
+    expect(badge?.count).toBe(1);
+  });
+
+  it("只有内部程序消息排队时入口不出现（不是用户待发送的消息）", () => {
+    const queue = {
+      running: null,
+      queued: [
+        { turn_id: "q1", message: "【互动板面提交】board_id=tb_1 submission_id=sub_1", kind: "board_submission" },
+      ],
+      cancelled: [],
+    };
+    const badge = deriveComposerEntries(input({ queue })).find((b) => b.id === "queue");
+    expect(badge?.visible).toBe(false);
+    expect(pendingSendCount(queue)).toBe(0);
+  });
+
+  it("程序消息只按服务端 kind / 固定前缀识别，普通消息行为不变", () => {
+    expect(queueRowKindOf({ kind: "intent_execution", message: "任意正文" })).toBe("intent_execution");
+    expect(queueRowKindOf({ kind: "board_submission", message: "任意正文" })).toBe("board_submission");
+    // 旧后端没有 kind：只认内部提示的固定前缀（不按关键词猜用户自己写的话）
+    expect(queueRowKindOf({ message: "【互动意图续作】板面：tb_1" })).toBe("intent_execution");
+    expect(queueRowKindOf({ message: "【互动板面提交】board_id=tb_1" })).toBe("board_submission");
+    expect(queueRowKindOf({ message: "用户自己写的【互动意图续作】片段" })).toBe("text");
+    expect(queueRowKindOf({ message: "普通消息" })).toBe("text");
+  });
+
+  it("新后端形状（无 message，只有 kind / label / display）：标签与摘要原样用，原文为空", () => {
+    const rows = queueRows({
+      running: null,
+      queued: [
+        {
+          turn_id: "q1",
+          kind: "intent_execution",
+          label: "提交成果 · 程序续作",
+          display: "按已确认范围继续执行",
+        } as never,
+      ],
+      cancelled: [],
+    });
+    const row = rows.find((item) => item.turnId === "q1")!;
+    expect(row.kind).toBe("intent_execution");
+    expect(row.label).toBe("提交成果 · 程序续作");
+    expect(row.displayText).toBe("按已确认范围继续执行");
+    expect(row.message).toBe("");
+    expect(pendingSendCount({ running: null, queued: [], cancelled: [] })).toBe(0);
+  });
+
+  it("程序消息行只给固定标签与可读摘要，绝不回退到内部提示原文", () => {
+    const rows = queueRows({
+      running: null,
+      queued: [
+        {
+          turn_id: "q1",
+          message: "【互动意图续作】板面：tb_1 提交：sub_1 意图：i_1 尝试：第 7 次 授权版本：i_1=v1",
+          kind: "intent_execution",
+        },
+      ],
+      cancelled: [],
+    });
+    const program = rows.find((row) => row.turnId === "q1")!;
+    expect(program.kind).toBe("intent_execution");
+    expect(program.displayText).not.toContain("tb_1");
+    expect(program.displayText).not.toContain("sub_1");
+    expect(program.displayText).not.toContain("i_1");
+    expect(program.displayText).not.toContain("尝试");
+    expect(program.displayText).not.toContain("授权版本");
+    expect(program.displayText).not.toContain("【互动意图续作】");
+    // 面板只列排队中 / 本机已提交：运行中与已取消不进去
+    expect(pendingQueueRows(rows).map((row) => row.turnId)).toEqual(["q1"]);
+  });
+
+  it("本机乐观排队从消息流投影：只认 queued 且还没有 turn_id 的消息", () => {
+    expect(
+      localQueuedOf([
+        { id: "m1", content: "等待回执", queued: true },
+        { id: "m2", content: "已受理", queued: true, turnId: "turn_1" },
+        { id: "m3", content: "普通消息" },
+      ]),
+    ).toEqual([{ id: "m1", content: "等待回执" }]);
   });
 
   it("受理未确认的发送不混进排队数量（它属于入口①）", () => {

@@ -17,6 +17,7 @@ import {
 
 const SRC = resolve(process.cwd(), "src");
 const read = (path: string): string => readFileSync(resolve(SRC, path), "utf8");
+const composerSource = read("components/Composer.vue");
 
 const view = read("views/InteractiveView.vue");
 const conversation = read("components/interactive/v2/InteractiveConversation.vue");
@@ -136,8 +137,16 @@ describe("文案 4 / 13：展开 / 收起只写「展开对话」「收起对话
     expect(conversation).not.toContain("不影响正在进行的回复");
     expect(conversation).toContain("leverLabel");
     expect(conversation).toContain('"收起对话" : "展开对话"');
-    // 折叠有进行中回复时真实状态仍要显示（不是只有展开才看得到）
-    expect(conversation).toContain("v-if=\"statusText\"");
+  });
+
+  it("「正在回复…」进输入框占位符：两种模式共用 Composer，面板外不再单独出现一行", () => {
+    // 状态文案的唯一来源仍是 conversationStatusText（纯函数，边界已在上面覆盖）
+    expect(composerSource).toContain("conversationStatusText");
+    expect(composerSource).toContain(':placeholder="placeholderText"');
+    // 回复中把默认占位符换成真实状态（含已排队条数）
+    expect(composerSource).toContain("if (!session.turnRunning) return \"输入消息…\"");
+    // 互动面板外那行只在**非运行中**状态出现：运行中的文案不在这里重复
+    expect(conversation).toContain("if (session.turnRunning) return \"\"");
   });
 });
 

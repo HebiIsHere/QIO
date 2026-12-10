@@ -212,3 +212,39 @@
   计算字号 title 16 / goal 14.5（行高 25.4）/ text 12.5 / chip 12.5 / label 11；
   900×700 窄窗详情 380 宽、右边界 860 < 视口 872，工具栏与详情不重叠；控制台无错误。
 - **测试**：p3a / 到达叠层测试改为断言「按钮 = 同批确认 + 徽标 2，且没有解释句元素」。
+### D-13 互动续作轮「写成功却失败」根因 + 四条界面返修（2026-12-10，用户返修）
+
+- **用户报告 5 点**：①确认意图后左下/右下两个无用提示；②「正在回复…」在输入框外面；
+  ③只有一条「已发送·正在处理」的消息时也显示「待发送消息」；④提交成果轮把内部提示原文
+  （板面/提交/意图/尝试/授权版本）当用户消息展示；⑤这次尝试失败（连续 7 次续作全灭）。
+- **⑤ 根因（真实 traceback 复现）**：`services/turn_orchestrator.py` 的 `build_context()` 里，
+  互动提交「材料读授权」分支把话题判定变量 `decision`（TopicDecision）**覆盖成**
+  `authorize_read()` 返回的 dict；该分支只在带材料附件的互动提交轮进入。整轮模型/工具照常跑完
+  （该轮甚至已 `board_operations applied` 建出卡片），收尾 `finish()` 读
+  `getattr(decision.mode, "value", "none")` 先取属性 → `AttributeError: 'dict' object has no
+  attribute 'mode'` → 轮失败。2026-11-12 提交 ab579d68 引入，2026-12-09 首次出现同类失败。
+  连带三件事：意图没 finish、额度被已应用写永久占住（重试必被 scope_limit 挡）、
+  `turn_traces` 停在 running。
+- **⑤ 修复**：授权结果改名 `read_verdict`；收尾对 `decision` 防御（一行 trace 注解不许崩掉已跑完的一轮）；
+  `paused` 意图不再允许启动续作/重试（手动重试如实返回 `intent_paused` 并提示先 resume/recover），
+  `pending_auto_retries` 只自动重试 approved/running/partially_completed/failed；
+  新增 `intent_service.reconcile_applied_operations`：失败/取消轮按 `board_operations` 已应用项对账
+  （非暂停置 partially_completed 可继续 finish；暂停保持 paused 只记录事实；不改 version/authorization、
+  不重置额度）；turn 终态补 `_close_trace_on_terminal` 收口 trace。
+- **④ 根因与修复**：`GET /api/turns/queue` 的 `snapshot()` 原样下发 `message[:120]`，续作轮正文就是
+  `submission.interactive_turn_message()` 的内部指令 → 泄露到「待发送消息」面板。后端给程序轮写入
+  `message_kind/label/display`，`queue_entry()` 对程序轮只输出 `{turn_id,state,kind,label,display}`
+  （journal 与模型上下文原文不变）；前端新增 `InternalProgramMessage.vue`（固定标签「提交成果 / 程序续作」+
+  一句可读摘要），`MessageItem` 对 `intent_execution` / `board_submission` 不再回退成用户气泡；
+  队列面板对程序行同样只显示固定标签。
+- **①②③ 修复**：确认成功的 notice 与逐项结果面板**都不再出现**（失败/部分失败/已确认没开始执行才在
+  左上结果面板说明一次，称呼用卡片标题、不暴露 id）；Composer 占位符在回复中变为
+  「正在回复… / 正在回复 · 已排队 N 条」，输入框外不再有独立状态行（两种模式共用 Composer）；
+  「待发送消息」入口/面板只算**还没开始执行**的排队项（运行中/已取消/程序轮不算，运行中的停止仍在输入区）。
+- **验证**：后端官方 runner 全量 **7058 例 0 失败**（parallel 6903 passed/39 skipped + serial 104 passed/12 skipped）；
+  前端 `vue-tsc` 0 错、全量 6241/6241（fe-ui 记录）+ 本次复核 329 定向全绿；
+  真实预览后端重启后实测：暂停意图手动重试 → `ok=false, code=intent_paused`（不再起轮）；
+  recovery-preview → `available=true, can_resume=true, operations.applied=1`，结果卡 `c_1e05f10b6e58`
+  已在板面（第 4 张卡）——**这次失败并不等于没写成功**，写成功后停在收口；队列快照 `{running:null,queued:[]}`。
+- **边界**：`TURN_START` 事件仍带内部 message 原文（本轮未改，前端队列面板已不消费它）；
+  暂停意图需先 recover 再 retry（前端「恢复预览/确认恢复」走 `/recover`）。

@@ -798,11 +798,19 @@ def pending_auto_retries(
     board = str(board_id or "").strip()
     if not board:
         return []
+    # 只自动重试**仍可执行**的意图：paused / cancelled / rejected / completed 不再
+    # 自动开轮（真实故障：意图已暂停后自动重试仍继续排队，每轮必然失败并烧掉模型调用，
+    # 用户看到「连续 7 次续作全部失败」）。手动重试同样在 start_interactive_turn
+    # 里被拒绝并给出真实原因。
     rows = conn.execute(
-        "SELECT * FROM board_intent_retries WHERE board_id = ?"
-        " AND retryable = 1 AND status = 'pending' AND attempts < retry_limit"
-        " AND next_action = 'auto'"
-        " ORDER BY updated_at, created_at LIMIT 50",
+        "SELECT retries.* FROM board_intent_retries AS retries"
+        " JOIN board_intents AS intents ON intents.id = retries.intent_id"
+        " WHERE retries.board_id = ?"
+        " AND retries.retryable = 1 AND retries.status = 'pending'"
+        " AND retries.attempts < retries.retry_limit"
+        " AND retries.next_action = 'auto'"
+        " AND intents.status IN ('approved', 'running', 'partially_completed', 'failed')"
+        " ORDER BY retries.updated_at, retries.created_at LIMIT 50",
         (board,),
     ).fetchall()
     wanted = {str(item) for item in (intent_ids or []) if str(item).strip()}
@@ -1908,6 +1916,99 @@ def fail_operation(
         (str(status), _dumps(payload), _now(), str(operation_id)),
     )
     return {"ok": True}
+
+
+def reconcile_applied_operations(
+    conn: sqlite3.Connection,
+    *,
+    board_id: str,
+    intent_id: str,
+    reason: str = "",
+) -> dict[str, Any]:
+    """轮次失败 / 被取消后，按 board_operations 已应用项对账意图（不重置额度）。
+
+    真实故障：一轮已经真实写入（operation applied）之后才在收尾阶段失败，意图停在
+    running / paused，finish_intent 没被调用 —— 授权额度按整个意图累计，已应用的写入
+    把额度占住，之后每一轮都被 scope_limit 挡住，意图永久卡死。
+
+    对账只记录**已经发生的事实**：
+
+    - 只有真的存在 applied operation 才动（没有事实就不猜）；
+    - 终态（completed / cancelled / rejected）不动：已结束的结论不能被对账覆盖；
+    - paused 保持 paused（用户 / 系统有意暂停，不能被对账放行），只把已应用事实写进
+      applied / progress / reason，等用户显式恢复后再 finish；
+    - 其它可执行状态置 partially_completed（FINISHABLE）：下一轮可以按已应用账本
+      调 finish_intent 收口；
+    - **不改 version / authorization**：授权版本与 record_key 保持稳定（CAS 与防重复
+      语义不变），额度仍按 applied 累计 —— 绝不重置。
+    """
+    row = _get_row(conn, str(intent_id))
+    if row is None or str(row["board_id"]) != str(board_id or "").strip():
+        return _fail("intent_not_found", "意图不存在或不属于这个板面", status="not_found")
+    status = str(row["status"])
+    if status in TERMINAL_STATUSES:
+        return {"ok": False, "skipped": "terminal", "status": status}
+    operations = _operations(conn, str(intent_id))
+    applied = [operation for operation in operations if operation["status"] == OP_APPLIED]
+    if not applied:
+        return {"ok": False, "skipped": "no_applied_operations", "status": status}
+    applied_payload = {
+        "operations": [
+            {
+                "operation_key": operation["operation_key"],
+                "action": operation["action"],
+                "result_id": operation["operation_id"],
+            }
+            for operation in applied
+        ],
+        "reconciled_at": _now(),
+    }
+    target_status = STATUS_PAUSED if status == STATUS_PAUSED else STATUS_PARTIALLY_COMPLETED
+    current_progress = _loads(_row_value(row, "progress", "{}"), {})
+    private = {}
+    if isinstance(current_progress, dict):
+        private = {key: value for key, value in current_progress.items() if str(key).startswith("__")}
+    progress_payload: dict[str, Any] = {
+        "done": len(applied),
+        "total": max(len(operations), len(applied), 1),
+        "text": (
+            "已应用 %d 项写入；本轮执行在收尾时中断，未完成部分保留，恢复后可继续"
+            % len(applied)
+        ),
+    }
+    progress_payload.update(private)
+    # _update_row 会按 _JSON_COLUMNS 统一序列化 JSON 列：这里给结构化对象，
+    # 不能先 _dumps（否则双重编码，读出来是字符串而不是对象）。
+    patch: dict[str, Any] = {
+        "applied": applied_payload,
+        "progress": progress_payload,
+    }
+    if target_status != status:
+        patch["status"] = target_status
+    # 新增输出路径：原因先过 redact（错误文本可能夹带凭据），再落库；paused 不覆盖
+    # 用户 / 系统给出的暂停原因（那才是用户该看到的解释），只把已应用事实写进 progress。
+    text = str(reason or "").strip()
+    if text and target_status != STATUS_PAUSED:
+        try:
+            from agent.trace.redact import sanitize_error_text
+
+            text = sanitize_error_text(text)
+        except Exception:  # noqa: BLE001 - 打码失败宁可不写原因，也不写未打码原文
+            text = ""
+        if text:
+            patch["reason"] = text[:1000]
+    try:
+        with transaction(conn):
+            _update_row(conn, str(intent_id), **patch)
+    except Exception as exc:  # noqa: BLE001 - 对账失败如实返回，不假装已对账
+        return _fail("reconcile_failed", f"已应用写入对账未保存：{exc}")
+    return {
+        "ok": True,
+        "intent_id": str(intent_id),
+        "status": target_status,
+        "applied": len(applied),
+        "operations": _operation_summary(operations),
+    }
 
 
 def new_objects_used(conn: sqlite3.Connection, intent_id: str) -> dict[str, int]:

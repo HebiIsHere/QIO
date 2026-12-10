@@ -29,6 +29,7 @@ import { publishChatFrame } from "../../../interactive/chatFrameState";
 import { registerEscapeLayer } from "../../../composables/useEscapeLayer";
 import type { ChatFrame } from "../../../interactive/chatFrame";
 import type { ExtraComposerEntry } from "../../conversation/ComposerEntries.vue";
+import { localQueuedOf, pendingSendCount } from "../../conversation/entries";
 import {
   CONVERSATION_DEFAULT_HEIGHT,
   CONVERSATION_KEYBOARD_STEP,
@@ -474,13 +475,20 @@ watch(
 );
 
 /* ── 收起态 / 展开态共用的一句真实状态 ─────────────────────────────────── */
-const statusText = computed(() =>
-  conversationStatusText({
-    turnRunning: session.turnRunning,
-    queuedCount: session.turnQueue?.queued?.length ?? 0,
+/**
+ * 输入区上方还需要的状态文案（**只放不进行中的真实状态**）。
+ *
+ * 2026-12-10 实测口径：「正在回复…」属于输入框自己的状态，由 Composer 的占位符显示
+ * （回复中把「输入消息…」替换掉，含「已排队 N 条」）。所以这里在回复进行中返回空串，
+ * 面板外不再单独出现「正在回复…」——两种模式一个口径。
+ */
+const statusText = computed(() => {
+  if (session.turnRunning) return "";
+  return conversationStatusText({
+    queuedCount: pendingSendCount(session.turnQueue, localQueuedOf(session.messages)),
     hasDraft: Boolean(String(session.draft ?? "").trim()),
-  }),
-);
+  });
+});
 
 /**
  * 板面操作自动收起：interactive store 的 lastOpLabel 只在 commit（板面操作）时前进，

@@ -492,13 +492,20 @@ async def submit(request: Request, board_id: str, body: dict | None = None) -> d
         # R5：把这次提交的程序事实绑到该 turn（content 原样保留），供
         # turn_orchestrator._user_message_facts 落 content_type=board_submission +
         # raw 事实；展示层因此不会把内部绑定文字当普通用户消息。
+        from agent.interactive import records as _intent_records
+
         submission._bind_turn_facts(
             turn,
             {
                 "board_submission_facts": {
                     "board_id": turn.board_id,
                     "submission_id": turn.board_submission_id,
-                }
+                },
+                # 首轮互动提交同样是程序消息（正文带 board_id / submission_id）：
+                # 队列快照只输出固定可读标签，不把内部原文当用户消息展示。
+                **_intent_records.turn_message_facts(
+                    _intent_records.KIND_BOARD_SUBMISSION
+                ),
             },
         )
         return {

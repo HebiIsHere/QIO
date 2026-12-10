@@ -1876,10 +1876,24 @@ def start_interactive_turn(
                 "code": "board_mismatch",
                 "reason": "意图不属于这个板面",
             }
-        if str(row["status"]) not in (
+        intent_status = str(row["status"])
+        if intent_status == "paused":
+            # 暂停是**有意停止执行**：自动重试 / 手动重试 / 确认都不能绕过它。
+            # 真实故障：意图暂停后自动重试仍继续开轮，每一轮都必然失败（用户看到
+            # 连续七次续作失败）。这里如实拒绝并给出可执行的下一步，不伪造开始。
+            return {
+                "ok": False,
+                "availability": "invalid",
+                "code": "intent_paused",
+                "reason": (
+                    "意图已暂停：不会再继续执行；请先恢复（resume / recover）这条意图，再重试"
+                ),
+                "turnId": None,
+                "resume": False,
+            }
+        if intent_status not in (
             "approved",
             "running",
-            "paused",
             "partially_completed",
             "failed",
         ):
@@ -1887,7 +1901,7 @@ def start_interactive_turn(
                 "ok": False,
                 "availability": "invalid",
                 "code": "invalid_status",
-                "reason": f"意图状态为 {str(row['status'])}，不能开始执行",
+                "reason": f"意图状态为 {intent_status}，不能开始执行",
             }
         rows.append(row)
     submission_ids = [str(row["submission_id"] or "") for row in rows if str(row["submission_id"] or "")]
@@ -2053,6 +2067,9 @@ def start_interactive_turn(
         "board_retry_attempt": int(retry_attempt or 0),
         "board_turn_source": str(source),
         "board_intent_execution": execution_facts,
+        # 程序轮的展示类型：正文是内部指令（板面 / 提交 / 意图 / 尝试 / 授权版本），
+        # 队列快照据此只输出固定可读文案，不把内部原文当用户消息展示。
+        **records.turn_message_facts(records.KIND_INTENT_EXECUTION),
     }
     _bind_turn_facts(turn, facts)
     bind_claimed_turn(conn, intent_ids=ids, turn_id=turn_id)

@@ -179,8 +179,20 @@ export function continuationText(pending: { sourceTitle: string | null } | null)
 }
 
 /* ------------------------------------------------------------------ */
-/* 入口④：已提交的排队消息                                              */
+/* 入口④：还没开始执行的排队消息（待发送）                              */
 /* ------------------------------------------------------------------ */
+
+/**
+ * 队列行的消息种类。
+ *
+ * * `text`：用户自己发出的消息（正常展示原文）；
+ * * `intent_execution`：互动意图的程序续作（内部提示原文绝不当用户消息展示）；
+ * * `board_submission`：板面提交轮的程序消息（同样只给可读摘要）。
+ *
+ * 来源：后端队列快照的 `kind` 字段（新）；旧后端没有该字段时按消息前缀兜底 ——
+ * 只认服务端真实写下的固定前缀，不按关键词猜普通消息。
+ */
+export type QueueRowKind = "text" | "intent_execution" | "board_submission";
 
 export type QueueRowState = "running" | "queued" | "cancelled" | "local";
 
@@ -192,6 +204,12 @@ export interface QueueRow {
   state: QueueRowState;
   /** 排队位次（1 起）；运行中 / 已取消 / 仅本机为 null。 */
   position: number | null;
+  /** 这条消息是不是程序生成（续作 / 板面提交）：是则只显示固定标签 + 可读说明 */
+  kind: QueueRowKind;
+  /** 程序消息的固定展示标签；kind === "text" 时为空串 */
+  label: string;
+  /** 程序消息的可读说明；kind === "text" 时为空串（原文走 message） */
+  displayText: string;
 }
 
 export interface LocalQueuedMessage {
@@ -199,8 +217,99 @@ export interface LocalQueuedMessage {
   content: string;
 }
 
+/**
+ * 程序消息的固定标签（对外统一口径，不暴露任何内部编号）。
+ * 新后端会随队列快照下发 label（与这里同口径）；旧后端没有时按 kind 用这份兜底。
+ */
+export const INTERNAL_QUEUE_LABELS: Record<Exclude<QueueRowKind, "text">, string> = {
+  intent_execution: "提交成果 · 程序续作",
+  board_submission: "互动提交 · 程序发起",
+};
+
+/** 程序消息的可读摘要：不来自内部提示原文，也不含任何 id / attempt / 授权版本。 */
+export const INTERNAL_QUEUE_SUMMARY = "这条消息由程序生成，正在按你确认的内容继续处理；不需要你回复或操作。";
+
+/** 服务端真实写下的内部提示前缀（旧后端没有 kind 时的兜底识别；只认前缀）。 */
+const INTERNAL_INTENT_PREFIXES = ["【互动意图续作】", "【互动意图执行】"];
+const INTERNAL_SUBMISSION_PREFIXES = ["【互动板面提交】"];
+
+function startsWithAny(text: string, prefixes: readonly string[]): boolean {
+  return prefixes.some((prefix) => text.startsWith(prefix));
+}
+
+/**
+ * 判断一条队列消息的种类。
+ *
+ * 优先用服务端 `kind`（新字段）；缺失时按内部提示的固定前缀兜底。
+ * 普通消息（没有 kind、也没有内部前缀）一律返回 `text` —— 行为不变。
+ */
+export function queueRowKindOf(item: { kind?: unknown; message?: unknown; content?: unknown }): QueueRowKind {
+  const kind = typeof item.kind === "string" ? item.kind.trim() : "";
+  if (kind === "intent_execution") return "intent_execution";
+  if (kind === "board_submission" || kind === "submission") return "board_submission";
+  const raw = typeof item.message === "string" ? item.message : typeof item.content === "string" ? item.content : "";
+  const text = raw.trimStart();
+  if (startsWithAny(text, INTERNAL_INTENT_PREFIXES)) return "intent_execution";
+  if (startsWithAny(text, INTERNAL_SUBMISSION_PREFIXES)) return "board_submission";
+  return "text";
+}
+
+/**
+ * 程序消息的固定标签：服务端 label 优先（新后端给），缺失时按 kind 用本地兜底。
+ * 普通消息返回空串。
+ */
+export function queueLabelOf(
+  item: { kind?: unknown; label?: unknown; message?: unknown; content?: unknown },
+  kind: QueueRowKind = queueRowKindOf(item),
+): string {
+  if (kind === "text") return "";
+  const label = typeof item.label === "string" ? item.label.trim() : "";
+  return label || INTERNAL_QUEUE_LABELS[kind];
+}
+
+/**
+ * 程序消息的可读说明：服务端给了展示就绪的 display 文本就用它（只接受一句短文本），
+ * 否则用固定说明 —— 绝不回退到内部提示原文。
+ */
+export function queueDisplayTextOf(item: { display?: unknown }): string {
+  const display = item.display;
+  if (typeof display === "string" && display.trim()) return display.trim();
+  if (display && typeof display === "object" && !Array.isArray(display)) {
+    const record = display as Record<string, unknown>;
+    for (const key of ["summary", "text", "label", "title"]) {
+      const value = record[key];
+      if (typeof value === "string" && value.trim()) return value.trim();
+    }
+  }
+  return INTERNAL_QUEUE_SUMMARY;
+}
+
+/** 本机乐观排队消息（已提交、后端尚未确认）：从消息流投影，供入口④与状态文案共用。 */
+export function localQueuedOf(
+  messages: readonly { id: string; content: string; queued?: boolean; turnId?: string | null }[] | null | undefined,
+): LocalQueuedMessage[] {
+  return (messages ?? [])
+    .filter((message) => message.queued === true && !message.turnId)
+    .map((message) => ({ id: message.id, content: message.content }));
+}
+
 export function normalizeQueuedText(text: string): string {
   return String(text ?? "").replace(/\s+/g, " ").trim();
+}
+
+function rowKindOfItem(item: {
+  kind?: unknown;
+  label?: unknown;
+  message?: unknown;
+  content?: unknown;
+  display?: unknown;
+}): { kind: QueueRowKind; label: string; displayText: string } {
+  const kind = queueRowKindOf(item);
+  return {
+    kind,
+    label: queueLabelOf(item, kind),
+    displayText: kind === "text" ? "" : queueDisplayTextOf(item),
+  };
 }
 
 /**
@@ -219,9 +328,10 @@ export function queueRows(
     rows.push({
       key: `run:${queue.running.turn_id}`,
       turnId: queue.running.turn_id,
-      message: queue.running.message,
+      message: typeof queue.running.message === "string" ? queue.running.message : "",
       state: "running",
       position: null,
+      ...rowKindOfItem(queue.running),
     });
   }
   const queued = Array.isArray(queue.queued) ? queue.queued : [];
@@ -229,9 +339,10 @@ export function queueRows(
     rows.push({
       key: `queued:${item.turn_id}`,
       turnId: item.turn_id,
-      message: item.message,
+      message: typeof item.message === "string" ? item.message : "",
       state: "queued",
       position: index + 1,
+      ...rowKindOfItem(item),
     });
   });
   const cancelled = Array.isArray(queue.cancelled) ? queue.cancelled : [];
@@ -239,9 +350,10 @@ export function queueRows(
     rows.push({
       key: `cancelled:${item.turn_id}`,
       turnId: item.turn_id,
-      message: item.message,
+      message: typeof item.message === "string" ? item.message : "",
       state: "cancelled",
       position: null,
+      ...rowKindOfItem(item),
     });
   });
   // 本机乐观排队：与服务端已有的同文本行一一抵消（多重集匹配，避免同文两条被吞掉一条）
@@ -263,14 +375,34 @@ export function queueRows(
       message: message.content,
       state: "local",
       position: null,
+      ...rowKindOfItem({ message: message.content }),
     });
   }
   return rows;
 }
 
-/** 入口④的计数：只数「还在排队」的（运行中不算排队；已取消不算待办）。 */
+/**
+ * 入口④的计数：只数**还没开始执行**的排队项。
+ *
+ * * 运行中（正在处理）不算「待发送」—— 它的「停止」属于输入区已有能力；
+ * * 已取消不算待办；
+ * * 程序续作 / 板面提交轮不算（不是用户待发送的消息）。
+ */
 export function queueEntryCount(rows: readonly QueueRow[]): number {
-  return rows.filter((row) => row.state === "queued" || row.state === "local").length;
+  return rows.filter((row) => (row.state === "queued" || row.state === "local") && row.kind === "text").length;
+}
+
+/** 「待发送消息」面板要显示的行：排队中 + 本机已提交（不含运行中 / 已取消）。 */
+export function pendingQueueRows(rows: readonly QueueRow[]): QueueRow[] {
+  return rows.filter((row) => row.state === "queued" || row.state === "local");
+}
+
+/** 用户可见的「已排队 N 条」：与入口④同一口径（不含运行中 / 已取消 / 程序消息）。 */
+export function pendingSendCount(
+  queue: Pick<TurnQueueState, "running" | "queued" | "cancelled">,
+  localQueued: readonly LocalQueuedMessage[] = [],
+): number {
+  return queueEntryCount(queueRows(queue, localQueued));
 }
 
 /* ------------------------------------------------------------------ */
@@ -298,8 +430,6 @@ export function deriveComposerEntries(input: ComposerEntryInput): ComposerEntryB
   const rows = queueRows(input.queue, input.localQueued ?? []);
   const queueCount = queueEntryCount(rows);
   const sendCount = sendIssueCount(input.sendIssues);
-  const queueRunning = rows.some((row) => row.state === "running");
-  const queueCancelled = rows.some((row) => row.state === "cancelled");
   const badges: Record<ComposerEntryId, ComposerEntryBadge> = {
     sendIssues: {
       id: "sendIssues",
@@ -321,9 +451,11 @@ export function deriveComposerEntries(input: ComposerEntryInput): ComposerEntryB
     },
     queue: {
       id: "queue",
-      visible: queueCount > 0 || queueRunning || queueCancelled,
+      // 只有「还没开始执行」的排队项才出现：运行中 / 已取消 / 程序续作轮都不算，
+      // 因此运行中的回合（含程序续作轮）不会让「待发送消息」入口冒出来。
+      visible: queueCount > 0,
       count: queueCount,
-      tone: queueCount > 0 ? "info" : "plain",
+      tone: "info",
     },
     approvals: {
       id: "approvals",

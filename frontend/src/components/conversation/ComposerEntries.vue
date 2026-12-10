@@ -24,6 +24,7 @@ import {
   COMPOSER_ENTRY_TEXT,
   continuationText,
   deriveComposerEntries,
+  localQueuedOf,
   snippetOf,
   type ComposerEntryBadge,
   type ComposerEntryId,
@@ -111,9 +112,7 @@ const entries = computed(() =>
     // 旧 TOPIC_SWITCH_SUGGESTED 的可执行确认路径已退役，这里不再建立第二套建议状态。
     topicSwitch: Boolean(session.topicApprovalPending),
     queue: session.turnQueue,
-    localQueued: session.messages
-      .filter((message) => message.queued && !message.turnId)
-      .map((message) => ({ id: message.id, content: message.content })),
+    localQueued: localQueuedOf(session.messages),
     approvals: unified.count,
   }),
 );

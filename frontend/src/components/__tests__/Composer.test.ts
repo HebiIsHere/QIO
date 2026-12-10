@@ -67,6 +67,47 @@ describe("Composer 输入框（右下角大气泡）", () => {
     w.unmount();
   });
 
+  it("占位符随真实状态变化：回复中把「输入消息…」换成状态（含已排队条数）", async () => {
+    const { w } = await mountComposer();
+    const session = useSessionStore();
+    const ta = w.find("textarea");
+    // 空闲：默认占位符
+    expect(ta.attributes("placeholder")).toBe("输入消息…");
+
+    // 回复中：状态进输入框（不再在输入框外面单独出现一行）
+    session.turnRunning = true;
+    await nextTick();
+    expect(ta.attributes("placeholder")).toBe("正在回复…");
+
+    // 回复中 + 排队：真实条数写进占位符
+    session.turnQueue = {
+      running: { turn_id: "turn_1", message: "正在回答" },
+      queued: [{ turn_id: "turn_2", message: "排队一" }, { turn_id: "turn_3", message: "排队二" }],
+      cancelled: [],
+    };
+    await nextTick();
+    expect(ta.attributes("placeholder")).toBe("正在回复 · 已排队 2 条");
+
+    // 已排队项里的程序续作轮不算「待发送条数」
+    session.turnQueue = {
+      running: { turn_id: "turn_1", message: "正在回答" },
+      queued: [
+        { turn_id: "turn_2", message: "排队一" },
+        { turn_id: "turn_3", message: "【互动意图续作】板面：tb_1 提交：sub_1", kind: "intent_execution" },
+      ],
+      cancelled: [],
+    };
+    await nextTick();
+    expect(ta.attributes("placeholder")).toBe("正在回复 · 已排队 1 条");
+
+    // 结束回复：回到默认占位符（不编造「正在回复」）
+    session.turnRunning = false;
+    session.turnQueue = { running: null, queued: [], cancelled: [] };
+    await nextTick();
+    expect(ta.attributes("placeholder")).toBe("输入消息…");
+    w.unmount();
+  });
+
   it("增高时设置 textarea 高度（bottom 定位自然向上生长）", async () => {
     const { w } = await mountComposer();
     const ta = w.find("textarea").element as HTMLTextAreaElement;

@@ -212,9 +212,25 @@ describe("收起不打断回复 / 不清草稿附件 / 不丢排队", () => {
     expect(session.turnQueue.queued[0].turn_id).toBe("t1");
     // 输入区始终挂载：收起不是清空
     expect(w.find('[data-stub="composer"]').exists()).toBe(true);
-    // 操作行左侧如实说「回复没有被收起打断」
-    expect(w.get('[data-ic-status]').text()).toContain("正在回复");
-    expect(w.get('[data-ic-status]').text()).toContain("已排队 1 条");
+    // 2026-12-10 实测口径：「正在回复…（已排队 N 条）」属于输入框占位符，
+    // 由 Composer 自己显示（它直接读 session），面板外不再单独出现一行。
+    expect(w.find('[data-ic-status]').exists()).toBe(false);
+    // 状态本身没有被收起打断：运行态与排队仍原样保留在 store 里
+    expect(session.turnRunning).toBe(true);
+  });
+
+  it("非运行中的真实状态仍然只说一句（排队 / 草稿），不编造「正在回复」", async () => {
+    const { wrapper: w, session } = mountConversation();
+    session.turnQueue = {
+      running: null,
+      queued: [{ turn_id: "t1", message: "排队的一条" }],
+      cancelled: [],
+    } as never;
+    await nextTick();
+    expect(w.get('[data-ic-status]').text()).toBe("已排队 1 条");
+    // 只有运行中才说「正在回复」；状态行不含这句话
+    expect(w.get('[data-ic-status]').text()).not.toContain("正在回复");
+    w.unmount();
   });
 
   it("板面操作（lastOpLabel 前进）自动收起，但回复继续", async () => {

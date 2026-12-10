@@ -328,6 +328,12 @@ class TurnContext:
     board_attempt: int = 1
     # 本轮由 board_wait_for_input 交付、由程序在轮末呈现一次的问题（Lead 接线写入）。
     board_delivered_questions: list[dict] = field(default_factory=list)
+    # 程序轮次的展示事实（互动续作 / 互动提交轮）：由真实受理入口写入，模型不可覆盖。
+    # 队列快照按 message_kind 脱敏 —— 内部指令正文（板面 / 提交 / 意图 / 授权版本）
+    # 绝不进前端「待发送消息」面板；message 原文仍原样给模型与 journal。
+    message_kind: str = ""
+    message_label: str = ""
+    message_display: str = ""
 
     def bind_submit_basis(self, basis: dict | None) -> None:
         """把**提交那一刻**的受理依据复制进本轮（R17-A 契约 §2.1）。
@@ -484,20 +490,34 @@ class TurnManager:
         return {
             "instance_id": self.instance_id,
             "revision": self._revision,
-            "running": (
-                {"turn_id": active.turn_id, "message": active.message[:120]}
-                if active is not None
-                else None
-            ),
-            "queued": [
-                {"turn_id": c.turn_id, "message": c.message[:120]}
-                for c in self._pending
-            ],
+            "running": self.queue_entry(active, "running") if active is not None else None,
+            "queued": [self.queue_entry(c, "queued") for c in self._pending],
             "cancelled": list(self._cancelled),
         }
 
+    @staticmethod
+    def queue_entry(ctx: TurnContext, state: str) -> dict:
+        """队列快照里的一轮（前端「待发送消息」面板直接展示它）。
+
+        普通用户轮保持既有形状 `{turn_id, message: 前 120 字}`（兼容）。
+        **程序轮**（互动续作 / 互动提交，正文是内部指令：板面 / 提交 / 意图 /
+        尝试次数 / 授权版本）只给展示事实 `{turn_id, state, kind, label, display}`，
+        绝不输出 message 原文 —— 这类内部记录不该被当成用户消息展示，也不该泄露
+        内部 id；journal 与模型上下文不受影响（它们仍拿 message 原文）。
+        """
+        kind = str(getattr(ctx, "message_kind", "") or "")
+        if kind:
+            return {
+                "turn_id": ctx.turn_id,
+                "state": str(state or ""),
+                "kind": kind,
+                "label": str(getattr(ctx, "message_label", "") or ""),
+                "display": str(getattr(ctx, "message_display", "") or ""),
+            }
+        return {"turn_id": ctx.turn_id, "message": ctx.message[:120]}
+
     def _record_cancelled(self, ctx: TurnContext) -> None:
-        self._cancelled.append({"turn_id": ctx.turn_id, "message": ctx.message[:120]})
+        self._cancelled.append(self.queue_entry(ctx, "cancelled"))
         del self._cancelled[:-5]  # 只保留最近 5 条
 
     def _schedule_emit(self) -> None:
@@ -1025,6 +1045,9 @@ class TurnManager:
                 ctx.status = "failed"
                 ctx.error = f"{type(exc).__name__}: {exc}"
             finally:
+                # 失败 / 取消路径可能没有走到 trace_store.finish（异常在收尾阶段抛出，
+                # 例如本案例 finish() 里的 AttributeError）：台账不能永远停在 running。
+                self._close_trace_on_terminal(ctx)
                 self._flush_trace_phases(ctx)
                 # 终态落台账；关闭中的 cancelled 记成 interrupted（那是进程掐断的，
                 # 不是用户取消的 —— 重启后应当给用户重发的机会）。
@@ -1055,6 +1078,60 @@ class TurnManager:
         """
         code = str(self._turn_result(ctx).get("stop_reason_code") or "")
         return INCOMPLETE_STATUS if code == INCOMPLETE_STREAM_CODE else "completed"
+
+    def _close_trace_on_terminal(self, ctx: TurnContext) -> None:
+        """turn 已是终态、台账却还停在 running 时补收口（失败路径不能留 forever running）。
+
+        正常路径由服务层在各终态点调用 trace_store.finish；但异常可能**晚于**最后
+        一次 finish 调用（真实故障：一轮已经跑完模型与工具，收尾阶段抛 AttributeError，
+        台账就一直是 running、ended_at 为空，排查时拿不到这一轮的真实耗时）。
+        只补真实终态：没有开过时间窗（台账无行）时不伪造一行。
+        这里是旁路：任何失败都只记日志，不影响 turn 收尾。
+        """
+        tracer = getattr(ctx, "trace", None)
+        store = getattr(tracer, "store", None)
+        if store is None:
+            return
+        turn_id = str(getattr(ctx, "turn_id", "") or "")
+        if not turn_id:
+            return
+        # 只处理「台账还开着」的轮次：TraceStore 用 take_tracer 收口（取到 = 还没收口，
+        # 再登记回去交给 finish）。没有这套生命周期 API 的替身 store 一律不动，
+        # 也不额外读台账（读台账本身会污染统计型替身的行为）。
+        take_tracer = getattr(store, "take_tracer", None)
+        register_tracer = getattr(store, "register_tracer", None)
+        if not callable(take_tracer) or not callable(register_tracer):
+            return
+        try:
+            live = take_tracer(turn_id)
+            if live is None:
+                return
+            register_tracer(live)
+            status = str(ctx.status or "")
+            trace_status = {
+                "failed": "failed",
+                "cancelled": "cancelled",
+                "unavailable": "unavailable",
+            }.get(status, "done")
+            error: str | None = None
+            raw_error = str(getattr(ctx, "error", "") or "").strip()
+            if raw_error and trace_status != "done":
+                try:
+                    from agent.trace.redact import sanitize_error_text
+
+                    error = sanitize_error_text(raw_error)[:200]
+                except Exception:  # noqa: BLE001 - 打码失败也不能把原文写进台账
+                    error = ""
+            store.finish(
+                turn_id,
+                trace_status,
+                error=error,
+                final_preview=str(getattr(ctx, "final_content", "") or ""),
+            )
+        except Exception:  # noqa: BLE001 - 时间台账写不进去不能影响 turn 收尾
+            logging.getLogger(__name__).warning(
+                "close trace on terminal failed turn=%s", turn_id, exc_info=True
+            )
 
     def _flush_trace_phases(self, ctx: TurnContext) -> None:
         """把这一轮的阶段时间落库（幂等）。

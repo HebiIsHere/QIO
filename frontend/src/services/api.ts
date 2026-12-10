@@ -855,6 +855,22 @@ function navigationRequestFields(options: NavigationRequestOptions): Record<stri
   return { request_id: options.requestId, base_nav_version: options.baseNavVersion };
 }
 
+/**
+ * Turn 队列里的一轮（/api/turns/queue 与 TURN_QUEUE 事件同形）。
+ *
+ * 普通用户轮：`{turn_id, message}`（message 是用户原文前 120 字）。
+ * 程序轮（意图续作 / 板面提交）：**只给展示事实** `{turn_id, kind, label, display}`，
+ * 不带 message —— 内部指令原文（板面 / 提交 / 意图 / 尝试次数 / 授权版本）不出口。
+ * 旧后端没有 kind 时仍带 message，展示层按固定前缀兜底、绝不显示原文。
+ */
+export interface QueueItemWire {
+  turn_id: string;
+  message?: string;
+  kind?: string | null;
+  label?: string | null;
+  display?: unknown;
+}
+
 /** R17-C（契约 §2.2）：取消命令额外携带目标意图身份（pending_intent_id 必填）。 */
 function cancelContinuationRequestFields(
   options: CancelContinuationRequestOptions,
@@ -1185,12 +1201,18 @@ export const api = {
    * 权威队列快照（运行中 / 排队中 / revision）。
    * 事件流只是增量；一旦收到 RESYNC（说明事件流可能不完整），
    * 就用这个接口重新取权威状态，而不是靠猜。
+   *
+   * 程序轮次（意图续作 / 板面提交）的 message 是内部指令：新后端只给
+   * kind / label / display（脱敏），旧后端才仍带 message（前端按固定前缀兜底）。
    */
   getTurnQueue: () =>
     request<{
-      running: { turn_id: string; message: string } | null;
-      queued: { turn_id: string; message: string }[];
-      cancelled: { turn_id: string; message: string }[];
+      // kind / label / display 是后端给程序消息（意图续作 / 板面提交）打的标记与可读摘要；
+      // 程序轮次不再带 message 原文（内部指令脱敏）。旧后端没有这些字段时，展示层按消息
+      // 固定前缀兜底 —— 也不显示内部提示原文。
+      running: QueueItemWire | null;
+      queued: QueueItemWire[];
+      cancelled: QueueItemWire[];
       revision: number;
       instance_id?: string | null;
     }>("/api/turns/queue", { timeoutMs: API_TIMEOUT_MS.bulk }),
@@ -1230,9 +1252,9 @@ export const api = {
       turn_queue: {
         instance_id?: string | null;
         revision: number;
-        running: { turn_id: string; message: string } | null;
-        queued: { turn_id: string; message: string }[];
-        cancelled: { turn_id: string; message: string }[];
+        running: QueueItemWire | null;
+        queued: QueueItemWire[];
+        cancelled: QueueItemWire[];
       };
       /**
        * 上一次进程结束时仍没人回答的审批：不会再恢复等待，只说清「那次操作没有执行」。

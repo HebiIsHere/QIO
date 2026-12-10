@@ -48,9 +48,11 @@ import { vQioScrollbar } from "../composables/useQioScrollbars";
 
 import {
   conversationBindingForSend,
+  conversationStatusText,
   type ConversationBinding,
   type SendBinding,
 } from "./interactive/v2/conversationLayout";
+import { localQueuedOf, pendingSendCount } from "./conversation/entries";
 
 /**
  * 互动绑定（Phase 3 §6.4）：由**可信 props**传入，只作为发送选项交给会话层。
@@ -121,6 +123,21 @@ const hasContent = computed(() => hasText.value || pending.value.length > 0);
  */
 const topicApprovalWaiting = computed(() => session.topicApprovalPending);
 type PrimaryMode = "send" | "stop" | "disabled";
+/**
+ * 输入框占位符：空闲时是「输入消息…」；回复进行中时改为真实状态。
+ *
+ * 2026-12-10 实测口径：**「正在回复…」属于输入框自己的状态**，放进占位符里替代「输入消息…」，
+ * 不再在输入框外面单独出现一行（两种模式共用本组件，所以对话页与互动页一致）。
+ * 排队条数用入口④同一口径（不含运行中 / 已取消 / 程序消息）。
+ */
+const placeholderText = computed(() => {
+  if (!session.turnRunning) return "输入消息…";
+  return conversationStatusText({
+    turnRunning: true,
+    queuedCount: pendingSendCount(session.turnQueue, localQueuedOf(session.messages)),
+  });
+});
+
 const primaryMode = computed<PrimaryMode>(() => {
   if (hasContent.value) return "send";
   if (session.turnRunning) return "stop";
@@ -1655,7 +1672,7 @@ async function stopTurn() {
         aria-label="输入消息（Enter 发送，Shift+Enter 换行）"
         aria-keyshortcuts="Enter Shift+Enter"
         v-qio-tip="'Enter 发送 · Shift+Enter 换行'"
-        placeholder="输入消息…"
+        :placeholder="placeholderText"
         @keydown="onKeydown"
         @input="autosize"
       ></textarea>

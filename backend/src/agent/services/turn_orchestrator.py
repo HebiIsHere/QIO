@@ -1180,7 +1180,12 @@ class TurnOrchestrator:
                                 if resolved.identity is not None
                                 else getattr(att, "file_id", None)
                             )
-                            decision = await _attachment_access.authorize_read(
+                            # 注意：这里的裁决结果**不能**复用上面的 `decision`
+                            # （话题归属判定 TopicDecision）—— 它在本轮结束时会进
+                            # _Plan(decision=...) 并用于 trace；复用会把话题判定覆盖成
+                            # 授权结果 dict，收尾时 `decision.mode` 直接崩掉整轮
+                            # （真实故障：dict 无 mode 属性，所有带材料附件的互动轮全灭）。
+                            read_verdict = await _attachment_access.authorize_read(
                                 gateway,
                                 path=resolved.path,
                                 identity=identity,
@@ -1195,10 +1200,10 @@ class TurnOrchestrator:
                             )
                         except Exception:  # noqa: BLE001 - 单个附件失败不影响其它材料
                             continue
-                        if decision.get("verdict") == "allow":
+                        if read_verdict.get("verdict") == "allow":
                             allowed_now.append(wanted)
                             read_grants["degraded"] = read_grants.get("degraded") or bool(
-                                decision.get("degraded")
+                                read_verdict.get("degraded")
                             )
                             _attachment_access.set_read_grants(allowed_now)
             except Exception:  # noqa: BLE001 - 材料授权并入是旁路：失败按没有额外材料处理
@@ -2328,6 +2333,13 @@ class TurnOrchestrator:
                         turn_id=str(getattr(ctx, "turn_id", "") or ""),
                         retryable=_intent_service.retry_reason_is_recoverable(reason),
                     )
+                # 失败 / 取消轮里**已经真实应用**的写入必须对账（按 board_operations
+                # 已应用项）：否则意图停在 running/paused，授权额度被已应用操作永久占住，
+                # 之后每一轮都会被 scope_limit 挡住 —— 这就是「写已应用但轮次失败」的
+                # 永久卡死。对账只记录真实事实，不重置额度、不伪造完成。
+                self._reconcile_applied_writes(
+                    conn, board_id=board_id, intent_ids=intent_ids, reason=reason
+                )
             elif intent_ids:
                 # 成功轮：只关闭真的 completed 的意图；failed / paused 仍保留重试系列。
                 placeholders = ", ".join("?" for _ in intent_ids)
@@ -2423,6 +2435,33 @@ class TurnOrchestrator:
                 exc_info=True,
             )
 
+
+    def _reconcile_applied_writes(
+        self, conn, *, board_id: str, intent_ids, reason: str
+    ) -> None:
+        """按 board_operations 已应用项对账失败 / 取消轮留下的意图（不重置额度）。
+
+        对账语义见 intent_service.reconcile_applied_operations；这里只做逐条调用与
+        失败告警 —— 对账是收尾旁路，失败不能吞掉主轮的真实终态。
+        """
+        if not intent_ids:
+            return
+        try:
+            from agent.interactive import intent_service as _intent_service
+        except Exception:  # noqa: BLE001 - 模块未合入时没有可对账的账本
+            return
+        for intent_id in intent_ids:
+            try:
+                _intent_service.reconcile_applied_operations(
+                    conn,
+                    board_id=board_id,
+                    intent_id=str(intent_id),
+                    reason=reason,
+                )
+            except Exception:  # noqa: BLE001 - 单条对账失败不影响其它意图/主轮事实
+                logging.getLogger(__name__).warning(
+                    "reconcile applied operations failed intent=%s", intent_id, exc_info=True
+                )
 
     def _persist_interactive_state(self, ctx) -> None:
         """阶段三：把本轮互动结果持久化到提交等待 / 续作绑定。
@@ -2900,13 +2939,17 @@ class TurnOrchestrator:
         app.bindings.mark_status(ctx.turn_id, "completed")
         decision = plan.decision
         prediction = plan.prediction
+        # trace 注解绝不能成为「一轮已经跑完却收尾失败」的原因：decision 的预期类型
+        # 是 TopicDecision，但这里只读展示字段，取不到就当 none（宁可少记一条注解，
+        # 也不能让已经产生的回答 / 已应用的写入因为一行 trace 崩掉）。
+        decision_mode = getattr(decision, "mode", None)
         ctx.trace.topic(
             initial=plan.topic,
             predictor_backend=getattr(prediction, "backend_used", None),
-            scores={k: round(v, 4) for k, v in dict(prediction.scores or {}).items()},
+            scores={k: round(v, 4) for k, v in dict(getattr(prediction, "scores", None) or {}).items()},
             suspected_new=plan.new_topic_candidate,
             operation=(
-                "switch" if final_topic != plan.topic else getattr(decision.mode, "value", "none")
+                "switch" if final_topic != plan.topic else getattr(decision_mode, "value", "none")
             ),
             final=final_topic,
         )

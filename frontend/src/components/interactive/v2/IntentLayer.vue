@@ -456,6 +456,49 @@ const selectedRows = computed(() =>
 const selectableCount = computed(() => rendered.value.filter((item) => item.selectable).length);
 const partialView = computed(() => partialConfirmView(summary.value));
 const retryFailedIds = computed(() => selectedConfirmIds(props.views, partialView.value.retryable));
+
+/**
+ * 确认结果是否需要额外说明。
+ *
+ * 2026-12-10 用户实测口径：**确认成功后意图卡自身的状态就是反馈** ——
+ * 绿色 notice 与逐项结果面板都不再出现（两个块都不显示，不是只留一个）。
+ * 只有「失败 / 部分失败 / 已确认但没开始执行（含没有执行轮次）」这类需要解释原因的结果
+ * 才显示，而且只显示一处：结果面板（它同时承载重试失败项入口）。
+ */
+function confirmNeedsReport(result: ConfirmSummary): boolean {
+  return result.startFailed || result.failedIds.length > 0 || result.startedUnknownIds.length > 0;
+}
+
+/**
+ * 结果面板里的意图称呼：卡片标题优先（拿不到才退回短 id）。
+ * 失败说明是给用户看的，不该以内部 id 开头；id 仍保留在 data 属性里供排查。
+ */
+function labelOf(intentId: string): string {
+  const view = (props.views ?? []).find((item) => item && item.intent_id === intentId);
+  const title = String(view?.title ?? "").trim() || String(props.cardLabels?.[intentId] ?? "").trim();
+  if (title) return title;
+  return intentId.length > 18 ? intentId.slice(0, 8) + "…" + intentId.slice(-4) : intentId;
+}
+
+function labelsOf(ids: readonly string[]): string {
+  return ids.map(labelOf).join("、");
+}
+
+/** 「已确认但本次没有开始执行」的真实原因（topic_unresolved 这类原因码翻成一句人话）。 */
+const startFailedText = computed(() => {
+  const result = summary.value;
+  if (!result || !result.startFailed) return "";
+  const reason = result.startError || "服务端没有返回具体原因";
+  return result.startCode === "topic_unresolved" ? "原提交话题无法确认（" + reason + "）" : reason;
+});
+
+/** 结果面板标题：部分完成用 partialView 的标题；「已确认但没开始执行」单独说清。 */
+const summaryTitle = computed(() => {
+  const result = summary.value;
+  if (!result) return "";
+  if (partialView.value.title) return partialView.value.title;
+  return result.startFailed ? "已确认，但本次没有开始执行" : "";
+});
 const canAct = computed(() => Boolean(props.boardId) && !props.disabled);
 
 /** 工具栏跟着「当前那张卡」：优先选中卡，其次最后勾选的卡。 */
@@ -639,6 +682,7 @@ function closeDetail(): void {
 async function confirmOne(view: IntentViewWithDisplay): Promise<void> {
   error.value = "";
   notice.value = "";
+  summary.value = null;
   if (props.factsStale) {
     error.value = staleText();
     return;
@@ -657,13 +701,8 @@ async function confirmOne(view: IntentViewWithDisplay): Promise<void> {
   try {
     const response = await confirmSingleIntent(view.intent_id, props.boardId);
     const result = summarizeConfirm(response, [view.intent_id], { batch: false });
-    summary.value = result;
-    if (result.startFailed) {
-      notice.value = "";
-      error.value = result.notice;
-    } else {
-      notice.value = result.notice;
-    }
+    // 成功 = 安静（卡片状态即反馈）；只有需要解释原因的结果才留在结果面板里（唯一一处）。
+    summary.value = confirmNeedsReport(result) ? result : null;
     emit("confirmed", result);
     emit("refresh");
   } catch (cause) {
@@ -676,6 +715,7 @@ async function confirmOne(view: IntentViewWithDisplay): Promise<void> {
 async function confirmBatch(): Promise<void> {
   error.value = "";
   notice.value = "";
+  summary.value = null;
   if (props.factsStale) {
     error.value = staleText();
     return;
@@ -694,13 +734,7 @@ async function confirmBatch(): Promise<void> {
   try {
     const response = await batchConfirmIntents(props.boardId, state.ids);
     const result = summarizeConfirm(response, state.ids, { batch: true });
-    summary.value = result;
-    if (result.startFailed) {
-      notice.value = "";
-      error.value = result.notice;
-    } else {
-      notice.value = result.notice;
-    }
+    summary.value = confirmNeedsReport(result) ? result : null;
     checkedIds.value = [];
     emit("confirmed", result);
     emit("refresh");
@@ -712,13 +746,15 @@ async function confirmBatch(): Promise<void> {
 }
 
 async function retryFailedConfirm(): Promise<void> {
+  // 先按**当前结果面板**取出失败项身份，再收起面板；顺序反了就等于清空重试目标。
+  const ids = retryFailedIds.value;
   error.value = "";
   notice.value = "";
+  summary.value = null;
   if (props.factsStale) {
     error.value = staleText();
     return;
   }
-  const ids = retryFailedIds.value;
   if (!ids.length) {
     error.value = "没有可重试的失败项：这些意图的状态已经变化，请按最新状态处理。";
     return;
@@ -732,13 +768,7 @@ async function retryFailedConfirm(): Promise<void> {
   try {
     const response = ids.length === 1 ? await confirmSingleIntent(ids[0], props.boardId) : await batchConfirmIntents(props.boardId, ids);
     const result = summarizeConfirm(response, ids, { batch: ids.length > 1 });
-    summary.value = result;
-    if (result.startFailed) {
-      notice.value = "";
-      error.value = result.notice;
-    } else {
-      notice.value = result.notice;
-    }
+    summary.value = confirmNeedsReport(result) ? result : null;
     emit("confirmed", result);
     emit("refresh");
   } catch (cause) {
@@ -1033,24 +1063,44 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
       >{{ busy === activeItem.view.intent_id ? "提交中…" : "确认这条" }}</button>
     </div>
 
-    <p v-if="props.factsStale" class="stale" role="alert" data-im="intent-stale">
-      {{ staleBanner }}
-      <button class="btn" type="button" data-im="intent-stale-retry" @click="emit('refresh')">重试读取意图清单</button>
-    </p>
+    <!--
+      结果 / 异常提示统一放**左上角浮层**（板面顶部，不压输入区、也不会被下方浮出的聊天面板盖住）：
+      确认成功时这里什么都不渲染（卡片状态即反馈）；失败 / 部分失败 / 已确认但没开始执行
+      才出现，而且只有这一处。
+    -->
+    <div class="intent-results" data-im="intent-results">
+      <p v-if="props.factsStale" class="stale" role="alert" data-im="intent-stale">
+        {{ staleBanner }}
+        <button class="btn" type="button" data-im="intent-stale-retry" @click="emit('refresh')">重试读取意图清单</button>
+      </p>
 
-    <p v-if="notice" class="notice" role="status" data-im="intent-layer-notice">{{ notice }}</p>
-    <p v-if="error" class="error" role="alert" data-im="intent-layer-error">{{ error }}</p>
+      <p v-if="error" class="error" role="alert" data-im="intent-layer-error">{{ error }}</p>
+      <p v-if="notice" class="notice" role="status" data-im="intent-layer-notice">{{ notice }}</p>
 
-    <div v-if="summary" class="summary" data-im="intent-confirm-summary">
-      <p v-if="partialView.title" class="row summary-title" data-im="intent-confirm-partial-title">{{ partialView.title }}</p>
-      <p v-if="partialView.succeeded.length" class="row ok" data-im="intent-confirm-succeeded">成功项：{{ partialView.succeeded.join("、") }}</p>
-      <ul class="rows" data-im="intent-confirm-rows">
-        <li v-for="row in summary.rows" :key="row.intentId" data-im="intent-confirm-row" :data-intent-id="row.intentId" :data-ok="row.ok ? 'true' : 'false'" :data-turn-id="row.turnId ?? ''" :data-completed="row.completed ? 'true' : 'false'">{{ row.intentId }} · {{ row.statusText }}<span v-if="row.turnId"> · 执行轮次 {{ row.turnId }}</span><span v-if="row.reason"> · {{ row.reason }}</span></li>
-      </ul>
-      <p v-if="summary.startFailed" class="warn" data-im="intent-confirm-start-failed">本次没有开始执行：{{ summary.startError || "服务端没有返回具体原因" }}<span v-if="summary.startCode">（{{ summary.startCode }}）</span></p>
-      <p v-if="summary.failedIds.length" class="warn" data-im="intent-confirm-partial">失败项：{{ summary.failedIds.join("、") }}</p>
-      <button v-if="partialView.failed.length" class="btn" type="button" data-im="intent-confirm-retry-failed" :disabled="!retryFailedIds.length || !canAct || Boolean(busy) || props.factsStale" :title="retryFailedIds.length ? '只重试这些失败项的显式 id，不重复提交已成功的项' : '失败项状态已变化，不能按旧结果重试'" @click="retryFailedConfirm">{{ busy === "retry-failed" ? "重试中…" : "重试失败项（" + retryFailedIds.length + "）" }}</button>
-      <p v-if="summary.startedUnknownIds.length" class="warn" data-im="intent-confirm-started-unknown">没有返回执行轮次：{{ summary.startedUnknownIds.join("、") }}（不能认为已经开始执行）</p>
+      <!--
+        确认结果（**唯一一处**）：成功时整块不渲染；只有需要解释原因的结果才出现。
+      -->
+      <div v-if="summary" class="summary" data-im="intent-confirm-summary">
+        <header class="summary-head">
+          <p v-if="summaryTitle" class="row summary-title" data-im="intent-confirm-partial-title">{{ summaryTitle }}</p>
+          <button
+            class="summary-close"
+            type="button"
+            data-im="intent-confirm-dismiss"
+            aria-label="关闭这次确认的结果说明"
+            title="关闭结果说明（不影响已保存的确认）"
+            @click="summary = null"
+          >×</button>
+        </header>
+        <p v-if="partialView.succeeded.length" class="row ok" data-im="intent-confirm-succeeded">成功项：{{ labelsOf(partialView.succeeded) }}</p>
+        <ul class="rows" data-im="intent-confirm-rows">
+          <li v-for="row in summary.rows" :key="row.intentId" data-im="intent-confirm-row" :data-intent-id="row.intentId" :data-ok="row.ok ? 'true' : 'false'" :data-turn-id="row.turnId ?? ''" :data-completed="row.completed ? 'true' : 'false'">{{ labelOf(row.intentId) }} · {{ row.statusText }}<span v-if="row.reason"> · {{ row.reason }}</span></li>
+        </ul>
+        <p v-if="summary.startFailed" class="warn" data-im="intent-confirm-start-failed">本次没有开始执行：{{ startFailedText }}<span v-if="summary.startCode">（{{ summary.startCode }}）</span></p>
+        <p v-if="summary.failedIds.length" class="warn" data-im="intent-confirm-partial">失败项：{{ labelsOf(summary.failedIds) }}</p>
+        <button v-if="partialView.failed.length" class="btn" type="button" data-im="intent-confirm-retry-failed" :disabled="!retryFailedIds.length || !canAct || Boolean(busy) || props.factsStale" :title="retryFailedIds.length ? '只重试这些失败项的显式 id，不重复提交已成功的项' : '失败项状态已变化，不能按旧结果重试'" @click="retryFailedConfirm">{{ busy === "retry-failed" ? "重试中…" : "重试失败项（" + retryFailedIds.length + "）" }}</button>
+        <p v-if="summary.startedUnknownIds.length" class="warn" data-im="intent-confirm-started-unknown">没有返回执行轮次：{{ labelsOf(summary.startedUnknownIds) }}（不能认为已经开始执行）</p>
+      </div>
     </div>
   </section>
 </template>
@@ -1367,33 +1417,53 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
 .label { display: inline-block; margin-right: var(--sp-1); color: var(--text-muted); }
 .tone-problem { color: var(--danger); }
 .tone-waiting { color: var(--warning); }
+/* ---- 结果 / 异常：左上角浮层（板面顶部，避开下方浮出的聊天面板与右侧详情） ---- */
+.intent-results {
+  position: absolute;
+  left: var(--sp-2);
+  top: var(--sp-2);
+  width: min(520px, 48%);
+  max-height: calc(100% - 2 * var(--sp-2));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  pointer-events: none; /* 空白处继续交给板面；每条提示自己接收事件 */
+}
+.intent-results > * { pointer-events: auto; }
 .stale {
-  position: absolute; left: var(--sp-2); top: var(--sp-2);
-  max-width: min(620px, 90%);
   margin: 0; padding: var(--sp-1) var(--sp-2);
   border: 1px solid var(--warning); border-radius: var(--r-lg);
   background: var(--bg-elevated); color: var(--warning);
-  font-size: var(--fs-xs); line-height: 1.6; pointer-events: auto;
+  font-size: var(--fs-xs); line-height: 1.6;
 }
 .stale .btn { margin-left: var(--sp-2); }
 .notice, .error {
-  position: absolute; left: var(--sp-2); bottom: var(--sp-2);
-  max-width: min(620px, 92%);
   margin: 0; padding: var(--sp-1) var(--sp-2);
   border-radius: var(--r-lg); font-size: var(--fs-xs);
-  pointer-events: auto;
 }
 .notice { color: var(--success); background: var(--success-soft); border: 1px solid var(--success-soft); }
 .error { color: var(--danger); background: var(--danger-soft); border: 1px solid var(--border-danger); }
 .summary {
-  position: absolute; right: var(--sp-2); bottom: var(--sp-2);
-  width: min(420px, 46%); max-height: 42%;
-  overflow-y: auto;
   display: flex; flex-direction: column; gap: var(--sp-1);
   padding: var(--sp-2);
   border: 1px solid var(--border-subtle); border-radius: var(--r-lg);
-  background: var(--bg-elevated); pointer-events: auto;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-1);
 }
+.summary-head { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.summary-head .summary-title { flex: 1; min-width: 0; }
+.summary-close {
+  flex: none;
+  width: 20px; height: 20px; margin: -2px -4px 0 0;
+  display: grid; place-items: center;
+  border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--text-muted);
+  font: inherit; font-size: var(--fs-md); line-height: 1;
+  cursor: pointer;
+}
+.summary-close:hover { color: var(--text-strong); background: var(--bg-inset); }
+.summary-close:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .summary-title { font-size: var(--fs-sm); color: var(--text-strong); }
 .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .rows li { font-size: var(--fs-xs); color: var(--text-secondary); }
