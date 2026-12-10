@@ -314,6 +314,8 @@ import { attachmentPreviewPlan, attachmentRefForPreview } from "../../interactiv
 import { materialTypeLabel } from "../../interactive/previewPlan";
 import { isDesktopShell } from "../../services/attachments";
 import TextCardEditor from "../../interactive/TextCardEditor.vue";
+// 结果卡（kind="reply"）的原位富文本编辑：完整 GFM 排版上直接改，仍按 Markdown 保存。
+import ReplyCardEditor from "../../interactive/ReplyCardEditor.vue";
 // 结果卡正文（F3）：Markdown 原文交给共用渲染器 —— 与对话流同一套转义 / 白名单 / 表格适配。
 import MarkdownContent from "../MarkdownContent.vue";
 // 卡片正文是这张卡唯一的主要纵向视口：滚动能力保留，滚动条外观统一走 QIO 指示条。
@@ -400,6 +402,8 @@ const draft = ref("");
 const draftLoaded = ref(false);
 /** 文字卡编辑区实例：关闭态点「编辑」要把焦点与光标落到对应行（契约 §1.7） */
 const textEditor = ref<{ focusLine: (line: number) => void } | null>(null);
+/** 结果卡编辑区实例：首次点「编辑」把焦点与光标放进排版后的正文。 */
+const replyEditor = ref<{ focusStart: () => void } | null>(null);
 const metaName = ref("");
 const metaLanguage = ref("");
 const metaHref = ref("");
@@ -542,7 +546,13 @@ function cardDocText(): string {
  * 「还没有草稿」与「草稿就是空串」—— 后者是有效编辑状态（契约 §10.4），
  * 不能用正式正文把它顶掉。
  */
-const editorText = computed(() => (editing.value && draftLoaded.value ? draft.value : cardDocText()));
+const editorText = computed(() =>
+  editing.value && draftLoaded.value
+    ? draft.value
+    : isReplyCard.value
+      ? String(props.card.content ?? "")
+      : cardDocText(),
+);
 
 /** 关闭态与「完成编辑」用的同一份文本。 */
 const docText = computed(() => (editing.value && draft.value ? draft.value : cardDocText()));
@@ -1574,8 +1584,8 @@ const visibleStateLabel = computed(() => {
 
 function onCardDoubleClick(event: MouseEvent): void {
   if (editing.value) return;
-  // 只有文字卡把双击正文当作编辑入口；文件卡 / 结果卡的正文不是文本编辑器。
-  if (!isTextCard.value) return;
+  // 文字卡与结果卡都把双击正文当作编辑入口；文件卡的正文不是文本编辑器。
+  if (!isTextCard.value && !isReplyCard.value) return;
   const target = event.target as HTMLElement | null;
   // 编辑面 / 链接行 / 格式入口是正文自己的双击：不能当成“进入编辑”的第二次入口。
   if (
@@ -1593,7 +1603,7 @@ function onCardDoubleClick(event: MouseEvent): void {
 /** 键盘进入：卡片聚焦时 Enter / Space 进入编辑（空格不滚动页面）。 */
 function onCardKeydown(event: KeyboardEvent): void {
   if (editing.value) return;
-  if (!isTextCard.value) return;
+  if (!isTextCard.value && !isReplyCard.value) return;
   if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") return;
   if (event.isComposing || event.repeat) return;
   const target = event.target as HTMLElement | null;
@@ -1730,6 +1740,11 @@ async function focusEditorAt(line: number): Promise<void> {
     await editor.focusLine(line);
     return;
   }
+  // 结果卡：正文是排版后的 contenteditable，光标直接落到正文开头。
+  if (isReplyCard.value) {
+    replyEditor.value?.focusStart();
+    return;
+  }
   // 遗留卡片（非文字卡）：焦点落在自己的编辑框 / 第一个输入控件上
   await nextTick();
   if (!editing.value) return;
@@ -1818,6 +1833,15 @@ function onTextCardChange(payload: { docText: string; doc: TextDoc }) {
 }
 
 /**
+ * 结果卡的输入（F3 本轮）：编辑区给的是**完整 Markdown**（不是 HTML、不是纯文本）。
+ * 与文字卡走同一条草稿 / 冲突 / 保存链路：draft 是唯一未完成输入，完成编辑才 emit patch。
+ */
+function onReplyChange(source: string) {
+  draft.value = source;
+  saveDraftInput();
+}
+
+/**
  * 草稿内容也可能由**别处**改掉：恢复发现新旧冲突后用户选了「用服务器上的」，
  * 或刷新恢复把本机记录读回来。编辑框要跟着走，不能停在旧文字上。
  * 自己打字时 store 与输入框本来就一样，这里比较后不动，不会形成回写循环。
@@ -1854,7 +1878,7 @@ watch(
   () => [props.card.id, props.card.meta, props.card.content],
   () => {
     if (editing.value) return;
-    const next = cardDocText();
+    const next = isReplyCard.value ? String(props.card.content ?? "") : cardDocText();
     if (next !== draft.value) draft.value = next;
   },
   { deep: true },
@@ -1937,7 +1961,7 @@ function finishEdit() {
 
 /** 卡片工具栏的编辑按钮：文字卡 / 文件卡在编辑态变成「完成编辑」，再点一次即完成。 */
 function toggleEdit() {
-  if ((isTextCard.value || isFileCard.value) && editing.value) finishEdit();
+  if ((isTextCard.value || isFileCard.value || isReplyCard.value) && editing.value) finishEdit();
   else startEdit();
 }
 
@@ -2101,7 +2125,7 @@ watch(
     <div
       v-if="displayState !== 'folded' && displayState !== 'image-detail'"
       class="card-body"
-      :class="{ 'card-body-editing-text': displayState === 'editing' && isTextCard }"
+      :class="{ 'card-body-editing-text': displayState === 'editing' && (isTextCard || isReplyCard) }"
       data-im="card-body"
       data-qio-fit
       v-qio-scrollbar="{ policy: 'auto', axis: 'y' }"
@@ -2129,6 +2153,18 @@ watch(
           fill
           :data-card-id="card.id"
           @change="onTextCardChange"
+          @escape="finishEdit"
+        />
+        <!--
+          结果卡（F3 本轮）：不进通用 textarea。正文按完整 GFM 排版后原位编辑，
+          输入只把**改动的块**写回 Markdown；草稿 / 冲突 / 完成编辑沿用同一条链路。
+        -->
+        <ReplyCardEditor
+          v-else-if="isReplyCard"
+          ref="replyEditor"
+          :value="editorText"
+          :data-card-id="card.id"
+          @change="onReplyChange"
           @escape="finishEdit"
         />
         <!-- 文件卡（2026-10-14 用户要求）：编辑态只有文件名，没有「待补充文件说明」这一段正文 -->
@@ -2208,10 +2244,10 @@ watch(
           「输入过程只保存草稿」与完成 / 取消按钮行只属于其它卡（图片 / 遗留 url / code）。
           文字卡与文件卡没有这些元素：完成编辑 = 退出选中或再点一次编辑按钮。
         -->
-        <p v-if="!isTextCard && !isFileCard" class="draft-note">输入过程只保存草稿；点「完成编辑」才形成有效文字状态。</p>
+        <p v-if="!isTextCard && !isFileCard && !isReplyCard" class="draft-note">输入过程只保存草稿；点「完成编辑」才形成有效文字状态。</p>
         <!-- 草稿保存失败不能静默：状态与重试入口就近显示（C 的组件，A 的卡片接线） -->
         <CardDraftHint v-if="editDraftHintVisible" :card-id="card.id" />
-        <div v-if="!isTextCard && !isFileCard" class="row">
+        <div v-if="!isTextCard && !isFileCard && !isReplyCard" class="row">
           <button class="btn primary" type="button" @click="confirmEdit">完成编辑</button>
           <button class="btn" type="button" @click="cancelEdit">取消</button>
         </div>
@@ -2493,7 +2529,15 @@ watch(
       旧按钮保留在 DOM 只作兼容与菜单承载，视觉上由本行接管。
     -->
     <div class="icon-tools" data-im="card-icon-tools">
-      <button class="tool-icon" type="button" data-im="card-icon-edit" :style="toolbarButtonStyle(0)" v-qio-tip="'编辑 / 完成编辑'" aria-label="编辑" @click="toggleEdit">
+      <button
+        class="tool-icon"
+        type="button"
+        data-im="card-icon-edit"
+        :style="toolbarButtonStyle(0)"
+        v-qio-tip="(isTextCard || isFileCard || isReplyCard) && editing ? '完成编辑' : '编辑'"
+        :aria-label="(isTextCard || isFileCard || isReplyCard) && editing ? '完成编辑' : '编辑'"
+        @click="toggleEdit"
+      >
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13l1-4 7-7 3 3-7 7-4 1Z"/><path d="M9 4l3 3"/></svg>
       </button>
       <button class="tool-icon" type="button" data-im="card-icon-copy" :style="toolbarButtonStyle(1)" v-qio-tip="'复制'" aria-label="复制" @click="emit('duplicate', card.id)">
@@ -2533,7 +2577,7 @@ watch(
         :data-editing="editing ? '1' : '0'"
         @click="toggleEdit"
       >
-        {{ (isTextCard || isFileCard) && editing ? "完成编辑" : "编辑" }}
+        {{ (isTextCard || isFileCard || isReplyCard) && editing ? "完成编辑" : "编辑" }}
       </button>
       <!--
         结果卡「复制原文」（契约 F3 / B4）：整份 Markdown 原文进剪贴板 ——
