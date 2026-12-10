@@ -131,11 +131,11 @@ type PrimaryMode = "send" | "stop" | "disabled";
  * 排队条数用入口④同一口径（不含运行中 / 已取消 / 程序消息）。
  */
 const placeholderText = computed(() => {
-  if (!session.turnRunning) return "输入消息…";
-  return conversationStatusText({
-    turnRunning: true,
-    queuedCount: pendingSendCount(session.turnQueue, localQueuedOf(session.messages)),
-  });
+  const queued = pendingSendCount(session.turnQueue, localQueuedOf(session.messages));
+  // 回复中 / 只有排队项：两种状态都由输入框自己说，输入框外不再单独占一行。
+  if (session.turnRunning) return conversationStatusText({ turnRunning: true, queuedCount: queued });
+  if (queued > 0) return conversationStatusText({ queuedCount: queued });
+  return "输入消息…";
 });
 
 const primaryMode = computed<PrimaryMode>(() => {

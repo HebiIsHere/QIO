@@ -479,13 +479,14 @@ watch(
  * 输入区上方还需要的状态文案（**只放不进行中的真实状态**）。
  *
  * 2026-12-10 实测口径：「正在回复…」属于输入框自己的状态，由 Composer 的占位符显示
- * （回复中把「输入消息…」替换掉，含「已排队 N 条」）。所以这里在回复进行中返回空串，
- * 面板外不再单独出现「正在回复…」——两种模式一个口径。
+ * （回复中把「输入消息…」替换掉；只有排队项时也由占位符说「已排队 N 条」）。
+ * 所以这里在回复中 / 有排队项时都返回空串，面板外不再单独出现一行 —— 两种模式一个口径。
  */
 const statusText = computed(() => {
-  if (session.turnRunning) return "";
+  const queued = pendingSendCount(session.turnQueue, localQueuedOf(session.messages));
+  // 「正在回复」与「已排队 N 条」都在输入框占位符里说，这里不重复占一行。
+  if (session.turnRunning || queued > 0) return "";
   return conversationStatusText({
-    queuedCount: pendingSendCount(session.turnQueue, localQueuedOf(session.messages)),
     hasDraft: Boolean(String(session.draft ?? "").trim()),
   });
 });
@@ -942,7 +943,18 @@ function onComposerPointerDown(): void {
     <!-- 操作行：左＝真实状态；中＝常驻把手（绝对居中，不随左右内容宽度偏移）；右＝板面工具。
          模式切换不在这一行：它只出现在顶部全局栏（品牌右侧、搜索左侧），底部不再有第二份。 -->
     <div ref="railEl" class="ic-rail" data-ic-rail>
-      <div class="ic-rail-left"></div>
+      <!--
+        事项入口（继续 / 排队 / 审批 / 恢复…）：放在操作行的**左槽**，与右侧板面工具栏同一行。
+        2026-12-10 用户返修：原先它是输入框上方的独立一行，只有一枚「继续」时会多出一条空白行，
+        看起来像和工具栏「分裂成两行」。事项仍属于对话面板（不是板面工具栏），只是移到操作行左侧。
+      -->
+      <div ref="entriesEl" class="ic-rail-left" data-ic-entries>
+        <ComposerEntries context="interactive" :extra-entries="props.extraEntries">
+          <template #extra-panel="scope">
+            <slot name="extra-panel" v-bind="scope" />
+          </template>
+        </ComposerEntries>
+      </div>
       <div class="ic-rail-center">
         <button
           v-if="showBackToLatest && expandedState"
@@ -964,15 +976,6 @@ function onComposerPointerDown(): void {
     </div>
 
     <div ref="dockEl" class="ic-dock">
-      <!-- 事项：输入框左上方，从左往右出现；没有事项时不显示（不占行高）。 -->
-      <div ref="entriesEl" class="ic-entries" data-ic-entries>
-        <ComposerEntries context="interactive" :extra-entries="props.extraEntries">
-          <template #extra-panel="scope">
-            <slot name="extra-panel" v-bind="scope" />
-          </template>
-        </ComposerEntries>
-      </div>
-
       <!-- 输入区：始终挂载；收起只改变可见区域，不清草稿 / 附件 / 排队，也不停止回复。 -->
       <div
         ref="composerEl"
@@ -1240,10 +1243,11 @@ function onComposerPointerDown(): void {
   padding: 6px var(--sp-3) 20px;
 }
 .ic-entries {
-  width: 100%;
-  max-width: 860px;
-  margin: 0 auto;
   min-width: 0;
+  flex: 0 1 auto;
+  /* 与右侧板面工具栏共用同一条操作行：不再限制成 860 居中列，也不再占独立一行。 */
+  max-width: none;
+  margin: 0;
 }
 .ic-composer {
   width: 100%;
@@ -1268,9 +1272,16 @@ function onComposerPointerDown(): void {
 /* 回复状态：放进输入框内部，不占输入框上方一行 */
 .ic-status-inline { margin: 0 0 4px 12px; font-size: 11px; color: var(--text-secondary); }
 
-/* 事项行：贴在输入框左上方，从左往右追加；不居中、不换行。 */
-.ic-entries { align-self: stretch; padding: 0 16px; }
-.ic-entries :deep(.entry-row) { justify-content: flex-start; flex-wrap: nowrap; }
+/* 事项行：操作行左槽，与板面工具栏同一行；从左往右追加，不居中、不换行。 */
+.ic-entries :deep(.entry-row) { justify-content: flex-start; flex-wrap: nowrap; margin: 0; padding: 0; }
+/*
+  入口行原本是「输入框上方独立一行」：它自带 12px 下内边距用于和胶囊拉开距离
+  （--chat-pad-bottom）。搬进操作行后这份下内边距必须归零，否则整行会被撑高、工具栏跟着变矮。
+  用自定义属性覆盖（子组件自己的规则更具体，直接改 padding 会输给它的样式顺序）。
+*/
+.ic-rail-left { --chat-pad-bottom: 0px; }
+/* 左槽里的空槽不占宽度（只剩工具栏时工具栏仍贴右）。 */
+.ic-rail-left:empty { display: none; }
 
 /* 底部渐隐由 .ic-stream 的 mask 负责（不再叠一层色块，玻璃上不会出现一条不透明的白带）。
    下内边距与渐隐同高：滚到底时最后一条仍完整落在渐隐之上。 */

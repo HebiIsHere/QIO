@@ -219,16 +219,22 @@ describe("收起不打断回复 / 不清草稿附件 / 不丢排队", () => {
     expect(session.turnRunning).toBe(true);
   });
 
-  it("非运行中的真实状态仍然只说一句（排队 / 草稿），不编造「正在回复」", async () => {
+  it("排队状态进输入框占位符；输入区上方只留草稿这类文字状态", async () => {
     const { wrapper: w, session } = mountConversation();
+    // 只有排队项：由 Composer 占位符说「已排队 1 条」，这里不再单独占一行
     session.turnQueue = {
       running: null,
       queued: [{ turn_id: "t1", message: "排队的一条" }],
       cancelled: [],
     } as never;
     await nextTick();
-    expect(w.get('[data-ic-status]').text()).toBe("已排队 1 条");
-    // 只有运行中才说「正在回复」；状态行不含这句话
+    expect(w.find('[data-ic-status]').exists()).toBe(false);
+
+    // 草稿这类文字状态仍在这里只说一句（输入框有内容时占位符不可见）
+    session.turnQueue = { running: null, queued: [], cancelled: [] } as never;
+    session.draft = "还没发出去的草稿";
+    await nextTick();
+    expect(w.get('[data-ic-status]').text()).toBe("草稿已保留");
     expect(w.get('[data-ic-status]').text()).not.toContain("正在回复");
     w.unmount();
   });

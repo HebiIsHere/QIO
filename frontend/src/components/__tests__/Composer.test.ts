@@ -100,8 +100,17 @@ describe("Composer 输入框（右下角大气泡）", () => {
     await nextTick();
     expect(ta.attributes("placeholder")).toBe("正在回复 · 已排队 1 条");
 
-    // 结束回复：回到默认占位符（不编造「正在回复」）
+    // 只有排队项（没有进行中的回复）：同样由占位符说，不额外占一行
     session.turnRunning = false;
+    session.turnQueue = {
+      running: null,
+      queued: [{ turn_id: "turn_2", message: "排队一" }, { turn_id: "turn_3", message: "排队二" }],
+      cancelled: [],
+    };
+    await nextTick();
+    expect(ta.attributes("placeholder")).toBe("已排队 2 条");
+
+    // 结束：回到默认占位符（不编造「正在回复」）
     session.turnQueue = { running: null, queued: [], cancelled: [] };
     await nextTick();
     expect(ta.attributes("placeholder")).toBe("输入消息…");

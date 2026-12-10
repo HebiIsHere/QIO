@@ -143,10 +143,12 @@ describe("文案 4 / 13：展开 / 收起只写「展开对话」「收起对话
     // 状态文案的唯一来源仍是 conversationStatusText（纯函数，边界已在上面覆盖）
     expect(composerSource).toContain("conversationStatusText");
     expect(composerSource).toContain(':placeholder="placeholderText"');
-    // 回复中把默认占位符换成真实状态（含已排队条数）
-    expect(composerSource).toContain("if (!session.turnRunning) return \"输入消息…\"");
-    // 互动面板外那行只在**非运行中**状态出现：运行中的文案不在这里重复
-    expect(conversation).toContain("if (session.turnRunning) return \"\"");
+    // 占位符承担两种真实状态：回复中（含排队条数）与只有排队项
+    expect(composerSource).toContain("if (session.turnRunning) return conversationStatusText");
+    expect(composerSource).toContain("if (queued > 0) return conversationStatusText");
+    expect(composerSource).toContain('return "输入消息…";');
+    // 互动面板外那行在「回复中 / 有排队项」时都不出现：状态不重复占一行
+    expect(conversation).toContain("if (session.turnRunning || queued > 0) return \"\"");
   });
 });
 
