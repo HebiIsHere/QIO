@@ -2182,6 +2182,38 @@ class AgentLoop:
         if self.trace is not None:
             self.trace.warning("loop", message)
 
+    def _scratch_notice(self) -> str | None:
+        """本轮临时目录里有未保存的文件时，把清单交给模型（下一次回答之前）。
+
+        这是「b 方案」的保存机会：模型看到清单后可以用 save_turn_outputs 保存到
+        工作区；不保存的话，这一轮结束时临时目录直接删除（走 AgentLoop.run 的收尾）。
+        同一批文件只提醒一次（保存后不再出现在 unsaved 里）。
+        """
+        from agent.services import turn_scratch
+
+        scratch = turn_scratch.current()
+        if scratch is None:
+            return None
+        unsaved = [
+            item
+            for item in scratch.unsaved()
+            if str(item.get("path") or "") not in self._scratch_notified
+        ]
+        if not unsaved:
+            return None
+        shown = unsaved[:20]
+        lines = ["【本轮临时文件】以下文件在本轮临时目录里，还没有保存："]
+        lines.extend("- " + str(item.get("path") or "") for item in shown)
+        if len(unsaved) > len(shown):
+            lines.append(f"- 另有 {len(unsaved) - len(shown)} 个文件")
+        lines.append(
+            "这个临时目录在本轮结束时删除。要保留就用 save_turn_outputs 保存到工作区；"
+            "不保存就直接删除。"
+        )
+        for item in unsaved:
+            self._scratch_notified.add(str(item.get("path") or ""))
+        return "\n".join(lines)
+
     @staticmethod
     def _halt_stop_note(tool: str, failures: int, error: str | None) -> str:
         """护栏终止时的收尾文本：哪个工具、失败几次、最后一次为什么失败。"""
@@ -2210,6 +2242,12 @@ class AgentLoop:
         # 不是用户指令，不产生授权。
         instruction = None
         instruction_token = None
+        # 本轮命令的临时目录（services/turn_scratch.py）：同一轮内共享，本轮结束删除。
+        # 删除前由主循环把未保存的文件清单交给模型（_scratch_notice），给它一次保存机会。
+        from agent.services import turn_scratch
+
+        scratch, scratch_token = turn_scratch.begin()
+        result = None
         try:
             from agent.security.context import approval_origin, current_instruction
             from agent.security.instructions import InstructionRegistry
@@ -2227,7 +2265,7 @@ class AgentLoop:
                     turn_id=str(self.turn_id or ""), text=str(user_message)
                 )
                 instruction_token = current_instruction.set(instruction)
-            return await self._run(user_message, initial_messages=initial_messages)
+            result = await self._run(user_message, initial_messages=initial_messages)
         finally:
             if instruction is not None and instruction_token is not None:
                 try:
@@ -2237,7 +2275,27 @@ class AgentLoop:
             # 媒体材料只属于**这一轮**：设备复用同一个 loop 跑下一轮时，上一轮的
             # 附件依据不许继续跟着（否则下一轮会带着用户已经换掉的材料回答）。
             self.media_parts = []
+            unsaved = []
+            try:
+                unsaved = scratch.unsaved()
+            except Exception:  # noqa: BLE001 - 清单读不到不影响清理
+                unsaved = []
+            try:
+                turn_scratch.end(scratch, scratch_token)
+            except Exception:  # noqa: BLE001 - 清理失败不改变这一轮的结果
+                logging.getLogger(__name__).warning("turn scratch cleanup failed", exc_info=True)
             self.dispose()
+            if unsaved:
+                names = "、".join(str(item.get("path") or "") for item in unsaved[:10])
+                more = f" 等 {len(unsaved)} 个文件" if len(unsaved) > 10 else ""
+                message = (
+                    f"本轮临时目录里的 {len(unsaved)} 个文件没有保存，已按约定删除："
+                    f"{names}{more}"
+                )
+                self._warn(message)
+                if result is not None:
+                    result.warnings.append(message)
+        return result
 
     async def _run(
         self,
@@ -2290,6 +2348,8 @@ class AgentLoop:
         self._stop_code = None
         self._stop_reason = None
         self._stop_by = None
+        # 本轮临时目录里「已经提醒过模型」的文件：同一批文件只提醒一次。
+        self._scratch_notified: set[str] = set()
 
         phase = LoopPhase.PLANNING
         tool_calls_made = 0
@@ -2625,8 +2685,13 @@ class AgentLoop:
                         ),
                     )
                 )
+            # 本轮临时目录里有未保存的命令产物：在下一次模型调用前把清单交给它，
+            # 让它有机会用 save_turn_outputs 保存（不保存则本轮结束时直接删除）。
+            scratch_notice = self._scratch_notice()
+            if scratch_notice:
+                messages.append(ChatMessage(role="system", content=scratch_notice))
             # 批准并真实换题之后：用目标话题的上下文重建 system（保留本轮的
-            # user 消息与媒体，不复制原话题历史），再继续循环生成正式回答。
+            # 用户消息与媒体，不复制原话题历史），再继续循环生成正式回答。
             if self._pending_topic_rebuilds:
                 context_ready = await self._apply_topic_rebuilds(messages)
                 if not context_ready:

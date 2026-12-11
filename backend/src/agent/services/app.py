@@ -352,6 +352,7 @@ class AppContext:
             RunProgramTool,
             SysInfoTool,
         )
+        from agent.tools.temp_outputs import SaveTurnOutputsTool
 
         def _computer_root() -> str:
             return self.settings_store.get("computer.root_dir", "") or str(
@@ -536,6 +537,7 @@ class AppContext:
             SysInfoTool(),
             ProcListTool(),
             ProcKillTool(),
+            SaveTurnOutputsTool(),
         ):
             self.registry.register(_tool)
         from agent.tools.topic_tools import CreateTopicTool, SwitchTopicTool

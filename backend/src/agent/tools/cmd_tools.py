@@ -33,6 +33,7 @@ from typing import Any, Awaitable, Callable
 
 from agent.security import deletion, fixed_queries
 from agent.security import launch as launch_boundary
+from agent.services import turn_scratch
 from agent.tools import isolation, proc_cleanup, security_gate
 from agent.tools.approval import DEFAULT_TIMEOUT_SECONDS, refusal_reason
 from agent import prompts
@@ -1135,6 +1136,35 @@ class _CmdTool(Tool):
             facts=facts,
         )
 
+    def _turn_scratch(self, cwd: str | None):
+        """省略 cwd 时返回本轮临时目录（命令默认位置）；显式 cwd 不参与。"""
+        if cwd:
+            return None, None
+        scratch = turn_scratch.current()
+        if scratch is None:
+            return None, None
+        return scratch, scratch.snapshot()
+
+    @staticmethod
+    def _with_scratch_note(result: ToolResult, *, scratch, snapshot) -> ToolResult:
+        """把「命令在哪执行、这一轮结束会删掉什么」如实写进结果，交到模型手里。"""
+        if scratch is None:
+            return result
+        try:
+            changed = scratch.changed_since(snapshot)
+        except Exception:  # noqa: BLE001 - 说明文字失败不影响命令结果
+            changed = []
+        lines = [
+            f"【临时目录】本次命令在 {scratch.display_path()} 执行；"
+            "这个目录在本轮结束时删除。",
+        ]
+        if changed:
+            shown = changed[:20]
+            lines.append("本次新生成/修改的文件：" + "、".join(shown) + (" 等" if len(changed) > 20 else ""))
+            lines.append("要保留就用 save_turn_outputs 把文件保存到工作区。")
+        result.content = (result.content + "\n" if result.content else "") + "\n".join(lines)
+        return result
+
     async def _exec(self, spec, permit, *, label: str, program: str | None = None) -> ToolResult:
         """真实启动（契约 §3.3）：受控入口消费 permit；不另写一套启动/收尾。"""
         result = await self._new_launcher().launch(spec, permit, enforce_write_scope=False)
@@ -1410,6 +1440,12 @@ class RunProgramTool(_CmdTool):
         # Lead 接线（契约 1）：把请求里的 cwd 交给裁决 —— cwd 内同名替身
         # 不能仅凭程序名得到自动放行（resolve_program 会因此升级 HIGH）。
         cwd_arg = str(kwargs.get("cwd") or "") or None
+        # 省略 cwd 时默认落在「本轮临时目录」（services/turn_scratch.py）：
+        # 同一轮内的命令共享一个目录；本轮结束删除，删除前把未保存文件清单交给模型。
+        # 显式给了 cwd（例如项目目录）就照用户/模型说的执行，不参与临时目录。
+        scratch, scratch_snapshot = self._turn_scratch(cwd_arg)
+        if scratch is not None:
+            cwd_arg = str(scratch.root)
         timeout = float(kwargs.get("timeout") or 30)
         mode = self._mode()
         verdict, risk = self.computer.command_verdict_for_program(
@@ -1575,7 +1611,8 @@ class RunProgramTool(_CmdTool):
         permit = self._launch_permit_for_call(
             kwargs, spec, readonly_proof=bool(mode == "read_only" and fixed_ok)
         )
-        return await self._exec(spec, permit, label="程序", program=program)
+        result = await self._exec(spec, permit, label="程序", program=program)
+        return self._with_scratch_note(result, scratch=scratch, snapshot=scratch_snapshot)
 
 
 class RunCmdTool(_CmdTool):
@@ -1608,6 +1645,10 @@ class RunCmdTool(_CmdTool):
         if not cmd:
             return ToolResult(ok=False, error="cmd 必填", code="missing_argument")
         cwd = str(kwargs.get("cwd") or "") or None
+        # 与 run_program 同一口径：省略 cwd 时落在本轮的临时目录。
+        scratch, scratch_snapshot = self._turn_scratch(cwd)
+        if scratch is not None:
+            cwd = str(scratch.root)
         timeout = float(kwargs.get("timeout") or 30)
         mode = self._mode()
         verdict, risk = self.computer.shell_verdict(cmd)
@@ -1738,7 +1779,8 @@ class RunCmdTool(_CmdTool):
         if reviewed_changed is not None:
             return reviewed_changed
         permit = self._launch_permit_for_call(kwargs, spec, readonly_proof=False)
-        return await self._exec(spec, permit, label="命令")
+        result = await self._exec(spec, permit, label="命令")
+        return self._with_scratch_note(result, scratch=scratch, snapshot=scratch_snapshot)
 
 
 class SysInfoTool(_CmdTool):

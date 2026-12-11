@@ -734,6 +734,13 @@ def create_app(
         logging.getLogger(__name__).warning(
             "attachment materials migration failed", exc_info=True
         )
+    # 命令的本轮临时目录（services/turn_scratch.py）：启动时清掉崩溃/强退留下的旧目录。
+    try:
+        from agent.services import turn_scratch as _turn_scratch
+
+        _turn_scratch.cleanup_orphans()
+    except Exception:  # noqa: BLE001 - 清理失败不影响启动
+        logging.getLogger(__name__).warning("turn scratch cleanup failed", exc_info=True)
     # R9-F：文件来源 store 同时按名字注册给工具注入（fs_tools 的 inject=["origins"]）；
     # 未注册时工具会退回进程默认 store，但显式注册让接线可测、可诊断。
     origins_store = getattr(attachments, "file_origins", None)
