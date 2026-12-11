@@ -31,6 +31,7 @@ TOOL_LABELS: dict[str, str] = {
     "fs_delete": "删除文件（进回收站）",
     "run_program": "运行程序",
     "run_shell": "执行 shell 命令",
+    "save_turn_outputs": "保存本轮产物",
     "sys_info": "系统信息",
     "proc_list": "进程列表",
     "proc_kill": "结束进程",
