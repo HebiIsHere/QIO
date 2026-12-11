@@ -162,6 +162,42 @@ describe("问题 7：可用操作真的能执行（retry 重发该轮用户消�
     expect(session.userMessageFor("turn_1")?.content).toBe("帮我核对实现");
   });
 
+  it("retryTurn：程序轮（board_submission）的乐观消息沿用原类型，不再把内部指令当用户气泡", async () => {
+    const { session } = setup();
+    session.pushMessage({
+      role: "user",
+      content: "【互动板面提交】board_id=board_1 submission_id=sub_1",
+      contentType: "board_submission",
+    });
+    const source = session.messages[session.messages.length - 1];
+    if (source) source.turnId = "turn_sub";
+
+    const ok = await session.retryTurn("turn_sub");
+    expect(ok).toBe(true);
+    // 请求语义不变：仍然只把「这是哪一轮的重试」告诉后端（服务端按原轮事实继承类型）。
+    expect(sendTurn).toHaveBeenCalledWith(
+      "【互动板面提交】board_id=board_1 submission_id=sub_1",
+      null,
+      [],
+      "turn_sub",
+    );
+    const last = session.messages[session.messages.length - 1];
+    expect(last?.role).toBe("user");
+    expect(last?.contentType).toBe("board_submission");
+  });
+
+  it("retryTurn：普通消息重试仍按 text 呈现（不误标成程序轮）", async () => {
+    const { session } = setup();
+    session.pushUser("普通问题");
+    const source = session.messages[session.messages.length - 1];
+    if (source) source.turnId = "turn_text";
+
+    const ok = await session.retryTurn("turn_text");
+    expect(ok).toBe(true);
+    const last = session.messages[session.messages.length - 1];
+    expect(last?.contentType).toBe("text");
+  });
+
   it("retryTurn：找不到该轮的用户消息时如实反馈，不发请求", async () => {
     const { session } = setup();
     const ok = await session.retryTurn("turn_no_user");

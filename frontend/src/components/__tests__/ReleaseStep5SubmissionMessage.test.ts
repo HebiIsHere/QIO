@@ -114,4 +114,26 @@ describe("R5 提交轮程序消息（board_submission）：提交成果专用样
     expect(w.text()).not.toContain("【互动意图执行】");
     w.unmount();
   });
+
+  it("重试失败的提交轮：乐观消息仍是「提交成果」，消息区不出现内部原文", async () => {
+    const { w, session } = await mountStream();
+    session.pushMessage({
+      role: "user",
+      content: INTERNAL_SUBMISSION_TEXT,
+      contentType: "board_submission",
+    });
+    const source = session.messages[session.messages.length - 1];
+    if (source) source.turnId = "turn_failed_sub";
+    await nextTick();
+
+    const ok = await session.retryTurn("turn_failed_sub");
+    expect(ok).toBe(true);
+    await nextTick();
+    // 两帧都是程序消息（原轮 + 重试轮），没有内部指令气泡
+    expect(w.findAll('[data-test="internal-program-message"]').length).toBeGreaterThanOrEqual(2);
+    expect(w.find(".user-bubble").exists()).toBe(false);
+    expect(w.text()).not.toContain("【互动板面提交】");
+    expect(w.text()).not.toContain("sub_r5");
+    w.unmount();
+  });
 });
