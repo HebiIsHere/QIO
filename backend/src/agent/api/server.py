@@ -722,6 +722,25 @@ def create_app(
     attachments = AttachmentService(conn, settings.data_dir)
     ctx.attachments = attachments
     ctx.services.register("attachments", attachments)
+    # 2026-12-12：材料副本从用户工作区搬回应用数据目录（<data_dir>/materials/）。
+    # 旧库升级时在这里搬家一次；已是新布局时是空操作。搬不动不拖垮启动。
+    try:
+        migrated = attachments.migrate_legacy_materials()
+        if migrated.get("moved") or migrated.get("deduped") or migrated.get("failed"):
+            logging.getLogger(__name__).info(
+                "attachment materials migrated: %s", migrated
+            )
+    except Exception:  # noqa: BLE001 - 副本仍在旧位置可读，不能因为搬家失败打不开应用
+        logging.getLogger(__name__).warning(
+            "attachment materials migration failed", exc_info=True
+        )
+    # 命令的本轮临时目录（services/turn_scratch.py）：启动时清掉崩溃/强退留下的旧目录。
+    try:
+        from agent.services import turn_scratch as _turn_scratch
+
+        _turn_scratch.cleanup_orphans()
+    except Exception:  # noqa: BLE001 - 清理失败不影响启动
+        logging.getLogger(__name__).warning("turn scratch cleanup failed", exc_info=True)
     # R9-F：文件来源 store 同时按名字注册给工具注入（fs_tools 的 inject=["origins"]）；
     # 未注册时工具会退回进程默认 store，但显式注册让接线可测、可诊断。
     origins_store = getattr(attachments, "file_origins", None)
@@ -1853,7 +1872,7 @@ def create_app(
     def _purge_uncommitted_material(att, *, generation: int | None = None) -> None:
         """取消竞态清理：工作线程可能已经把材料提交到位（os.replace 之后才被丢弃），
 
-        按**可预测的材料路径**（workspace/materials/...）清掉它，避免留下无人认领的文件。
+        按**可预测的材料路径**（<data_dir>/materials/...）清掉它，避免留下无人认领的文件。
         这不是用户原文件：它是本次上传刚写出的材料。目标已经被更新的操作接管时绝不删。
         """
         with contextlib.suppress(Exception):
@@ -1904,7 +1923,7 @@ def create_app(
 
     @app.post("/api/attachments/upload")
     async def upload_attachment(request: Request) -> dict:
-        """只有字节、没有原位置的入口：**首次落盘**为 workspace/materials/ 的用户材料。
+        """只有字节、没有原位置的入口：**首次落盘**为 <data_dir>/materials/ 的用户材料。
 
         头：X-QIO-Name（URL 编码的 UTF-8 文件名）、X-QIO-Topic-Id（可选）、
         X-QIO-Source-Kind（browser_upload / clipboard_image，缺省 browser_upload）、

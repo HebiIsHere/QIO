@@ -1141,8 +1141,9 @@ class AttachmentService:
         self.conn = conn
         self.data_dir = Path(data_dir)
         self._clock = clock
-        #: 无路径材料首次落盘的根（契约 §6.3：workspace/materials/）。
-        #: 默认取 <data_dir>/workspace，与 Settings.workspace_dir 一致。
+        #: 用户工作区（历史材料副本的旧落盘位置，也是移动失效时的查找范围之一）。
+        #: 默认取 <data_dir>/workspace；材料副本本身自 2026-12-12 起落在
+        #: materials_root（<data_dir>/materials/），不再放进工作区。
         self.workspace_dir = (
             Path(workspace_dir) if workspace_dir is not None else self.data_dir / "workspace"
         )
@@ -1210,8 +1211,13 @@ class AttachmentService:
 
     @property
     def materials_root(self) -> Path:
-        """无路径材料（浏览器上传 / 剪贴板）的首次落盘根目录：<workspace>/materials/。"""
-        return self.workspace_dir / "materials"
+        """无路径材料（浏览器上传 / 剪贴板）的首次落盘根目录：<data_dir>/materials/。
+
+        2026-12-12 起 QIO 自己保存的材料副本不再放进用户工作区：工作区只放用户文件与
+        成果；副本和应用数据放在一起（数据库、附件副本旁边的 materials/），换工作区
+        时只搬用户文件，清理/重置应用数据时语义也一致。
+        """
+        return self.data_dir / "materials"
 
     def is_source_ref(self, att: Attachment) -> bool:
         """这条记录是不是 R9 新语义的**源文件引用**（source_kind 非 NULL）。
@@ -1320,6 +1326,179 @@ class AttachmentService:
         except OSError:
             return False
         return target == root or root in target.parents
+
+    # -- 历史材料副本迁移 ----------------------------------------------------
+
+    def migrate_legacy_materials(self, legacy_root: str | Path | None = None) -> dict:
+        """把历史上落在用户工作区里的材料副本搬进 attachments 根（幂等）。
+
+        2026-12-12 之前，浏览器上传 / 剪贴板材料的首次落盘目录是
+        data_dir/workspace/materials；之后统一到 data_dir/materials。
+        这里做一次搬家：
+
+        * 只搬 QIO 自己写的副本（文件名 att_ 前缀或 . 开头）；
+          用户自己放进工作区 materials 目录里的东西留在原地，绝不动；
+        * 目标位置已有同名文件时：内容相同就合并（删掉旧的一份），
+          内容不同就保留两份（旧的一份加「(旧副本)」后缀），不覆盖；
+        * 数据库里记录的副本完整路径（attachments.stored_path）与
+          file_origins.path 同步改成新位置；改完再删空的旧目录。
+        """
+        target_root = self.materials_root
+        legacy = (
+            Path(legacy_root)
+            if legacy_root is not None
+            else (self.data_dir / "workspace" / "materials")
+        )
+        report = {
+            "legacy_root": str(legacy),
+            "target_root": str(target_root),
+            "moved": 0,
+            "deduped": 0,
+            "renamed": 0,
+            "failed": 0,
+            "rows_updated": 0,
+            "origin_rows_updated": 0,
+        }
+        if not legacy.is_dir():
+            return report
+        moves: list[tuple[Path, Path]] = []
+        for path in sorted(legacy.rglob("*")):
+            if not path.is_file():
+                continue
+            if not (path.name.startswith("att_") or path.name.startswith(".")):
+                # 不是 QIO 写的副本：留在原处（用户自己的文件不受影响）
+                continue
+            relative = path.relative_to(legacy)
+            dest = target_root / relative
+            try:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                report["failed"] += 1
+                continue
+            final = dest
+            if dest.exists():
+                if self._same_content(dest, path):
+                    try:
+                        path.unlink()
+                    except OSError:
+                        report["failed"] += 1
+                        continue
+                    report["deduped"] += 1
+                    moves.append((path, dest))
+                    continue
+                final = self._unique_legacy_path(dest)
+                report["renamed"] += 1
+            try:
+                shutil.move(str(path), str(final))
+            except OSError:
+                report["failed"] += 1
+                continue
+            report["moved"] += 1
+            moves.append((path, final))
+        for old, new in moves:
+            report["rows_updated"] += self._rewrite_attachment_paths(old, new)
+            report["origin_rows_updated"] += self._rewrite_origin_paths(old, new)
+        if report["rows_updated"] or report["origin_rows_updated"]:
+            try:
+                self.conn.commit()
+            except Exception:  # noqa: BLE001 - 记账失败不改变已完成的文件搬家
+                pass
+        self._prune_empty_dirs(legacy)
+        return report
+
+    @staticmethod
+    def _same_path(left: Path, right: Path) -> bool:
+        try:
+            return os.path.normcase(str(Path(left).resolve())) == os.path.normcase(
+                str(Path(right).resolve())
+            )
+        except OSError:
+            return os.path.normcase(os.path.abspath(str(left))) == os.path.normcase(
+                os.path.abspath(str(right))
+            )
+
+    @classmethod
+    def _same_content(cls, left: Path, right: Path) -> bool:
+        try:
+            if left.stat().st_size != right.stat().st_size:
+                return False
+            return content_sha256(left) == content_sha256(right)
+        except OSError:
+            return False
+
+    @staticmethod
+    def _unique_legacy_path(path: Path) -> Path:
+        for index in range(1, 1000):
+            suffix = " (旧副本)" if index == 1 else f" (旧副本{index})"
+            candidate = path.with_name(path.stem + suffix + path.suffix)
+            if not candidate.exists():
+                return candidate
+        return path.with_name(path.stem + " (" + uuid.uuid4().hex[:8] + ")" + path.suffix)
+
+    def _rewrite_attachment_paths(self, old: Path, new: Path) -> int:
+        updated = 0
+        try:
+            rows = self.conn.execute(
+                "SELECT id, stored_path, source_path FROM attachments"
+            ).fetchall()
+        except Exception:  # noqa: BLE001 - 最小测试库可能没有这张表
+            return 0
+        for row in rows:
+            fields: dict[str, str] = {}
+            for column in ("stored_path", "source_path"):
+                try:
+                    value = row[column]
+                except (KeyError, IndexError, TypeError):
+                    continue
+                if not value:
+                    continue
+                try:
+                    if self._same_path(Path(str(value)), old):
+                        fields[column] = str(new)
+                except OSError:
+                    continue
+            if not fields:
+                continue
+            assignments = ", ".join(f"{column} = ?" for column in fields)
+            self.conn.execute(
+                f"UPDATE attachments SET {assignments} WHERE id = ?",
+                (*fields.values(), row["id"]),
+            )
+            updated += 1
+        return updated
+
+    def _rewrite_origin_paths(self, old: Path, new: Path) -> int:
+        updated = 0
+        try:
+            rows = self.conn.execute("SELECT volume, file_id, path FROM file_origins").fetchall()
+        except Exception:  # noqa: BLE001 - 迁移 55 之前的库没有这张表
+            return 0
+        for row in rows:
+            try:
+                stored = Path(str(row["path"]))
+            except (KeyError, IndexError, TypeError):
+                continue
+            if self._same_path(stored, old):
+                self.conn.execute(
+                    "UPDATE file_origins SET path = ?, updated_at = ? "
+                    "WHERE volume = ? AND file_id = ?",
+                    (str(new), _now(), row["volume"], row["file_id"]),
+                )
+                updated += 1
+        return updated
+
+    @staticmethod
+    def _prune_empty_dirs(root: Path) -> None:
+        for path in sorted(root.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+            if path.is_dir():
+                try:
+                    path.rmdir()
+                except OSError:
+                    pass
+        try:
+            root.rmdir()
+        except OSError:
+            pass
 
     # -- 行读写 ------------------------------------------------------------
 
@@ -1602,7 +1781,7 @@ class AttachmentService:
     ) -> Attachment:
         """只有字节、没有原位置的入口：**首次落盘**为用户的材料（契约 §6.3）。
 
-        * 落盘位置：<workspace>/materials/<yyyy>/<mm>/<attachment_id>__<safe_name>；
+        * 落盘位置：<data>/materials/<yyyy>/<mm>/<attachment_id>__<safe_name>；
         * 落盘一次：先写本操作独有的临时文件，成功后才 os.replace 提交，失败不留半个文件；
         * 记录 source_kind=browser_upload / clipboard_image 与
           origin=user_saved_material；不伪造"原路径"；
@@ -1688,7 +1867,7 @@ class AttachmentService:
         return inserted
 
     def material_path(self, att: Attachment) -> Path:
-        """这条材料在 workspace/materials/ 下的落盘路径（可预测，用于收尾清理）。"""
+        """这条材料在 <data_dir>/materials/ 下的落盘路径（可预测，用于收尾清理）。"""
         return self._material_target(att.id, att.original_name)
 
     def is_material_path(self, path: str | Path) -> bool:
@@ -1753,7 +1932,7 @@ class AttachmentService:
         max_bytes: int | None = None,
         generation: int | None = None,
     ) -> DiskOutcome:
-        """工作线程：把上传字节**首次落盘**到 workspace/materials/（只做文件 I/O）。
+        """工作线程：把上传字节**首次落盘**到 <data_dir>/materials/（只做文件 I/O）。
 
         与旧副本路径相同的提交纪律：临时文件独有名字、成功才 os.replace、
         取消/超限/写失败清理临时文件；不在这里碰数据库。
@@ -6037,8 +6216,10 @@ class AttachmentService:
                 error="上次准备没有完成（进程重启）；可以重试",
             )
         temp_files = 0
-        root = self.root
-        if root.is_dir():
+        # 附件副本与材料副本都在 QIO 管理的目录里：启动时都清掉自己留下的临时文件。
+        for root in (self.root, self.materials_root):
+            if not root.is_dir():
+                continue
             for path in root.rglob(f"*{TEMP_SUFFIX}"):
                 # 只清 QIO 自己写的临时文件（att_ 前缀），用户放进来的文件一律不碰
                 if path.name.startswith("att_") or path.name.startswith("."):
