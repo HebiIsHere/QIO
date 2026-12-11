@@ -433,3 +433,346 @@ describe("结果卡：复制原文与许可 UI（B4 / B6）", () => {
     expect(wrapper.get('[data-im="card-participation"]').attributes("data-participation")).toBe("included");
   });
 });
+
+/* =========================================================================
+ * 4. 结果卡原位编辑（本轮：在渲染后的 Markdown 上直接改，仍按 Markdown 保存）
+ * ======================================================================= */
+
+/**
+ * 一张同时含标题 / 粗体 / 嵌套列表 / 链接 / 表格 / 带语言代码块的成果卡。
+ * 这组用例只从真实「编辑」按钮进入，改的是渲染出来的 DOM，不是 Markdown 源码。
+ */
+const RICH_MD = [
+  "# 结论",
+  "",
+  "**要点**：链路可用。",
+  "",
+  "- 第一步",
+  "  - 子步骤 A",
+  "  - 子步骤 B",
+  "- 第二步",
+  "",
+  "> 依据：本机日志",
+  "",
+  "行内 " + B + "qio status" + B + " 可用。",
+  "",
+  PY_BLOCK,
+  "",
+  "[文档](https://example.com/doc)",
+  "",
+  "| 项 | 值 |",
+  "| --- | --- |",
+  "| 状态 | 正常 |",
+].join("\n");
+
+function replySurface(wrapper: VueWrapper) {
+  return wrapper.get('[data-im="card-reply-editor"] [data-im="card-editor"]');
+}
+
+async function openReplyEditor(wrapper: VueWrapper): Promise<void> {
+  await wrapper.get('[data-im="card-edit"]').trigger("click");
+  await flushPromises();
+}
+
+/** 像用户一样改一段已经渲染好的正文，然后让 input 事件沿真实路径冒泡到编辑面。 */
+async function typeIntoRendered(wrapper: VueWrapper, selector: string, text: string): Promise<void> {
+  const el = wrapper.get(selector).element as HTMLElement;
+  el.textContent = text;
+  el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+  await flushPromises();
+}
+
+describe("BoardCard：结果卡原位编辑（渲染后的 Markdown 上直接改）", () => {
+  let store: ReturnType<typeof useInteractiveStore>;
+  let wrapper: VueWrapper | null = null;
+
+  beforeEach(() => {
+    localStorage.clear();
+    setActivePinia(createPinia());
+    store = useInteractiveStore();
+  });
+
+  afterEach(() => {
+    wrapper?.unmount();
+    wrapper = null;
+  });
+
+  function seed(card: BoardCardModel) {
+    store.board = { ...emptyState("board_t"), cards: [card], selection: [card.id] } as never;
+  }
+
+  it("从真实「编辑」按钮进入：成果卡正文原位可编辑，排版不露 Markdown 标记", async () => {
+    const card = mkCard("e1", { kind: "reply", content: RICH_MD, w: 620, h: 520 });
+    seed(card);
+    wrapper = mountCard(card);
+
+    await openReplyEditor(wrapper);
+    expect(wrapper.get('[data-im="card"]').attributes("data-card-state")).toBe("editing");
+    expect(wrapper.find('[data-im="card-reply-editor"]').exists()).toBe(true);
+    // 不再是通用 textarea，也不是把 card.content 原样铺开
+    expect(wrapper.find("textarea").exists()).toBe(false);
+    expect(wrapper.find('[data-im="card-reply-markdown"]').exists()).toBe(false);
+
+    const surface = replySurface(wrapper);
+    expect(surface.attributes("contenteditable")).toBe("true");
+    expect(surface.find("h1").text()).toBe("结论");
+    expect(surface.find("strong").text()).toBe("要点");
+    expect(surface.findAll("ul li ul li")).toHaveLength(2);
+    expect(surface.find("blockquote").text()).toContain("依据");
+    expect(surface.find("code.inline").text()).toBe("qio status");
+    expect((surface.find("pre code").element as HTMLElement).textContent).toBe(PY_CODE);
+    expect(surface.find(".code-block").attributes("data-lang")).toBe("python");
+    expect(surface.find("table td").text()).toBe("状态");
+    // 编辑面上没有 Markdown 排版标记；链接只显示文字，不在编辑态打开外链
+    expect(surface.text()).not.toContain("**");
+    expect(surface.text()).not.toContain("| ---");
+    expect(surface.text()).not.toContain(FENCE);
+    expect(surface.find("a[href]").exists()).toBe(false);
+    expect(surface.find(".reply-edit-link").attributes("data-href")).toBe("https://example.com/doc");
+    // 首次点「编辑」聚焦正文（document.activeElement 是编辑面）
+    expect(document.activeElement).toBe(surface.element);
+  });
+
+  it("改粗体、表格单元格与代码块：完成后保存回 Markdown，未编辑结构逐项保留", async () => {
+    const card = mkCard("e2", { kind: "reply", content: RICH_MD, w: 620, h: 520 });
+    seed(card);
+    wrapper = mountCard(card);
+    await openReplyEditor(wrapper);
+
+    await typeIntoRendered(wrapper, '[data-im="card-reply-editor"] strong', "核心要点");
+    await typeIntoRendered(wrapper, '[data-im="card-reply-editor"] table tbody td:nth-child(2)', "异常");
+    await typeIntoRendered(wrapper, '[data-im="card-reply-editor"] pre code', "def f():\n    return 2");
+
+    // 编辑中按钮显示「完成编辑」，再点一次走 finishEdit
+    expect(wrapper.get('[data-im="card-edit"]').text()).toContain("完成编辑");
+    await wrapper.get('[data-im="card-edit"]').trigger("click");
+    await flushPromises();
+
+    const patches = wrapper.emitted("patch");
+    expect(patches?.length).toBe(1);
+    const next = (patches![0][1] as Partial<BoardCardModel>).content as string;
+    expect(next).toContain("**核心要点**：链路可用。");
+    expect(next).toContain("| 状态 | 异常 |");
+    expect(next).toContain(FENCE + "python");
+    expect(next).toContain("def f():");
+    expect(next).toContain("    return 2");
+    // 没改的标题 / 嵌套列表 / 引用 / 链接地址 / 表格表头一字未变
+    expect(next).toContain("# 结论");
+    expect(next).toContain("  - 子步骤 A");
+    expect(next).toContain("  - 子步骤 B");
+    expect(next).toContain("> 依据：本机日志");
+    expect(next).toContain("[文档](https://example.com/doc)");
+    expect(next).toContain("| 项 | 值 |");
+    expect(wrapper.find('[data-im="card-reply-editor"]').exists()).toBe(false);
+
+    // 父级提交后重新打开：改动确实在，其余正文仍按原排版显示
+    await wrapper.setProps({ card: { ...card, content: next } });
+    await wrapper.get('[data-im="card-edit"]').trigger("click");
+    await flushPromises();
+    expect(replySurface(wrapper).find("strong").text()).toBe("核心要点");
+    expect(replySurface(wrapper).find("table td:nth-child(2)").text()).toBe("异常");
+    expect((replySurface(wrapper).find("pre code").element as HTMLElement).textContent).toContain("return 2");
+  });
+
+  it("只打开再关闭：正文逐字不变，不产生板面变更", async () => {
+    const card = mkCard("e3", { kind: "reply", content: RICH_MD });
+    seed(card);
+    wrapper = mountCard(card);
+    await openReplyEditor(wrapper);
+    // 打开编辑器时正文仍逐字是原 Markdown 派生出的排版，没有把标记写进正文
+    expect(replySurface(wrapper).text()).not.toContain("**");
+    await wrapper.get('[data-im="card-edit"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.emitted("patch")).toBeUndefined();
+    expect(wrapper.find('[data-im="card-reply-markdown"]').exists()).toBe(true);
+  });
+
+  it("草稿恢复：重新打开时显示未完成输入，完成后按这份 Markdown 保存", async () => {
+    const card = mkCard("e4", { kind: "reply", content: RICH_MD });
+    seed(card);
+    const draft = "# 草稿\n\n**未完成** 的正文。\n";
+    store.setCardDraftInput(card.id, { text: draft });
+    wrapper = mountCard(card);
+    await openReplyEditor(wrapper);
+    expect(replySurface(wrapper).find("h1").text()).toBe("草稿");
+    expect(replySurface(wrapper).find("strong").text()).toBe("未完成");
+
+    // 在恢复出来的草稿上继续改：确认时保存的是“草稿 + 这次改动”，不是正式正文。
+    await typeIntoRendered(wrapper, '[data-im="card-reply-editor"] strong', "仍未完成");
+    await wrapper.get('[data-im="card-edit"]').trigger("click");
+    await flushPromises();
+    const next = (wrapper.emitted("patch")![0][1] as Partial<BoardCardModel>).content as string;
+    expect(next).toContain("# 草稿");
+    expect(next).toContain("**仍未完成** 的正文。");
+    expect(next).not.toContain("链路可用");
+  });
+
+  it("编辑态里点链接文字只选字 / 放光标：不启动画布拖动，也不会打开外链", async () => {
+    const card = mkCard("e5", { kind: "reply", content: RICH_MD });
+    seed(card);
+    wrapper = mountCard(card);
+    await openReplyEditor(wrapper);
+    const link = wrapper.get('[data-im="card-reply-editor"] .reply-edit-link');
+    await link.trigger("pointerdown");
+    await link.trigger("click");
+    expect(wrapper.emitted("drag-start")).toBeUndefined();
+    expect(wrapper.emitted("select")).toBeUndefined();
+    expect(wrapper.find('[data-im="card-reply-editor"] a[href]').exists()).toBe(false);
+  });
+
+  it("改嵌套列表项与引用：保存后仍保留层级、序号与未编辑的链接地址", async () => {
+    const card = mkCard("e7", { kind: "reply", content: RICH_MD, w: 620, h: 520 });
+    seed(card);
+    wrapper = mountCard(card);
+    await openReplyEditor(wrapper);
+
+    await typeIntoRendered(wrapper, '[data-im="card-reply-editor"] li ul li:first-child', "子步骤 A2");
+    await typeIntoRendered(wrapper, '[data-im="card-reply-editor"] blockquote p', "依据：新日志");
+    await typeIntoRendered(wrapper, '[data-im="card-reply-editor"] .reply-edit-link', "新文档");
+    await wrapper.get('[data-im="card-edit"]').trigger("click");
+    await flushPromises();
+
+    const next = (wrapper.emitted("patch")![0][1] as Partial<BoardCardModel>).content as string;
+    expect(next).toContain("- 第一步\n  - 子步骤 A2\n  - 子步骤 B\n- 第二步");
+    expect(next).toContain("> 依据：新日志");
+    expect(next).toContain("[新文档](https://example.com/doc)");
+    // 保存的是 Markdown，不是渲染后的 HTML
+    expect(next).not.toContain("<strong>");
+    expect(next).not.toContain("<table>");
+    expect(next).not.toContain("<blockquote>");
+  });
+
+  it("编辑态里的代码块复制仍只复制那段代码（不是整篇 Markdown）", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const card = mkCard("e8", { kind: "reply", content: RICH_MD });
+    seed(card);
+    wrapper = mountCard(card);
+    await openReplyEditor(wrapper);
+    await wrapper.get('[data-im="card-reply-editor"] .code-copy').trigger("click");
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith(PY_CODE);
+  });
+
+  it("中文输入可用；输入法组合输入期间 Esc 不结束编辑", async () => {
+    const card = mkCard("e9", { kind: "reply", content: "# 结论\n\n正文" });
+    seed(card);
+    wrapper = mountCard(card);
+    await openReplyEditor(wrapper);
+    const surface = replySurface(wrapper);
+    const block = surface.get('[data-reply-block="0"]').element as HTMLElement;
+    const heading = surface.get("h1").element as HTMLElement;
+    heading.textContent = "中文结论";
+    surface.element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    surface.element.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(wrapper.get('[data-im="card"]').attributes("data-card-state")).toBe("editing");
+    surface.element.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    block.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertCompositionText" }));
+    await wrapper.get('[data-im="card-edit"]').trigger("click");
+    await flushPromises();
+    const next = (wrapper.emitted("patch")![0][1] as Partial<BoardCardModel>).content as string;
+    expect(next).toContain("# 中文结论");
+  });
+
+  it("退出选中也走完成编辑：改动形成 patch，编辑器关闭", async () => {
+    const card = mkCard("e10", { kind: "reply", content: "# 结论\n\n正文" });
+    seed(card);
+    wrapper = mountCard(card, true);
+    await openReplyEditor(wrapper);
+    await typeIntoRendered(wrapper, '[data-im="card-reply-editor"] h1', "退出选中结论");
+    await wrapper.setProps({ selected: false });
+    await flushPromises();
+    expect(wrapper.emitted("patch")?.length).toBe(1);
+    expect(wrapper.find('[data-im="card-reply-editor"]').exists()).toBe(false);
+  });
+
+  it("原生撤销 / 输入不被组件接管（源码约束）", () => {
+    const src = readFileSync(
+      resolve(process.cwd(), "src", "interactive", "ReplyCardEditor.vue"),
+      "utf8",
+    );
+    expect(src).not.toMatch(/undoStack|redoStack|execCommand\(\s*["']undo/);
+    // 输入只同步当前块，不整块重建编辑面（模板里 v-html 只用于挂载 / 外部换稿）
+    expect(src).toContain("contenteditable");
+    expect(src).toContain("serializeReplyBlock");
+    expect(src).not.toMatch(/@input[\s\S]{0,120}(preventDefault|stopPropagation)/);
+    expect(src).not.toMatch(/innerText/);
+  });
+
+  it("空成果卡也能直接写：光标落在空段落里，输入后按 Markdown 保存", async () => {
+    const card = mkCard("e11", { kind: "reply", content: "" });
+    seed(card);
+    wrapper = mountCard(card);
+    await openReplyEditor(wrapper);
+    expect(document.activeElement).toBe(replySurface(wrapper).element);
+    expect(replySurface(wrapper).find("p.reply-empty-line").exists()).toBe(true);
+    const empty = replySurface(wrapper).get("p.reply-empty-line");
+
+    empty.element.textContent = "第一次写正文";
+    empty.element.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
+    await wrapper.get('[data-im="card-edit"]').trigger("click");
+    await flushPromises();
+    const next = (wrapper.emitted("patch")![0][1] as Partial<BoardCardModel>).content as string;
+    expect(next).toBe("第一次写正文");
+  });
+
+  it("表格对齐与任务列表勾选状态在编辑文字后仍保留", async () => {
+    const src = [
+      "| 左 | 中 | 右 |",
+      "| :--- | :---: | ---: |",
+      "| a | b | c |",
+      "",
+      "- [x] 已完成",
+      "- [ ] 待办",
+    ].join("\n");
+    const card = mkCard("e12", { kind: "reply", content: src });
+    seed(card);
+    wrapper = mountCard(card);
+    await openReplyEditor(wrapper);
+    await typeIntoRendered(wrapper, '[data-im="card-reply-editor"] table tbody td:nth-child(2)', "B");
+    const firstItem = replySurface(wrapper).findAll("li")[0];
+    const textNode = Array.from(firstItem.element.childNodes).find((n) => n.nodeType === 3) as Text;
+    textNode.data = "已完成后改字";
+    firstItem.element.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
+    await wrapper.get('[data-im="card-edit"]').trigger("click");
+    await flushPromises();
+    const next = (wrapper.emitted("patch")![0][1] as Partial<BoardCardModel>).content as string;
+    expect(next).toContain("| :--- | :---: | ---: |");
+    expect(next).toContain("| a | B | c |");
+    expect(next).toContain("- [x] 已完成后改字");
+    expect(next).toContain("- [ ] 待办");
+  });
+
+  it("编辑态同样不执行 Markdown 里的原始 HTML", async () => {
+    const card = mkCard("e13", {
+      kind: "reply",
+      content: "<script>alert(1)</" + "script>\n\n<img src=x onerror=\"alert(2)\">",
+    });
+    seed(card);
+    wrapper = mountCard(card);
+    await openReplyEditor(wrapper);
+    expect(replySurface(wrapper).find("script").exists()).toBe(false);
+    expect(replySurface(wrapper).find("img").exists()).toBe(false);
+    expect(replySurface(wrapper).text()).toContain("alert(1)");
+  });
+
+  it("保存后「复制原文」复制的是修改后的完整 Markdown", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const card = mkCard("e6", { kind: "reply", content: RICH_MD, w: 620, h: 520 });
+    seed(card);
+    wrapper = mountCard(card);
+    await openReplyEditor(wrapper);
+    await typeIntoRendered(wrapper, '[data-im="card-reply-editor"] strong', "新要点");
+    await wrapper.get('[data-im="card-edit"]').trigger("click");
+    await flushPromises();
+    const next = (wrapper.emitted("patch")![0][1] as Partial<BoardCardModel>).content as string;
+
+    await wrapper.setProps({ card: { ...card, content: next } });
+    await wrapper.get('[data-im="card-copy-source"]').trigger("click");
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith(next);
+    expect(next).toContain("**新要点**");
+  });
+});

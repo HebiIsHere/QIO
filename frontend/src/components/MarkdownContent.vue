@@ -6,12 +6,9 @@
  * 这一块是**模块级**：解析管线只建一次、代码高亮结果做记忆化；
  * 组件实例只负责「显现动画」与交互（复制代码、外链安全）。
  */
-import { unified } from "unified";
 import { toString as mdastToString } from "mdast-util-to-string";
-import remarkParse from "remark-parse";
-import remarkGfm from "remark-gfm";
-import remarkDirective from "remark-directive";
 import { qioColumnLabel } from "../utils/qioTable";
+import { parseMarkdownTree } from "../utils/markdownTree";
 import hljs from "highlight.js/lib/core";
 import { isSafeExternalUrl } from "../utils/externalLink";
 import javascript from "highlight.js/lib/languages/javascript";
@@ -30,10 +27,9 @@ hljs.registerLanguage("css", css);
 hljs.registerLanguage("xml", xml);
 
 /**
- * 解析器单例：以前**每次解析**都要新建一个 unified processor（流式期间等于每帧一次），
- * 现在只在模块加载时建一次。processor 自身无状态，可以安全复用。
+ * 解析器单例已移到 utils/markdownTree：结果卡原位编辑与阅读态必须共用同一条管线。
+ * 这里不再自己建 processor（流式期间也不会每帧新建）。
  */
-const processor = unified().use(remarkParse).use(remarkGfm).use(remarkDirective);
 
 /**
  * 表格序号：给每个表格一份稳定身份，用来把单元格与表头列关联起来
@@ -238,9 +234,7 @@ function renderBlock(node: any): string {
  */
 export const markdownPipeline = {
   render(source: string): string {
-    const tree = processor.parse(source);
-    processor.runSync(tree);
-    return renderBlock(tree);
+    return renderBlock(parseMarkdownTree(source));
   },
 };
 </script>
