@@ -222,7 +222,7 @@ export function effectiveSubmissionChanges(
     changes.push({
       kind: card.kind === "reply" ? "result_added" : card.kind === "text" ? "note_added" : "material_added",
       cardIds: [card.id],
-      summary: card.kind === "text" ? "新增注释" : "新增材料",
+      summary: card.kind === "text" ? "新增文字卡" : "新增材料",
     });
   }
   for (const card of before.cards) {
@@ -231,7 +231,7 @@ export function effectiveSubmissionChanges(
     changes.push({
       kind: card.kind === "reply" ? "result_updated" : card.kind === "text" ? "note_deleted" : "material_removed",
       cardIds: [card.id],
-      summary: card.kind === "text" ? "撤回注释" : "移除材料",
+      summary: card.kind === "text" ? "撤回文字卡" : "移除材料",
     });
   }
   for (const card of after.cards) {
@@ -916,9 +916,10 @@ export function deliveryFactText(
 const UNKNOWN_CHANGE_TEXT = "其他变化";
 
 const KIND_LABELS: Record<ExpressionKind, string> = {
-  note_added: "新增注释",
-  note_edited: "修改注释",
-  note_deleted: "撤回注释",
+  // 文字卡的改动按卡片叫法呈现（「注释/备注」是旧词，模型会误解成卡上的批注）。
+  note_added: "新增文字卡",
+  note_edited: "修改文字卡",
+  note_deleted: "撤回文字卡",
   material_added: "新增材料",
   material_removed: "移除材料",
   link_added: "新增关系",
