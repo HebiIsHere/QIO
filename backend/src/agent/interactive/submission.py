@@ -406,10 +406,14 @@ def diff_states(before: dict, after: dict) -> list[dict]:
                 "note_added" if is_note else "material_added",
                 card_ids=[cid],
                 summary=(
-                    f"新增注释：{card_label(card)}"
+                    # 用户看到的是「文字卡」；「注释」是旧叫法，容易让模型理解成
+                    # 「卡片上加了一条备注」，进而以为备注正文没有随提交传过来。
+                    f"新增文字卡：{card_label(card)}"
                     if is_note
                     else f"新增材料（{card.get('kind')}）：{card_label(card)}"
                 ),
+                # 文字卡的正文：表达式里带上，模型不必再从材料块二次映射。
+                content=(str(card.get("content") or "") if is_note else None),
             )
         )
     for cid in sorted(b_cards.keys() - a_cards.keys()):
@@ -425,7 +429,7 @@ def diff_states(before: dict, after: dict) -> list[dict]:
                 "note_deleted" if is_note else "material_removed",
                 card_ids=[cid],
                 summary=(
-                    f"撤回注释：{card_label(card)}"
+                    f"撤回文字卡：{card_label(card)}"
                     if is_note
                     else f"移除材料（{card.get('kind')}）：{card_label(card)}"
                 ),
@@ -458,7 +462,12 @@ def diff_states(before: dict, after: dict) -> list[dict]:
         if _card_meaning(old) != _card_meaning(new):
             if old.get("kind") == "text" and new.get("kind") == "text":
                 expressions.append(
-                    _expr("note_edited", card_ids=[cid], summary=f"修改注释：{card_label(new)}")
+                    _expr(
+                        "note_edited",
+                        card_ids=[cid],
+                        summary=f"修改文字卡：{card_label(new)}",
+                        content=str(new.get("content") or ""),
+                    )
                 )
             else:
                 # 材料没有「编辑」语义：旧内容撤回 + 新内容添加，别把它说成改了同一份材料
@@ -2240,6 +2249,33 @@ def _waiting_state_safe(conn: sqlite3.Connection, board_id: str) -> dict:
         }
 
 
+#: 提交消息里最多逐条列出多少项改动（其余只给数量，细节让模型用板面工具读）。
+MAX_CHANGE_LINES = 12
+
+
+def _change_lines(expressions: Sequence[dict]) -> list[str]:
+    """本次改动的**可读**清单。
+
+    不再把内部表达式类型名（note_added / material_added …）塞进模型消息：
+    那些名字是程序词汇，模型会按字面理解成「给卡片加了备注」之类并不存在的东西。
+    这里只给已经写好的中文摘要（「新增文字卡：…」「修改文字卡：…」）。
+    """
+    summaries = [
+        str(item.get("summary") or "").strip()
+        for item in expressions
+        if str(item.get("summary") or "").strip()
+    ]
+    if not summaries:
+        return []
+    lines = ["本次改动："]
+    for text in summaries[:MAX_CHANGE_LINES]:
+        lines.append("- " + text)
+    rest = len(summaries) - MAX_CHANGE_LINES
+    if rest > 0:
+        lines.append(f"- 另有 {rest} 项改动（可用板面工具查看）")
+    return lines
+
+
 def submission_turn_message(
     *,
     board_id: str,
@@ -2252,21 +2288,14 @@ def submission_turn_message(
     cards = after.get("cards") or []
     groups = after.get("groups") or []
     links = after.get("links") or []
-    kinds: dict[str, int] = {}
-    for item in expressions:
-        kind = str(item.get("kind") or "")
-        if kind:
-            kinds[kind] = kinds.get(kind, 0) + 1
-    summary = "、".join(f"{kind}×{count}" for kind, count in sorted(kinds.items()))
     lines = [
         f"【互动板面提交】board_id={board_id} submission_id={submission_id}",
         (
             f"本次提交范围：卡片 {len(cards)} 项、组 {len(groups)} 项、关系 {len(links)} 项；"
-            f"有效改动 {len(expressions)} 项"
-            + (f"（{summary}）" if summary else "")
-            + "。"
+            f"有效改动 {len(expressions)} 项。"
         ),
     ]
+    lines.extend(_change_lines(expressions))
     text_note = str(note or "").strip()
     if text_note:
         lines.append(f"用户备注：{text_note[:500]}")

@@ -124,7 +124,7 @@ describe("可提交的有效改动：按真实对象 id 合并，区分新增 / 
   it("同一张卡先改后删：一行、动作取删除，审计事件都保留", () => {
     const rows = objectChangeRows([
       expression({ kind: "note_edited", cardIds: ["c1"], summary: "修改内容" }),
-      expression({ kind: "note_deleted", cardIds: ["c1"], summary: "撤回注释" }),
+      expression({ kind: "note_deleted", cardIds: ["c1"], summary: "撤回文字卡" }),
     ]);
     expect(rows).toHaveLength(1);
     expect(rows[0].action).toBe("removed");
@@ -147,7 +147,7 @@ describe("可提交的有效改动：按真实对象 id 合并，区分新增 / 
   it("不构成表达的变化写明原因，作为表达的也写明（不靠颜色区分）", () => {
     const rows = objectChangeRows([
       expression({ kind: "material_added", intentBearing: false, cardIds: ["c1"], summary: "新增材料" }),
-      expression({ kind: "note_added", intentBearing: true, cardIds: ["c2"], summary: "新增注释" }),
+      expression({ kind: "note_added", intentBearing: true, cardIds: ["c2"], summary: "新增文字卡" }),
     ]);
     expect(rows[0].excludedReason).toContain("不作为工作请求");
     expect(rows[1].excludedReason).toBe("");
@@ -331,13 +331,13 @@ describe("改动行：用户可读映射与真实对象名", () => {
     const state = richBoard();
     const textId = state.cards[0].id;
     const named = objectChangeRows(
-      [expression({ kind: "note_added", cardIds: [textId], summary: "新增注释：第一行摘要" })],
+      [expression({ kind: "note_added", cardIds: [textId], summary: "新增文字卡：第一行摘要" })],
       { state },
     );
     expect(named[0].objectName).toBe("第一行摘要");
 
     const fallback = objectChangeRows([
-      expression({ kind: "note_added", cardIds: ["gone"], summary: "新增注释：本次要提交的那条" }),
+      expression({ kind: "note_added", cardIds: ["gone"], summary: "新增文字卡：本次要提交的那条" }),
     ]);
     expect(fallback[0].objectName).toBe("本次要提交的那条");
 
@@ -350,7 +350,7 @@ describe("改动行：用户可读映射与真实对象名", () => {
   it("摘要不把空白卡算作有效表达（即使服务端事件带了 intentBearing）", () => {
     const summary = summarizeChanges([
       expression({ kind: "blank_card_added", intentBearing: true, cardIds: ["c_blank"], summary: "新增空白卡" }),
-      expression({ kind: "note_added", intentBearing: true, cardIds: ["c_note"], summary: "新增注释：真实内容" }),
+      expression({ kind: "note_added", intentBearing: true, cardIds: ["c_note"], summary: "新增文字卡：真实内容" }),
       expression({ kind: "blank_card_added", intentBearing: true, cardIds: ["c_blank2"], summary: "新增空白卡" }),
     ]);
     expect(summary.bearingCount).toBe(1);
