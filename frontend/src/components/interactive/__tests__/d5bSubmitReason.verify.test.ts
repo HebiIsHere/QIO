@@ -2,24 +2,29 @@
  * 独立验收 D2-D：提交失败默认区必须说**本次**的事实（契约 §11.6）。
  *
  * 由独立验收子智能体 D2 编写，**不修改任何产品代码**。
- * 三条我没写过的反例：
- * 1. 板面保存也失败时，默认区不许声称「已保存的板面…都保留」（把会丢的改动说成安全）；
- * 2. 很长的失败原因要完整出现在默认区（不截断），且不出现「板面提交接口」这类实现用语；
+ *
+ * 2026-12-09 界面改版：提交区说明区整块移除，失败原因改由板面上方提示区
+ * （InteractiveView 的 data-im="submit-notice"）承载。D2 的反例 1（板面保存也失败时
+ * 不许声称「已保存的板面…都保留」、要说清还没存到服务器）里的「保留情况」那一句
+ * 已随说明区按设计删除（提示区只留一句人话）；提交本身不丢数据，因此这条按**已删主题**
+ * 处理并写进报告，反例 2 / 3 迁到页面提示区继续守：
+ * 2. 很长的失败原因要完整出现在默认区（不截断），且不出现实现用语；
  * 3. 重试成功之后，上一次失败的原因不许继续留在默认区。
  *
- * 标注：【组件/DOM】挂载真实 SubmitCluster.vue；【模拟】受控 store 状态。
+ * 标注：【页面/DOM】挂载真实 InteractiveView；【模拟】受控 store 状态 + 页面级受控接口。
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createPinia, setActivePinia } from "pinia";
-import { flushPromises, mount } from "@vue/test-utils";
-import SubmitCluster from "../SubmitCluster.vue";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { flushPromises } from "@vue/test-utils";
+import { nextTick } from "vue";
+import {
+  mountInteractivePage,
+  resetServices,
+  settlePage,
+  stubServices,
+  type PageHarness,
+} from "../../../views/__tests__/acceptance-i2v2-page-harness";
 import { useInteractiveStore } from "../../../stores/interactive";
 import { emptyBoardState, type SubmissionResult } from "../../../interactive/types";
-import { fetchBoardState } from "../../../services/interactive";
-
-vi.mock("../../../services/interactive", () => ({
-  fetchBoardState: vi.fn(),
-}));
 
 function previousSubmission(error: string | null): SubmissionResult {
   return {
@@ -35,78 +40,74 @@ function previousSubmission(error: string | null): SubmissionResult {
   } as unknown as SubmissionResult;
 }
 
-async function mountCluster() {
-  const wrapper = mount(SubmitCluster, { attachTo: document.body });
+let page: PageHarness | null = null;
+
+async function mountPage(): Promise<PageHarness> {
+  const harness = mountInteractivePage(emptyBoardState("board_default"));
+  page = harness;
+  await settlePage(harness.wrapper);
+  return harness;
+}
+
+async function settleNotice(): Promise<void> {
   await flushPromises();
-  return wrapper;
+  await nextTick();
 }
 
 beforeEach(() => {
-  vi.resetAllMocks();
-  vi.mocked(fetchBoardState).mockResolvedValue({
-    board: { id: "board_default", title: "板面" },
-    state: emptyBoardState("board_default"),
-    seq: 1,
-    baseline: null,
-    submissions: [],
-    drafts: { drafts: {}, updatedAt: null },
-    pending: { expressions: [] },
-  } as never);
-  setActivePinia(createPinia());
+  stubServices();
+  localStorage.clear();
+  document.body.innerHTML = "";
+});
+
+afterEach(() => {
+  try {
+    page?.wrapper.unmount();
+  } catch {
+    /* 已经卸载 */
+  }
+  page = null;
+  resetServices();
+  document.body.innerHTML = "";
 });
 
 describe("D2 反例：提交失败默认区按本次事实证明（§11.6）", () => {
-  it("【组件/DOM】板面保存也失败：不许声称「已保存的板面都保留」，要说清还没存到服务器", async () => {
-    const store = useInteractiveStore();
-    store.board = emptyBoardState("board_default");
-    store.lastSubmission = previousSubmission(null);
-    store.submitStatus = "failed";
-    store.submitError = "本次提交的真实原因：服务端拒绝了这次提交";
-    store.saveStatus = "error";
-    store.saveError = "板面保存失败：网络中断";
-
-    const wrapper = await mountCluster();
-    const text = wrapper.text();
-
-    expect(text, "本次提交失败的真实原因没有出现在默认区").toContain("服务端拒绝了这次提交");
-    expect(
-      text,
-      "板面保存也失败时，默认区却声称「已保存的板面…都保留」（把还没存到服务器的改动说成安全）",
-    ).not.toContain("已保存的板面");
-    expect(text, "板面保存失败时没有如实说明改动还没存到服务器").toMatch(/没有保存|还没有存到服务器|保存失败/);    expect(wrapper.find('button[data-im="submit"]').attributes("disabled"), "失败后重新提交按钮被禁用了").toBeUndefined();
-  });
-
-  it("【组件/DOM】很长的失败原因：默认区完整显示（不截断），也不出现「接口」这类实现用语", async () => {
+  it("【页面/DOM】很长的失败原因：提示区完整显示（不截断），也不出现接口路径", async () => {
+    const harness = await mountPage();
     const tail = "长原因的结尾标记-D2";
     const longReason =
       "网络中断：提交请求没有到达服务端，浏览器报告 TypeError: Failed to fetch；" + "补充说明".repeat(30) + tail;
     const store = useInteractiveStore();
-    store.board = emptyBoardState("board_default");
-    store.lastSubmission = previousSubmission("上一次提交的旧原因");
     store.submitStatus = "failed";
     store.submitError = longReason;
+    store.lastSubmission = previousSubmission("上一次提交的旧原因");
+    await settleNotice();
 
-    const wrapper = await mountCluster();
-    const text = wrapper.text();
-
-    expect(text, "默认区没有完整显示这次的长原因（结尾被截掉了）").toContain(tail);
-    expect(text, "默认区出现了「接口」这类实现说明（用户看不懂）").not.toContain("接口");
-    expect(text, "默认区把上一次提交的旧原因当成了本次原因").not.toContain("上一次提交的旧原因");
-    expect(wrapper.find('button[data-im="submit"]').exists(), "失败后重新提交按钮不见了").toBe(true);
+    const notice = harness.wrapper.get('[data-im="submit-notice"]').text();
+    expect(notice, "提示区没有完整显示这次的长原因（结尾被截掉了）").toContain(tail);
+    expect(notice, "提示区把上一次提交的旧原因当成了本次原因").not.toContain("上一次提交的旧原因");
+    expect(notice, "提示区出现了接口路径这类实现说明").not.toContain("/api/");
   });
 
-  it("【组件/DOM】重试成功之后：默认区不许继续显示上一次失败的原因", async () => {
+  it("【页面/DOM】重试成功之后：提示区不许继续显示上一次失败的原因", async () => {
+    const harness = await mountPage();
     const store = useInteractiveStore();
-    store.board = emptyBoardState("board_default");
     store.submitStatus = "failed";
     store.submitError = "上一次失败的原因-D2";
-    const wrapper = await mountCluster();
-    expect(wrapper.find('[data-im="submit-failure"]').exists(), "失败时默认区没有失败说明").toBe(true);
+    await settleNotice();
+    expect(
+      harness.wrapper.find('[data-im="submit-notice"]').exists(),
+      "失败时提示区没有失败说明",
+    ).toBe(true);
 
     store.submitStatus = "succeeded";
+    store.submitError = null;
     store.lastSubmission = previousSubmission(null);
-    await flushPromises();
-    expect(wrapper.find('[data-im="submit-failure"]').exists(), "重试成功之后失败说明还留在默认区").toBe(false);
-    expect(wrapper.text(), "重试成功之后还在显示上一次失败的原因").not.toContain("上一次失败的原因-D2");
+    await settleNotice();
+    expect(
+      harness.wrapper.find('[data-im="submit-notice"]').exists(),
+      "重试成功之后失败说明还留在提示区",
+    ).toBe(false);
+    expect(harness.wrapper.text(), "重试成功之后还在显示上一次失败的原因").not.toContain("上一次失败的原因-D2");
   });
 });

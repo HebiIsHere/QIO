@@ -1,11 +1,11 @@
 /**
- * 输入区上方五入口的交互（B）。
+ * 输入区上方四入口的交互（B）。历史接续入口已下线（全局栏只读展示）。
  *
  * 钉住的都是行为，不是样式：
  * - 有事项才出现；默认收起；
  * - 每次最多展开一个：打开另一个收起当前，再点当前收起；
- * - 收起 ≠ 取消 / 处理：接续选择与事项状态原样保留；
- * - 审批入口直接打开统一弹窗（openNow），并收起其余四项；
+ * - 收起 ≠ 取消 / 处理：事项状态原样保留；
+ * - 审批入口直接打开统一弹窗（openNow），并收起其余入口；
  * - 排队可逐条取消（按 turn_id 精确取消，不误伤别的消息）；
  * - 「服务端已接受」与「受理未确认」分开表达。
  */
@@ -139,7 +139,7 @@ function seedTopicApplication(opts: {
   return approvalId;
 }
 
-describe("五入口：出现、互斥展开、再点收起", () => {
+describe("四入口：出现、互斥展开、再点收起", () => {
   it("没有任何事项时不渲染入口行（不常驻空入口）", async () => {
     const w = await mountEntries();
     expect(w.find(".entry-row").exists()).toBe(false);
@@ -185,7 +185,7 @@ describe("五入口：出现、互斥展开、再点收起", () => {
     w.unmount();
   });
 
-  it("接续起点只显示在输入框上方一行：不占入口按钮；收起 / 其它面板不会取消它", async () => {
+  it("接续已下线：两种模式都不再有「继续」入口或接续行（全局栏只读展示）", async () => {
     const pinia = freshPinia();
     const w = mount(ComposerEntries, { global: { plugins: [pinia] } });
     const session = useSessionStore();
@@ -193,109 +193,24 @@ describe("五入口：出现、互斥展开、再点收起", () => {
     session.setPendingContinuation({ intentId: "intent_1", sourceTitle: "旧片段" });
     await nextTick();
 
-    // 唯一显示处：输入框上方的接续行
-    const strip = w.find('[data-test="continuation-strip"]');
-    expect(strip.exists()).toBe(true);
-    expect(strip.text()).toContain("下一条消息将从「旧片段」继续");
-    // 图标行里不再有第二份「继续」入口
-    expect(w.find('.entry-btn[data-entry="continuation"]').exists()).toBe(false);
-    expect(mocks.cancelContinuation).not.toHaveBeenCalled();
-
-    // 打开 / 收起别的事项面板不会取消已选位置
-    await w.find('.entry-btn[data-entry="sendIssues"]').trigger("click");
-    expect(openPanel(w)).toBe("sendIssues");
-    await w.find('.entry-btn[data-entry="sendIssues"]').trigger("click");
-    expect(openPanel(w)).toBeNull();
+    // 不再有输入区接续行，也不再有「继续」图标入口
+    expect(w.find('[data-test="continuation-strip"]').exists()).toBe(false);
+    expect(w.find('[data-entry="continuation"]').exists()).toBe(false);
+    // 状态本身仍保留（全局栏只读展示它；这里不取消、不改写）
     expect(session.pendingContinuation).not.toBeNull();
     expect(mocks.cancelContinuation).not.toHaveBeenCalled();
     w.unmount();
-  });
 
-  it("接续行里的取消是真实请求；失败保留状态并说明", async () => {
-    const pinia = freshPinia();
-    const w = mount(ComposerEntries, { global: { plugins: [pinia] } });
-    const session = useSessionStore();
-    session.setPendingContinuation({ intentId: "intent_1", sourceTitle: "旧片段" });
-    mocks.cancelContinuation.mockResolvedValueOnce({ ok: false, cancelled: false } as never);
+    const i = mount(ComposerEntries, { props: { context: "interactive" }, global: { plugins: [pinia] } });
     await nextTick();
-
-    const cancel = w.find('[data-test="continuation-cancel"]');
-    expect(cancel.exists()).toBe(true);
-    expect(cancel.attributes("aria-label")).toContain("取消这次接续选择");
-    await cancel.trigger("click");
-    await flushPromises();
-    expect(mocks.cancelContinuation).toHaveBeenCalledTimes(1);
-    // 后端没有确认取消 → 本地不能假装已取消
-    expect(session.pendingContinuation).not.toBeNull();
-    expect(w.find('[data-test="continuation-strip"]').exists()).toBe(true);
-    expect(w.find('[data-test="continuation-feedback"]').text()).toContain("没有取消");
-    w.unmount();
-  });
-
-  it("取消成功：接续行随真实状态一起消失，并留下一句已取消的回执", async () => {
-    const pinia = freshPinia();
-    const w = mount(ComposerEntries, { global: { plugins: [pinia] } });
-    const session = useSessionStore();
-    session.setPendingContinuation({ intentId: "intent_1", sourceTitle: "旧片段" });
-    await nextTick();
-    await w.find('[data-test="continuation-cancel"]').trigger("click");
-    await flushPromises();
-    expect(mocks.cancelContinuation).toHaveBeenCalledTimes(1);
-    expect(session.pendingContinuation, "取消成功后 pending 由后端回执统一撤下").toBeNull();
-    expect(w.find('[data-test="continuation-strip"]').exists()).toBe(false);
-    expect(w.find('[data-test="continuation-feedback"]').text()).toContain("已取消这次接续登记");
-    w.unmount();
-  });
-
-  it("停在历史片段（没有登记接续）时只说明起点，不提供取消", async () => {
-    const pinia = freshPinia();
-    const w = mount(ComposerEntries, { global: { plugins: [pinia] } });
-    const session = useSessionStore();
-    session.setAnchor("t1", "f13", "话题A", { id: "f13", title: "锚点片段" });
-    session.anchorHistoric = true;
-    await nextTick();
-
-    const strip = w.find('[data-test="continuation-strip"]');
-    expect(strip.exists()).toBe(true);
-    expect(strip.text()).toContain("下一条消息将从「锚点片段」继续");
-    expect(w.find('[data-test="continuation-cancel"]').exists()).toBe(false);
-    w.unmount();
-  });
-
-  it("没有片段标题时给可读的兜底起点说明", async () => {
-    const pinia = freshPinia();
-    const w = mount(ComposerEntries, { global: { plugins: [pinia] } });
-    const session = useSessionStore();
-    session.setAnchor("t1", "f13", "话题A", { id: "f13", title: null });
-    session.anchorHistoric = true;
-    await nextTick();
-    expect(w.find('[data-test="continuation-strip"]').text()).toContain("下一条消息将从所选历史继续");
-    w.unmount();
-  });
-
-  it("互动模式保持原行为：入口② + 面板仍在（不渲染对话页的接续行）", async () => {
-    const pinia = freshPinia();
-    const w = mount(ComposerEntries, { props: { context: "interactive" }, global: { plugins: [pinia] } });
-    const session = useSessionStore();
-    session.setPendingContinuation({ intentId: "intent_1", sourceTitle: "旧片段" });
-    await nextTick();
-
-    expect(w.find('[data-test="continuation-strip"]').exists()).toBe(false);
-    const entry = w.find('.entry-btn[data-entry="continuation"]');
-    expect(entry.exists()).toBe(true);
-    await entry.trigger("click");
-    expect(openPanel(w)).toBe("continuation");
-    expect(w.find(".panel").text()).toContain("下一条消息将从「旧片段」继续");
-    // 面板里的取消仍是真实请求
-    await w.find(".panel .qio-btn").trigger("click");
-    await flushPromises();
-    expect(mocks.cancelContinuation).toHaveBeenCalledTimes(1);
-    w.unmount();
+    expect(i.find('[data-entry="continuation"]').exists()).toBe(false);
+    expect(i.find('[data-test="continuation-strip"]').exists()).toBe(false);
+    i.unmount();
   });
 });
 
 
-describe("审批入口：打开统一弹窗并收起其余四项", () => {
+describe("审批入口：打开统一弹窗并收起其余入口", () => {
   it("点击审批入口调用 openNow()，不展开自己的面板，也不留别的面板", async () => {
     const pinia = freshPinia();
     const w = mount(ComposerEntries, { global: { plugins: [pinia] } });

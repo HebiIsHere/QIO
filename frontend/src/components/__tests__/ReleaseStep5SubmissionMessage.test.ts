@@ -65,8 +65,8 @@ async function mountStream() {
   return { w, session: useSessionStore() };
 }
 
-describe("R5 提交轮程序消息（board_submission）不作为普通用户消息渲染", () => {
-  it("board_submission 整条不渲染，内部绑定文字不出现", async () => {
+describe("R5 提交轮程序消息（board_submission）：提交成果专用样式，不套用户气泡", () => {
+  it("board_submission 渲染成「提交成果」专用消息：内部绑定文字一个字都不出现", async () => {
     const { w, session } = await mountStream();
     session.pushMessage({
       role: "user",
@@ -74,9 +74,15 @@ describe("R5 提交轮程序消息（board_submission）不作为普通用户消
       contentType: "board_submission",
     });
     await nextTick();
-    expect(w.find(".message").exists()).toBe(false);
+    const card = w.find('[data-test="internal-program-message"]');
+    expect(card.exists()).toBe(true);
+    expect(card.attributes("data-kind")).toBe("board_submission");
+    expect(w.find('[data-test="internal-program-tag"]').text()).toBe("提交成果");
+    // 明确标签 + 一句可读摘要，不套用户消息气泡、不显示内部提示原文
     expect(w.find(".user-bubble").exists()).toBe(false);
+    expect(w.text()).toContain("QIO 已收到这次板面提交");
     expect(w.text()).not.toContain("【互动板面提交】");
+    expect(w.text()).not.toContain("board_default");
     expect(w.text()).not.toContain("sub_r5");
     w.unmount();
   });
@@ -93,7 +99,7 @@ describe("R5 提交轮程序消息（board_submission）不作为普通用户消
     w.unmount();
   });
 
-  it("普通用户消息与意图执行记录仍按原样渲染（回归）", async () => {
+  it("同一条提交轮只影响程序消息，用户自己发的文字仍是用户气泡（回归）", async () => {
     const { w, session } = await mountStream();
     session.pushMessage({ role: "user", content: "用户自己输入的问题", contentType: "text" });
     session.pushMessage({

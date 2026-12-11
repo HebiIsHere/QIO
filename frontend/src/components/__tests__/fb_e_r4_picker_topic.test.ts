@@ -146,10 +146,8 @@ describe("R4 选择器等待期间切话题", () => {
     );
 
     const { w, session } = await mountComposer("A");
+    // 2026-12-09 改版：回形针直接打开文件选择，不再有 .attach-menu / .attach-menu-item 菜单。
     await w.find(".composer .attach-circle").trigger("click");
-  const localFile = w.findAll(".composer .attach-menu-item").find((b) => (b.text() || "").includes("选择本地文件"));
-  expect(localFile, "附件菜单里必须有选择本地文件").toBeTruthy();
-  await localFile!.trigger("click");
     await flushPromises();
 
     session.currentTopicId = "B";

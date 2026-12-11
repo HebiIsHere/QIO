@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import MarkdownContent from "./MarkdownContent.vue";
 import ToolCreationCard from "./ToolCreationCard.vue";
 import IntentExecutionMessage from "./IntentExecutionMessage.vue";
+import InternalProgramMessage, { type ProgramMessageKind } from "./InternalProgramMessage.vue";
 import AttachmentChip from "./AttachmentChip.vue";
 import CardReferenceChip from "./CardReferenceChip.vue";
 import { attachmentPreviewAvailabilityOf, mediaFactsOf } from "./mediaFacts";
@@ -73,12 +74,20 @@ const intentExecution = computed(() =>
 );
 
 /**
- * 互动提交轮（R5）：服务端把提交轮的程序消息标成 board_submission。
- * 内部绑定文字（board_id / submission_id / 程序指令）仍留在 content 里给模型，
- * 但**不作为普通用户消息出现**——只认服务端字段，不按文本前缀猜；历史旧消息
- * （content_type=text）保持原样，不回溯改写。
+ * 程序生成的消息（R5 / 2026-12-10 实测返修）。
+ *
+ * 互动提交轮（board_submission）与意图续作轮（intent_execution）的 user 消息正文是
+ * **程序内部提示**（板面 id / 提交 id / 意图 id / 尝试次数 / 授权版本），不是用户说的话：
+ * - 有服务端 intent_execution 展示对象的记录仍交给 IntentExecutionMessage（状态与经过）；
+ * - 没有展示对象（或板面提交）时**绝不回退成用户气泡**，统一用 InternalProgramMessage
+ *   的固定标签 + 可读摘要（不显示任何内部编号与原始提示）。
+ * 只认服务端 content_type，不按文本前缀猜；历史旧消息（content_type=text）保持原样。
  */
-const boardSubmission = computed(() => props.message.contentType === "board_submission");
+const programMessageKind = computed<ProgramMessageKind | null>(() => {
+  if (props.message.contentType === "board_submission") return "board_submission";
+  if (props.message.contentType === "intent_execution") return "intent_execution";
+  return null;
+});
 
 const open = ref(false);
 /** 本次会话新产生的消息：最多一次很短的入场；历史消息不带这个标记 */
@@ -633,9 +642,11 @@ function removeOne(id: string) {
 
 <template>
   <div
-    v-if="!boardSubmission"
     class="message"
-    :class="[message.role, { fresh: isFresh, 'intent-record': intentExecution }]"
+    :class="[
+      message.role,
+      { fresh: isFresh, 'intent-record': intentExecution, 'program-record': !intentExecution && Boolean(programMessageKind) },
+    ]"
     data-qio-fit
   >
     <!--
@@ -649,6 +660,11 @@ function removeOne(id: string) {
     -->
     <template v-if="intentExecution">
       <IntentExecutionMessage :record="intentExecution" />
+    </template>
+
+    <!-- 程序生成的消息：绝不当用户消息渲染，只给固定标签 + 可读摘要（无任何内部编号/原文） -->
+    <template v-else-if="programMessageKind">
+      <InternalProgramMessage :kind="programMessageKind" />
     </template>
 
     <template v-else-if="message.role === 'user'">
@@ -1175,6 +1191,13 @@ function removeOne(id: string) {
 }
 /* 意图执行记录：左侧整宽记录卡（不是用户消息），不继承用户侧的右对齐与玫红规线 */
 .message.intent-record {
+  margin-left: 0;
+  margin-right: auto;
+  align-items: stretch;
+  max-width: min(760px, 100%);
+}
+/* 程序生成的消息（续作 / 板面提交）：左侧整宽记录条，不继承用户侧的右对齐与玫红规线 */
+.message.program-record {
   margin-left: 0;
   margin-right: auto;
   align-items: stretch;

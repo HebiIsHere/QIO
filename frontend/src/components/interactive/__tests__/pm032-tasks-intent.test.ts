@@ -177,7 +177,7 @@ describe("文案 10 部分完成：标题 / 成功项 / 失败项 / 重试入口
     });
     const wrapper = mountLayer([
       view({ intent_id: "i1", status: "proposed" }),
-      view({ intent_id: "i3", status: "awaiting_confirmation" }),
+      view({ intent_id: "i3", status: "awaiting_confirmation", title: "补充摘要" }),
     ]);
     for (const id of ["i1", "i3"]) {
       await cardOf(wrapper, id).find('[data-im="intent-check"]').setValue(true);
@@ -187,8 +187,13 @@ describe("文案 10 部分完成：标题 / 成功项 / 失败项 / 重试入口
     await flushPromises();
 
     expect(wrapper.get('[data-im="intent-confirm-partial-title"]').text()).toBe("部分完成");
-    expect(wrapper.get('[data-im="intent-confirm-succeeded"]').text()).toContain("i1");
-    expect(wrapper.get('[data-im="intent-confirm-partial"]').text()).toContain("i3");
+    // 结果说明用卡片标题（内部 id 只留在 data 属性里，不当主文案）
+    expect(wrapper.get('[data-im="intent-confirm-succeeded"]').text()).toContain("整理材料");
+    expect(wrapper.get('[data-im="intent-confirm-succeeded"]').text()).not.toContain("i1");
+    expect(wrapper.get('[data-im="intent-confirm-partial"]').text()).toContain("补充摘要");
+    expect(wrapper.get('[data-im="intent-confirm-partial"]').text()).not.toContain("i3");
+    const rows = wrapper.findAll('[data-im="intent-confirm-row"]');
+    expect(rows.map((row) => row.attributes("data-intent-id"))).toEqual(["i1", "i3"]);
     const retry = wrapper.get('[data-im="intent-confirm-retry-failed"]');
     expect(retry.text()).toContain("重试失败项");
     await retry.trigger("click");
@@ -228,16 +233,30 @@ describe("文案 7 虚线意图：常态「待确认」，拖动预览时提示�
   });
 });
 
-describe("#74 意图层批量区：零个可处理项时收起", () => {
-  it("没有可处理待确认项时不占一块批量条", async () => {
+describe("#74 意图层批量入口：不再常驻，选中卡片才出现（B2）", () => {
+  it("没有可处理待确认项时没有任何批量 UI", async () => {
     const wrapper = mountLayer([view({ intent_id: "i1", status: "needs_update" })]);
     await flushPromises();
     expect(wrapper.find('[data-im="intent-batch-bar"]').exists()).toBe(false);
+    expect(wrapper.find('[data-im="intent-card-toolbar"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 
-  it("存在可处理待确认项时显示批量区", async () => {
+  it("可处理项不常驻批量条：选中卡片后出现卡片工具栏，而不是固定批量条", async () => {
     const wrapper = mountLayer([view({ intent_id: "i1", status: "proposed" })]);
     await flushPromises();
-    expect(wrapper.find('[data-im="intent-batch-bar"]').exists()).toBe(true);
+    expect(wrapper.find('[data-im="intent-batch-bar"]').exists(), "批量条不再常驻").toBe(false);
+    expect(wrapper.find('[data-im="intent-card-toolbar"]').exists(), "未选中时没有卡片工具栏").toBe(false);
+
+    cardOf(wrapper, "i1").element.dispatchEvent(
+      new MouseEvent("pointerdown", { button: 0, clientX: 10, clientY: 10, bubbles: true }),
+    );
+    window.dispatchEvent(new MouseEvent("pointerup", { clientX: 10, clientY: 10, bubbles: true }));
+    await flushPromises();
+
+    expect(wrapper.find('[data-im="intent-card-toolbar"]').exists(), "选中后出现卡片工具栏").toBe(true);
+    expect(wrapper.find('[data-im="intent-confirm"]').exists(), "工具栏里有唯一的单条确认").toBe(true);
+    expect(wrapper.find('[data-im="intent-batch-bar"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 });

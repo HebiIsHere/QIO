@@ -25,8 +25,9 @@ describe("高度口径：拖动 / 键盘 / 视口约束", () => {
   });
 
   it("矮视口按比例收紧上限，但不会低于最小高度", () => {
-    expect(clampConversationHeight(700, { viewportHeight: 300 })).toBe(240);
-    expect(clampConversationHeight(700, { viewportHeight: 200 })).toBe(CONVERSATION_MIN_HEIGHT);
+    // 0.95 兜底：真正的上限由视图按「板面顶部」算，这里只防「视口比面板还矮」。
+    expect(clampConversationHeight(700, { viewportHeight: 300 })).toBe(285);
+    expect(clampConversationHeight(700, { viewportHeight: 200 })).toBe(190);
     expect(clampConversationHeight(700, { viewportHeight: 4000 })).toBe(700);
   });
 

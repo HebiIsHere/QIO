@@ -112,6 +112,13 @@ async def list_intents(request: Request, board_id: str) -> dict:
     本进程自己正在执行的任务不受影响（否则刷一次列表就会把任务暂停掉）。
     """
     conn = _conn(request)
+    # 先自愈「写已应用、轮已结束、意图还停在 approved」的遗留（不伪造完成、不重置额度）
+    try:
+        from agent.interactive import intent_service as _intent_service
+
+        _intent_service.reconcile_stalled_applied_intents(conn, board_id=board_id)
+    except Exception:  # noqa: BLE001 - 自愈失败不能挡只读列表
+        logging.getLogger(__name__).warning("reconcile stalled intents failed", exc_info=True)
     # 先恢复、再取列表：否则同一次响应里会给出「已经暂停、却仍显示执行中」的过期状态
     recovery = intents.recover_running_intents(
         conn, board_id, instance_id=_instance_id(request)
@@ -693,6 +700,13 @@ async def intent_views(request: Request, board_id: str) -> dict:
                 "reason": "旧实现没有权威操作账本：账本 / 结果 / 恢复入口需要第三阶段意图服务。",
             },
         }
+    # 读取前自愈：轮已结束、意图还停在 approved/running、账本里已有 applied 写入时，
+    # 如实降级为 partially_completed（不伪造完成、不重置额度；有活跃 Turn 的不动）。
+    # 真实故障（2026-12-10）：成果卡已生成，但意图一直显示「已确认（等待执行）」。
+    try:
+        service.reconcile_stalled_applied_intents(conn, board_id=board_id)
+    except Exception:  # noqa: BLE001 - 自愈失败不能挡只读视图
+        logging.getLogger(__name__).warning("reconcile stalled intents failed", exc_info=True)
     result = _service_call(service, "list_intents_view", conn, board_id)
     if isinstance(result, dict):
         payload = dict(result)

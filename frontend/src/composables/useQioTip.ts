@@ -240,8 +240,25 @@ function attachTip(el: HTMLElement, binding: TipBinding | undefined | null): voi
   record.handlers.focusIn = () => {
     if (record.suppressed) return;
     // 键盘/程序聚焦立即出现；指针刚落下的聚焦延迟到 500ms，避免点按就弹说明
-    if (Date.now() - lastPointerDownAt < POINTER_FOCUS_GRACE_MS) schedule(record.delay);
-    else showTip(record.text, el);
+    if (Date.now() - lastPointerDownAt < POINTER_FOCUS_GRACE_MS) {
+      schedule(record.delay);
+      return;
+    }
+    /*
+      只有**键盘聚焦**才立即弹说明。
+      原来任何非指针聚焦都会弹 —— 包括「面板/弹窗打开时把焦点移到第一个按钮」和
+      「关闭面板后焦点回到触发按钮」这两种**程序性聚焦**，于是用户什么都没点，
+      说明自己冒出来（2026-12-09 用户反馈：刷新任务列表 / 打开任务列表）。
+      :focus-visible 由浏览器按输入源判定，程序性 focus() 不算，正好挡掉这两类。
+    */
+    let keyboardFocus = false;
+    try {
+      keyboardFocus = typeof el.matches === "function" && el.matches(":focus-visible");
+    } catch {
+      keyboardFocus = false;
+    }
+    if (!keyboardFocus) return;
+    showTip(record.text, el);
   };
   record.handlers.focusOut = () => {
     clearRecordTimer(record);

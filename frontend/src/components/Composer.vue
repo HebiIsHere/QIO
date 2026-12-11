@@ -48,9 +48,11 @@ import { vQioScrollbar } from "../composables/useQioScrollbars";
 
 import {
   conversationBindingForSend,
+  conversationStatusText,
   type ConversationBinding,
   type SendBinding,
 } from "./interactive/v2/conversationLayout";
+import { localQueuedOf, pendingSendCount } from "./conversation/entries";
 
 /**
  * 互动绑定（Phase 3 §6.4）：由**可信 props**传入，只作为发送选项交给会话层。
@@ -121,6 +123,21 @@ const hasContent = computed(() => hasText.value || pending.value.length > 0);
  */
 const topicApprovalWaiting = computed(() => session.topicApprovalPending);
 type PrimaryMode = "send" | "stop" | "disabled";
+/**
+ * 输入框占位符：空闲时是「输入消息…」；回复进行中时改为真实状态。
+ *
+ * 2026-12-10 实测口径：**「正在回复…」属于输入框自己的状态**，放进占位符里替代「输入消息…」，
+ * 不再在输入框外面单独出现一行（两种模式共用本组件，所以对话页与互动页一致）。
+ * 排队条数用入口④同一口径（不含运行中 / 已取消 / 程序消息）。
+ */
+const placeholderText = computed(() => {
+  const queued = pendingSendCount(session.turnQueue, localQueuedOf(session.messages));
+  // 回复中 / 只有排队项：两种状态都由输入框自己说，输入框外不再单独占一行。
+  if (session.turnRunning) return conversationStatusText({ turnRunning: true, queuedCount: queued });
+  if (queued > 0) return conversationStatusText({ queuedCount: queued });
+  return "输入消息…";
+});
+
 const primaryMode = computed<PrimaryMode>(() => {
   if (hasContent.value) return "send";
   if (session.turnRunning) return "stop";
@@ -456,9 +473,6 @@ const fileInputRef = ref<HTMLInputElement | null>(null);
 const attachMenuOpen = ref(false);
 const attachMenuRef = ref<HTMLElement | null>(null);
 
-function toggleAttachMenu() {
-  attachMenuOpen.value = !attachMenuOpen.value;
-}
 function chooseLocalFile() {
   attachMenuOpen.value = false;
   void pickFile();
@@ -1637,25 +1651,14 @@ async function stopTurn() {
           class="attach-circle"
           type="button"
           :disabled="attaching"
-          :aria-expanded="attachMenuOpen ? 'true' : 'false'"
-          aria-haspopup="menu"
-          v-qio-tip="'添加附件：选择本地文件，或粘贴路径'"
-          aria-label="添加附件"
-          @click="toggleAttachMenu"
+          v-qio-tip="'添加本地文件'"
+          aria-label="添加本地文件"
+          @click="chooseLocalFile"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L16 7" />
           </svg>
         </button>
-        <div v-if="attachMenuOpen" class="attach-menu" role="menu" aria-label="添加附件">
-          <!-- 菜单项只写动作本身：不再各带一句复述操作的副注（拖入 / 回车在输入区已有真实反馈）。 -->
-          <button class="attach-menu-item" type="button" role="menuitem" @click="chooseLocalFile">
-            <span class="ami-title">选择本地文件</span>
-          </button>
-          <button class="attach-menu-item" type="button" role="menuitem" @click="choosePathEntry">
-            <span class="ami-title">从路径添加</span>
-          </button>
-        </div>
       </div>
       <textarea
         ref="inputRef"
@@ -1669,7 +1672,7 @@ async function stopTurn() {
         aria-label="输入消息（Enter 发送，Shift+Enter 换行）"
         aria-keyshortcuts="Enter Shift+Enter"
         v-qio-tip="'Enter 发送 · Shift+Enter 换行'"
-        placeholder="输入消息…"
+        :placeholder="placeholderText"
         @keydown="onKeydown"
         @input="autosize"
       ></textarea>

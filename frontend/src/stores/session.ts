@@ -122,7 +122,21 @@ export interface ToolPresentation {
 
 export interface QueueItem {
   turn_id: string;
-  message: string;
+  /**
+   * 用户消息正文（前 120 字）。
+   * **程序轮次不输出它**（新后端只给 kind / label / display，见下）—— 内部指令原文
+   * 绝不进「待发送消息」面板；旧后端没有脱敏时才由前端按固定前缀兜底。
+   */
+  message?: string;
+  /**
+   * 消息种类（新后端）：`intent_execution` = 程序续作轮、`board_submission` = 板面提交轮。
+   * 缺省 = 普通用户消息（旧后端没有这个字段）；展示层按它把内部提示换成可读摘要。
+   */
+  kind?: string | null;
+  /** 程序消息的固定展示标签（新后端给；旧后端缺失时前端按 kind 兜底）。 */
+  label?: string | null;
+  /** 程序消息的展示就绪摘要（新后端给；前端只读，不按原文猜）。 */
+  display?: unknown;
 }
 
 export interface TurnQueueState {

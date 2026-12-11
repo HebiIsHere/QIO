@@ -252,15 +252,33 @@ describe("MessageItem：意图执行记录与用户消息明确区分", () => {
     w.unmount();
   });
 
-  it("服务端对象缺失时按普通消息降级（不报错、不凭空造卡片）", () => {
+  it("服务端对象缺失时用「程序续作」专用样式兜底：绝不把内部提示当用户消息", () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const w = mountItem(
       makeMessage({ role: "user", content: INTERNAL_TEXT, contentType: "intent_execution" }),
       pinia,
     );
+    // 没有展示就绪对象也不能回退成用户气泡（内部提示原文一个字都不出现）
     expect(w.find('[data-test="intent-execution"]').exists()).toBe(false);
-    expect(w.find(".user-bubble").text()).toContain(INTERNAL_TEXT);
+    expect(w.find(".user-bubble").exists()).toBe(false);
+    const card = w.find('[data-test="internal-program-message"]');
+    expect(card.exists()).toBe(true);
+    expect(card.attributes("data-kind")).toBe("intent_execution");
+    expect(w.find('[data-test="internal-program-tag"]').text()).toBe("程序续作");
+    expect(w.text()).toContain("QIO 正在按你确认的意图继续执行");
+    expect(w.text()).not.toContain("【互动意图执行】");
+    expect(w.text()).not.toContain("board_1");
+    expect(w.text()).not.toContain("sub_123");
+    w.unmount();
+  });
+
+  it("普通 text 用户消息不受影响（仍显示用户气泡）", () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const w = mountItem(makeMessage({ role: "user", content: "我自己写的问题" }), pinia);
+    expect(w.find(".user-bubble").text()).toContain("我自己写的问题");
+    expect(w.find('[data-test="internal-program-message"]').exists()).toBe(false);
     w.unmount();
   });
 });

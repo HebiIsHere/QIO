@@ -211,7 +211,7 @@ describe("R5：原生选择器失败后粘贴路径的归属", () => {
     w.unmount();
   });
 
-  it("取消粘贴路径：这次重新定位意图被清掉，之后的路径按「添加」处理", async () => {
+  it("取消粘贴路径：这次重新定位意图被清掉，不再提交重新定位", async () => {
     mocks.desktopShell.value = true;
     const picked = deferred<string | null>();
     mocks.pickLocalPath.mockReturnValue(picked.promise as never);
@@ -231,16 +231,11 @@ describe("R5：原生选择器失败后粘贴路径的归属", () => {
     await flushPromises();
     expect(w.find(".path-input").exists(), "取消后路径行收起").toBe(false);
 
-    // 之后再打开路径行：这次是「添加」（不是重新定位）
-    await w.find(".attach-circle").trigger("click");
-    const pathItem = w.findAll(".attach-menu-item").find((b) => (b.text() || "").includes("从路径添加"));
-    expect(pathItem, "附件菜单里必须有从路径添加").toBeTruthy();
-    await pathItem!.trigger("click");
-    await flushPromises();
-    await submitPath(w, "C:/tmp/另一个文件.txt");
-
+    // 2026-12-09 改版：作为「新增附件」的路径入口（回形针 → 从路径添加）已随菜单删除，
+    // 无法再从界面进入「添加」模式的路径行；这里只守住仍然存在的行为 ——
+    // 取消清掉这一次的重新定位意图，之后不会再提交重新定位。
     expect(mocks.relocateAttachment, "取消之后不得再提交重新定位").not.toHaveBeenCalled();
-    expect(mocks.prepareAttachment, "取消之后的路径按新增附件处理").toHaveBeenCalled();
+    expect(mocks.prepareAttachment, "取消不应触发新增附件登记").not.toHaveBeenCalled();
     w.unmount();
   });
 

@@ -190,10 +190,37 @@ describe("重置 QIO：三步确认与按键保护", () => {
     expect(modalTitle()).toBe("确认重置");
     expect(resetMocks.startReset).not.toHaveBeenCalled();
 
-    input.value = "重置 QIO";
+    input.value = "重置QIO";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     await nextTick();
     expect(buttonByText("下一步").disabled).toBe(false);
+  });
+
+  it("确认文字不含不可见字符：带空格、全角空格、多个空格都能通过；不匹配时给出提示", async () => {
+    await openResetDialog();
+    buttonByText("继续").click();
+    await nextTick();
+    const input = modal()!.querySelector<HTMLInputElement>(".qio-modal-body input")!;
+    const type = async (value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await nextTick();
+    };
+
+    // 旧写法（半角空格）与中文输入法常见的全角空格都应被接受：确认的是可见文字，不是空白
+    await type("重置 QIO");
+    expect(buttonByText("下一步").disabled).toBe(false);
+    await type("重置　QIO");
+    expect(buttonByText("下一步").disabled).toBe(false);
+    await type("重置QIO");
+    expect(buttonByText("下一步").disabled).toBe(false);
+
+    // 真的不匹配：按钮禁用，并显示可行动的原因（不再静默变灰）
+    await type("重置");
+    expect(buttonByText("下一步").disabled).toBe(true);
+    expect(modal()!.querySelector('[data-testid="reset-confirm-hint"]')?.textContent).toContain(
+      "重置QIO",
+    );
   });
 
   it("最后一步默认聚焦「取消」；连续回车不会触发重置，只有显式点击「永久重置」才开始", async () => {
@@ -201,7 +228,7 @@ describe("重置 QIO：三步确认与按键保护", () => {
     buttonByText("继续").click();
     await nextTick();
     const input = modal()!.querySelector<HTMLInputElement>(".qio-modal-body input")!;
-    input.value = "重置 QIO";
+    input.value = "重置QIO";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     await nextTick();
     buttonByText("下一步").click();
@@ -230,7 +257,7 @@ describe("重置 QIO：三步确认与按键保护", () => {
     buttonByText("继续").click();
     await nextTick();
     const input = modal()!.querySelector<HTMLInputElement>(".qio-modal-body input")!;
-    input.value = "重置 QIO";
+    input.value = "重置QIO";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     await nextTick();
     buttonByText("下一步").click();
@@ -275,7 +302,7 @@ describe("重置 QIO：三步确认与按键保护", () => {
     buttonByText("继续").click();
     await nextTick();
     const input = modal()!.querySelector<HTMLInputElement>(".qio-modal-body input")!;
-    input.value = "重置 QIO";
+    input.value = "重置QIO";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     await nextTick();
     buttonByText("下一步").click();
@@ -305,7 +332,7 @@ describe("重置 QIO：三步确认与按键保护", () => {
     buttonByText("继续").click();
     await nextTick();
     const input = modal()!.querySelector<HTMLInputElement>(".qio-modal-body input")!;
-    input.value = "重置 QIO";
+    input.value = "重置QIO";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     await nextTick();
     buttonByText("下一步").click();

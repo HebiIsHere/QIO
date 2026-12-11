@@ -85,10 +85,26 @@ describe("modelPack store", () => {
     expect(mocks.reloadLocalModel).not.toHaveBeenCalled();
   });
 
-  it("热接失败：保留「已下载」，显示错误，下次还能再试", async () => {
+  it("热接遇到一次网络失败：自动重试，成功后不留错误", async () => {
     mocks.readModelPackStatus.mockResolvedValue(READY);
     mocks.readLocalModelStatus.mockResolvedValue(BM25);
-    mocks.reloadLocalModel.mockRejectedValueOnce(new Error("后端还没起来"));
+    mocks.reloadLocalModel.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    mocks.reloadLocalModel.mockResolvedValueOnce({ ...ONNX, changed: true });
+
+    const store = useModelPackStore();
+    await store.refresh();
+    const ok = await store.activate();
+
+    expect(ok).toBe(true);
+    expect(mocks.reloadLocalModel).toHaveBeenCalledTimes(2);
+    expect(store.active).toBe(true);
+    expect(store.error).toBe("");
+  });
+
+  it("两次都失败：保留「已下载」，给人话提示而不是浏览器原文", async () => {
+    mocks.readModelPackStatus.mockResolvedValue(READY);
+    mocks.readLocalModelStatus.mockResolvedValue(BM25);
+    mocks.reloadLocalModel.mockRejectedValue(new TypeError("Failed to fetch"));
 
     const store = useModelPackStore();
     await store.refresh();
@@ -97,11 +113,25 @@ describe("modelPack store", () => {
     expect(ok).toBe(false);
     expect(store.ready).toBe(true);
     expect(store.active).toBe(false);
-    expect(store.error).toContain("后端还没起来");
+    expect(store.error).toContain("重试");
+    expect(store.error).not.toContain("Failed to fetch");
 
-    mocks.reloadLocalModel.mockResolvedValueOnce({ ...ONNX, changed: true });
+    mocks.reloadLocalModel.mockResolvedValue({ ...ONNX, changed: true });
     expect(await store.activate()).toBe(true);
     expect(store.active).toBe(true);
+    expect(store.error).toBe("");
+  });
+
+  it("装包失败：刷新状态不能把这次的错误抹掉", async () => {
+    mocks.readModelPackStatus.mockResolvedValue(NOT_READY);
+    mocks.installModelPack.mockRejectedValue(new Error("全部下载地址都失败：HTTP 404"));
+
+    const store = useModelPackStore();
+    await store.refresh();
+    await store.install();
+
+    expect(store.error).toContain("HTTP 404");
+    expect(store.busy).toBe(false);
   });
 
   it("没有下载完就不去热接（避免无意义的请求）", async () => {

@@ -36,7 +36,6 @@ import {
   RecoveryPanel,
   SaveFailureBanner,
   ImpactConfirmLayer,
-  TaskCenterPanel,
   RECOVERY_ENTRY_TEXT,
   recoveryEntryVisible,
   IntentDisplayAuthority,
@@ -45,10 +44,59 @@ import {
 import IntentLayer from "../components/interactive/v2/IntentLayer.vue";
 import InteractiveBookmarks from "../components/interactive/v2/InteractiveBookmarks.vue";
 import ExecutionRecordPanel from "../components/interactive/ExecutionRecordPanel.vue";
+import { submitFailureBrief } from "../interactive/submission";
+import { humanizeFailure } from "../components/interactive/displayText";
 import type { IntentView } from "../interactive/intentWorkbench";
 import { saveIntentDisplay } from "../services/interactive";
 
 const store = useInteractiveStore();
+
+/* ── 提交：只有进行中 / 成功 / 失败三种状态（2026-12-09） ──────────────────
+ * 失败与其它需要用户知道的问题都走这块「板面上方提示」，输入框上方不再有说明区；
+ * 成功只闪一句「已提交给 QIO」，随后回到正常。冲突这类必须由用户决定的，走居中大弹窗。 */
+const submitSuccessNote = ref("");
+let submitSuccessTimer: number | null = null;
+watch(
+  () => store.submitStatus,
+  (next, prev) => {
+    if (next !== "succeeded" || prev === "succeeded") return;
+    submitSuccessNote.value = "已提交给 QIO";
+    if (submitSuccessTimer) window.clearTimeout(submitSuccessTimer);
+    submitSuccessTimer = window.setTimeout(() => (submitSuccessNote.value = ""), 3200);
+  },
+);
+onBeforeUnmount(() => {
+  if (submitSuccessTimer) window.clearTimeout(submitSuccessTimer);
+});
+
+const submitNotice = computed<{ tone: "err" | "warn"; text: string } | null>(() => {
+  const brief = submitFailureBrief({
+    status: store.submitStatus,
+    error: store.submitError,
+    saveStatus: store.saveStatus,
+    saveError: store.saveError,
+    dirty: store.dirty,
+    lastResult: store.lastSubmission,
+  });
+  if (store.submitStatus === "failed" || brief) {
+    const reason = brief?.reason ?? store.submitError ?? "原因未知";
+    return { tone: "err", text: "提交没有成功：" + humanizeFailure(reason).short + "（改动已保留，点「重试」再试）" };
+  }
+  if (store.submitStatus === "unknown" || store.submitResultUnknown) {
+    return { tone: "warn", text: "提交结果待确认：点「重试」沿用同一次提交，不会重复提交" };
+  }
+  if (store.submitRefreshState === "error") {
+    return { tone: "warn", text: "提交成功，但页面刷新失败：点「重试」重新读取板面" };
+  }
+  if (store.impactCheckError) {
+    return { tone: "warn", text: "提交前的检查没有通过：" + humanizeFailure(store.impactCheckError).short };
+  }
+  const missing = store.understanding?.clarification?.missing ?? [];
+  if (store.understanding?.clarification) {
+    return { tone: "warn", text: "需要你补充：" + (missing.length ? missing.join("、") : "请补充这次要做什么") };
+  }
+  return null;
+});
 const session = useSessionStore();
 const router = useRouter();
 /**
@@ -542,25 +590,30 @@ function backToConversation(): void {
 }
 
 /* #07：任务读取失败只在任务入口标记（消息区不再重复同一条失败）。 */
-const tasksEntryError = computed(() => store.intentViewsLoadState === "error");
-const tasksEntryTip = computed(() => (tasksEntryError.value ? "互动任务（读取失败）" : "互动任务"));
+
 
 /** 执行记录：唯一的新入口，查看确认材料、范围、操作、结果、失败与重试事实。 */
 const recordIntent = ref<IntentView | null>(null);
 /** 书签栏纯查看状态；由工具栏切换，不写板面、不产生意图。 */
 const bookmarksOpen = ref(false);
-/** 底聊展开时的最大高度：保证板面始终留出约 220px，而不是把板面压到 128px。 */
+/**
+ * 底聊展开时的最大高度：消息区的顶边可以一直拉到板面顶部（全局栏下方），
+ * 只留面板底部那 12px 边距 —— 2026-12-09 用户口径，不再强制露出 220px 板面。
+ * 82 = 板面顶部在内容视口里的偏移（70 = 全局栏 + 间距）+ 面板底部边距 12。
+ */
+const CONVERSATION_TOP_INSET = 82;
+function conversationMaxHeightFor(height: number): number {
+  return Math.max(280, Math.floor(height - CONVERSATION_TOP_INSET));
+}
 const conversationMaxHeight = ref(
-  typeof window === "undefined"
-    ? 420
-    : Math.max(280, Math.min(720, contentViewport().height - 306)),
+  typeof window === "undefined" ? 420 : conversationMaxHeightFor(contentViewport().height),
 );
 function syncConversationMaxHeight(): void {
   if (typeof window === "undefined") return;
   // #05 / #71：面板空间规则量的是实际可用宽度（内容视口），不是 window 外框。
   viewportWidth.value = contentViewport().width;
-  // 对话浮在板面上：最多长到仍露出约 220px 板面（70 全局栏 + 220 板面 + 16 边距）。
-  conversationMaxHeight.value = Math.max(280, Math.min(720, contentViewport().height - 306));
+  // 对话浮在板面上：最高可以把顶边拉到板面顶部（全局栏下方），见 conversationMaxHeightFor。
+  conversationMaxHeight.value = conversationMaxHeightFor(contentViewport().height);
   // R29-C：缩窗会让覆盖层几何失效 → 清掉覆盖层（导航已发生就停在目标话题，不退回旧板）。
   if (boardSwitch.activeRun) boardSwitch.cancel("resized");
 }
@@ -572,6 +625,22 @@ function syncConversationMaxHeight(): void {
  * 页面只做呈现与「重试读取」入口。
  * ------------------------------------------------------------------ */
 const intentViews = computed(() => store.intentViews);
+
+/**
+ * 意图详情「依据」用的卡片可读标题：内容首行去掉常见 markdown 记号。
+ * 拿不到内容时退回空串（详情会显示短 id），绝不编造标题。
+ */
+const intentCardLabels = computed<Record<string, string>>(() => {
+  const labels: Record<string, string> = {};
+  for (const card of store.board?.cards ?? []) {
+    if (!card || !card.id) continue;
+    const raw = String(card.content ?? "");
+    const lines = raw.split(/\r?\n/);
+    const first = lines.map((line) => line.replace(/^#{1,6}[ \t]*/, "")).find((line) => line.trim()) ?? "";
+    labels[card.id] = first.replace(/[*_>~]/g, "").trim().slice(0, 40);
+  }
+  return labels;
+});
 const intentReadFailed = computed(() => store.intentViewsLoadState === "error");
 /*
  * #07：同一次任务读取失败只在任务入口标记，并在任务面板提供一处可重试错误。
@@ -937,7 +1006,7 @@ const boardSize = computed(() => {
             :inert="boardReadOnly || switchActive || undefined"
             @material-preview="onMaterialPreview"
           >
-            <template #overlay="{ scale, width, height }">
+            <template #screen-overlay="{ view, scale, width, height, cards }">
               <IntentLayer
                 v-if="intentViews.length"
                 :views="intentViews"
@@ -945,6 +1014,9 @@ const boardSize = computed(() => {
                 :width="width"
                 :height="height"
                 :scale="scale"
+                :view="view"
+                :cards="cards"
+                :card-labels="intentCardLabels"
                 :display-overrides="displayOverrides"
                 :display-states="displayStates"
                 :facts-stale="intentReadFailed"
@@ -964,14 +1036,6 @@ const boardSize = computed(() => {
               <span v-if="boardSize" class="im-count" data-im="board-counts">{{ boardSize }}</span>
             </div>
             <div class="im-hud-right">
-              <span
-                v-if="store.submissionStage === 'idle'"
-                class="im-note"
-                data-im="not-connected"
-                v-qio-tip="'保存只落库、不调用模型；提交之后 QIO 才会读取本次互动材料的内容并开始理解'"
-              >
-                还没有提交给 QIO
-              </span>
               <button
                 v-if="store.previewExpandedCount"
                 class="im-chip"
@@ -982,38 +1046,12 @@ const boardSize = computed(() => {
             </div>
           </div>
 
-          <!-- FU6：任务入口钉在板面右上角（不再和状态行挤在一行）。 -->
-          <div class="im-board-corner" :inert="switchActive || undefined">
-            <button
-              class="im-chip"
-              type="button"
-              data-im="tasks-entry"
-              :aria-expanded="store.tasksOpen"
-              :aria-invalid="tasksEntryError ? 'true' : undefined"
-              :title="tasksEntryError ? '互动任务（读取失败）' : '互动任务'"
-              v-qio-tip="tasksEntryTip"
-              @click="store.tasksOpen ? store.closeTaskCenter() : store.openTaskCenter('tasks')"
-            >
-              任务{{ store.taskRows.length ? " " + store.taskRows.length : "" }}
-              <!-- #07：同一次任务读取失败只在这里标记一次；可重试错误在任务面板内。 -->
-              <span v-if="tasksEntryError" class="im-entry-err" data-im="tasks-entry-error" aria-hidden="true">!</span>
-            </button>
-          </div>
-
           <ExecutionRecordPanel
             v-if="recordIntent"
             :intent="recordIntent"
             :board-id="store.board?.boardId ?? ''"
             :open="true"
             @close="recordIntent = null"
-          />
-
-          <!-- F03：任务 / 批量入口的真实承接界面（内容与操作资格都来自 store.taskRows） -->
-          <TaskCenterPanel
-            v-if="store.tasksOpen"
-            :focus="store.taskCenterFocus"
-            @close="store.closeTaskCenter()"
-            @open-record="openRecordById"
           />
 
           <!-- 「相关对话」定位失败时的一句可读说明（成功不提示；几秒后自动消失） -->
@@ -1101,6 +1139,12 @@ const boardSize = computed(() => {
             </p>
             <p v-if="store.recoverNotice.length" class="im-notice warn" role="status" data-im="recover-notice">
               上次没有结束的任务已经暂停（{{ store.recoverNotice.length }} 项）：重新打开不会自动继续，需要你确认后才会开始。
+            </p>
+            <p v-if="submitSuccessNote" class="im-notice" role="status" data-im="submit-success-note">
+              {{ submitSuccessNote }}
+            </p>
+            <p v-if="submitNotice" class="im-notice" :class="submitNotice.tone" role="status" data-im="submit-notice">
+              {{ submitNotice.text }}
             </p>
 
           </div>
@@ -1424,21 +1468,6 @@ const boardSize = computed(() => {
   font-family: var(--mono);
   white-space: nowrap;
 }
-.im-note {
-  max-width: min(340px, 38vw);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
-  border-bottom: 1px dashed var(--border-subtle);
-  white-space: nowrap;
-  cursor: help;
-}
-.im-note.tone-open { color: var(--link); }
-.im-note.tone-waiting { color: var(--warning); }
-.im-note.tone-active { color: var(--accent); }
-.im-note.tone-settled { color: var(--text-secondary); }
-.im-note.tone-problem { color: var(--danger); }
 .im-chip {
   font: inherit;
   font-size: var(--fs-xs);
@@ -1494,7 +1523,6 @@ const boardSize = computed(() => {
   .im-count { display: none; }
   .im-board-hud { top: 50px; left: 8px; right: 8px; }
   .im-hud-right { gap: 4px; }
-  .im-note { display: none; }
   .im-hud-right {
     flex-wrap: wrap;
     justify-content: flex-end;

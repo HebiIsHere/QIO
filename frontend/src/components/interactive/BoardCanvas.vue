@@ -914,6 +914,32 @@ const displayCards = computed<BoardCardModel[]>(() => {
 });
 
 /**
+ * 叠层避让用的**卡片矩形**（板面坐标）：随 overlay 插槽发布，让虚拟意图层绕开正式卡片。
+ *
+ * 与渲染同一份几何（displayCards：含拖动中的实时坐标与组缩放预览），
+ * 折叠卡按折叠后的 60 高算（BoardCard 折叠时只画一条标题行，不占整卡高度）。
+ * 只发布显示态，不进板面状态、不参与任何写回。
+ */
+const overlayCardFrames = computed<Array<{ id: string; x: number; y: number; w: number; h: number }>>(() =>
+  displayCards.value.map((card) => {
+    const rect = displayRect(card);
+    return { id: card.id, x: rect.x, y: rect.y, w: rect.w, h: card.folded ? Math.min(60, rect.h) : rect.h };
+  }),
+);
+
+/**
+ * 叠层**可用区域**（板面坐标）：与「添加」菜单、展开阅读读同一份「用户真的看得到 / 点得到」的区域
+ * （已扣自绘标题栏、底部工具栏、对话窗口、审批浮层）。
+ * 虚拟意图层挂在这块区域里，卡片就不会被对话窗口或工具栏压住。
+ */
+const overlaySafeArea = computed(() => ({
+  x: boardRegion.value.origin.x,
+  y: boardRegion.value.origin.y,
+  w: boardRegion.value.size.w,
+  h: boardRegion.value.size.h,
+}));
+
+/**
  * 组框也走**显示坐标**：组框的存储外框来自成员**正式位置**（board.ts 的 reflowGroup 口径），
  * 卡片被拖动 / 预览尺寸之后必须跟着重算 —— 否则框不住成员，读起来像是「分组变了」。
  *
@@ -1038,10 +1064,31 @@ const TOOLBAR_PORT_RADIUS = 9;
  */
 function toolbarButtonPositions(card: BoardCardModel): Array<{ x: number; y: number }> {
   const rect = displayRect(card);
-  const region = boardRegion.value;
+  /*
+    可用矩形只取**板面视口本身**，不扣对话窗口 / 底部工具栏。
+    2026-12-09 用户口径：消息区可以把按钮压在下面，按钮的位置只能跟着卡片走。
+    这里原来用 boardRegion（已经扣掉对话窗口），于是消息区一往上升、可用区跟着变矮，
+    贴边内收的按钮就被那条边「带着走」——正是用户截的两张图。
+    层级上对话窗口（z 80）本来就压在工具栏宿主（z 50）之上，盖住即可，不需要躲。
+  */
+  /*
+    可用区 = 板面视口本身（**不扣对话窗口 / 底部工具栏**，屏幕像素 ÷ 缩放换算成板面单位）。
+    2026-12-09 用户口径：
+    - 「消息区可以把按钮压在下面」→ 不能再把对话窗口从可用区里扣掉（否则那个边一升起来，
+      贴边内收的按钮就被带着走）；
+    - 但要保留「按可用区排成一条」的规则 —— 不传可用区会退化成按卡片尺寸分列，
+      按钮会散成两三列（用户 2026-12-09 截图）。
+  */
+  const scale = safeScale(view.value.scale);
+  const stage = stageSize.value;
   const visible =
-    region.size.w > 0 && region.size.h > 0
-      ? { x: region.origin.x, y: region.origin.y, w: region.size.w, h: region.size.h }
+    stage.w > 0 && stage.h > 0
+      ? {
+          x: -finiteNumber(view.value.x) / scale,
+          y: -finiteNumber(view.value.y) / scale,
+          w: stage.w / scale,
+          h: stage.h / scale,
+        }
       : null;
   const ports = [
     { x: rect.w / 2, y: 0, r: TOOLBAR_PORT_RADIUS },
@@ -1359,6 +1406,25 @@ const gridStyle = computed(() => {
     backgroundPosition: `${metrics.phaseX}px ${metrics.phaseY}px`,
   };
 });
+
+/**
+ * 同一份点阵发布到 :root —— 窗口表面（全局栏周围那圈留白）用它来铺点阵。
+ *
+ * 用户口径（2026-12-09）：全局栏「周围」必须是**真的板面**，不是另铺一层假底色。
+ * 所以这里把点阵的间距与相位（同一套 dotGridMetrics）发布出去，
+ * 窗口表面按「板面顶部在表面里的偏移（--titlebar-height）」对齐相位 ——
+ * 平移 / 缩放板面时，全局栏周围那圈点阵跟板面一起动，接缝处也不会出现两层点。
+ */
+function publishBoardGridVars(): void {
+  if (typeof document === "undefined") return;
+  const style = document.documentElement?.style;
+  if (!style) return;
+  const metrics = dotGridMetrics(view.value, 24, 8);
+  style.setProperty("--board-dot-size", `${metrics.spacing}px`);
+  style.setProperty("--board-dot-x", `${metrics.phaseX}px`);
+  style.setProperty("--board-dot-y", `${metrics.phaseY}px`);
+}
+watch(view, publishBoardGridVars, { immediate: true, deep: true });
 
 function finiteNumber(value: unknown, fallback = 0): number {
   const result = typeof value === "number" ? value : Number(value);
@@ -1974,7 +2040,7 @@ function isBoardInteractive(target: EventTarget | null): boolean {
   if (!element || typeof element.closest !== "function") return false;
   return Boolean(
     element.closest(
-      "article[data-im='card'], button, input, textarea, select, a, label, [contenteditable='true'], [data-im='card-editor'], [data-im='card-link-row'], [data-im='card-editor-toolbar'], [data-im='card-selection-toolbar'], [data-im='card-toolbar'], [data-im='group'], [data-im='preview'], [data-im='link-draft'], [data-im='search'], [data-im='group-merge-hint'], [data-im='board-toolbar'], [data-im='resize-layer']",
+      "article[data-im='card'], article[data-im='virtual-intent'], button, input, textarea, select, a, label, [contenteditable='true'], [data-im='card-editor'], [data-im='card-link-row'], [data-im='card-editor-toolbar'], [data-im='card-selection-toolbar'], [data-im='card-toolbar'], [data-im='group'], [data-im='preview'], [data-im='link-draft'], [data-im='search'], [data-im='group-merge-hint'], [data-im='board-toolbar'], [data-im='resize-layer'], [data-im='intent-layer']",
     ),
   );
 }
@@ -2000,6 +2066,8 @@ function insideScrollable(target: EventTarget | null): boolean {
 }
 
 function onSurfacePointerDown(event: PointerEvent) {
+  // 用户自己上手了：叠层请求的平滑平移立刻停下（手比动画优先）
+  cancelPanAnim();
   if (event.button !== 0 && event.button !== 1) return;
   if (isBoardInteractive(event.target) || insideScrollable(event.target)) return;
   // 输入框 / 可编辑内容里按下不启动板面操作（空格正常输入）
@@ -3885,6 +3953,72 @@ function onKeyUp(event: KeyboardEvent) {
   if (event.code === "Space" || event.key === " ") spaceDown.value = false;
 }
 
+/* ---- 叠层请求的视野平移（点屏外意图的水滴箭头） ---------------------------
+   只改查看状态，不碰板面内容；用 rAF 逐帧插值 + 前端统一的 ease-1 曲线
+   （cubic-bezier(.2,.8,.24,1)），所以是「非线性平滑」而不是瞬移。 */
+let panAnimFrame = 0;
+
+function cancelPanAnim(): void {
+  if (!panAnimFrame) return;
+  cancelAnimationFrame(panAnimFrame);
+  panAnimFrame = 0;
+}
+
+/** cubic-bezier 求值（Newton 迭代），与 CSS 的 --ease-1 同一条曲线。 */
+function easeValue(t: number): number {
+  const p1x = 0.2;
+  const p1y = 0.8;
+  const p2x = 0.24;
+  const p2y = 1;
+  const calc = (u: number, a1: number, a2: number): number =>
+    ((1 - 3 * a2 + 3 * a1) * u + (3 * a2 - 6 * a1)) * u * u + 3 * a1 * u;
+  const slope = (u: number, a1: number, a2: number): number =>
+    3 * (1 - 3 * a2 + 3 * a1) * u * u + 2 * (3 * a2 - 6 * a1) * u + 3 * a1;
+  let u = t;
+  for (let i = 0; i < 6; i += 1) {
+    const s = slope(u, p1x, p2x);
+    if (!s) break;
+    u -= (calc(u, p1x, p2x) - t) / s;
+  }
+  return calc(u, p1y, p2y);
+}
+
+function animateViewTo(target: { x: number; y: number; scale: number }, ms: number): void {
+  cancelPanAnim();
+  const from = { x: finiteNumber(view.value.x), y: finiteNumber(view.value.y), scale: safeScale(view.value.scale) };
+  const to = { x: finiteNumber(target.x), y: finiteNumber(target.y), scale: safeScale(target.scale) };
+  const start = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const duration = Math.max(0, ms);
+  if (!duration) {
+    view.value = { ...view.value, ...to };
+    return;
+  }
+  const step = (): void => {
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const p = Math.min(1, (now - start) / duration);
+    const e = easeValue(p);
+    view.value = {
+      ...view.value,
+      x: from.x + (to.x - from.x) * e,
+      y: from.y + (to.y - from.y) * e,
+      scale: from.scale + (to.scale - from.scale) * e,
+    };
+    panAnimFrame = p < 1 ? requestAnimationFrame(step) : 0;
+  };
+  panAnimFrame = requestAnimationFrame(step);
+}
+
+/** 叠层通过 window 事件请求移动视野（与 locate-card 同一模式：只发显示态）。 */
+function onPanViewRequest(event: Event): void {
+  const detail = (event as CustomEvent<{ x?: unknown; y?: unknown; scale?: unknown; ms?: unknown }>).detail ?? {};
+  const x = finiteNumber(detail.x);
+  const y = finiteNumber(detail.y);
+  const scale = finiteNumber(detail.scale);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  const ms = Math.max(0, finiteNumber(detail.ms));
+  animateViewTo({ x, y, scale: Number.isFinite(scale) && scale > 0 ? scale : safeScale(view.value.scale) }, ms);
+}
+
 // --- 生命周期 -------------------------------------------------------------
 
 onMounted(() => {
@@ -3899,6 +4033,7 @@ onMounted(() => {
   document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("qio:interactive:locate-preview", onLocatePreview as EventListener);
   window.addEventListener("qio:interactive:locate-card", onLocateCard as EventListener);
+  window.addEventListener("qio:interactive:pan-view", onPanViewRequest as EventListener);
   // 「查看全部」：工具栏 / 更多菜单发事件，视野由画布自己算（它知道可用区与遮挡）
   window.addEventListener("qio:interactive:view-all", onViewAllEvent as EventListener);
   // 工具栏宿主自己的尺寸变化（窗口 / 布局变化）也要重新定位
@@ -3928,6 +4063,8 @@ onBeforeUnmount(() => {
   document.removeEventListener("visibilitychange", onVisibilityChange);
   window.removeEventListener("qio:interactive:locate-preview", onLocatePreview as EventListener);
   window.removeEventListener("qio:interactive:locate-card", onLocateCard as EventListener);
+  window.removeEventListener("qio:interactive:pan-view", onPanViewRequest as EventListener);
+  cancelPanAnim();
   window.removeEventListener("qio:interactive:view-all", onViewAllEvent as EventListener);
   detachPointerListeners();
   // 卸载时同样复位：组件已经不在了，临时按键状态不许残留（20）
@@ -4109,7 +4246,14 @@ onBeforeUnmount(() => {
           />
 
           <!-- 虚拟意图层等板面坐标系叠层：由页面注入，随画布一起缩放/平移。 -->
-          <slot name="overlay" :scale="scaleSafe" :width="visibleWorld.w" :height="visibleWorld.h" />
+          <slot
+            name="overlay"
+            :scale="scaleSafe"
+            :width="visibleWorld.w"
+            :height="visibleWorld.h"
+            :obstacles="overlayCardFrames"
+            :area="overlaySafeArea"
+          />
 
             <div v-if="rectSelect" class="select-rect" :style="rectStyle"></div>
         </div>
@@ -4163,6 +4307,22 @@ onBeforeUnmount(() => {
           />
         </div>
       </div>
+
+      <!--
+        屏幕空间叠层（不随画布缩放 / 平移）：虚拟意图层用它画卡片、
+        屏外指向标记、卡片工具栏、详情与提示 —— 这些都必须是恒定尺寸的 UI，
+        不能挂在会 scale 的 .board-surface 里。
+        传 view / scale / cards：卡片按板面坐标自己复制一份 translate+scale；
+        cards 是含 id 的卡片真实外框（锚点、避让、屏外判定都用它）。
+      -->
+      <slot
+        name="screen-overlay"
+        :view="view"
+        :scale="scaleSafe"
+        :width="visibleWorld.w"
+        :height="visibleWorld.h"
+        :cards="overlayCardFrames"
+      />
 
       <!--
         工具栏宿主：**独立、不缩放**的浮层容器，与 .board-viewport 并列（在 .board-main 里），
@@ -4237,29 +4397,33 @@ onBeforeUnmount(() => {
   原来它们排在 flex 列里占一行 —— 一出现，板面与所有卡片整体下移，看起来像「板面跳了一下」。
   现在绝对定位到板面顶部、半透明底、pointer-events: none（不挡任何板面操作）。
 */
+/* 2026-12-09 用户口径：这类提示全部改成**悬浮通知**（复用互动页 .im-notice 的观感），
+   不再是一条通栏横条。位置仍绝对定位、不占布局、不吃板面操作。 */
 .banner {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
+  left: 50%;
+  top: var(--sp-2);
+  transform: translateX(-50%);
   z-index: 40;
   margin: 0;
-  padding: var(--sp-1) var(--sp-4);
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
-  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
-  border-bottom: 1px solid var(--border-subtle);
-  pointer-events: none;
-}
-.banner {
+  width: max-content;
+  max-width: min(680px, calc(100% - 32px));
+  padding: var(--sp-2) var(--sp-3);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+  pointer-events: none;
 }
 .banner-text { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 /* #11：失败提示不自动消失，就地可关闭 / 可重试；成功提示短暂显示后自动消失。 */
-.banner.is-error { color: var(--text-strong); border-bottom-color: var(--danger); }
+.banner.is-error { color: var(--text-strong); border-color: var(--danger); }
 .banner.is-success { color: var(--text-secondary); }
 .banner-action {
   pointer-events: auto;

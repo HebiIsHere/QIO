@@ -81,7 +81,8 @@ describe("操作行：状态 / 中常驻把手 / 右侧板面工具；模式切�
     // 操作行 30px、按钮 28px，下方 .ic-dock 顶部再让 6px：按钮与输入胶囊之间约 7px。
     expect(rail).toContain("min-height: 30px");
     const dock = block(conversation, ".ic-dock");
-    expect(dock).toContain("padding: 6px var(--sp-3) var(--sp-2)");
+    // 底部 20px：胶囊下面留出玻璃渐隐段（底边不再是硬切线）。
+    expect(dock).toContain("padding: 6px var(--sp-3) 20px");
     // 右侧：文字/图标/详情/提交都是 28px 高、同一套描边/底色/字号/圆角。
     expect(toolbar).toContain('[data-tb-rail="true"] .tb-btn');
     expect(toolbar).toContain("height: 28px");
@@ -131,6 +132,16 @@ describe("顶边线框与玻璃：面板范围 / 镜像路径 / 胶囊中线淡�
     expect(conversation).not.toContain("backdrop-filter: blur(26px)");
   });
 
+  it("玻璃底部渐隐到透明：没有硬底边、也没有左右两个底角", () => {
+    const glass = block(conversation, ".ic-glass");
+    expect(glass).toContain("mask-image");
+    expect(glass).toContain("calc(100% - var(--ic-glass-fade");
+    expect(glass).toContain("rgba(0, 0, 0, 0) 100%");
+    // 起点按「输入胶囊垂直中线 → 面板底边」实测写入（胶囊变高时渐隐自动变长）
+    expect(conversation).toContain('root.style.setProperty("--ic-glass-fade"');
+    expect(conversation).toContain("panelHeight.value - frame.endY");
+  });
+
   it("淡出终点以输入胶囊实测中线为准；线框高度 = 胶囊 top + 高度/2", () => {
     expect(conversation).toContain(".input-pill");
     expect(conversation).toContain("composerCapsuleRect");
@@ -175,9 +186,47 @@ describe("动效与降级：出现/消失同速非线性；消息随把手升降
     const empty = conversation.slice(conversation.indexOf(".ic-stream :deep(.empty)"));
     expect(empty.slice(0, 400)).toContain("inset: 0 0 auto 0");
     expect(empty.slice(0, 400)).toContain("justify-content: flex-start");
-    expect(empty.slice(0, 400)).toContain("var(--ic-empty-top, 40px)");
+    // 顶部现在是渐隐（裁切线本身看不见），空态起点落在渐隐之下：56px。
+    expect(empty.slice(0, 400)).toContain("var(--ic-empty-top, 56px)");
     // 点击开合降低到同一条时间轴：收起 / 展开走同一个 startMotion
     expect(conversation).toContain("startMotion()");
+  });
+
+  it("操作行叠在消息区上：消息区从把手铺到输入框上沿，重叠量与负外边距等量抵消", () => {
+    // 2026-12-09 用户定稿：消息区的位置是「输入框上沿 → 扁长条顶部」，不留空档。
+    const wrap = block(conversation, ".ic-stream-wrap");
+    expect(wrap).toContain("calc(var(--ic-stream-h, 0px) + var(--ic-rail-overlap, 0px))");
+    const rail = block(conversation, ".ic-rail");
+    expect(rail).toContain("margin-top: calc(-1 * var(--ic-rail-overlap, 0px))");
+    // 空档不吃指针事件：滚轮与选中照常落到下面的消息上，按钮自己保留命中。
+    expect(rail).toContain("pointer-events: none");
+    expect(conversation).toMatch(/\.ic-rail > \*[^{]*\{[^}]*pointer-events: auto/);
+    // 面板总高仍是「消息区 + 固定区」：--ic-panel-h 不含重叠量；固定区直接量 操作行 + 输入区。
+    expect(conversation).toContain('root.style.setProperty("--ic-panel-h", Math.round(streamH + chromeHeight.value)');
+    expect(conversation).toContain("rail.offsetHeight + dock.offsetHeight");
+  });
+
+  it("把手挂在面板顶边（不在操作行里）：线框 / 玻璃 / 消息裁切都以它的中心线为顶边", () => {
+    // 模板顺序：把手在消息区之前、操作行之前 —— 一旦被挪进操作行，
+    // leverY 会变成「面板高 - 输入区」，线框、玻璃和消息 clip-path 全部落到面板外。
+    const leverAt = conversation.indexOf("data-ic-toggle");
+    const streamAt = conversation.indexOf("data-ic-stream-wrap");
+    const railAt = conversation.indexOf('class="ic-rail"');
+    expect(leverAt).toBeGreaterThan(-1);
+    expect(leverAt).toBeLessThan(streamAt);
+    expect(leverAt).toBeLessThan(railAt);
+    // 上级样式里不能再有把它压成流内元素的覆盖（那会让 15% 宽度按收缩容器求解 → 10px）。
+    expect(conversation).not.toContain(".ic-lever { position: static");
+    expect(block(conversation, ".ic-lever")).toContain("position: absolute");
+  });
+
+  it("消息区上下渐隐：不在裁切线 / 操作行交接处硬切", () => {
+    const stream = block(conversation, ".ic-stream");
+    expect(stream).toContain("mask-image");
+    expect(stream).toContain("transparent var(--ic-frame-top");
+    expect(stream).toContain("transparent 100%");
+    // 底部留白与渐隐同高：滚到底时最后一条不会被渐隐吃掉。
+    expect(conversation).toContain("padding-bottom: 76px");
   });
 
   it("减少动画：监听 prefers-reduced-motion，直接落位 + 极短淡入淡出", () => {

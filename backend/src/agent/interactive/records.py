@@ -47,6 +47,39 @@ CONTENT_TYPE = "intent_execution"
 #: messages.raw 里的元数据键。
 RAW_KEY = "intent_execution"
 
+#: 程序轮次的展示类型（唯一常量来源）：轮次上下文（TurnContext）与队列快照共用。
+#: 续作轮正文是 interactive_turn_message() 拼的内部指令（板面 / 提交 / 意图 / 授权版本），
+#: 互动提交轮正文同样带 board_id / submission_id —— 这些都不能当用户消息原文展示。
+KIND_INTENT_EXECUTION = "intent_execution"
+KIND_BOARD_SUBMISSION = "board_submission"
+
+#: 程序轮次的固定展示标签与可读文案（像用户消息一样可读，但不含任何内部 id）。
+TURN_MESSAGE_LABELS: dict[str, str] = {
+    KIND_INTENT_EXECUTION: "提交成果 · 程序续作",
+    KIND_BOARD_SUBMISSION: "互动提交 · 程序发起",
+}
+TURN_MESSAGE_DISPLAYS: dict[str, str] = {
+    KIND_INTENT_EXECUTION: "按已确认范围继续执行",
+    KIND_BOARD_SUBMISSION: "按本次提交范围处理板面",
+}
+
+
+def turn_message_facts(kind: Any) -> dict[str, str]:
+    """程序轮次的展示事实（写进 TurnContext 的属性；未知类型返回空 = 普通用户轮）。
+
+    只描述「怎么展示」，不改 message 原文：模型侧上下文一个字都不动，journal 里的
+    内部记录也不受影响（见 core/turn.py 的队列快照脱敏）。
+    """
+    name = str(kind or "").strip()
+    label = TURN_MESSAGE_LABELS.get(name)
+    if not label:
+        return {}
+    return {
+        "message_kind": name,
+        "message_label": label,
+        "message_display": TURN_MESSAGE_DISPLAYS.get(name, ""),
+    }
+
 #: 7 档展示状态（契约 §三）。
 STATUS_CONFIRMED = "confirmed"
 STATUS_QUEUED = "queued"

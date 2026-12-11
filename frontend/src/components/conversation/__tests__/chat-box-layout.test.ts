@@ -84,18 +84,15 @@ describe("消息框：消息流 + 底部输入块同一个框", () => {
     expect(block(entriesComp, ".panel")).toMatch(/pointer-events:\s*auto/);
   });
 
-  it("接续起点行只在自身范围接收点击：空白仍交给消息区", () => {
+  it("接续起点不再占用输入区（全局栏只读展示，互动/对话都不再有输入区接续 UI）", () => {
     const entriesComp = read("components/conversation/ComposerEntries.vue");
-    // 外层定位层与接续行容器不拦截点击，只有接续行本体（含取消按钮）可点。
-    expect(block(entriesComp, ".continuation-layer")).toMatch(/pointer-events:\s*none/);
-    expect(block(entriesComp, ".continuation-strip")).toMatch(/pointer-events:\s*auto/);
-    // 接续行与入口行在同一块浮层里（不参与输入区高度、消息区下缘由输入框本体划定）。
-    const entriesMarkup = entriesComp;
-    const stripAt = entriesMarkup.indexOf('data-test="continuation-strip"');
-    expect(stripAt, "接续行不在 ComposerEntries 的浮层里").toBeGreaterThan(-1);
-    expect(entriesMarkup.indexOf('class="continuation-layer"')).toBeGreaterThan(-1);
-    // 唯一显示：对话页不再渲染「继续」图标入口
-    expect(entriesMarkup).toContain('entry.id === "continuation" && props.context === "conversation"');
+    expect(entriesComp).not.toContain('continuation-strip');
+    expect(entriesComp).not.toContain('data-test="continuation-strip"');
+    expect(entriesComp).not.toContain('data-entry="continuation"');
+    expect(entriesComp).not.toContain("continuation-layer");
+    // 对话内的话题栏已删除：话题与续接只读显示在窗口全局栏
+    expect(chat).not.toContain('class="topic-bar"');
+    expect(chat).not.toContain('class="topic-details"');
   });
 
   it("星球入口直径 = 输入胶囊单行高度（同一个令牌）", () => {
@@ -122,13 +119,12 @@ describe("消息框：消息流 + 底部输入块同一个框", () => {
     expect(stream).toMatch(/var\(--scroll-indicator-hit/);
   });
 
-  it("卡片间距只在 .chat-column gap 上定义一次（topic-bar / chat-box 不再各写 margin 叠加）", () => {
+  it("卡片间距只在 .chat-column gap 上定义一次（状态区 / chat-box 不再各写 margin 叠加）", () => {
     const column = block(chat, ".chat-column");
     expect(column).toMatch(/gap:\s*var\(--conversation-card-gap/);
-    expect(block(chat, ".topic-bar")).not.toMatch(/margin:\s*0 0 var\(--conversation-card-gap/);
     expect(block(chat, ".chat-box")).not.toMatch(/margin-top:\s*var\(--conversation-card-gap/);
-    // 横向内容内缩统一 12px：话题文字与消息/输入区共用 --sp-3。
-    expect(block(chat, ".topic-main")).toMatch(/padding:\s*10px var\(--sp-3\)/);
+    // 横向内容内缩统一 12px：状态区与消息/输入区共用 --chat-pad-inline / --sp-3。
+    expect(block(chat, ".status-zone")).toMatch(/margin:\s*0 var\(--sp-3\)/);
     const stream = read("components/MessageStream.vue");
     // 09：右侧是固定预留区，左 / 上 / 下仍用 12px 阅读节奏。
     expect(stream).toMatch(/padding:\s*12px var\(--chat-scrollbar-gutter\) 12px var\(--chat-pad-inline/);

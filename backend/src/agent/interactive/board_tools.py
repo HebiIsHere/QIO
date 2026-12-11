@@ -803,6 +803,56 @@ class BoardInspectTool(_BoardTool):
                 links.append(_link_snapshot(link))
         intent_view = intent_service.list_intents_view(conn, turn.board_id)
         waiting = intent_service.list_waiting_view(conn, turn.board_id)
+        # 账本：board_finish_intent 必须引用**真实** operation_key 才能收口；只给计数时
+        # 模型只能猜键（真实故障 2026-12-10：猜成 i_...:create_dinner_card:v1，而账本键是
+        # sub_...:i_...:create-dinner-card-v1 -> unknown_operation_keys -> 意图永久停在
+        # approved，结果卡与意图卡/详情同时存在）。账本是模型可见事实，不是内部隐私。
+        intents_with_ledger = []
+        for raw_intent in intent_view.get("intents") or []:
+            if not isinstance(raw_intent, dict):
+                intents_with_ledger.append(raw_intent)
+                continue
+            enriched = dict(raw_intent)
+            enriched["ledger"] = intent_service.operation_ledger(
+                conn, str(enriched.get("intent_id") or "")
+            )
+            intents_with_ledger.append(enriched)
+        # 成果落地核对：绑定提交时 cards 是 A 版（提交当时），本次意图在提交之后写入的
+        # 成果不在其中。真实故障（2026-12-10）：成果卡已在当前板面，模型却按 A 版认定
+        # 「卡不见了」-> board_finish_intent(partially_completed) -> 意图永不完成、
+        # 自动重试反复烧轮，界面一直显示意图卡与详情。
+        # 这里只给**账本里已应用操作的结果**在当前板面的存在性（不展开无关卡片）。
+        current_state = _latest_state(self, turn)
+        current_cards = {
+            str(card.get("id")): card
+            for card in (current_state.get("cards") or [])
+            if isinstance(card, dict) and card.get("id") and not card.get("deleted")
+        }
+        applied_results = []
+        for raw_intent in intents_with_ledger:
+            if not isinstance(raw_intent, dict):
+                continue
+            for entry in raw_intent.get("ledger") or []:
+                if not isinstance(entry, dict):
+                    continue
+                if str(entry.get("status") or "") != "applied":
+                    continue
+                result_id = str(entry.get("result_id") or "")
+                if not result_id:
+                    continue
+                card = current_cards.get(result_id)
+                meta = (card.get("meta") if isinstance(card, dict) else None) or {}
+                applied_results.append(
+                    {
+                        "intent_id": str(raw_intent.get("intent_id") or ""),
+                        "operation_key": str(entry.get("operation_key") or ""),
+                        "action": str(entry.get("action") or ""),
+                        "result_id": result_id,
+                        "present": card is not None,
+                        "title": str(meta.get("title") or "") if isinstance(meta, dict) else "",
+                        "version": int(card.get("version", 1) or 1) if isinstance(card, dict) else None,
+                    }
+                )
         return _ok(
             self.name,
             {
@@ -815,7 +865,12 @@ class BoardInspectTool(_BoardTool):
                 "cards": cards,
                 "groups": groups,
                 "links": links,
-                "intents": intent_view.get("intents") or [],
+                "intents": intents_with_ledger,
+                # 当前保存板面里，账本已应用操作的成果是否还在（提交快照 A 版看不到提交后写入）。
+                "current_board": {
+                    "source": "current_saved",
+                    "applied_results": applied_results,
+                },
                 "operations": intent_view.get("operations") or {},
                 "waiting": waiting,
                 "counts": {

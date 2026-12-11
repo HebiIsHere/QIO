@@ -196,6 +196,33 @@ def _refs_payload(refs: Iterable[Any]) -> list[dict[str, str]]:
     return out
 
 
+def _display_payload(spec: Any) -> dict[str, Any]:
+    """意图落点（display 列）的持久化形状。
+
+    * 未提供 position：`{}`（与旧行为相同，前端按既有规则摆放）；
+    * relative：`{"kind": "relative", "relative_to": <卡 id>, "side": ..., "gap": ...}`；
+    * absolute：`{"kind": "absolute", "x": ..., "y": ...}`。
+
+    显示位置不属于材料/授权语义：只写 display 列，不推进 version 或授权快照。
+    """
+    position = getattr(spec, "position", None)
+    if position is None:
+        return {}
+    if str(getattr(position, "kind", "")) == "relative":
+        gap = getattr(position, "gap", None)
+        return {
+            "kind": "relative",
+            "relative_to": str(getattr(position, "relative_to", "") or ""),
+            "side": str(getattr(position, "side", "") or "right"),
+            "gap": float(24.0 if gap is None else gap),
+        }
+    return {
+        "kind": "absolute",
+        "x": float(getattr(position, "x")),
+        "y": float(getattr(position, "y")),
+    }
+
+
 # -- 意图视图 ---------------------------------------------------------------
 
 
@@ -231,6 +258,43 @@ def _operation_summary(operations: list[dict[str, Any]]) -> dict[str, int]:
         if status in summary:
             summary[status] += 1
     return summary
+
+
+#: 一条意图的账本最多给模型看多少条操作（最近的 N 条；账本本身仍全量保存在库里）。
+LEDGER_VIEW_LIMIT = 30
+
+
+def _operation_ledger_entry(operation: dict[str, Any]) -> dict[str, Any]:
+    """账本里一条操作的模型可见形状（不含 after / result 全文，避免重复塞上下文）。"""
+    result = operation.get("result") if isinstance(operation.get("result"), dict) else {}
+    result_id = ""
+    for name in ("card_id", "group_id", "link_id", "result_id", "id"):
+        value = result.get(name) if isinstance(result, dict) else None
+        if value:
+            result_id = str(value)
+            break
+    return {
+        "operation_key": str(operation["operation_key"]),
+        "operation_id": str(operation["operation_id"]),
+        "action": str(operation["action"]),
+        "status": str(operation["status"]),
+        "result_id": result_id,
+        "updated_at": str(operation["updated_at"]),
+    }
+
+
+def operation_ledger(conn: sqlite3.Connection, intent_id: str) -> list[dict[str, Any]]:
+    """意图的操作账本（键 / 动作 / 状态 / 结果 id），给 board_inspect 与完成核对用。
+
+    真实故障（2026-12-10）：恢复后的续作轮看不到历史已应用操作的 operation_key，
+    board_finish_intent 只能猜键 -> unknown_operation_keys；重新执行又被额度挡住，
+    意图永久停在 approved（前端一直显示「已确认（等待执行）」，已生成的卡片与意图卡 /
+    详情同时存在）。账本的真实键必须让模型读到，否则「写已应用、轮已结束」的意图无法收口。
+    """
+    operations = _operations(conn, str(intent_id))
+    if not operations:
+        return []
+    return [_operation_ledger_entry(operation) for operation in operations[-LEDGER_VIEW_LIMIT:]]
 
 
 def _authorization_valid(row: sqlite3.Row) -> bool:
@@ -415,6 +479,45 @@ def _authorization_facts(conn: sqlite3.Connection, row: sqlite3.Row) -> tuple[bo
     return True, _authorization_changes(conn, row, snapshot=snapshot)
 
 
+#: relative 锚点允许的方向（与 tool_models.Position 的 side 枚举同源）。
+_RELATIVE_SIDES: tuple[str, ...] = ("right", "left", "below", "above")
+#: 前端拖拽写入 `{x, y}` 之外的 relative 锚点默认间距。
+_DEFAULT_ANCHOR_GAP = 24.0
+
+
+def _display_and_anchor(raw: Any) -> tuple[dict[str, float] | None, dict[str, Any] | None]:
+    """解析 display 列 → (display, anchor)，两者互斥；损坏 / 未知形状一律 None。
+
+    * 有限数 `{x, y}`（前端拖拽写入，以及 absolute 提案）：display = 点，anchor = None；
+    * `kind == relative`：display = None，anchor = {card_id, side, gap}；
+    * 其余（空 / 损坏 / 未知 kind）：两者都 None，不猜坐标。
+    """
+    if not isinstance(raw, dict) or not raw:
+        return None, None
+    try:
+        x = float(raw.get("x"))
+        y = float(raw.get("y"))
+    except (TypeError, ValueError):
+        x = y = None
+    if x is not None and y is not None and math.isfinite(x) and math.isfinite(y):
+        return {"x": x, "y": y}, None
+    if str(raw.get("kind") or "") == "relative":
+        relative_to = str(raw.get("relative_to") or "").strip()
+        if not relative_to:
+            return None, None
+        side = str(raw.get("side") or "right")
+        if side not in _RELATIVE_SIDES:
+            side = "right"
+        try:
+            gap = float(24.0 if raw.get("gap") is None else raw.get("gap"))
+        except (TypeError, ValueError):
+            gap = _DEFAULT_ANCHOR_GAP
+        if not math.isfinite(gap) or gap < 0:
+            gap = _DEFAULT_ANCHOR_GAP
+        return None, {"card_id": relative_to, "side": side, "gap": gap}
+    return None, None
+
+
 def _intent_view(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     intent_id = str(row["id"])
     operations = _operations(conn, intent_id)
@@ -431,12 +534,7 @@ def _intent_view(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     authorization = _loads(_row_value(row, "authorization", "{}"), {})
     authorization_invalidated, authorization_changes = _authorization_facts(conn, row)
     raw_display = _loads(_row_value(row, "display", "{}"), {})
-    display = None
-    if isinstance(raw_display, dict) and raw_display:
-        try:
-            display = {"x": float(raw_display.get("x")), "y": float(raw_display.get("y"))}
-        except (TypeError, ValueError):
-            display = None
+    display, anchor = _display_and_anchor(raw_display)
     return {
         "intent_id": intent_id,
         "board_id": str(row["board_id"]),
@@ -466,6 +564,8 @@ def _intent_view(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
         "summary": str(row["summary"] or ""),
         "attempt": int(_row_value(row, "attempt", 0) or 0),
         "display": display,
+        # 意图提案给出的相对锚点（前端把意图卡放在依据卡旁边）；拖拽覆盖后为 None。
+        "anchor": anchor,
         "retry": retry_state(conn, intent_id),
         "operations_summary": _operation_summary(operations),
         "created_at": str(row["created_at"]),
@@ -735,11 +835,19 @@ def pending_auto_retries(
     board = str(board_id or "").strip()
     if not board:
         return []
+    # 只自动重试**仍可执行**的意图：paused / cancelled / rejected / completed 不再
+    # 自动开轮（真实故障：意图已暂停后自动重试仍继续排队，每轮必然失败并烧掉模型调用，
+    # 用户看到「连续 7 次续作全部失败」）。手动重试同样在 start_interactive_turn
+    # 里被拒绝并给出真实原因。
     rows = conn.execute(
-        "SELECT * FROM board_intent_retries WHERE board_id = ?"
-        " AND retryable = 1 AND status = 'pending' AND attempts < retry_limit"
-        " AND next_action = 'auto'"
-        " ORDER BY updated_at, created_at LIMIT 50",
+        "SELECT retries.* FROM board_intent_retries AS retries"
+        " JOIN board_intents AS intents ON intents.id = retries.intent_id"
+        " WHERE retries.board_id = ?"
+        " AND retries.retryable = 1 AND retries.status = 'pending'"
+        " AND retries.attempts < retries.retry_limit"
+        " AND retries.next_action = 'auto'"
+        " AND intents.status IN ('approved', 'running', 'partially_completed', 'failed')"
+        " ORDER BY retries.updated_at, retries.created_at LIMIT 50",
         (board,),
     ).fetchall()
     wanted = {str(item) for item in (intent_ids or []) if str(item).strip()}
@@ -1099,15 +1207,16 @@ def _insert_intent(
     intent_id = models.new_id("i")
     stamp = _now()
     scope = _scope_payload(spec)
+    display = _display_payload(spec)
     conn.execute(
         "INSERT INTO board_intents ("
         " id, board_id, submission_id, title, summary, status, preview, impact,"
         " depends_on, conflicts_with, conflict_key, material_refs, progress, applied,"
         " revert, reason, demo, created_at, updated_at, goal, expected, operations,"
         " basis, intent_key, understanding_id, client_ref, version, scope,"
-        " authorization, outcome, attempt, finished_at"
+        " authorization, outcome, attempt, finished_at, display"
         ") VALUES (?, ?, ?, ?, '', ?, '{}', '{}', ?, ?, '', '[]', '{}', '{}', '{}', '',"
-        " 0, ?, ?, ?, ?, '[]', ?, '', '', ?, 1, ?, '{}', '', 0, NULL)",
+        " 0, ?, ?, ?, ?, '[]', ?, '', '', ?, 1, ?, '{}', '', 0, NULL, ?)",
         (
             intent_id,
             board_id,
@@ -1123,6 +1232,7 @@ def _insert_intent(
             _dumps([ref.model_dump(mode="json") for ref in spec.basis]),
             spec.client_ref,
             _dumps(scope),
+            _dumps(display),
         ),
     )
     row = _get_row(conn, intent_id)
@@ -1845,6 +1955,168 @@ def fail_operation(
     return {"ok": True}
 
 
+def reconcile_applied_operations(
+    conn: sqlite3.Connection,
+    *,
+    board_id: str,
+    intent_id: str,
+    reason: str = "",
+    progress_text: str = "",
+) -> dict[str, Any]:
+    """轮次失败 / 被取消后，按 board_operations 已应用项对账意图（不重置额度）。
+
+    真实故障：一轮已经真实写入（operation applied）之后才在收尾阶段失败，意图停在
+    running / paused，finish_intent 没被调用 —— 授权额度按整个意图累计，已应用的写入
+    把额度占住，之后每一轮都被 scope_limit 挡住，意图永久卡死。
+
+    对账只记录**已经发生的事实**：
+
+    - 只有真的存在 applied operation 才动（没有事实就不猜）；
+    - 终态（completed / cancelled / rejected）不动：已结束的结论不能被对账覆盖；
+    - paused 保持 paused（用户 / 系统有意暂停，不能被对账放行），只把已应用事实写进
+      applied / progress / reason，等用户显式恢复后再 finish；
+    - 其它可执行状态置 partially_completed（FINISHABLE）：下一轮可以按已应用账本
+      调 finish_intent 收口；
+    - **不改 version / authorization**：授权版本与 record_key 保持稳定（CAS 与防重复
+      语义不变），额度仍按 applied 累计 —— 绝不重置。
+    """
+    row = _get_row(conn, str(intent_id))
+    if row is None or str(row["board_id"]) != str(board_id or "").strip():
+        return _fail("intent_not_found", "意图不存在或不属于这个板面", status="not_found")
+    status = str(row["status"])
+    if status in TERMINAL_STATUSES:
+        return {"ok": False, "skipped": "terminal", "status": status}
+    operations = _operations(conn, str(intent_id))
+    applied = [operation for operation in operations if operation["status"] == OP_APPLIED]
+    if not applied:
+        return {"ok": False, "skipped": "no_applied_operations", "status": status}
+    applied_payload = {
+        "operations": [
+            {
+                "operation_key": operation["operation_key"],
+                "action": operation["action"],
+                "result_id": operation["operation_id"],
+            }
+            for operation in applied
+        ],
+        "reconciled_at": _now(),
+    }
+    target_status = STATUS_PAUSED if status == STATUS_PAUSED else STATUS_PARTIALLY_COMPLETED
+    current_progress = _loads(_row_value(row, "progress", "{}"), {})
+    private = {}
+    if isinstance(current_progress, dict):
+        private = {key: value for key, value in current_progress.items() if str(key).startswith("__")}
+    # progress_text 允许调用方按真实语境说明（失败轮说「收尾时中断」，成功轮说
+    # 「本轮已结束但还没收口」）；{applied} 由程序按真实条数替换，调用方不能编数。
+    if progress_text:
+        note = str(progress_text).replace("{applied}", str(len(applied)))
+    else:
+        note = (
+            "已应用 %d 项写入；本轮执行在收尾时中断，未完成部分保留，恢复后可继续"
+            % len(applied)
+        )
+    progress_payload: dict[str, Any] = {
+        "done": len(applied),
+        "total": max(len(operations), len(applied), 1),
+        "text": note,
+    }
+    progress_payload.update(private)
+    # _update_row 会按 _JSON_COLUMNS 统一序列化 JSON 列：这里给结构化对象，
+    # 不能先 _dumps（否则双重编码，读出来是字符串而不是对象）。
+    patch: dict[str, Any] = {
+        "applied": applied_payload,
+        "progress": progress_payload,
+    }
+    if target_status != status:
+        patch["status"] = target_status
+    # 新增输出路径：原因先过 redact（错误文本可能夹带凭据），再落库；paused 不覆盖
+    # 用户 / 系统给出的暂停原因（那才是用户该看到的解释），只把已应用事实写进 progress。
+    text = str(reason or "").strip()
+    if text and target_status != STATUS_PAUSED:
+        try:
+            from agent.trace.redact import sanitize_error_text
+
+            text = sanitize_error_text(text)
+        except Exception:  # noqa: BLE001 - 打码失败宁可不写原因，也不写未打码原文
+            text = ""
+        if text:
+            patch["reason"] = text[:1000]
+    try:
+        with transaction(conn):
+            _update_row(conn, str(intent_id), **patch)
+    except Exception as exc:  # noqa: BLE001 - 对账失败如实返回，不假装已对账
+        return _fail("reconcile_failed", f"已应用写入对账未保存：{exc}")
+    return {
+        "ok": True,
+        "intent_id": str(intent_id),
+        "status": target_status,
+        "applied": len(applied),
+        "operations": _operation_summary(operations),
+    }
+
+
+def _intent_has_active_turn(conn: sqlite3.Connection, intent_id: str) -> bool:
+    """意图当前是否被一个活跃 Turn 认领（自愈前必须确认没有正在跑的执行）。"""
+    try:
+        from agent.interactive import submission as submission_module
+    except Exception:  # noqa: BLE001 - 拿不到执行接线时按「有活跃轮」处理（保守不动）
+        return True
+    try:
+        return submission_module.active_intent_turn(conn, str(intent_id)) is not None
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def reconcile_stalled_applied_intents(
+    conn: sqlite3.Connection, *, board_id: str
+) -> list[dict[str, Any]]:
+    """读取清单 / 视图前的自愈：轮已结束、意图还停在 approved/running、账本已有 applied。
+
+    真实故障（2026-12-10 预览库）：成果卡早已写进板面（board_operations applied），但
+    那一轮收尾崩了（dict 无 mode，已修）；恢复后的重试又被额度挡住、finish_intent 猜错键
+    被拒，轮次 completed 而意图仍是 approved —— 前端如实显示「已确认（等待执行）」，
+    已生成的成果卡与意图卡 / 详情同时存在，再点确认只会重复一轮。
+
+    这里只把**已经发生的事实**记回意图（partially_completed + 「本轮已结束、尚未收口」的
+    progress），不伪造完成、不重置额度；有活跃 Turn 的意图一律不动（避免打断真实执行）。
+    返回真正被对账的意图结果（调用方只用于日志，不改变只读响应形状）。
+    """
+    board = str(board_id or "").strip()
+    if not board:
+        return []
+    try:
+        rows = conn.execute(
+            "SELECT id FROM board_intents WHERE board_id = ? AND status IN (?, ?)",
+            (board, STATUS_APPROVED, STATUS_RUNNING),
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    reconciled: list[dict[str, Any]] = []
+    for row in rows:
+        intent_id = str(row["id"])
+        if _intent_has_active_turn(conn, intent_id):
+            continue
+        try:
+            result = reconcile_applied_operations(
+                conn,
+                board_id=board,
+                intent_id=intent_id,
+                reason="turn_ended_without_completion",
+                progress_text=(
+                    "本轮已结束，已应用 {applied} 项写入但还没有收口"
+                    "（结果在板面上，可按账本 finish_intent）"
+                ),
+            )
+        except Exception:  # noqa: BLE001 - 单条自愈失败不影响其它意图 / 只读响应
+            logger.warning(
+                "reconcile stalled intent failed intent=%s", intent_id, exc_info=True
+            )
+            continue
+        if result.get("ok"):
+            reconciled.append(result)
+    return reconciled
+
+
 def new_objects_used(conn: sqlite3.Connection, intent_id: str) -> dict[str, int]:
     """创建数量按整个意图累计（跨续作 / 重试不重置，幂等重放不重复计数）。"""
     used = {"cards": 0, "groups": 0, "links": 0}
@@ -1938,11 +2210,27 @@ def finish_intent(
     }
     missing_keys = [key for key in applied if key not in provided_keys]
     unknown_keys = [key for key in provided_keys if key not in applied]
+    applied_keys = list(applied)
     if unknown_keys:
+        # 真实故障（2026-12-10）：模型拿不到账本键，只能猜（猜成 i_...:create_dinner_card:v1，
+        # 真实键是 sub_...:i_...:create-dinner-card-v1）-> 完成核对永远失败 -> 意图停在
+        # approved、结果卡与意图卡同时存在。错误必须把真实键交还给模型，让它同一轮内改用。
+        hint = (
+            "；账本里已应用的操作键：" + ", ".join(applied_keys[:10])
+            if applied_keys
+            else "；这个意图还没有已应用的操作"
+        )
         return _fail(
             "unknown_operation_keys",
-            "operation_keys 引用了账本里不存在的操作：" + ", ".join(unknown_keys[:5]),
+            "operation_keys 引用了账本里不存在的操作："
+            + ", ".join(unknown_keys[:5])
+            + hint,
             status="conflict",
+            data={
+                "unknown_operation_keys": unknown_keys[:10],
+                "applied_operation_keys": applied_keys[:20],
+                "ledger": [_operation_ledger_entry(operation) for operation in operations[-10:]],
+            },
         )
     waits = _waiting_items(conn, board_id=board_id, submission_id=str(row["submission_id"] or ""))
     waiting_unavailable = waits is None
@@ -2001,6 +2289,23 @@ def finish_intent(
                 "created_at": operation["updated_at"],
             }
         )
+    # 完成声明也要更新 progress 文案：否则界面还停在「已恢复…」「已暂停…」这类旧文案，
+    # 出现「部分完成」但进度写着别的状态的自相矛盾。只写真实账本条数，不编完成度。
+    current_progress = _loads(_row_value(row, "progress", "{}"), {})
+    progress_payload = (
+        {key: value for key, value in current_progress.items() if str(key).startswith("__")}
+        if isinstance(current_progress, dict)
+        else {}
+    )
+    progress_payload["done"] = len(applied)
+    progress_payload["total"] = max(len(operations), len(applied), 1)
+    progress_payload["text"] = {
+        "completed": "已完成：账本里 %d 项写入已应用" % len(applied),
+        "partially_completed": (
+            "部分完成：账本里 %d 项写入已应用，未完成部分按说明保留" % len(applied)
+        ),
+        "failed": "失败：账本里 %d 项写入已应用，其余按说明保留" % len(applied),
+    }.get(outcome, progress_payload.get("text") or "")
     try:
         with transaction(conn):
             _update_row(
@@ -2010,6 +2315,7 @@ def finish_intent(
                 outcome=outcome,
                 summary=str(summary or "")[: tool_models.MAX_SUMMARY_CHARS],
                 finished_at=_now(),
+                progress=progress_payload,
             )
             new_row = _get_row(conn, intent_id)
             if new_row is not None:
@@ -2140,6 +2446,22 @@ def recover_intent(
     if isinstance(authorization, dict) and authorization:
         authorization = dict(authorization)
         authorization["version"] = version + 1
+    # 恢复时把暂停/失败期遗留的 progress 文案换成真实下一步（否则界面一直显示
+    # 「已暂停：等待你确认继续」，而事实上已恢复、账本里可能已有已应用写入）。
+    applied_count = len([op for op in _operations(conn, str(intent_id)) if op["status"] == OP_APPLIED])
+    current_progress = _loads(_row_value(row, "progress", "{}"), {})
+    progress_payload = (
+        {key: value for key, value in current_progress.items() if str(key).startswith("__")}
+        if isinstance(current_progress, dict)
+        else {}
+    )
+    progress_payload.setdefault("done", applied_count)
+    progress_payload.setdefault("total", max(applied_count, 1))
+    progress_payload["text"] = (
+        "已恢复：账本里已有 %d 项已应用写入，等待继续收口" % applied_count
+        if applied_count
+        else "已恢复，等待继续执行"
+    )
     with transaction(conn):
         _update_row(
             conn,
@@ -2148,6 +2470,7 @@ def recover_intent(
             attempt=int(_row_value(row, "attempt", 0) or 0) + 1,
             version=version + 1,
             authorization=authorization,
+            progress=progress_payload,
         )
         new_row = _get_row(conn, intent_id)
         if new_row is not None:

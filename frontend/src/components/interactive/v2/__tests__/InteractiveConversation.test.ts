@@ -125,7 +125,11 @@ describe("收起 / 展开：轻量操作行 + 常驻把手 + 胶囊输入", () =
     expect(lever.attributes("aria-label")).toBe("展开对话");
     expect(w.find('[data-ic-close]').exists()).toBe(false);
     expect(w.find('[data-stub="composer"]').exists()).toBe(true);
+    // 事项入口回到输入框左上方（2026-12-08 用户口径）：入口行仍在面板里，不居中、从左往右追加。
     expect(w.find('[data-stub="entries"]').exists()).toBe(true);
+    // 把手是面板顶边的控件，不在操作行里（挪进操作行会把线框 / 玻璃 / 消息裁切一起带偏）。
+    expect(w.find('[data-ic-rail] [data-ic-toggle]').exists()).toBe(false);
+    expect(w.find('[data-ic="conversation"] > [data-ic-toggle]').exists()).toBe(true);
     // 没有真实状态时状态行安静
     expect(w.find('[data-ic-status]').exists()).toBe(false);
     // 收起时线框不可见（隐藏），玻璃不可见
@@ -208,9 +212,31 @@ describe("收起不打断回复 / 不清草稿附件 / 不丢排队", () => {
     expect(session.turnQueue.queued[0].turn_id).toBe("t1");
     // 输入区始终挂载：收起不是清空
     expect(w.find('[data-stub="composer"]').exists()).toBe(true);
-    // 操作行左侧如实说「回复没有被收起打断」
-    expect(w.get('[data-ic-status]').text()).toContain("正在回复");
-    expect(w.get('[data-ic-status]').text()).toContain("已排队 1 条");
+    // 2026-12-10 实测口径：「正在回复…（已排队 N 条）」属于输入框占位符，
+    // 由 Composer 自己显示（它直接读 session），面板外不再单独出现一行。
+    expect(w.find('[data-ic-status]').exists()).toBe(false);
+    // 状态本身没有被收起打断：运行态与排队仍原样保留在 store 里
+    expect(session.turnRunning).toBe(true);
+  });
+
+  it("排队状态进输入框占位符；输入区上方只留草稿这类文字状态", async () => {
+    const { wrapper: w, session } = mountConversation();
+    // 只有排队项：由 Composer 占位符说「已排队 1 条」，这里不再单独占一行
+    session.turnQueue = {
+      running: null,
+      queued: [{ turn_id: "t1", message: "排队的一条" }],
+      cancelled: [],
+    } as never;
+    await nextTick();
+    expect(w.find('[data-ic-status]').exists()).toBe(false);
+
+    // 草稿这类文字状态仍在这里只说一句（输入框有内容时占位符不可见）
+    session.turnQueue = { running: null, queued: [], cancelled: [] } as never;
+    session.draft = "还没发出去的草稿";
+    await nextTick();
+    expect(w.get('[data-ic-status]').text()).toBe("草稿已保留");
+    expect(w.get('[data-ic-status]').text()).not.toContain("正在回复");
+    w.unmount();
   });
 
   it("板面操作（lastOpLabel 前进）自动收起，但回复继续", async () => {

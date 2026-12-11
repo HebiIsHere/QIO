@@ -6,12 +6,20 @@
  * 这样「展开高度、收起状态文案、可信绑定投影」都能离线单测，组件只负责接线。
  */
 
-/** 展开面板的最小 / 默认 / 最大高度（屏幕像素）。 */
-export const CONVERSATION_MIN_HEIGHT = 220;
+/**
+ * 展开面板的最小 / 默认 / 最大高度（屏幕像素）。
+ * 最小值 = 面板顶边落在「操作行按钮上方一点」：消息区几乎收成 0，再往下拖就是「要收起」
+ * （2026-12-09 用户口径；由组件在拖动里换算成自动收起）。
+ */
+export const CONVERSATION_MIN_HEIGHT = 120;
 export const CONVERSATION_DEFAULT_HEIGHT = 420;
 export const CONVERSATION_MAX_HEIGHT = 720;
-/** 展开时面板最多占视口高度的比例（矮窗口里不把板面挤没）。 */
-export const CONVERSATION_VIEWPORT_RATIO = 0.8;
+/**
+ * 展开时面板最多占视口高度的比例。
+ * 0.95：顶边要能拉到板面顶部（真正的上限由 InteractiveView 按「板面顶部 → 面板底边」算），
+ * 这里只兜底「视口比面板还矮」的极端情形。
+ */
+export const CONVERSATION_VIEWPORT_RATIO = 0.95;
 /** 收起时输入区上方的那一条（只放状态与展开入口，不占阅读空间）。 */
 export const CONVERSATION_COLLAPSED_BAR_HEIGHT = 40;
 /** 键盘调整高度的步长（与指针拖动共用同一套夹取口径）。 */

@@ -68,6 +68,8 @@ export const useModelPackStore = defineStore("modelPack", {
   actions: {
     /** 读一次两端事实（不联网下载；后端没起来时 local 保持 null）。 */
     async refresh(): Promise<void> {
+      // 重新读一次状态时清掉上一次的错误：用户回到这一步不该还背着旧失败。
+      this.error = "";
       try {
         this.status = await readModelPackStatus();
       } catch (error) {
@@ -99,8 +101,9 @@ export const useModelPackStore = defineStore("modelPack", {
         if (this.ready) await this.activate();
         return reply;
       } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error);
+        // 先刷新再写错误：refresh() 会清掉旧错误，顺序反了会把这次的失败一起抹掉。
         await this.refresh();
+        this.error = error instanceof Error ? error.message : String(error);
         return null;
       } finally {
         this.busy = false;
@@ -119,11 +122,25 @@ export const useModelPackStore = defineStore("modelPack", {
       if (this.active) return true;
       this.reloading = true;
       try {
-        const reply = await reloadLocalModel();
-        this.local = reply;
-        return Boolean(reply.enabled);
-      } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error);
+        // 后端刚启动/刚重启时，第一次请求可能连接失败（浏览器报 "Failed to fetch"）。
+        // 这类失败不是"模型有问题"，重试一次即可；成功后不留下任何错误文案。
+        let lastError: unknown = null;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            const reply = await reloadLocalModel();
+            this.local = reply;
+            this.error = "";
+            return Boolean(reply.enabled);
+          } catch (error) {
+            lastError = error;
+            if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 800));
+          }
+        }
+        const raw = lastError instanceof Error ? lastError.message : String(lastError);
+        // 面向用户只留可行动的一句话；"Failed to fetch" 这类浏览器原文不直接甩给用户。
+        this.error = /fetch|network|ECONN|连接/i.test(raw)
+          ? "本地后端暂时没有响应，请点「重试」再试一次"
+          : raw;
         // 热接失败不回退「已下载」事实：下次启动/再次点击还会重试
         return false;
       } finally {

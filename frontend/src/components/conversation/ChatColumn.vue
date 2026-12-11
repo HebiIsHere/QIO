@@ -4,7 +4,7 @@ import { vQioTip } from "../../composables/useQioTip";
  * 中央对话工作区（B 负责完整实现）。
  *
  * 结构（自上而下）：
- *   话题栏（常驻标题 + 展开能力；点击展开真实说明：描述 / 关键词 / 规模，全空只合成一条）
+ *   话题与历史接续只读显示在窗口全局栏（本列不再有话题栏 / 话题说明面板）
  *   历史续接起点不在这里重复：它统一显示在输入框上方（ComposerEntries 的接续行）。
  *   全局状态区（历史读取失败 / 连接与同步异常 / 错误 / 警告 / 凭据 / 兼容模式 / 布局保存失败）
  *   消息流（MessageStream：虚拟列表、流式、工具详情、轮次状态、回到最新）
@@ -16,105 +16,17 @@ import { vQioTip } from "../../composables/useQioTip";
  * - 排队消息 → 入口④；话题切换建议 → 入口③；用户消息恢复 → 入口①。
  * 全局异常只影响「整个对话」时才出现在顶部状态区，轮次自己的失败留在那一轮里。
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useSessionStore } from "../../stores/session";
 import { useEventStore } from "../../stores/events";
 import { useConversationShellStore } from "../../stores/conversationShell";
 import { restoreRuntimeState } from "../../stores/restore";
-import { api, type TopicDetail } from "../../services/api";
 import MessageStream from "../MessageStream.vue";
-import QIcon from "../ui/QIcon.vue";
-import QIconButton from "../ui/QIconButton.vue";
 import ComposerDock from "./ComposerDock.vue";
 
 const session = useSessionStore();
 const events = useEventStore();
 const shell = useConversationShellStore();
-
-/* ------------------------------------------------------------------ */
-/* 话题栏                                                              */
-/* ------------------------------------------------------------------ */
-
-const topicTitle = computed(
-  () => session.topicName || (session.currentTopicId ? "当前话题" : "默认话题"),
-);
-
-/** 话题完整说明：打开时才向后端读；读不到就如实说，绝不编造描述。 */
-const detailsOpen = ref(false);
-const detail = ref<TopicDetail | null>(null);
-const detailLoading = ref(false);
-const detailError = ref("");
-let detailSeq = 0;
-
-async function loadTopicDetail(): Promise<void> {
-  const topicId = session.currentTopicId;
-  if (!topicId) return;
-  const seq = ++detailSeq;
-  detailLoading.value = true;
-  detailError.value = "";
-  try {
-    const res = await api.getTopicDetail(topicId);
-    if (seq !== detailSeq || session.currentTopicId !== topicId) return;
-    detail.value = res;
-  } catch (e) {
-    if (seq !== detailSeq) return;
-    detail.value = null;
-    detailError.value = `话题说明没有读出来：${(e as Error).message}`;
-  } finally {
-    if (seq === detailSeq) detailLoading.value = false;
-  }
-}
-
-function toggleDetails(): void {
-  detailsOpen.value = !detailsOpen.value;
-  if (detailsOpen.value && !detail.value && !detailLoading.value) void loadTopicDetail();
-}
-
-function retryTopicDetail(): void {
-  detail.value = null;
-  void loadTopicDetail();
-}
-
-watch(
-  () => session.currentTopicId,
-  () => {
-    // 切话题：旧话题的说明作废（迟到的响应由 seq 丢弃）
-    detailSeq += 1;
-    detail.value = null;
-    detailError.value = "";
-    detailLoading.value = false;
-    if (detailsOpen.value) void loadTopicDetail();
-  },
-);
-
-function formatMoment(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
-const detailRows = computed(() => {
-  const d = detail.value;
-  if (!d) return [];
-  const rows: { label: string; value: string }[] = [];
-  if (typeof d.message_count === "number") rows.push({ label: "消息", value: `${d.message_count} 条` });
-  if (Array.isArray(d.fragments) && d.fragments.length) {
-    rows.push({ label: "片段", value: `${d.fragments.length} 个` });
-  }
-  if (d.last_activity) rows.push({ label: "最近活动", value: formatMoment(d.last_activity) });
-  if (Array.isArray(d.keywords) && d.keywords.length) {
-    rows.push({ label: "关键词", value: d.keywords.join(" · ") });
-  }
-  return rows;
-});
-
-const detailSummary = computed(() => detail.value?.summary?.trim() ?? "");
-/** 真实摘要 / 记录都为空时只合成一条，不逐项写「暂无」。 */
-const detailEmpty = computed(
-  () => Boolean(detail.value) && !detailSummary.value && detailRows.value.length === 0,
-);
 
 /* ------------------------------------------------------------------ */
 /* 全局状态区                                                          */
@@ -271,86 +183,13 @@ function focusComposer(e: MouseEvent): void {
   (el as HTMLTextAreaElement).focus();
 }
 
-function onWindowKeydown(event: KeyboardEvent): void {
-  if (event.key !== "Escape") return;
-  if (detailsOpen.value) {
-    detailsOpen.value = false;
-  }
-}
-
-onMounted(() => {
-  window.addEventListener("keydown", onWindowKeydown);
-});
-
-onBeforeUnmount(() => {
-  window.removeEventListener("keydown", onWindowKeydown);
-});
+/* 话题说明面板已随话题栏一起下线（话题与历史接续只读显示在全局栏），
+   本列不再需要 Esc 处理，也没有注册/注销的全局监听。 */
 </script>
 
 <template>
   <section class="chat-column" aria-label="对话工作区" data-qio-scope="chat" data-qio-fit>
     <a class="skip-link" href="#composer-input" @click="focusComposer">跳到输入框</a>
-
-    <!-- 话题栏：标题常驻；点击展开完整说明 -->
-    <header class="topic-bar" data-qio-fit>
-      <button
-        class="topic-main"
-        type="button"
-        :aria-expanded="detailsOpen ? 'true' : 'false'"
-        aria-controls="topic-details"
-        v-qio-tip="`${topicTitle}：点击查看话题说明`"
-        @click="toggleDetails"
-      >
-        <!-- 话题栏只保留当前话题名与展开能力：TOPIC 装饰与重复的续接胶囊都已移除，
-             实际续接起点统一显示在输入框上方（见 ComposerEntries）。 -->
-        <span class="topic-title serif" data-test="topic-title">{{ topicTitle }}</span>
-        <span class="chev" :class="{ open: detailsOpen }" aria-hidden="true">
-          <QIcon name="chevron-down" :size="18" />
-        </span>
-      </button>
-    </header>
-
-    <!-- 话题完整说明（打开才读；读不到就说读不到） -->
-    <section
-      v-if="detailsOpen"
-      id="topic-details"
-      class="topic-details"
-      role="region"
-      aria-label="话题说明"
-      data-qio-fit
-    >
-      <!-- 文案 10：关闭提示只写「收起话题说明」，不再追加第二句解释；
-           详情里不再重复话题标题（标题常驻在上方话题栏）。 -->
-      <QIconButton
-        class="td-close"
-        icon="close"
-        label="收起话题说明"
-        size="sm"
-        tone="quiet"
-        @click="detailsOpen = false"
-      />
-      <p v-if="detailLoading" class="td-note" role="status">正在读取话题说明…</p>
-      <template v-else-if="detailError">
-        <p class="td-note err" role="status">{{ detailError }}</p>
-        <button class="qio-btn mini quiet" type="button" @click="retryTopicDetail">重试</button>
-      </template>
-      <template v-else-if="detail">
-        <!-- 真实摘要 / 记录按数据存在显示；全空时只合成一条，不编造也不逐项写「暂无」。 -->
-        <p v-if="detailSummary" class="td-summary">{{ detailSummary }}</p>
-        <dl v-if="detailRows.length" class="td-rows">
-          <div v-for="row in detailRows" :key="row.label" class="td-row">
-            <dt class="mono">{{ row.label }}</dt>
-            <dd>{{ row.value }}</dd>
-          </div>
-        </dl>
-        <p v-if="detailEmpty" class="td-note td-empty" data-test="topic-detail-empty">
-          暂无话题说明与记录
-        </p>
-      </template>
-      <p v-else-if="!session.currentTopicId" class="td-note">
-        还没有话题：发出第一条消息后会建立话题。
-      </p>
-    </section>
 
     <!-- 全局状态区：只放影响整个对话的事项（轮次内部状态留在轮次里） -->
     <div v-if="statusNotices.length" class="status-zone" data-qio-fit>
@@ -409,147 +248,6 @@ onBeforeUnmount(() => {
   position: relative;
   /* 卡片/区块间距的唯一来源：话题卡 ↔ 状态区 ↔ 聊天卡都用它（不再由子项各自写 margin）。 */
   gap: var(--conversation-card-gap, 12px);
-}
-/* ---- 话题栏 ---- */
-.topic-bar {
-  flex: none;
-  /* 顶边与左栏/预览卡同一条线；与下方卡片的间距统一由 .chat-column 的 gap 提供。 */
-  margin: 0;
-  min-width: 0;
-}
-.topic-main {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
-  min-height: 50px;
-  /* 与消息区 / 输入区共用 12px 横向内缩：话题文字、消息、胶囊左边线对齐。 */
-  padding: 10px var(--sp-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--qio-ui-radius);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-1);
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease-1), background var(--dur-fast) var(--ease-1);
-}
-.topic-main:hover {
-  border-color: var(--border-strong);
-}
-.topic-main:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-.topic-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-strong);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.topic-main .chev {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  margin-left: auto;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-  transition: color var(--dur-fast) var(--ease-1), background-color var(--dur-fast) var(--ease-1);
-}
-.topic-main .chev :deep(svg) {
-  transform-origin: 50% 50%;
-  transition: transform var(--dur-fast) var(--ease-1);
-}
-.topic-main .chev.open :deep(svg) {
-  transform: rotate(180deg);
-}
-.topic-main:hover .chev {
-  color: var(--text-strong);
-  background: var(--layer-hover);
-}
-/* ---- 话题说明 ----
-   纵向节奏：整张卡只定义一套间距值，展开后的四种分支（正常 / 加载中 / 读取失败 /
-   没有话题）都按同一套落位，避免「挤一段、松一段」。分隔线上下各 12px（对称）。 */
-.topic-details {
-  flex: none;
-  /* 纵向间距由 .chat-column 的 gap 统一提供（它是 chat-column 的子项，不再是 topic-bar 内部块）；
-     这里不再写 margin-top，避免与 gap 叠加成 24px。 */
-  margin: 0;
-  /* 右侧多留出关闭按钮的位置（绝对定位，不另起一行标题）。 */
-  padding: 10px 40px 10px 14px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--qio-ui-radius);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-1);
-  font-size: var(--fs-sm);
-  min-width: 0;
-  position: relative;
-  /* 内容首行→元信息 10 */
-  --td-gap-desc-meta: 10px;
-}
-.td-close {
-  position: absolute;
-  top: 8px;
-  right: 10px;
-}
-.td-note {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--fs-xs);
-  overflow-wrap: anywhere;
-}
-.td-note.err {
-  color: var(--danger);
-}
-/* 读取失败时的重试按钮：和错误文案自成一组，到下一条分隔线仍是 12px */
-.topic-details .qio-btn {
-  margin-top: 8px;
-}
-.td-summary {
-  margin: 0;
-  color: var(--text-primary);
-  /* 正文行高：与页面正文一致，不另设更松的行高 */
-  line-height: var(--lh-base);
-  overflow-wrap: anywhere;
-}
-.td-rows {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
-  margin: var(--td-gap-desc-meta) 0 0;
-}
-.td-row {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-}
-.td-row dt {
-  /* 窄窗下标签整体不拆行（"关键/词"这种断字会把一行拆成两行、节奏全乱） */
-  flex: none;
-  white-space: nowrap;
-  color: var(--text-muted);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-}
-.td-row dd {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--fs-xs);
-  overflow-wrap: anywhere;
-}
-/* 全空合成一条时的说明文字：与加载 / 失败说明同一套节奏。 */
-.td-empty {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
 }
 /* ---- 全局状态区 ---- */
 .status-zone {

@@ -24,6 +24,15 @@ export const BoardCanvasStub = defineComponent({
     return () =>
       h("div", { "data-stub": "board-canvas" }, [
         slots.overlay ? slots.overlay({ scale: 1, width: 2400, height: 1600 }) : null,
+        slots["screen-overlay"]
+          ? slots["screen-overlay"]({
+              view: { x: 0, y: 0, scale: 1 },
+              scale: 1,
+              width: 2400,
+              height: 1600,
+              cards: [],
+            })
+          : null,
       ]);
   },
 });

@@ -5,7 +5,8 @@
  *    展开 / 调高要发布真实显示框，收起 / 卸载发布 null（不留幽灵矩形）。
  *    基线：生产者仍只在未挂载的旧 ChatDock 里，互动页 chatObstacleFrame() 永远是 null，
  *    卡片的浮层避让拿不到对话窗位置。
- * 2. 提交区批量入口（COMMON §4.4）：按钮必须打开真实任务面板的待确认分区。
+ * 2. 提交区批量入口（COMMON §4.4）：2026-12-08 任务入口下线后，提交区不再有「打开批量审批」按钮，
+ *    批量确认由意图层批量栏承接（acceptance-i2v2-page-tasks.test.ts 覆盖）。
  * 3. 旧能力迁移表（BRIEF §1.9）：MIGRATED_CAPABILITIES 的 status 必须与真实实现一致。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -50,13 +51,9 @@ vi.mock("../../services/api", () => ({
   api: { loadHistory: vi.fn(), getUISettings: vi.fn(), respondApproval: vi.fn() },
 }));
 
-import InteractiveView from "../../views/InteractiveView.vue";
 import InteractiveConversation from "../../components/interactive/v2/InteractiveConversation.vue";
-import { useInteractiveStore } from "../../stores/interactive";
 import { useSessionStore } from "../../stores/session";
-import { VIEW_STUBS } from "../../views/__tests__/i2v2-a-harness";
 import { chatObstacleFrame, readChatFrame, resetChatFrameState } from "../../interactive/chatFrameState";
-import type { BoardCard, Intent, Understanding } from "../../interactive/types";
 
 const STAMP = "2026-10-26T00:00:00.000Z";
 const mounted: VueWrapper[] = [];
@@ -118,74 +115,6 @@ function mountConversationWindow(props: Record<string, unknown>): VueWrapper {
       attachTo: document.body,
     }),
   );
-}
-
-function card(id: string): BoardCard {
-  return {
-    id,
-    kind: "text",
-    content: "预览内容",
-    meta: {},
-    x: 40,
-    y: 40,
-    w: 240,
-    h: 96,
-    checked: false,
-    hidden: false,
-    folded: false,
-    bookmarked: false,
-    deleted: false,
-    createdAt: STAMP,
-    updatedAt: STAMP,
-  };
-}
-
-function intentFixture(over: Partial<Intent> = {}): Intent {
-  return {
-    id: "i1",
-    boardId: "board_t",
-    submissionId: "sub_batch",
-    understandingId: "u1",
-    title: "整理两份材料",
-    summary: "",
-    status: "pending",
-    preview: { cards: [card("pv_a")], groups: [], links: [], note: "" },
-    impact: { objects: [], tasks: [], consequences: [] },
-    dependsOn: [],
-    conflictsWith: [],
-    conflictKey: "",
-    materialRefs: [],
-    progress: { done: 0, total: 0, text: "" },
-    reason: "",
-    demo: false,
-    createdAt: STAMP,
-    updatedAt: STAMP,
-    ...over,
-  };
-}
-
-function understandingFixture(): Understanding {
-  return {
-    id: "u1",
-    boardId: "board_t",
-    submissionId: "sub_batch",
-    requestId: "req-1",
-    status: "understood",
-    stage: "",
-    kind: "intent",
-    steps: [],
-    materials: [],
-    summary: "",
-    clarification: null,
-    validation: { ok: true, reasons: [] },
-    error: null,
-    attempt: 1,
-    adapter: "fake",
-    intentIds: ["i1", "i2", "i3", "i4"],
-    memory: [],
-    createdAt: STAMP,
-    updatedAt: STAMP,
-  };
 }
 
 beforeEach(() => {
@@ -281,50 +210,6 @@ describe("互动对话窗显示框桥（基线：只有未挂载的 ChatDock 会
     window.dispatchEvent(new Event("resize"));
     await new Promise((done) => setTimeout(done, 80));
     expect(readChatFrame()).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// §4.4 提交区批量入口：必须打开真实任务面板
-// ---------------------------------------------------------------------------
-describe("提交区批量入口（基线注释声称已修；本轮独立复核是否真的打开可见界面）", () => {
-  it("点「打开批量审批」后任务面板的待确认分区可见，同批项目真实列出", async () => {
-    // 场景必须来自页面自己的加载（服务端快照），不能在加载完成后再改 store：
-    // 真实页面每次加载都会用服务端事实覆盖本地状态，测试若绕开这条链路，测到的就不是用户路径。
-    const intents = ["i1", "i2", "i3", "i4"].map((id) =>
-      intentFixture({ id, status: "pending", understandingId: "u1" }),
-    );
-    mocks.service.fetchIntents.mockResolvedValue({
-      intents,
-      conflicts: [],
-      batchAvailable: true,
-      recovery: { paused: [] },
-    });
-    mocks.service.fetchUnderstanding.mockResolvedValue({ understandings: [understandingFixture()] });
-
-    // 批量入口在真实工具栏里的提交区内：不能把 BoardToolbar 换成替身，否则测的不是用户看到的入口
-    const stubs: Record<string, unknown> = { ...VIEW_STUBS };
-    delete stubs.BoardToolbar;
-    const w = track(mount(InteractiveView, { attachTo: document.body, global: { stubs: stubs as never } }));
-    await flushPromises();
-    const store = useInteractiveStore();
-    store.submitStatus = "succeeded";
-    await nextTick();
-
-    const button = w.find('[data-im="submit-open-batch"]');
-    expect(button.exists(), "提交区没有批量入口（同批 4 项待审批）").toBe(true);
-    await button.trigger("click");
-    await nextTick();
-
-    expect(store.tasksOpen, "点了批量入口但任务面板没有打开（只改了内部开关）").toBe(true);
-    expect(
-      w.find('[data-im="task-pending"]').exists(),
-      "任务面板的待确认分区不可见：批量入口没有落到真实界面（taskRows=" + store.taskRows.length + "）",
-    ).toBe(true);
-    const rows = w.findAll('[data-im="task-pending-row"]');
-    expect(rows.length, "任务面板没有列出这一批的待审批项目").toBeGreaterThan(0);
-    // 旧托盘不再挂载：界面只能来自新面板
-    expect(w.findComponent({ name: "IntentBatchTray" }).exists()).toBe(false);
   });
 });
 

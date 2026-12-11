@@ -26,6 +26,7 @@ import {
   understandingText,
 } from "../../interactive/approval";
 import type { Intent } from "../../interactive/types";
+import QModal from "../ui/QModal.vue";
 import { submitFailureBrief } from "../../interactive/submission";
 import { humanizeFailure } from "./displayText";
 import { vQioScrollbar } from "../../composables/useQioScrollbars";
@@ -135,19 +136,20 @@ const progressText = computed(() => {
       return "";
   }
 });
+/**
+ * 提交后只有三种状态（2026-12-09 定稿）：
+ * 进行中（提交中 / 处理中）、成功（回执到达即回正常，成功提示在上方提示区一闪）、
+ * 失败（按钮变成「重试」；所有问题都归到这里，原因在上方提示区）。
+ */
 const submitLabel = computed(() => {
   switch (feedback.value) {
     case "submitting":
-      return "正在提交…";
     case "verifying":
-      return "正在确认提交…";
+      return "提交中…";
     case "accepted":
-      return "已提交，处理中…";
-    case "replied":
-      return "已收到回复";
-    case "unknown":
-      return "暂时无法确认是否提交";
+      return "处理中…";
     case "failed":
+    case "unknown":
       return "重试";
     default:
       return "提交给 QIO";
@@ -324,6 +326,21 @@ const outcomeLabel = computed(() => {
   return state ? understandingStatusLabel(state) : "";
 });
 
+/**
+ * 提交已经落定、且没有任何需要用户处理的事（2026-12-09 用户要求）：
+ * 「本次提交 / 已受理 / 已提交过」这张常驻状态卡不再显示，输入框上方保持干净。
+ * 失败、结果未知、刷新失败、冲突、待审批、需要补充——这些仍然照常出现。
+ */
+const quietSettled = computed(() => {
+  // 只收掉「已提交过」这一张：重复提交没有新动作，不该在输入框上方常驻一张卡。
+  // 进行中（正在提交 / 已提交处理中）、失败、结果未知、冲突、待审批、需要补充仍照常显示。
+  if (store.submitStatus !== "duplicate") return false;
+  if (failure.value || refreshFailed.value || removalConflicts.value.length || impactCheckErrorText.value) return false;
+  if (pendingApprovals.value.length || understandingActionNote.value) return false;
+  if (uOutcome.value === "clarification" || uStatus.value === "failed") return false;
+  return true;
+});
+
 const hasNotes = computed(
   () =>
     feedback.value !== "ready" ||
@@ -356,236 +373,6 @@ function isPanelOpen(): boolean {
     :data-im-failed="isFailed ? '1' : undefined"
     :data-feedback="feedback"
   >
-    <!-- 说明区：提交进度 / 失败与重试 / 待审批 / 冲突处理；默认可见，不再藏进面板。 -->
-    <div v-if="hasNotes" class="sc-notes" data-im="submit-notes">
-      <p
-        v-if="feedback !== 'ready'"
-        class="line state-line"
-        :data-state-tone="statusTone"
-        data-im="submit-status"
-        role="status"
-      >本次提交：{{ progressText }}</p>
-
-      <p
-        v-if="promotedCount > 0"
-        class="promoted line faint"
-        data-im="submit-draft-promoted"
-        role="status"
-      >
-        这次有 {{ promotedCount }} 条未点完成编辑的文字已随本次提交生效（已作为正式正文提交给 QIO，不是丢弃）。
-      </p>
-
-      <div
-        v-if="showUnderstanding"
-        class="understanding"
-        data-im="understanding"
-        :data-understanding-status="uStatus ?? 'none'"
-        :data-understanding-outcome="uOutcome"
-      >
-        <p class="u-line">
-          <strong class="u-label" :class="'tone-' + uText.tone" data-im="understanding-status">
-            {{ uText.label }}
-          </strong>
-          <span class="u-detail" data-im="understanding-detail" v-qio-tip="uText.detail">
-            {{ outcomeLabel || uText.detail }}
-          </span>
-        </p>
-        <button
-          v-if="!submitting && uStatus === 'failed'"
-          class="details"
-          type="button"
-          data-im="understanding-retry"
-          :disabled="retrying"
-          @click="retryUnderstandingNow"
-        >
-          {{ retrying ? "重试中…" : "重试理解（从这次提交的快照恢复）" }}
-        </button>
-
-        <div
-          v-if="pendingApprovals.length && !newChainLayerActive"
-          class="approvals"
-          data-im="submit-approvals"
-          :data-approval-count="pendingApprovals.length"
-        >
-          <p class="approvals-head" data-im="submit-approval-state" role="status">
-            待审批 {{ pendingApprovals.length }} 项（批准前不会改动板面）
-          </p>
-          <ul class="approval-rows" v-qio-scrollbar data-qio-fit>
-            <li
-              v-for="intent in pendingApprovals"
-              :key="intent.id"
-              class="approval-row"
-              data-im="submit-approval-item"
-              :data-intent-id="intent.id"
-            >
-              <span v-if="intent.demo" class="approval-demo">演示</span>
-              <span class="approval-name">{{ intent.title }}</span>
-              <button
-                class="mini"
-                type="button"
-                data-im="submit-approve"
-                :data-intent-id="intent.id"
-                :disabled="decisionBusy === intent.id || !approveAvailability(intent).allowed"
-                v-qio-tip="approveAvailability(intent).text"
-                @click="decide(intent, 'approve')"
-              >
-                {{ decisionBusy === intent.id ? "处理中…" : "批准" }}
-              </button>
-              <button
-                class="mini"
-                type="button"
-                data-im="submit-reject"
-                :data-intent-id="intent.id"
-                :disabled="decisionBusy === intent.id || !rejectAvailability(intent).allowed"
-                v-qio-tip="rejectAvailability(intent).text"
-                @click="decide(intent, 'reject')"
-              >
-                拒绝
-              </button>
-              <button
-                class="mini ghost"
-                type="button"
-                data-im="submit-locate"
-                :data-intent-id="intent.id"
-                @click="locateOnBoard(intent)"
-              >
-                定位
-              </button>
-            </li>
-          </ul>
-          <span class="approvals-actions">
-            <button
-              v-if="batchListAvailable"
-              class="details"
-              type="button"
-              data-im="submit-open-batch"
-              @click="openBatchList"
-            >
-              打开批量审批
-            </button>
-            <span v-if="decisionNote" class="u-note" data-im="submit-decision-note" role="status">
-              {{ decisionNote }}
-            </span>
-          </span>
-        </div>
-
-        <p v-if="uOutcome === 'clarification'" class="u-note" data-im="understanding-missing">
-          需要你补充：{{ missingText }}；这次没有生成任何任务。
-        </p>
-      </div>
-
-      <p
-        v-for="note in currentNotes"
-        :key="'note-' + note.key"
-        class="u-note"
-        :data-im="note.key === 'submit' ? 'submit-acceptance-note' : 'understanding-note'"
-        role="status"
-      >{{ note.text }}</p>
-
-      <p v-if="handledSummary" class="u-note" data-im="submit-handled-state" role="status">
-        {{ handledSummary }}
-      </p>
-      <p v-if="understandingActionNote" class="u-note err" data-im="understanding-action-note">
-        {{ understandingActionNote }}
-      </p>
-
-      <!-- 失败：原因 + 保留情况 + 重试就在原位；连续同因第三次才附失败码。 -->
-      <p v-if="failure" class="failure" role="alert" data-im="submit-failure">
-        <span class="failure-reason" data-im="submit-failure-reason"><span class="failure-label">失败原因：</span>{{ failureShort }}</span>
-        <span class="failure-retention" data-im="submit-failure-retention">{{ failure.retention }}</span>
-        <span v-if="failureCode" class="failure-code mono" data-im="submit-failure-code">失败码：{{ failureCode }}</span>
-      </p>
-
-      <!-- 结果未知：既不是成功也不是失败；保留改动，按同一请求身份查证。 -->
-      <p v-else-if="store.submitStatus === 'unknown'" class="blocked" role="status" data-im="submit-unknown">
-        <span class="blocked-text" data-im="submit-unknown-reason">提交结果待确认，改动已保留</span>
-        <button
-          class="details"
-          type="button"
-          data-im="submit-unknown-verify"
-          :disabled="verifyingAcceptance"
-          @click="verifyAcceptance"
-        >
-          {{ verifyingAcceptance ? "查证中…" : "查提交结果" }}
-        </button>
-        <span
-          v-if="store.acceptanceLookupNote"
-          class="blocked-text faint"
-          data-im="submit-unknown-lookup-note"
-        >{{ store.acceptanceLookupNote }}</span>
-      </p>
-
-      <p v-else-if="store.submitStatus === 'duplicate'" class="blocked" role="status" data-im="submit-duplicate">
-        <span class="blocked-text" data-im="submit-duplicate-text">已提交过：这次请求保留了原来的受理记录，没有再次执行</span>
-      </p>
-
-      <p v-else-if="refreshFailed" class="blocked" role="status" data-im="submit-refresh-failed">
-        <span class="blocked-text" data-im="submit-refresh-reason">
-          提交成功，页面刷新失败（{{ refreshErrorText }}）：这次提交已经成立、基准已经更新，
-          页面上的板面与可见范围可能不是最新事实。
-        </span>
-        <button
-          class="details"
-          type="button"
-          data-im="submit-refresh-retry"
-          :disabled="refreshRetrying"
-          @click="retryRefresh"
-        >
-          {{ refreshRetrying ? "重新读取中…" : "重试刷新" }}
-        </button>
-      </p>
-
-      <p
-        v-else-if="removalConflicts.length"
-        class="blocked"
-        role="status"
-        data-im="board-removal-conflict"
-      >
-        <span class="blocked-text" data-im="board-removal-conflict-reason">
-          本地删除的对象在服务器上被改过：请选择保持删除，还是恢复服务器版（两种选择都会保存一次）。
-        </span>
-        <span
-          v-for="item in removalConflicts"
-          :key="item.id"
-          class="removal-row"
-          data-im="board-removal-conflict-row"
-        >
-          <span class="mono">{{ item.id }}</span>
-          <button
-            class="details"
-            type="button"
-            data-im="board-removal-keep-deleted"
-            :data-object-id="item.id"
-            @click="resolveRemovalConflict(item.id, 'keep-deleted')"
-          >
-            保持删除
-          </button>
-          <button
-            class="details"
-            type="button"
-            data-im="board-removal-restore-server"
-            :data-object-id="item.id"
-            @click="resolveRemovalConflict(item.id, 'restore-server')"
-          >
-            恢复服务器版
-          </button>
-        </span>
-      </p>
-
-      <p v-else-if="impactCheckErrorText" class="blocked" role="status" data-im="submit-blocked">
-        <span class="blocked-text" data-im="submit-blocked-reason">{{ impactCheckErrorText }}</span>
-        <button
-          class="details"
-          type="button"
-          data-im="submit-recheck"
-          :disabled="rechecking"
-          @click="recheckImpact"
-        >
-          {{ rechecking ? "重新预判中…" : "重新预判并保存" }}
-        </button>
-      </p>
-    </div>
-
     <div class="actions" data-im="submit-actions">
       <button
         class="submit"
@@ -604,6 +391,30 @@ function isPanelOpen(): boolean {
       </button>
     </div>
   </div>
+
+    <!-- 失败里必须由用户决定的一种：冲突处理，用居中大弹窗（说明区已移除）。 -->
+    <QModal
+      :open="removalConflicts.length > 0"
+      title="有对象在服务器上被改过"
+      kicker="提交冲突"
+      modal-id="interactive-submit-conflict"
+      :dismissible="false"
+      width="520px"
+      @close="() => {}"
+    >
+      <p class="conflict-lede">
+        你在板面上删除了这些对象，但服务器上的版本被改过。请逐个选择保持删除，还是恢复服务器版（两种选择都会保存一次）。
+      </p>
+      <ul class="conflict-list">
+        <li v-for="item in removalConflicts" :key="item.id" class="conflict-row" data-im="board-removal-conflict-row">
+          <span class="mono">{{ item.id }}</span>
+          <span class="conflict-actions">
+            <button class="qio-btn mini" type="button" data-im="board-removal-keep-deleted" @click="resolveRemovalConflict(item.id, 'keep-deleted')">保持删除</button>
+            <button class="qio-btn mini quiet" type="button" data-im="board-removal-restore-server" @click="resolveRemovalConflict(item.id, 'restore-server')">恢复服务器版</button>
+          </span>
+        </li>
+      </ul>
+    </QModal>
 </template>
 
 <style scoped>
@@ -1120,4 +931,10 @@ function isPanelOpen(): boolean {
   .submit { padding: 1px var(--sp-2); }
   .details { padding: 1px var(--sp-2); }
 }
+
+/* 提交冲突：居中大弹窗里的逐条选择 */
+.conflict-lede { margin: 0 0 var(--sp-3); color: var(--text-secondary); line-height: 1.7; }
+.conflict-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.conflict-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-subtle); border-radius: var(--qio-ui-radius); background: var(--bg-inset); }
+.conflict-actions { display: flex; gap: var(--sp-2); }
 </style>

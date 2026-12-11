@@ -223,6 +223,49 @@ describe("BoardCanvas 接线", () => {
     wrapper.unmount();
   });
 
+  it("叠层（意图层）不属于板面手势：拖它不平移画布、双击也不会在下面建卡", async () => {
+    setBoard(board.addCard(board.emptyState("board_t"), { kind: "text", content: "一条注释" }));
+    const wrapper = mount(BoardCanvas, {
+      attachTo: document.body,
+      slots: {
+        overlay:
+          '<div data-im="intent-layer"><article data-im="virtual-intent" style="width:260px;height:150px">虚拟意图</article></div>',
+      },
+    });
+    mounted.push(wrapper);
+    stubGeometry(wrapper);
+
+    const panBefore = viewState(wrapper);
+    const cardsBefore = wrapper.findAll('[data-im="card"]').length;
+    const virtual = wrapper.get('[data-im="virtual-intent"]');
+
+    // 拖一张意图卡：按下 → 移动 → 松开，都不允许变成画布平移
+    virtual.element.dispatchEvent(pointer("pointerdown", 200, 200));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get(".board-viewport").classes(), "按下意图卡不许进入平移态").not.toContain("panning");
+    window.dispatchEvent(pointer("pointermove", 260, 240));
+    await wrapper.vm.$nextTick();
+    expect(viewState(wrapper), "拖意图卡不许平移画布").toEqual(panBefore);
+    window.dispatchEvent(pointer("pointerup", 260, 240));
+    await wrapper.vm.$nextTick();
+    expect(viewState(wrapper), "松开后也不许留下平移结果").toEqual(panBefore);
+
+    // 双击意图卡：不许当成「双击空白处建卡」
+    virtual.element.dispatchEvent(
+      new MouseEvent("dblclick", { clientX: 210, clientY: 210, bubbles: true, cancelable: true }),
+    );
+    expect(wrapper.findAll('[data-im="card"]').length, "双击意图卡不许建卡").toBe(cardsBefore);
+
+    // 正向对照：同样手势落在空白板面上**必须**平移 —— 否则上面的负向断言证明不了什么
+    wrapper.get(".board-viewport").element.dispatchEvent(pointer("pointerdown", 600, 600));
+    window.dispatchEvent(pointer("pointermove", 660, 640));
+    await wrapper.vm.$nextTick();
+    expect(viewState(wrapper), "空白处拖动必须仍然平移画布").not.toEqual(panBefore);
+    window.dispatchEvent(pointer("pointerup", 660, 640));
+    await wrapper.vm.$nextTick();
+    wrapper.unmount();
+  });
+
   it("未选中卡片时没有局部工具栏，也没有连接点", () => {
     setBoard(board.addCard(board.emptyState("board_t"), { kind: "text", content: "一条注释" }));
     const wrapper = mountCanvas();

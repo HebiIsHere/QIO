@@ -41,6 +41,7 @@ const {
   uploadAttachment,
   retryAttachment,
   relocateAttachment,
+  desktopShell,
 } = vi.hoisted(() => ({
     pickLocalPath: vi.fn(async () => null as string | null),
     waitUntilSettled: vi.fn(async (item: unknown) => item),
@@ -82,6 +83,8 @@ const {
       error: null,
       sourcePath: path,
     })),
+    /** 是否模拟桌面壳：真实路径入口（原生选择器）只在桌面壳里存在。 */
+    desktopShell: { value: false },
   }));
 
 vi.mock("../../services/attachments", async (importOriginal) => {
@@ -96,6 +99,7 @@ vi.mock("../../services/attachments", async (importOriginal) => {
     relocateAttachment,
     // 浏览器文件选择器：测试里直接给一个 File，不弹真实选择框
     pickBrowserFile: vi.fn(async () => new File(["hello"], "report.pdf")),
+    isDesktopShell: () => desktopShell.value,
   };
 });
 
@@ -126,6 +130,7 @@ beforeEach(() => {
   // 于是「pending 的本地路径 chip」会同时看到上一条浏览器上传失败的 chip。
   // 这是用例之间的隔离问题（与本文件断言的 actions 语义无关），按用例清空。
   localStorage.clear();
+  desktopShell.value = false;
   pickLocalPath.mockClear();
   prepareAttachment.mockClear();
   uploadAttachment.mockClear();
@@ -277,19 +282,6 @@ describe("输入区（Composer）的 chip 同样按 actions 渲染", () => {
     await flushPromises();
   }
 
-  /** 真实路径入口：回形针菜单 → 从路径添加 → 粘贴路径后回车（v3 胶囊）。 */
-  async function pastePath(w: ReturnType<typeof mount>, path: string) {
-    await w.find(".attach-circle").trigger("click");
-    await flushPromises();
-    const item = w.findAll(".attach-menu-item").find((b) => b.text().includes("从路径添加"));
-    expect(item, "回形针菜单里没有「从路径添加」").toBeTruthy();
-    await item!.trigger("click");
-    await flushPromises();
-    await w.find(".path-input").setValue(path);
-    await w.find(".path-input").trigger("keydown.enter");
-    await flushPromises();
-  }
-
   it("pending 的浏览器上传失败 chip：只有「重新上传」+ 说明，没有「重新定位」", async () => {
     uploadAttachment.mockResolvedValueOnce(
       ref({
@@ -322,14 +314,23 @@ describe("输入区（Composer）的 chip 同样按 actions 渲染", () => {
     });
     prepareAttachment.mockResolvedValueOnce(failed);
     waitUntilSettled.mockResolvedValueOnce(failed);
-    const w = await mountComposer();
-    await pastePath(w, "D:\\docs\\报告.pdf");
+    // 2026-12-09 改版后真实路径入口 = 回形针直接打开原生选择器（不再有路径菜单）；
+    // 本用例只关心 chip 的动作集合，入口按桌面壳模拟。
+    desktopShell.value = true;
+    pickLocalPath.mockResolvedValueOnce("D:\\docs\\报告.pdf");
+    try {
+      const w = await mountComposer();
+      await w.find(".attach-circle").trigger("click");
+      await flushPromises();
 
-    const row = w.find(".attach-row");
-    expect(row.exists()).toBe(true);
-    expect(row.text()).toContain("重试");
-    expect(row.text()).toContain("重新定位");
-    expect(row.text()).not.toContain("重新上传");
-    w.unmount();
+      const row = w.find(".attach-row");
+      expect(row.exists()).toBe(true);
+      expect(row.text()).toContain("重试");
+      expect(row.text()).toContain("重新定位");
+      expect(row.text()).not.toContain("重新上传");
+      w.unmount();
+    } finally {
+      desktopShell.value = false;
+    }
   });
 });

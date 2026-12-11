@@ -341,7 +341,7 @@ describe("IntentLayer：虚拟外观 / 选中 / 拖动 / 确认 / 恢复", () =>
     wrapper.unmount();
   });
 
-  it("单条确认：显式 id、逐项结果、真实 turn_id；没有 turn_id 时如实说明", async () => {
+  it("单条确认成功：不弹任何反馈块（卡片状态即反馈）；没有 turn_id 时如实说明", async () => {
     mocks.api.confirmSingleIntent.mockResolvedValue({
       results: [{ intent_id: "i1", ok: true, status: "approved", turn_id: "turn_9" }],
     });
@@ -352,17 +352,17 @@ describe("IntentLayer：虚拟外观 / 选中 / 拖动 / 确认 / 恢复", () =>
     await flushPromises();
 
     expect(mocks.api.confirmSingleIntent).toHaveBeenCalledWith("i1", "board_1");
-    const row = wrapper.find('[data-im="intent-confirm-row"]');
-    expect(row.attributes("data-intent-id")).toBe("i1");
-    expect(row.attributes("data-turn-id")).toBe("turn_9");
-    expect(row.attributes("data-completed")).toBe("false");
-    // 文案：确认结果那句话只在层底的 role=status 行出现一次（结果面板不再抄一遍）。
-    expect(wrapper.find('[data-im="intent-confirm-notice"]').exists()).toBe(false);
-    const notice = wrapper.find('[data-im="intent-layer-notice"]').text();
-    expect(notice).toContain("已确认（等待执行）");
-    expect(notice).not.toContain("已确认不等于已完成");
+    // 2026-12-10 实测口径：普通成功确认两个反馈块都不显示（不是只留一个）。
+    expect(wrapper.find('[data-im="intent-layer-notice"]').exists()).toBe(false);
+    expect(wrapper.find('[data-im="intent-confirm-summary"]').exists()).toBe(false);
+    expect(wrapper.find('[data-im="intent-confirm-row"]').exists()).toBe(false);
+    expect(wrapper.find('[data-im="intent-layer-error"]').exists()).toBe(false);
+    // 外层仍收到确认事实与刷新请求（刷新后卡片会显示真实状态）
+    expect(wrapper.emitted("confirmed")).toHaveLength(1);
+    expect(wrapper.emitted("refresh")).toHaveLength(1);
     wrapper.unmount();
 
+    // 没有执行轮次 = 需要说明的结果：只显示一处（结果面板），用卡片标题而不是内部 id
     mocks.api.confirmSingleIntent.mockResolvedValue({
       results: [{ intent_id: "i1", ok: true, status: "approved" }],
     });
@@ -371,7 +371,11 @@ describe("IntentLayer：虚拟外观 / 选中 / 拖动 / 确认 / 恢复", () =>
     await flushPromises();
     await second.find('[data-im="intent-confirm"]').trigger("click");
     await flushPromises();
-    expect(second.find('[data-im="intent-confirm-started-unknown"]').text()).toContain("i1");
+    const unknown = second.find('[data-im="intent-confirm-started-unknown"]');
+    expect(unknown.text()).toContain("整理材料");
+    expect(unknown.text()).not.toContain("i1");
+    expect(second.find('[data-im="intent-layer-notice"]').exists()).toBe(false);
+    expect(second.find('[data-im="intent-layer-error"]').exists()).toBe(false);
     second.unmount();
   });
 
@@ -386,22 +390,35 @@ describe("IntentLayer：虚拟外观 / 选中 / 拖动 / 确认 / 恢复", () =>
     const wrapper = mountLayer([
       view({ intent_id: "i1", status: "proposed" }),
       view({ intent_id: "i2", status: "needs_update" }),
-      view({ intent_id: "i3", status: "awaiting_confirmation" }),
+      view({ intent_id: "i3", status: "awaiting_confirmation", title: "补充摘要" }),
     ]);
-    expect(wrapper.find('[data-im="intent-batch-confirm"]').attributes("disabled")).toBeDefined();
+    // B2：批量按钮只在勾选 ≥2 条时出现（不常驻、不占位）
+    expect(wrapper.find('[data-im="intent-batch-confirm"]').exists()).toBe(false);
     for (const id of ["i1", "i3"]) {
       await cardOf(wrapper, id).find('[data-im="intent-check"]').setValue(true);
     }
     await flushPromises();
     const button = wrapper.find('[data-im="intent-batch-confirm"]');
+    expect(button.exists(), "勾满两条后出现批次按钮").toBe(true);
     expect(button.attributes("disabled")).toBeUndefined();
-    expect(wrapper.find('[data-im="intent-batch-hint"]').text()).toContain("已选 2");
+    // 设计口径：不用解释句，数量是按钮上的徽标
+    expect(button.text()).toContain("同批确认");
+    expect(button.get('[data-im="intent-batch-count"]').text()).toBe("2");
+    expect(wrapper.find('[data-im="intent-batch-hint"]').exists(), "不再有解释句").toBe(false);
     await button.trigger("click");
     await flushPromises();
 
     expect(mocks.api.batchConfirmIntents).toHaveBeenCalledWith("board_1", ["i1", "i3"]);
-    expect(wrapper.find('[data-im="intent-confirm-partial"]').text()).toContain("i3");
-    expect(wrapper.findAll('[data-im="intent-confirm-row"]')).toHaveLength(2);
+    // 失败项用卡片标题说明（不以内部 id 当主文案）；id 仍在 data 属性里供排查
+    expect(wrapper.find('[data-im="intent-confirm-partial"]').text()).toContain("补充摘要");
+    expect(wrapper.find('[data-im="intent-confirm-partial"]').text()).not.toContain("i3");
+    const rows = wrapper.findAll('[data-im="intent-confirm-row"]');
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.attributes("data-intent-id"))).toEqual(["i1", "i3"]);
+    expect(rows[1].text()).toContain("补充摘要");
+    expect(rows[1].text()).toContain("依赖未就绪");
+    // 部分失败只要一处说明：结果面板（不再同时弹绿色 notice）
+    expect(wrapper.find('[data-im="intent-layer-notice"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -484,4 +501,29 @@ describe("BoardPreviewLayer：display 位置按 intent_id 平移预览", () => {
     shifted.unmount();
   });
 });
+describe("板上只画还需要处理的意图（2026-12-10 用户返修）", () => {
+  it("completed / cancelled / rejected 不再出现意图卡与详情；部分完成仍在", () => {
+    const wrapper = mountLayer([
+      view({ intent_id: "i_done", status: "completed" }),
+      view({ intent_id: "i_cancel", status: "cancelled" }),
+      view({ intent_id: "i_reject", status: "rejected" }),
+      view({ intent_id: "i_partial", status: "partially_completed" }),
+    ]);
+    const ids = wrapper
+      .findAll('[data-im="virtual-intent"]')
+      .map((card) => card.attributes("data-intent-id"));
+    expect(ids).toEqual(["i_partial"]);
+    expect(wrapper.find('[data-im="intent-detail"]').exists()).toBe(false);
+    // 选中已结束的意图也不能再打开详情（它没有卡）
+    wrapper.unmount();
+  });
 
+  it("选中已结束的意图时不渲染详情（避免「已完成」详情挂在板上）", () => {
+    const wrapper = mountLayer([view({ intent_id: "i_done", status: "completed" })], {
+      selectedId: "i_done",
+    });
+    expect(wrapper.findAll('[data-im="virtual-intent"]').length).toBe(0);
+    expect(wrapper.find('[data-im="intent-detail"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});

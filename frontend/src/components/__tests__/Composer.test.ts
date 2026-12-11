@@ -67,6 +67,56 @@ describe("Composer 输入框（右下角大气泡）", () => {
     w.unmount();
   });
 
+  it("占位符随真实状态变化：回复中把「输入消息…」换成状态（含已排队条数）", async () => {
+    const { w } = await mountComposer();
+    const session = useSessionStore();
+    const ta = w.find("textarea");
+    // 空闲：默认占位符
+    expect(ta.attributes("placeholder")).toBe("输入消息…");
+
+    // 回复中：状态进输入框（不再在输入框外面单独出现一行）
+    session.turnRunning = true;
+    await nextTick();
+    expect(ta.attributes("placeholder")).toBe("正在回复…");
+
+    // 回复中 + 排队：真实条数写进占位符
+    session.turnQueue = {
+      running: { turn_id: "turn_1", message: "正在回答" },
+      queued: [{ turn_id: "turn_2", message: "排队一" }, { turn_id: "turn_3", message: "排队二" }],
+      cancelled: [],
+    };
+    await nextTick();
+    expect(ta.attributes("placeholder")).toBe("正在回复 · 已排队 2 条");
+
+    // 已排队项里的程序续作轮不算「待发送条数」
+    session.turnQueue = {
+      running: { turn_id: "turn_1", message: "正在回答" },
+      queued: [
+        { turn_id: "turn_2", message: "排队一" },
+        { turn_id: "turn_3", message: "【互动意图续作】板面：tb_1 提交：sub_1", kind: "intent_execution" },
+      ],
+      cancelled: [],
+    };
+    await nextTick();
+    expect(ta.attributes("placeholder")).toBe("正在回复 · 已排队 1 条");
+
+    // 只有排队项（没有进行中的回复）：同样由占位符说，不额外占一行
+    session.turnRunning = false;
+    session.turnQueue = {
+      running: null,
+      queued: [{ turn_id: "turn_2", message: "排队一" }, { turn_id: "turn_3", message: "排队二" }],
+      cancelled: [],
+    };
+    await nextTick();
+    expect(ta.attributes("placeholder")).toBe("已排队 2 条");
+
+    // 结束：回到默认占位符（不编造「正在回复」）
+    session.turnQueue = { running: null, queued: [], cancelled: [] };
+    await nextTick();
+    expect(ta.attributes("placeholder")).toBe("输入消息…");
+    w.unmount();
+  });
+
   it("增高时设置 textarea 高度（bottom 定位自然向上生长）", async () => {
     const { w } = await mountComposer();
     const ta = w.find("textarea").element as HTMLTextAreaElement;
@@ -217,7 +267,7 @@ describe("Composer 运行中仍可书写（任务02 §1/§3/§4/§11）", () => 
   });
 });
 
-describe("话题位置与输入提示（接续起点行 + 输入区）", () => {
+describe("输入提示（占位符只说输入消息，接续提示已移到全局栏）", () => {
   function mountDock() {
     const pinia = createPinia();
     setActivePinia(pinia);
@@ -241,59 +291,14 @@ describe("话题位置与输入提示（接续起点行 + 输入区）", () => {
     w.unmount();
   });
 
-  it("用户「从这里继续」后接续行说明当前从哪个历史片段继续（唯一显示处）", async () => {
+  it("接续起点不再占用输入区（历史接续只读显示在全局栏）", async () => {
     const w = mountDock();
     const session = useSessionStore();
     session.setAnchor("t1", "f13", "话题A", { id: "f13", title: "Anchor 生命周期" });
     session.anchorHistoric = true;
-    await nextTick();
-    // 话题栏不再有第二份锚点胶囊；起点只在输入框上方
-    expect(w.find(".topic-anchor, [data-test='topic-anchor']").exists()).toBe(false);
-    const strip = w.find('[data-test="continuation-strip"]');
-    expect(strip.exists()).toBe(true);
-    expect(strip.text()).toContain("Anchor 生命周期");
-    expect(strip.text()).toContain("下一条消息");
-    expect(w.text()).not.toContain("anchor_fragment_id");
-    w.unmount();
-  });
-
-  it("没有片段标题时也能读懂的兜底文案", async () => {
-    const w = mountDock();
-    const session = useSessionStore();
-    session.setAnchor("t1", "f13", "话题A", { id: "f13", title: null });
-    session.anchorHistoric = true;
-    await nextTick();
-    expect(w.find('[data-test="continuation-strip"]').text()).toContain(
-      "下一条消息将从所选历史继续",
-    );
-    w.unmount();
-  });
-
-  it("成功一轮位置推进后不再显示历史提示（不会几十轮后仍显示旧片段）", async () => {
-    const w = mountDock();
-    const session = useSessionStore();
-    session.setAnchor("t1", "f13", "话题A", { id: "f13", title: "Anchor 生命周期" });
-    session.anchorHistoric = true;
-    await nextTick();
-    expect(w.find('[data-test="continuation-strip"]').exists()).toBe(true);
-
-    // 后端在成功一轮后推送 historic=false 的 ANCHOR 事件
-    session.setAnchor("t1", "f20", "话题A", { id: "f20", title: null });
-    session.anchorHistoric = false;
     await nextTick();
     expect(w.find('[data-test="continuation-strip"]').exists()).toBe(false);
-    w.unmount();
-  });
-
-  it("只读检索（memory_search）不产生历史提示变化", async () => {
-    const w = mountDock();
-    const session = useSessionStore();
-    session.setAnchor("t1", "f13", "话题A", { id: "f13", title: "Anchor 生命周期" });
-    session.anchorHistoric = true;
-    await nextTick();
-    const before = w.find('[data-test="continuation-strip"]').text();
-    await nextTick();
-    expect(w.find('[data-test="continuation-strip"]').text()).toBe(before);
+    expect(w.find('[data-entry="continuation"]').exists()).toBe(false);
     w.unmount();
   });
 });
@@ -304,20 +309,9 @@ describe("输入区附件入口：动作直写、聚焦边界只有一层", () =
     "utf8",
   );
 
-  it("回形针菜单只保留两个动作，不再各带复述操作的副注", async () => {
-    const w = mount(Composer, { global: { plugins: [createPinia()] } });
-    await nextTick();
-    await w.find(".attach-circle").trigger("click");
-    await flushPromises();
-    const items = w.findAll(".attach-menu-item");
-    expect(items.length).toBe(2);
-    expect(items[0].text()).toContain("选择本地文件");
-    expect(items[1].text()).toContain("从路径添加");
-    expect(w.findAll(".ami-note").length, "菜单项不应再有副注").toBe(0);
-    expect(w.find(".attach-menu").text()).not.toContain("拖入也可以");
-    expect(w.find(".attach-menu").text()).not.toContain("粘贴路径后回车");
-    w.unmount();
-  });
+  // 2026-12-09 改版：回形针不再展开菜单（.attach-menu / .attach-menu-item 已删除），
+  // 点击即直接打开文件选择（.attach-circle → chooseLocalFile → pickFile）。
+  // 原「回形针菜单只保留两个动作」用例只测这套已删除的菜单结构，随菜单一起删除。
 
   it("输入区不再有泛化的「QIO 会怎么读图片 / 音频 / 视频」常驻说明", async () => {
     // 逐文件真实事实由 AttachmentChip / MessageItem 承担（C2）；

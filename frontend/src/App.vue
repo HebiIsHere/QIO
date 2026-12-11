@@ -229,6 +229,25 @@ body { margin: 0; background: transparent; }
 /* 页面内容相对 surface 铺满；标题条是 fixed 窗口层，这里用 padding-top 让出一条 */
 .app-shell { width: 100%; height: 100%; overflow: hidden; padding-top: var(--titlebar-height); }
 /*
+ * 互动页：全局框周围那圈留白铺的是**板面自己的点阵**。
+ *
+ * 用户口径（2026-12-09）：「全局栏周围不是板面，现在是伪造的，我需要是真实的」——
+ * 所以点阵的间距与相位取 BoardCanvas 发布到 :root 的 --board-dot-*（与板面同一套 dotGridMetrics），
+ * 相位再按「板面顶部在表面里的偏移」对齐：板面平移 / 缩放时，这圈点阵跟着一起动，
+ * 与板面的接缝处也不会出现两层点。全局框自己保持不透明实底（用户口径：全局框不变）。
+ * 只在互动页生效（.interactive-bar 是全局框的类名）。
+ */
+.window-frame__surface:has(.interactive-bar) {
+  background-color: var(--bg-surface);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--accent) 16%, transparent) 0 1px, transparent 1.1px);
+  background-size: var(--board-dot-size, 24px) var(--board-dot-size, 24px);
+  background-position: var(--board-dot-x, 0) calc(var(--board-dot-y, 0px) + var(--titlebar-height, 32px));
+  background-repeat: repeat;
+}
+:root:not([data-theme="light"]) .window-frame__surface:has(.interactive-bar) {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--accent) 20%, transparent) 0 1px, transparent 1.1px);
+}
+/*
  * 顶部居中的提示条（待确认的审批 / 上次没执行的操作 / 没做完的开发任务）。
  * 容器 shrink-to-fit，空白区域不挡下面页面的点击。
  */

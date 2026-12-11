@@ -1180,7 +1180,12 @@ class TurnOrchestrator:
                                 if resolved.identity is not None
                                 else getattr(att, "file_id", None)
                             )
-                            decision = await _attachment_access.authorize_read(
+                            # 注意：这里的裁决结果**不能**复用上面的 `decision`
+                            # （话题归属判定 TopicDecision）—— 它在本轮结束时会进
+                            # _Plan(decision=...) 并用于 trace；复用会把话题判定覆盖成
+                            # 授权结果 dict，收尾时 `decision.mode` 直接崩掉整轮
+                            # （真实故障：dict 无 mode 属性，所有带材料附件的互动轮全灭）。
+                            read_verdict = await _attachment_access.authorize_read(
                                 gateway,
                                 path=resolved.path,
                                 identity=identity,
@@ -1195,10 +1200,10 @@ class TurnOrchestrator:
                             )
                         except Exception:  # noqa: BLE001 - 单个附件失败不影响其它材料
                             continue
-                        if decision.get("verdict") == "allow":
+                        if read_verdict.get("verdict") == "allow":
                             allowed_now.append(wanted)
                             read_grants["degraded"] = read_grants.get("degraded") or bool(
-                                decision.get("degraded")
+                                read_verdict.get("degraded")
                             )
                             _attachment_access.set_read_grants(allowed_now)
             except Exception:  # noqa: BLE001 - 材料授权并入是旁路：失败按没有额外材料处理
@@ -2328,11 +2333,39 @@ class TurnOrchestrator:
                         turn_id=str(getattr(ctx, "turn_id", "") or ""),
                         retryable=_intent_service.retry_reason_is_recoverable(reason),
                     )
+                # 失败 / 取消轮里**已经真实应用**的写入必须对账（按 board_operations
+                # 已应用项）：否则意图停在 running/paused，授权额度被已应用操作永久占住，
+                # 之后每一轮都会被 scope_limit 挡住 —— 这就是「写已应用但轮次失败」的
+                # 永久卡死。对账只记录真实事实，不重置额度、不伪造完成。
+                self._reconcile_applied_writes(
+                    conn, board_id=board_id, intent_ids=intent_ids, reason=reason
+                )
             elif intent_ids:
+                # 成功轮也必须对账「已应用写入但没收口」的意图：模型本轮没有调用
+                # finish_intent（真实故障 2026-12-10：想 finish 但猜错 operation_key 被
+                # 拒，写又被额度挡住）时，意图会永远停在 approved —— 前端如实显示
+                # 「已确认（等待执行）」，已生成的结果卡与意图卡/详情同时存在，用户再点
+                # 确认只会重复一轮。对账把它改成 partially_completed 并写明「本轮已结束、
+                # 尚未收口」，不伪造完成、不重置额度。
+                self._reconcile_applied_writes(
+                    conn,
+                    board_id=board_id,
+                    intent_ids=intent_ids,
+                    reason="turn_ended_without_completion",
+                    progress_text=(
+                        "本轮已结束，已应用 {applied} 项写入但还没有收口"
+                        "（结果在板面上，可按账本 finish_intent）"
+                    ),
+                    only_statuses=("approved", "running"),
+                )
                 # 成功轮：只关闭真的 completed 的意图；failed / paused 仍保留重试系列。
                 placeholders = ", ".join("?" for _ in intent_ids)
                 rows = conn.execute(
-                    "SELECT id, status FROM board_intents WHERE id IN (" + placeholders + ")",
+                    # outcome 用于区分「模型本轮自己声明的 failed/partial」与「对账出来的未收口」：
+                    # 前者是模型的最终判断，不再自动重试（否则同一个阻塞被反复烧轮）。
+                    "SELECT id, status, outcome FROM board_intents WHERE id IN ("
+                    + placeholders
+                    + ")",
                     tuple(intent_ids),
                 ).fetchall()
                 completed = [str(row["id"]) for row in rows if str(row["status"]) == "completed"]
@@ -2347,6 +2380,10 @@ class TurnOrchestrator:
                     if intent_id in completed:
                         continue
                     series = _intent_service.retry_state(conn, intent_id)
+                    # 模型已声明的结论（outcome 非空）不再自动重试；只有对账出来的未收口
+                    # （outcome 为空）才允许自动补一轮。
+                    declared = str(row["outcome"] or "").strip()
+                    retryable = not bool(declared)
                     if series is None:
                         if intent_status in ("failed", "partially_completed"):
                             _intent_service.record_retry_failure(
@@ -2355,6 +2392,7 @@ class TurnOrchestrator:
                                 intent_ids=[intent_id],
                                 reason="turn_ended_without_completion",
                                 turn_id=str(getattr(ctx, "turn_id", "") or ""),
+                                retryable=retryable,
                             )
                         continue
                     if intent_status in ("failed", "partially_completed"):
@@ -2364,6 +2402,7 @@ class TurnOrchestrator:
                             intent_ids=[intent_id],
                             reason="turn_ended_without_completion",
                             turn_id=str(getattr(ctx, "turn_id", "") or ""),
+                            retryable=retryable,
                         )
                     else:
                         _intent_service.release_retry(
@@ -2423,6 +2462,50 @@ class TurnOrchestrator:
                 exc_info=True,
             )
 
+
+    def _reconcile_applied_writes(
+        self,
+        conn,
+        *,
+        board_id: str,
+        intent_ids,
+        reason: str,
+        progress_text: str = "",
+        only_statuses: tuple[str, ...] | None = None,
+    ) -> None:
+        """按 board_operations 已应用项对账失败 / 取消 / 成功未收口的意图（不重置额度）。
+
+        对账语义见 intent_service.reconcile_applied_operations；这里只做逐条调用与
+        失败告警 —— 对账是收尾旁路，失败不能吞掉主轮的真实终态。
+
+        only_statuses 用于「成功轮」：只对账还在 approved / running 的意图（模型本轮
+        没有调用 finish_intent），不覆盖模型已声明的 failed / partially_completed。
+        """
+        if not intent_ids:
+            return
+        try:
+            from agent.interactive import intent_service as _intent_service
+        except Exception:  # noqa: BLE001 - 模块未合入时没有可对账的账本
+            return
+        for intent_id in intent_ids:
+            try:
+                if only_statuses is not None:
+                    row = conn.execute(
+                        "SELECT status FROM board_intents WHERE id = ?", (str(intent_id),)
+                    ).fetchone()
+                    if row is None or str(row["status"]) not in only_statuses:
+                        continue
+                _intent_service.reconcile_applied_operations(
+                    conn,
+                    board_id=board_id,
+                    intent_id=str(intent_id),
+                    reason=reason,
+                    progress_text=progress_text,
+                )
+            except Exception:  # noqa: BLE001 - 单条对账失败不影响其它意图/主轮事实
+                logging.getLogger(__name__).warning(
+                    "reconcile applied operations failed intent=%s", intent_id, exc_info=True
+                )
 
     def _persist_interactive_state(self, ctx) -> None:
         """阶段三：把本轮互动结果持久化到提交等待 / 续作绑定。
@@ -2900,13 +2983,17 @@ class TurnOrchestrator:
         app.bindings.mark_status(ctx.turn_id, "completed")
         decision = plan.decision
         prediction = plan.prediction
+        # trace 注解绝不能成为「一轮已经跑完却收尾失败」的原因：decision 的预期类型
+        # 是 TopicDecision，但这里只读展示字段，取不到就当 none（宁可少记一条注解，
+        # 也不能让已经产生的回答 / 已应用的写入因为一行 trace 崩掉）。
+        decision_mode = getattr(decision, "mode", None)
         ctx.trace.topic(
             initial=plan.topic,
             predictor_backend=getattr(prediction, "backend_used", None),
-            scores={k: round(v, 4) for k, v in dict(prediction.scores or {}).items()},
+            scores={k: round(v, 4) for k, v in dict(getattr(prediction, "scores", None) or {}).items()},
             suspected_new=plan.new_topic_candidate,
             operation=(
-                "switch" if final_topic != plan.topic else getattr(decision.mode, "value", "none")
+                "switch" if final_topic != plan.topic else getattr(decision_mode, "value", "none")
             ),
             final=final_topic,
         )

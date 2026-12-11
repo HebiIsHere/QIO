@@ -11,7 +11,9 @@
  *    顶层 reason：notice/错误里出现「本次没有开始执行：<原因>」；
  *    topic_unresolved 时明确说「原提交话题无法确认」；
  * 2. 成功路径（started!==false）既有文案不变，不出现失败说明；
- * 3. IntentLayer 把失败原因放在用户可见的错误行里（不再只是绿色 notice）。
+ * 3. IntentLayer 只显示**一处**用户可见的说明（2026-12-10 实测口径）：
+ *    确认成功后两个反馈块都不出现（卡片状态即反馈）；失败 / 已确认但没开始执行时
+ *    只在逐项结果面板里说清原因与重试入口，不再同时弹绿色 notice 与错误行。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -120,8 +122,8 @@ describe("summarizeConfirm：开始执行失败的真实原因", () => {
   });
 });
 
-describe("IntentLayer：失败原因用户可见", () => {
-  it("单条确认 started=false：错误行包含真实原因（不是只有已确认）", async () => {
+describe("IntentLayer：失败原因只显示一处", () => {
+  it("单条确认 started=false：结果面板包含真实原因（不再同时弹 notice / 错误行）", async () => {
     setActivePinia(createPinia());
     mocks.confirmSingleIntent.mockResolvedValue({
       started: false,
@@ -142,14 +144,18 @@ describe("IntentLayer：失败原因用户可见", () => {
     await w.get('[data-im="intent-confirm"]').trigger("click");
     await flushPromises();
 
-    const error = w.find('[data-im="intent-layer-error"]');
-    expect(error.exists()).toBe(true);
-    expect(error.text()).toContain("本次没有开始执行");
-    expect(error.text()).toContain("原提交保存的话题无法确认");
+    // 唯一一处：逐项结果面板里的「本次没有开始执行」+ 真实原因
+    const panel = w.find('[data-im="intent-confirm-summary"]');
+    expect(panel.exists()).toBe(true);
+    expect(panel.text()).toContain("本次没有开始执行");
+    expect(panel.text()).toContain("原提交保存的话题无法确认");
+    // 不再同时出现绿色 notice / 红色错误行（成功或失败都只占一处）
+    expect(w.find('[data-im="intent-layer-notice"]').exists()).toBe(false);
+    expect(w.find('[data-im="intent-layer-error"]').exists()).toBe(false);
     w.unmount();
   });
 
-  it("单条确认成功：不出现错误行，notice 保持既有口径", async () => {
+  it("单条确认成功：两个反馈块都不出现（卡片状态即反馈）", async () => {
     setActivePinia(createPinia());
     mocks.confirmSingleIntent.mockResolvedValue({
       started: true,
@@ -171,13 +177,12 @@ describe("IntentLayer：失败原因用户可见", () => {
     await flushPromises();
 
     expect(w.find('[data-im="intent-layer-error"]').exists()).toBe(false);
-    const notice = w.get('[data-im="intent-layer-notice"]');
-    expect(notice.text()).toContain("已确认");
-    expect(notice.text()).not.toContain("没有开始执行");
+    expect(w.find('[data-im="intent-layer-notice"]').exists()).toBe(false);
+    expect(w.find('[data-im="intent-confirm-summary"]').exists()).toBe(false);
     w.unmount();
   });
 
-  it("同批确认 started=false：错误行同样带原因", async () => {
+  it("同批确认 started=false：结果面板同样带原因（唯一一处）", async () => {
     setActivePinia(createPinia());
     mocks.batchConfirmIntents.mockResolvedValue({
       started: false,
@@ -204,9 +209,9 @@ describe("IntentLayer：失败原因用户可见", () => {
     await w.get('[data-im="intent-batch-confirm"]').trigger("click");
     await flushPromises();
 
-    const error = w.find('[data-im="intent-layer-error"]');
-    expect(error.exists()).toBe(true);
-    expect(error.text()).toContain("原提交话题无法确认");
+    expect(w.find('[data-im="intent-confirm-start-failed"]').text()).toContain("原提交话题无法确认");
+    expect(w.find('[data-im="intent-layer-notice"]').exists()).toBe(false);
+    expect(w.find('[data-im="intent-layer-error"]').exists()).toBe(false);
     w.unmount();
   });
 });

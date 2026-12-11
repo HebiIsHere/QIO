@@ -12,7 +12,9 @@ import InteractiveView from "../InteractiveView.vue";
 /** 只需保留 slot 语义的替身：板面画布必须把 overlay slot 渲染出来（虚拟意图层挂在那里）。 */
 export const VIEW_STUBS = {
   BoardCanvas: {
-    template: '<div data-stub="canvas"><slot name="overlay" :scale="1" :width="1200" :height="800" /></div>',
+    template:
+      '<div data-stub="canvas"><slot name="overlay" :scale="1" :width="1200" :height="800" />' +
+      '<slot name="screen-overlay" :view="{ x: 0, y: 0, scale: 1 }" :scale="1" :width="1200" :height="800" :cards="[]" /></div>',
   },
   BoardToolbar: { template: '<div data-stub="toolbar" />' },
   ConversationModeSwitch: { template: '<div data-stub="mode-switch" />' },

@@ -148,22 +148,6 @@ async function removeChip(w: VueWrapper, name: string): Promise<void> {
   await flushPromises();
 }
 
-async function openPathEntry(w: VueWrapper): Promise<void> {
-  await w.find(".attach-circle").trigger("click");
-  const pathItem = w.findAll(".attach-menu-item").find((b) => (b.text() || "").includes("从路径添加"));
-  expect(pathItem, "附件菜单里必须有从路径添加").toBeTruthy();
-  await pathItem!.trigger("click");
-  await flushPromises();
-}
-
-/** 真实路径入口：粘贴路径后回车（走 prepareAttachment）。 */
-async function pastePath(w: VueWrapper, path: string) {
-  await openPathEntry(w);
-  await w.find(".path-input").setValue(path);
-  await w.find(".path-input").trigger("keydown.enter");
-  await flushPromises();
-}
-
 /** 浏览器回退入口：把文件塞进 input[type=file] 再触发 change。 */
 async function chooseFiles(w: VueWrapper, ...names: string[]) {
   const input = w.find("input.file-input");
@@ -199,7 +183,9 @@ describe("R3 附件异步结果的操作身份", () => {
   it("① 移除成功后：旧轮询的 onUpdate 与最终返回都不得复活该附件", async () => {
     const firstPoll = gate();
     let pollCount = 0;
-    route("POST", /\/api\/attachments$/, () =>
+    // 2026-12-09 改版：真实路径入口不再是「从路径添加」菜单；用字节上传（浏览器回退）
+    // 产生同一件「准备中」的待发附件，本用例只关心移除后旧轮询不得复活它。
+    route("POST", /\/api\/attachments\/upload$/, () =>
       jsonResponse({ attachment: attachmentJson({ id: "att_poll", name: "轮询.bin", state: "prepared", topic_id: "A" }) }),
     );
     route("GET", /\/api\/attachments\/att_poll$/, async () => {
@@ -215,7 +201,7 @@ describe("R3 附件异步结果的操作身份", () => {
     route("DELETE", /\/api\/attachments\/att_poll$/, () => jsonResponse({ ok: true }));
 
     const { w } = await mountComposer("A");
-    await pastePath(w, "D:/tmp/轮询.bin");
+    await chooseFiles(w, "轮询.bin");
     expect(chipText(w)).toContain("准备中");
 
     await removeChip(w, "轮询.bin");
@@ -341,7 +327,7 @@ describe("R3 附件异步结果的操作身份", () => {
   it("⑥ 删除失败与新操作交错：只恢复这一条，且它的在飞轮询仍能更新（身份保留）", async () => {
     let pollCount = 0;
     const polls = [gate(), gate()];
-    route("POST", /\/api\/attachments$/, () =>
+    route("POST", /\/api\/attachments\/upload$/, () =>
       jsonResponse({ attachment: attachmentJson({ id: "att_f", name: "失败删除.bin", state: "prepared", topic_id: "A" }) }),
     );
     route("GET", /\/api\/attachments\/att_f$/, async () => {
@@ -364,7 +350,7 @@ describe("R3 附件异步结果的操作身份", () => {
     });
 
     const { w } = await mountComposer("A");
-    await pastePath(w, "D:/tmp/失败删除.bin");
+    await chooseFiles(w, "失败删除.bin");
     expect(chipText(w)).toContain("准备中");
 
     await removeChip(w, "失败删除.bin"); // DELETE 挂住：移除是立即反馈
@@ -482,10 +468,8 @@ describe("R4 发起话题归属（点击入口捕获）", () => {
     });
 
     const { w, session } = await mountComposer("A");
+    // 2026-12-09 改版：回形针直接打开文件选择，不再有 .attach-menu / .attach-menu-item。
     await w.find(".attach-circle").trigger("click"); // 发起附件选择：此刻话题 = A
-    const localFile = w.findAll(".attach-menu-item").find((b) => (b.text() || "").includes("选择本地文件"));
-    expect(localFile, "附件菜单里必须有选择本地文件").toBeTruthy();
-    await localFile!.trigger("click");
     await flushPromises();
 
     session.currentTopicId = "B"; // 对话框还开着，用户切到别的话题
