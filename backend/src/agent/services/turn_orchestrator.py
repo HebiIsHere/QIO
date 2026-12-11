@@ -357,6 +357,22 @@ def _user_message_facts(ctx) -> tuple[str, dict | None]:
     事实键由 submission.start_interactive_turn 写入 ctx（board_intent_execution），
     这里只做透传，不推断、不补字段；常量只认 interactive.records 的单一定义。
     """
+    # 程序轮重试（板面提交 / 意图续作）：原轮 user 消息的类型与事实由
+    # /api/turns（或 /api/turns/{id}/resend）从原轮已落库的记录继承，写进 ctx。
+    # 这是**重放同一条程序消息**，不是新的事实来源：原样返回，不再推断。
+    inherited = getattr(ctx, "inherited_user_facts", None)
+    if isinstance(inherited, (tuple, list)) and len(inherited) == 2:
+        from agent.interactive import records as inherited_records
+        from agent.interactive import submission as inherited_submission
+
+        inherited_type = str(inherited[0] or "").strip()
+        inherited_raw = inherited[1] if isinstance(inherited[1], dict) else None
+        allowed = (
+            inherited_records.CONTENT_TYPE,
+            inherited_submission.SUBMISSION_CONTENT_TYPE,
+        )
+        if inherited_type in allowed and inherited_raw:
+            return inherited_type, dict(inherited_raw)
     facts = getattr(ctx, "board_intent_execution", None)
     if isinstance(facts, dict) and str(facts.get("record_key") or "").strip():
         from agent.interactive import records as intent_records

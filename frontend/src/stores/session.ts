@@ -6409,13 +6409,24 @@ const sessionStoreDefinition = defineStore("session", {
         }, 600);
       }
     },
-    pushUser(text: string, attachmentIds: string[] = [], attachments: MessageAttachment[] = []) {
+    pushUser(
+      text: string,
+      attachmentIds: string[] = [],
+      attachments: MessageAttachment[] = [],
+      /**
+       * 乐观消息的 content_type（缺省 text）。
+       *
+       * 重试程序轮（板面提交 / 意图续作）时沿用原消息的类型：用户点「重试」看到的
+       * 仍是「提交成果」，不会先冒出一条内部指令气泡。服务端仍按原轮已落库事实为准。
+       */
+      contentType: string | null = null,
+    ) {
       const ids = attachmentIds.map((x) => String(x)).filter(Boolean);
       const refs = attachments.filter((a) => a && a.id && (!ids.length || ids.includes(a.id)));
       this.pushMessage({
         role: "user",
         content: text,
-        contentType: "text",
+        contentType: contentType || "text",
         ...(ids.length ? { attachmentIds: ids } : {}),
         ...(refs.length ? { attachments: refs } : {}),
       });
@@ -8027,8 +8038,18 @@ const sessionStoreDefinition = defineStore("session", {
          * 原轮的附件已经绑在那一轮上，没有这个参数后端只能拒绝（旧实现正是漏了它，
          * 于是重试轮 0 附件、界面却还显示着标签）。
          */
+        /**
+         * 程序轮（板面提交 / 意图续作）的 user 消息原文是内部指令：重试时乐观消息
+         * 沿用原类型，界面才不会先把它当用户气泡显示一遍。
+         */
+        const programKind =
+          source?.contentType === "board_submission" || source?.contentType === "intent_execution"
+            ? source.contentType
+            : null;
         const ok = await this.send(text, source?.attachmentIds, source?.attachments, {
           retryOfTurnId: turnId,
+          // 普通消息不写这个字段：选项对象保持既有形状（用户体验与回归用例都不受影响）。
+          ...(programKind ? { programContentType: programKind } : {}),
         });
         if (!ok) {
           const rejection = this.lastSendRejection;
@@ -8118,6 +8139,12 @@ const sessionStoreDefinition = defineStore("session", {
           boardId?: string;
           submissionId?: string;
         };
+        /**
+         * 重试程序轮（板面提交 / 意图续作）时，这次发送的乐观消息沿用原消息的
+         * content_type。只影响「回执到达前的本地呈现」；落库类型由服务端按原轮
+         * 已落库的事实决定（客户端声明不参与判断）。
+         */
+        programContentType?: string | null;
       } = {},
     ): Promise<boolean> {
       const message = text.trim();
@@ -8151,7 +8178,7 @@ const sessionStoreDefinition = defineStore("session", {
        * 重新计算它 —— 排队中的消息更不会被追溯改向。
        */
       const startIdentity = this.captureStartIdentity();
-      this.pushUser(message, ids, attachments ?? []);
+      this.pushUser(message, ids, attachments ?? [], options.programContentType ?? null);
       const optimistic = this.messages[this.messages.length - 1];
       optimistic.startIdentity = startIdentity;
       if (queued) {

@@ -2726,6 +2726,23 @@ def create_app(
             if isinstance(retry_raw, str) and retry_raw.strip()
             else None
         )
+        # 程序轮重试（板面提交轮 / 意图续作轮）：按原轮**已落库**的程序事实继承。
+        # 通用发送接口不知道原轮是程序发起的：不继承就会把内部指令落成 text 用户消息
+        # （界面上变成用户气泡），并丢掉 mode / board_* 绑定（模型拿不到板面材料与
+        # 提交快照）。事实只读服务端记录，不采信客户端声明的类型或文本。
+        inherited_facts = None
+        if retry_of:
+            from agent.interactive import program_turn_retry as _program_retry
+
+            inherited_facts = _program_retry.load_inherited_facts(ctx.conn, retry_of)
+            if inherited_facts is not None:
+                if not inherited_facts.runtime_ok:
+                    # 原提交 / 板面 / 意图已经不在了：不跑一条看起来正常、实际没有
+                    # 绑定的轮次，如实拒绝并给出可执行的下一步。
+                    raise HTTPException(status_code=409, detail=inherited_facts.reason)
+                # 重放**原轮保存的正文**：程序轮的正文是服务端事实，不是客户端输入。
+                if inherited_facts.content.strip():
+                    message = inherited_facts.content.strip()
         precheck = attachments.precheck_for_turn(
             attachment_ids=explicit_ids, topic_id=topic_id, retry_of_turn_id=retry_of
         )
@@ -2759,6 +2776,21 @@ def create_app(
                     "accepted": False,
                     "error": "消息未被接受：持久化失败",
                 },
+            )
+        if inherited_facts is not None:
+            # 程序轮重试：写回程序事实（展示类型 + 运行时板面绑定）。
+            # 仍处于预留阶段（worker 看不到这一轮），这里写字段不会与执行竞争。
+            # 客户端显式带了互动绑定时只补展示类型，不用继承的绑定覆盖显式身份。
+            from agent.interactive import program_turn_retry as _program_retry
+
+            _program_retry.apply_inherited_facts(
+                turn,
+                inherited_facts,
+                topic_id=topic_id,
+                only_display=(
+                    interactive_binding is not None
+                    and interactive_binding.get("mode") == "interactive"
+                ),
             )
         #: 取消证据的**同步**探针：绑定自己的第 1 段与第 3 段之间可能 await 文件 I/O，
         #: 取消完全可能落在那里 —— 那个窗口里只有同步判据看得见（见 _prepare_with_cancel）。
@@ -3118,6 +3150,22 @@ def create_app(
         # 附件（§1.2）：重发按**原来那一轮**的清单重新归属（retry_of_turn_id=原轮），
         # 所以原轮附件可以克隆复用。预检必须在 claim **之前**：被拒绝的重发不消费 claim。
         retry_ids = attachments.retry_attachment_ids(turn_id)
+        # 程序轮（板面提交 / 意图续作）同样按原轮已落库的事实继承：重发也是重跑同一轮，
+        # 不能把它降级成普通聊天（内部指令会变用户气泡、板面绑定全丢）。
+        inherited_facts = None
+        try:
+            from agent.interactive import program_turn_retry as _program_retry
+
+            inherited_facts = _program_retry.load_inherited_facts(ctx.conn, turn_id)
+        except Exception:  # noqa: BLE001 - 继承失败不挡住普通重发
+            inherited_facts = None
+        if inherited_facts is not None and not inherited_facts.runtime_ok:
+            raise HTTPException(status_code=409, detail=inherited_facts.reason)
+        resend_message = (
+            inherited_facts.content.strip()
+            if inherited_facts is not None and inherited_facts.content.strip()
+            else record["message"]
+        )
         precheck = attachments.precheck_for_turn(
             attachment_ids=retry_ids,
             topic_id=record["topic_id"],
@@ -3134,12 +3182,18 @@ def create_app(
         # 准备失败（附件没就绪 / 客户端断开）不能把这条「未执行」记录永久消耗掉。
         prepare_id = _prepare_id(request)
         turn = ctx.turns.reserve(
-            record["message"],
+            resend_message,
             record["topic_id"],
             intent_id=basis["intent_id"],
             prepare_id=prepare_id,
             basis=basis,
         )
+        if inherited_facts is not None:
+            from agent.interactive import program_turn_retry as _program_retry
+
+            _program_retry.apply_inherited_facts(
+                turn, inherited_facts, topic_id=record["topic_id"]
+            )
         #: 同 /api/turns：绑定内部 await 文件 I/O 期间的取消，只有同步判据看得见。
         cancel_evidence: list = []
         created_ids: list[str] = []
