@@ -80,6 +80,42 @@ class AskUserArgs(BaseModel):
     )
 
 
+def _questions_changed_event(payload: dict[str, Any]) -> Any | None:
+    """构造 QUESTIONS_CHANGED 事件（事件枚举由 A 在 api/events.py 定义）。
+
+    枚举还没就位时返回 None（**不伪造**一个第二套事件名）：调用方只跳过广播，
+    问题组已经真实落库，用户刷新 / 重连仍能从 GET /api/questions/pending 恢复。
+    """
+    from agent.api import events as api_events
+
+    event_type = getattr(api_events.EventType, "QUESTIONS_CHANGED", None)
+    if event_type is None:
+        return None
+    return api_events.make_event(event_type, payload)
+
+
+def _change_fact(group: dict[str, Any]) -> dict[str, Any]:
+    """QUESTIONS_CHANGED 的载荷（契约 §8：{questionGroupId, state, mode, delivery}）。
+
+    优先用 A 的 service.change_fact(public)（唯一来源）；A 的实现还没合入时按契约
+    同一组四个键兜底，绝不另写一套字段名。
+    """
+    maker = getattr(question_service, "change_fact", None)
+    if callable(maker):
+        try:
+            fact = maker(group)
+            if isinstance(fact, dict) and fact:
+                return dict(fact)
+        except Exception:  # noqa: BLE001 - 载荷构造失败退回同一组契约字段
+            logger.warning("question_service.change_fact failed", exc_info=True)
+    return {
+        "questionGroupId": str(group.get("questionGroupId") or ""),
+        "state": str(group.get("state") or ""),
+        "mode": str(group.get("mode") or ""),
+        "delivery": str(group.get("delivery") or ""),
+    }
+
+
 def _failure(
     code: str,
     message: str,
@@ -110,9 +146,12 @@ class AskUserTool(Tool):
     # 提问会写库并改变本轮的交付方式：不与其它工具并行执行。
     is_concurrency_safe = False
 
-    def __init__(self, conn: Any, *, instance_id: str) -> None:
+    def __init__(self, conn: Any, *, instance_id: str, bus: Any = None) -> None:
         self.conn = conn
         self.instance_id = str(instance_id or "")
+        # 事件总线（可选）：提问落库成功后广播 QUESTIONS_CHANGED，前端据此 refresh；
+        # 没有总线（子任务 / 单测）时只是不广播，问题组仍然真实落库。
+        self.bus = bus
         self.arg_model = AskUserArgs
         self.parameters = json_schema_for(AskUserArgs)
 
@@ -144,6 +183,14 @@ class AskUserTool(Tool):
             )
         mode = question_runtime.normalize_mode(turn.mode)
         delivery = question_runtime.normalize_delivery(turn.delivery)
+        # question_groups.delivery 的 CHECK 只有 chat|plan（契约 §3）：执行轮（execute）
+        # 的问题组按 plan 记录，续作入口再按「是否有活跃意图认领」还原成执行轮
+        # （见 AppContext.start_question_continuation）—— 不另造非法枚举值。
+        group_delivery = (
+            question_models.DELIVERY_CHAT
+            if delivery == question_models.DELIVERY_CHAT
+            else question_models.DELIVERY_PLAN
+        )
         try:
             group = question_service.create_group(
                 self.conn,
@@ -151,7 +198,7 @@ class AskUserTool(Tool):
                 turn_id=str(turn.turn_id),
                 topic_id=str(turn.topic_id or ""),
                 mode=mode,
-                delivery=delivery,
+                delivery=group_delivery,
                 board_id=str(turn.board_id or ""),
                 submission_id=str(turn.submission_id or ""),
                 origin_message=str(turn.origin_message or ""),
@@ -179,6 +226,7 @@ class AskUserTool(Tool):
             "state": str(group.get("state") or question_models.GROUP_WAITING),
             "questions": list(group.get("questions") or []),
         }
+        await self._publish_change(group)
         count = len(payload["questions"])
         return ToolResult(
             ok=True,
@@ -192,3 +240,16 @@ class AskUserTool(Tool):
                 "不要重复提问，也不要替用户作答。"
             ),
         )
+
+    async def _publish_change(self, group: dict[str, Any]) -> None:
+        """广播 QUESTIONS_CHANGED（契约 §8）：失败只记日志，不改工具结果。"""
+        if self.bus is None:
+            return
+        event = _questions_changed_event(_change_fact(group))
+        if event is None:
+            logger.info("QUESTIONS_CHANGED 事件枚举不可用：本次跳过广播")
+            return
+        try:
+            await self.bus.publish(event)
+        except Exception:  # noqa: BLE001 - 广播失败不影响已经落库的提问
+            logger.warning("QUESTIONS_CHANGED 广播失败", exc_info=True)

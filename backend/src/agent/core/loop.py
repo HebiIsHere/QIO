@@ -2841,6 +2841,12 @@ class AgentLoop:
                     await self._note_blocked_publication()
                     phase = LoopPhase.STOPPED
                     break
+                if dropped:
+                    # 本批成功提出了待确认意图：本轮到此收尾（只呈现意图卡）。
+                    # 不再发起模型调用，避免同一提交再提第二批卡片或补一段正文。
+                    phase = LoopPhase.DONE
+                    final_content = ""
+                    break
                 if not dropped and self._call_role == "answer":
                     # 被声明的正式回答：与既有「声明回答即收尾」同一语义（工具已执行完）。
                     answer_text = self._deliverable_answer_text()

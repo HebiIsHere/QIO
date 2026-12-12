@@ -722,7 +722,11 @@ class AppContext:
         # 身份只从 agent.questions.runtime 的当前轮绑定取，模型不能自报。
         from agent.questions.tool import AskUserTool
 
-        self.registry.register(AskUserTool(conn, instance_id=self.instance_id))
+        # 注入 bus：提问落库成功后由工具广播 QUESTIONS_CHANGED（契约 §8），
+        # 前端据此重新读取待答组并自动弹窗。
+        self.registry.register(
+            AskUserTool(conn, instance_id=self.instance_id, bus=self.bus)
+        )
         # 阶段三契约 §13.6：互动板面专属工具。它们始终注册在注册表里（便于服务端
         # 拒绝越权调用），但普通模式的模型消息里不出现（turn_orchestrator 过滤 specs）；
         # 工具自身还要求 interactive/runtime.py 里程序验证过的板面绑定。
@@ -3054,22 +3058,20 @@ class AppContext:
             query, specs, pending_tasks=pending, web_allowed=True
         )
 
-    # -- subagent notify (strategy 3: completion wakes the main agent) -----
-
     # -- 统一提问：问答续作（契约 docs/ask-user-contract-20261212.md §6）----
 
-    def _question_resume_message(self, group) -> str:
+    def _question_resume_message(self, group, *, delivery: str) -> str:
         """问答续作轮的程序消息：原请求 + 逐题问答 + 已保存结果指引。
 
         只放程序已经保存的事实（问题组原文与 answer_display 渲染），不做自然语言
         推断；「已保存结果在话题历史里」必须明确写出来，避免模型重复已完成步骤。
+        delivery 用**已经还原过执行轮**的最终交付方式（question_groups 只存 chat|plan）。
         """
         from agent.questions import models as question_models
 
         origin = str(getattr(group, "origin_message", "") or "").strip()
         intro = str(getattr(group, "intro", "") or "").strip()
         mode = str(getattr(group, "mode", "") or "")
-        delivery = str(getattr(group, "delivery", "") or "chat")
         lines = [
             "【问答续作】用户已经提交了上一轮问题的回答。这是程序绑定的一次续作，"
             "不是新的用户消息，也不是新的提交。",
@@ -3164,8 +3166,38 @@ class AppContext:
         self._question_continuations.add(group_id)
         turn: Any = None
         try:
-            message = self._question_resume_message(group)
+            # 1) 先把「本轮是什么交付」算清楚（消息正文按它写）：
+            # * question_groups.delivery 只有 chat|plan（契约 §3 的 CHECK）；
+            # * 原轮是已确认意图的执行轮时，暂停轮留下了**活跃意图认领** ——
+            #   按它还原成 execute（续作继续执行未完成部分，而不是重新提案）。
             topic_id = str(getattr(group, "topic_id", "") or "").strip()
+            mode = str(getattr(group, "mode", "") or question_models.MODE_NORMAL)
+            delivery = str(getattr(group, "delivery", "") or question_models.DELIVERY_CHAT)
+            if delivery not in question_models.DELIVERIES:
+                delivery = question_models.DELIVERY_CHAT
+            board_id = str(getattr(group, "board_id", "") or "")
+            submission_id = str(getattr(group, "submission_id", "") or "")
+            intent_ids: tuple[str, ...] = ()
+            if board_id:
+                try:
+                    from agent.interactive import submission as _submission
+
+                    # turn_id="" 只读查询（不在这里改绑：reserve 之后才拿到续作轮 id）。
+                    intent_ids = _submission.rebind_active_intent_turns_for_continuation(
+                        self.conn,
+                        board_id=board_id,
+                        submission_id=submission_id,
+                        turn_id="",
+                    )
+                except Exception:  # noqa: BLE001 - 查不到就按计划/聊天轮继续
+                    logger.warning(
+                        "read active intent turns for question resume failed",
+                        exc_info=True,
+                    )
+                    intent_ids = ()
+            if intent_ids:
+                delivery = question_models.DELIVERY_EXECUTE
+            message = self._question_resume_message(group, delivery=delivery)
             try:
                 turn = self.turns.reserve(
                     message,
@@ -3191,13 +3223,25 @@ class AppContext:
                 logger.warning(
                     "question_service.mark_continuation_turn 不可用：续作绑定未落库"
                 )
-            # 3) 轮次事实（程序轮：展示类型 / 模式 / 板面 / 交付方式 / 问答续作）
-            mode = str(getattr(group, "mode", "") or question_models.MODE_NORMAL)
-            delivery = str(getattr(group, "delivery", "") or question_models.DELIVERY_CHAT)
-            if delivery not in question_models.DELIVERIES:
-                delivery = question_models.DELIVERY_CHAT
-            board_id = str(getattr(group, "board_id", "") or "")
-            submission_id = str(getattr(group, "submission_id", "") or "")
+            # 3) 把暂停轮留下的活跃意图认领改绑到续作轮：`release_intent_turns` 按
+            # intent_id + turn_id 同时匹配，改绑后续作轮收尾才能正常释放/对账
+            # （领队 2026-12-12 风险提示：暂停轮刻意不跑 _finish_interactive_turn）。
+            if board_id and intent_ids:
+                try:
+                    from agent.interactive import submission as _submission
+
+                    _submission.rebind_active_intent_turns_for_continuation(
+                        self.conn,
+                        board_id=board_id,
+                        submission_id=submission_id,
+                        turn_id=turn_id,
+                    )
+                except Exception:  # noqa: BLE001 - 改绑失败不阻止续作（只影响收尾释放）
+                    logger.warning(
+                        "rebind active intent turns for question resume failed",
+                        exc_info=True,
+                    )
+            # 4) 轮次事实（程序轮：展示类型 / 模式 / 板面 / 交付方式 / 问答续作）
             answers = [
                 answer.public() for answer in (getattr(group, "answers", ()) or ())
             ]
@@ -3230,6 +3274,8 @@ class AppContext:
                         "board_submission_id": submission_id,
                         "board_topic_id": topic_id,
                         "board_resume": True,
+                        # 续作轮继续执行这些意图（收尾时按真实账本释放/对账）。
+                        "board_intent_ids": tuple(intent_ids),
                     }
                 )
             for key, value in facts.items():
@@ -3261,6 +3307,8 @@ class AppContext:
             )
         finally:
             self._question_continuations.discard(group_id)
+
+    # -- subagent notify (strategy 3: completion wakes the main agent) -----
 
     async def _publish_turn_queue(self, snapshot: dict) -> None:
         """广播当前 turn 队列快照（运行中 + 排队中），供前端折叠气泡展示。"""

@@ -23,11 +23,16 @@ import pytest
 
 from agent.api.bus import EventBus
 from agent.config import Settings
+from agent.interactive import intent_service as interactive_intents
 from agent.interactive import records as interactive_records
+from agent.interactive import submission as interactive_submission
 from agent.questions import models as question_models
 from agent.questions import service as question_service
 from agent.services.app import AppContext
 from agent.services.turn_orchestrator import _user_message_facts
+
+from test_p3_a_support import BOARD, add_submission, make_board
+from test_p3_b_support import intent_spec
 
 
 class _Turns:
@@ -238,6 +243,108 @@ def test_binding_failure_abandons_reserved_turn(app_ctx, turns, monkeypatch):
     assert turns.calls[0][0] == "reserve"
     assert turns.calls[-1][0] == "abandon"
     assert ("activate", "turn_resume_1") not in turns.calls
+
+
+def test_execute_round_continuation_inherits_active_intent_claims(
+    app_ctx, turns, marks
+):
+    """执行轮暂停：续作轮接管活跃意图认领，续作收尾时才能正常释放/对账。"""
+    conn = app_ctx.conn
+    make_board(conn)
+    sid = add_submission(conn)
+    proposed = interactive_intents.propose_intents(
+        conn, board_id=BOARD, submission_id=sid, intents=[intent_spec("a")]
+    )
+    assert proposed["ok"], proposed
+    intent_id = proposed["intents"][0]["intent_id"]
+    interactive_submission.claim_intent_turns(
+        conn, board_id=BOARD, intent_ids=[intent_id], submission_id=sid
+    )
+    interactive_submission.bind_claimed_turn(
+        conn, intent_ids=[intent_id], turn_id="turn_original"
+    )
+    group = _group(
+        mode="interactive",
+        delivery="plan",  # question_groups 只存 chat|plan，execute 由活跃认领还原
+        board_id=BOARD,
+        submission_id=sid,
+        turn_id="turn_original",
+        topic_id="topic_1",
+    )
+
+    result = app_ctx.start_question_continuation(group)
+
+    assert result["ok"] is True
+    turn = turns.turns[0]
+    assert tuple(turn.board_intent_ids) == (intent_id,)
+    assert turn.board_delivery == "execute"
+    # 续作消息按执行轮说明（不是重新提案）
+    assert "执行轮" in turn.message
+    row = conn.execute(
+        "SELECT turn_id, status FROM board_intent_turns WHERE intent_id = ?",
+        (intent_id,),
+    ).fetchone()
+    assert row["status"] == "active"
+    assert row["turn_id"] == "turn_resume_1"
+
+
+def test_answers_start_continuation_through_real_service(app_ctx, turns):
+    """A 的真实 service + B 的续作回调：答案落库 → starting → started + turn_id。"""
+    conn = app_ctx.conn
+    make_board(conn)
+    sid = add_submission(conn)
+    created = question_service.create_group(
+        conn,
+        instance_id=app_ctx.instance_id,
+        turn_id="turn_original",
+        topic_id="topic_1",
+        mode="interactive",
+        delivery="plan",
+        board_id=BOARD,
+        submission_id=sid,
+        origin_message="帮我整理这份材料",
+        intro="补齐关键点",
+        questions=[
+            question_models.Question(
+                question_id="q1", kind="text", prompt="这次要覆盖哪些场景？"
+            )
+        ],
+    )
+    group_id = created["questionGroupId"]
+
+    result = question_service.submit_answers(
+        conn,
+        group_id,
+        answers=[{"questionId": "q1", "text": "登录与支付"}],
+        request_id="req_answer_1",
+        start_continuation=app_ctx.start_question_continuation,
+    )
+
+    assert result["ok"] is True
+    assert result["replayed"] is False
+    assert result["continuation"]["state"] == "started"
+    assert result["continuation"]["turnId"] == "turn_resume_1"
+    assert len(turns.turns) == 1
+    turn = turns.turns[0]
+    assert "登录与支付" in turn.message
+    assert turn.mode == "interactive" and turn.board_delivery == "plan"
+    # 库里：答案保留 + 续作只放行一次
+    group = question_service.get_group(conn, group_id)
+    assert group.state == question_models.GROUP_ANSWERED
+    assert group.continuation_state == question_models.CONTINUATION_STARTED
+    assert group.continuation_turn_id == "turn_resume_1"
+
+    # 同一个 requestId 重放：不再校验、不再启动续作
+    replay = question_service.submit_answers(
+        conn,
+        group_id,
+        answers=[{"questionId": "q1", "text": "随便改一下"}],
+        request_id="req_answer_1",
+        start_continuation=app_ctx.start_question_continuation,
+    )
+    assert replay["replayed"] is True
+    assert len(turns.turns) == 1
+    assert len(turns.calls) == 2  # 只有第一次的 reserve + activate
 
 
 def test_question_resume_user_message_facts():

@@ -219,8 +219,8 @@ async def test_plan_delivery_drops_streamed_body_when_propose_succeeds():
     assert result.formal_answer is False
     # 正文一个字都没有对外发布（既不是过程区，也不是正式回答）
     assert bus.assistant_texts() == []
-    # 第二轮模型的正文同样被丢弃（只呈现意图卡）
-    assert len(adapter.requests) == 2
+    # 成功提出意图卡后本轮收尾：不再发起模型调用（不会生成第二批卡片或额外正文）
+    assert len(adapter.requests) == 1
 
 
 async def test_plan_delivery_drops_body_when_ask_succeeds():

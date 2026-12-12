@@ -1742,6 +1742,64 @@ def bind_claimed_turn(
             )
 
 
+def rebind_active_intent_turns_for_continuation(
+    conn: sqlite3.Connection,
+    *,
+    board_id: str,
+    submission_id: str = "",
+    turn_id: str,
+) -> tuple[str, ...]:
+    """把「仍在执行的意图认领」转到续作轮（统一提问契约 §6）。
+
+    背景：问答暂停不是结束 —— 暂停轮刻意不调用 `_finish_interactive_turn`
+    （否则会在等回答时释放认领、对账并安排自动重试）。但续作轮如果没有
+    `board_intent_ids`，它收尾时也不会释放这些认领，意图会永远显示「执行中」。
+
+    这里只做一件事实上的事：把**同一提交上真实活跃**（status='active'）的意图
+    认领改绑到续作轮的 turn_id（`release_intent_turns` 按 intent_id + turn_id
+    同时匹配，改绑后续作轮收尾才能正常释放/对账）。不新建、不释放、不改意图
+    状态与授权版本；查询不看原 turn_id，所以续作失败后重试仍能再次改绑。
+
+    返回改绑的 intent_id（没有活跃认领时为空）。
+    """
+    bid = str(board_id or "").strip()
+    tid = str(turn_id or "").strip()
+    if not bid:
+        return ()
+    sql = (
+        "SELECT intent_id FROM board_intent_turns"
+        " WHERE board_id = ? AND status = 'active'"
+    )
+    params: list[Any] = [bid]
+    sid = str(submission_id or "").strip()
+    if sid:
+        sql += " AND submission_id = ?"
+        params.append(sid)
+    try:
+        rows = conn.execute(sql, tuple(params)).fetchall()
+    except sqlite3.Error:
+        logger.warning("读取活跃意图认领失败：board=%s", bid, exc_info=True)
+        return ()
+    ids = tuple(
+        str(row["intent_id"])
+        for row in rows
+        if str(row["intent_id"] or "").strip()
+    )
+    if not ids or not tid:
+        return ids
+    placeholders = ", ".join("?" for _ in ids)
+    try:
+        with transaction(conn):
+            conn.execute(
+                "UPDATE board_intent_turns SET turn_id = ?, updated_at = ?"
+                " WHERE intent_id IN (" + placeholders + ") AND status = 'active'",
+                (tid, models.now_iso(), *ids),
+            )
+    except sqlite3.Error:
+        logger.warning("改绑意图认领到续作轮失败：turn=%s", tid, exc_info=True)
+    return ids
+
+
 def release_intent_turns(
     conn: sqlite3.Connection,
     *,

@@ -45,8 +45,20 @@ class _Recorder:
         return {
             "questionGroupId": "qgrp_test",
             "state": "waiting",
+            "mode": kwargs.get("mode") or "normal",
+            "delivery": kwargs.get("delivery") or "chat",
             "questions": questions,
         }
+
+
+class _Bus:
+    """收集工具发布的事件（不连真实总线）。"""
+
+    def __init__(self) -> None:
+        self.events: list = []
+
+    async def publish(self, event) -> None:  # noqa: ANN001
+        self.events.append(event)
 
 
 @pytest.fixture()
@@ -143,6 +155,77 @@ async def test_invalid_delivery_falls_back_to_chat(tool, recorder):
 
     assert result.ok is True
     assert recorder.calls[0]["kwargs"]["delivery"] == "chat"
+
+
+async def test_execute_delivery_is_recorded_as_plan_for_schema(recorder):
+    # question_groups.delivery 的 CHECK 只有 chat|plan；执行轮按 plan 落组，
+    # 续作入口再按真实活跃的意图认领还原成 execute（契约 §3/§6）。
+    tool = AskUserTool(object(), instance_id="qio_test_instance")
+    token = _bind(mode="interactive", delivery="execute", board_id="board_1")
+    try:
+        result = await tool.run(questions=_questions())
+    finally:
+        question_runtime.reset_question_turn(token)
+
+    assert result.ok is True
+    assert recorder.calls[0]["kwargs"]["delivery"] == "plan"
+
+
+async def test_success_publishes_questions_changed(recorder):
+    from agent.api.events import EventType
+
+    bus = _Bus()
+    tool = AskUserTool(object(), instance_id="qio_test_instance", bus=bus)
+    token = _bind(
+        mode="interactive", delivery="plan", board_id="board_1", submission_id="sub_1"
+    )
+    try:
+        result = await tool.run(questions=_questions())
+    finally:
+        question_runtime.reset_question_turn(token)
+
+    assert result.ok is True
+    assert len(bus.events) == 1
+    event = bus.events[0]
+    assert event.type == EventType.QUESTIONS_CHANGED
+    assert event.data == {
+        "questionGroupId": "qgrp_test",
+        "state": "waiting",
+        "mode": "interactive",
+        "delivery": "plan",
+    }
+
+
+async def test_failed_ask_publishes_no_event(monkeypatch):
+    bus = _Bus()
+
+    def _boom(conn, **kwargs):
+        raise RuntimeError("db is down")
+
+    monkeypatch.setattr(question_service, "create_group", _boom)
+    tool = AskUserTool(object(), instance_id="qio_test_instance", bus=bus)
+    token = _bind()
+    try:
+        result = await tool.run(questions=_questions())
+    finally:
+        question_runtime.reset_question_turn(token)
+
+    assert result.ok is False
+    assert bus.events == []
+
+
+async def test_invalid_arguments_publish_no_event(tool):
+    bus = _Bus()
+    tool = AskUserTool(object(), instance_id="qio_test_instance", bus=bus)
+    token = _bind()
+    try:
+        result = await tool.run(questions=[])
+    finally:
+        question_runtime.reset_question_turn(token)
+
+    assert result.ok is False
+    assert result.code == "question_invalid"
+    assert bus.events == []
 
 
 async def test_model_cannot_report_its_own_identity(tool, recorder):
