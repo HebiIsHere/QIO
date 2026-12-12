@@ -98,9 +98,11 @@
 
 ## 6. 本地全量与唯一 CI
 
-- 全量受测 SHA：**待本轮冻结后回填**。
-- 本地全量命令：`cd backend; uv run --frozen python ../scripts/run_backend_suite.py --workers 4 --junit-dir junit`；前端：`cd frontend; npm test`、`npx vue-tsc --noEmit`。结果：**待回填**。
-- 唯一 CI：**待回填**（集成分支 push 一次；记录 run id、event、ref、SHA 与 job 结果）。
+- 全量受测 SHA：**`667f13362c3476bcc00ef1ad40312446ca09831f`**（集成分支，含代码、术语文档与交付报告草稿）。
+- 后端全量：`cd backend; uv run --frozen python ../scripts/run_backend_suite.py --workers 4 --junit-dir junit`。并行组 7100 项：**7060 passed / 39 skipped / 1 failed**；串行组 116 项：**104 passed / 12 skipped / 0 failed**。唯一失败是 `tests/test_cmd_tools.py::test_proc_list_ok`（`进程列表执行超时（进程已终止）`）；该用例单独重跑 **1 passed in 1.80s**。失败发生在后端全量与前端全量并行执行的时段，属于进程列表在负载下的超时；本轮没有改 `cmd_tools` / 进程管理，未做生产代码修复，也未重跑全量（按“失败后只跑相关定向回归”）。
+- 前端全量：`cd frontend; npm test` → **688 files / 6275 tests passed**，exit 0；`npx vue-tsc --noEmit` → **exit 0**。
+- 文档一致性：`python scripts/check_docs.py` → 通过。
+- 唯一 CI：在 `667f1336` 上 push 集成分支**一次**触发，run **[48957242908](https://github.com/HebiIsHere/QIO/actions/runs/48957242908)**（`push`，ref `integration/terminology-20261212`，SHA `667f13362c3476bcc00ef1ad40312446ca09831f`），结果 **success（10/10 job）**：`ci dedup preflight`、`docs consistency`、`backend (py3.11)`、`backend (py3.12)`、`backend (windows-latest)`、`frontend`、`rust (ubuntu-24.04)`、`rust (windows-latest)`、`frozen worker (windows)`、`install e2e (windows-latest)`。未手动派发、未开 PR、未重跑、未合并 main；推送后只监控这一次运行。
 
 ## 7. 已知边界
 
