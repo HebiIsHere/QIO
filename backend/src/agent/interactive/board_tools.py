@@ -44,7 +44,8 @@ PROTOCOL_VERSION = TOOL_RESULT_PROTOCOL_VERSION
 _DEFAULT_TOOL_DESCRIPTIONS: dict[str, str] = {
     "reference_board_cards": (
         "把本轮**实际读到**的卡片版本引用到实际讨论它的用户消息上。"
-        "references 给出 card_id 与本轮 board_read_cards 返回的 version；card_ids 是只给卡片 id 的"
+        "references 给出 card_id 与本轮 board_read_cards 返回的 version；note 是卡片引用说明"
+        "（结果里的 note_scope），只说明引用缘由，不写正文、不代替卡片内容；card_ids 是只给卡片 id 的"
         "兼容写法，同一张卡读到多个版本时明确失败。没读到的卡片或版本一律拒绝，不从编号或名称猜测，"
         "也不把引用改成当前保存的新版本。"
     ),

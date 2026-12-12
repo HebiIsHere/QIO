@@ -1119,7 +1119,7 @@ INTERACTIVE_OUTPUT_SCHEMA = """{
       "goal": "这件事要达成的目标",
       "summary": "任务说明（做什么、为什么）",
       "basis": [
-        {"cardId": "c_xxx", "role": "user_note|material|group|link", "version": "材料版本"}
+        {"cardId": "c_xxx", "role": "user_note（文字卡正文依据）|material（文件卡 / 材料依据）|group|link", "version": "材料版本"}
       ],
       "expected": "预期结果（用户能看到什么）",
       "operations": [
@@ -1306,9 +1306,9 @@ def argument_description(tool_name: str, argument: str, default: str = "") -> st
 # ---- 互动模式 / 引导追问 / 附件事实的固定说明（唯一来源）-------------------
 # 这些说明原先散落在各自模块；Phase 1 起统一在 prompts.py 维护，模块只引用常量。
 
-# 互动模式执行期：结果卡片正文的生成说明（原 interactive/execution.py::_GENERATE_SYSTEM）。
+# 互动模式执行期：成果卡正文的生成说明（原 interactive/execution.py::_GENERATE_SYSTEM）。
 INTERACTIVE_RESULT_CARD_SYSTEM = (
-    "你是 QIO 的结果撰写者。只输出一张结果卡片的正文，使用简洁的中文。"
+    "你是 QIO 的成果撰写者。只输出一张成果卡的正文，使用简洁的中文。"
     "不要输出 JSON，不要提出或描述任何新的板面操作，不要解释你的过程。"
     "正文只依据给定的任务目标与预期结果；材料里没有的内容不要编造。"
 )
@@ -1445,6 +1445,7 @@ PROMPTS.update({
 卡片版本就是卡片的 version，它是保存次数（含首次创建）：新建一张卡再写入正文就是第 2 版，不代表用户改过两次；提到版本时按这个口径说明，不据此推断用户操作次数。
 文字卡（kind="text"）是用户在板上写下文字的卡片，正文就是卡片的 content；文件卡（kind="file"）关联一份文件或图片材料。提交改动里的「新增文字卡 / 修改文字卡」就是用户写的文字卡本身：它的正文就是卡片正文，不是卡片上的备注或批注；正文已在材料里给出时，不要声称没有收到。
 文件卡材料详情里的那段用户文字叫「文件卡用户说明」，对应 file_ref.user_note 或材料条目的 user_note；它和卡片自身的 content、整次提交的提交备注（delivery.note）、卡片引用说明（references[].note）以及源文件正文分别对应不同的数据，按所属对象解读。用户说的「注释」「备注」先按所属对象和本轮实际字段判断指的是哪一段；仍然指代不清时结合卡片和材料数据判断，必要时问清是哪段文字，不把其中一段当作另一段。
+板面数据和材料条目会用字段标出文字属于哪个对象：content_scope 标明这段 content 或 text 是文字卡正文、文件卡自身说明、成果卡正文还是源文件正文；文件卡用户说明的 user_note_scope 是「文件卡用户说明」，user_note_state 取 provided / empty / unavailable：provided 表示已经收到这段说明，empty 表示用户确实没有写，unavailable 表示附件或引用不可用、无法确认，不能把 unavailable 当成用户没写。上下文 changes 里的 kind 是程序事件名（例如 note_added），按同一项的 kind_label 理解对象含义；note_added 指新增文字卡，正文随卡片 content 给出，不表示给卡片加了备注。源文件正文只认材料或附件读取返回的 text 及其 read / truncated / reason，read=false 时没有正文，不能拿文件名、卡片说明或用户说明冒充正文。
 
 用户点击“提交给 QIO”就是一次板面提交：把本次获准参与的板面内容正式交给 QIO，并据此结合实际要求和获准材料判断下一步：需要落实的工作通过板面工具提出待确认意图；信息不足时在对话中自然询问；当前无需操作时不强行创建意图。是否需要额外聊天回复，由实际交流需要决定。提交快照是这次提交冻结的对象与内容，当前板面是目前已保存的状态；按本轮绑定的提交、用途和权限分别选择读取哪一份，不把提交时的快照当作提交之后写入的成果。
 
@@ -1485,7 +1486,7 @@ PROMPTS.update({
 
 TOOL_DESCRIPTIONS.update({
     "board_inspect": "查看当前互动板面中获准访问的卡片、分组、关系、真实显示几何、对象版本、意图状态、等待事项和每个意图的操作账本（intents[].ledger：真实 operation_key、动作、状态、结果 id）。板面身份来自可信运行上下文；普通对话模式不可使用。只依据实际返回的数据，不把未返回对象视为已读取，不把选中、书签或显示缩放理解为新的工作请求。续作 / 恢复轮必须先看账本：已经 applied 的操作是真实结果，不要重复执行。绑定提交时 cards 是提交当时的快照（A 版），提交后写入的成果不在其中；成果是否已落地看 current_board.applied_results（present/title/version），据此声明 completed 而不是凭快照断言成果丢失。",
-    "board_read_cards": "读取 card_ids 指定卡片，source 选择 latest（当前板面）或 submission（提交快照）；按 offset、limit 获取必要范围。cards[].content 的对象随 kind 区分：kind=text 的是文字卡正文，kind=file 的是文件卡自身的说明。file_ref.user_note 是文件卡用户说明，不等于源文件正文；源文件正文要用 read_attachment 按实际读取结果取得。最新材料和提交快照分别使用，保留真实可读状态，不假装读取未提供内容。",
+    "board_read_cards": "读取 card_ids 指定卡片，source 选择 latest（当前板面）或 submission（提交快照）；按 offset、limit 获取必要范围。cards[].content_scope 标明这段 content 属于哪个对象（kind=text 的文字卡正文、kind=file 的文件卡自身说明、kind=reply 的成果卡正文、其它按卡片内容）；file_ref.user_note 是文件卡用户说明（user_note_scope=文件卡用户说明，user_note_state 取 provided / empty / unavailable），不等于源文件正文；源文件正文要用 read_attachment 按实际读取结果取得。最新材料和提交快照分别使用，保留真实可读状态，不假装读取未提供内容。",
     "board_propose_intents": "为 submission_id 提交意图，明确目标、预期成果、材料依据、结构化影响范围、依赖和冲突。它提出待确认目标，不执行板面改动。用户回答已补齐的问题可列入 resolved_question_ids。可选 position 指定落点锚点：推荐 relative（relative_to 用正式卡片 id，side 取 right / left / below / above，gap 默认 24），把这张意图将创建或修改的卡放在依据卡旁边；absolute 用 x、y，很少用。",
     "board_update_intent": "按 intent_id 和 expected_version 更新意图或解除已经回答的等待。changes 修改目标、范围或其他实际字段；resolved_question_ids 指定已解决问题。实质范围变化使旧授权失效，不能在说明中自称已获新授权。",
     "board_wait_for_input": "为 submission_id 记录必要澄清，question 写成面向用户的自然问题，missing_fields 说明缺少什么。问题在对话中呈现，不创建板面问题卡。返回 question_delivered 后不要重复提问。",
@@ -1496,7 +1497,7 @@ TOOL_DESCRIPTIONS.update({
     "board_order_group": "按 group_id、member_order 和 expected_versions 调整成员顺序，arrange 可为 none、row 或 column。检查受影响组和卡片，使用 operation_key 防止重复，不遗漏并发用户编辑。",
     "board_add_link": "在意图授权范围内连接 src 与 dst，端点可以是程序允许且获准访问的卡片或分组，operation_key 防止重复。direction 和 meaning 可选；方向和关系说明必须有实际依据，不从位置或连线自动推断因果、支持或执行顺序。组关系作用于该组当前获准成员，不能借组引用访问范围外内容。",
     "board_finish_intent": "按 intent_id 和 expected_version 声明本次 outcome、summary 与 operation_keys。operation_keys 必须逐字使用 board_inspect 返回的 intents[].ledger 里 applied 操作的 operation_key（不能自己拼、不能凭卡片标题猜）；核不对会被拒绝并返回真实键，按返回的键在同一轮内重试。完成前检查实际成果和未完成事项；程序会核对完整账本、子任务、等待、冲突与依赖。部分完成保留成果并允许恢复，文字说明不能替代完成证据。",
-    "reference_board_cards": "把讨论中明确提到的卡片引用到本轮实际讨论它的消息上，并锁定**本轮实际读到的版本**。references 每项给出 card_id 和 board_read_cards 返回的 version（同一张卡本轮只读到一个版本时可省略 version），note 是卡片引用说明，只说明引用缘由，不写正文、不代替卡片内容；card_ids 是只给卡片 id 的兼容写法，同一张卡读到多个版本时会明确失败。程序按本轮真实读取账本核对卡片、板面、消息与版本：没读到的卡片或版本不写入，也不改引用成当前保存的新版本。引用只表示谈论过该卡，不修改内容、不扩大授权、不改变参与状态。",
+    "reference_board_cards": "把讨论中明确提到的卡片引用到本轮实际讨论它的消息上，并锁定**本轮实际读到的版本**。references 每项给出 card_id 和 board_read_cards 返回的 version（同一张卡本轮只读到一个版本时可省略 version），note 是卡片引用说明（结果里的 note_scope），只说明引用缘由，不写正文、不代替卡片内容；被引用卡片的正文以 board_read_cards 实际返回的那一版为准；card_ids 是只给卡片 id 的兼容写法，同一张卡读到多个版本时会明确失败。程序按本轮真实读取账本核对卡片、板面、消息与版本：没读到的卡片或版本不写入，也不改引用成当前保存的新版本。引用只表示谈论过该卡，不修改内容、不扩大授权、不改变参与状态。",
 })
 
 ARGUMENT_DESCRIPTIONS.update({

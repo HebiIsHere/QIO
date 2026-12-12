@@ -79,12 +79,18 @@ def _normal_chat_system(db_conn, settings) -> str:
     return systems[0]
 
 
-def _interactive_submission_system(db_conn, settings) -> str:
+SUBMISSION_NOTE = "提交备注：先看文字卡正文"
+
+
+def _interactive_submission_messages(db_conn, settings) -> tuple[str, list[str]]:
     app = _fake_app(db_conn, settings)
     adapter = app.state.ctx.build_adapter.return_value
     with TestClient(app) as client:
         _seed_board(client)
-        response = client.post("/api/interactive/boards/board_r5_sub/submissions", json={})
+        response = client.post(
+            "/api/interactive/boards/board_r5_sub/submissions",
+            json={"note": SUBMISSION_NOTE},
+        )
         assert response.status_code == 200, response.text[:400]
         body = response.json()
         assert body["status"] == "succeeded", body
@@ -93,7 +99,24 @@ def _interactive_submission_system(db_conn, settings) -> str:
         _wait_turn_end(app, turn_id)
     systems = _request_systems(adapter)
     assert systems, "互动提交轮必须真的发起过带 QIO_CORE 的模型请求"
-    return systems[0]
+    return systems[0], _request_user_texts(adapter)
+
+
+def _request_user_texts(adapter: _RecordingAdapter) -> list[str]:
+    """所有真正带 QIO_CORE 的模型请求里的 user 正文。"""
+    texts: list[str] = []
+    for messages in adapter.calls:
+        if not any(
+            getattr(m, "role", "") == "system"
+            and CORE_HEAD in str(getattr(m, "content", "") or "")
+            for m in messages
+        ):
+            continue
+        for message in messages:
+            if getattr(message, "role", "") == "user":
+                texts.append(str(getattr(message, "content", "") or ""))
+                break
+    return texts
 
 
 def _evidence(label: str, system: str) -> str:
@@ -126,7 +149,7 @@ def test_normal_chat_system_has_core_and_no_interactive_definitions(db_conn, set
 
 def test_interactive_submission_system_has_core_and_policy_once(db_conn, settings):
     """互动提交轮：通用规则之后注入一次互动政策，不重复堆叠。"""
-    system = _interactive_submission_system(db_conn, settings)
+    system, user_texts = _interactive_submission_messages(db_conn, settings)
     print(_evidence("interactive", system))
 
     assert CORE_HEAD in system, "互动提交轮同样是同一个 QIO：必须有 QIO_CORE"
@@ -135,6 +158,15 @@ def test_interactive_submission_system_has_core_and_policy_once(db_conn, setting
     assert system.index(CORE_HEAD) < system.index(POLICY_HEAD), "QIO_CORE 在模式规则之前"
     # 术语重复定义只允许一处：重复出现说明两段政策各定义了一遍。
     assert system.count(HANDLE_TERM) <= 1, "「消息区把手」不得重复定义"
+    # 首包材料带对象标签：文字卡正文不是「备注」，模型能据此直接使用。
+    assert "文字卡正文" in system, "互动提交轮的材料条目应标出文字卡正文"
+    # 提交备注随程序消息到达模型，标签明确挂在整次提交上。
+    assert any("提交备注：" in text for text in user_texts), (
+        "互动提交轮的模型 user 消息应带「提交备注：」标签"
+    )
+    assert any("新增文字卡：" in text for text in user_texts), (
+        "互动提交轮的模型 user 消息应把文字卡正文说成新增文字卡"
+    )
 
 
 @pytest.mark.skipif(
@@ -149,7 +181,7 @@ def test_general_terminology_reaches_both_modes_handle_term_is_interactive_only(
 ):
     """术语验收：通用定义两模式都有，把手定义只在互动侧且只一次。"""
     normal = _normal_chat_system(db_conn, settings)
-    interactive = _interactive_submission_system(db_conn, settings)
+    interactive, _user_texts = _interactive_submission_messages(db_conn, settings)
     print(_evidence("normal", normal))
     print(_evidence("interactive", interactive))
 
