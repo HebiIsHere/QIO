@@ -74,13 +74,17 @@ CREATE TABLE IF NOT EXISTS question_groups (
 CREATE INDEX IF NOT EXISTS idx_question_groups_state ON question_groups(state, created_at);
 CREATE INDEX IF NOT EXISTS idx_question_groups_turn ON question_groups(turn_id);
 CREATE INDEX IF NOT EXISTS idx_question_groups_instance ON question_groups(instance_id, state);
-ALTER TABLE board_submissions ADD COLUMN delivery TEXT NOT NULL DEFAULT 'plan';
+-- 注意：board_submissions.delivery 在迁移 35 建表时**已经存在**，存的是本次提交
+-- 交付内容（before/after/expressions/baseline）的 JSON，不能复用/覆盖。规划交付标记
+-- 必须用新列名，否则会破坏历史提交：
+ALTER TABLE board_submissions ADD COLUMN delivery_kind TEXT NOT NULL DEFAULT 'plan';
 ```
 
 * 新增对象必须同时进 `REQUIRED_OBJECTS`（表 / 列 / 索引），补偿迁移 90 里逐项有对应语句，
   `COMPENSATION_VERSION = 90`。
-* `board_submissions.delivery` 取值 `plan`（板面提交规划，历史行默认值）｜`chat`（板上普通聊天，
+* `board_submissions.delivery_kind` 取值 `plan`（板面提交规划，历史行默认值）｜`chat`（板上普通聊天，
   不落在 submission 上）｜`execute`（已确认意图执行）。规划交付在提交受理时写入，续作/重试继承。
+  `delivery` 旧列保持原 JSON 语义，**任何新代码不得读写它当作交付方式**。
 * `instance_id` 用 `AppContext.instance_id`（服务端运行信息归属）。启动时 `recover()`：
   其它实例遗留的 `waiting` 组归属到本实例（门禁与读取继续有效）；`starting` 的续作改为
   `failed/interrupted`，可重试。
@@ -112,7 +116,8 @@ recover(conn, *, instance_id) -> dict
 （B 在 `services/app.py` 实现；A 的答复路由只通过 `getattr(ctx, "start_question_continuation", None)`
 调用，不 import B 的模块）。返回形状同上。
 
-`start_continuation(group: QuestionGroup) -> dict` 是 B 提供的回调：
+`start_continuation(group: QuestionGroup) -> dict` 是 B 提供的**同步**回调（service 是同步 SQLite 层；
+异步实现按 `turn_unavailable` 落 failed）：
 `{"ok": bool, "turnId": str, "state": "started"|"failed", "code": str, "reason": str, "retryable": bool}`。
 A 只负责 CAS 占用 `starting`、调用回调、按回调结果落 `started/failed`；**不自己创建 turn**。
 
@@ -200,7 +205,7 @@ A 只负责 CAS 占用 `starting`、调用回调、按回调结果落 `started/f
 
 ## 7. 互动规划交付（B）
 
-* `board_submissions.delivery` 在提交受理时写 `plan`；`resolve_chat_binding()` 不再把板上普通
+* `board_submissions.delivery_kind` 在提交受理时写 `plan`（列名不能用 `delivery`，那是旧 JSON 列）；`resolve_chat_binding()` 不再把板上普通
   聊天自动续作到 waiting 提交（旧 `board_waiting` 只保留兼容读取/恢复）；新问题只走答复接口，
   且只接续本题对应的提交。
 * 规划轮（`board_delivery == "plan"`）：正式正文发布 + 消息持久化两处同时应用交付限制。
