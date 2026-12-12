@@ -196,6 +196,25 @@ async def test_success_publishes_questions_changed(recorder):
     }
 
 
+async def test_questions_changed_goes_through_the_real_event_bus(recorder):
+    """真实 EventBus：事件能构造并发布（没有订阅者也不报错）。"""
+    from agent.api.bus import EventBus
+    from agent.api.events import EventType
+
+    bus = EventBus()
+    tool = AskUserTool(object(), instance_id="qio_test_instance", bus=bus)
+    token = _bind(mode="normal", delivery="chat")
+    try:
+        result = await tool.run(questions=_questions())
+    finally:
+        question_runtime.reset_question_turn(token)
+
+    assert result.ok is True
+    assert result.status == "awaiting_input"
+    # 枚举里确实有这个成员（A 的事件定义），否则本用例会先失败
+    assert EventType.QUESTIONS_CHANGED.value == "QUESTIONS_CHANGED"
+
+
 async def test_failed_ask_publishes_no_event(monkeypatch):
     bus = _Bus()
 

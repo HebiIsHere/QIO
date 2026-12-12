@@ -24,6 +24,7 @@ import pytest
 from agent.api.bus import EventBus
 from agent.config import Settings
 from agent.interactive import intent_service as interactive_intents
+from agent.interactive import program_turn_retry
 from agent.interactive import records as interactive_records
 from agent.interactive import submission as interactive_submission
 from agent.questions import models as question_models
@@ -347,6 +348,44 @@ def test_answers_start_continuation_through_real_service(app_ctx, turns):
     assert len(turns.calls) == 2  # 只有第一次的 reserve + activate
 
 
+def test_program_turn_retry_inherits_question_resume_facts(app_ctx):
+    """重试程序轮：question_resume 的交付方式与问答事实按已落库记录继承。"""
+    conn = app_ctx.conn
+    make_board(conn)
+    sid = add_submission(conn)
+    answer = {"questionId": "q1", "text": "登录"}
+    raw = {
+        interactive_records.QUESTION_RESUME_RAW_KEY: {
+            "group_id": "qgrp_retry_1",
+            "board_id": BOARD,
+            "submission_id": sid,
+            "topic_id": "topic_1",
+            "mode": "interactive",
+            "delivery": "plan",
+            "answers": [answer],
+        }
+    }
+
+    facts = program_turn_retry._question_resume_facts(
+        conn, raw=raw, content="【问答续作】", topic_id="topic_1"
+    )
+
+    assert facts is not None
+    assert facts.content_type == interactive_records.KIND_QUESTION_RESUME
+    assert facts.runtime_ok is True
+    assert facts.board_delivery == "plan"
+    assert facts.question_group_id == "qgrp_retry_1"
+    assert facts.question_answers == (answer,)
+
+    turn = SimpleNamespace()
+    program_turn_retry.apply_inherited_facts(turn, facts)
+    assert turn.board_delivery == "plan"
+    assert turn.question_group_id == "qgrp_retry_1"
+    assert turn.question_answers == [answer]
+    assert turn.message_kind == interactive_records.KIND_QUESTION_RESUME
+    assert turn.question_resume_facts["delivery"] == "plan"
+
+
 def test_question_resume_user_message_facts():
     ctx = SimpleNamespace(
         question_resume_facts={
@@ -363,6 +402,18 @@ def test_question_resume_user_message_facts():
 
     assert content_type == interactive_records.KIND_QUESTION_RESUME
     assert raw[interactive_records.QUESTION_RESUME_RAW_KEY]["group_id"] == "qgrp_resume_1"
+    # 重试同一条程序消息：inherited_user_facts 原样重放（不重新推断）
+    inherited_raw = {interactive_records.QUESTION_RESUME_RAW_KEY: {"group_id": "g1"}}
+    inherited_ctx = SimpleNamespace(
+        inherited_user_facts=(
+            interactive_records.KIND_QUESTION_RESUME,
+            inherited_raw,
+        )
+    )
+    assert _user_message_facts(inherited_ctx) == (
+        interactive_records.KIND_QUESTION_RESUME,
+        inherited_raw,
+    )
 
 
 def test_plain_turn_keeps_text_content_type():
