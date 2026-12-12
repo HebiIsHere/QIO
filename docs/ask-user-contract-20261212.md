@@ -108,6 +108,10 @@ retry_continuation(conn, group_id, *, request_id, start_continuation) -> dict
 recover(conn, *, instance_id) -> dict
 ```
 
+续作回调的宿主方法冻结为 `AppContext.start_question_continuation(group: QuestionGroup) -> dict`
+（B 在 `services/app.py` 实现；A 的答复路由只通过 `getattr(ctx, "start_question_continuation", None)`
+调用，不 import B 的模块）。返回形状同上。
+
 `start_continuation(group: QuestionGroup) -> dict` 是 B 提供的回调：
 `{"ok": bool, "turnId": str, "state": "started"|"failed", "code": str, "reason": str, "retryable": bool}`。
 A 只负责 CAS 占用 `starting`、调用回调、按回调结果落 `started/failed`；**不自己创建 turn**。
@@ -234,8 +238,8 @@ A 只负责 CAS 占用 `starting`、调用回调、按回调结果落 `started/f
 
 | 角色 | 独占文件 |
 | --- | --- |
-| A | `backend/src/agent/questions/models.py`（骨架已冻结，只补实现）、`service.py`、`store.py`、`backend/src/agent/storage/schema.py`、`backend/src/agent/storage/migrate.py`、`backend/src/agent/api/server.py`、`backend/src/agent/api/interactive_store.py`、`backend/tests/test_questions_*.py` |
-| B | `backend/src/agent/questions/tool.py`、`runtime.py`、`backend/src/agent/core/loop.py`、`core/turn.py`、`backend/src/agent/services/turn_orchestrator.py`、`services/app.py`、`backend/src/agent/interactive/submission.py`、`program_turn_retry.py`、`records.py`、`backend/src/agent/prompts.py`、`backend/src/agent/api/events.py`、`backend/tests/test_ask_user_*.py` |
+| A | `backend/src/agent/questions/models.py`（骨架已冻结，只补实现）、`service.py`、`store.py`、`backend/src/agent/storage/schema.py`、`backend/src/agent/storage/migrate.py`、`backend/src/agent/api/server.py`、`backend/src/agent/api/interactive_store.py`、`backend/src/agent/api/events.py`（新增 `QUESTIONS_CHANGED`）、`backend/tests/test_questions_*.py` |
+| B | `backend/src/agent/questions/tool.py`、`runtime.py`、`backend/src/agent/core/loop.py`、`core/turn.py`、`backend/src/agent/services/turn_orchestrator.py`、`services/app.py`、`backend/src/agent/interactive/submission.py`、`program_turn_retry.py`、`records.py`、`backend/src/agent/prompts.py`、`backend/tests/test_ask_user_*.py` |
 | C | `frontend/src/stores/questions.ts`、`frontend/src/components/questions/**`、`frontend/src/App.vue`、`frontend/src/components/Composer.vue`、`frontend/src/components/interactive/SubmitCluster.vue`、`frontend/src/stores/interactive.ts`、`frontend/src/services/*`、`frontend/src/__tests__/**`、必要的 `frontend/src/styles/*`（只加变量/类，不改设计规范） |
 | D | 只写测试：`backend/tests/test_ask_user_integration_*.py`、`frontend/src/__tests__/questions-*.spec.ts`；不改生产代码 |
 
