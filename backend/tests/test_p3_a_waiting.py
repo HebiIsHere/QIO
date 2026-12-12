@@ -324,7 +324,7 @@ def test_bind_submission_turn_unknown_submission_raises(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# resolve_chat_binding：普通 / 互动 / 自动续作 / 越界
+# resolve_chat_binding：普通 / 互动 / 显式续作（普通聊天不再自动续作）/ 越界
 # ---------------------------------------------------------------------------
 
 
@@ -363,7 +363,7 @@ def test_chat_binding_interactive_requires_existing_board(tmp_path):
         conn.close()
 
 
-def test_chat_binding_auto_resumes_waiting_submission(tmp_path):
+def test_chat_binding_does_not_auto_resume_waiting_submission(tmp_path):
     conn = migrated_conn(tmp_path)
     try:
         make_board(conn)
@@ -377,20 +377,26 @@ def test_chat_binding_auto_resumes_waiting_submission(tmp_path):
         item = submission.record_waiting(
             conn, board_id=BOARD, submission_id=sid, question="哪一张卡片？"
         )
-        # 用户下一次普通互动聊天（只带 boardId）→ 自动续作原提交
+        # 统一提问契约 §7：板上普通聊天（只带 boardId）**不再**自动续作 waiting 提交。
+        # 它是一条新消息：写当前话题、交付方式 chat，旧 waiting 仅保留只读展示。
         binding = submission.resolve_chat_binding(
             conn, mode="interactive", board_id=BOARD, current_topic="topic-current"
         )
-        assert binding["submissionId"] == sid
-        assert binding["resume"] is True
-        assert binding["topicId"] == "topic-original"  # 原话题，不跟界面当前话题
-        assert binding["resolvedQuestionIds"] == (item["id"],)
-        assert binding["attempt"] == 2  # 已有一次提交轮绑定
-        # 显式 submissionId 也按续作处理
+        assert binding["submissionId"] == ""
+        assert binding["resume"] is False
+        assert binding["topicId"] == "topic-current"
+        assert binding["resolvedQuestionIds"] == ()
+        assert binding["delivery"] == "chat"
+        assert submission.get_waiting(conn, BOARD) is not None  # 等待记录仍可读
+        # 显式 submissionId 仍是续作（原话题 / 题目答案 / 交付方式从记录继承）
         explicit = submission.resolve_chat_binding(
             conn, mode="interactive", board_id=BOARD, submission_id=sid
         )
         assert explicit["submissionId"] == sid and explicit["resume"] is True
+        assert explicit["topicId"] == "topic-original"
+        assert explicit["resolvedQuestionIds"] == (item["id"],)
+        assert explicit["attempt"] == 2  # 已有一次提交轮绑定
+        assert explicit["delivery"] == "plan"  # 历史提交默认规划轮
         # 提交不属于该板面：拒绝
         make_board(conn, "board_other")
         with pytest.raises(ValueError):

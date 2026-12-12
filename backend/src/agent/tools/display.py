@@ -66,6 +66,8 @@ TOOL_LABELS: dict[str, str] = {
     "board_add_link": "添加卡片关系",
     "reference_board_cards": "引用卡片历史版本",
     "board_finish_intent": "结束板面意图",
+    # 统一提问（2026-12-12）：问题由界面弹窗整组收集
+    "ask_user": "向你提问",
     "list_available_credentials": "可用凭据目录",
 }
 

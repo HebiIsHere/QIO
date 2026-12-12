@@ -258,9 +258,10 @@ def test_decline_is_idempotent_and_replay_is_reported(db_conn: sqlite3.Connectio
     replay = service.decline_group(db_conn, group_id, request_id="decl-1")
     assert replay["state"] == models.GROUP_DECLINED and replay["replayed"] is True
 
-    # 终态本身是幂等的：换一个 requestId 再来一次也不会报错、不会改库
+    # 终态本身是幂等的：换一个 requestId 再来一次也不会报错、不会改库；
+    # 这一次调用没有改变状态，因此同样按重放返回。
     again = service.decline_group(db_conn, group_id, request_id="decl-2")
-    assert again["state"] == models.GROUP_DECLINED and again["replayed"] is False
+    assert again["state"] == models.GROUP_DECLINED and again["replayed"] is True
 
     stored = service.get_group(db_conn, group_id)
     assert stored is not None and stored.decline_request_id == "decl-1"

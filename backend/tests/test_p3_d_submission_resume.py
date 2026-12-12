@@ -6,7 +6,8 @@
 * 等待事项持久化（record_waiting / get_waiting / waiting_state）与跨重启恢复；
 * 只有明确 resolved_question_ids 才解除等待（空列表不清除）、resolve 幂等；
 * 聊天请求绑定：普通模式不设板面上下文；伪造 / 越界 boardId、非本板面 submissionId 拒绝；
-* 等待中的板面，下一条聊天消息自动绑定为原提交的续作（resume=true）。
+* 等待中的板面，下一条普通聊天**不再**自动绑定为原提交的续作（resume=false）；
+  显式 submissionId 的续作仍写回原话题（统一提问契约 §7）。
 
 装置：真实 DB + 迁移 49；聊天 / 提交路由用 TestClient + fake adapter（模型不参与）。
 
@@ -316,8 +317,13 @@ def test_submission_of_another_board_is_rejected(client, db_conn):
         f"{CLAUSE}：提交不属于该板面时必须拒绝（实际 {response.status_code}: {response.text[:300]}）")
 
 
-def test_next_chat_binds_resume_of_waiting_submission(client, db_conn):
-    """§13.3：等待中的板面，下一条聊天消息自动续作原提交并保留等待与原话题。"""
+def test_next_chat_does_not_bind_resume_of_waiting_submission(client, db_conn):
+    """统一提问契约 §7：等待中的板面，下一条普通聊天**不再**自动续作原提交。
+
+    旧行为（§13.3）会把板上聊天自动绑到 waiting 提交并写回原话题；新口径是：
+    新问题只走答复接口，普通聊天是新的板上消息（当前话题 / delivery=chat），
+    原提交绑定与 waiting 记录都保持不动。
+    """
     submission = _submission()
     client_obj, ctx = client
     _seed_content_board(db_conn)
@@ -345,17 +351,19 @@ def test_next_chat_binds_resume_of_waiting_submission(client, db_conn):
         f"{CLAUSE}：等待中的续作消息应被受理（实际 {reply.status_code}: {reply.text[:300]}）")
     body = reply.json()
     assert body.get("mode") == "interactive", f"{CLAUSE}：响应应标出互动模式：{body}"
-    assert body.get("resume") is True, (
-        f"{CLAUSE}：下一条消息必须绑定为原提交的续作（resume=true）：{body}")
-    assert str(body.get("submission_id") or "") == submission_id, (
-        f"{CLAUSE}：续作必须绑定到原 submission_id：{body}")
-    assert str(body.get("topic_id") or "") == original_topic, (
-        f"{CLAUSE}：续作必须写回原提交保存的原话题，当前话题不得覆盖：{body}")
+    assert body.get("resume") is False, (
+        f"{CLAUSE}：普通板上聊天不得自动绑定为 waiting 提交的续作：{body}")
+    assert str(body.get("submission_id") or "") == "", (
+        f"{CLAUSE}：普通聊天不得带 submission_id：{body}")
+    assert str(body.get("topic_id") or "") == switched_topic.id, (
+        f"{CLAUSE}：普通聊天写当前话题（不再被原提交话题覆盖）：{body}")
     binding = submission.submission_binding(db_conn, submission_id)
     assert binding is not None, (
         f"{CLAUSE}：续作受理后必须保留原提交的绑定（实际 {binding!r}）")
     assert str(binding["resumeState"].get("topicId") or "") == original_topic, (
-        f"{CLAUSE}：续作不得改写原提交保存的原话题：{binding}")
+        f"{CLAUSE}：普通聊天不得改写原提交保存的原话题：{binding}")
+    assert str(binding.get("turnId") or "") == "turn_first", (
+        f"{CLAUSE}：普通聊天不得把原提交改绑到新轮次：{binding}")
     waiting = submission.get_waiting(db_conn, BOARD)
     assert waiting is not None, (
         f"{CLAUSE}：回答不足 / 未由工具解除时不得机械清除等待（实际 {waiting!r}）")

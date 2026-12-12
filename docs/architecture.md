@@ -1180,4 +1180,35 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
   `usePlanetScene`（不新建常驻场景），三段 800/920/800ms，主轨迹非线性，减少动态/无 WebGL/投影失败
   降级为同位置即时切换；导航权威始终是 session/events，动效只展示。
 
+## 23. 统一提问（ask_user）与待答门禁（2026-12-12）
+
+- **存储与状态机**：迁移 89/90 追加 `question_groups`：`question_group_id`、原 `turn_id`、
+  可信 `topic_id`、`mode`（normal|interactive）、`delivery`（chat|plan）、可选的
+  `board_id`/`submission_id`、`origin_message`（原请求）、有序 `questions`（稳定
+  question_id + 选项 id）、已接受 `answers`、`state`（waiting|answered|declined）、
+  续作轮 id/状态/错误与 `instance_id`。`board_submissions.delivery_kind` 区分
+  规划（plan）/ 执行（execute）；旧 `delivery` 列仍是提交内容 JSON，语义未动。
+  执行轮提问按 plan 落组，续作时按 `board_intent_turns` 的活跃认领还原 execute。
+- **唯一服务入口**：`agent/questions/service.py` 提供 create/get/pending/active_gate/
+  submit_answers/decline/retry/recover 与 `mark_continuation_turn`；答案在事务内按
+  原题校验（逐题错误码、零写入），`waiting` 状态只允许一次条件迁移；同 requestId
+  重放返回首次结果；续作 `starting` 用 CAS 只放行一次，失败保留答案可重试。
+- **HTTP 与门禁**：`GET /api/questions/pending`、`POST .../answers|decline|continuation`；
+  `/api/turns`（去重命中后、新轮创建前）、`/api/turns/{id}/resend`、板面提交受理前
+  共用实例级门禁，返回 409 `question_pending`；回执/答复/拒答/草稿/读取不拦。
+  `QUESTIONS_CHANGED` 只携带 `{questionGroupId,state,mode,delivery}`，前端据此重读。
+- **工具与循环**：`ask_user` 两种模式都可见；身份只从 `questions/runtime.py` 的
+  当前轮绑定取。含 ask_user 的批次只执行它，成功即暂停本轮（`TurnResult.paused_for_questions`），
+  不发布正文、不落正式回答；其它工具 `awaiting_input` 语义不变。续作由
+  `AppContext.start_question_continuation` 同步执行 `reserve → mark_continuation_turn →
+  activate`，续作消息含原请求与逐题答案，程序消息按 `question_resume` 展示/继承。
+- **规划交付限制**：`delivery=plan` 的互动规划轮把正文整段缓冲；本批成功提问或
+  `board_propose_intents` 成功时丢弃正文且不落库（只弹窗/只出卡）；无提案无提问时正常收尾。
+- **前端**：`stores/questions.ts` 是待答与门禁唯一来源（pending/retryable/expanded/
+  drafts/submitState/errors/dismissedGroupId）；`AskUserModal.vue` 复用 QModal 与
+  modalArbiter（审批优先），×/Esc/稍后回答同一 collapse，草稿按组与题保存；Composer
+  与互动提交区共用 `sendBlockedReason`/`submitBlockedReason`，全局只有一个「回答问题」入口。
+- **兼容边界**：旧 `board_waiting` 只读兼容、不迁移；板上普通聊天不再自动续作 waiting
+  提交；执行轮提问的 group.delivery 以 plan 记录并由活跃认领还原。
+
 

@@ -4,8 +4,9 @@
 验收点：
 * 普通模式不带板面字段 → 不绑定、不暴露板面上下文；
 * 互动模式校验板面存在、提交属于该板面、模式合法；伪造 / 越界 boardId 拒绝；
-* 有等待中的提交时，用户下一条聊天消息**自动续作**原提交：board_resume=True、
-  原话题、resolved_question_ids 从 waiting 恢复、board_attempt 递增；
+* 统一提问契约 §7：有等待中的提交时，普通板上聊天**不再自动续作**原提交
+  （新消息：submission_id 为空、resume=False、写当前话题）；显式 submissionId
+  的续作仍保留原话题、resolved_question_ids 与 attempt；
 * 响应只增字段（mode / board_id / submission_id / resume），既有字段不变。
 
 模型一律 fake（TurnManager 的 runner 被替换成同步完成的替身），不联网。
@@ -126,7 +127,7 @@ def test_interactive_board_without_submission_binds_board_only(db_conn, settings
         assert turn.board_resume is False
 
 
-def test_next_message_auto_resumes_waiting_submission(db_conn, settings):
+def test_next_message_does_not_auto_resume_waiting_submission(db_conn, settings):
     make_board(db_conn)
     migration_p3_a.apply(db_conn)
     sid = add_submission(db_conn)
@@ -156,21 +157,22 @@ def test_next_message_auto_resumes_waiting_submission(db_conn, settings):
         )
         assert response.status_code == 200, response.text
         body = response.json()
-        assert body["submission_id"] == sid
-        assert body["resume"] is True
-        assert body["attempt"] == 2
+        # 统一提问契约 §7：普通板上聊天不再自动接续 waiting 提交，它是一条新消息。
+        assert body["submission_id"] == ""
+        assert body["resume"] is False
+        assert body["attempt"] == 1
         turn = _ctx_by_request(app, "req-resume-1")
         assert turn is not None
-        assert turn.board_submission_id == sid
-        assert turn.board_resume is True
-        assert turn.board_topic_id == "topic-original"
-        assert turn.board_resolved_question_ids == (waiting["id"],)
-        assert turn.board_attempt == 2
-        # 续作绑定写进历史；等待本身**不会**因普通聊天消息被清除
+        assert turn.board_submission_id == ""
+        assert turn.board_resume is False
+        assert turn.board_topic_id == (app.state.ctx.current_topic() or "")
+        assert turn.board_resolved_question_ids == ()
+        assert turn.board_attempt == 1
+        # 原提交绑定与等待都不被这条普通聊天改写
         binding = submission.submission_binding(db_conn, sid)
         assert binding is not None
-        assert binding["turnId"] == turn.turn_id
-        assert len(binding["turns"]) == 2
+        assert binding["turnId"] == "turn_submission_first"
+        assert len(binding["turns"]) == 1
         assert submission.get_waiting(db_conn, BOARD)["count"] == 1
 
 

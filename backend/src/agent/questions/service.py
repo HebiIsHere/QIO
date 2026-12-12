@@ -463,11 +463,13 @@ def decline_group(
     wanted = _request_id(request_id)
     group = _require_group(conn, group_id)
     if group.state == models.GROUP_DECLINED:
+        # 终态幂等：这一次调用没有改变任何状态，带请求身份的重复拒答都按重放返回
+        # （换一个 requestId 也一样 —— 否则前端重发同一次「不回答」会看到 false）。
         return {
             "ok": True,
             "questionGroupId": group.group_id,
             "state": group.state,
-            "replayed": bool(wanted) and group.decline_request_id == wanted,
+            "replayed": bool(wanted),
             "group": group.public(),
             "change": change_fact(group),
             "revision": store.revision(conn),
@@ -491,7 +493,7 @@ def decline_group(
                 "ok": True,
                 "questionGroupId": current.group_id,
                 "state": current.state,
-                "replayed": bool(wanted) and current.decline_request_id == wanted,
+                "replayed": bool(wanted),
                 "group": current.public(),
                 "change": change_fact(current),
                 "revision": store.revision(conn),
