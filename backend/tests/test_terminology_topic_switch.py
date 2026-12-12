@@ -322,6 +322,18 @@ async def test_confirmed_switch_aligns_topic_board_turn_binding_and_rebuilt_cont
     )
     assert resolved["topicId"] == topic_a, "A 的提交续作仍以 A 为归属"
     assert resolved["resume"] is True
+
+    # B 上的新互动轮：没有旧提交绑定时按当前话题 B 解析到 B 的板面，
+    # 不会因为刚从 A 切过来就沿用 A 的板。
+    new_interactive = submission.resolve_chat_binding(
+        app.conn,
+        mode="interactive",
+        board_id=board_b,
+        submission_id="",
+        current_topic=topic_b,
+    )
+    assert new_interactive["topicId"] == topic_b
+    assert new_interactive["resume"] is False
     assert a_marker_id and b_marker_id, "两条话题历史标记都必须真实写入"
 
 
