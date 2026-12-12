@@ -52,15 +52,23 @@ RAW_KEY = "intent_execution"
 #: 互动提交轮正文同样带 board_id / submission_id —— 这些都不能当用户消息原文展示。
 KIND_INTENT_EXECUTION = "intent_execution"
 KIND_BOARD_SUBMISSION = "board_submission"
+#: 统一提问的问答续作轮（契约 docs/ask-user-contract-20261212.md §6）：
+#: 续作消息是程序生成的（原请求 + 逐题问答），不是用户新消息 —— 队列快照用
+#: 「问答续作」展示，messages.content_type 也用它，重试时按同一条程序事实重放。
+KIND_QUESTION_RESUME = "question_resume"
+#: 问答续作程序事实在 messages.raw 里的键（与 content_type 同名，唯一来源）。
+QUESTION_RESUME_RAW_KEY = "question_resume"
 
 #: 程序轮次的固定展示标签与可读文案（像用户消息一样可读，但不含任何内部 id）。
 TURN_MESSAGE_LABELS: dict[str, str] = {
     KIND_INTENT_EXECUTION: "提交成果 · 程序续作",
     KIND_BOARD_SUBMISSION: "互动提交 · 程序发起",
+    KIND_QUESTION_RESUME: "问答续作",
 }
 TURN_MESSAGE_DISPLAYS: dict[str, str] = {
     KIND_INTENT_EXECUTION: "按已确认范围继续执行",
     KIND_BOARD_SUBMISSION: "按本次提交范围处理板面",
+    KIND_QUESTION_RESUME: "按回答继续原请求",
 }
 
 

@@ -717,6 +717,12 @@ class AppContext:
         self.registry.register(
             DeclareCompletionTool(self.dev_workspaces, self.registry, self.tool_store)
         )
+        # 统一提问（契约 docs/ask-user-contract-20261212.md §6）：普通对话与互动模式
+        # **都可见**（板上普通聊天也可提问）。它不属于板面工具（板面工具恰好 13 个），
+        # 身份只从 agent.questions.runtime 的当前轮绑定取，模型不能自报。
+        from agent.questions.tool import AskUserTool
+
+        self.registry.register(AskUserTool(conn, instance_id=self.instance_id))
         # 阶段三契约 §13.6：互动板面专属工具。它们始终注册在注册表里（便于服务端
         # 拒绝越权调用），但普通模式的模型消息里不出现（turn_orchestrator 过滤 specs）；
         # 工具自身还要求 interactive/runtime.py 里程序验证过的板面绑定。
@@ -725,6 +731,10 @@ class AppContext:
         for board_tool in build_board_tools(self):
             self.registry.register(board_tool)
         self._notify_turn = False
+        # 统一提问（契约 §6）：正在启动续作的问题组 id。同一组只 activate 一次 ——
+        # 答复接口可能被重复调用 / 双击，A 的 service 也有 CAS，这里再加一道
+        # 进程内保护，避免同一进程里并发 reserve 两条续作轮。
+        self._question_continuations: set[str] = set()
         # 上一次宣告过的适配档位：正常状态不制造噪声，只有档位变化才广播
         self._announced_mode: str | None = None
         from agent.services.maintenance import MaintenanceScheduler
@@ -3045,6 +3055,212 @@ class AppContext:
         )
 
     # -- subagent notify (strategy 3: completion wakes the main agent) -----
+
+    # -- 统一提问：问答续作（契约 docs/ask-user-contract-20261212.md §6）----
+
+    def _question_resume_message(self, group) -> str:
+        """问答续作轮的程序消息：原请求 + 逐题问答 + 已保存结果指引。
+
+        只放程序已经保存的事实（问题组原文与 answer_display 渲染），不做自然语言
+        推断；「已保存结果在话题历史里」必须明确写出来，避免模型重复已完成步骤。
+        """
+        from agent.questions import models as question_models
+
+        origin = str(getattr(group, "origin_message", "") or "").strip()
+        intro = str(getattr(group, "intro", "") or "").strip()
+        mode = str(getattr(group, "mode", "") or "")
+        delivery = str(getattr(group, "delivery", "") or "chat")
+        lines = [
+            "【问答续作】用户已经提交了上一轮问题的回答。这是程序绑定的一次续作，"
+            "不是新的用户消息，也不是新的提交。",
+            "原请求：" + (origin or "（原请求没有保存正文）"),
+        ]
+        if intro:
+            lines.append("提问时的说明：" + intro)
+        sections = question_models.answer_display(
+            list(getattr(group, "questions", ()) or ()),
+            list(getattr(group, "answers", ()) or ()),
+        )
+        lines.append("问题与回答：")
+        for index, item in enumerate(sections, 1):
+            lines.append(
+                f"{index}. {item.get('prompt', '')}\n   回答：{item.get('answer', '')}"
+            )
+        lines.append(
+            "已保存结果在话题历史里：已经完成的部分不要重复执行，只继续未完成的部分。"
+        )
+        lines.append(
+            "信息仍然不足时只问剩下的关键项（新的一组 ask_user），不要重复已经回答的问题。"
+        )
+        board_id = str(getattr(group, "board_id", "") or "")
+        if mode == "interactive" and board_id:
+            submission_id = str(getattr(group, "submission_id", "") or "")
+            lines.append(
+                f"板面：{board_id}；提交：{submission_id or '（无提交绑定）'}"
+            )
+            if delivery == question_models.DELIVERY_PLAN:
+                lines.append(
+                    "本轮是规划交付：需要用户确认的工作用 board_propose_intents 提出，"
+                    "只呈现意图卡，不额外生成聊天正文。"
+                )
+            elif delivery == question_models.DELIVERY_EXECUTE:
+                lines.append(
+                    "本轮是已确认意图的执行轮：按授权范围继续执行未完成部分，"
+                    "用 board_finish_intent 记录真实结果。"
+                )
+        return "\n".join(lines)
+
+    def start_question_continuation(self, group) -> dict:
+        """把一组已答复的问题接续成一轮主循环 Turn（A 的答复路由通过 getattr 调用）。
+
+        顺序（契约 §6，**同步**函数、直接返回 dict）：
+
+        1. 只按库中真实状态判断：`state == "answered"`、`continuation_turn_id` 为空；
+        2. `turns.reserve()` 拿 turn_id（不入队、不发 TURN_START）；
+        3. `activate()` **之前**写续作绑定（A 的
+           `question_service.mark_continuation_turn`）与轮次事实；
+        4. `activate()` 放行。失败一律返回 `state="failed"`（答案保留、可重试）。
+
+        同一组由 `continuation_turn_id` 与进程内启动集合双重保护，只放行一次。
+        """
+        from agent.interactive import records as interactive_records
+        from agent.questions import models as question_models
+
+        def _failed(code: str, reason: str, *, retryable: bool = True) -> dict[str, Any]:
+            return {
+                "ok": False,
+                "turnId": "",
+                "state": question_models.CONTINUATION_FAILED,
+                "code": code,
+                "reason": reason,
+                "retryable": bool(retryable),
+            }
+
+        group_id = str(getattr(group, "group_id", "") or "").strip()
+        if not group_id:
+            return _failed(
+                question_models.CODE_CONTINUATION_NOT_READY,
+                "续作缺少问题组身份，没有开始",
+                retryable=False,
+            )
+        if str(getattr(group, "state", "") or "") != question_models.GROUP_ANSWERED:
+            return _failed(
+                question_models.CODE_CONTINUATION_NOT_READY,
+                "这组问题还没有保存答案，不能开始续作",
+                retryable=False,
+            )
+        if str(getattr(group, "continuation_turn_id", "") or "").strip():
+            return _failed(
+                question_models.CODE_CONTINUATION_NOT_READY,
+                "这组问题的续作已经开始了，不会重复开轮",
+                retryable=False,
+            )
+        if group_id in self._question_continuations:
+            return _failed(
+                question_models.CODE_CONTINUATION_NOT_READY,
+                "这组问题的续作正在启动，请稍后用续作重试入口",
+                retryable=True,
+            )
+        self._question_continuations.add(group_id)
+        turn: Any = None
+        try:
+            message = self._question_resume_message(group)
+            topic_id = str(getattr(group, "topic_id", "") or "").strip()
+            try:
+                turn = self.turns.reserve(
+                    message,
+                    topic_id or None,
+                    request_id=f"qresume:{group_id}",
+                )
+            except Exception as exc:  # noqa: BLE001 - 受理失败如实返回，不假装开始
+                return _failed(
+                    "turn_unavailable",
+                    f"主循环没有受理这次续作：{type(exc).__name__}: {str(exc)[:160]}",
+                )
+            turn_id = str(getattr(turn, "turn_id", "") or "").strip()
+            if not turn_id:
+                return _failed("turn_unavailable", "主循环没有返回可核对的轮次身份")
+            # 2) 先写续作绑定（同一组只放行一次），再放行执行。A 的 service 负责把
+            # continuation_state 落成 started/failed；这里只写 turn_id，不动 state。
+            from agent.questions import service as question_service
+
+            marker = getattr(question_service, "mark_continuation_turn", None)
+            if callable(marker):
+                marker(self.conn, group_id, turn_id)
+            else:  # pragma: no cover - A 的实现就位后总是可调用
+                logger.warning(
+                    "question_service.mark_continuation_turn 不可用：续作绑定未落库"
+                )
+            # 3) 轮次事实（程序轮：展示类型 / 模式 / 板面 / 交付方式 / 问答续作）
+            mode = str(getattr(group, "mode", "") or question_models.MODE_NORMAL)
+            delivery = str(getattr(group, "delivery", "") or question_models.DELIVERY_CHAT)
+            if delivery not in question_models.DELIVERIES:
+                delivery = question_models.DELIVERY_CHAT
+            board_id = str(getattr(group, "board_id", "") or "")
+            submission_id = str(getattr(group, "submission_id", "") or "")
+            answers = [
+                answer.public() for answer in (getattr(group, "answers", ()) or ())
+            ]
+            origin = str(getattr(group, "origin_message", "") or "")
+            resume_facts = {
+                "group_id": group_id,
+                "board_id": board_id,
+                "submission_id": submission_id,
+                "topic_id": topic_id,
+                "mode": mode,
+                "delivery": delivery,
+                "answers": answers,
+                "origin_message": origin,
+            }
+            facts: dict[str, Any] = {
+                "mode": mode,
+                "board_delivery": delivery,
+                "question_group_id": group_id,
+                "question_answers": answers,
+                "question_origin_message": origin,
+                "question_resume_facts": resume_facts,
+                **interactive_records.turn_message_facts(
+                    interactive_records.KIND_QUESTION_RESUME
+                ),
+            }
+            if board_id:
+                facts.update(
+                    {
+                        "board_id": board_id,
+                        "board_submission_id": submission_id,
+                        "board_topic_id": topic_id,
+                        "board_resume": True,
+                    }
+                )
+            for key, value in facts.items():
+                try:
+                    setattr(turn, key, value)
+                except Exception:  # noqa: BLE001 - 只读替身不阻断真实绑定
+                    logger.warning("bind question resume fact failed: %s", key)
+            # 4) 放行。activate 之后不再做任何可能失败的事，保证「同一组只开一轮」。
+            self.turns.activate(turn)
+            return {
+                "ok": True,
+                "turnId": turn_id,
+                "state": question_models.CONTINUATION_STARTED,
+                "code": "",
+                "reason": "",
+                "retryable": False,
+            }
+        except Exception as exc:  # noqa: BLE001 - 任何失败都返回可重试的失败事实
+            from agent.trace.redact import sanitize_error_text
+
+            if turn is not None:
+                try:
+                    self.turns.abandon(turn, reason="question_resume_failed")
+                except Exception:  # noqa: BLE001 - 丢弃预留失败不改写返回事实
+                    logger.warning("abandon question resume turn failed", exc_info=True)
+            return _failed(
+                "turn_unavailable",
+                "续作没有开始：" + sanitize_error_text(str(exc))[:160],
+            )
+        finally:
+            self._question_continuations.discard(group_id)
 
     async def _publish_turn_queue(self, snapshot: dict) -> None:
         """广播当前 turn 队列快照（运行中 + 排队中），供前端折叠气泡展示。"""

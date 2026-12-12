@@ -64,7 +64,8 @@ from agent.services.topic_operation import (
 from agent import prompts
 from agent.prompts import ANSWER_MARKER
 from agent.tools.registry import ToolRegistry
-from agent.tools.base import ToolResult
+from agent.tools.base import ToolResult, ToolStatus
+from agent.questions.tool import TOOL_NAME as ASK_USER_TOOL_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -706,6 +707,13 @@ class TurnResult:
     # 本轮是否应当落一条正式回答消息（P1-02/P1-03）：阶段门未打开（可恢复失败 /
     # 决策未定）时为 False —— 上层不得写空助手消息，也不得用旧上下文凑一句。
     formal_answer: bool = True
+    # 统一提问（ask_user，契约 §6）：本轮因为一组问题暂停，等用户整组回答后
+    # 由续作轮继续原请求。暂停轮不发布正文、不落正式回答、不触发兜底回答。
+    paused_for_questions: bool = False
+    question_group_id: str = ""
+    # 规划交付（board_delivery == "plan"，契约 §7）：本轮的正文被交付限制**丢弃**
+    # （成功提问 / 成功 board_propose_intents）。上层据此不发布、不落库这段正文。
+    delivery_body_suppressed: bool = False
 
 
 class AgentLoop:
@@ -749,6 +757,10 @@ class AgentLoop:
         # 阶段三：允许「已保存意图 / 已记录等待」的互动轮次不产生聊天回答。
         # True 时不启动强制最终回答补救，也不把空回答补成停止说明；上层决定呈现方式。
         allow_no_answer: bool = False,
+        # 本轮交付方式（契约 §7，TurnContext.board_delivery 的透传）：
+        # "chat" 普通对话；"plan" 互动规划轮（正文整段缓冲，成功提问 / 提案后丢弃）；
+        # "execute" 已确认意图执行轮。缺省 chat = 既有行为完全不变。
+        board_delivery: str = "chat",
     ) -> None:
         self.adapter = adapter
         self.registry = registry
@@ -838,6 +850,17 @@ class AgentLoop:
         # spill_read）；有值时如实报告：可见 WARNING + 事实写进交付内容（契约 §1.4）。
         self._call_buffer_outcome: BufferOutcome | None = None
         self.allow_no_answer = bool(allow_no_answer)
+        # 交付方式（契约 §7）：规划轮把每条响应正文整段缓冲，等本批工具结果确定后
+        # 再决定「丢弃」还是「按原有语义交付」——绝不先发出去再改判。
+        self.board_delivery = str(board_delivery or "chat")
+        self._delivery_plan = self.board_delivery == "plan"
+        # 本轮提问暂停 / 正文字交付限制（run 开头重置）。
+        self._paused_for_questions = False
+        self._question_group_id = ""
+        self._delivery_suppressed = False
+        self._delivery_deferred = False
+        self._delivery_deferred_gated = False
+        self._delivery_deferred_topic_calls = False
         self._spill_dir = spill_dir
         self._undeclared_memory_limit = undeclared_memory_limit
         self._undeclared_spill_limit = undeclared_spill_limit
@@ -1174,22 +1197,28 @@ class AgentLoop:
         except Exception:  # noqa: BLE001 - 过程区失败不得影响执行
             logger.warning("interim flush failed", exc_info=True)
 
-    async def _dispatch_tool_calls(self, calls) -> dict[str, Any]:
+    async def _dispatch_tool_calls(self, calls, *, publish: bool = True) -> dict[str, Any]:
         """并发安全工具并行（受 max_parallel_tools 限制），其余串行。
 
         返回 {call.id: ToolResult}，顺序无关（调用方按原始顺序回填）。
+
+        publish=False（统一提问契约 §7 的规划交付提问批次）：这一批的工具结果会
+        决定正文是否丢弃，所以**先不发布**叙事与过程区正文；收口时由调用方决定
+        交付或丢弃 —— 不先发出去再改判。
         """
         for c in calls:
             self._dispatched_call_ids.add(c.id)
             self._call_seq_next += 1
             self._call_seq[c.id] = self._call_seq_next
-        # 先说明、再执行：叙事事件必须排在本次工具事件之前。
-        with self._phase("narrative"):
-            narrative_id = await self._emit_batch_narrative(calls)
-        # 流式工具轮的正文在**阶段就位之后**才交给过程区：它与刚才这条 STAGE 说明
-        # 带同一个 stage_id / call_ids，表现为「同一阶段的历次说明」，
-        # 而不是两个并列的过程气泡（Lead 裁决 2026-10-06）。
-        await self._flush_active_stream(calls)
+        narrative_id: str | None = None
+        if publish:
+            # 先说明、再执行：叙事事件必须排在本次工具事件之前。
+            with self._phase("narrative"):
+                narrative_id = await self._emit_batch_narrative(calls)
+            # 流式工具轮的正文在**阶段就位之后**才交给过程区：它与刚才这条 STAGE 说明
+            # 带同一个 stage_id / call_ids，表现为「同一阶段的历次说明」，
+            # 而不是两个并列的过程气泡（Lead 裁决 2026-10-06）。
+            await self._flush_active_stream(calls)
         from agent.tools.policy import Concurrency, effective_concurrency
 
         safe_calls = []
@@ -1394,6 +1423,114 @@ class AgentLoop:
             )
         if self._call_undeclared:
             self._note_undeclared_answer()
+
+    async def _note_blocked_publication(self) -> None:
+        """发布前提不满足：零正式正文，按真实原因收口（F01 的唯一口径）。"""
+        message = (
+            "话题决策尚未完成，本轮不发布正式回答：" + self._topic_publication_blocked
+        )
+        self._warn(message)
+        self._stop_code = "topic_operation_incomplete"
+        self._stop_reason = message
+        self._stop_by = "system"
+
+    # -- 统一提问 / 规划交付（契约 §6 / §7）--------------------------------
+
+    def _drop_call_body(self) -> None:
+        """丢弃本次调用的正文与延后的过程区正文（不发布、不交付、不落库）。
+
+        统一提问契约 §6 / §7 的唯一「丢弃」入口：暂停轮与规划交付限制轮都走它，
+        保证「不先发出去、也不留到下一轮」。
+        """
+        self._call_gate_text = ""
+        self._call_answer_text = ""
+        self._call_role = None
+        self._call_undeclared = False
+        self._pending_gated_interim = None
+        self._last_answer_delta_id = None
+
+    async def _run_ask_user_batch(self, messages, completion, ask_calls) -> str:
+        """执行一个提问批次：只执行 ask_user，成功即暂停本轮。
+
+        契约 §6：同批其它调用**一次都不执行**，也不给它们写 tool 消息。
+        返回 "paused"（已暂停，本轮到此结束）或 "continued"（提问失败，模型重新规划）。
+        暂停轮不交付正文：整段缓冲的流式正文在这里丢弃；chat 档已经实时发出去的
+        过程说明无法撤回，但绝不会被当成正式回答，也不落历史。
+        """
+        messages.append(completion.message)
+        # 规划交付轮：这批工具结果决定正文是否丢弃，所以先不发布叙事 / 过程区正文。
+        results = await self._dispatch_tool_calls(
+            ask_calls, publish=not self._delivery_plan
+        )
+        call = ask_calls[0]
+        result = results.get(call.id)
+        paused = (
+            result is not None
+            and bool(getattr(result, "ok", False))
+            and str(getattr(result, "status", "") or "") == ToolStatus.AWAITING_INPUT.value
+        )
+        if paused:
+            data = getattr(result, "data", None)
+            data = data if isinstance(data, dict) else {}
+            self._paused_for_questions = True
+            self._question_group_id = str(data.get("questionGroupId") or "")
+            self._drop_call_body()
+            self._delivery_suppressed = self._delivery_plan
+            return "paused"
+        if result is None:  # pragma: no cover - 管线总会给出结果
+            return "continued"
+        self._record_turn_facts(call, result)
+        if not result.ok:
+            self._warn(f"tool {call.name} failed: {result.error}")
+        messages.append(
+            ChatMessage(
+                role="tool",
+                tool_call_id=call.id,
+                content=tool_feedback.message(
+                    result, tool_name=call.name, call_id=call.id
+                ),
+            )
+        )
+        return "continued"
+
+    @staticmethod
+    def _delivery_batch_suppresses(results: dict[str, Any], calls) -> bool:
+        """本批是否出现「成功提问 / 成功 board_propose_intents」。
+
+        契约 §7：规划交付轮的正文在这两种成功结果下必须整段丢弃（只呈现弹窗 /
+        只呈现意图卡）。只看工具终态，不按正文措辞推断。
+        """
+        for call in calls or []:
+            name = str(getattr(call, "name", "") or "")
+            if name not in (ASK_USER_TOOL_NAME, "board_propose_intents"):
+                continue
+            result = results.get(getattr(call, "id", ""))
+            if result is not None and bool(getattr(result, "ok", False)):
+                return True
+        return False
+
+    async def _release_deferred_delivery(self, completion, results) -> bool:
+        """规划交付轮：工具结果确定后再决定正文去向。
+
+        返回 True = 本批成功提问 / 提案，正文已丢弃（不发布、不落库）；
+        False = 按原有语义交付（阶段门一次性交付 / 过程区），绝不先发后改判。
+        """
+        self._delivery_deferred = False
+        if self._delivery_suppressed or self._delivery_batch_suppresses(
+            results, completion.tool_calls or []
+        ):
+            self._delivery_suppressed = True
+            self._drop_call_body()
+            return True
+        if self._delivery_deferred_gated:
+            await self._settle_gated_call(
+                completion, has_topic_calls=self._delivery_deferred_topic_calls
+            )
+        else:
+            await self._emit_one_shot_assistant(completion)
+        # 与既有顺序一致：延后的过程区正文在这一批的阶段就位后再交付。
+        await self._flush_active_stream(completion.tool_calls or [])
+        return False
 
     async def _settle_late_topic_calls(self, completion: Completion) -> None:
         """ANSWERABLE 之后迟到的导航请求：不执行、可见警告、不改本轮归属（P1-02）。
@@ -2339,6 +2476,15 @@ class AgentLoop:
         self._causal_update_warned = False
         self._call_gate_text = ""
         self._pending_gated_interim = None
+        # 统一提问 / 规划交付：每轮从「没有暂停、没有丢弃」开始（同一个 loop 复用时
+        # 上一轮的暂停状态绝不能带进下一轮）。
+        self._paused_for_questions = False
+        self._question_group_id = ""
+        self._delivery_suppressed = False
+        self._delivery_deferred = False
+        self._delivery_deferred_gated = False
+        self._delivery_deferred_topic_calls = False
+        self._last_answer_delta_id = None
         # 每轮一份：上一轮的拦截 / 待重建不能泄漏到下一轮。
         self._topic_blocked_calls = set()
         self._pending_topic_rebuilds = []
@@ -2509,6 +2655,10 @@ class AgentLoop:
                     self._gate_active = True
                 elif not publishes_formal_answer(self.topic_phase):
                     self._gate_active = True
+            if self._delivery_plan:
+                # 规划交付轮（契约 §7）：正文整段缓冲，等本批工具结果确定后再决定，
+                # 绝不先流式发出去、再改判丢弃。
+                self._gate_active = True
 
             # ── 模型调用（带全套工具）：角色由**正文开头的声明**决定（第五轮契约 §1.1）
             # —— 带工具同样可以给出正式回答；不再「工作调用正文一律进过程区 + 结束
@@ -2562,7 +2712,39 @@ class AgentLoop:
             gated_call = self._gate_active
             self._gate_active = False
             has_topic_calls = self._has_topic_tool_calls(completion)
-            if gated_call:
+            ask_calls = [
+                call
+                for call in (completion.tool_calls or [])
+                if str(getattr(call, "name", "") or "") == ASK_USER_TOOL_NAME
+            ]
+            if ask_calls:
+                # 统一提问（契约 §6）：这一批**只执行 ask_user**，同批其它调用不执行、
+                # 也不给它们写 tool 消息。成功（ok + awaiting_input）→ 暂停本轮；
+                # 失败 → 只回填真实失败，让模型重新规划（仍然不执行同批其它调用）。
+                tool_calls_made += len(ask_calls)
+                verdict = await self._run_ask_user_batch(messages, completion, ask_calls)
+                if verdict == "paused":
+                    phase = LoopPhase.DONE
+                    final_content = ""
+                    break
+                phase = LoopPhase.OBSERVING
+                continue
+            if self._delivery_suppressed:
+                # 本轮的正文已经因为成功提问 / 成功提案被丢弃：后续轮次的正文同样
+                # 不发布、不交付（契约 §7「只呈现弹窗 / 只呈现意图卡」）。没有工具
+                # 调用就到此收尾，绝不补一段低价值的聊天正文或兜底回答。
+                self._drop_call_body()
+                if not completion.tool_calls:
+                    phase = LoopPhase.DONE
+                    final_content = ""
+                    break
+            elif self._delivery_plan and completion.tool_calls:
+                # 规划交付（契约 §7）：正文整段缓冲，等本批工具结果确定后再决定
+                # 丢弃 / 按原有语义交付 —— 不存在「先发出去、再改判」的路径。
+                self._delivery_deferred = True
+                self._delivery_deferred_gated = gated_call
+                self._delivery_deferred_topic_calls = has_topic_calls
+            elif gated_call:
                 # 决策未定：正文整段缓冲，响应结束后才按「有没有话题工具调用」
                 # 决定丢弃 / 一次性交付 —— 不存在先发布再改判的路径。
                 await self._settle_gated_call(completion, has_topic_calls=has_topic_calls)
@@ -2570,14 +2752,7 @@ class AgentLoop:
                     # F01：模型已经准备发布正式答案，但前提不满足（话题操作未完成 /
                     # 归属与上下文分步事实未齐）。零正式正文，按真实原因收口；
                     # 不执行本次响应里的工具（声明回答后的调用本来也不执行）。
-                    message = (
-                        "话题决策尚未完成，本轮不发布正式回答："
-                        + self._topic_publication_blocked
-                    )
-                    self._warn(message)
-                    self._stop_code = "topic_operation_incomplete"
-                    self._stop_reason = message
-                    self._stop_by = "system"
+                    await self._note_blocked_publication()
                     phase = LoopPhase.STOPPED
                     break
             elif has_topic_calls and publishes_formal_answer(self.topic_phase):
@@ -2658,6 +2833,21 @@ class AgentLoop:
             if self.is_cancelled():
                 phase = LoopPhase.STOPPED
                 break
+            if self._delivery_plan and self._delivery_deferred:
+                # 规划交付（契约 §7）：这批工具的真实结果已经确定，现在才决定正文去向。
+                dropped = await self._release_deferred_delivery(completion, results)
+                if self._topic_publication_blocked:
+                    # 延后结算也可能发现发布前提不满足（话题操作未完成）：零正式正文。
+                    await self._note_blocked_publication()
+                    phase = LoopPhase.STOPPED
+                    break
+                if not dropped and self._call_role == "answer":
+                    # 被声明的正式回答：与既有「声明回答即收尾」同一语义（工具已执行完）。
+                    answer_text = self._deliverable_answer_text()
+                    if answer_text.strip():
+                        phase = LoopPhase.DONE
+                        final_content = answer_text
+                        break
             # F06：归属失败已经收口（可恢复失败 + 恢复记录 + ERROR）：本轮到此
             # 为止，不再重建上下文、不再发起模型调用，也绝不发布正式答案。
             if self._topic_fatal_failure:
@@ -2730,7 +2920,16 @@ class AgentLoop:
             stop_code = self._stop_code or "none"
             stop_reason = self._stop_reason
             stop_by = self._stop_by
-        formal_answer = publishes_formal_answer(self.topic_phase)
+        # 统一提问暂停 / 规划交付限制（契约 §6 / §7）：本轮没有正式回答。
+        # 暂停轮与「只出卡片」的轮次都不补一句「本轮没有产生回答」——那会把暂停
+        # 或交付限制变成一条无意义的正文，也会让「刷新历史读不到正文」失真。
+        if self._paused_for_questions or self._delivery_suppressed:
+            final_content = ""
+        formal_answer = (
+            publishes_formal_answer(self.topic_phase)
+            and not self._paused_for_questions
+            and not self._delivery_suppressed
+        )
         if (
             not cancelled
             and formal_answer
@@ -2746,7 +2945,7 @@ class AgentLoop:
                 self._stop_note, holdback=False
             ) or "本轮没有产生回答，也没有给出原因。"
         final_annotation: str | None = None
-        if not cancelled:
+        if not cancelled and not self._paused_for_questions and not self._delivery_suppressed:
             # 后端事实校正（审计 F11）：系统核对注释走独立字段，绝不拼进 final_content。
             # final_content 保持纯正文；前端按 annotation 渲染「系统核对」那一行，
             # 不会因为「全文不等」再补一条包含完整正文的重复回答。
@@ -2787,6 +2986,9 @@ class AgentLoop:
             final_annotation=final_annotation,
             final_answer_id=self._last_answer_delta_id,
             formal_answer=formal_answer,
+            paused_for_questions=self._paused_for_questions,
+            question_group_id=self._question_group_id,
+            delivery_body_suppressed=self._delivery_suppressed,
         )
 
     # -- steps ------------------------------------------------------------
@@ -3376,7 +3578,8 @@ class AgentLoop:
             self._emit_assistant,
             delta_id=delta_id,
             answer_expected=self._answer_expected,
-            gate=self._gate_active,
+            # 规划交付轮同样整段缓冲正文（不流式发）：等本批工具结果确定再说。
+            gate=self._gate_active or self._delivery_plan,
             spill_dir=self._spill_dir,
             memory_limit=self._undeclared_memory_limit,
             spill_limit=self._undeclared_spill_limit,

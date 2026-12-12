@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 PROGRAM_CONTENT_TYPES = (
     records.CONTENT_TYPE,
     interactive_submission.SUBMISSION_CONTENT_TYPE,
+    records.KIND_QUESTION_RESUME,
 )
 
 #: 原程序轮已经不存在时给用户的固定说明（不伪造「还能按提交重试」）。
@@ -70,6 +71,12 @@ class InheritedProgramFacts:
     submission_id: str = ""
     intent_ids: tuple[str, ...] = ()
     attempt: int = 1
+    #: 交付方式（统一提问契约 §7）：plan / chat / execute。重试必须继承它，
+    #: 否则规划轮的重试会把正文发出去、执行轮的重试会丢「已确认范围」语义。
+    board_delivery: str = "chat"
+    #: 问答续作事实（续作轮重试时原样继承；不是续作轮为空）。
+    question_group_id: str = ""
+    question_answers: tuple[dict[str, Any], ...] = ()
 
 
 def _text(value: Any) -> str:
@@ -166,6 +173,10 @@ def _submission_facts(
         # 提交轮的 attempt 在受理入口固定为 1（submission.submit_board 传 attempt=1）；
         # 重试沿用同一事实，不臆造递增。
         attempt=1,
+        # 提交受理轮是规划轮：交付方式以提交记录的 delivery_kind 为准（缺失按 plan）。
+        board_delivery=interactive_submission.submission_delivery_kind(
+            conn, submission_id
+        ),
     )
     if not _board_exists(conn, board_id):
         return replace(base, runtime_ok=False, reason=MISSING_BOARD_REASON)
@@ -201,6 +212,8 @@ def _intent_execution_facts(
         submission_id=submission_id,
         intent_ids=intent_ids,
         attempt=_positive_int(facts.get("attempt")),
+        # 已确认意图的执行轮：重试仍是执行轮（正文正常交付）。
+        board_delivery="execute",
     )
     if not _board_exists(conn, board_id):
         return replace(base, runtime_ok=False, reason=MISSING_BOARD_REASON)
@@ -209,6 +222,57 @@ def _intent_execution_facts(
     if submission_id and not _submission_exists(conn, board_id, submission_id):
         return replace(base, runtime_ok=False, reason=MISSING_SUBMISSION_REASON)
     return replace(base, runtime_ok=True)
+
+
+def _question_resume_facts(
+    conn: sqlite3.Connection,
+    *,
+    raw: dict[str, Any],
+    content: str,
+    topic_id: str,
+) -> InheritedProgramFacts | None:
+    """问答续作轮（records.KIND_QUESTION_RESUME）的程序事实继承。
+
+    只读原消息 raw 里已经落库的事实（原请求、问题组、逐题答案、交付方式）；
+    不从正文文本推断。板面 / 提交记录不在了就如实标 runtime_ok=False。
+    """
+    facts = raw.get(records.QUESTION_RESUME_RAW_KEY)
+    if not isinstance(facts, Mapping):
+        return None
+    group_id = _text(facts.get("group_id"))
+    if not group_id:
+        return None
+    board_id = _text(facts.get("board_id"))
+    submission_id = _text(facts.get("submission_id"))
+    mode = _text(facts.get("mode")) or ("interactive" if board_id else "normal")
+    answers = tuple(
+        dict(item)
+        for item in (facts.get("answers") or [])
+        if isinstance(item, Mapping)
+    )
+    from agent.questions import models as question_models
+
+    delivery = _text(facts.get("delivery"))
+    if delivery not in question_models.DELIVERIES:
+        delivery = question_models.DELIVERY_CHAT
+    base = InheritedProgramFacts(
+        content_type=records.KIND_QUESTION_RESUME,
+        raw=dict(raw),
+        content=content,
+        topic_id=_text(facts.get("topic_id")) or topic_id,
+        runtime_ok=True,
+        board_id=board_id,
+        submission_id=submission_id,
+        board_delivery=delivery,
+        question_group_id=group_id,
+        question_answers=answers,
+    )
+    if mode == "interactive" and board_id:
+        if not _board_exists(conn, board_id):
+            return replace(base, runtime_ok=False, reason=MISSING_BOARD_REASON)
+        if submission_id and not _submission_exists(conn, board_id, submission_id):
+            return replace(base, runtime_ok=False, reason=MISSING_SUBMISSION_REASON)
+    return base
 
 
 def load_inherited_facts(
@@ -236,6 +300,10 @@ def load_inherited_facts(
     try:
         if content_type == interactive_submission.SUBMISSION_CONTENT_TYPE:
             return _submission_facts(conn, raw=raw, content=content, topic_id=topic_id)
+        if content_type == records.KIND_QUESTION_RESUME:
+            return _question_resume_facts(
+                conn, raw=raw, content=content, topic_id=topic_id
+            )
         return _intent_execution_facts(conn, raw=raw, content=content, topic_id=topic_id)
     except sqlite3.Error:
         logger.warning("program turn retry: load inherited facts failed", exc_info=True)
@@ -275,7 +343,11 @@ def apply_inherited_facts(
     kind = (
         records.KIND_BOARD_SUBMISSION
         if facts.content_type == interactive_submission.SUBMISSION_CONTENT_TYPE
-        else records.KIND_INTENT_EXECUTION
+        else (
+            records.KIND_QUESTION_RESUME
+            if facts.content_type == records.KIND_QUESTION_RESUME
+            else records.KIND_INTENT_EXECUTION
+        )
     )
     payload: dict[str, Any] = {
         "mode": "interactive",
@@ -286,7 +358,22 @@ def apply_inherited_facts(
         "board_intent_ids": tuple(facts.intent_ids),
         "board_resolved_question_ids": (),
         "board_attempt": _positive_int(facts.attempt),
+        # 交付方式（统一提问契约 §7）：重试不丢 plan / execute / chat。
+        "board_delivery": facts.board_delivery,
         # 队列 / 等待中的程序消息标签沿用同一份展示事实（唯一来源）。
         **records.turn_message_facts(kind),
     }
+    if facts.question_group_id:
+        # 问答续作轮重试：问题组与答案原样继承（不是新问题，也不重新走答复接口）。
+        payload["question_resume_facts"] = {
+            "group_id": facts.question_group_id,
+            "board_id": facts.board_id,
+            "submission_id": facts.submission_id,
+            "topic_id": resolved_topic,
+            "mode": "interactive" if facts.board_id else "normal",
+            "delivery": facts.board_delivery,
+            "answers": [dict(item) for item in facts.question_answers],
+        }
+        payload["question_group_id"] = facts.question_group_id
+        payload["question_answers"] = [dict(item) for item in facts.question_answers]
     _bind(turn, payload)

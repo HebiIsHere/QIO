@@ -1225,6 +1225,16 @@ def _record_submission(
             client_request_id,
         ),
     )
+    # 交付方式（统一提问契约 §7）：提交受理轮是**规划轮**（先出意图卡再执行），
+    # 写进迁移 89 新增的 delivery_kind。历史库 / 迁移未应用时跳过 —— 读取方
+    # 按「缺失 = plan」兜底，绝不把提交内容 JSON 的 delivery 列当交付方式。
+    try:
+        conn.execute(
+            "UPDATE board_submissions SET delivery_kind = 'plan' WHERE id = ?",
+            (submission_id,),
+        )
+    except sqlite3.OperationalError:
+        pass
     return {
         "id": submission_id,
         "seq": seq,
@@ -2073,6 +2083,9 @@ def start_interactive_turn(
         "board_submission_id": sid,
         "board_topic_id": str(topic_id or ""),
         "board_resume": bool(resume),
+        # 统一提问契约 §7：已确认意图的续作/重试轮是**执行轮**（execute），
+        # 正文按既有语义正常交付；规划交付限制只作用于 plan 轮。
+        "board_delivery": "execute",
         "board_intent_ids": tuple(ids),
         "board_resolved_question_ids": (),
         "board_attempt": resolved_attempt,
@@ -2116,6 +2129,46 @@ def start_interactive_turn(
     }
 
 
+#: 板面提交交付方式的默认值（缺失 / 历史记录 = 规划轮）。
+DEFAULT_DELIVERY_KIND = "plan"
+
+
+def submission_delivery_kind(
+    conn: sqlite3.Connection, submission_id: str
+) -> str:
+    """提交的交付方式：plan / chat / execute（迁移 89 的 delivery_kind）。
+
+    只读 `board_submissions.delivery_kind`；`delivery` 列是提交内容 JSON
+    （before/after/expressions/baseline，迁移 35），**不是**交付方式。
+    列还没建（旧库 / 迁移未应用）、行不存在或值非法时按 plan 兜底 —— 历史提交
+    都是规划轮，宁可少发正文也不把规划正文发出去。
+    """
+    from agent.questions import models as question_models
+
+    sid = str(submission_id or "").strip()
+    if not sid:
+        return DEFAULT_DELIVERY_KIND
+    try:
+        row = conn.execute(
+            "SELECT delivery_kind FROM board_submissions WHERE id = ?", (sid,)
+        ).fetchone()
+    except sqlite3.OperationalError:
+        return DEFAULT_DELIVERY_KIND
+    except sqlite3.Error:
+        logger.warning("读取提交交付方式失败：%s", sid, exc_info=True)
+        return DEFAULT_DELIVERY_KIND
+    if row is None:
+        return DEFAULT_DELIVERY_KIND
+    kind = str(row["delivery_kind"] or "").strip()
+    if kind in (
+        question_models.DELIVERY_PLAN,
+        question_models.DELIVERY_CHAT,
+        question_models.DELIVERY_EXECUTE,
+    ):
+        return kind
+    return DEFAULT_DELIVERY_KIND
+
+
 def resolve_chat_binding(
     conn: sqlite3.Connection,
     *,
@@ -2128,8 +2181,12 @@ def resolve_chat_binding(
 
     * normal（或缺省）：不带 boardId / submissionId；带了就拒绝（不许伪造身份）；
     * interactive：boardId 必须存在；submissionId 可选且必须属于该板面；
-      没有 submissionId 但板面有等待中的提交 → 自动续作该提交（resume=True），
-      resolved_question_ids = 该提交当前等待的 question id（程序从 waiting 恢复）；
+      **不再**因为板面有 waiting 提交就把板上普通聊天自动接续成提交续作
+      （统一提问契约 §7）：没有显式 submissionId 的聊天就是板上普通聊天
+      （delivery=chat、resume=False）。旧 board_waiting 记录只保留只读兼容
+      （waiting 视图照常返回给前端展示），新问题只走答复接口；
+    * delivery 读取该提交的交付方式（board_submissions.delivery_kind；缺失按
+      plan）。注意 delivery 列是提交内容 JSON，不是交付方式；
     * 模型不能通过这里传入别的板面：所有身份都从服务端库核对。
     非法输入抛 ValueError（路由映射 400）；数据库错误如实抛出。
     """
@@ -2147,6 +2204,7 @@ def resolve_chat_binding(
             "submissionId": "",
             "topicId": "",
             "resume": False,
+            "delivery": "chat",
             "attempt": 1,
             "resolvedQuestionIds": (),
             "intentIds": (),
@@ -2170,10 +2228,9 @@ def resolve_chat_binding(
         resume = True
         waiting = get_waiting(conn, bid, submission_id=sid)
     else:
+        # 统一提问契约 §7：板上普通聊天不再自动接续 waiting 提交。waiting 视图仍然
+        # 读出来给前端展示（旧记录只读兼容），但它不改变本轮的绑定与交付方式。
         waiting = get_waiting(conn, bid)
-        if waiting is not None:
-            sid = waiting["submissionId"]
-            resume = True
     resolved: tuple[str, ...] = ()
     if sid and waiting is not None:
         resolved = tuple(
@@ -2216,12 +2273,18 @@ def resolve_chat_binding(
             (sid, *_RESUME_INTENT_STATUSES),
         ).fetchall()
         intents = tuple(str(row["id"]) for row in intent_rows)
+    # 交付方式（统一提问契约 §7）：显式绑定提交时以提交记录的 delivery_kind 为权威
+    # （缺失按 plan）；没有提交绑定的板上普通聊天是 chat。
+    delivery = "chat"
+    if sid:
+        delivery = submission_delivery_kind(conn, sid)
     return {
         "mode": MODE_INTERACTIVE,
         "boardId": bid,
         "submissionId": sid,
         "topicId": topic,
         "resume": resume,
+        "delivery": delivery,
         "attempt": attempt,
         "resolvedQuestionIds": resolved,
         "intentIds": intents,

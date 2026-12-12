@@ -327,7 +327,19 @@ class TurnContext:
     # 附加字段（Lead 按 getattr 兼容）：这次续作是第几次尝试（1 = 首次提交轮）。
     board_attempt: int = 1
     # 本轮由 board_wait_for_input 交付、由程序在轮末呈现一次的问题（Lead 接线写入）。
+    # 旧 board_waiting 路径只保留兼容读取；新问题走 ask_user（见下方字段）。
     board_delivered_questions: list[dict] = field(default_factory=list)
+    # 统一提问（契约 docs/ask-user-contract-20261212.md §6 / §7）：
+    # * board_delivery：本轮交付方式 chat / plan / execute（plan = 互动规划轮，
+    #   正文整段缓冲，成功提问只弹窗、成功提案只出卡）；
+    # * question_group_id / question_answers：本轮是问答续作轮时的程序事实
+    #   （问题组与原题答案，供续作消息与提示词使用；模型不可覆盖）；
+    # * paused_for_questions：轮末由 orchestrator 按 TurnResult 写入，TURN_END 用。
+    # 旧测试替身没有这些字段：所有读取方一律 getattr 兼容。
+    board_delivery: str = "chat"
+    paused_for_questions: bool = False
+    question_group_id: str = ""
+    question_answers: list[dict] = field(default_factory=list)
     # 程序轮次的展示事实（互动续作 / 互动提交轮）：由真实受理入口写入，模型不可覆盖。
     # 队列快照按 message_kind 脱敏 —— 内部指令正文（板面 / 提交 / 意图 / 授权版本）
     # 绝不进前端「待发送消息」面板；message 原文仍原样给模型与 journal。
@@ -1211,6 +1223,13 @@ class TurnManager:
         payload.update(self._end_facts(ctx))
         if ctx.final_verification:
             payload["verification"] = ctx.final_verification
+        # 统一提问（契约 §6）：本轮因为一组问题暂停时，把「是哪一组」如实带给前端，
+        # 并显式标出「等用户回答」。只增字段：普通轮不出现这两个键，旧前端忽略即可。
+        question_group_id = str(getattr(ctx, "question_group_id", "") or "")
+        if question_group_id:
+            payload["question_group_id"] = question_group_id
+        if bool(getattr(ctx, "paused_for_questions", False)):
+            payload["paused_for_questions"] = True
         # 系统核对注释（审计 F11：只追加字段，不改 final_content 的旧语义）。
         # ctx 上没显式给时，从服务层放进 result["turn"] 的 TurnResult 里取。
         annotation = ctx.final_annotation
