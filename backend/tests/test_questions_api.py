@@ -111,6 +111,8 @@ def test_pending_returns_waiting_group_without_internal_fields(
 def test_answer_saves_group_and_reports_continuation(client: TestClient, ctx, db_conn):
     group_id = _create_group(client)
     # 没有 B 的续作宿主方法：答案照样保存，续作如实返回失败 + 可重试。
+    # 集成后宿主方法真实存在（B 已实现），这里显式置空，保持本用例「宿主不可用」口径。
+    setattr(ctx, "start_question_continuation", None)
     assert getattr(ctx, "start_question_continuation", None) is None
 
     resp = client.post(
@@ -241,6 +243,9 @@ def test_decline_after_answer_is_409(client: TestClient, db_conn):
 
 def test_continuation_retry_starts_the_reserved_turn(client: TestClient, ctx, db_conn):
     group_id = _create_group(client)
+    # 集成后宿主方法真实存在：先置空让「回答」不启动续作（续作保持可重试），
+    # 再装回替身验证 continuation 重试入口确实放行一次。
+    setattr(ctx, "start_question_continuation", None)
     client.post(
         f"/api/questions/{group_id}/answers",
         json={"requestId": "req-1", "answers": ANSWERS},

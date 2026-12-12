@@ -911,6 +911,9 @@ def system_rules(mode_rules: str = "", *, include_policies: bool = True) -> str:
                 PROMPTS["TOPIC_POLICY"],
                 PROMPTS["MATERIAL_POLICY"],
                 PROMPTS["TOOL_RESULT_POLICY"],
+                # 统一提问政策：两种模式都要遵守（互动模式的呈现口径另见
+                # INTERACTIVE_POLICY）。固定政策段只在这里组装一次。
+                PROMPTS["ASK_USER_POLICY"],
             ]
         )
     return _join(parts)
@@ -1425,7 +1428,7 @@ PROMPTS.update({
 
 意图是待确认的工作目标，尚未确认时不执行真实板面改动，不把意图预览说成已经形成的成果。使用 board_propose_intents 或 board_update_intent 提出和更新意图。提出意图时可以给可选的 position 说明落点：用 relative 指向一张依据卡（side 取 right / left / below / above，gap 默认 24），把这张意图将创建或修改的卡放在它旁边；absolute 很少用。
 
-信息不足时使用 board_wait_for_input 记录必要问题，不创建板面问题卡或待补充草案卡。系统已将问题作为正常对话展示时，不再重复发送同一问题。用户回答后继续原提交；信息已补齐时，通过 resolved_question_ids 解除对应等待。
+信息不足时使用 ask_user 提出必要问题：问题由界面弹窗收集并整组提交，不创建板面问题卡或待补充草案卡，也不再用 board_wait_for_input 在对话里逐条展开提问。只有缺失内容会改变目标、材料范围或成果时才问，整组一次问清，不要为了确认而问。用户回答后继续原请求；提问成功时只呈现弹窗，board_propose_intents 成功时只出意图卡，不额外生成聊天正文。
 
 根据需要读取最新已保存且获准查看的卡片，必要时对照提交快照。没有取得的正文、图片或文件内容不能声称已经读取。普通选中、书签、阅读位置、卡片缩放和平移不自动构成新的工作请求；保存和编辑本身也不等于再次提交。
 
@@ -1591,6 +1594,34 @@ TOOL_DESCRIPTIONS.update({
     "dev_submit_tool": "提交 workspace 当前成果，提供 explanation，必要时用 definition 核对工作区一致性。按实际审批、测试和注册结果报告。保留可追溯工作与归档，不声称已经清空工作区。已放弃任务不能提交。",
     "declare_completion": "使用 task_id、实际返回的完整 version 和 claims 核对结论。claims 使用 test_passed、registered、usable。核对不通过时补齐缺失证据；注册与模拟测试不能冒充真实条件已经验证。",
 })
+
+# ============================================================================
+# 统一提问（ask_user）政策 —— 2026-12-12 契约 §6 / §9
+# ============================================================================
+# 口径：提问是**真实的信息缺口**导致的一种交付，而不是确认手段。
+# 只有「缺失的信息会改变目标、材料范围或最终成果」时才问；整组一次问清；
+# 不为确认、客套、已知信息或可自行从材料/工具获得的信息提问。
+# 工具说明进 TOOL_DESCRIPTIONS（同一个内容来源）；政策进 system_rules 的固定政策段，
+# 互动模式另有 INTERACTIVE_POLICY 说明「弹窗 / 意图卡」的呈现口径。
+PROMPTS.update({
+    "ASK_USER_TOOL_DESCRIPTION": """
+当缺失的信息会改变目标、材料范围或最终成果时，向用户提出一组问题，由界面弹窗整组收集答案。
+Questions：1..5 道题，可混排填空题（kind=text）与单选题（kind=choice，2..8 个选项，首版单选）。
+题干必须能独立读懂，不写序号式小标题，不用问题代替已经能自行取得的事实。
+不要为了确认、客套或重复已知信息提问；能自行读取材料或使用工具确认的，先确认再决定是否提问。
+提问成功后本轮到此结束，用户提交回答后会自动继续原请求；不要重复提问，也不要替用户作答。
+""".strip(),
+
+    "ASK_USER_POLICY": """
+提问只用于缺失的信息会改变目标、材料范围或最终成果的情况；缺失项能用工具或材料自行取得时，先自行取得。
+不要为了确认、客套、报备或让用户重复已知信息而提问；已有信息足够推进时就继续工作。
+一次问清整组关键项（1..5 道），不把同一件事拆成多轮追问，也不在已经提问后重复发送同一组问题。
+问题要具体、可回答，题干能独立读懂；选择题的选项互不重叠并覆盖真实可选方向。
+提问成功后本轮停在这里等用户整组提交；用户回答后继续原请求，信息仍不足时只问剩下的关键项。
+""".strip(),
+})
+
+TOOL_DESCRIPTIONS.update({"ask_user": PROMPTS["ASK_USER_TOOL_DESCRIPTION"]})
 
 DEV_GUIDE_SECTIONS.update({
     "flow": """

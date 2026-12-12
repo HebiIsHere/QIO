@@ -370,9 +370,20 @@ def _user_message_facts(ctx) -> tuple[str, dict | None]:
         allowed = (
             inherited_records.CONTENT_TYPE,
             inherited_submission.SUBMISSION_CONTENT_TYPE,
+            inherited_records.KIND_QUESTION_RESUME,
         )
         if inherited_type in allowed and inherited_raw:
             return inherited_type, dict(inherited_raw)
+    # 问答续作轮（契约 §6）：程序生成的续作消息按 question_resume 落库，
+    # 展示层不把它当普通用户消息；重试时按同一条程序事实重放。
+    resume = getattr(ctx, "question_resume_facts", None)
+    if isinstance(resume, dict) and str(resume.get("group_id") or "").strip():
+        from agent.interactive import records as question_records
+
+        return (
+            question_records.KIND_QUESTION_RESUME,
+            {question_records.QUESTION_RESUME_RAW_KEY: dict(resume)},
+        )
     facts = getattr(ctx, "board_intent_execution", None)
     if isinstance(facts, dict) and str(facts.get("record_key") or "").strip():
         from agent.interactive import records as intent_records
@@ -461,7 +472,11 @@ class TurnOrchestrator:
             app.approvals.set_context(turn_id=None, session_id=app.session_id)
             set_tool_nav_turn(None)
             clear_tool_navigation(ctx.turn_id)
-            self._finish_interactive_turn(ctx, failed=failed)
+            # 统一提问（契约 §6）：因一组问题暂停的轮次**不是结束**——不释放意图认领、
+            # 不按失败对账、不安排自动重试，否则会在等用户回答时自动开下一轮。
+            # 续作轮由 start_question_continuation 另行开轮。
+            if not bool(getattr(ctx, "paused_for_questions", False)):
+                self._finish_interactive_turn(ctx, failed=failed)
 
     async def _execute_turn(self, ctx) -> None:
         """阶段必须铺满时间轴（见 trace/phases.py）。
@@ -1600,6 +1615,11 @@ class TurnOrchestrator:
             blocks=plan.blocks,
             extra_sections=extra_sections,
         )
+        # 本轮交付方式（契约 §7）：plan / chat / execute。显式值优先；互动提交轮以
+        # 提交记录 delivery_kind 为权威（缺失按 plan）。它决定正文是否整段缓冲，
+        # 必须在构造 AgentLoop 之前算出来。
+        board_delivery = self._effective_board_delivery(ctx)
+        ctx.board_delivery = board_delivery
         # 话题申请桥：模型调用 switch_topic/create_topic 时先建申请（用户确认后
         # 执行原工具 → 重绑定 → 重建目标话题上下文 → 继续正式回答）。
         topic_application = self._build_topic_application(ctx, adapter, plan)
@@ -1633,6 +1653,9 @@ class TurnOrchestrator:
             media_parts=list(plan.media_parts or []),
             # 阶段三：互动轮允许「已保存意图 / 已记录等待」时不产生聊天回答。
             allow_no_answer=interactive_mode,
+            # 统一提问契约 §7：规划交付轮（plan）正文整段缓冲，成功提问只弹窗、
+            # 成功提案只出卡；chat / execute 保持既有交付行为。
+            board_delivery=board_delivery,
             # 工具执行前申请 / 确认恢复 / 上下文重装配（本轮契约 §2.3）
             topic_application=topic_application,
         )
@@ -1665,8 +1688,44 @@ class TurnOrchestrator:
             except Exception:  # noqa: BLE001 - 绑定失败时工具会拒绝，不拖垮整轮
                 board_token = None
                 logging.getLogger(__name__).warning("board runtime set failed", exc_info=True)
+        # 统一提问（契约 §6）：把本轮程序验证过的轮次 / 话题 / 模式 / 交付 / 板面 /
+        # 提交 / 原请求放进可信运行上下文；ask_user 只从这里取身份，模型不能自报。
+        question_token = None
+        try:
+            from agent.questions import runtime as _question_runtime
+
+            question_token = _question_runtime.set_question_turn(
+                _question_runtime.QuestionTurnContext(
+                    turn_id=ctx.turn_id,
+                    mode="interactive" if interactive_mode else "normal",
+                    topic_id=str(
+                        getattr(ctx, "bound_topic", None) or plan.topic or ""
+                    ),
+                    delivery=board_delivery,
+                    board_id=str(getattr(ctx, "board_id", "") or ""),
+                    submission_id=str(getattr(ctx, "board_submission_id", "") or ""),
+                    # 续作轮的原请求是问题组保存的原话，不是本轮内部指令正文。
+                    origin_message=str(
+                        getattr(ctx, "question_origin_message", None)
+                        or plan.user_text
+                        or ""
+                    ),
+                )
+            )
+        except Exception:  # noqa: BLE001 - 绑定失败时工具会拒绝，不拖垮整轮
+            question_token = None
+            logging.getLogger(__name__).warning(
+                "question runtime set failed", exc_info=True
+            )
         try:
             result = await loop.run(plan.user_text, initial_messages=initial_messages)
+            # 统一提问（契约 §6）：本轮因为一组问题暂停时，把事实写进 ctx
+            # （persist 抑制正文、TURN_END 带 awaiting 事实都读它）。
+            if bool(getattr(result, "paused_for_questions", False)):
+                ctx.paused_for_questions = True
+                ctx.question_group_id = str(
+                    getattr(result, "question_group_id", "") or ""
+                )
             # 阶段三：board_wait_for_input 写出的问题由程序在本轮呈现一次，
             # 不让模型第二次生成同一问题；允许无回答时把问题当作本轮交付内容。
             if interactive_mode:
@@ -1706,6 +1765,15 @@ class TurnOrchestrator:
             return None
         finally:
             ctx.loop = None
+            if question_token is not None:
+                try:
+                    from agent.questions import runtime as _question_runtime
+
+                    _question_runtime.reset_question_turn(question_token)
+                except Exception:  # noqa: BLE001 - 清理失败不影响终态
+                    logging.getLogger(__name__).warning(
+                        "question runtime reset failed", exc_info=True
+                    )
             if board_token is not None:
                 try:
                     from agent.interactive import runtime as _runtime
@@ -1714,6 +1782,46 @@ class TurnOrchestrator:
                 except Exception:  # noqa: BLE001 - 清理失败不影响终态
                     logging.getLogger(__name__).warning("board runtime reset failed", exc_info=True)
 
+
+    # -- 交付方式 / 提交通道（统一提问契约 §6 / §7）-------------------------
+
+    def _effective_board_delivery(self, ctx) -> str:
+        """本轮交付方式：plan / chat / execute（只按程序事实判断）。
+
+        * 显式 plan / execute 直接采用：提交受理轮由受理入口写 plan，
+          start_interactive_turn 写 execute；
+        * 普通模式一律 chat；
+        * 互动轮带提交绑定：以 board_submissions.delivery_kind 为权威
+          （缺失按 plan —— 历史提交都是规划轮）；
+        * 互动轮没有提交绑定（板上普通聊天）：chat。
+
+        注意：board_submissions.delivery 列是**提交内容 JSON**（迁移 35），
+        绝不是交付方式；交付方式只读 delivery_kind。
+        """
+        from agent.questions import models as question_models
+
+        explicit = str(getattr(ctx, "board_delivery", "") or "").strip()
+        if explicit in (
+            question_models.DELIVERY_PLAN,
+            question_models.DELIVERY_EXECUTE,
+        ):
+            return explicit
+        if str(getattr(ctx, "mode", "normal")) != "interactive":
+            return question_models.DELIVERY_CHAT
+        submission_id = str(getattr(ctx, "board_submission_id", "") or "")
+        if not submission_id:
+            return question_models.DELIVERY_CHAT
+        try:
+            from agent.interactive import submission as _submission
+
+            return _submission.submission_delivery_kind(self.app.conn, submission_id)
+        except Exception as exc:  # noqa: BLE001 - 读不到时按规划轮（不发布正文更安全）
+            import logging as _logging
+
+            _logging.getLogger(__name__).warning(
+                "read submission delivery_kind failed: %s", exc
+            )
+            return question_models.DELIVERY_PLAN
 
     # -- 话题申请：确认后的重绑定与上下文重装配（本轮契约 §2.3/§3.5）--------
 
@@ -2207,11 +2315,24 @@ class TurnOrchestrator:
         #   也不得把过程说明当正式回答落库。
         # B 的 TurnResult 新增 formal_answer 字段；字段不存在时按旧行为（True）处理。
         formal_answer = bool(getattr(result, "formal_answer", True))
+        # 统一提问暂停（契约 §6）与规划交付限制（契约 §7）：
+        # * 暂停轮不落正式回答（用户看到的只有弹窗，回答交给续作轮）；
+        # * 成功提问 / 成功提案的规划轮正文已被 loop 丢弃，这里同样不落库 ——
+        #   两处同时抑制，刷新历史也读不到正文。
+        paused_for_questions = bool(getattr(result, "paused_for_questions", False))
+        delivery_body_suppressed = bool(
+            getattr(result, "delivery_body_suppressed", False)
+        )
         interactive_no_reply = (
             getattr(ctx, "mode", "normal") == "interactive"
             and not (getattr(result, "final_content", "") or "").strip()
         )
-        if not formal_answer or interactive_no_reply:
+        if (
+            paused_for_questions
+            or delivery_body_suppressed
+            or not formal_answer
+            or interactive_no_reply
+        ):
             ctx.final_verification = None
             app.bindings.mark_write_closed(ctx.turn_id)
             anchor = app.conn.execute(
@@ -2223,10 +2344,15 @@ class TurnOrchestrator:
                 if anchor is not None
                 else getattr(ctx, "bound_fragment_id", None)
             )
-            ctx.trace.write(
-                "messages",
-                "interactive_no_reply" if interactive_no_reply else "no_formal_answer",
-            )
+            if paused_for_questions:
+                message_label = "question_paused"
+            elif delivery_body_suppressed:
+                message_label = "delivery_body_suppressed"
+            elif interactive_no_reply:
+                message_label = "interactive_no_reply"
+            else:
+                message_label = "no_formal_answer"
+            ctx.trace.write("messages", message_label)
             return final_topic
         # R17-A（契约 §2.5）：普通正式回答改走冻结的统一保存入口（answer_key 身份、
         # 唯一性、共享暂存收口都在它内部完成；签名冻结，D 负责真实实现）。这里只
