@@ -103,6 +103,7 @@
 - 前端全量：`cd frontend; npm test` → **688 files / 6275 tests passed**，exit 0；`npx vue-tsc --noEmit` → **exit 0**。
 - 文档一致性：`python scripts/check_docs.py` → 通过。
 - 唯一 CI：在 `667f1336` 上 push 集成分支**一次**触发，run **[48957242908](https://github.com/HebiIsHere/QIO/actions/runs/48957242908)**（`push`，ref `integration/terminology-20261212`，SHA `667f13362c3476bcc00ef1ad40312446ca09831f`），结果 **success（10/10 job）**：`ci dedup preflight`、`docs consistency`、`backend (py3.11)`、`backend (py3.12)`、`backend (windows-latest)`、`frontend`、`rust (ubuntu-24.04)`、`rust (windows-latest)`、`frozen worker (windows)`、`install e2e (windows-latest)`。未手动派发、未开 PR、未重跑、未合并 main；推送后只监控这一次运行。
+- 最终分支 tip 是在 `667f1336` 之上的 docs-only 回填提交（本报告与 `docs/status.md`），以 `[skip ci]` 推送，未触发第二次 CI；代码与受测 / CI 的 `667f1336` 完全相同，回填只改文档。
 
 ## 7. 已知边界
 
