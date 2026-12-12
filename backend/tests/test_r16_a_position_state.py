@@ -149,9 +149,10 @@ def _request_transition(
 
 
 def test_migration_83_84_registered_and_required_objects() -> None:
-    # R29 追加 85/87 后补偿版本推进到 88；本用例检查的是「版本=max 迁移版本」这条契约，
-    # 不是把某个历史数字写死。position_state / navigation_commands 仍由补偿 88 覆盖。
-    assert SCHEMA_VERSION == COMPENSATION_VERSION == 88 == max(t for t, _ in MIGRATIONS)
+    # 本用例检查的是「版本=max 迁移版本、补偿=最新版本」这条契约，不把历史数字写死
+    # （后续迁移会继续推进；position_state / navigation_commands 由当前补偿迁移覆盖）。
+    latest = max(t for t, _ in MIGRATIONS)
+    assert SCHEMA_VERSION == COMPENSATION_VERSION == latest > 83
     for table in ("position_state", "navigation_commands"):
         assert table in REQUIRED_OBJECTS["tables"]
     for column in (

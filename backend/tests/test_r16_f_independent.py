@@ -213,13 +213,14 @@ def _apply_or_exc(service, transition):
 
 
 def test_migration_83_84_create_frozen_objects(tmp_path):
-    assert SCHEMA_VERSION == 88, "SCHEMA_VERSION 应为 88（§14.9：补偿版本=max 迁移版本）"
-    assert COMPENSATION_VERSION == 88, "COMPENSATION_VERSION 应为 88"
+    # §14.9：补偿版本=max 迁移版本；这里不写死历史版本号（迁移会继续推进）。
+    latest = max(t for t, _ in MIGRATIONS)
+    assert SCHEMA_VERSION == COMPENSATION_VERSION == latest > 83
     conn = connect(tmp_path / "m83.db")
     version = apply_migrations(conn)
-    assert version == 88
+    assert version == SCHEMA_VERSION
     row = conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()
-    assert int(row["v"]) == 88
+    assert int(row["v"]) == SCHEMA_VERSION
     assert _table_exists(conn, "position_state")
     assert _table_exists(conn, "navigation_commands")
 
