@@ -2168,7 +2168,72 @@ MIGRATIONS.append(
     )
 )
 
+# ── 统一提问（2026-12-12）：问题组持久化 + 提交交付方式（迁移 89/90）──────────
+# 契约见 docs/ask-user-contract-20261212.md §3；读写唯一入口是 agent/questions/service.py。
+#
+# 为什么单独一张表：待答门禁是**实例级全局**状态，必须能跨重启、跨重连、跨页面读取；
+# 只放在内存里，刷新或重启后「有一组问题在等回答」这件事就没了，门禁会静默失效。
+#
+# board_submissions 的**交付方式**列。契约原文写的是 delivery，但 board_submissions
+# 从迁移 35 起就有一个 delivery 列，存的是「这次提交交付了什么」的 JSON 载荷
+# （submission._record_submission 用 models.dumps(delivery) 写入、interactive_store
+# 读出当 JSON 用）。同名重用会被 _apply_statements 的「列已存在就跳过」静默吞掉，
+# 强行写还会把历史提交的 JSON 覆盖成 'plan' —— 所以新列叫 delivery_kind：
+#   plan=板面提交的规划交付（历史行默认值）｜chat=板上普通聊天｜execute=已确认意图执行。
+# 该偏差已报主智能体裁决（2026-12-12）。
+_QUESTION_GROUP_DDL: list[str] = [
+    """
+    CREATE TABLE IF NOT EXISTS question_groups (
+        id                      TEXT PRIMARY KEY,
+        instance_id             TEXT NOT NULL,
+        turn_id                 TEXT NOT NULL,
+        topic_id                TEXT NOT NULL DEFAULT '',
+        mode                    TEXT NOT NULL CHECK (mode IN ('normal','interactive')),
+        delivery                TEXT NOT NULL CHECK (delivery IN ('chat','plan')),
+        board_id                TEXT NOT NULL DEFAULT '',
+        submission_id           TEXT NOT NULL DEFAULT '',
+        origin_message          TEXT NOT NULL DEFAULT '',
+        intro                   TEXT NOT NULL DEFAULT '',
+        questions               TEXT NOT NULL DEFAULT '[]',
+        answers                 TEXT NOT NULL DEFAULT '[]',
+        state                   TEXT NOT NULL DEFAULT 'waiting'
+                                CHECK (state IN ('waiting','answered','declined')),
+        answer_request_id       TEXT NOT NULL DEFAULT '',
+        decline_request_id      TEXT NOT NULL DEFAULT '',
+        continuation_turn_id    TEXT NOT NULL DEFAULT '',
+        continuation_state      TEXT NOT NULL DEFAULT 'none',
+        continuation_error      TEXT NOT NULL DEFAULT '',
+        continuation_claimed_at TEXT NOT NULL DEFAULT '',
+        created_at              TEXT NOT NULL,
+        updated_at              TEXT NOT NULL,
+        answered_at             TEXT NOT NULL DEFAULT '',
+        declined_at             TEXT NOT NULL DEFAULT ''
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_question_groups_state ON question_groups(state, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_question_groups_turn ON question_groups(turn_id)",
+    "CREATE INDEX IF NOT EXISTS idx_question_groups_instance ON question_groups(instance_id, state)",
+    "ALTER TABLE board_submissions ADD COLUMN delivery_kind TEXT NOT NULL DEFAULT 'plan'",
+]
+
+# 只追加迁移 89：新表 + 3 个索引 + board_submissions.delivery 列。
+MIGRATIONS.append((89, list(_QUESTION_GROUP_DDL)))
+
+# 补偿入口（新，90）：补偿 88 的全部语句 + 迁移 89 的建对象语句。
+# 与 66/68/70/72/74/76/78/80/82/84/86/88 同口径：纯追加 DDL
+# （CREATE TABLE/INDEX IF NOT EXISTS + ADD COLUMN）；「版本已登记但对象缺失」的存量库
+# 由 migrate.verify_required_objects 重放这里补齐，不改任何数据行。
+MIGRATIONS.append(
+    (
+        90,
+        _dedupe_statements(
+            [stmt for target, stmts in MIGRATIONS if target == 88 for stmt in stmts]
+            + list(_QUESTION_GROUP_DDL)
+        ),
+    )
+)
+
 SCHEMA_VERSION = MIGRATIONS[-1][0]
-# R29：补偿版本 = max(MIGRATIONS 版本)（与 76/78/80/82/84 同口径）。
-COMPENSATION_VERSION = 88
+# 统一提问：补偿版本 = max(MIGRATIONS 版本)（与 76/78/80/82/84/86/88 同口径）。
+COMPENSATION_VERSION = 90
 
