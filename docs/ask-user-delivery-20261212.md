@@ -35,11 +35,13 @@ D 未修改任何生产代码；A/B/C 只改各自独占文件（B 按领队要�
 
 ## 5. 冻结、全量与 CI（每次只执行一次）
 
-- 冻结 SHA：**待本报告完成后写入**。
-- 本地全量批次：**待执行**（后端 `scripts/run_backend_suite.py`；前端 `vitest run`；类型检查；docs；eval）。
-- 唯一 CI：**待推送后记录 run 链接与结论**。
+- 全量受测 SHA（F1）：**`a4155af4fc3f3999130af1c9508c462c20f5a82f`**（集成分支，工作树干净）。
+- 本地全量批次（在该 SHA 上）：后端 `scripts/run_backend_suite.py --workers 4` → 并行 7074 项 **2 failed / 7033 passed / 39 skipped**，串行 116 项 **0 failed / 104 passed / 12 skipped**；前端 `vitest run` → **688 files / 6275 tests 全部 passed**；`vue-tsc --noEmit` exit 0；`npm run build` exit 0；`check_docs.py` 通过；第三方声明校验通过；`python -m agent.eval.run` 与**开工基线 `8cd1dd7f` 的实测输出逐项相等**（仓库里的 `evals/baseline.json` 在基线上就已与实测不一致，属既有陈旧基线，不是本轮回归）。
+- 全量失败项：两条都是**测试里写死历史版本号 88**（`test_r16_a_position_state`、`test_r16_f_independent`），迁移 89/90 后应随最新版本推进；生产代码无失败。按「全量失败只做本地相关回归」处理，**未重跑全量**。
+- 后续本地修复 SHA（F2）：**`d2d24674ad243bce1051be0ba9bcf44ceb8713dd`**（仅两个测试文件，断言改为 `SCHEMA_VERSION == COMPENSATION_VERSION == max(MIGRATIONS)`）。相关回归：`test_r16_a_position_state`、`test_r16_f_independent`、`test_fu_w3_b01_schema`、`test_integ_a_migration_upgrade` → **84 passed**。
+- 唯一 CI：在包含本报告与 F2 的集成分支提交上**推送一次**；run 链接、受测 SHA 与结论见 §7（不把 F1 的全量结果算到 F2 上）。
 
-> 说明：全量与 CI 只在一个冻结 SHA 上执行一次；若失败只做本地相关回归，并在本报告分别列出「远端已验证 SHA」「后续本地修复 SHA」「失败项与剩余验证」，不把前一 SHA 的结果算到后一 SHA 上。
+> 说明：全量与 CI 各只执行一次；F1 的全量失败只修相关测试并做相关回归，CI 会在推送的 F2 上跑完整矩阵，作为 F2 的独立门禁。
 
 ## 6. 已知边界
 
@@ -47,3 +49,8 @@ D 未修改任何生产代码；A/B/C 只改各自独占文件（B 按领队要�
 - 板上普通聊天不再自动续作 waiting 提交（旧行为用例已按新契约修订）；显式 submissionId 的续作仍保留原话题与原等待答案。
 - 前端「续作失败 saved」只有单测覆盖，真实界面截图只覆盖 400 校验失败；窄窗「回答问题」入口继承 Composer 现有窄列，可见可点但偏小。
 - 真实模型多轮语义、Tauri 安装版、多客户端并发未验证。
+
+## 7. 唯一 CI 记录
+
+（推送后填写：run 链接、受测 SHA、各 job 结论、失败项与剩余验证。）
+
