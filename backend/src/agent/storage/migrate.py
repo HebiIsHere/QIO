@@ -182,6 +182,10 @@ REQUIRED_OBJECTS: dict[str, tuple[str, ...]] = {
         "topic_boards",
         "interactive_card_archives",
         "interactive_message_card_refs",
+        # 统一提问（迁移 89）：问题组持久化。缺表时待答门禁在重启 / 重连后静默失效
+        # （「有一组问题在等回答」这件事没了），只有「回答」或「不回答」能解除门禁；
+        # 补偿迁移 90 里有对应 CREATE TABLE / INDEX。
+        "question_groups",
     ),
     "columns": (
         "turn_journal.owner_instance_id",
@@ -300,6 +304,11 @@ REQUIRED_OBJECTS: dict[str, tuple[str, ...]] = {
         "topic_answer_runs.staged_answer",
         "topic_answer_runs.staged_at",
         "topic_answer_runs.staged_model",
+        # 统一提问（迁移 89）：板面提交的交付方式（plan / chat / execute）。它是**追加列**，
+        # 列丢了补偿 90 的 ADD COLUMN 补得回来；历史行按默认值 plan 读取。
+        # 注意：名字是 delivery_kind 而不是契约初稿里的 delivery —— 后者从迁移 35 起
+        # 就是「提交交付内容」的 JSON 列，同名重用会覆盖历史数据（偏差已报主智能体）。
+        "board_submissions.delivery_kind",
     ),
     "indexes": (
         "idx_instances_heartbeat",
@@ -371,6 +380,11 @@ REQUIRED_OBJECTS: dict[str, tuple[str, ...]] = {
         "idx_card_archives_card",
         "idx_message_card_refs_message",
         "idx_message_card_refs_archive",
+        # 统一提问（迁移 89）：待答组的按状态取（含排序）/ 按轮次查 / 按实例归属查。
+        # 补偿迁移 90 里有对应 CREATE INDEX。
+        "idx_question_groups_state",
+        "idx_question_groups_turn",
+        "idx_question_groups_instance",
     ),
 }
 

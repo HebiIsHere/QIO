@@ -586,6 +586,25 @@ def create_app(
             logging.getLogger(__name__).warning(
                 "interactive startup recovery failed", exc_info=True
             )
+        # 2b) 统一提问（契约 §3）：接管其它实例遗留的 waiting 组（门禁与读取继续有效），
+        #     把进程退出时卡在 starting 的续作改成 failed/interrupted（答案保留、可重试）。
+        #     必须在应用可服务之前完成：门禁读的就是这些行，晚一步就可能放行一条新消息。
+        try:
+            from agent.questions import service as _questions_service
+
+            report = _questions_service.recover(ctx.conn, instance_id=instance_id)
+            if report.get("takenOver") or report.get("interrupted"):
+                logging.getLogger(__name__).info(
+                    "统一提问启动恢复：%s",
+                    {
+                        "takenOver": report.get("takenOver"),
+                        "interrupted": report.get("interrupted"),
+                    },
+                )
+        except Exception:  # noqa: BLE001 - 恢复失败不该让应用起不来
+            logging.getLogger(__name__).warning(
+                "统一提问启动恢复失败", exc_info=True
+            )
         # 3) R9：清理上次进程留下的解析临时文件（有生命周期，不是永久副本）。
         try:
             removed = ctx.tempfiles.sweep()
@@ -2722,6 +2741,15 @@ def create_app(
                     "bound_attachment_ids": list(facts["attachment_ids"]),
                     "receipt": facts,
                 }
+        # 统一提问（契约 §5）：待答门禁是**实例级全局**的，不是按话题/页码。
+        # 检查点必须在「同一 client_request_id 去重命中之后」（重试已受理的请求要照常
+        # 拿回执）、且在任何新 turn / 依据快照 / 附件准备之前 —— 否则被拦的请求已经
+        # 创建了 turn 或复制了附件。收起弹窗、切页、切话题、重连都不能解除门禁。
+        _question_gate = questions_service.active_gate(
+            ctx.conn, instance_id=instance_id
+        )
+        if _question_gate is not None:
+            raise _question_gate_error(_question_gate)
         # R17 §2.1（冻结接缝）：受理这一刻冻结完整依据快照并交给 TurnManager；A 的
         # reserve(basis=...) 记录后按受理依据链做 CAS，旧排队轮次不得用最新位置回填。
         basis = _submission_basis(ctx)
@@ -3166,6 +3194,13 @@ def create_app(
                 status_code=409,
                 detail="这一条不在「未执行」状态（可能已经执行完成或已经被处理过），不能重发",
             )
+        # 统一提问（契约 §5）：重发会产生一条**新轮次**，待答期间同样必须被拦；
+        # 检查放在这里（任何附件预检 / 预留 / claim 之前），被拦的重发不消费 claim。
+        _question_gate = questions_service.active_gate(
+            ctx.conn, instance_id=instance_id
+        )
+        if _question_gate is not None:
+            raise _question_gate_error(_question_gate)
         # 附件（§1.2）：重发按**原来那一轮**的清单重新归属（retry_of_turn_id=原轮），
         # 所以原轮附件可以克隆复用。预检必须在 claim **之前**：被拒绝的重发不消费 claim。
         retry_ids = attachments.retry_attachment_ids(turn_id)
@@ -4523,6 +4558,131 @@ def create_app(
             # 回显用户批准时改过的内容（前端据此确认「新建的是改过之后的名字」）。
             response["edits"] = edits
         return response
+
+    # -- 统一提问（ask_user 契约 §5）----------------------------------------
+    # 待答是**实例级全局**状态：只有「提交回答成功」或「明确不回答」能解除门禁。
+    # 数据读写全部走 agent/questions/service.py（唯一 SQL 入口），这里只做 HTTP 形状、
+    # 事件发布与错误码映射；续作轮由 ctx.start_question_continuation（B 实现）负责，
+    # 本文件绝不自己创建 turn。
+    from agent.questions import models as question_models
+    from agent.questions import service as questions_service
+    from agent.questions.models import QuestionValidationError as _QuestionValidationError
+    from agent.questions.service import QuestionStateError as _QuestionStateError
+
+    def _question_http_error(exc: _QuestionStateError) -> HTTPException:
+        """状态冲突 / 未知组 → 404 或 409（契约 §5 的错误码，绝不改写成 500）。"""
+        detail: dict = {"error": exc.code, "reason": exc.message}
+        if exc.code == question_models.CODE_QUESTION_NOT_FOUND:
+            return HTTPException(status_code=404, detail=detail)
+        group = exc.group
+        if group is not None:
+            # 契约 §5：冲突带上 state / questionGroupId 就够 —— 题目不会变，前端
+            # 需要的是「这一组现在是什么状态」，不需要再下发一遍 questions。
+            detail["questionGroupId"] = group.group_id
+            detail["state"] = group.state
+        return HTTPException(status_code=409, detail=detail)
+
+    def _question_gate_error(gate: dict) -> HTTPException:
+        """待答门禁的 409（形状由 service 统一给出，三个入口共用一份）。"""
+        return HTTPException(
+            status_code=409, detail=questions_service.gate_payload(gate)
+        )
+
+    async def _publish_question_change(result: dict) -> None:
+        """状态变了才发 QUESTIONS_CHANGED；事件只带四个事实，前端据此重新读取。"""
+        change = result.pop("change", None)
+        if isinstance(change, dict) and change:
+            await bus.publish(make_event(EventType.QUESTIONS_CHANGED, change))
+
+    @app.get("/api/questions/pending")
+    async def questions_pending() -> dict:
+        """待答视图（只读、不写库）。
+
+        pending = 唯一 waiting 组（实例级门禁）；retryable = 最近一个已答但续作还没
+        放行的组（刷新 / 换设备后仍能看到「重试」入口）。revision 是持久化的变更代次。
+        """
+        pending = questions_service.pending_group(ctx.conn, instance_id=instance_id)
+        pending_public = None
+        if pending is not None and pending.get("group", {}).get("state") == question_models.GROUP_WAITING:
+            pending_public = pending["group"]
+        return {
+            "ok": True,
+            "pending": pending_public,
+            "retryable": questions_service.retryable_group(
+                ctx.conn, instance_id=instance_id
+            ),
+            "revision": questions_service.revision(ctx.conn),
+        }
+
+    @app.post("/api/questions/{group_id}/answers")
+    async def answer_questions(group_id: str, body: dict | None = None) -> dict:
+        """提交整组答案（契约 §5）：答案先保存，续作失败也返回 200 + 可重试事实。"""
+        payload = body if isinstance(body, dict) else {}
+        starter = getattr(ctx, "start_question_continuation", None)
+        try:
+            result = questions_service.submit_answers(
+                ctx.conn,
+                group_id,
+                answers=payload.get("answers"),
+                request_id=str(payload.get("requestId") or ""),
+                start_continuation=starter,
+            )
+        except _QuestionValidationError as exc:
+            # 零写入：逐题原因原样带出，前端按 code 定位到具体那一道题。
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "error": exc.code,
+                    "errors": exc.errors,
+                    "reason": exc.message,
+                },
+            ) from exc
+        except _QuestionStateError as exc:
+            raise _question_http_error(exc) from exc
+        await _publish_question_change(result)
+        return result
+
+    @app.post("/api/questions/{group_id}/decline")
+    async def decline_questions(group_id: str, body: dict | None = None) -> dict:
+        """明确不回答（契约 §5）：waiting → declined，幂等；已答后拒答 409。"""
+        payload = body if isinstance(body, dict) else {}
+        try:
+            result = questions_service.decline_group(
+                ctx.conn, group_id, request_id=str(payload.get("requestId") or "")
+            )
+        except _QuestionStateError as exc:
+            raise _question_http_error(exc) from exc
+        await _publish_question_change(result)
+        return result
+
+    @app.post("/api/questions/{group_id}/continuation")
+    async def retry_question_continuation(group_id: str, body: dict | None = None) -> dict:
+        """已保存答案后续作失败的重试入口（不重写答案，契约 §5）。
+
+        响应同时给出续作段（ok/state/turnId/code/reason/retryable）与组事实：
+        前者是契约说的「同 answers 的 continuation 段」，后者让前端不必再读一次。
+        """
+        payload = body if isinstance(body, dict) else {}
+        starter = getattr(ctx, "start_question_continuation", None)
+        try:
+            result = questions_service.retry_continuation(
+                ctx.conn,
+                group_id,
+                request_id=str(payload.get("requestId") or ""),
+                start_continuation=starter,
+            )
+        except _QuestionStateError as exc:
+            raise _question_http_error(exc) from exc
+        await _publish_question_change(result)
+        continuation = result["continuation"]
+        return {
+            **continuation,
+            "questionGroupId": result["questionGroupId"],
+            "replayed": result["replayed"],
+            "continuation": continuation,
+            "group": result["group"],
+            "revision": result["revision"],
+        }
 
     # -- test-only event publish ------------------------------------------
     # 只在开发模式注册（生产构建里这条路由根本不存在），且同样要求会话认证。
