@@ -86,8 +86,11 @@ ALTER TABLE board_submissions ADD COLUMN delivery_kind TEXT NOT NULL DEFAULT 'pl
   不落在 submission 上）｜`execute`（已确认意图执行）。规划交付在提交受理时写入，续作/重试继承。
   `delivery` 旧列保持原 JSON 语义，**任何新代码不得读写它当作交付方式**。
 * `instance_id` 用 `AppContext.instance_id`（服务端运行信息归属）。启动时 `recover()`：
-  其它实例遗留的 `waiting` 组归属到本实例（门禁与读取继续有效）；`starting` 的续作改为
-  `failed/interrupted`，可重试。
+  其它实例遗留的 `waiting` 组归属到本实例（门禁与读取继续有效）；其它实例遗留的
+  「answered 且可重试续作」组也一并接管（否则重启后「重试」入口消失）；`starting` 的
+  续作改为 `failed/interrupted`，可重试。
+* 事件分类：`QUESTIONS_CHANGED` 归入 `api/bus.py` 的 `CRITICAL_EVENTS`（既有守卫要求
+  每个事件类型必须归类；关键事件丢失后仍有 RESYNC → `GET /api/questions/pending` 兜底）。
 
 ## 4. 共享 Python 契约
 
@@ -110,6 +113,11 @@ submit_answers(conn, group_id, *, answers, request_id,
 decline_group(conn, group_id, *, request_id) -> dict
 retry_continuation(conn, group_id, *, request_id, start_continuation) -> dict
 recover(conn, *, instance_id) -> dict
+# A 另提供（B 可复用，最小集合）：
+change_fact(group) -> dict                     # QUESTIONS_CHANGED 载荷
+gate_payload(group) -> dict                    # 409 detail 唯一形状
+mark_continuation_turn(conn, group_id, turn_id) -> bool  # activate 前落续作轮 id
+revision(conn) -> int                          # 持久化变更代次
 ```
 
 续作回调的宿主方法冻结为 `AppContext.start_question_continuation(group: QuestionGroup) -> dict`
