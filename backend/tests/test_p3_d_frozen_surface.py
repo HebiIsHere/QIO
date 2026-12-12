@@ -48,10 +48,12 @@ def test_interactive_policy_exists_and_contains_hard_rules():
     assert isinstance(text, str) and text.strip()
     for phrase in (
         "意图身份、对象版本、查看权限和授权范围，以程序提供的可信数据为准",
-        "使用 board_wait_for_input 记录必要问题",
-        "系统已将问题作为正常对话展示时，不再重复发送同一问题",
-        "用户回答后继续原提交",
-        "通过 resolved_question_ids 解除对应等待",
+        # 统一提问（ask_user）取代 board_wait_for_input 的对话内提问展示路径：
+        # 冻结面随之改为新政策的稳定短语（契约 docs/ask-user-contract-20261212.md §9）。
+        "使用 ask_user 提出必要问题",
+        "问题由界面弹窗收集并整组提交",
+        "用户回答后继续原请求",
+        "只有缺失内容会改变目标、材料范围或成果时才问",
         "实质扩大目标、对象、数量、成本或影响时，更新意图并重新确认",
         "保存和编辑本身也不等于再次提交",
         "已经完成的步骤和有用成果应保留",
