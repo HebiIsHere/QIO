@@ -651,6 +651,42 @@ async def test_reference_same_card_multiple_versions_keep_each_note(
     assert all(item["note_scope"] == "卡片引用说明" for item in items.values())
 
 
+async def test_reference_mixed_references_and_card_ids_merge_same_read_version(
+    db_conn: sqlite3.Connection, svc: AttachmentService
+) -> None:
+    """references 与 card_ids 指向同一读取版本：只算一条引用，原说明不被空值覆盖。"""
+    board_id = BOARD + "_mixed_reference"
+    state = _save(db_conn, [_text_card()], board_id=board_id)
+    version = int(state["cards"][0]["version"])
+    _message(db_conn)
+    tools = _tools(db_conn, svc)
+    with _bound(board_id=board_id):
+        read = await tools["board_read_cards"].run(card_ids=["c_text"])
+        result = await tools["reference_board_cards"].run(
+            references=[
+                {"card_id": "c_text", "version": version, "note": "引用说明"}
+            ],
+            card_ids=["c_text"],
+            note=REFERENCE_NOTE,
+        )
+
+    # 本轮只读了这一版：显式版本与省略版本解析到同一读取事实。
+    assert version == 1
+    assert read.data["cards"][0]["version"] == version
+    assert result.ok is True, result.error
+    # 一条读取事实只回一条回执；references + card_ids 不是两次引用。
+    assert len(result.data["items"]) == 1
+    assert result.data["count"] == 1
+    assert len(result.data["refs"]) == 1
+    item = result.data["items"][0]
+    assert item["cardId"] == "c_text"
+    assert item["cardVersion"] == version
+    # card_ids 没有说明，不能把 references 的原说明挤成空串。
+    assert item["note"] == "引用说明"
+    assert item["note_scope"] == "卡片引用说明"
+    assert result.data["note"] == REFERENCE_NOTE
+
+
 async def test_board_read_cards_latest_follows_bound_submission_basis(
     db_conn: sqlite3.Connection, svc: AttachmentService
 ) -> None:

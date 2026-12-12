@@ -1211,6 +1211,33 @@ def _resolve_reference_candidate(
     }
 
 
+def _merge_reference_candidates(
+    candidates: list[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """把指向**同一个读取事实**的请求并成一条（只按解析后的读取版本识别）。
+
+    references 显式版本与 card_ids 省略版本会解析到同一份读取账本事实：那是同一次
+    引用，不是两次。合并键 = 解析后的卡片 ID + 实际读取版本 + 版本来源；说明保留
+    首个非空原文，重复项的空说明不得覆盖已有说明。
+    """
+    merged: list[dict[str, Any]] = []
+    index_by_fact: dict[tuple[str, int, str], int] = {}
+    for candidate in candidates:
+        key = (
+            str(candidate.get("card_id") or ""),
+            _fact_int(candidate.get("card_version")),
+            str(candidate.get("version_source") or ""),
+        )
+        position = index_by_fact.get(key)
+        if position is None:
+            index_by_fact[key] = len(merged)
+            merged.append(dict(candidate))
+            continue
+        if not merged[position].get("note") and candidate.get("note"):
+            merged[position]["note"] = str(candidate.get("note"))
+    return merged
+
+
 def _reference_failure_message(error: Mapping[str, Any]) -> str:
     """把解析失败翻译成一句可执行的中文（不暴露内部结构）。"""
     code = str(error.get("code") or "")
@@ -1337,6 +1364,9 @@ class ReferenceBoardCardsTool(_BoardTool):
                 data={"board_id": board_id, "zero_writes": True},
             )
         # 4. 用**冻结的读取快照**归档 + 挂载（不读当前板面；同一张卡多个版本各自归档）。
+        #    先合并指向同一个读取事实的请求：references 显式版本与 card_ids 省略版本
+        #    解析到同一条读取账本记录时只引用一次（逐卡说明取首个非空原文）。
+        resolved = _merge_reference_candidates(resolved)
         snapshots = [
             {
                 "card": candidate["card"],
