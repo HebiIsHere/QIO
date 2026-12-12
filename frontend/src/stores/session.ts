@@ -8039,11 +8039,13 @@ const sessionStoreDefinition = defineStore("session", {
          * 于是重试轮 0 附件、界面却还显示着标签）。
          */
         /**
-         * 程序轮（板面提交 / 意图续作）的 user 消息原文是内部指令：重试时乐观消息
-         * 沿用原类型，界面才不会先把它当用户气泡显示一遍。
+         * 程序轮（板面提交 / 意图续作 / 问答续作）的 user 消息原文是内部指令：
+         * 重试时乐观消息沿用原类型，界面才不会先把它当用户气泡显示一遍。
          */
         const programKind =
-          source?.contentType === "board_submission" || source?.contentType === "intent_execution"
+          source?.contentType === "board_submission" ||
+          source?.contentType === "intent_execution" ||
+          source?.contentType === "question_resume"
             ? source.contentType
             : null;
         const ok = await this.send(text, source?.attachmentIds, source?.attachments, {

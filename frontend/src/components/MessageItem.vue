@@ -76,7 +76,8 @@ const intentExecution = computed(() =>
 /**
  * 程序生成的消息（R5 / 2026-12-10 实测返修）。
  *
- * 互动提交轮（board_submission）与意图续作轮（intent_execution）的 user 消息正文是
+ * 互动提交轮（board_submission）、意图续作轮（intent_execution）与问答续作轮
+ * （question_resume，正文是原请求 + 答案的内部指令）的 user 消息正文是
  * **程序内部提示**（板面 id / 提交 id / 意图 id / 尝试次数 / 授权版本），不是用户说的话：
  * - 有服务端 intent_execution 展示对象的记录仍交给 IntentExecutionMessage（状态与经过）；
  * - 没有展示对象（或板面提交）时**绝不回退成用户气泡**，统一用 InternalProgramMessage
@@ -86,6 +87,8 @@ const intentExecution = computed(() =>
 const programMessageKind = computed<ProgramMessageKind | null>(() => {
   if (props.message.contentType === "board_submission") return "board_submission";
   if (props.message.contentType === "intent_execution") return "intent_execution";
+  // 问答续作轮：正文是「原请求 + 答案」的内部指令，绝不能在聊天区当用户消息展示。
+  if (props.message.contentType === "question_resume") return "question_resume";
   return null;
 });
 
