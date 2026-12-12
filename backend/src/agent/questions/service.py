@@ -90,16 +90,25 @@ def _conflict(conn: Any, group_id: str, request_id: str) -> QuestionStateError:
     )
 
 
-def change_fact(group: QuestionGroup) -> dict[str, Any]:
-    """一条 QUESTIONS_CHANGED 事件的事实（契约 §8；路由 `ctx.bus.publish` 用它）。
+def change_fact(group: QuestionGroup | dict[str, Any]) -> dict[str, Any]:
+    """一条 QUESTIONS_CHANGED 事件的事实（契约 §8；路由与 B 的工具共用一份）。
 
+    接受 QuestionGroup 或它的 public() 形状（create_group 返回的就是 public）。
     只带前端据此重新读取所需的四个事实；权威状态永远来自 GET /api/questions/pending。
     """
+    if isinstance(group, QuestionGroup):
+        return {
+            "questionGroupId": group.group_id,
+            "state": group.state,
+            "mode": group.mode,
+            "delivery": group.delivery,
+        }
+    public = dict(group or {})
     return {
-        "questionGroupId": group.group_id,
-        "state": group.state,
-        "mode": group.mode,
-        "delivery": group.delivery,
+        "questionGroupId": str(public.get("questionGroupId") or ""),
+        "state": str(public.get("state") or ""),
+        "mode": str(public.get("mode") or ""),
+        "delivery": str(public.get("delivery") or ""),
     }
 
 

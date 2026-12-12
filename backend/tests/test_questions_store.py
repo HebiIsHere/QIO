@@ -519,6 +519,22 @@ def test_recover_takes_over_waiting_and_interrupts_starting(db_conn: sqlite3.Con
     assert again["takenOver"] == 0 and again["interrupted"] == 0
 
 
+def test_change_fact_is_the_same_for_group_or_public(db_conn: sqlite3.Connection):
+    """事件事实只有四个字段，对象形状与 public 形状给出来必须一模一样（B 也用这份）。"""
+    public = _create(db_conn)
+    fact = service.change_fact(public)
+    assert set(fact) == {"questionGroupId", "state", "mode", "delivery"}
+    assert fact == {
+        "questionGroupId": public["questionGroupId"],
+        "state": models.GROUP_WAITING,
+        "mode": "normal",
+        "delivery": "chat",
+    }
+    stored = service.get_group(db_conn, public["questionGroupId"])
+    assert stored is not None
+    assert service.change_fact(stored) == fact
+
+
 def test_revision_moves_with_state_changes(db_conn: sqlite3.Connection):
     before = service.revision(db_conn)
     group_id = _group_id(_create(db_conn))
