@@ -216,35 +216,46 @@ export const useQuestionsStore = defineStore("questions", () => {
   }
 
   let refreshAgain = false;
+  /** 正在进行的读取：并发的 refresh() 都等同一份链，保证 await 返回时已读到最新事实。 */
+  let refreshInFlight: Promise<void> | null = null;
 
   /**
    * 读服务端的权威待答状态。
    *
    * 失败**不伪造空**：保留上一次读到的状态，把原因放进 lastError；
    * 页面刷新 / 重连 / 启动都走这一个入口（事件只要求重读，不带状态）。
+   *
+   * 并发调用（事件重放、动作后的刷新）不再「直接返回」：它们等同一份链，
+   * 期间到来的请求会在本轮之后再读一次 —— 这样 `await refresh()` 返回时，
+   * 调用方拿到的一定是这道请求**之后**读到的权威状态，不会把旧 waiting 写回去。
    */
-  async function refresh(): Promise<void> {
-    if (refreshing.value) {
+  function refresh(): Promise<void> {
+    if (refreshInFlight) {
       refreshAgain = true;
-      return;
+      return refreshInFlight;
     }
-    refreshing.value = true;
-    try {
-      const data = await fetchPendingQuestions();
-      if (data && data.ok !== false) {
-        applyPending(data);
-        // 读成功才清掉「读不到」的旧原因；不碰答题失败的原因。
-        if (lastError.value && lastError.value.startsWith("暂时读不到")) lastError.value = null;
+    refreshInFlight = (async () => {
+      refreshing.value = true;
+      try {
+        do {
+          refreshAgain = false;
+          try {
+            const data = await fetchPendingQuestions();
+            if (data && data.ok !== false) {
+              applyPending(data);
+              // 读成功才清掉「读不到」的旧原因；不碰答题失败的原因。
+              if (lastError.value && lastError.value.startsWith("暂时读不到")) lastError.value = null;
+            }
+          } catch (error) {
+            lastError.value = `暂时读不到待回答的问题：${readableError(error, "网络没有响应")}`;
+          }
+        } while (refreshAgain);
+      } finally {
+        refreshing.value = false;
+        refreshInFlight = null;
       }
-    } catch (error) {
-      lastError.value = `暂时读不到待回答的问题：${readableError(error, "网络没有响应")}`;
-    } finally {
-      refreshing.value = false;
-      if (refreshAgain) {
-        refreshAgain = false;
-        void refresh();
-      }
-    }
+    })();
+    return refreshInFlight;
   }
 
   /** 打开弹窗（用户点「回答问题 / 重试」或自动打开时调用）。 */
@@ -398,9 +409,11 @@ export const useQuestionsStore = defineStore("questions", () => {
           : "答案已经保存，但继续原任务时失败了。可以重试。";
         return true;
       }
-      submitState.value = "idle";
       pending.value = null;
       settleGroup(groupId);
+      // 答案已保存是这一组最后一次真实结果：即使续作已开始，也保留 saved 事实，
+      // 直到换组 / 下一次提问（弹窗已收起，界面不额外显示确认文案）。
+      submitState.value = "saved";
       return true;
     } catch (error) {
       const detail = questionApiError(error);
@@ -433,7 +446,10 @@ export const useQuestionsStore = defineStore("questions", () => {
       submitState.value = "failed";
       expanded.value = true;
       collapsed.value = false;
-      lastError.value = `回答没有保存：${readableError(error, "网络没有响应")}`;
+      const groupError = `回答没有保存：${readableError(error, "网络没有响应")}`;
+      lastError.value = groupError;
+      // 整组级错误也进 errors（__group__），弹窗顶部与逐题错误共用同一份状态。
+      errors.value = { __group__: groupError };
       return false;
     }
   }

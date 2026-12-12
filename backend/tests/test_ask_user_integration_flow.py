@@ -80,16 +80,6 @@ def _rid() -> str:
     return "req_" + uuid.uuid4().hex[:12]
 
 
-class _AwaitableDict(dict):
-    """兼容两种宿主调用方式：同步取返回 dict，或 await 返回（契约未规定 async）。"""
-
-    def __await__(self):  # noqa: ANN001 - 只用于测试替身
-        async def _done() -> dict[str, Any]:
-            return dict(self)
-
-        return _done().__await__()
-
-
 class ContinuationSpy:
     """替身：记录每次真正启动续作的 QuestionGroup，按脚本返回冻结形状。"""
 
@@ -97,10 +87,11 @@ class ContinuationSpy:
         self.results = list(results or [STARTED_FACT])
         self.groups: list[QuestionGroup] = []
 
-    def __call__(self, group: QuestionGroup) -> _AwaitableDict:
+    def __call__(self, group: QuestionGroup) -> dict[str, Any]:
+        # 契约 §4 冻结为同步回调（返回 dict）：async 实现会被服务端按失败处理。
         self.groups.append(group)
         index = min(len(self.groups) - 1, len(self.results) - 1)
-        return _AwaitableDict(self.results[index])
+        return dict(self.results[index])
 
 
 @pytest.fixture()

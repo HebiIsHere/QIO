@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS question_groups (
     topic_id                TEXT NOT NULL DEFAULT '',
     mode                    TEXT NOT NULL CHECK (mode IN ('normal','interactive')),
     delivery                TEXT NOT NULL CHECK (delivery IN ('chat','plan')),
+    -- 执行轮（execute）的提问按 plan 落库（CHECK 不含 execute），续作启动时
+    -- 按 board_intent_turns 里仍在 active 的认领还原成 execute。
     board_id                TEXT NOT NULL DEFAULT '',
     submission_id           TEXT NOT NULL DEFAULT '',
     origin_message          TEXT NOT NULL DEFAULT '',
@@ -85,6 +87,9 @@ ALTER TABLE board_submissions ADD COLUMN delivery_kind TEXT NOT NULL DEFAULT 'pl
 * `board_submissions.delivery_kind` 取值 `plan`（板面提交规划，历史行默认值）｜`chat`（板上普通聊天，
   不落在 submission 上）｜`execute`（已确认意图执行）。规划交付在提交受理时写入，续作/重试继承。
   `delivery` 旧列保持原 JSON 语义，**任何新代码不得读写它当作交付方式**。
+  问题组的 `delivery` 只有 `chat|plan`：执行轮提问按 `plan` 落库，续作启动时按
+  `board_intent_turns` 中仍 active 的认领还原为 `execute`（并把认领改绑到续作轮，
+  保证续作轮收尾能释放/对账）。
 * `instance_id` 用 `AppContext.instance_id`（服务端运行信息归属）。启动时 `recover()`：
   其它实例遗留的 `waiting` 组归属到本实例（门禁与读取继续有效）；其它实例遗留的
   「answered 且可重试续作」组也一并接管（否则重启后「重试」入口消失）；`starting` 的

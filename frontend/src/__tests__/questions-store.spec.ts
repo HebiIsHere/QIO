@@ -218,7 +218,8 @@ describe("草稿与提交", () => {
     });
     await first;
     await second;
-    expect(store.submitState).toBe("idle");
+    // 答案已保存（契约 §8 的 saved 事实）；弹窗收起、门禁解除。
+    expect(store.submitState).toBe("saved");
     // 选中项清空、弹窗收起、门禁解除
     expect(store.draftsFor("qgrp_1")).toEqual({});
     expect(store.visible).toBe(false);
