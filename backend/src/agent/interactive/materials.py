@@ -85,6 +85,68 @@ DELIVERABLE_IMAGE_TYPES = {
 
 
 # ---------------------------------------------------------------------------
+# 对象标签：每段文字属于哪个对象（模型可见，纯增量字段）
+# ---------------------------------------------------------------------------
+#
+# 同一句「备注 / 说明」在板面上是**不同对象**：文字卡正文、文件卡用户说明、
+# 提交备注、卡片引用说明、源文件正文各有自己的数据来源。没有标签时模型会把它们
+# 混成一段「备注」，进而把文件卡用户说明当成源文件正文（或反过来）。
+# 这里只加字段，不改既有字段与值；名称取自 QIO 产品术语规范：
+# 文字卡正文 / 文件卡自身说明 / 文件卡用户说明 / 成果卡正文 / 源文件正文 /
+# 提交备注 / 卡片引用说明。
+
+#: 卡片 content 与材料 text 分别属于哪个对象。
+CONTENT_SCOPE_TEXT_CARD = "文字卡正文"
+CONTENT_SCOPE_FILE_CARD_SELF = "文件卡自身说明"
+CONTENT_SCOPE_REPLY_CARD = "成果卡正文"
+CONTENT_SCOPE_SOURCE_FILE = "源文件正文"
+CONTENT_SCOPE_CARD = "卡片内容"
+
+#: 附件记录上的用户说明属于哪个对象（文件卡的「材料详情 → 用户说明」）。
+USER_NOTE_SCOPE_FILE_CARD = "文件卡用户说明"
+
+#: 卡片引用条目的 note 说明的是引用缘由，不是卡片正文。
+CARD_REFERENCE_NOTE_SCOPE = "卡片引用说明"
+
+#: 文件卡用户说明的可确认状态：有内容 / 用户确实没写 / 引用不可用无法确认。
+#: 「空」与「不可用」必须是不同事实，不能把「读不到附件」说成「用户没写说明」。
+USER_NOTE_STATE_PROVIDED = "provided"
+USER_NOTE_STATE_EMPTY = "empty"
+USER_NOTE_STATE_UNAVAILABLE = "unavailable"
+
+
+def card_content_scope(card: Mapping[str, Any] | None) -> str:
+    """卡片 content 字段属于哪个对象（读卡结果与卡片快照共用）。"""
+    kind = str((card or {}).get("kind") or "")
+    if kind == "text":
+        return CONTENT_SCOPE_TEXT_CARD
+    if kind == "file":
+        # 文件卡的 content 是卡片自己的说明文字，**不是**源文件正文。
+        return CONTENT_SCOPE_FILE_CARD_SELF
+    if kind == models.REPLY_KIND:
+        return CONTENT_SCOPE_REPLY_CARD
+    return CONTENT_SCOPE_CARD
+
+
+def entry_content_scope(card: Mapping[str, Any] | None) -> str:
+    """材料条目 text 字段属于哪个对象（文字卡正文 / 源文件正文 …）。"""
+    kind = str((card or {}).get("kind") or "")
+    if kind == "text":
+        return CONTENT_SCOPE_TEXT_CARD
+    if kind == "file":
+        # 文件卡条目只把**真实读到的源文件正文**放进 text；没读到就是空串（read=false）。
+        return CONTENT_SCOPE_SOURCE_FILE
+    if kind == models.REPLY_KIND:
+        return CONTENT_SCOPE_REPLY_CARD
+    return CONTENT_SCOPE_CARD
+
+
+def user_note_state(note: Any) -> str:
+    """附件记录里的用户说明状态：有内容 = provided，空 = empty（**不是**不可用）。"""
+    return USER_NOTE_STATE_PROVIDED if str(note or "").strip() else USER_NOTE_STATE_EMPTY
+
+
+# ---------------------------------------------------------------------------
 # 入口
 # ---------------------------------------------------------------------------
 
@@ -797,7 +859,9 @@ def submission_materials(
     result["state"] = state
     result["cards"] = cards
 
-    stale_cards: list[tuple[dict, str, str]] = []
+    # (card, attachmentId, reason, attachment)：附件记录随条目一起留着 —— 文件卡用户
+    # 说明是附件记录上的字段，stale 只说明源文件正文不可得，**不表示用户没写说明**。
+    stale_cards: list[tuple[dict, str, str, Any]] = []
     stale_ids: set[str] = set()
     # #28：核验与交付必须是同一份字节 —— 这里一次读取 + 校验，把核验过的字节交给解析器
     # （content_overrides），绝不在校验之后按路径再读一次。
@@ -814,7 +878,7 @@ def submission_materials(
             recorded=recorded if isinstance(recorded, dict) else None,
         )
         if reason:
-            stale_cards.append((card, att_id, reason))
+            stale_cards.append((card, att_id, reason, att))
             stale_ids.add(str(card.get("id") or ""))
             result["stale"].append(
                 {"cardId": str(card.get("id") or ""), "attachmentId": att_id, "reason": reason}
@@ -833,7 +897,10 @@ def submission_materials(
         vision=bool(vision),
         content_overrides=verified_bytes,
     )
-    for card, att_id, reason in stale_cards:
+    for card, att_id, reason, att in stale_cards:
+        # stale 的结论只针对**源文件正文**：read=false + reason（不冒充已读），
+        # 但文件卡用户说明仍按附件记录如实给出（没有正文不等于没有说明）。
+        stale_note = str(getattr(att, "user_note", "") or "")
         entries.append(
             _entry(
                 card,
@@ -846,6 +913,14 @@ def submission_materials(
                 attachment_id=att_id,
                 reason=reason,
                 notes=["提交快照里的旧内容不可取得；请重新提交后再读"],
+                content_scope=CONTENT_SCOPE_SOURCE_FILE,
+                user_note=stale_note,
+                user_note_scope=USER_NOTE_SCOPE_FILE_CARD,
+                user_note_state=(
+                    user_note_state(stale_note)
+                    if att is not None
+                    else USER_NOTE_STATE_UNAVAILABLE
+                ),
             )
         )
     result["materials"] = entries
@@ -2180,6 +2255,8 @@ def _inline_entry(card: dict, label: str, *, max_chars: int) -> dict:
         bytes=len(raw.encode("utf-8")),
         characters=len(raw),
         reason=reason,
+        # 文字卡条目的 text 就是**文字卡正文**（不是卡片标题、也不是文件说明）。
+        content_scope=CONTENT_SCOPE_TEXT_CARD,
         text=delivered if read else "",
         notes=notes,
     )
@@ -2198,6 +2275,8 @@ def _file_entry(
 ) -> dict:
     raw_id = _attachment_id(meta, "file")
     shown_name = label or str(meta.get("name") or "").strip() or "（未命名文件）"
+    # 文件卡条目交付的 text 是**源文件正文**；用户说明是附件记录上的另一个对象。
+    # 附件 / 引用不可用时只能说「用户说明无法确认」，不能说成「用户没写说明」。
     # 互动上下文必须暴露 §6.4 的引用事实 + 用户说明（见 _attach_file_ref）。
     if not raw_id:
         return _entry(
@@ -2212,6 +2291,10 @@ def _file_entry(
                 f"这张文件卡片还没有关联已保存的附件（meta.file.attachmentId 缺失）："
                 f"只有文件名「{shown_name}」，文件名不是正文，未读取正文"
             ),
+            content_scope=CONTENT_SCOPE_SOURCE_FILE,
+            user_note="",
+            user_note_scope=USER_NOTE_SCOPE_FILE_CARD,
+            user_note_state=USER_NOTE_STATE_UNAVAILABLE,
         )
     if service is None:
         return _entry(
@@ -2224,6 +2307,10 @@ def _file_entry(
             characters=0,
             attachment_id=raw_id,
             reason="本次没有可用的附件服务：读不到已保存附件的正文（不能凭文件名或说明推断内容）",
+            content_scope=CONTENT_SCOPE_SOURCE_FILE,
+            user_note="",
+            user_note_scope=USER_NOTE_SCOPE_FILE_CARD,
+            user_note_state=USER_NOTE_STATE_UNAVAILABLE,
         )
     att = service.get(raw_id, check=False)
     if att is None:
@@ -2237,6 +2324,10 @@ def _file_entry(
             characters=0,
             attachment_id=raw_id,
             reason=f"找不到这个附件 id：{raw_id}（可能已被删除或不属于这台设备）",
+            content_scope=CONTENT_SCOPE_SOURCE_FILE,
+            user_note="",
+            user_note_scope=USER_NOTE_SCOPE_FILE_CARD,
+            user_note_state=USER_NOTE_STATE_UNAVAILABLE,
         )
     entry = _attachment_entry(
         card,
@@ -2264,6 +2355,10 @@ def _attach_file_ref(entry: dict, service: Any, att: Any) -> dict:
     entry["attachment_id"] = str(getattr(att, "id", "") or "")
     entry["file_ref"] = ref
     entry["user_note"] = str(getattr(att, "user_note", "") or "")
+    # 用户说明是**附件记录上的字段**（与源文件字节是否可读无关）：记录在就能确认
+    # 是「写了」还是「确实空着」，不会因为正文读不到而变成「无法确认」。
+    entry["user_note_scope"] = USER_NOTE_SCOPE_FILE_CARD
+    entry["user_note_state"] = user_note_state(entry["user_note"])
     entry["material_enabled"] = bool(getattr(att, "material_enabled", 1))
     entry["origin"] = getattr(att, "origin", None)
     entry["source_kind"] = getattr(att, "source_kind", None)
@@ -2741,6 +2836,9 @@ def _entry(
         "characters": int(characters or 0),
         "reason": reason or "",
         "attachmentId": attachment_id or None,
+        # 这段 text 属于哪个对象（文字卡正文 / 源文件正文 / …）：read=false 时 text 为空，
+        # 但标签仍说明「本应属于哪个对象」，模型不会把用户说明或文件名当成正文。
+        "content_scope": entry_content_scope(card),
         # 交付给模型的正文；read=false 时恒为空串（不伪造）
         "text": text if read else "",
         "deliveredCharacters": len(text) if read else 0,

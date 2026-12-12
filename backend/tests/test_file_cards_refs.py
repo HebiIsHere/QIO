@@ -55,6 +55,9 @@ FIELDS = (
     "availability",
     "size",
     "user_note",
+    # 术语接入（QIO 产品术语规范）：用户说明属于哪个对象、是否可确认。
+    "user_note_scope",
+    "user_note_state",
     "material_enabled",
     "missing_reason",
     "reference_id",
@@ -81,6 +84,8 @@ def test_snapshot_exposes_full_file_ref(service: AttachmentService, tmp_path: Pa
     assert ref["origin"] == "user_original"
     assert ref["source_kind"] == "desktop_path"
     assert ref["user_note"] == "这是用户写的说明"
+    assert ref["user_note_scope"] == "文件卡用户说明"
+    assert ref["user_note_state"] == "provided"
     assert ref["material_enabled"] is True
     assert ref["availability"]["state"] == "ready"
     assert ref["missing_reason"] is None
@@ -93,10 +98,16 @@ def test_snapshot_material_switch_and_missing_are_honest(service: AttachmentServ
     service.set_material_enabled(att.id, False)
     off = _card_snapshot(_file_card("c1", att.id), attachment_service=service)
     assert off["file_ref"]["material_enabled"] is False
+    # 附件记录在、用户没写说明：是「空」，不是「不可确认」。
+    assert off["file_ref"]["user_note"] == ""
+    assert off["file_ref"]["user_note_state"] == "empty"
 
     # 卡片有 id 但附件记录不存在：如实说找不到，不伪造路径
     ghost = _card_snapshot(_file_card("c2", "att_missing"), attachment_service=service)
     assert ghost["file_ref"]["missing_reason"]
+    assert ghost["file_ref"]["user_note_state"] == "unavailable", (
+        "找不到附件记录时用户说明无法确认，不能说成「用户没写」"
+    )
     assert "att_missing" in ghost["file_ref"]["missing_reason"]
     assert ghost["file_ref"]["availability"] is None
 
@@ -148,5 +159,9 @@ def test_materials_entry_exposes_file_ref_and_note(service: AttachmentService, t
     assert entry["file_ref"]["attachment_id"] == att.id
     assert entry["file_ref"]["user_note"] == "就是这份"
     assert entry["user_note"] == "就是这份"
+    # 文件卡条目的 text 是源文件正文；用户说明是另一个对象。
+    assert entry["content_scope"] == "源文件正文"
+    assert entry["user_note_scope"] == "文件卡用户说明"
+    assert entry["user_note_state"] == "provided"
     assert entry["material_enabled"] is True
     assert entry["source_kind"] == "desktop_path"

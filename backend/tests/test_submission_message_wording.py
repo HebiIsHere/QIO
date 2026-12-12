@@ -100,11 +100,24 @@ def test_submission_message_caps_long_change_lists() -> None:
     assert message.count("\n- ") == submission.MAX_CHANGE_LINES + 1
 
 
-def test_submission_message_keeps_user_note_separate() -> None:
+def test_submission_message_keeps_submission_note_separate() -> None:
+    """提交备注挂在**整次提交**上：标签写「提交备注」，不是卡片上的备注。
+
+    术语口径（QIO 产品术语规范）：``delivery.note`` 是「提交备注」；文字卡的正文
+    由「本次改动」里的「新增文字卡：…」表达。两者是不同的对象，模型不能混读。
+    """
     after = _state([_card("c1", "想吃饭了")])
     expressions = submission.diff_states(_state([]), after)
     message = _message(after, expressions, note="这是用户写的备注")
-    assert "用户备注：这是用户写的备注" in message
+    assert "提交备注：这是用户写的备注" in message
+    # 旧文案不再出现在模型可见文本里（落库原值与旧记录解析不受影响）。
+    assert "用户备注：" not in message
+    # 对象区分：文字卡正文与提交备注各在各自的行上，互不冒充。
+    change_line = [line for line in message.splitlines() if line.startswith("- ")][0]
+    note_line = [line for line in message.splitlines() if line.startswith("提交备注：")][0]
+    assert change_line == "- 新增文字卡：想吃饭了"
+    assert "这是用户写的备注" not in change_line
+    assert "想吃饭了" not in note_line
 
 
 def test_interactive_policy_explains_version_and_card_wording() -> None:

@@ -2419,7 +2419,11 @@ def submission_turn_message(
     lines.extend(_change_lines(expressions))
     text_note = str(note or "").strip()
     if text_note:
-        lines.append(f"用户备注：{text_note[:500]}")
+        # 这段文字属于**整次板面提交**（delivery.note），不是某张卡的正文、也不是
+        # 文件卡的用户说明：标签必须让模型一眼看出它挂在提交上，而不是挂在卡片上。
+        # 只改模型可见文案；落库的 delivery.note 原值、去重 / 重试比对与旧记录
+        # 解析（detail 里的历史「用户备注：」）都保持原样。
+        lines.append(f"提交备注：{text_note[:500]}")
     lines.append(
         "这是用户的一次正式互动提交（不是普通闲聊）：请用板面工具读取所需对象后处理，"
         "提出意图或向用户提出具体问题；不要猜测未提供的板面内容，也不要重复提交。"

@@ -63,6 +63,36 @@ MAX_MEMORY_CHARS = 400
 #: 原始模型输出保留长度（审计用，超长截断）。
 MAX_RAW_CHARS = 4000
 
+#: 内部表达式类型 → 模型可读的对象含义（只用于模型可见上下文，**不改事件名**）。
+#: 模型看到 note_added 会按字面理解成「给卡片加了备注」；这里补一句这段变化到底
+#: 是什么对象，正文在卡片的 content 还是要从附件读。
+CHANGE_KIND_LABELS = {
+    "note_added": "新增文字卡（正文就是卡片的 content）",
+    "note_edited": "修改文字卡（正文就是卡片的 content）",
+    "note_deleted": "撤回文字卡",
+    "result_added": "新增成果卡（正文就是卡片的 content）",
+    "result_updated": "成果卡内容变化（正文就是卡片的 content）",
+    "material_added": "新增材料卡（卡片 content 只是文件卡自身说明，源文件正文要读附件）",
+    "material_removed": "材料卡原有内容撤回",
+    "blank_card_added": "新增空白卡（没有正文）",
+    "layout_only": "只有显示位置 / 大小变化",
+    "link_added": "新增关系",
+    "link_removed": "移除关系",
+    "link_meaning_changed": "关系含义变化",
+    "group_formed": "形成分组",
+    "group_merged": "两个分组合并",
+    "group_membership_changed": "分组成员变化或解散",
+    "group_renamed": "分组改名",
+    "ordered_changed": "分组的有序设置变化",
+    "order_changed": "有序分组的顺序变化",
+    "focus_selection": "本次关注范围",
+}
+
+#: 上下文里的「用户要求」「提交备注」「结果正文」各属于哪个对象（模型可见标签）。
+REQUIREMENT_TEXT_SCOPE = "文字卡正文"
+SUBMISSION_NOTE_SCOPE = "提交备注"
+RESULT_BODY_SCOPE = "成果卡正文"
+
 #: 真正读到了正文的材料来源；其余来源都要在 honesty 里如实标注未读。
 #: 「真的读到了内容」的来源。image_delivered：图片的字节作为多模态内容交付给了模型 ——
 #: 内容不在上下文 JSON 里（它在图片块里），但**确实交付了**，所以不算「未读取」。
@@ -415,7 +445,7 @@ def _normalize_material(item: Any, index: int) -> dict:
     if text is None:
         text = data.get("content")
     text = str(text or "")
-    return {
+    normalized = {
         "id": str(identifier),
         "cardId": str(card_id) if card_id else None,
         "kind": data.get("kind"),
@@ -426,6 +456,12 @@ def _normalize_material(item: Any, index: int) -> dict:
         "truncated": bool(data.get("truncated")),
         "reason": _material_reason(data, source_note),
     }
+    # 对象标签（纯增量）：这段 text / 用户说明属于哪个对象。上游材料模块给了就原样
+    # 透传（文字卡正文 / 源文件正文 / 文件卡用户说明 …），没给（旧条目）就不编造。
+    for key in ("content_scope", "user_note", "user_note_scope", "user_note_state"):
+        if key in data and data.get(key) is not None:
+            normalized[key] = data.get(key)
+    return normalized
 
 
 def _material_reason(data: dict, note: str) -> Any:
@@ -673,9 +709,10 @@ def build_context(
 
     changes: list[dict] = []
     for expr in expressions:
+        change_kind = str(expr.get("kind") or "")
         change = {
             "id": str(expr.get("id") or ""),
-            "kind": str(expr.get("kind") or ""),
+            "kind": change_kind,
             "intentBearing": bool(expr.get("intentBearing")),
             "summary": _clip(expr.get("summary"), MAX_SHORT_CHARS),
             "cardIds": [str(c) for c in (expr.get("cardIds") or []) if str(c) in visible_id_set],
@@ -685,10 +722,15 @@ def build_context(
         # F4：结果新增 / 变化的表达载荷带正文与来源，不能只剩编号或任务标题。
         if expr.get("kind") in ("result_added", "result_updated"):
             change["content"] = _clip(expr.get("content"), MAX_RESULT_TEXT_CHARS)
+            change["content_scope"] = RESULT_BODY_SCOPE
             source = expr.get("source")
             change["source"] = dict(source) if isinstance(source, dict) else {}
             if expr.get("updatedAt"):
                 change["updatedAt"] = str(expr.get("updatedAt"))
+        # kind 是程序词汇（事件名），原样保留；kind_label 是给模型看的对象含义。
+        label = CHANGE_KIND_LABELS.get(change_kind)
+        if label:
+            change["kind_label"] = label
         changes.append(change)
 
     note_ids: list[str] = []
@@ -706,6 +748,9 @@ def build_context(
             note_texts.append(text)
     requirement = {
         "text": _clip(NL.join(note_texts), MAX_MATERIAL_CHARS),
+        # text 是**文字卡正文**（从新增 / 修改文字卡的卡片正文汇总）；
+        # note 是**整次提交**附带的文字（delivery.note），不是任何一张卡的正文。
+        "text_scope": REQUIREMENT_TEXT_SCOPE,
         "cardIds": note_ids,
         "source": (
             "submission_notes"
@@ -713,6 +758,7 @@ def build_context(
             else ("submission_changes" if expressions else "none")
         ),
         "note": _clip(note_text_raw, MAX_SHORT_CHARS),
+        "note_scope": SUBMISSION_NOTE_SCOPE,
         "expressionSource": expression_source,
         "intentBearing": any(bool(e.get("intentBearing")) for e in expressions),
     }

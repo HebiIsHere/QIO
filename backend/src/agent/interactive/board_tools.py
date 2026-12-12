@@ -355,6 +355,11 @@ def _card_file_ref(card: Mapping[str, Any], service: Any | None) -> dict[str, An
         "availability": None,
         "size": 0,
         "user_note": "",
+        # 用户说明属于哪个对象：文件卡的「材料详情 → 用户说明」（不是卡片正文、
+        # 不是提交备注、也不是源文件正文）。
+        "user_note_scope": materials_module.USER_NOTE_SCOPE_FILE_CARD,
+        # 引用事实不可得时只能说「无法确认」：不能把「读不到附件」说成「用户没写说明」。
+        "user_note_state": materials_module.USER_NOTE_STATE_UNAVAILABLE,
         "material_enabled": False,
         "missing_reason": None,
         "reference_id": raw_id or None,
@@ -372,15 +377,27 @@ def _card_file_ref(card: Mapping[str, Any], service: Any | None) -> dict[str, An
     if att is None:
         base["missing_reason"] = f"找不到这个附件记录：{raw_id}"
         return base
+    confirmed = True
     try:
         ref = service.file_ref(att, check=False)
     except Exception:  # noqa: BLE001 - 引用事实是旁路，不影响快照主体
+        confirmed = False
         ref = dict(base)
         ref["missing_reason"] = "读取源文件引用事实失败"
     merged = dict(base)
     merged.update(ref)
     merged["attachment_id"] = str(getattr(att, "id", raw_id))
     merged["reference_id"] = str(getattr(att, "id", raw_id))
+    merged["user_note_scope"] = materials_module.USER_NOTE_SCOPE_FILE_CARD
+    # 用户说明是**附件记录上的字段**（原值不变，仍放在 user_note 里）；只有真的读到
+    # 附件记录才能区分「写了说明」与「确实空着」，读不到引用事实时保持 unavailable
+    # （两者是不同事实，不能把读失败说成用户没写）。
+    merged["user_note"] = str(getattr(att, "user_note", "") or "")
+    merged["user_note_state"] = (
+        materials_module.user_note_state(merged["user_note"])
+        if confirmed
+        else materials_module.USER_NOTE_STATE_UNAVAILABLE
+    )
     return merged
 
 
@@ -394,6 +411,9 @@ def _card_snapshot(
         "kind": str(card.get("kind") or ""),
         "version": int(card.get("version", 1) or 1),
         "content": str(card.get("content") or ""),
+        # 这段文字属于哪个对象（文字卡正文 / 文件卡自身说明 / 成果卡正文）：
+        # 文件卡自身的说明不是源文件正文，源文件正文只能从附件读取结果里取。
+        "content_scope": materials_module.card_content_scope(card),
         "title": str(meta.get("title") or ""),
         "x": float(card.get("x") or 0.0),
         "y": float(card.get("y") or 0.0),
@@ -989,6 +1009,8 @@ class BoardReadCardsTool(_BoardTool):
                     "version": int(card.get("version", 1) or 1),
                     "participation": models.card_participation(card),
                     "content": str(card.get("content") or ""),
+                    # 这段文字属于哪个对象（文件卡的 content 是它自身的说明，不是源文件正文）。
+                    "content_scope": materials_module.card_content_scope(card),
                     "title": str(meta.get("title") or ""),
                     "checked": bool(card.get("checked", False)),
                     "hidden": bool(card.get("hidden", False)),
@@ -1344,6 +1366,9 @@ class ReferenceBoardCardsTool(_BoardTool):
                 "submission_id": str(turn.submission_id or ""),
                 "message_id": message_id,
                 "note": str(args.note or ""),
+                # 这段 note 说明的是**引用缘由**，不是被引用卡片的正文；
+                # 卡片正文以本轮 board_read_cards 实际返回的那一版为准。
+                "note_scope": materials_module.CARD_REFERENCE_NOTE_SCOPE,
                 "count": len(attached.get("refs") or []),
                 "refs": attached.get("refs") or [],
                 # 每条引用对应的读取版本事实：cardVersion = 本轮读到的版本，
