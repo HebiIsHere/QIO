@@ -21,6 +21,7 @@ import { api, type TurnFactsRow } from "../services/api";
 import { resetBackend } from "../services/backend";
 import { invalidateRestore, restoreRuntimeState } from "./restore";
 import { useInteractiveStore } from "./interactive";
+import { useQuestionsStore } from "./questions";
 import { useBoardSwitchStore } from "./boardSwitch";
 
 /**
@@ -534,6 +535,15 @@ export const useEventStore = defineStore("events", {
               reason?: string;
             },
           );
+          break;
+        }
+        case "QUESTIONS_CHANGED": {
+          /**
+           * 统一提问（契约 §8）：载荷只是 {questionGroupId, state, mode, delivery}，
+           * 不拿它拼状态 —— 事件只表示「待答事实可能变了」，权威仍是
+           * GET /api/questions/pending，由 questions store 自己重读（失败不伪造空）。
+           */
+          void useQuestionsStore().refresh();
           break;
         }
         case "CAPABILITY": {

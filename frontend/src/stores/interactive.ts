@@ -11,6 +11,7 @@
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
 import { useSessionStore } from "./session";
+import { useQuestionsStore } from "./questions";
 import * as api from "../services/interactive";
 import type { TopicBoard } from "../services/interactive";
 // 阅读位置的读写属于**预览服务**（不是板面状态）：位置按「附件 + 文件版本」归属，
@@ -421,6 +422,11 @@ export const useInteractiveStore = defineStore("interactive", () => {
   } catch {
     // 旧标记不参与任何新逻辑：删不掉（隐私模式 / 配额 / 被禁用）不影响启动与草稿保存
   }
+  /**
+   * 统一提问门禁（契约 §8）：互动板提交与普通发送读**同一个** sendBlockedReason。
+   * 待答期间只拦「提交 / 发送」；板面查看、编辑、保存草稿不受影响（本 store 不拦）。
+   */
+  const questions = useQuestionsStore();
   const boardId = ref(DEFAULT_BOARD_ID);
   /**
    * R29（契约 docs/multi-board-20261207-contract.md §2.4）：当前板面所属的**真实话题**。
@@ -926,6 +932,9 @@ export const useInteractiveStore = defineStore("interactive", () => {
    * 服务端回执仍是空提交 / 重复提交的权威。
    */
   const submitBlockedReason = computed<string | null>(() => {
+    // 统一提问优先于其它可提交判断：实例级全局门禁，收起 / 切页 / 切板都不解除。
+    const askBlocked = questions.sendBlockedReason;
+    if (askBlocked) return askBlocked;
     if (boardEditBlockedReason.value !== null) return boardEditBlockedReason.value;
     if (submitStatus.value === "submitting") return "正在提交，请等这次返回。";
     // 上一次提交明确失败 / 结果未知：允许用户立即重试（服务端仍按同一身份与真实内容判定），
@@ -947,6 +956,11 @@ export const useInteractiveStore = defineStore("interactive", () => {
     return null;
   });
   const canSubmit = computed(() => submitBlockedReason.value === null);
+  /**
+   * 统一提问门禁是否生效（契约 §8）：提交按钮即使处于「上次失败可重试」态也必须禁用，
+   * 不能因为 failed 态放宽成可点。它与 submitBlockedReason 同源，只做布尔收窄。
+   */
+  const questionSubmitBlocked = computed(() => Boolean(questions.sendBlockedReason));
 
   /* ------------------------------------------------------------------
    * #80：重复提交识别（数据层）
@@ -7502,6 +7516,14 @@ writeSaveResultToStashedSession(ownerBoardId, {
     const owned = () => readSubmissionFor(ownerBoardId);
     const setOwned = (patch: Partial<BoardSubmissionSession>) => patchSubmissionFor(ownerBoardId, patch);
     /**
+     * 统一提问门禁（契约 §8）：按钮禁用之外，任何直接调用 submit()（含重试路径）
+     * 在真正 POST 之前也读同一状态，不给自己留绕过的口子。
+     */
+    if (questions.sendBlockedReason) {
+      setOwned({ submitStatus: "failed", submitError: questions.sendBlockedReason });
+      return null;
+    }
+    /**
      * 第四轮返修 1 + R29（契约 §2.4）：**发起这次提交时**原板所属话题在入口一次冻结。
      *
      * 归属只有两个可信来源，先后固定：
@@ -11058,6 +11080,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
     /** #13：提交门（与 submit() 同一口径；按钮禁用与原因提示都用它） */
     canSubmit,
     submitBlockedReason,
+    /** 统一提问门禁：提交按钮在 failed/unknown 态也不得放宽成可点。 */
+    questionSubmitBlocked,
     /** #03：提交区唯一主状态 + 详情（详情按需展开） */
     roundStatus,
     roundStatusLabel,

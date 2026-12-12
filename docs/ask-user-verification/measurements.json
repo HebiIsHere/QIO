@@ -1,0 +1,215 @@
+{
+  "results": [
+    {
+      "name": "普通宽度：弹窗可见、标题与三动作齐全",
+      "ok": true,
+      "detail": {
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        },
+        "modal": {
+          "x": 360,
+          "y": 137,
+          "w": 560,
+          "h": 527,
+          "bottom": 663
+        },
+        "body": {
+          "x": 381,
+          "y": 202,
+          "w": 518,
+          "h": 385,
+          "bottom": 586,
+          "scrollHeight": 385,
+          "clientHeight": 385,
+          "overflowY": "auto"
+        },
+        "actions": {
+          "x": 430,
+          "y": 610,
+          "w": 420,
+          "h": 36,
+          "bottom": 646
+        },
+        "buttons": [
+          {
+            "text": "不回答",
+            "rect": {
+              "x": 430,
+              "y": 610,
+              "w": 135,
+              "h": 36,
+              "bottom": 646
+            },
+            "disabled": false
+          },
+          {
+            "text": "稍后回答",
+            "rect": {
+              "x": 573,
+              "y": 610,
+              "w": 135,
+              "h": 36,
+              "bottom": 646
+            },
+            "disabled": false
+          },
+          {
+            "text": "提交回答",
+            "rect": {
+              "x": 715,
+              "y": 610,
+              "w": 135,
+              "h": 36,
+              "bottom": 646
+            },
+            "disabled": false
+          }
+        ],
+        "textareas": [
+          {
+            "x": 381,
+            "y": 263,
+            "w": 514,
+            "h": 58,
+            "bottom": 321
+          },
+          {
+            "x": 381,
+            "y": 528,
+            "w": 514,
+            "h": 58,
+            "bottom": 586
+          }
+        ],
+        "choices": 3,
+        "title": "需要你补充一点信息",
+        "entryVisible": true,
+        "sendDisabled": true
+      }
+    },
+    {
+      "name": "正文独立滚动、动作区在滚动区外",
+      "ok": true,
+      "detail": {
+        "x": 381,
+        "y": 202,
+        "w": 518,
+        "h": 385,
+        "bottom": 586,
+        "scrollHeight": 385,
+        "clientHeight": 385,
+        "overflowY": "auto"
+      }
+    },
+    {
+      "name": "混排题型：2 个填空 + 3 个单选选项",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "Esc 收起后：原发送区出现唯一「回答问题」入口、发送被禁用",
+      "ok": true,
+      "detail": {
+        "modalVisible": false,
+        "entryVisible": true,
+        "entryText": "回答问题",
+        "sendDisabled": true,
+        "reason": "有一组问题等待回答：提交回答或明确不回答后才能继续。"
+      }
+    },
+    {
+      "name": "重开后草稿与选项都还在",
+      "ok": true,
+      "detail": {
+        "text": "QIO 桌面助手",
+        "checkedValue": "o2"
+      }
+    },
+    {
+      "name": "400 逐题错误显示在题下、整组说明在顶部",
+      "ok": true,
+      "detail": {
+        "q1": "这一题需要填写",
+        "q2": "请选择一个选项",
+        "banner": "有答案没有通过校验，请按题下的提示修改后重新提交。"
+      }
+    },
+    {
+      "name": "窄窗口：三个动作都在视口内（纵排）",
+      "ok": true,
+      "detail": {
+        "viewport": {
+          "w": 390,
+          "h": 780
+        },
+        "modal": {
+          "x": 52,
+          "y": 74,
+          "w": 286,
+          "h": 631,
+          "bottom": 706
+        },
+        "actions": {
+          "x": 69,
+          "y": 565,
+          "w": 252,
+          "h": 124,
+          "bottom": 689
+        },
+        "buttons": [
+          {
+            "text": "不回答",
+            "rect": {
+              "x": 69,
+              "y": 565,
+              "w": 252,
+              "h": 36,
+              "bottom": 601
+            }
+          },
+          {
+            "text": "稍后回答",
+            "rect": {
+              "x": 69,
+              "y": 609,
+              "w": 252,
+              "h": 36,
+              "bottom": 645
+            }
+          },
+          {
+            "text": "提交回答",
+            "rect": {
+              "x": 69,
+              "y": 653,
+              "w": 252,
+              "h": 36,
+              "bottom": 689
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "窄窗口：回答问题入口可见且在视口内",
+      "ok": true,
+      "detail": {
+        "visible": true,
+        "rect": {
+          "y": 634,
+          "bottom": 668,
+          "w": 110
+        },
+        "viewport": {
+          "w": 390,
+          "h": 780
+        }
+      }
+    }
+  ],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 400 (Bad Request)"
+  ]
+}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useEventStore } from "./stores/events";
 import { useUiStore } from "./stores/ui";
@@ -7,6 +7,8 @@ import { useOnboardingStore } from "./stores/onboarding";
 import { useModelPackStore } from "./stores/modelPack";
 import { useApprovalsStore } from "./stores/approvals";
 import { useSecurityStore } from "./stores/security";
+import { useQuestionsStore } from "./stores/questions";
+import { useModalArbiterStore } from "./stores/modalArbiter";
 import NonChatApprovalEntry from "./components/approval/NonChatApprovalEntry.vue";
 import UnifiedApprovalLayer from "./components/conversation/UnifiedApprovalLayer.vue";
 import DevTaskEntry from "./components/DevTaskEntry.vue";
@@ -17,7 +19,10 @@ import GlobalFeedbackHost from "./components/feedback/GlobalFeedbackHost.vue";
 import BootStatus from "./components/BootStatus.vue";
 import SetupIncompleteNotice from "./components/onboarding/SetupIncompleteNotice.vue";
 import ResetApplicationDialog from "./components/settings/ResetApplicationDialog.vue";
+import AskUserModal from "./components/questions/AskUserModal.vue";
 import { waitForBackend } from "./services/boot";
+import { setSendGate } from "./services/sendGate";
+import type { AgentEvent } from "./services/events";
 import { getResetStatus, type ResetStatus } from "./services/reset";
 import { useWindowFrame } from "./composables/useWindowFrame";
 
@@ -37,6 +42,12 @@ const onboarding = useOnboardingStore();
  */
 const modelPack = useModelPackStore();
 const approvals = useApprovalsStore();
+/**
+ * 统一提问（契约 §8）：实例级全局门禁 + 共享弹窗。
+ * 事件只是「去重读」的信号；启动 / 重连 / 刷新都从 GET /api/questions/pending 恢复。
+ */
+const questions = useQuestionsStore();
+const arbiter = useModalArbiterStore();
 /**
  * 路由可能不存在（组件单测会直接挂载 App，不经过 router）。
  * 读不到路由时按「非对话页」处理：旧的全局入口保持原样，不因为缺路由而渲染崩溃。
@@ -106,6 +117,8 @@ async function boot() {
     void security.load();
     // 审批生命周期 v2：断线/刷新/重启后主动恢复待审批项（旧后端没有该接口时静默跳过）
     void approvals.recoverPending();
+    // 统一提问：启动即恢复待答（失败把原因放进 questions.lastError，不伪造空）。
+    void questions.refresh();
     // 模型包：磁盘已就位、后端还用着 BM25（上次下载完没热接/刚下完）→ 这次启动顺手接上。
     void modelPack.refresh().then(() => {
       if (modelPack.ready && !modelPack.active) void modelPack.activate();
@@ -128,12 +141,68 @@ async function checkResetThenBoot() {
   await boot();
 }
 
+/**
+ * 待答状态只以 GET /api/questions/pending 为准：
+ * - QUESTIONS_CHANGED 事件到达 → 重读一次（不拿载荷拼状态）；
+ * - 事件流重连（connected 变 true）→ 重读，补上断线期间的变化。
+ *
+ * 事件流在组件单测里可能被替换成只有 connect() 的桩：读取一律走可选链，
+ * 没有事件数组时不建立任何监听副作用。
+ */
+const eventList = computed<AgentEvent[]>(() => {
+  const list = (events as unknown as { events?: AgentEvent[] }).events;
+  return Array.isArray(list) ? list : [];
+});
+let lastSeenEvent: AgentEvent | null = null;
+watch(
+  () => eventList.value.length,
+  () => {
+    const list = eventList.value;
+    const index = lastSeenEvent ? list.lastIndexOf(lastSeenEvent) : -1;
+    // 数组有上限会丢最旧的：找不到上次那条时只看最后一条，避免把旧事件当新事件。
+    const fresh = index >= 0 ? list.slice(index + 1) : list.slice(-1);
+    lastSeenEvent = list[list.length - 1] ?? lastSeenEvent;
+    if (fresh.some((event) => event?.type === "QUESTIONS_CHANGED")) void questions.refresh();
+  },
+);
+watch(
+  () => (events as unknown as { connected?: boolean }).connected,
+  (connected) => {
+    if (connected) void questions.refresh();
+  },
+);
+
+/**
+ * 自动打开的唯一时机：页面与组来源一致（normal→对话页，interactive→互动页）、
+ * 没有被用户收起，并且**仲裁器没有别的中央弹窗**（审批优先）。
+ */
+const questionsPage = computed<"conversation" | "interactive" | "other">(() => {
+  const name = routeRef?.name;
+  if (name === "conversation") return "conversation";
+  if (name === "interactive") return "interactive";
+  return "other";
+});
+const otherModalActive = computed(() =>
+  arbiter.stack.some((descriptor) => descriptor.id !== "ask-user"),
+);
+function maybeAutoOpenQuestions(): void {
+  const page = questionsPage.value;
+  if (page === "other" || otherModalActive.value) return;
+  questions.autoOpen(page);
+}
+watch([() => questions.pending, questionsPage, otherModalActive], maybeAutoOpenQuestions);
+
 onMounted(() => {
   // 先订阅再启动：首启下载可能在窗口刚起来时就完成，晚订阅会漏掉 ready 事件。
   void modelPack.subscribe();
+  // 发送 / 重发的**直接调用**也读同一份门禁（按钮与 Enter 之外的最后一道前端检查）。
+  setSendGate(() => questions.sendBlockedReason);
   void checkResetThenBoot();
 });
-onUnmounted(stopTicker);
+onUnmounted(() => {
+  stopTicker();
+  setSendGate(null);
+});
 </script>
 
 <template>
@@ -164,6 +233,9 @@ onUnmounted(stopTicker);
     />
     <template v-else>
       <router-view />
+      <!-- 统一提问弹窗：全站唯一一份，挂在 App 层（对话页 / 互动页都可达）。
+           审批弹窗优先级更高：仲裁器会让它等审批关闭后再显示（QModal 内置重试）。 -->
+      <AskUserModal />
       <!--
         对话页顶部的常驻提示都放在这一个容器里：它们各自 fixed 定位会互相盖住
         （真实情况：一句「上次那项操作没有执行」和「有 N 项操作等待确认」重叠）。
