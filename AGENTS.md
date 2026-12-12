@@ -9,6 +9,7 @@
 ## 事实来源与文档
 
 - 进度、已知限制：`docs/status.md`。结构契约：`docs/architecture.md`。跑法：`docs/SETUP.md`。
+- 产品术语标准：`docs/QIO-Terminology.md`（页面、互动板、话题、字段、操作与旧称的唯一命名来源）。改用户文案、模型提示词、工具结果字段或验收描述前先按它统一名称；模型可见摘录以文末 `qio-model-terms` 区块为准。
 - 改了实现就同步改 `docs/status.md`；三处里程碑状态必须一致（`python scripts/check_docs.py` 会查）。
 - 不写会过期的硬编码数字（测试数、事件数、表数），要数字就跑命令。
 

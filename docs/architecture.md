@@ -1,7 +1,7 @@
 # QIO 架构文档
 
 版本：v0.9（Turn Runtime / Trace / 预算 / 能力安全重构后，2026-09-12）
-实现进度与已知限制看 `docs/status.md`；本文只描述**结构与契约**。
+实现进度与已知限制看 `docs/status.md`；产品、界面部件、互动板字段与话题操作的标准名看 `docs/QIO-Terminology.md`；本文只描述**结构与契约**。
 
 ---
 
