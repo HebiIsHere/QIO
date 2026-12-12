@@ -136,3 +136,24 @@
 - `python scripts/check_docs.py` → 通过。
 
 实际模型可见工具定义已核对：`board_read_cards.parameters.properties.source.description` 说明 latest 的双重依据；`reference_board_cards.parameters.properties.note.description` 与 `.references.description` 分别说明顶层 note 与 `references[].note`。
+
+## 10. 逐卡引用回执修复（2026-12-12）
+
+基线：dc388c06。场景：同一张文字卡第 1 版与第 3 版正文相同（中间改过又恢复），两个版本各自带不同 note。
+
+修复：archive_and_attach_snapshots() 把「真实归档去重」与「回执生成」拆开。plan 只保留实际归档；items[] 按每条通过校验的读取版本逐条生成，再用实际归档结果填 archiveId / refId / version。移除按归档合并说明的 _merge_note()；ReferenceBoardCardsTool 继续给每条 items[] 标 note_scope=卡片引用说明。
+
+实际回执（最终定向测试运行）：
+
+- 首次建归档：items 2 条。第 1 版 cardVersion=1、note=第1版说明；第 3 版 cardVersion=3、note=第3版说明。两条共用 archiveId=arch_5e820aaa2329、refId=cref_7354a35b56ef；refs=1，count=1。
+- 已有归档：items 2 条。第 1 版 cardVersion=1、note=第1版说明；第 3 版 cardVersion=3、note=第3版说明。两条共用 archiveId=arch_c3ba21f0d90d、refId=cref_e919daaa8303；refs=1，count=1。
+
+两种情况下 items[] 都是 2 条，两个版本共用同一归档与同一条消息关联；count / refs 仍为 1。
+
+定向测试：
+
+- tests/test_terminology_materials.py tests/test_r29_reference_version.py tests/test_r29_card_references.py -> 39 passed。
+- tests/test_terminology_prompts.py tests/test_terminology_materials.py tests/test_terminology_requests.py tests/test_terminology_topic_switch.py -> 32 passed。
+- python scripts/check_docs.py -> 通过。
+
+未跑全量、未触发 CI；本地提交使用 [skip ci] 后推送。

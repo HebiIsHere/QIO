@@ -37,6 +37,7 @@ import pytest
 from agent import prompts
 from agent.interactive import (
     board_store,
+    card_references,
     materials,
     models,
     runtime,
@@ -115,12 +116,14 @@ def _source_attachment(
     return att, source
 
 
-def _save(conn: sqlite3.Connection, cards: list[dict]) -> dict:
-    board_store.ensure_board(conn, board_id=BOARD)
-    state = models.empty_state(BOARD)
+def _save(
+    conn: sqlite3.Connection, cards: list[dict], *, board_id: str = BOARD
+) -> dict:
+    board_store.ensure_board(conn, board_id=board_id)
+    state = models.empty_state(board_id)
     state["cards"] = list(cards)
-    board_store.save_board(conn, BOARD, state, reason="test")
-    return board_store.current_state(conn, BOARD)
+    board_store.save_board(conn, board_id, state, reason="test")
+    return board_store.current_state(conn, board_id)
 
 
 def _record_submission(
@@ -175,12 +178,12 @@ def _tools(conn: sqlite3.Connection, svc: AttachmentService | None = None) -> di
 
 
 @contextmanager
-def _bound():
+def _bound(*, board_id: str = BOARD):
     token = runtime.set_board_turn(
         runtime.BoardTurnContext(
             turn_id=TURN,
             mode=runtime.MODE_INTERACTIVE,
-            board_id=BOARD,
+            board_id=board_id,
             submission_id="",
             topic_id=TOPIC,
             attempt=1,
@@ -526,19 +529,107 @@ async def test_reference_result_marks_per_card_notes_and_versions(
     assert compat.data["items"][0]["cardId"] == "c_text"
 
 
+def _preexisting_archive(
+    conn: sqlite3.Connection,
+    svc: AttachmentService,
+    card: dict,
+    *,
+    board_id: str = BOARD,
+) -> dict:
+    """在测量轮之前先为同一内容建立归档（模拟「已有归档」）。"""
+    _message(conn, message_id="msg_preexisting")
+    return card_references.archive_and_attach_snapshots(
+        conn,
+        board_id=board_id,
+        topic_id=TOPIC,
+        message_id="msg_preexisting",
+        snapshots=[
+            {
+                "card": card,
+                "cardVersion": int(card.get("version", 1)),
+                "versionSource": runtime.CARD_READ_VERSION_OBJECT,
+                "readIndex": 0,
+                "readAt": models.now_iso(),
+                "readSource": "latest",
+                "readBasis": "current",
+            }
+        ],
+        source="test",
+        attachments=svc,
+    )
+
+
+@pytest.mark.parametrize("preexisting", [False, True], ids=["fresh", "existing"])
+async def test_reference_same_content_versions_keep_separate_receipts(
+    db_conn: sqlite3.Connection, svc: AttachmentService, preexisting: bool
+) -> None:
+    """第 1 版与第 3 版正文相同：归档复用一个，但回执必须两条、各自带说明。"""
+    original = "恢复后的同一段正文：归档只应有一份"
+    changed = "中间改过的正文：不应进入归档"
+    board_id = BOARD + ("_same_content_existing" if preexisting else "_same_content_fresh")
+    first = _text_card(original, card_id="c_text")
+    first_state = _save(db_conn, [first], board_id=board_id)
+    if preexisting:
+        _preexisting_archive(db_conn, svc, first_state["cards"][0], board_id=board_id)
+
+    _message(db_conn)
+    tools = _tools(db_conn, svc)
+    with _bound(board_id=board_id):
+        # 本轮先读第 1 版，再改正文并恢复，随后读第 3 版。
+        first_read = await tools["board_read_cards"].run(card_ids=["c_text"])
+        first_version = int(first_read.data["cards"][0]["version"])
+        second_card = _text_card(changed, card_id="c_text")
+        second_card["version"] = first_version + 1
+        _save(db_conn, [second_card], board_id=board_id)
+        third_card = _text_card(original, card_id="c_text")
+        third_card["version"] = first_version + 2
+        _save(db_conn, [third_card], board_id=board_id)
+        third_read = await tools["board_read_cards"].run(card_ids=["c_text"])
+        third_version = int(third_read.data["cards"][0]["version"])
+        result = await tools["reference_board_cards"].run(
+            references=[
+                {"card_id": "c_text", "version": first_version, "note": "第1版说明"},
+                {"card_id": "c_text", "version": third_version, "note": "第3版说明"},
+            ],
+            note=REFERENCE_NOTE,
+        )
+
+    assert first_version == int(first_state["cards"][0]["version"])
+    assert first_version != third_version
+    assert first_read.data["cards"][0]["content"] == original
+    assert third_read.data["cards"][0]["content"] == original
+    assert result.ok is True, result.error
+    # 归档/消息关联仍按实际归档复用：一份归档、一条消息关联。
+    assert len({item["archiveId"] for item in result.data["items"]}) == 1
+    assert len(result.data["refs"]) == 1
+    assert result.data["count"] == 1
+    # 每条通过校验的读取版本仍各有一条回执，说明不合并。
+    assert len(result.data["items"]) == 2
+    items = {item["cardVersion"]: item for item in result.data["items"]}
+    assert set(items) == {first_version, third_version}
+    assert items[first_version]["note"] == "第1版说明"
+    assert items[third_version]["note"] == "第3版说明"
+    assert items[first_version]["archiveId"] == items[third_version]["archiveId"]
+    assert items[first_version]["refId"] == items[third_version]["refId"]
+    assert all(item["note_scope"] == "卡片引用说明" for item in items.values())
+
+
 async def test_reference_same_card_multiple_versions_keep_each_note(
     db_conn: sqlite3.Connection, svc: AttachmentService
 ) -> None:
     """同一张卡的两个读取版本各自带说明：回执按 cardVersion 对应，不按下标配对。"""
-    first_state = _save(db_conn, [_text_card("第一版正文", card_id="c_text")])
+    board_id = BOARD + "_multi_version"
+    first_state = _save(
+        db_conn, [_text_card("第一版正文", card_id="c_text")], board_id=board_id
+    )
     first_version = int(first_state["cards"][0]["version"])
     _message(db_conn)
     tools = _tools(db_conn, svc)
-    with _bound():
+    with _bound(board_id=board_id):
         first_read = await tools["board_read_cards"].run(card_ids=["c_text"])
         second_card = _text_card("第二版正文", card_id="c_text")
         second_card["version"] = first_version + 1
-        second_state = _save(db_conn, [second_card])
+        second_state = _save(db_conn, [second_card], board_id=board_id)
         second_version = int(second_state["cards"][0]["version"])
         second_read = await tools["board_read_cards"].run(card_ids=["c_text"])
         result = await tools["reference_board_cards"].run(

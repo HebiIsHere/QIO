@@ -1424,32 +1424,22 @@ def archive_and_attach_snapshots(
         raise ReferenceFailed("没有可归档或可关联的读取快照")
 
     prepared_items: list[dict[str, Any]] = []
+    # plan 只负责「真实归档」去重（同一内容复用一份归档）；entry_keys / items
+    # 则按**每条通过校验的读取版本**保留回执，两者不能混成一张列表。
     plan: list[dict[str, Any]] = []
-    plan_index: dict[str, int] = {}
-    seen: set[str] = set()
-
-    def _merge_note(target: dict[str, Any], note: Any) -> None:
-        """同一归档被多条引用命中时保留各自的说明（去重只去掉重复内容）。"""
-        text = _text(note).strip()
-        if not text:
-            return
-        existing = _text(target.get("note")).strip()
-        if not existing:
-            target["note"] = text
-            return
-        if text not in existing.split("；"):
-            target["note"] = existing + "；" + text
+    plan_by_key: dict[str, dict[str, Any]] = {}
+    entry_keys: list[str] = []
 
     for entry in normalized:
         archive_id = _text(entry.get("archiveId"))
         if archive_id:
             key = "archive:" + archive_id
-            if key in seen:
-                _merge_note(plan[plan_index[key]], entry.get("note"))
+            entry_keys.append(key)
+            if key in plan_by_key:
                 continue
-            seen.add(key)
-            plan_index[key] = len(plan)
-            plan.append({**entry, "preparedIndex": None})
+            planned = {**entry, "preparedIndex": None}
+            plan_by_key[key] = planned
+            plan.append(planned)
             continue
         prepared = _prepare_archive(
             conn,
@@ -1481,13 +1471,13 @@ def archive_and_attach_snapshots(
             if existing is not None
             else "content:" + _text(entry.get("cardId")) + ":" + _text(prepared.get("content_hash"))
         )
-        if key in seen:
-            _merge_note(plan[plan_index[key]], entry.get("note"))
+        entry_keys.append(key)
+        if key in plan_by_key:
             continue
-        seen.add(key)
         prepared_items.append(prepared)
-        plan_index[key] = len(plan)
-        plan.append({**entry, "preparedIndex": len(prepared_items) - 1})
+        planned = {**entry, "preparedIndex": len(prepared_items) - 1}
+        plan_by_key[key] = planned
+        plan.append(planned)
 
     if not plan:
         raise ReferenceFailed("没有可归档或可关联的读取快照")
@@ -1511,6 +1501,14 @@ def archive_and_attach_snapshots(
             attachments=service,
         )
 
+    archive_by_key: dict[str, str] = {}
+    for key, entry in plan_by_key.items():
+        prepared_index = entry.get("preparedIndex")
+        archive_by_key[key] = (
+            archive_ids[prepared_index]
+            if prepared_index is not None
+            else _text(entry.get("archiveId"))
+        )
     reused_set = set(reused) | {
         _text(entry.get("archiveId"))
         for entry in plan
@@ -1518,13 +1516,9 @@ def archive_and_attach_snapshots(
     }
     ref_by_archive = {_text(item.get("archiveId")): item for item in refs}
     items: list[dict[str, Any]] = []
-    for entry in plan:
-        prepared_index = entry.get("preparedIndex")
-        archive_id = (
-            archive_ids[prepared_index]
-            if prepared_index is not None
-            else _text(entry.get("archiveId"))
-        )
+    # 每条读取版本各一条回执；两个版本可以共用同一个 archiveId / refId。
+    for entry, key in zip(normalized, entry_keys):
+        archive_id = archive_by_key[key]
         summary = dict(ref_by_archive.get(archive_id) or {})
         items.append(
             {
@@ -1535,8 +1529,7 @@ def archive_and_attach_snapshots(
                 "readAt": _text(entry.get("readAt")),
                 "readSource": _text(entry.get("readSource")),
                 "readBasis": _text(entry.get("readBasis")),
-                # 逐卡引用说明跟着**这条实际引用**走：不是按输入下标配对，
-                # 同一归档被多条引用命中时说明已在 plan 里去重合并。
+                # 逐卡引用说明只属于这一条读取版本，不与其他版本合并。
                 "note": _text(entry.get("note")),
                 "archiveId": archive_id,
                 "version": _int(summary.get("version")),
