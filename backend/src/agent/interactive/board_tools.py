@@ -29,7 +29,7 @@ from agent.interactive import (
     runtime,
     tool_models,
 )
-from agent.prompts import TOOL_DESCRIPTIONS
+from agent.prompts import TOOL_DESCRIPTIONS, argument_description
 from agent.storage.db import transaction
 from agent.tools.base import TOOL_RESULT_PROTOCOL_VERSION, Tool, ToolResult, ToolStatus
 from agent.tools.contracts import validate_model
@@ -747,7 +747,20 @@ class _BoardTool(Tool):
         from agent.tools.contracts import json_schema_for
 
         self.parameters = json_schema_for(self.arg_model)
+        self._apply_argument_descriptions()
         self.is_concurrency_safe = self.name in tool_models.READ_ONLY_TOOLS
+
+    def _apply_argument_descriptions(self) -> None:
+        """把 prompts.py 的参数说明补进实际下发的 JSON Schema（唯一文案来源）。"""
+        properties = self.parameters.get("properties")
+        if not isinstance(properties, dict):
+            return
+        for name, spec in properties.items():
+            if not isinstance(spec, dict) or spec.get("description"):
+                continue
+            text = argument_description(self.name, str(name))
+            if text:
+                spec["description"] = text
 
     async def run(self, **kwargs: Any) -> ToolResult:
         action = self.name
@@ -1360,6 +1373,15 @@ class ReferenceBoardCardsTool(_BoardTool):
                 recoverable=True,
                 data={"board_id": board_id, "message_id": message_id, "zero_writes": True},
             )
+        items = []
+        for raw_item in attached.get("items") or []:
+            if not isinstance(raw_item, Mapping):
+                continue
+            item = dict(raw_item)
+            # 逐卡说明跟着该条实际引用（cardId / cardVersion）返回，不是顶层 note
+            # 的复制；items 里没有说明时保持空串，不拿别的卡的说明补位。
+            item["note_scope"] = materials_module.CARD_REFERENCE_NOTE_SCOPE
+            items.append(item)
         return _ok(
             self.name,
             {
@@ -1367,14 +1389,14 @@ class ReferenceBoardCardsTool(_BoardTool):
                 "submission_id": str(turn.submission_id or ""),
                 "message_id": message_id,
                 "note": str(args.note or ""),
-                # 这段 note 说明的是**引用缘由**，不是被引用卡片的正文；
-                # 卡片正文以本轮 board_read_cards 实际返回的那一版为准。
+                # 顶层 note 说明的是**整次引用调用**的缘由，不是任何一张卡的正文；
+                # 每张卡自己的说明在 items[].note（note_scope=卡片引用说明）。
                 "note_scope": materials_module.CARD_REFERENCE_NOTE_SCOPE,
                 "count": len(attached.get("refs") or []),
                 "refs": attached.get("refs") or [],
                 # 每条引用对应的读取版本事实：cardVersion = 本轮读到的版本，
                 # version = 归档内容版本（实际打开的那一版）。
-                "items": attached.get("items") or [],
+                "items": items,
                 # 只引用了已经存在的真实归档（本次没有新建内容版本）
                 "archived_only": attached.get("reused") or [],
             },

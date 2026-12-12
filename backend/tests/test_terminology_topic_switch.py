@@ -403,3 +403,17 @@ async def test_context_prepare_failure_keeps_recovery_and_publishes_no_answer(ap
         f" failed_stage={stored['failed_stage']!r}"
         f" recovery={stored['status']!r} formal_answers={len(_formal(events))}"
     )
+
+
+def test_topic_policy_separates_switched_from_answer_preparation_failure():
+    """话题规则必须按程序阶段区分：批准前仍在 A、导航后已到 B、准备失败不等于未切换。"""
+    from agent import prompts
+
+    text = prompts.PROMPTS["TOPIC_POLICY"]
+    assert "等待批准时仍在原话题" in text
+    assert "导航落实后当前位置已到目标话题" in text
+    assert "可以说已经切换" in text
+    assert "已切换到目标话题，回答准备失败" in text
+    assert "正式回答等待恢复" in text
+    assert "若导航本身失败" in text
+    assert "不宣称已经切换" in text

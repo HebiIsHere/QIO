@@ -227,8 +227,11 @@ def test_tool_descriptions_use_standard_terms():
     assert "消息附件" in attachment
     assert "next_offset" in attachment and "truncated" in attachment
 
-    note = prompts.ARGUMENT_DESCRIPTIONS["note"]
-    assert note.startswith("卡片引用说明")
+    # note 只在 reference_board_cards 里有专属含义；不放全局同名解释。
+    assert "note" not in prompts.ARGUMENT_DESCRIPTIONS
+    note = prompts.TOOL_ARGUMENT_DESCRIPTIONS["reference_board_cards"]["note"]
+    assert note.startswith("整次引用调用的卡片引用说明")
     assert "不写正文" in note and "不代替卡片内容" in note
-    # 同名参数只有一个含义：工具参数说明与通用说明一致
+    assert "references[].note" in note
+    # 同名参数只有一个含义：工具参数说明与工具专属说明一致
     assert prompts.argument_description("reference_board_cards", "note") == note

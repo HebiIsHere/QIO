@@ -34,6 +34,7 @@ from pathlib import Path
 
 import pytest
 
+from agent import prompts
 from agent.interactive import (
     board_store,
     materials,
@@ -181,6 +182,25 @@ def _bound():
             mode=runtime.MODE_INTERACTIVE,
             board_id=BOARD,
             submission_id="",
+            topic_id=TOPIC,
+            attempt=1,
+        )
+    )
+    try:
+        yield
+    finally:
+        runtime.reset_board_turn(token)
+
+
+@contextmanager
+def _bound_submission(submission_id: str):
+    """本轮绑定提交的读卡上下文：与生产 TurnContext 的 board_submission_id 同义。"""
+    token = runtime.set_board_turn(
+        runtime.BoardTurnContext(
+            turn_id=TURN,
+            mode=runtime.MODE_INTERACTIVE,
+            board_id=BOARD,
+            submission_id=submission_id,
             topic_id=TOPIC,
             attempt=1,
         )
@@ -451,26 +471,147 @@ def test_submission_snapshot_stale_source_keeps_user_note(
 # ---------------------------------------------------------------------------
 
 
-async def test_reference_result_marks_note_scope(
+async def test_reference_result_marks_per_card_notes_and_versions(
     db_conn: sqlite3.Connection, svc: AttachmentService
 ) -> None:
-    _save(db_conn, [_text_card()])
+    second_body = "第二张文字卡正文：先核对交付范围"
+    _save(
+        db_conn,
+        [
+            _text_card(),
+            _text_card(second_body, card_id="c_text_2"),
+        ],
+    )
     _message(db_conn)
     tools = _tools(db_conn, svc)
     with _bound():
-        read = await tools["board_read_cards"].run(card_ids=["c_text"])
+        read = await tools["board_read_cards"].run(card_ids=["c_text", "c_text_2"])
         assert read.ok is True, read.error
         result = await tools["reference_board_cards"].run(
-            card_ids=["c_text"], note=REFERENCE_NOTE
+            references=[
+                {"card_id": "c_text_2", "note": "第二张卡的引用说明"},
+                {"card_id": "c_text", "note": "第一张卡的引用说明"},
+            ],
+            note=REFERENCE_NOTE,
         )
+        # 兼容输入：card_ids + 顶层 note 仍然可用，逐卡 note 为空。
+        compat = await tools["reference_board_cards"].run(
+            card_ids=["c_text"], note="兼容顶层说明"
+        )
+
     assert result.ok is True, result.error
-    assert result.data["note"] == REFERENCE_NOTE, "note 原值必须保留"
+    assert result.data["note"] == REFERENCE_NOTE, "顶层 note 原值必须保留"
     assert result.data["note_scope"] == "卡片引用说明"
-    # 引用说明不是说这张卡的正文：正文以本轮实际读到的版本为准。
-    assert read.data["cards"][0]["content"] == TEXT_CARD_BODY
-    assert read.data["cards"][0]["content_scope"] == "文字卡正文"
-    assert REFERENCE_NOTE != read.data["cards"][0]["content"]
-    assert result.data["items"][0]["cardVersion"] == read.data["cards"][0]["version"]
+    assert result.data["count"] == 2
+    read_versions = {card["id"]: card["version"] for card in read.data["cards"]}
+    items = {item["cardId"]: item for item in result.data["items"]}
+    assert set(items) == {"c_text", "c_text_2"}
+    # 逐卡说明跟着实际 cardId / cardVersion，不按输入 / 返回下标配对。
+    assert items["c_text"]["note"] == "第一张卡的引用说明"
+    assert items["c_text_2"]["note"] == "第二张卡的引用说明"
+    assert items["c_text"]["cardVersion"] == read_versions["c_text"]
+    assert items["c_text_2"]["cardVersion"] == read_versions["c_text_2"]
+    for item in items.values():
+        assert item["note_scope"] == "卡片引用说明"
+
+    # 实际下发给模型的工具定义：顶层 note 与 references[].note 各有专属说明。
+    ref_spec = tools["reference_board_cards"].parameters
+    assert "顶层 note" in ref_spec["properties"]["note"]["description"]
+    assert "references[].note" in ref_spec["properties"]["references"]["description"]
+
+    assert compat.ok is True, compat.error
+    assert compat.data["note"] == "兼容顶层说明"
+    assert compat.data["note_scope"] == "卡片引用说明"
+    assert compat.data["items"][0]["note"] == ""
+    assert compat.data["items"][0]["cardId"] == "c_text"
+
+
+async def test_reference_same_card_multiple_versions_keep_each_note(
+    db_conn: sqlite3.Connection, svc: AttachmentService
+) -> None:
+    """同一张卡的两个读取版本各自带说明：回执按 cardVersion 对应，不按下标配对。"""
+    first_state = _save(db_conn, [_text_card("第一版正文", card_id="c_text")])
+    first_version = int(first_state["cards"][0]["version"])
+    _message(db_conn)
+    tools = _tools(db_conn, svc)
+    with _bound():
+        first_read = await tools["board_read_cards"].run(card_ids=["c_text"])
+        second_card = _text_card("第二版正文", card_id="c_text")
+        second_card["version"] = first_version + 1
+        second_state = _save(db_conn, [second_card])
+        second_version = int(second_state["cards"][0]["version"])
+        second_read = await tools["board_read_cards"].run(card_ids=["c_text"])
+        result = await tools["reference_board_cards"].run(
+            references=[
+                {"card_id": "c_text", "version": second_version, "note": "第二版说明"},
+                {"card_id": "c_text", "version": first_version, "note": "第一版说明"},
+            ],
+            note=REFERENCE_NOTE,
+        )
+
+    assert first_read.data["cards"][0]["version"] == first_version
+    assert second_read.data["cards"][0]["version"] == second_version
+    assert result.ok is True, result.error
+    assert result.data["count"] == 2
+    items = {item["cardVersion"]: item for item in result.data["items"]}
+    assert set(items) == {first_version, second_version}
+    assert items[first_version]["note"] == "第一版说明"
+    assert items[second_version]["note"] == "第二版说明"
+    assert all(item["note_scope"] == "卡片引用说明" for item in items.values())
+
+
+async def test_board_read_cards_latest_follows_bound_submission_basis(
+    db_conn: sqlite3.Connection, svc: AttachmentService
+) -> None:
+    """绑定提交时 latest 仍读提交快照；未绑定提交才读当前板面。"""
+    old_body = "提交时旧正文：这份才是本轮依据"
+    new_body = "当前板面新正文：提交后又被修改"
+    old_card = _text_card(old_body, card_id="c_text")
+    state = _save(db_conn, [old_card])
+    old_version = int(state["cards"][0]["version"])
+    _record_submission(db_conn, state, submission_id=SUB)
+    new_card = _text_card(new_body, card_id="c_text")
+    new_card["version"] = old_version + 1
+    saved_new = _save(db_conn, [new_card])
+    new_version = int(saved_new["cards"][0]["version"])
+
+    tools = _tools(db_conn, svc)
+    with _bound_submission(SUB):
+        bound = await tools["board_read_cards"].run(card_ids=["c_text"])
+        bound_explicit = await tools["board_read_cards"].run(
+            card_ids=["c_text"], source="submission"
+        )
+    with _bound():
+        current = await tools["board_read_cards"].run(card_ids=["c_text"])
+        unbound_explicit = await tools["board_read_cards"].run(
+            card_ids=["c_text"], source="submission"
+        )
+
+    assert bound.ok is True, bound.error
+    assert bound.data["basis"]["source"] == "submission"
+    assert bound.data["cards"][0]["content"] == old_body
+    assert bound.data["cards"][0]["version"] == old_version
+    assert bound_explicit.ok is True, bound_explicit.error
+    assert bound_explicit.data["basis"]["source"] == "submission"
+    assert bound_explicit.data["cards"][0]["content"] == old_body
+
+    assert current.ok is True, current.error
+    assert current.data["basis"]["source"] == "current"
+    assert current.data["cards"][0]["content"] == new_body
+    assert current.data["cards"][0]["version"] == new_version
+    assert unbound_explicit.ok is False
+    assert unbound_explicit.code == "submission_unavailable"
+
+    # 实际工具说明与参数说明都必须讲清 latest 的双重依据。
+    description = prompts.TOOL_DESCRIPTIONS["board_read_cards"]
+    assert "basis.source=submission" in description
+    assert "basis.source=current" in description
+    assert "本轮绑定提交" in description
+    source_desc = tools["board_read_cards"].parameters["properties"]["source"][
+        "description"
+    ]
+    assert "latest" in source_desc
+    assert "basis.source" in source_desc
 
 
 # ---------------------------------------------------------------------------

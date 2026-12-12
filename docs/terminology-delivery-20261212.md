@@ -118,3 +118,21 @@
 - 产品术语规范：`docs/QIO-Terminology.md`（从 `C:\Users\zxy\Downloads\QIO-Terminology.md` 收录，文末保留 `qio-model-terms` 摘录）。
 - 仓库协作约定：`AGENTS.md` 的「事实来源与文档」；架构文档顶部也已指向该规范。
 - 工作区约定：`D:\qio-dev\AGENTS.md` 记录了仓库内副本与原始文件地址。
+
+## 9. 后续四项修复（2026-12-12）
+
+基线：`b38ad92a`（本分支既有 tip）。本轮只做定向回归，未跑全量、未触发 CI、未推送。
+
+1. **逐卡引用说明进入回执**：`card_references.archive_and_attach_snapshots()` 把每条实际引用的 `note` 写进对应 `items[]`，`items[].note_scope="卡片引用说明"`；说明按 `cardId` / `cardVersion` 跟随原引用，不按输入/返回下标配对；同一归档被多条引用命中时说明合并去重。顶层 `note` 与 `card_ids` 兼容输入保留。`prompts.py` 的 `note` 解释从全局 `ARGUMENT_DESCRIPTIONS` 移到 `reference_board_cards` 专属参数说明，并注入实际下发 schema。
+2. **读卡 latest 说明与真实依据一致**：`board_read_cards` 工具说明与 `source` 参数说明改为“绑定提交时 latest 仍读提交快照（`basis.source=submission`），未绑定提交读当前板面（`basis.source=current`），`submission` 需要有效身份与快照”；`BoardReadCardsTool` / `_submission_basis()` 逻辑未改。回归用同一张卡的两段正文验证绑定轮次返回旧正文、未绑定轮次返回新正文。
+3. **话题已切换与回答准备失败分开**：`TOPIC_POLICY` 改为等待批准仍在原话题、导航落实后可以说已切换、上下文准备失败说明“已切换到目标话题，回答准备失败”并等待恢复、导航本身失败按真实当前位置说明。既有成功/失败回归继续验证导航、绑定、板面归属、恢复入口与零正式回答。
+4. **统一板面提交后的提问入口**：`INTERACTIVE_POLICY` 删除“信息不足时在对话中自然询问”，改为使用 `ask_user`；`submission_turn_message()` 同步说明缺失关键信息用 `ask_user` 一次收集，且只在会改变目标、材料范围或成果时提问。
+
+定向测试：
+
+- `tests/test_terminology_prompts.py tests/test_terminology_materials.py tests/test_terminology_requests.py tests/test_terminology_topic_switch.py` → **30 passed**（含两张卡逐卡说明、同卡多版本说明、`card_ids` + 顶层 note 兼容、latest 双依据、话题规则断言）。
+- `tests/test_r29_reference_version.py tests/test_r29_card_references.py tests/test_p1_a_prompts.py tests/test_p1_d_prompts_contract.py tests/test_submission_message_wording.py tests/test_p3_d_frozen_surface.py` → **66 passed**。
+- `tests/test_ask_user_loop.py::test_ask_batch_executes_only_ask_and_pauses_without_body`、`::test_plan_delivery_drops_streamed_body_when_propose_succeeds`、`::test_plan_delivery_drops_body_when_ask_succeeds`、`tests/test_ask_user_delivery.py` → **9 passed**。
+- `python scripts/check_docs.py` → 通过。
+
+实际模型可见工具定义已核对：`board_read_cards.parameters.properties.source.description` 说明 latest 的双重依据；`reference_board_cards.parameters.properties.note.description` 与 `.references.description` 分别说明顶层 note 与 `references[].note`。

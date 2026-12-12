@@ -82,14 +82,16 @@ def _normal_chat_system(db_conn, settings) -> str:
 SUBMISSION_NOTE = "提交备注：先看文字卡正文"
 
 
-def _interactive_submission_messages(db_conn, settings) -> tuple[str, list[str]]:
+def _interactive_submission_messages(
+    db_conn, settings, *, note: str = SUBMISSION_NOTE
+) -> tuple[str, list[str]]:
     app = _fake_app(db_conn, settings)
     adapter = app.state.ctx.build_adapter.return_value
     with TestClient(app) as client:
         _seed_board(client)
         response = client.post(
             "/api/interactive/boards/board_r5_sub/submissions",
-            json={"note": SUBMISSION_NOTE},
+            json={"note": note},
         )
         assert response.status_code == 200, response.text[:400]
         body = response.json()
@@ -167,6 +169,11 @@ def test_interactive_submission_system_has_core_and_policy_once(db_conn, setting
     assert any("新增文字卡：" in text for text in user_texts), (
         "互动提交轮的模型 user 消息应把文字卡正文说成新增文字卡"
     )
+    # 正式提交中的提问入口统一指向 ask_user（系统规则与提交消息各一处）。
+    assert "使用 ask_user" in system
+    assert any("ask_user" in text for text in user_texts), (
+        "互动提交轮的模型 user 消息应明确提问经由 ask_user 发出"
+    )
 
 
 @pytest.mark.skipif(
@@ -195,3 +202,21 @@ def test_general_terminology_reaches_both_modes_handle_term_is_interactive_only(
     assert interactive.count(HANDLE_TERM) == 1, "互动提交轮「消息区把手」必须恰好一次"
     assert interactive.count(POLICY_HEAD) == 1
     assert POLICY_HEAD not in normal
+
+
+def test_formal_submission_points_missing_info_to_ask_user(db_conn, settings):
+    """信息不足的正式提交：系统规则与提交消息都指向 ask_user，不再让人格模型自行追问。"""
+    system, user_texts = _interactive_submission_messages(
+        db_conn,
+        settings,
+        note="提交备注：缺少材料范围，需要确认",
+    )
+    assert "使用 ask_user" in system
+    assert "信息不足时在对话中自然询问" not in system
+    assert "只有缺失内容会改变目标、材料范围或成果时才问" in system
+    assert "提问成功时只呈现弹窗" in system
+    assert "board_propose_intents 成功时只出意图卡" in system
+    assert any("ask_user" in text for text in user_texts), (
+        "正式提交消息必须把缺失关键信息的提问指向 ask_user"
+    )
+    assert any("一次收集必要问题" in text for text in user_texts)

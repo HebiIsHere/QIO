@@ -1425,14 +1425,30 @@ def archive_and_attach_snapshots(
 
     prepared_items: list[dict[str, Any]] = []
     plan: list[dict[str, Any]] = []
+    plan_index: dict[str, int] = {}
     seen: set[str] = set()
+
+    def _merge_note(target: dict[str, Any], note: Any) -> None:
+        """同一归档被多条引用命中时保留各自的说明（去重只去掉重复内容）。"""
+        text = _text(note).strip()
+        if not text:
+            return
+        existing = _text(target.get("note")).strip()
+        if not existing:
+            target["note"] = text
+            return
+        if text not in existing.split("；"):
+            target["note"] = existing + "；" + text
+
     for entry in normalized:
         archive_id = _text(entry.get("archiveId"))
         if archive_id:
             key = "archive:" + archive_id
             if key in seen:
+                _merge_note(plan[plan_index[key]], entry.get("note"))
                 continue
             seen.add(key)
+            plan_index[key] = len(plan)
             plan.append({**entry, "preparedIndex": None})
             continue
         prepared = _prepare_archive(
@@ -1466,9 +1482,11 @@ def archive_and_attach_snapshots(
             else "content:" + _text(entry.get("cardId")) + ":" + _text(prepared.get("content_hash"))
         )
         if key in seen:
+            _merge_note(plan[plan_index[key]], entry.get("note"))
             continue
         seen.add(key)
         prepared_items.append(prepared)
+        plan_index[key] = len(plan)
         plan.append({**entry, "preparedIndex": len(prepared_items) - 1})
 
     if not plan:
@@ -1517,6 +1535,9 @@ def archive_and_attach_snapshots(
                 "readAt": _text(entry.get("readAt")),
                 "readSource": _text(entry.get("readSource")),
                 "readBasis": _text(entry.get("readBasis")),
+                # 逐卡引用说明跟着**这条实际引用**走：不是按输入下标配对，
+                # 同一归档被多条引用命中时说明已在 plan 里去重合并。
+                "note": _text(entry.get("note")),
                 "archiveId": archive_id,
                 "version": _int(summary.get("version")),
                 "availability": _text(summary.get("availability")),
