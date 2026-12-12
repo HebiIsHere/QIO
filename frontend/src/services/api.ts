@@ -1,6 +1,7 @@
 /** 后端 API 客户端（本机 HTTP + 会话令牌）。 */
 import { authHeaders, resetBackend, resolveBackend } from "./backend";
 import { takeNextSendRequestId } from "./sendIdentity";
+import { assertSendAllowed } from "./sendGate";
 import type { ConversationLayoutPrefs, TaskDetail, TaskFeedPage } from "../conversation/contracts";
 import { isQuitting, type CloseBehavior } from "./quitGuard";
 
@@ -1008,6 +1009,8 @@ export const api = {
       submissionId?: string;
     },
   ) => {
+      // 统一提问门禁：按钮 / Enter 之外，任何直接调用发送（重试、重发、外部入口）也要经过这里。
+      assertSendAllowed();
       // 请求身份（幂等键）：发送方在调用前用 setNextSendRequestId 挂上，这里取走。
       // 同一次发送动作（含重试）永远复用同一个 id —— 后端据此保证幂等命中也回 200、
       // 绝不产生第二次执行；不挂 id 的调用保持旧行为（body 里没有这个字段）。
@@ -1168,11 +1171,14 @@ export const api = {
    * 后端用一次性 claim 抢占：同一条不可能被重发两次，已经完成的 turn 也不可能被重发。
    * 抢不到 / 不在未执行状态 → **409**，调用方必须给出可读反馈，不能静默失败。
    */
-  resendInterruptedTurn: (turnId: string) =>
-    request<{ ok: boolean; recovered_turn_id: string; turn_id: string; status: string }>(
+  resendInterruptedTurn: (turnId: string) => {
+    // 同上：待答期间「重发」同样被拦，给出同一句可读原因。
+    assertSendAllowed();
+    return request<{ ok: boolean; recovered_turn_id: string; turn_id: string; status: string }>(
       `/api/turns/${encodeURIComponent(turnId)}/resend`,
       { method: "POST" },
-    ),
+    );
+  },
   /**
    * 用户选择「忽略」：不再提示，但台账记录与消息原文都保留（不删用户数据）。
    * 不在「未执行」状态同样返回 409。

@@ -2,6 +2,8 @@
 import { vQioTip } from "../composables/useQioTip";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useSessionStore } from "../stores/session";
+import { useQuestionsStore } from "../stores/questions";
+import AnswerEntry from "./questions/AnswerEntry.vue";
 import { useEscapeLayer } from "../composables/useEscapeLayer";
 import AttachmentChip from "./AttachmentChip.vue";
 import {
@@ -68,6 +70,11 @@ const sendBinding = computed<SendBinding | undefined>(() =>
 );
 
 const session = useSessionStore();
+/**
+ * 统一提问门禁（契约 §8）：按钮 / Enter / 发送确认与重试都读同一个 sendBlockedReason。
+ * 待答期间发送被禁用，并在输入区原位置给出唯一的「回答问题」入口（见模板 AnswerEntry）。
+ */
+const questions = useQuestionsStore();
 /**
  * 草稿属于会话状态，不属于本组件：`text` 读写 store.draft，
  * 因此打开设置/星球再返回时草稿仍在（组件会被卸载重建）。
@@ -145,6 +152,9 @@ const primaryMode = computed<PrimaryMode>(() => {
 });
 /** 发送校验的真实原因（空串 = 可以立即发送）。只用于解释，不替用户做决定。 */
 const sendGateReason = computed(() => {
+  // 统一提问是**实例级全局门禁**：它优先于其它可发送判断（收起、切页都不解除）。
+  const askBlocked = questions.sendBlockedReason;
+  if (askBlocked) return askBlocked;
   if (!hasText.value && pending.value.length) {
     return "只带附件还不能发送：请写一句话一起发（附件会随这条消息发出）";
   }
@@ -177,6 +187,8 @@ const primaryDisabled = computed(() => {
   if (primaryMode.value === "disabled") return true;
   // 等待选择话题：当前对话的发送按钮不可用（草稿仍可写，不自动发送）
   if (topicApprovalWaiting.value) return true;
+  // 有等待回答的问题：发送按钮禁用；唯一入口是输入区里的「回答问题」。
+  if (questions.sendBlockedReason) return true;
   return false;
 });
 function primaryAction() {
@@ -230,6 +242,15 @@ async function submit() {
    * 不清空草稿、不进入排队、不自动发送 —— 处理后由用户主动发送。
    */
   if (topicApprovalWaiting.value) return;
+  /**
+   * 统一提问门禁（契约 §8）：按钮 / Enter / 发送确认 / 重试统一读同一个状态。
+   * Enter 在门禁期间也走到这里 —— 不发送，直接把唯一入口对应的弹窗打开。
+   */
+  const askBlocked = questions.sendBlockedReason;
+  if (askBlocked) {
+    questions.open();
+    return;
+  }
   const value = text.value.trim();
   // 「存在内容」≠「满足发送条件」：只带附件（没有文字）时后端不会受理，
   // 这里如实说清卡在哪一步，文字与附件都留在输入区（不丢能力、不假装已发出）。
@@ -1643,6 +1664,9 @@ async function stopTurn() {
       </p>
       <p v-if="attachNote" class="attach-note" role="status" data-qio-fit>{{ attachNote }}</p>
     </div>
+
+    <!-- 统一提问的唯一入口（互动页由提交区优先显示，两处不会同时出现两个）。 -->
+    <AnswerEntry entry-id="composer" :priority="10" />
 
     <div ref="inputRowRef" class="input-pill" data-qio-fit>
       <slot name="leading" />

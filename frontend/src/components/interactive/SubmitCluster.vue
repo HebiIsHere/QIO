@@ -27,6 +27,7 @@ import {
 } from "../../interactive/approval";
 import type { Intent } from "../../interactive/types";
 import QModal from "../ui/QModal.vue";
+import AnswerEntry from "../questions/AnswerEntry.vue";
 import { submitFailureBrief } from "../../interactive/submission";
 import { humanizeFailure } from "./displayText";
 import { vQioScrollbar } from "../../composables/useQioScrollbars";
@@ -374,6 +375,8 @@ function isPanelOpen(): boolean {
     :data-feedback="feedback"
   >
     <div class="actions" data-im="submit-actions">
+      <!-- 待答期间提交被禁用；互动页的「回答问题」入口就在这里（与 Composer 二选一显示）。 -->
+      <AnswerEntry entry-id="submit-cluster" :priority="20" />
       <button
         class="submit"
         type="button"
@@ -381,10 +384,16 @@ function isPanelOpen(): boolean {
         :data-submit-state="store.submitStatus"
         :data-submit-feedback="feedback"
         :aria-label="submitAriaLabel"
-        v-qio-tip="feedback === 'failed'
-          ? '重试这次提交：沿用同一笔提交的内容与范围'
-          : store.canSubmit ? '' : (store.submitBlockedReason || '没有可提交的有效改动')"
-        :disabled="busy || (feedback !== 'failed' && feedback !== 'unknown' && !store.canSubmit)"
+        v-qio-tip="store.questionSubmitBlocked
+          ? (store.submitBlockedReason || '有一组问题等待回答')
+          : feedback === 'failed'
+            ? '重试这次提交：沿用同一笔提交的内容与范围'
+            : store.canSubmit ? '' : (store.submitBlockedReason || '没有可提交的有效改动')"
+        :disabled="
+          busy ||
+          store.questionSubmitBlocked ||
+          (feedback !== 'failed' && feedback !== 'unknown' && !store.canSubmit)
+        "
         @click="onSubmit"
       >
         {{ submitLabel }}
