@@ -426,6 +426,25 @@ async def submit(request: Request, board_id: str, body: dict | None = None) -> d
     # 同一 adapter / 同一工具循环）。这里把 AppContext 的公开受理接口包成 turn_acceptor
     # 交给 submission.submit_board；成功后绑定 TurnContext 并写「提交—turn」持久绑定。
     ctx = getattr(request.app.state, "ctx", None)
+    # 统一提问（契约 §5）：待答期间不受理**新的**板面提交（草稿保存 / 读取不受影响）。
+    # 幂等重放（同一 clientRequestId 已经受理过）不是新提交，必须照常返回原事实 ——
+    # 否则「响应丢失 → 重试」会被门禁挡住，用户永远拿不到受理回执。
+    if ctx is not None:
+        try:
+            replayed_submission = submission.acceptance_lookup(conn, bid, client_request_id)
+        except Exception:  # noqa: BLE001 - 查证不了时不误拦：submit_board 自己还会再判一次
+            logger.warning("提交幂等查证失败，待答门禁按新提交处理", exc_info=True)
+            replayed_submission = None
+        if replayed_submission is None:
+            from agent.questions import service as questions_service
+
+            gate = questions_service.active_gate(
+                conn, instance_id=getattr(ctx, "instance_id", "")
+            )
+            if gate is not None:
+                raise HTTPException(
+                    status_code=409, detail=questions_service.gate_payload(gate)
+                )
 
     def accept_turn(**kwargs: Any) -> dict:
         if ctx is None:
@@ -489,6 +508,9 @@ async def submit(request: Request, board_id: str, body: dict | None = None) -> d
         turn.board_intent_ids = tuple(kwargs.get("intent_ids") or ())
         turn.board_resolved_question_ids = tuple(kwargs.get("resolved_question_ids") or ())
         turn.board_attempt = int(kwargs.get("attempt") or 1)
+        # 统一提问（契约 §3/§7）：提交受理时写「规划交付」，续作 / 重试继承同一个事实。
+        # 板面提交是待确认的规划，不是已经执行的意图（execute 只属于确认后的执行轮）。
+        turn.board_delivery = "plan"
         # R5：把这次提交的程序事实绑到该 turn（content 原样保留），供
         # turn_orchestrator._user_message_facts 落 content_type=board_submission +
         # raw 事实；展示层因此不会把内部绑定文字当普通用户消息。

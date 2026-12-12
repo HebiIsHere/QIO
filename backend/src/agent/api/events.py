@@ -46,6 +46,10 @@ class EventType(str, Enum):
     # 客户端按 intent_id 幂等应用（upsert）：重复投递 / 重连补发不会生成重复卡；
     # 权威状态仍以 GET intent-views 为准，本事件只表示「清单可能变了」。
     INTERACTIVE_INTENTS_CHANGED = "INTERACTIVE_INTENTS_CHANGED"
+    # 统一提问（契约 §8）：待答组的状态变了（新建 waiting / 回答 / 不回答 / 续作落定）。
+    # 载荷只有四个事实：{questionGroupId, state, mode, delivery}；前端只据此重新读取
+    # GET /api/questions/pending，权威状态永远来自那次读取（事件重放不会造成假状态）。
+    QUESTIONS_CHANGED = "QUESTIONS_CHANGED"
     TOOL_START = "TOOL_START"
     TOOL_END = "TOOL_END"
     # 模型自主决定的过程说明（announce / progress / warning / result）。
