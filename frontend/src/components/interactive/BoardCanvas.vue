@@ -617,10 +617,21 @@ const liveDragDelta = computed<{ id: string; deltaX: number; deltaY: number } | 
   return { id: drag.cardId, deltaX: drag.x - card.x, deltaY: drag.y - card.y };
 });
 
+/**
+ * 卡片 → 所属组 id 的映射（卡片模板、端点与几何共用这一份）。
+ *
+ * 口径必须与 `interactive/board.ts::groupOfCard()` 完全一致：
+ * 按板面组顺序找**第一个未删除**且成员包含该卡的组；重复成员（G1 之外的数据）
+ * 保留首次有效关系，已删除组整体跳过。以前是「遍历所有组、最后一次写入覆盖」，
+ * 重复成员会指向最后一个组（甚至是已删除组），与 groupOfCard 的语义相反。
+ */
 const groupIdByCard = computed(() => {
   const map = new Map<string, string>();
   for (const group of groups.value) {
-    for (const cardId of group.members) map.set(cardId, group.id);
+    if (group.deleted) continue;
+    for (const cardId of group.members) {
+      if (!map.has(cardId)) map.set(cardId, group.id);
+    }
   }
   return map;
 });
@@ -866,18 +877,9 @@ function cardSummary(card: BoardCardModel | null | undefined): string {
   return text.length > 14 ? text.slice(0, 14) + "…" : text;
 }
 
+/** 卡片所属组 id：拖动 / 端点 / 几何都读这一份已建好的映射，不再逐卡扫描 groups。 */
 function groupIdOf(cardId: string): string | null {
-  const current = boardState.value;
-  if (!current) return null;
-  const group = groupOfCard(current, cardId);
-  return group ? group.id : null;
-}
-
-function groupNameOf(cardId: string): string | null {
-  const current = boardState.value;
-  if (!current) return null;
-  const group = groupOfCard(current, cardId);
-  return group ? group.name : null;
+  return groupIdByCard.value.get(cardId) ?? null;
 }
 
 function displayX(card: BoardCardModel): number {
@@ -4202,8 +4204,6 @@ onBeforeUnmount(() => {
             :group-dragging="groupDrag !== null && groupDrag.groupId === groupIdOf(card.id)"
             :x="displayX(card)"
             :y="displayY(card)"
-            :group-name="groupNameOf(card.id)"
-            :groups="groups.filter((item) => item.id !== groupIdOf(card.id))"
             :toolbar-left="overlay.left"
             :toolbar-top="overlay.top"
             :toolbar-positions="toolbarButtonPositions(card)"
