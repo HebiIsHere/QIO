@@ -4526,6 +4526,19 @@ writeSaveResultToStashedSession(ownerBoardId, {
     }
     boardReadsInFlight.delete(targetBoardId);
     wakeBoardReadyWaiters(targetBoardId);
+    /**
+     * QIO 0.38 并发读取：这块板面的读取全部落定。
+     *
+     * 自动刷新可能正等着「别的读取」补上它没覆盖的更新（版本通知 / TURN_END）：这时才重新
+     * 结算一次。只处理**已经有待处理刷新**的板面，绝不在这里新建状态、也绝不凭空发请求。
+     * 结算失败不许把一次已经落地的读取变成调用方的失败，因此整体隔离异常。
+     */
+    try {
+      const refreshState = boardRefreshStates.get(targetBoardId);
+      if (refreshState?.waitingForReads) reconcilePendingBoardRefresh(targetBoardId);
+    } catch {
+      // 补读调度失败留给下一次有效事件 / 正常加载恢复，读取本身照常返回
+    }
   }
   /** 板面身份变化 / 读取落定：唤醒等这块板面的回执，让它们按最新事实重新判定。 */
   function wakeBoardReadyWaiters(targetBoardId: string): void {
@@ -11048,6 +11061,19 @@ writeSaveResultToStashedSession(ownerBoardId, {
     taskToken: number;
     /** 连续失败次数（自动重试上限；新事件接受 / 读取达标时归零）。 */
     retryCount: number;
+    /**
+     * 无版本信号（TURN_END）的覆盖门槛：**信号之后发起**的读取代次（boardReadSeq + 1）。
+     *
+     * 只有「代次 >= 这个门槛、且真的被采纳」的读取才可能包含这次 TURN_END 所指的写入；
+     * 信号到达时已经在飞的旧读取即使成功返回，也不能仅凭布尔成功清除这条待读。
+     */
+    pendingUnversionedReadSeq: number;
+    /** 正在等同板面的其它读取全部落定，然后再判断要不要补读（读取交错时的收口）。 */
+    waitingForReads: boolean;
+    /** 本批事件允许的一次「并发补读」；只有读取交错 / 读取期间出现新目标时才置位。 */
+    pendingCompensation: boolean;
+    /** 本批事件已经主动补读的次数（上限 1；新事件接受时归零）。 */
+    compensateCount: number;
   }
 
   const boardRefreshStates = new Map<string, BoardRefreshState>();
@@ -11058,6 +11084,13 @@ writeSaveResultToStashedSession(ownerBoardId, {
   const BOARD_REFRESH_RETRY_MS = 300;
   /** 自动刷新最多额外重试一次的硬上限（不引入常驻轮询）。 */
   const BOARD_REFRESH_MAX_RETRY = 1;
+  /**
+   * 并发读取交错时「补读」的硬上限：同一批事件最多主动补读一次。
+   *
+   * 为什么需要它：自动读取被普通读取按代次取代时，目标版本会留在 pending 里，
+   * 但服务器版本可能暂时还没追上来 —— 无限补读会变成新的过度请求。
+   */
+  const BOARD_REFRESH_MAX_COMPENSATION = 1;
 
   function boardRefreshStateFor(targetBoardId: string): BoardRefreshState {
     let state = boardRefreshStates.get(targetBoardId);
@@ -11069,6 +11102,10 @@ writeSaveResultToStashedSession(ownerBoardId, {
         inFlight: false,
         taskToken: 0,
         retryCount: 0,
+        pendingUnversionedReadSeq: 0,
+        waitingForReads: false,
+        pendingCompensation: false,
+        compensateCount: 0,
       };
       boardRefreshStates.set(targetBoardId, state);
     }
@@ -11095,6 +11132,10 @@ writeSaveResultToStashedSession(ownerBoardId, {
     state.inFlight = false;
     state.taskToken = 0;
     state.retryCount = 0;
+    state.pendingUnversionedReadSeq = 0;
+    state.waitingForReads = false;
+    state.pendingCompensation = false;
+    state.compensateCount = 0;
     boardRefreshStates.delete(targetBoardId);
   }
 
@@ -11130,9 +11171,17 @@ writeSaveResultToStashedSession(ownerBoardId, {
       state.pendingVersion = Math.max(state.pendingVersion ?? 0, version);
     } else {
       state.pendingUnversioned = true;
+      /**
+       * 无版本信号（TURN_END）没有目标版本可比，只能按**读取代次**判断覆盖：
+       * 记下「下一次 GET 才会拿到」的代次（boardReadSeq + 1）作为门槛。
+       * 信号到达时已经在飞的读取代次更小 → 即使成功返回也不算覆盖。
+       */
+      state.pendingUnversionedReadSeq = Math.max(state.pendingUnversionedReadSeq, boardReadSeq + 1);
     }
-    // 新事件是新的外部信号：重试预算归零（每次事件仍然最多 1 次自动重试）
+    // 新事件是新的外部信号：重试预算与本批「并发补读」预算都重新计算
     state.retryCount = 0;
+    state.compensateCount = 0;
+    state.pendingCompensation = false;
     armBoardRefresh(targetBoardId, state, delayMs);
     return true;
   }
@@ -11155,22 +11204,42 @@ writeSaveResultToStashedSession(ownerBoardId, {
     if (state.inFlight) return;
     const requestedVersion = state.pendingVersion;
     const requestedUnversioned = state.pendingUnversioned;
+    const requestedUnversionedSeq = state.pendingUnversionedReadSeq;
     if (requestedVersion === null && !requestedUnversioned) return;
     state.pendingVersion = null;
     state.pendingUnversioned = false;
-    // 延迟重试期间别的读取已经拿到目标版本：这一次读取没有必要再发
-    if (requestedVersion !== null) {
-      const adoptedBefore = adoptedReadFor(targetBoardId);
-      if (adoptedBefore && adoptedBefore.seq >= requestedVersion) {
-        state.retryCount = 0;
-        if (boardRefreshHasWork(state)) armBoardRefresh(targetBoardId, state, 0);
-        else dropBoardRefreshState(targetBoardId);
-        return;
-      }
+    /**
+     * 延迟重试期间别的读取已经把目标读回来了：这一次读取没有必要再发。
+     *
+     * 无版本信号同样按**真实采纳事实**判断：只有「信号之后发起」的读取被采纳过，
+     * 才说明那次 TURN_END 所指的写入已经在板面上。
+     */
+    const adoptedBefore = adoptedReadFor(targetBoardId);
+    const versionAlreadyCovered =
+      requestedVersion === null ||
+      (adoptedBefore !== null && adoptedBefore.seq >= requestedVersion);
+    const unversionedAlreadyCovered =
+      !requestedUnversioned ||
+      (adoptedBefore !== null && adoptedBefore.readSeq >= requestedUnversionedSeq);
+    if (versionAlreadyCovered && unversionedAlreadyCovered) {
+      state.retryCount = 0;
+      /**
+       * 本次不必再发；但读取期间出现的新目标（更高版本 / 之后到达的 TURN_END）仍需要一次读取：
+       * 交给统一结算——同板面还有读取在飞时先等它，否则按本批额度补读一次。
+       */
+      if (boardRefreshHasWork(state)) state.pendingCompensation = true;
+      reconcilePendingBoardRefresh(targetBoardId);
+      return;
     }
     const token = ++boardRefreshTaskSeq;
     state.inFlight = true;
     state.taskToken = token;
+    /**
+     * 本次读取的代次基线：refreshBoardFromServer 在同一个同步片段里 ++boardReadSeq 并发起请求，
+     * 所以这次读取的代次是 readSeqBefore + 1。读取交错（别的读取代次更靠后 → 本次响应被
+     * readSuperseded 丢弃，一次都没有落到板面事实）正是缺陷所在，这里必须留下判断依据。
+     */
+    const readSeqBefore = boardReadSeq;
     let failed = false;
     try {
       await refreshBoardFromServer(targetBoardId);
@@ -11192,35 +11261,131 @@ writeSaveResultToStashedSession(ownerBoardId, {
       return;
     }
     const adopted = adoptedReadFor(targetBoardId);
-    const reached =
-      requestedVersion === null
-        ? !failed
-        : adopted !== null && adopted.seq >= requestedVersion;
-    if (reached) {
-      state.retryCount = 0;
-      // 读取期间出现的更高目标 / 无版本信号：本次结果已经覆盖它们才不补读
-      const pendingVersion = state.pendingVersion;
-      const needsAnotherRead =
-        (pendingVersion !== null && (adopted === null || adopted.seq < pendingVersion)) ||
-        state.pendingUnversioned;
-      if (needsAnotherRead) armBoardRefresh(targetBoardId, state, 0);
-      else if (!boardRefreshHasWork(state)) dropBoardRefreshState(targetBoardId);
-      return;
-    }
-    // 没达标：目标版本保留下来，等下一次同版本事件 / TURN_END 继续恢复（绝不记为已处理）
-    if (requestedVersion !== null) {
+    /**
+     * 目标是否已被**真实采纳的读取**覆盖 —— 绝不拿事件版本、请求版本或布尔返回值冒充：
+     * - 有版本目标：采纳到的服务器版本 >= 目标；
+     * - 无版本信号：信号之后发起的读取（readSeq >= 门槛）被采纳，才可能包含那次写入。
+     */
+    const versionCovered =
+      requestedVersion === null || (adopted !== null && adopted.seq >= requestedVersion);
+    const unversionedCovered =
+      !requestedUnversioned ||
+      (adopted !== null && adopted.readSeq >= requestedUnversionedSeq);
+    /**
+     * 本次读取期间**新到达**的目标：此刻 state 里的 pending 只包含读取开始之后累积的需求
+     * （本次取走的目标已在上面清空、尚未写回），它们不可能被这一次读取覆盖。
+     */
+    const versionArrivedDuringRead =
+      state.pendingVersion !== null && (adopted === null || adopted.seq < state.pendingVersion);
+    const unversionedArrivedDuringRead =
+      state.pendingUnversioned &&
+      (adopted === null || adopted.readSeq < state.pendingUnversionedReadSeq);
+    /**
+     * 读取交错：本次读取被别的读取按代次取代（响应直接丢弃），或此刻同板面还有读取在飞。
+     * 这是补读唯一的合法理由之一 —— 单独一次读取读到旧版本（服务器暂时落后）不补读，
+     * 保持既有「交给下一次有效事件恢复」的口径。
+     */
+    const overlappingRead =
+      boardReadSeq > readSeqBefore + 1 || boardReadInFlight(targetBoardId);
+    if (versionCovered && unversionedCovered) state.retryCount = 0;
+    // 没被覆盖的目标写回待读（绝不记为已处理），供下一次有效事件 / 并发结算继续恢复
+    if (!versionCovered && requestedVersion !== null) {
       state.pendingVersion = Math.max(state.pendingVersion ?? 0, requestedVersion);
     }
-    // 无版本信号（TURN_END 兜底）同样保留待处理：失败后的那一次重试才有目标可读
-    if (requestedUnversioned) state.pendingUnversioned = true;
+    if (!unversionedCovered && requestedUnversioned) {
+      state.pendingUnversioned = true;
+      state.pendingUnversionedReadSeq = Math.max(
+        state.pendingUnversionedReadSeq,
+        requestedUnversionedSeq,
+      );
+    }
     /**
      * 只有请求真的失败才做一次有上限的延迟重试；「读到的版本比目标旧」是服务器事实暂时
      * 落后，不是错误 —— 重试也只会读到同样的版本，交给下一次有效事件恢复。
      */
-    if (!failed) return;
-    if (state.retryCount >= BOARD_REFRESH_MAX_RETRY) return;
-    state.retryCount += 1;
-    armBoardRefresh(targetBoardId, state, BOARD_REFRESH_RETRY_MS);
+    if (failed) {
+      if (versionCovered && unversionedCovered) return;
+      if (state.retryCount >= BOARD_REFRESH_MAX_RETRY) return;
+      state.retryCount += 1;
+      armBoardRefresh(targetBoardId, state, BOARD_REFRESH_RETRY_MS);
+      return;
+    }
+    /**
+     * 补读额度只发给两类「并发」场景：
+     * 1) 本次读取期间出现了新目标 → 这次读取本来就覆盖不到（读取期间的更高版本 / TURN_END）；
+     * 2) 同板面读取交错、目标仍未被覆盖 → 等其它读取全部落定后再结算一次。
+     * 服务器版本暂时落后（既没有新目标、也没有交错）不补读 —— 那是下一次事件的事。
+     */
+    if (
+      boardRefreshHasWork(state) &&
+      (versionArrivedDuringRead || unversionedArrivedDuringRead || overlappingRead)
+    ) {
+      state.pendingCompensation = true;
+    }
+    reconcilePendingBoardRefresh(targetBoardId);
+  }
+
+  /**
+   * QIO 0.38 并发读取：结算一块板面的待处理自动刷新。
+   *
+   * 缺陷（独立验收复现）：自动刷新读取被别的读取按代次取代时，refreshBoardFromServer 是
+   * **正常返回 false**（不是异常），runBoardRefresh 于是 failed=false、reached=false ——
+   * 目标版本写回 pending 之后直接 return。此后没有任何入口检查这份 pending：
+   * 等那次业务读取落地时，读取期间到达的新版本通知（或 TURN_END）已经被吞掉。
+   *
+   * 结算口径（只认真实采纳事实）：
+   * - 已采纳版本覆盖到的目标 → 清掉；
+   * - 没有任何待处理目标 → 删掉整份状态（连同待执行定时器）；
+   * - 已有待执行读取 → 合并进那一次，不重复排程；
+   * - 同板面还有读取在飞 → 登记等待，由 endBoardRead 在全部落定后再结算；
+   * - 只有本批事件允许补读（读取交错 / 读取期间出现新目标）、且额度未用尽时补读一次。
+   *
+   * 这个函数绝不新建刷新状态（只用 get），也不会为没有需求的板面发请求。
+   */
+  function reconcilePendingBoardRefresh(targetBoardId: string): void {
+    const state = boardRefreshStates.get(targetBoardId);
+    if (!state) return;
+    if (String(boardId.value ?? "").trim() !== targetBoardId) {
+      dropBoardRefreshState(targetBoardId);
+      return;
+    }
+    // 本板面自己的自动刷新读取还在飞：它落定时会再结算一次（不重复排程）
+    if (state.inFlight) return;
+    const adopted = adoptedReadFor(targetBoardId);
+    if (state.pendingVersion !== null && adopted !== null && adopted.seq >= state.pendingVersion) {
+      state.pendingVersion = null;
+    }
+    if (
+      state.pendingUnversioned &&
+      adopted !== null &&
+      adopted.readSeq >= state.pendingUnversionedReadSeq
+    ) {
+      state.pendingUnversioned = false;
+    }
+    if (!boardRefreshHasWork(state)) {
+      dropBoardRefreshState(targetBoardId);
+      return;
+    }
+    // 已经有一次待执行的读取会覆盖这些目标：等它，不重复排程
+    if (state.timer !== null) {
+      state.waitingForReads = false;
+      return;
+    }
+    if (boardReadInFlight(targetBoardId)) {
+      // 同板面的其它读取可能刚好覆盖这些目标：等它们全部落定后再判断
+      state.waitingForReads = true;
+      return;
+    }
+    state.waitingForReads = false;
+    if (!state.pendingCompensation) return;
+    if (state.compensateCount >= BOARD_REFRESH_MAX_COMPENSATION) {
+      // 本批补读额度已用尽：保留目标，等下一次有效事件 / TURN_END 重新触发恢复
+      state.pendingCompensation = false;
+      return;
+    }
+    state.pendingCompensation = false;
+    state.compensateCount += 1;
+    armBoardRefresh(targetBoardId, state, 0);
   }
 
   /**
