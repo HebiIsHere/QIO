@@ -627,6 +627,135 @@ def _record_card_reads(
         return []
 
 
+async def _grant_board_material_reads(
+    tool: "_BoardTool", turn: Any, page: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """把本轮**实际读到的文件卡附件**并入本轮 READ 授权（与既有网关同一口径）。
+
+    为什么需要（#3）：普通互动轮开始时，本轮 READ 授权只含「这一条消息的附件」；
+    板面文件卡的附件不在其中，于是 board_read_cards 能看到卡片、随后 read_attachment
+    却被前置 read_allowed 拦掉（重启后 / 任何新轮次都成立）。这里在**读卡成功之后**
+    用同一个 AuthorizationGateway 对这张卡的附件做一次 READ 判定，并把它并入本轮
+    授权集合 —— 不新增平行的权限来源，绑定事实是「本轮 + 板面 + 卡片版本 + 附件身份」。
+
+    返回逐卡事实（源可用性 / 本轮权限），写进工具结果的 file_reads；失败只记录事实，
+    不影响读卡本身。
+    """
+    service = _attachments(tool)
+    if service is None:
+        return []
+    try:
+        from agent.services import attachment_access
+    except Exception:  # noqa: BLE001 - 授权适配层不可用：如实记一条事实
+        return []
+    gateway = getattr(getattr(tool, "app", None), "authorization", None)
+    board_id = str(getattr(turn, "board_id", "") or "")
+    turn_id = str(getattr(turn, "turn_id", "") or "")
+    submission_id = str(getattr(turn, "submission_id", "") or "")
+    facts: list[dict[str, Any]] = []
+    for card in page or []:
+        if not isinstance(card, Mapping) or str(card.get("kind") or "") != "file":
+            continue
+        card_id = str(card.get("id") or "")
+        card_version = _fact_int(card.get("version")) or 1
+        meta = card.get("meta") if isinstance(card.get("meta"), dict) else {}
+        block = meta.get("file") if isinstance(meta.get("file"), dict) else {}
+        attachment_id = str(
+            block.get("attachmentId")
+            or block.get("attachment_id")
+            or meta.get("attachmentId")
+            or meta.get("attachment_id")
+            or ""
+        ).strip()
+        fact: dict[str, Any] = {
+            "card_id": card_id,
+            "card_version": card_version,
+            "attachment_id": attachment_id,
+            # 三个事实分开：源文件当前能不能读 / 本轮是否获准读 / （历史副本状态在引用详情里）。
+            "source_available": False,
+            "source_reason": "",
+            "turn_permission": "unavailable",
+            "turn_permission_reason": "",
+        }
+        if not attachment_id:
+            fact["source_reason"] = "这张文件卡没有登记已保存的附件身份"
+            facts.append(fact)
+            continue
+        try:
+            att = service.get(attachment_id, check=False)
+        except Exception:  # noqa: BLE001 - 单条查询失败按不可读
+            att = None
+        if att is None:
+            fact["source_reason"] = "找不到这个附件记录"
+            facts.append(fact)
+            continue
+        try:
+            resolved = service.resolve_source(att.id)
+        except Exception:  # noqa: BLE001 - 解析失败按不可读
+            resolved = None
+        if resolved is None or getattr(resolved, "path", None) is None:
+            fact["source_reason"] = str(
+                getattr(resolved, "reason", "") or "源文件当前不可读"
+            )
+            facts.append(fact)
+            continue
+        fact["source_available"] = True
+        try:
+            if attachment_access.read_allowed(att.id):
+                fact["turn_permission"] = "allowed"
+                facts.append(fact)
+                continue
+        except Exception:  # noqa: BLE001 - 授权查表失败按未授权继续判
+            pass
+        identity = (
+            resolved.identity.key
+            if getattr(resolved, "identity", None) is not None
+            else getattr(att, "file_id", None)
+        )
+        try:
+            decision = await attachment_access.authorize_read(
+                gateway,
+                path=resolved.path,
+                identity=identity,
+                purpose="本轮互动板文件卡读取",
+                tool="interactive.board_materials",
+                detail={
+                    "attachment_id": attachment_id,
+                    "board_id": board_id,
+                    "turn_id": turn_id,
+                    "card_id": card_id,
+                    "card_version": card_version,
+                    "submission_id": submission_id,
+                },
+            )
+        except Exception as exc:  # noqa: BLE001 - 授权失败按拒绝（失败关闭）
+            fact["turn_permission"] = "denied"
+            fact["turn_permission_reason"] = "读取授权检查失败：" + type(exc).__name__
+            facts.append(fact)
+            continue
+        verdict = str(decision.get("verdict") or "deny")
+        if verdict == "allow":
+            try:
+                current = attachment_access.current_read_grants.get()
+                allowed = set(current or ())
+                allowed.add(str(att.id))
+                attachment_access.set_read_grants(allowed)
+                fact["turn_permission"] = "allowed"
+            except Exception:  # noqa: BLE001 - 并入失败如实说明
+                fact["turn_permission"] = "denied"
+                fact["turn_permission_reason"] = "本轮读取授权集合不可写"
+        elif verdict == "approve":
+            fact["turn_permission"] = "needs_approval"
+            fact["turn_permission_reason"] = "读取这张文件卡需要用户批准"
+        else:
+            fact["turn_permission"] = "denied"
+            fact["turn_permission_reason"] = str(
+                decision.get("reason") or "本轮读取授权被拒绝"
+            )
+        facts.append(fact)
+    return facts
+
+
 # -- 写操作事务封装 ----------------------------------------------------------
 
 
@@ -1043,6 +1172,9 @@ class BoardReadCardsTool(_BoardTool):
             source=source,
             basis=str(basis.get("source") or ""),
         )
+        # #3：本轮实际读到的文件卡附件并入本轮 READ 授权（同一网关）——否则随后
+        # read_attachment 会被前置 read_allowed 拦掉（重启后 / 任何新轮次都成立）。
+        file_reads = await _grant_board_material_reads(self, turn, page)
         return _ok(
             self.name,
             {
@@ -1055,6 +1187,8 @@ class BoardReadCardsTool(_BoardTool):
                 "limit": limit,
                 "total": len(ordered),
                 "cards": out,
+                # 文件卡的三个事实分开：源可用性 / 本轮权限（历史副本状态在引用详情里）。
+                "file_reads": file_reads,
             },
         )
 

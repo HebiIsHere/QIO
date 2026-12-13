@@ -916,22 +916,92 @@ def _archive_source(archive: Mapping[str, Any]) -> dict[str, Any]:
 # --- 可用性 -------------------------------------------------------------
 
 
+#: 归档副本的核对状态（file payload.copyState）——历史副本**自身**的事实。
+COPY_STATE_READY = "ready"
+COPY_STATE_MISSING = "missing"
+COPY_STATE_CLEANED = "cleaned"
+COPY_STATE_HASH_MISMATCH = "hash_mismatch"
+COPY_STATE_UNREADABLE = "unreadable"
+
+#: 归档时没有取得托管副本时的固定原因（旧归档也按这句解释）。
+_NO_COPY_REASON = (
+    "这张文件卡归档时没有取得 QIO 托管副本（只登记了原位置）："
+    "历史版本不能用当前源文件冒充，本次不打开；重新提交或重新引用后会保存副本"
+)
+
+
+def _turn_read_permission(attachment_id: str) -> tuple[bool | None, str]:
+    """这份附件**本轮**是否获准读取（只作为独立事实返回，不参与历史副本判定）。"""
+    if not attachment_id:
+        return None, ""
+    try:
+        allowed = attachment_access.read_allowed(attachment_id)
+    except Exception:  # noqa: BLE001 - 授权查表失败按未知处理
+        return None, "读取授权当前无法核对"
+    if allowed:
+        return True, ""
+    return False, "当前轮次没有读取这份附件的授权（只影响本轮读取，不影响历史副本是否还在）"
+
+
+def _source_availability(conn: sqlite3.Connection, service: Any, attachment_id: str) -> tuple[bool, str]:
+    """源文件当前是否还能读（与历史副本状态是两件事）。"""
+    att = _attachment_record(conn, service, attachment_id) if attachment_id else None
+    if att is None:
+        return False, "找不到这个附件记录" if attachment_id else "没有登记附件身份"
+    if _managed_copy_path(service, att) is not None:
+        return True, ""
+    if _source_file_path(att) is not None:
+        return True, ""
+    return False, _text(_field(att, "error")) or "登记的文件当前不可读"
+
+
 def _availability(
     conn: sqlite3.Connection, archive: Mapping[str, Any], service: Any
 ) -> tuple[str, str | None, dict[str, Any] | None]:
-    """返回 (availability, 可读原因, file payload)。不写库、不谎报已清理。"""
+    """历史副本状态（readable / retryable / cleaned）+ 可读原因 + 文件事实。
+
+    纪律（#3）：
+
+    * availability 只回答「**归档时的副本**还在不在、内容对不对」；
+    * **不把当前轮次的读取授权算进历史副本状态**（轮内事件 / 历史页会因此把还好的
+      副本标成 retryable）；本轮权限作为独立事实放在 file.turnPermitted；
+    * **禁止用当前源文件冒充旧版副本**：没有托管副本就是 retryable + 具体原因，
+      即使原文件现在可读也不把它当成「历史版本」返回下载地址。
+    """
     kind = _text(archive.get("kind"))
     if kind != "file":
         return AVAILABILITY_READABLE, None, None
     source = _archive_source(archive)
     facts = source.get("file") if isinstance(source.get("file"), Mapping) else {}
-    copy_id = _text(archive.get("attachment_id"))
+    copy_id = _text(archive.get("attachment_id")) or _text(
+        facts.get("copyAttachmentId")
+    )
     declared_id = (
         _text(facts.get("declaredAttachmentId")) or _text(facts.get("attachmentId"))
     )
     name = _text(facts.get("name")) or archive_title(archive)
     size = _int(facts.get("size"))
-    file_payload: dict[str, Any] = {"available": False, "name": name, "size": size}
+    recorded_sha = _text(facts.get("sha256"))
+    file_payload: dict[str, Any] = {
+        "available": False,
+        "name": name,
+        "size": size,
+        # --- 三个事实分开（#3）：历史副本状态 / 源可用性 / 本轮权限 -------------
+        "copyState": COPY_STATE_MISSING,
+        "copyAttachmentId": copy_id,
+        "contentSha256": recorded_sha,
+        "hashVerified": None,
+        "sourceAvailable": False,
+        "sourceReason": "",
+        "turnPermitted": None,
+        "turnPermissionReason": "",
+    }
+    source_ok, source_reason = _source_availability(conn, service, declared_id or copy_id)
+    file_payload["sourceAvailable"] = source_ok
+    file_payload["sourceReason"] = source_reason
+    permitted, permission_reason = _turn_read_permission(copy_id or declared_id)
+    file_payload["turnPermitted"] = permitted
+    file_payload["turnPermissionReason"] = permission_reason
     att_id = copy_id or declared_id
     if not att_id:
         return (
@@ -939,49 +1009,94 @@ def _availability(
             "这张文件卡归档时没有登记已保存的附件（没有可读的托管副本）",
             file_payload,
         )
-    try:
-        allowed = attachment_access.read_allowed(att_id)
-    except Exception:  # noqa: BLE001 - 授权查表失败不阻断只读事实
-        allowed = True
-    if not allowed:
-        return (
-            AVAILABILITY_RETRYABLE,
-            "当前没有读取这份附件的授权（可重试）",
-            file_payload,
-        )
+    # 先按附件身份核对「归档时的那份材料还在不在」：行都不在 = 已按既有清理规则移除，
+    # 这才是 cleaned（不能因为「没有托管副本」就一律报 retryable —— 那会把已清理的历史
+    # 版本说成「可以重试」，也会让改绑把 cleaned 目标当成可选项）。
     att = _attachment_record(conn, service, att_id)
     if att is None:
+        file_payload["copyState"] = COPY_STATE_CLEANED
         return (
             AVAILABILITY_CLEANED,
             "这份附件的托管副本已按既有清理规则移除，只保留历史标题",
             file_payload,
         )
+    if not copy_id:
+        # 只有归档时声明的源附件、没有托管副本：旧版正文不可得，绝不用当前源文件顶替。
+        file_payload["copyState"] = COPY_STATE_MISSING
+        return AVAILABILITY_RETRYABLE, _NO_COPY_REASON, file_payload
     state = _text(_field(att, "state"))
-    readable = False
-    if copy_id:
-        readable = _managed_copy_path(service, att) is not None
-    else:
-        readable = (
-            _text(_field(att, "kind")) == "reference"
-            and _source_file_path(att) is not None
-        )
-    if state in (STATE_READY, STATE_CHANGED) and readable:
+    copy_path = _managed_copy_path(service, att)
+    if state in (STATE_READY, STATE_CHANGED) and copy_path is not None:
+        copy_sha = _hash_file(copy_path)
+        verified: bool | None = None
+        if copy_sha and recorded_sha:
+            verified = copy_sha == recorded_sha
+        file_payload["hashVerified"] = verified
+        file_payload["copySha256"] = copy_sha
+        if verified is False:
+            file_payload["copyState"] = COPY_STATE_HASH_MISMATCH
+            return (
+                AVAILABILITY_RETRYABLE,
+                "归档副本的内容与归档时登记的内容哈希不一致（副本被改动或替换）："
+                "不会用它冒充归档版本，历史副本暂不可读",
+                file_payload,
+            )
+        file_payload["copyState"] = COPY_STATE_READY
         file_payload["available"] = True
         # 前端预览器按附件身份打开历史副本；这条身份只在真实可读时给出。
-        file_payload["attachmentId"] = copy_id or declared_id
-        if copy_id:
-            file_payload["downloadUrl"] = "/api/attachments/" + copy_id + "/content"
+        file_payload["attachmentId"] = copy_id
+        file_payload["downloadUrl"] = "/api/attachments/" + copy_id + "/content"
         return AVAILABILITY_READABLE, None, file_payload
     if state == STATE_CHANGED:
+        file_payload["copyState"] = COPY_STATE_UNREADABLE
         return (
             AVAILABILITY_RETRYABLE,
             "归档时登记的文件内容已经变化，归档版本当前不可读（可重试或重新定位）",
             file_payload,
         )
     if state in (STATE_MISSING, STATE_FAILED, STATE_CANCELLED, STATE_PREPARED):
+        file_payload["copyState"] = COPY_STATE_UNREADABLE
         reason = _text(_field(att, "error")) or "副本暂时读不到（可以重试）"
         return AVAILABILITY_RETRYABLE, reason, file_payload
+    file_payload["copyState"] = COPY_STATE_UNREADABLE
     return AVAILABILITY_RETRYABLE, "附件当前不可读（可以重试）", file_payload
+
+
+def _availability_facts(
+    archive: Mapping[str, Any],
+    availability: str,
+    reason: str | None,
+    file_payload: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """把三个事实拆成结构化字段：历史副本状态 / 源可用性 / 本轮权限。"""
+    kind = _text(archive.get("kind"))
+    if kind != "file":
+        return {
+            "archive": {"state": availability, "reason": reason or ""},
+            "source": {"applicable": False, "available": None, "reason": ""},
+            "permission": {"applicable": False, "readableNow": None, "reason": ""},
+        }
+    payload = dict(file_payload or {})
+    return {
+        "archive": {
+            "state": availability,
+            "reason": reason or "",
+            "copyState": _text(payload.get("copyState")),
+            "copyAttachmentId": _text(payload.get("copyAttachmentId")),
+            "contentSha256": _text(payload.get("contentSha256")),
+            "hashVerified": payload.get("hashVerified"),
+        },
+        "source": {
+            "applicable": True,
+            "available": bool(payload.get("sourceAvailable")),
+            "reason": _text(payload.get("sourceReason")),
+        },
+        "permission": {
+            "applicable": True,
+            "readableNow": payload.get("turnPermitted"),
+            "reason": _text(payload.get("turnPermissionReason")),
+        },
+    }
 
 
 def _archive_summary(
@@ -1103,6 +1218,47 @@ def _create_managed_copy(service: Any, att: Any) -> str:
     return created_id
 
 
+def _copy_facts(
+    conn: sqlite3.Connection,
+    service: Any,
+    copy_id: str,
+    *,
+    expected_sha: str = "",
+) -> dict[str, Any]:
+    """核对一份**真实托管副本**：附件行在不在、文件真在托管目录、内容哈希、保存结果。
+
+    只返回核对出来的事实（copyState / copySha256 / copyReason）；调用方据此决定
+    要不要把这份副本写成归档身份 —— 核对不过就不写「可读副本」，也不拿源文件顶替。
+    """
+    result: dict[str, Any] = {
+        "copyState": COPY_STATE_MISSING,
+        "copySha256": "",
+        "copyReason": "",
+    }
+    if not copy_id:
+        result["copyReason"] = "没有取得托管副本"
+        return result
+    att = _attachment_record(conn, service, copy_id)
+    if att is None:
+        result["copyState"] = COPY_STATE_CLEANED
+        result["copyReason"] = "托管副本的附件记录不存在"
+        return result
+    path = _managed_copy_path(service, att)
+    if path is None:
+        result["copyState"] = COPY_STATE_UNREADABLE
+        result["copyReason"] = "托管副本文件不存在或不在托管目录"
+        return result
+    actual = _hash_file(path)
+    result["copySha256"] = actual
+    wanted = _text(expected_sha)
+    if actual and wanted and actual != wanted:
+        result["copyState"] = COPY_STATE_HASH_MISMATCH
+        result["copyReason"] = "托管副本内容与归档时登记的内容哈希不一致"
+        return result
+    result["copyState"] = COPY_STATE_READY
+    return result
+
+
 def _card_from_state(
     conn: sqlite3.Connection, board_id: str, card_id: str, state: Any
 ) -> dict[str, Any]:
@@ -1171,6 +1327,16 @@ def _prepare_archive(
                 copy_id = _reuse_ready_copy(conn, service, _text(identity.get("sha256")))
             if not copy_id and copy_attachment:
                 copy_id = _create_managed_copy(service, att)
+    # #3：归档端核对**实际副本存在 + 内容哈希 + 保存结果**。核对不过就不把这份
+    # 副本写成「可读的归档版本」（旧版正文宁可 retryable，也不用当前源文件顶替）。
+    copy_facts = _copy_facts(
+        conn,
+        service,
+        copy_id,
+        expected_sha=_text((identity or {}).get("sha256")),
+    )
+    if copy_facts.get("copyState") in (COPY_STATE_UNREADABLE, COPY_STATE_CLEANED):
+        copy_id = ""
     file_facts = dict(identity or {})
     if kind == "file":
         file_facts.update(
@@ -1182,6 +1348,10 @@ def _prepare_archive(
                 "origin": _text(_field(att, "origin")) if att is not None else "",
                 "sourceKind": _text(_field(att, "source_kind")) if att is not None else "",
                 "referenceState": _text(_field(att, "reference_state")) if att is not None else "",
+                # 归档时核对出来的副本事实（copyState=ready 才可能有下载地址）。
+                "copyState": _text(copy_facts.get("copyState")),
+                "copySha256": _text(copy_facts.get("copySha256")),
+                "copyReason": _text(copy_facts.get("copyReason")),
             }
         )
     source_json = {
@@ -1260,7 +1430,9 @@ def _upgrade_archive_attachment(
                 facts[key] = value
                 changed = True
     copy_id = _text(archive.get("attachment_id"))
+    attempted_copy = False
     if not copy_id and att is not None and copy_attachment:
+        attempted_copy = True
         if _managed_copy_path(service, att) is not None:
             copy_id = _text(_field(att, "id"))
         if not copy_id:
@@ -1269,8 +1441,27 @@ def _upgrade_archive_attachment(
             copy_id = _reuse_ready_copy(conn, service, current_sha)
         if not copy_id:
             copy_id = _create_managed_copy(service, att)
+    # #3：补副本时同样核对「真实存在 + 内容哈希 + 保存结果」；核对不过不写可读副本。
+    if copy_id or attempted_copy:
+        copy_facts = _copy_facts(
+            conn,
+            service,
+            copy_id,
+            expected_sha=_text(facts.get("sha256")),
+        )
+        if copy_facts.get("copyState") in (COPY_STATE_UNREADABLE, COPY_STATE_CLEANED):
+            copy_id = ""
+        for key in ("copyState", "copySha256", "copyReason"):
+            value = _text(copy_facts.get(key))
+            if _text(facts.get(key)) != value:
+                facts[key] = value
+                changed = True
         if copy_id:
-            facts["copyAttachmentId"] = copy_id
+            if _text(facts.get("copyAttachmentId")) != copy_id:
+                facts["copyAttachmentId"] = copy_id
+                changed = True
+        elif _text(facts.get("copyAttachmentId")):
+            facts["copyAttachmentId"] = ""
             changed = True
     if not changed:
         return existing
@@ -1376,10 +1567,12 @@ def archive_card(
             "createdAt": _text(_field(row, "archived_at")),
         }
     )
-    availability, reason, file_payload = _availability(conn, _archive_facts(row), service)
+    archive_facts = _archive_facts(row)
+    availability, reason, file_payload = _availability(conn, archive_facts, service)
     result["availability"] = availability
     if reason:
         result["availabilityReason"] = reason
+    result["facts"] = _availability_facts(archive_facts, availability, reason, file_payload)
     if _text(result.get("kind")) == "file":
         result["file"] = file_payload
     return result
@@ -1959,6 +2152,8 @@ def reference_detail(
         "material": material if isinstance(material, dict) else {},
         "availability": availability,
         "file": file_payload,
+        # #3：历史副本状态 / 源可用性 / 本轮权限分开返回（前端与模型各自读自己需要的）。
+        "facts": _availability_facts(archive, availability, reason, file_payload),
         "message": {
             "id": message_id,
             "role": _text(_field(row, "message_role")),
@@ -2000,6 +2195,8 @@ def archive_detail(
         "material": material if isinstance(material, dict) else {},
         "availability": availability,
         "file": file_payload,
+        # #3：历史副本状态 / 源可用性 / 本轮权限分开返回。
+        "facts": _availability_facts(archive, availability, reason, file_payload),
         "source": {
             "source": _text(source.get("source")),
             "cardVersion": _int(source.get("cardVersion")),
