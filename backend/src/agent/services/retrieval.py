@@ -23,7 +23,8 @@ import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from agent.graph.topics import TopicService
+from agent.graph.nodes import Node
+from agent.graph.topics import TopicFingerprint, TopicService
 from agent.services.decay import EPHEMERAL, DecayPolicy
 from agent.selector.base import IndexedDoc
 from agent.selector.selector import Selector
@@ -33,6 +34,75 @@ from agent.services.params import CROSS_TOPIC as _CROSS_TOPIC
 from agent.services.params import RETRIEVAL as _RETRIEVAL
 
 DEFAULT_RECENCY_HALF_LIFE_DAYS = _RETRIEVAL.recency_half_life_days
+
+#: 「批量指纹还没读」的哨兵：与「读到了空映射」区分开。
+_NOT_LOADED = object()
+
+
+class _FingerprintBatch:
+    """单次 search 内按需加载、复用的话题指纹（不跨轮缓存）。
+
+    旧实现每次 search() 都无条件 list_with_fingerprints()（每个话题至少一条
+    get_topic + 若干条指纹查询）；默认配置 affinity_weight == 0 且跨话题开关
+    全关时这份数据根本没有消费者。现在只在第一次真的需要时读一次：
+
+    * _pairs is None 表示还没读；读到空列表也记住，不会重复读；
+    * 推断提示（_hint_topics）、改写（_rewrite_query）与亲和评分
+      （_fingerprint_scores）共用这一份；
+    * 生产实现走 TopicService.list_topic_fingerprint_pairs()（批量 SQL），
+      测试替身 / 离线评测桩没有批量入口时才退回旧的投影入口 —— 生产路径
+      不得退回逐话题查询。
+    """
+
+    def __init__(self, topics: TopicService) -> None:
+        self._topics = topics
+        self._pairs: list[tuple[str, TopicFingerprint, Node | None]] | None = None
+        self._scores: dict[str, dict[str, float]] = {}
+
+    def _load(self) -> list[tuple[str, TopicFingerprint, Node | None]]:
+        if self._pairs is not None:
+            return self._pairs
+        pairs: list[tuple[str, TopicFingerprint, Node | None]] = []
+        batch = getattr(self._topics, "list_topic_fingerprint_pairs", None)
+        if callable(batch):
+            for node, fingerprint in batch():
+                pairs.append((fingerprint.topic_id, fingerprint, node))
+        else:
+            # 兼容：只有 list_with_fingerprints 的服务替身 / 离线评测桩。
+            nodes = getattr(self._topics, "nodes", None)
+            lookup = getattr(nodes, "get_topic", None)
+            for fingerprint in self._topics.list_with_fingerprints():
+                node = lookup(fingerprint.topic_id) if callable(lookup) else None
+                pairs.append((fingerprint.topic_id, fingerprint, node))
+        self._pairs = pairs
+        return pairs
+
+    def scoring(self, query: str) -> dict[str, float]:
+        """原始 query 的亲和分；同一次 search 内只算一次（空字典也记住）。"""
+        if query in self._scores:
+            return self._scores[query]
+        query_tokens = set(tokenize(query))
+        scores: dict[str, float] = {}
+        if query_tokens:
+            for topic_id, fingerprint, node in self._load():
+                # 已结束的话题不再参与联想（不给 affinity 加分）；
+                # 它的片段仍然留在记忆里，照样能被检索到。
+                if node is not None and node.meta.get("ended_at"):
+                    continue
+                overlap = query_tokens & set(fingerprint.keywords)
+                if overlap:
+                    scores[topic_id] = len(overlap) / len(query_tokens)
+        self._scores[query] = scores
+        return scores
+
+    def loaded_fingerprint(self, topic_id: str):
+        """改写复用：只从已读的批量映射里取；未读时返回 _NOT_LOADED。"""
+        if self._pairs is None:
+            return _NOT_LOADED
+        for pair_topic_id, fingerprint, _node in self._pairs:
+            if pair_topic_id == topic_id:
+                return fingerprint
+        return None
 
 
 @dataclass
@@ -211,26 +281,29 @@ class Retriever:
 
     # -- first hop: topic fingerprints ------------------------------------
 
-    def _fingerprint_scores(self, query: str) -> dict[str, float]:
-        query_tokens = set(tokenize(query))
-        scores: dict[str, float] = {}
-        if not query_tokens:
-            return scores
-        for fingerprint in self.topics.list_with_fingerprints():
-            # 已结束的话题不再参与联想（不给 affinity 加分）；
-            # 它的片段仍然留在记忆里，照样能被检索到。
-            node = self.topics.nodes.get_topic(fingerprint.topic_id)
-            if node is not None and node.meta.get("ended_at"):
-                continue
-            overlap = query_tokens & set(fingerprint.keywords)
-            if overlap:
-                scores[fingerprint.topic_id] = len(overlap) / len(query_tokens)
-        return scores
+    def _fingerprint_scores(
+        self, query: str, batch: _FingerprintBatch | None = None
+    ) -> dict[str, float]:
+        """指纹命中分：原始 query 与话题关键词的覆盖率。
+
+        batch 是 search() 内共享的惰性批量源；直接调用（评测/测试）时新建一个。
+        已结束话题由批量节点 meta 判断，不再逐条 nodes.get_topic()。
+        """
+        return (batch or _FingerprintBatch(self.topics)).scoring(query)
 
     # -- 跨话题候选生成（只影响候选池，不动排序） --------------------------
 
-    def _hint_topics(self, query: str, explicit: list[str] | None) -> list[str]:
-        """候选话题：调用方显式给的优先（例如话题层算出的 aux topics），否则用指纹匹配。"""
+    def _hint_topics(
+        self,
+        query: str,
+        explicit: list[str] | None,
+        batch: _FingerprintBatch | None = None,
+    ) -> list[str]:
+        """候选话题：调用方显式给的优先（例如话题层算出的 aux topics），否则用指纹匹配。
+
+        显式提示按原顺序去重、遵守 topics_per_query 上限，不读库；
+        只有没有显式提示且启用改写/扩展时才用一次批量指纹推断。
+        """
         limit = max(0, int(self.cross_topic.topics_per_query))
         if not limit:
             return []
@@ -239,20 +312,36 @@ class Retriever:
             if topic_id and topic_id not in ordered:
                 ordered.append(topic_id)
         if not ordered and (self.cross_topic.expand_enabled or self.cross_topic.rewrite_enabled):
-            scores = self._fingerprint_scores(query)
+            batch = batch or _FingerprintBatch(self.topics)
+            scores = batch.scoring(query)
             for topic_id, _score in sorted(scores.items(), key=lambda pair: (-pair[1], pair[0])):
                 if topic_id not in ordered:
                     ordered.append(topic_id)
         return ordered[:limit]
 
-    def _rewrite_query(self, query: str, topics: list[str]) -> str:
-        """给查询补上候选话题的关键词（确定性；不调用任何模型）。"""
+    def _rewrite_query(
+        self,
+        query: str,
+        topics: list[str],
+        batch: _FingerprintBatch | None = None,
+    ) -> str:
+        """给查询补上候选话题的关键词（确定性；不调用任何模型）。
+
+        批量指纹已经加载时直接复用命中的项（同一次 search 不重复读）；
+        只有少量显式提示、尚未加载时退回单话题入口 —— 不为了改写读全库。
+        """
         terms: list[str] = []
         for topic_id in topics:
-            try:
-                fingerprint = self.topics.fingerprint(topic_id)
-            except Exception:  # noqa: BLE001 - 指纹取不到就不改写，不影响主路径
-                continue
+            fingerprint = None
+            if batch is not None:
+                loaded = batch.loaded_fingerprint(topic_id)
+                if loaded is not _NOT_LOADED and loaded is not None:
+                    fingerprint = loaded
+            if fingerprint is None:
+                try:
+                    fingerprint = self.topics.fingerprint(topic_id)
+                except Exception:  # noqa: BLE001 - 指纹取不到就不改写，不影响主路径
+                    continue
             for keyword in list(fingerprint.keywords)[: max(0, int(self.cross_topic.terms_per_topic))]:
                 if keyword and keyword not in terms:
                     terms.append(str(keyword))
@@ -321,7 +410,9 @@ class Retriever:
         oracle）。给了就把它当作**候选生成**的提示，排序公式一行不变。
         """
         pool = top_k * 2
-        hint_topics = self._hint_topics(query, topic_hints)
+        # 单次检索内共享的惰性批量指纹：只有真的需要才读（默认配置 0 次）。
+        fingerprint_batch = _FingerprintBatch(self.topics)
+        hint_topics = self._hint_topics(query, topic_hints, fingerprint_batch)
         if self.cross_topic.relation_enabled:
             # 关系感知：沿 fragment 来源链把「路径上话题」的记忆也纳入候选。
             # 注意：来源链在写入时就被校验为**同话题**（FragmentManager.validate_source），
@@ -331,7 +422,9 @@ class Retriever:
                     hint_topics.append(topic_id)
             hint_topics = hint_topics[: max(1, int(self.cross_topic.topics_per_query))]
         effective_query = (
-            self._rewrite_query(query, hint_topics) if self.cross_topic.rewrite_enabled else query
+            self._rewrite_query(query, hint_topics, fingerprint_batch)
+            if self.cross_topic.rewrite_enabled
+            else query
         )
         candidates = self.selector.select(
             effective_query,
@@ -349,7 +442,12 @@ class Retriever:
             # 无记忆候选时仍允许实体卡命中（交流锚点）
             entity_hits = self._entity_card_hits(query, top_k=top_k)
             return [hit for _, hit in entity_hits[:top_k]]
-        fingerprint_scores = self._fingerprint_scores(query)
+        if self.config.affinity_weight != 0:
+            # 亲和分一定用**原始 query**（改写只影响候选生成），并复用同一份批量数据。
+            fingerprint_scores = fingerprint_batch.scoring(query)
+        else:
+            # 默认配置：纯为亲和评分的指纹读取为 0 次（按实例 config 判断，不写死）。
+            fingerprint_scores = {}
         max_relevance = max((c.score for c in candidates), default=1.0) or 1.0
 
         ranked: list[tuple[float, RetrievalHit]] = []
