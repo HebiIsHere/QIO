@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
@@ -655,8 +656,105 @@ def _find_compatible_archive(
     return None
 
 
+# --- 显示标题（#5：文字卡 / 文件卡引用都显示「未命名卡片」）-----------------
+#
+# 用户能看到的标题只来自**被引用的那一版**：旧归档里没有标题时，从归档自己的
+# content / meta / material 快照推导，绝不读当前卡片（后来改名不会改写旧引用）。
+# 显式标题永远优先；推导只填空，不覆盖已有标题。
+
+#: 推导标题的最大长度（UI 胶囊一行放得下；更长的部分截断并加省略号）。
+_TITLE_MAX_CHARS = 40
+
+_MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
+_MD_LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+_MD_BLOCK_PREFIX_RE = re.compile(
+    r"^\s{0,3}(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)"
+)
+_MD_INLINE_MARK_RE = re.compile(r"[*_`~]+")
+
+
+def _clip_title(text: str) -> str:
+    """把一行文字压成可当标题的一行；过长截断并加省略号（不写会永久的硬编码）。"""
+    cleaned = " ".join(str(text or "").split())
+    if len(cleaned) > _TITLE_MAX_CHARS:
+        cleaned = cleaned[: _TITLE_MAX_CHARS - 1].rstrip() + "…"
+    return cleaned
+
+
+def _content_first_line(content: Any) -> str:
+    """卡片正文里第一个有内容的行，去掉 markdown 记号（标题 / 列表 / 引用 / 强调 / 链接）。"""
+    for raw in str(content or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("```"):
+            continue
+        line = _MD_IMAGE_RE.sub(r"\1", line)
+        line = _MD_LINK_RE.sub(r"\1", line)
+        line = _MD_BLOCK_PREFIX_RE.sub("", line).strip()
+        # 表格行只取第一格；行内强调 / 行内代码记号去掉。
+        if line.startswith("|"):
+            line = line.strip("|").split("|")[0].strip()
+        line = _MD_INLINE_MARK_RE.sub("", line).strip()
+        if line:
+            return line
+    return ""
+
+
+def _file_card_name(meta: Mapping[str, Any]) -> str:
+    """文件卡的显示名称：卡片标题之外的「当时文件名」。"""
+    block = _file_block(meta)
+    return _text(block.get("name")) or _text(meta.get("name"))
+
+
 def card_title(card: Mapping[str, Any]) -> str:
-    return _text(_meta(card).get("title"))[:500]
+    """卡片的显示标题（写归档时冻结进 title 列的唯一口径）。
+
+    优先顺序：
+    * 显式标题（meta.title）；
+    * 文字卡 / 成果卡：正文首行（去 markdown 记号、截断）；
+    * 文件卡：卡片显示名称 → 当时文件名；
+    * 都没有：空串（由界面用兜底文案，后端不编造名称）。
+    """
+    meta = _meta(card)
+    explicit = _text(meta.get("title")).strip()
+    if explicit:
+        return explicit[:500]
+    kind = _text(card.get("kind"))
+    if kind == "file":
+        name = _file_card_name(meta)
+        if name:
+            return name[:500]
+        return ""
+    if kind in ("text", "reply", ""):
+        clipped = _clip_title(_content_first_line(card.get("content")))
+        if clipped:
+            return clipped
+    return ""
+
+
+def archive_title(archive: Mapping[str, Any]) -> str:
+    """一条归档的显示标题：归档时的标题优先，旧空标题按**归档快照**兼容推导。
+
+    只读归档行自己的 content / meta_json / material_json —— 不使用当前板面或源文件，
+    因此旧引用的名称不会随卡片后来改名 / 改内容而改变。
+    """
+    stored = _text(archive.get("title")).strip()
+    if stored:
+        return stored[:500]
+    kind = _text(archive.get("kind"))
+    meta = _json_loads(archive.get("meta_json"), {})
+    meta = dict(meta) if isinstance(meta, Mapping) else {}
+    derived = card_title(
+        {"kind": kind, "content": _text(archive.get("content")), "meta": meta}
+    )
+    if derived:
+        return derived
+    if kind == "file":
+        material = _json_loads(archive.get("material_json"), {})
+        facts = material.get("file") if isinstance(material, Mapping) else None
+        name = _text(facts.get("name")) if isinstance(facts, Mapping) else ""
+        if name:
+            return name[:500]
+    return ""
 
 
 def _material_snapshot(
@@ -831,7 +929,7 @@ def _availability(
     declared_id = (
         _text(facts.get("declaredAttachmentId")) or _text(facts.get("attachmentId"))
     )
-    name = _text(facts.get("name")) or _text(archive.get("title"))
+    name = _text(facts.get("name")) or archive_title(archive)
     size = _int(facts.get("size"))
     file_payload: dict[str, Any] = {"available": False, "name": name, "size": size}
     att_id = copy_id or declared_id
@@ -894,7 +992,8 @@ def _archive_summary(
         "archiveId": _text(archive.get("id")),
         "cardId": _text(archive.get("card_id")),
         "version": _int(archive.get("content_version")),
-        "title": _text(archive.get("title")),
+        # 标题取自**这一版归档**；旧空标题从归档快照兼容推导，不读当前卡片。
+        "title": archive_title(archive),
         "kind": _text(archive.get("kind")),
         "availability": availability,
     }
@@ -1744,14 +1843,15 @@ def _card_ref_info(
             card = dict(raw)
             break
     latest = conn.execute(
-        "SELECT title, content_version FROM interactive_card_archives "
+        "SELECT " + _ARCHIVE_COLUMNS + " FROM interactive_card_archives "
         "WHERE board_id = ? AND card_id = ? ORDER BY content_version DESC LIMIT 1",
         (board_id, card_id),
     ).fetchone()
     exists = card is not None and not bool(card.get("deleted"))
     title = card_title(card) if card is not None else ""
     if not title and latest is not None:
-        title = _text(latest["title"])
+        # 卡片已删除 / 旧卡没有可用名称：用最新归档自己的标题（含兼容推导）。
+        title = archive_title(_archive_facts(latest))
     info = {
         "exists": exists,
         "title": title,
@@ -1849,7 +1949,8 @@ def reference_detail(
         "source": _text(_field(row, "ref_source")),
         "createdAt": _text(_field(row, "ref_created_at")),
         "version": _int(archive.get("content_version")),
-        "title": _text(archive.get("title")),
+        # 引用预览打开的是**当时那一版**：标题也来自归档，不随当前卡片改名。
+        "title": archive_title(archive),
         "kind": _text(archive.get("kind")),
         "content": _text(archive.get("content")),
         "contentHash": _text(archive.get("content_hash")),
@@ -1889,7 +1990,8 @@ def archive_detail(
         "topicId": _text(archive.get("topic_id")),
         "cardId": _text(archive.get("card_id")),
         "version": _int(archive.get("content_version")),
-        "title": _text(archive.get("title")),
+        # 历史版本阅读：标题同样取自归档快照（旧空标题兼容推导）。
+        "title": archive_title(archive),
         "kind": _text(archive.get("kind")),
         "content": _text(archive.get("content")),
         "contentHash": _text(archive.get("content_hash")),
@@ -1949,7 +2051,7 @@ def _archive_option(
         "archiveId": _text(archive.get("id")),
         "cardId": _text(archive.get("card_id")),
         "version": _int(archive.get("content_version")),
-        "title": _text(archive.get("title")),
+        "title": archive_title(archive),
         "kind": _text(archive.get("kind")),
         "availability": availability,
         "archivedAt": _text(archive.get("archived_at")),
