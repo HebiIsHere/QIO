@@ -169,6 +169,19 @@ export const useEventStore = defineStore("events", {
      * 才能宣布同步成功，不能静默丢事件还说「已经同步」。
      */
     resyncDroppedEvents: 0,
+    /**
+     * 恢复期间（RESYNC / 重连重放）到达过待答变化（QUESTIONS_CHANGED）。
+     *
+     * 由 restore.ts 拥有的补读标记：**跨 do/while 恢复轮次保留**（每轮开始的
+     * resyncDroppedEvents 清零不影响它），整次恢复结束才清。权威快照
+     * （GET /api/runtime/state）不含待答状态，所以恢复期里丢了问题事件就必须补读一次
+     * GET /api/questions/pending，否则页面会一直用恢复前的旧待答/门禁。
+     */
+    resyncQuestionsChanged: false,
+    /** 恢复期间被缓冲上限淘汰、不会再被补放的待答变化条数（诊断 + 决定是否补读）。 */
+    resyncQuestionsDropped: 0,
+    /** 恢复期间到达的待答变化是否已随按序重放分发（分发会自己触发一次权威读取）。 */
+    resyncQuestionsReplayed: false,
   }),
   getters: {
     turnUsageFor: (state) => (turnId?: string | null): TurnUsage | undefined =>
@@ -232,11 +245,17 @@ export const useEventStore = defineStore("events", {
         return;
       }
       if (this.resyncing) {
+        if (event.type === "QUESTIONS_CHANGED") {
+          // 恢复期到达的待答变化：即使随后被缓冲上限淘汰，也要在恢复结束后补读一次
+          // （快照不含待答状态；restore.ts 在有效快照 + 按序重放完成后兑现）。
+          this.resyncQuestionsChanged = true;
+        }
         if (this.resyncBuffer.length >= RESYNC_BUFFER_LIMIT) {
           // 到顶：丢最旧的一条（保留最新状态），并登记「这一轮缓冲已经不完整」。
           // 置 _resyncAgain 会让本轮结束后**再拉一次权威快照**，把丢掉的增量补回来。
-          this.resyncBuffer.shift();
+          const dropped = this.resyncBuffer.shift();
           this.resyncDroppedEvents += 1;
+          if (dropped?.type === "QUESTIONS_CHANGED") this.resyncQuestionsDropped += 1;
           this._resyncAgain = true;
         }
         this.resyncBuffer.push(event);
@@ -1285,6 +1304,11 @@ export const useEventStore = defineStore("events", {
         if (buffered.type === "RESYNC") {
           this._resyncAgain = true;
           continue;
+        }
+        if (buffered.type === "QUESTIONS_CHANGED") {
+          // 这次分发会调用 questions.refresh()：恢复期的那次真实变化已被权威读取覆盖，
+          // restore.ts 不再重复补读（只有「全被淘汰」时才补一次）。
+          this.resyncQuestionsReplayed = true;
         }
         this.dispatch(buffered);
       }

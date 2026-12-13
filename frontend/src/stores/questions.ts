@@ -9,7 +9,8 @@
  * - 草稿按 `groupId -> questionId` 保存：收起、切页、切话题都不丢；
  * - 请求标识稳定：双击 / 重试复用同一个 requestId，成功或换组后才换新的。
  *
- * 事件只是「去刷新」的信号（App.vue 收到 QUESTIONS_CHANGED 调 refresh），
+ * 事件只是「去刷新」的信号，读取入口收敛在 events store 的 QUESTIONS_CHANGED 分发处
+ * （恢复期由 restore 在有效快照 + 按序重放后补读被缓冲淘汰的变化；启动与重连由 App 补读），
  * 状态永远以 `GET /api/questions/pending` 的返回为准。
  */
 import { computed, ref, type Ref } from "vue";
