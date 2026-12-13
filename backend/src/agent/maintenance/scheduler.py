@@ -9,7 +9,8 @@
 2. pending_state：给状态展示 / 测试 / 周期循环读取的只读视图（含当前是否满足触发）。
 3. maybe_run：按阈值触发一轮——原子 claim（running）→ 取本轮快照（MaintenanceSnapshot）
    → await 注入的 runner.run_batch(snapshot) → 成功推进处理位置 / 失败保留位置并退避；
-   任何情况最后都释放 running。
+   任何情况最后都释放 running。manual=True（设置页「立即整理」，#6）跳过阈值与退避等待，
+   但仍共用同一道 claim 门禁与批次记录：它不另起第二条链路。
 
 显式边界（不做的事）：
 
@@ -372,22 +373,27 @@ class KnowledgeMaintenanceScheduler:
             "in_flight": view["running"],
         }
 
-    async def maybe_run(self, *, busy: bool = False) -> dict:
+    async def maybe_run(self, *, busy: bool = False, manual: bool = False) -> dict:
         """触发检查 + 单轮快照执行（冻结接口，返回可读结果字典）。
 
-        * busy=True（主任务繁忙 / 关闭中）→ 不启动；
+        * busy=True（主任务繁忙 / 关闭中）→ 不启动（手动请求不受它限制：那是用户显式的动作）；
         * 关闭状态 / 已有一轮在跑 / 重试退避未到 → 不启动；
         * 未达触发条件 → 不启动、不调用 runner / 模型，也不增长等待轮次；
         * 达到条件 → 原子 claim + 快照 → await runner.run_batch(snapshot)；
           成功按快照上界推进处理位置，失败保留位置并进入退避；
         * 任何路径（成功 / 失败 / 异常 / 取消）最后都释放 running。
+
+        manual=True 是设置页「立即整理」的唯一入口（#6）：它跳过「达到阈值」与
+        「失败退避」两道理性等待，但**共用同一道并发门禁与运行状态**——
+        已有一轮在跑就返回 already_running / 没有待处理变化返回 no_pending，
+        绝不另起第二条并行链路，也绝不跳过批次记录（runner 仍 create_batch）。
         """
-        if busy:
+        if busy and not manual:
             return {"ran": False, "reason": "busy", "state": self.pending_state()}
-        if not self.enabled:
+        if not self.enabled and not manual:
             return {"ran": False, "reason": "disabled", "state": self.pending_state()}
 
-        kind, snapshot, info = self._claim()
+        kind, snapshot, info = self._claim(manual=manual)
         if kind != "claimed" or snapshot is None:
             return {"ran": False, "reason": kind, **info, "state": self.pending_state()}
 
@@ -410,7 +416,7 @@ class KnowledgeMaintenanceScheduler:
     # claim / 快照（同一事务内完成：running 与快照上界一致）
     # ------------------------------------------------------------------
 
-    def _claim(self) -> tuple[str, MaintenanceSnapshot | None, dict]:
+    def _claim(self, *, manual: bool = False) -> tuple[str, MaintenanceSnapshot | None, dict]:
         now = self._now_iso()
         now_moment = self._now()
         with transaction(self.conn):
@@ -451,13 +457,18 @@ class KnowledgeMaintenanceScheduler:
             pending_count = int(summary["pending_count"] or 0)
             waiting_turns = self._waiting_turns(view["turn_seq"], summary)
             if pending_count <= 0:
+                # 手动请求与定时检查要分开报原因：前者是「没有可整理的内容」，
+                # 后者是「还没到触发条件」。界面据此给准确提示（#6）。
+                if manual:
+                    return ("no_pending", None, {"pending_change_count": 0})
                 return (
                     "no_trigger",
                     None,
                     {"pending_change_count": 0, "waiting_turns": 0},
                 )
-            if view["turn_seq"] < view["retry_blocked_until_turn"]:
+            if not manual and view["turn_seq"] < view["retry_blocked_until_turn"]:
                 # 失败退避未到：不调用 runner / 模型，也不动处理位置。
+                # 手动请求是用户显式动作：跳过这道理性等待，由用户决定是否再试一次。
                 return (
                     "retry_cooldown",
                     None,
@@ -469,7 +480,11 @@ class KnowledgeMaintenanceScheduler:
                         "pending_change_count": pending_count,
                     },
                 )
-            trigger = self._trigger_for(pending_count, waiting_turns)
+            trigger = (
+                MaintenanceTrigger.MANUAL
+                if manual
+                else self._trigger_for(pending_count, waiting_turns)
+            )
             if trigger is None:
                 return (
                     "no_trigger",
