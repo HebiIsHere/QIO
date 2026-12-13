@@ -177,3 +177,48 @@ describe("队列与关闭", () => {
     w.unmount();
   });
 });
+
+/**
+ * #14：同一个 scope 事实必须同时决定眉题、正文「授权范围」与主按钮。
+ * 回归锁：任何一处再写死文案，都会与另外两处对不上。
+ */
+describe("#14 授权范围：眉题 / 正文 / 主按钮三者一致", () => {
+  it("任务级测试授权：眉题「任务内授权」、正文「当前开发任务」、按钮「允许本任务内的操作」", () => {
+    const { unified, approvals } = setup();
+    approvals.enqueue(
+      "appr_task",
+      "tool_execution",
+      {
+        description: "想在受限环境里运行这个工具的测试",
+        scope: "once",
+        grant: { lifetime: "task" },
+        code_boundary: { lifetime: "task" },
+      },
+      { autoOpen: true },
+    );
+    unified.open("tool:appr_task");
+    const w = mount(UnifiedApprovalModal);
+    expect(w.find(".ua-kicker").text()).toContain("任务内授权");
+    expect(w.find(".ua-kicker").text()).not.toContain("单次授权");
+    expect(w.find("[data-test='approval-scope']").text()).toContain("当前开发任务");
+    expect(w.find("[data-test='unified-approval-allow']").text()).toBe("允许本任务内的操作");
+    w.unmount();
+  });
+
+  it("工具注册审批（无 scope 字段，kind=tool_create）：三处都说长期", () => {
+    const { unified, approvals } = setup();
+    approvals.enqueue(
+      "appr_register",
+      "tool_create",
+      { name: "f14_add", test_summary: "1/1 tests passed" },
+      { autoOpen: true },
+    );
+    unified.open("tool:appr_register");
+    const w = mount(UnifiedApprovalModal);
+    expect(w.find(".ua-kicker").text()).toContain("长期授权");
+    expect(w.find(".ua-kicker").text()).not.toContain("单次授权");
+    expect(w.find("[data-test='approval-scope']").text()).toContain("长期生效");
+    expect(w.find("[data-test='unified-approval-allow']").text()).toBe("允许并长期生效");
+    w.unmount();
+  });
+});

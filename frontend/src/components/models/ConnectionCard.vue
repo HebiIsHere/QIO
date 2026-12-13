@@ -57,7 +57,20 @@ const statusTone = computed(() => {
   if (c.value.status === "revoked" || c.value.status === "expired") return "err";
   return c.value.enabled ? "ok" : "warn";
 });
+/**
+ * #17：撤销 / 过期是**当前可用性**的优先事实。
+ *
+ * verify_state 是「上一次验证发生过什么」的历史结论；撤销之后它仍然留在记录里
+ * （历史不删），但不能再据此说「Key 已验证可用」—— 密钥已经不在本机，这条连接
+ * 现在发不出任何请求。历史验证时间与结果继续在「用量与记录」里可查。
+ */
+const revokedOrExpired = computed(
+  () => c.value.status === "revoked" || c.value.status === "expired",
+);
 const verifyText = computed(() => {
+  if (revokedOrExpired.value) {
+    return c.value.status === "expired" ? "已过期，当前不可用" : "已撤销，当前不可用";
+  }
   switch (c.value.verifyState) {
     case "verified":
       return "Key 已验证可用";
@@ -70,6 +83,7 @@ const verifyText = computed(() => {
   }
 });
 const verifyTone = computed(() => {
+  if (revokedOrExpired.value) return "quiet";
   if (c.value.verifyState === "verified") return "ok";
   if (c.value.verifyState === "failed") return "err";
   return "quiet";
@@ -199,7 +213,11 @@ watch(tab, (value) => {
           <dt>模型调用验证</dt>
           <dd>
             <span class="qio-state" :class="verifyTone">{{ verifyText }}</span>
-            <span v-if="c.models.length" class="hint">
+            <span v-if="revokedOrExpired" class="hint" data-test="connection-revoked-verify-hint">
+              历史验证结论保留在「用量与记录」，但撤销后这把 Key 已不在本机，不能再用于任何调用；
+              需要重新填写 Key 才能恢复。
+            </span>
+            <span v-else-if="c.models.length" class="hint">
               按模型：{{ verifiedModels }} / {{ c.models.length }} 个已验证；可用 {{ usableModels }} 个。
             </span>
             <span v-else class="hint">
@@ -285,10 +303,22 @@ watch(tab, (value) => {
         <div>
           <h4>启停</h4>
           <p class="hint">停用后不会自动选中这条连接；记录与账本保留，可随时启用。</p>
+          <!-- #17：撤销/过期是终态，启停对它没有意义：不提供无效操作，只说明下一步。 -->
+          <p v-if="revokedOrExpired" class="hint" data-test="connection-toggle-unavailable">
+            {{ c.status === "expired" ? "这条连接已过期" : "这条连接已撤销" }}，不能启停；
+            需要重新填写 Key 才能恢复使用。
+          </p>
         </div>
-        <button type="button" class="qio-btn mini" :disabled="busy" @click="emit('toggle')">
+        <button
+          v-if="!revokedOrExpired"
+          type="button"
+          class="qio-btn mini"
+          :disabled="busy"
+          @click="emit('toggle')"
+        >
           {{ c.enabled ? "停用" : "启用" }}
         </button>
+        <span v-else class="hint">当前不可启停</span>
       </div>
       <div class="manage-row">
         <div>
@@ -306,8 +336,13 @@ watch(tab, (value) => {
           <p class="hint mono">
             请求将发往：{{ c.endpoint || "（还没有填写服务地址，无法验证）" }}
           </p>
+          <p v-if="revokedOrExpired" class="hint" data-test="connection-verify-unavailable">
+            已撤销 / 过期的连接没有可用密钥，不能重新验证；请先「更换 Key」。
+          </p>
         </div>
-        <button type="button" class="qio-btn mini" :disabled="busy" @click="emit('verifyKey')">重新验证</button>
+        <button type="button" class="qio-btn mini" :disabled="busy || revokedOrExpired" @click="emit('verifyKey')">
+          重新验证
+        </button>
       </div>
       <div class="manage-row danger">
         <div>

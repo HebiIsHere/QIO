@@ -194,6 +194,49 @@ describe("刷新后失败轮的入口", () => {
     wrapper.unmount();
   });
 
+  it("额度用完：按真实原因说「额度已用完」并给用量入口，不说「没有配置 Key」", async () => {
+    // #16 回归：后端现在把 TURN_END 的 reason_code 带成 budget_exhausted（以前一律
+    // 压成 credential_unavailable，界面只能说「还没有配置可用的模型凭据」）。
+    const first = createPinia();
+    setActivePinia(first);
+    const firstEvents = useEventStore();
+    firstEvents.route(ev("TURN_START", { turn_id: "turn_quota", revision: 1 }));
+    firstEvents.route(
+      ev("TURN_END", {
+        turn_id: "turn_quota",
+        status: "unavailable",
+        reason_code: "budget_exhausted",
+        reason:
+          "主对话当前不可用：主对话现在不可用：凭据 key_x 的累计用量上限已耗尽；这条连接的累计用量上限已用完：在「模型与服务 → 用量与记录」里提高上限，或改用另一条连接",
+        stopped_by: "system",
+        actions: [],
+        error: "budget_exhausted",
+        duration_ms: 90,
+        queue_ms: 0,
+      }),
+    );
+
+    const { wrapper } = await mountAfterRefresh([
+      { ...USER_ROW, id: "msg_user_quota", turn_id: "turn_quota" },
+    ]);
+
+    const region = wrapper.find('[data-test="turn-process"]');
+    expect(region.exists(), "刷新后这一轮的过程区必须还在").toBe(true);
+    const status = region.find('[data-test="turn-process-status"]').text();
+    expect(status).toContain("额度已用完");
+    expect(status).not.toContain("未开始");
+    expect(wrapper.find('[data-test="turn-process-warning"]').exists()).toBe(true);
+    // 明确的额度说明 + 对应入口（不是「没配 Key」）
+    expect(wrapper.find('[data-test="turn-process-quota"]').text()).toContain("累计用量上限已用完");
+    expect(wrapper.find('[data-test="turn-process-quota"]').text()).toContain("不需要重新配置 API Key");
+    expect(
+      wrapper.find('[data-test="turn-process-action-configure-model"]').text(),
+    ).toBe("打开用量设置");
+    expect(wrapper.text()).not.toContain("还没有配置可用的模型凭据");
+    expect(sendTurn).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("旧记录（没有任何事实）：过程区不硬造，也不出现「重试」按钮", async () => {
     const { wrapper } = await mountAfterRefresh();
 

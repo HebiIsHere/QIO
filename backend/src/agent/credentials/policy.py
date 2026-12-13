@@ -61,6 +61,48 @@ class BudgetExhausted(RuntimeError):
         self.remaining = remaining
 
 
+# -- 自动候选筛选的排除原因（#16）--------------------------------------------
+#
+# 为什么要有这一段：`resolve()` 以前把被拦下的候选直接 `continue` 掉，调用方只
+# 能看到「一个候选都没有」，于是把「唯一一条连接额度用完 / 已撤销 / 已停用」
+# 一律说成「还没有配置凭据」。同一个筛选过程必须把**为什么被排除**一起带出来。
+#
+# 原因码与运行时 `services/usage_target.py` 的 REASON_* 是同一组字面值（那边会
+# 逐项对齐），本模块不 import services（services 依赖本模块）。
+EXCLUDE_CREDENTIAL_REVOKED = "credential_revoked"
+EXCLUDE_CREDENTIAL_EXPIRED = "credential_expired"
+EXCLUDE_CREDENTIAL_DISABLED = "credential_disabled"
+EXCLUDE_CREDENTIAL_UNVERIFIED = "credential_unverified"
+EXCLUDE_BUDGET_EXHAUSTED = "budget_exhausted"
+EXCLUDE_NO_CANDIDATE = "no_credential"
+
+
+@dataclass(frozen=True)
+class CredentialExclusion:
+    """一条「有对应用途标签、但被自动选择拦下」的凭据与真实原因。
+
+    `stage` 是被拦下的检查步骤序号（状态 0 → 启用 1 → 验证 2 → 预算 3）：
+    数字越大 = 越接近可用。多个候选被不同原因排除时，界面要说的是**最接近
+    可用**的那条原因（例如「一条已撤销 + 一条额度用完」里，额度用完才是用户
+    真正需要处理的那一条）。
+    """
+
+    key_id: str
+    reason_code: str
+    message: str
+    stage: int
+
+
+def nearest_exclusion(
+    exclusions: list[CredentialExclusion] | tuple[CredentialExclusion, ...],
+) -> CredentialExclusion | None:
+    """最接近可用的那条排除理由；同一 stage 内按 key_id 稳定（不随查询顺序抖动）。"""
+    rows = list(exclusions or [])
+    if not rows:
+        return None
+    return sorted(rows, key=lambda item: (-item.stage, item.key_id))[0]
+
+
 def remaining_budget(store: Any, key_id: str) -> float | None:
     """这条凭据还剩多少累计用量额度。
 
@@ -172,31 +214,86 @@ class CredentialPolicy:
     def resolve(
         self, requestor: str, required_tags: list[str], limit: int | None = None
     ) -> list[CredentialRef]:
+        """自动选择：与 :meth:`resolve_with_exclusions` 同一套判断，只返回可用项。"""
+        candidates, _exclusions = self.resolve_with_exclusions(
+            requestor, required_tags, limit=limit
+        )
+        return candidates
+
+    def resolve_with_exclusions(
+        self, requestor: str, required_tags: list[str], limit: int | None = None
+    ) -> tuple[list[CredentialRef], list[CredentialExclusion]]:
+        """自动选择，并带回**每个被排除候选的真实原因**（#16）。
+
+        筛选条件与顺序就是 :meth:`resolve` 原本的顺序（状态 → 启用 → 验证 → 预算），
+        唯一的区别是被排除时不静默丢弃，而是记下 (reason_code, message, stage)。
+        返回的候选列表与 resolve() 完全一致。
+        """
         required = set(required_tags)
         candidates: list[CredentialRef] = []
+        exclusions: list[CredentialExclusion] = []
         for meta in self.store.list_credentials():
-            if meta["status"] != "active":
-                continue
-            if not meta.get("enabled", 1):
-                continue
-            if (meta.get("verify_state") or "unverified") not in USABLE_VERIFY_STATES:
-                continue
             if not (set(meta["tags"]) & required):
                 continue
+            key_id = str(meta.get("id") or "")
+            status = str(meta.get("status") or "")
+            if status != "active":
+                exclusions.append(
+                    CredentialExclusion(
+                        key_id=key_id,
+                        reason_code=(
+                            EXCLUDE_CREDENTIAL_EXPIRED
+                            if status == "expired"
+                            else EXCLUDE_CREDENTIAL_REVOKED
+                        ),
+                        message=f"凭据 {key_id} 当前状态是 {status or '未知'}（已撤销 / 过期 / 未激活）",
+                        stage=0,
+                    )
+                )
+                continue
+            if not meta.get("enabled", 1):
+                exclusions.append(
+                    CredentialExclusion(
+                        key_id=key_id,
+                        reason_code=EXCLUDE_CREDENTIAL_DISABLED,
+                        message=f"凭据 {key_id} 已停用",
+                        stage=1,
+                    )
+                )
+                continue
+            verify_state = str(meta.get("verify_state") or "unverified")
+            if verify_state not in USABLE_VERIFY_STATES:
+                exclusions.append(
+                    CredentialExclusion(
+                        key_id=key_id,
+                        reason_code=EXCLUDE_CREDENTIAL_UNVERIFIED,
+                        message=f"凭据 {key_id} 还没有通过验证（{verify_state}）",
+                        stage=2,
+                    )
+                )
+                continue
             # 预算口径只有一处：remaining_budget（None = 没有上限，不是耗尽）。
-            budget_left = remaining_budget(self.store, meta["id"])
+            budget_left = remaining_budget(self.store, key_id)
             if budget_left is not None and budget_left <= 0:
+                exclusions.append(
+                    CredentialExclusion(
+                        key_id=key_id,
+                        reason_code=EXCLUDE_BUDGET_EXHAUSTED,
+                        message=f"凭据 {key_id} 的累计用量上限已耗尽",
+                        stage=3,
+                    )
+                )
                 continue
             candidates.append(
                 CredentialRef(
-                    key_id=meta["id"],
+                    key_id=key_id,
                     version=meta["version"],
                     endpoint=meta.get("endpoint"),
                     default_model=meta.get("default_model"),
                     tags=tuple(meta["tags"]),
                     budget_left=budget_left,
                     is_default=bool(meta.get("is_default")),
-                    verify_state=str(meta.get("verify_state") or "unverified"),
+                    verify_state=verify_state,
                 )
             )
         # 显式默认项优先，其次 main-loop，其余按预算余额降序，最后按 key_id 保证稳定。
@@ -208,8 +305,9 @@ class CredentialPolicy:
                 r.key_id,
             )
         )
-        return candidates if limit is None else candidates[:limit]
-
+        if limit is not None:
+            candidates = candidates[:limit]
+        return candidates, exclusions
     def snapshot(self, requestor: str, required_tags: list[str]) -> Snapshot:
         refs = self.resolve(requestor, required_tags)
         return Snapshot(

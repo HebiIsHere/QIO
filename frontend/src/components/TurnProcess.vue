@@ -325,16 +325,35 @@ const runningToolLabel = computed(
 // -- 结构化终态：缺凭据导致这一轮**没有开始**（unavailable + credential_unavailable） --
 
 /**
- * 只认后端**结构化**事实：status === "unavailable" 且 reason_code === "credential_unavailable"。
+ * 只认后端**结构化**事实：status === "unavailable" 且 reason_code 是凭据类原因。
+ *
+ * #16：以前只认 `credential_unavailable`，而额度用完 / 已撤销 / 已停用等真实原因
+ * 在中间层被压成了同一个码 —— 前端只能显示「还没有配置可用的模型凭据」。现在
+ * 后端把真实原因带到 TURN_END：同一个「未开始」状态，按原因说不同的话。
  *
  * 旧记录没有错误码时一律保持兼容（继续按「未完成」呈现），**绝不用中文关键词猜原因**；
  * 其它终态（incomplete / failed / cancelled / 已受理 / 排队 / 等待审批）各自语义不变。
  */
+const CREDENTIAL_UNAVAILABLE_CODES = new Set([
+  "credential_unavailable",
+  "no_credential",
+  "budget_exhausted",
+  "credential_revoked",
+  "credential_expired",
+  "credential_disabled",
+  "credential_unverified",
+  "secret_missing",
+  "credential_missing",
+]);
 const noCredential = computed(
   () =>
     !!props.facts &&
     props.facts.status === "unavailable" &&
-    props.facts.reasonCode === "credential_unavailable",
+    CREDENTIAL_UNAVAILABLE_CODES.has(String(props.facts.reasonCode ?? "")),
+);
+/** 额度用完是「真实原因」，不是「没配 Key」：标题、解释、入口都要按它说。 */
+const quotaExhausted = computed(
+  () => noCredential.value && String(props.facts?.reasonCode ?? "") === "budget_exhausted",
 );
 
 /** 菜单路径属于「旧提示」：结构化状态已经给了真实动作，就不再让用户去找菜单。 */
@@ -349,7 +368,10 @@ function withoutMenuPathHints(text: string): string {
 const noCredentialReason = computed(() => {
   const raw = String(props.facts?.reason ?? "").trim();
   const cleaned = withoutMenuPathHints(raw);
-  return cleaned || "还没有配置可用的模型凭据，这一轮没有开始。";
+  if (cleaned) return cleaned;
+  return quotaExhausted.value
+    ? "累计用量上限已用完，这一轮没有开始。"
+    : "还没有配置可用的模型凭据，这一轮没有开始。";
 });
 
 // -- 主对话模型可用性复核（按需；复用 ModelServicesPanel 的 effective/resolved 口径） --
@@ -523,7 +545,11 @@ async function configureModel(): Promise<void> {
   if (configureBusy.value) return;
   configureBusy.value = true;
   try {
-    await runGlobalIssueAction({ label: "配置模型", kind: "settings", section: "models" });
+    await runGlobalIssueAction({
+      label: quotaExhausted.value ? "查看用量设置" : "配置模型",
+      kind: "settings",
+      section: "models",
+    });
   } finally {
     configureBusy.value = false;
   }
@@ -646,8 +672,9 @@ const statusWord = computed(() => {
     return session.turnPhase === "generating" ? "运行中" : "正在处理";
   }
   if (props.queued) return "等待开始";
-  // 结构化事实：缺凭据导致这一轮**没有开始**（不是「未完成」，也不是「已失败」）。
-  if (noCredential.value) return "未开始";
+  // 结构化事实：凭据不可用导致这一轮**没有开始**（不是「未完成」，也不是「已失败」）。
+  // 额度用完按真实原因说，避免和「没配 Key」混为一谈。
+  if (noCredential.value) return quotaExhausted.value ? "额度已用完" : "未开始";
   if (props.facts) {
     /**
      * 回复流程正常结束、但确实有「还在等用户确认」的结构化事实时，
@@ -1065,6 +1092,11 @@ onBeforeUnmount(() => {
         设置返回不自动重发；读取失败 / 未知保留可重查。
       -->
       <div v-if="noCredential" class="tp-fix" data-qio-fit data-test="turn-process-credential-fix">
+        <!-- #16：额度用完的「下一步」是去用量设置，而不是重新配一把 Key。 -->
+        <p v-if="quotaExhausted" class="tp-fix-quota" role="status" data-test="turn-process-quota">
+          这条连接的累计用量上限已用完。提高上限（或换一条可用连接）后，可以回到这里重新发送；
+          不需要重新配置 API Key。
+        </p>
         <p class="tp-fix-probe" role="status" data-test="turn-process-model-probe">
           {{ modelProbeText }}
         </p>
@@ -1076,7 +1108,7 @@ onBeforeUnmount(() => {
             :disabled="configureBusy || actionBusy"
             @click="configureModel"
           >
-            配置模型
+            {{ quotaExhausted ? "打开用量设置" : "配置模型" }}
           </button>
           <button
             v-if="canResendAfterFix"
@@ -1431,6 +1463,15 @@ onBeforeUnmount(() => {
   min-width: 0;
   font-size: var(--fs-xs);
   color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+/* #16：额度用完的说明比「没配 Key」更具体：给的是额度与下一步，不是配置入口。 */
+.tp-fix-quota {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 .tp-outcome-timing {

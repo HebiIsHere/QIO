@@ -47,8 +47,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from agent.credentials.policy import (
+    EXCLUDE_BUDGET_EXHAUSTED,
+    EXCLUDE_CREDENTIAL_DISABLED,
+    EXCLUDE_CREDENTIAL_EXPIRED,
+    EXCLUDE_CREDENTIAL_REVOKED,
+    EXCLUDE_CREDENTIAL_UNVERIFIED,
     MAIN_LOOP_USAGE_TAGS,
     CredentialPolicy,
+    nearest_exclusion,
     remaining_budget,
 )
 from agent.credentials.store import USABLE_VERIFY_STATES
@@ -334,6 +340,30 @@ _REASON_CODE_BY_TEXT = {
     "这条连接的密钥在本机不可读": REASON_SECRET_MISSING,
 }
 
+
+# 自动候选筛选的排除原因（credentials/policy.py）→ 本模块的原因码。
+#
+# 两边常量同值，但分别定义：policy 不能 import services（会成环），所以这里显式
+# 映射一次，任何一边改名都会在测试里立刻暴露，而不是悄悄退化成 no_credential。
+_EXCLUSION_TO_REASON = {
+    EXCLUDE_CREDENTIAL_REVOKED: REASON_CREDENTIAL_REVOKED,
+    EXCLUDE_CREDENTIAL_EXPIRED: REASON_CREDENTIAL_EXPIRED,
+    EXCLUDE_CREDENTIAL_DISABLED: REASON_CREDENTIAL_DISABLED,
+    EXCLUDE_CREDENTIAL_UNVERIFIED: REASON_CREDENTIAL_UNVERIFIED,
+    EXCLUDE_BUDGET_EXHAUSTED: REASON_BUDGET_EXHAUSTED,
+}
+
+# 每种真实原因对应**该做什么**（用户看到的下一步；不把「没配 Key」当成万能解释）。
+_EXCLUSION_GUIDANCE = {
+    REASON_BUDGET_EXHAUSTED: (
+        "这条连接的累计用量上限已用完：在「模型与服务 → 用量与记录」里提高上限，"
+        "或改用另一条连接"
+    ),
+    REASON_CREDENTIAL_REVOKED: "这条连接已被撤销：请重新填写 Key 或改用另一条连接",
+    REASON_CREDENTIAL_EXPIRED: "这条连接已过期：请重新填写 Key 或改用另一条连接",
+    REASON_CREDENTIAL_DISABLED: "这条连接已停用：请在设置里启用它或改用另一条连接",
+    REASON_CREDENTIAL_UNVERIFIED: "这条连接还没有通过验证：请先在设置里验证它",
+}
 
 def _reason_code_for(reason: str) -> str:
     text = str(reason or "").strip()
@@ -663,7 +693,13 @@ def resolve_shared_target(
     # 3. 基线 policy 回退
     tags = list(policy_tags) if policy_tags else default_policy_tags(primary)
     active_policy = policy or CredentialPolicy(store, register_default_accounting=False)
-    refs = active_policy.resolve(primary, tags)
+    # #16：同一个筛选过程把「为什么被排除」带回来（旧替身只有 resolve 时降级为空）。
+    resolve_with = getattr(active_policy, "resolve_with_exclusions", None)
+    exclusions: list = []
+    if callable(resolve_with):
+        refs, exclusions = resolve_with(primary, tags)
+    else:
+        refs = active_policy.resolve(primary, tags)
     if not refs:
         if degrade_reason:
             raise UsageUnavailable(
@@ -673,6 +709,23 @@ def resolve_shared_target(
                 "且没有其它满足条件的凭据",
                 detail_code=degrade_reason,
             )
+        # 唯一合格候选被**某一项具体事实**排除时，说的必须是那项事实：
+        # 额度用完 ≠ 没有配置 Key；撤销 / 停用 / 未验证也各有各的下一步。
+        nearest = nearest_exclusion(exclusions)
+        if nearest is not None:
+            reason_code = _EXCLUSION_TO_REASON.get(
+                nearest.reason_code, REASON_NO_CREDENTIAL
+            )
+            if reason_code != REASON_NO_CREDENTIAL:
+                guidance = _EXCLUSION_GUIDANCE.get(reason_code, "")
+                detail = nearest.message + ("；" + guidance if guidance else "")
+                raise UsageUnavailable(
+                    primary,
+                    reason_code,
+                    f"{label}现在不可用：{detail}",
+                    credential_id=nearest.key_id or None,
+                    detail_code=nearest.reason_code,
+                )
         raise UsageUnavailable(
             primary,
             REASON_NO_CREDENTIAL,
