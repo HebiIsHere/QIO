@@ -94,6 +94,136 @@ function historyCardRefs(raw: unknown): MessageCardRef[] {
   return out;
 }
 
+/**
+ * QIO 0.38（契约：引用实时更新 / 媒体读取回执）：MESSAGE_FACTS_CHANGED 的载荷。
+ *
+ * 形状由 backend/src/agent/interactive/message_facts.py 固定：`card_refs` 与历史页
+ * `message.cardRefs` 逐字段相同，`media_facts` 与历史页 `message.media_facts` 相同。
+ * 两种命名（snake_case 事件 / camelCase 历史）都接受，但只走**同一条**归一化。
+ */
+export interface MessageFactsPayload {
+  message_id?: string;
+  messageId?: string;
+  topic_id?: string;
+  turn_id?: string;
+  turnId?: string;
+  card_refs?: unknown;
+  cardRefs?: unknown;
+  media_facts?: unknown;
+  mediaFacts?: unknown;
+}
+
+/** 一条**还没载入界面**的消息事实（事件先到 / 乐观消息尚未换成库 id）。 */
+export interface PendingMessageFacts {
+  messageId: string;
+  turnId: string;
+  cardRefs: MessageCardRef[];
+  mediaFacts: MessageMediaFact[];
+}
+
+/** 未载入消息的暂存事实条数上限（有界；历史落地时仍以服务端事实为准）。 */
+const MAX_PENDING_MESSAGE_FACTS = 32;
+/** 一条消息最多合并的引用 / 媒体事实条数（有界，重连重放不会把列表撑大）。 */
+const MAX_MESSAGE_CARD_REFS = 32;
+const MAX_MESSAGE_MEDIA_FACTS = 64;
+
+/**
+ * 按 refId 合并引用摘要：**后到的服务端摘要覆盖**同 refId 的旧摘要，其余顺序不变。
+ *
+ * 幂等：同一条事件重放多少次，结果都一样（不会出现两个相同 refId 的标记）。
+ */
+function mergeCardRefList(
+  existing: MessageCardRef[] | undefined,
+  incoming: MessageCardRef[],
+): MessageCardRef[] {
+  const out = Array.isArray(existing) ? existing.slice() : [];
+  const index = new Map<string, number>();
+  out.forEach((ref, i) => index.set(ref.refId, i));
+  for (const ref of incoming) {
+    const at = index.get(ref.refId);
+    if (at === undefined) {
+      index.set(ref.refId, out.length);
+      out.push(ref);
+    } else {
+      out[at] = ref;
+    }
+  }
+  return out.slice(0, MAX_MESSAGE_CARD_REFS);
+}
+
+/**
+ * 按**附件 id** 合并媒体事实：同一附件的后到事实覆盖先到的（这次的真实结果），
+ * 没有 id 的事实按 (source,label) 去重追加。幂等。
+ */
+function mergeMediaFactList(
+  existing: MessageMediaFact[] | undefined,
+  incoming: MessageMediaFact[],
+): MessageMediaFact[] {
+  const out = Array.isArray(existing) ? existing.slice() : [];
+  const index = new Map<string, number>();
+  out.forEach((fact, i) => {
+    if (fact?.id) index.set(String(fact.id), i);
+  });
+  for (const fact of incoming) {
+    const id = fact?.id ? String(fact.id) : "";
+    if (id) {
+      const at = index.get(id);
+      if (at === undefined) {
+        index.set(id, out.length);
+        out.push(fact);
+      } else {
+        out[at] = fact;
+      }
+      continue;
+    }
+    if (out.some((item) => item?.source === fact?.source && item?.label === fact?.label)) continue;
+    out.push(fact);
+  }
+  return out.slice(0, MAX_MESSAGE_MEDIA_FACTS);
+}
+
+/** 媒体事实允许出现的字段（契约 §4.4；其它字段不读、不展示）。 */
+const MEDIA_FACT_FIELDS = [
+  "id",
+  "label",
+  "source",
+  "read",
+  "reason",
+  "transcript",
+  "range",
+  "frames",
+  "engine",
+  "bytes",
+  "at",
+  "notes",
+] as const;
+
+/**
+ * QIO 0.38：历史页 `message.media_facts` 与事件 `media_facts` 共用同一归一化。
+ *
+ * 逐字段白名单读取；**没有 source 的行不成事实**（界面据此只会说「这次没有交付事实」，
+ * 而不是凭空显示一条「已交付」）。形状不对的行整条跳过。
+ */
+function historyMediaFacts(raw: unknown): MessageMediaFact[] {
+  const source = Array.isArray(raw) ? raw : [];
+  const out: MessageMediaFact[] = [];
+  for (const row of source) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const item = row as Record<string, unknown>;
+    const fact: Record<string, unknown> = {};
+    for (const field of MEDIA_FACT_FIELDS) {
+      const value = item[field];
+      if (value !== undefined && value !== null) fact[field] = value;
+    }
+    const factSource = String(fact.source ?? "").trim();
+    if (!factSource) continue;
+    fact.source = factSource;
+    if (fact.id !== undefined) fact.id = String(fact.id ?? "").trim();
+    out.push(fact as MessageMediaFact);
+  }
+  return out;
+}
+
 /* R29：本机已确认的引用移除 / 改绑事实（上限 / 校正规则）唯一实现在
  * `planet/cardRefFacts.ts` —— 星球页的分页合并与这里共用同一套「迟到响应按 refId
  * 校正」的规则，不再各维护一份。事实只在内存里：刷新后服务端已经是新事实。 */
@@ -2562,6 +2692,11 @@ const sessionStoreDefinition = defineStore("session", {
      */
     removedCardRefIds: [] as string[],
     rebasedCardRefs: {} as Record<string, MessageCardRef>,
+    /**
+     * QIO 0.38：**还没载入界面**的消息事实（事件先到、历史后到；或乐观消息只有 turn_id）。
+     * 有界、按 messageId/turnId 合并；历史落地时由 _historyMessage 取走合并。
+     */
+    pendingMessageFacts: [] as PendingMessageFacts[],
     turnRunning: false,
     lastError: null as string | null,
     /** 非致命警告（WARNING 事件）；不代表 turn 结束，TURN_START 清空 */
@@ -7648,6 +7783,97 @@ const sessionStoreDefinition = defineStore("session", {
       }
     },
     /**
+     * QIO 0.38（契约：引用实时更新 / 媒体读取回执）：把一条 MESSAGE_FACTS_CHANGED
+     * 合并到它所属的消息上。
+     *
+     * 定位顺序（乐观消息的**本地 id 与库 id 不同**，所以不能只认 id）：
+     * 1. 本地已有 `id === message_id` 的消息；
+     * 2. 该轮的用户消息（`turnId === turn_id && role === "user"`）—— 卡片引用与
+     *    媒体读取事实都挂在「用户实际交付的那条消息」上；
+     * 3. 都找不到（历史还没载入 / 事件先到）：按 messageId + turnId 暂存，
+     *    `_historyMessage` 建条目时合并。绝不新建一条假消息、也绝不丢弃事实。
+     *
+     * 幂等：按 refId / 附件 id 覆盖合并；同一条事件重放多少次结果都一样。
+     * 返回是否真的落到了一条已载入的消息上（false = 暂存）。
+     */
+    applyMessageFacts(payload: MessageFactsPayload | null | undefined): boolean {
+      if (!payload || typeof payload !== "object") return false;
+      const messageId = String(payload.message_id ?? payload.messageId ?? "").trim();
+      const turnId = String(payload.turn_id ?? payload.turnId ?? "").trim();
+      const cardRefs = historyCardRefs(payload.card_refs ?? payload.cardRefs);
+      const mediaFacts = historyMediaFacts(payload.media_facts ?? payload.mediaFacts);
+      if ((!cardRefs.length && !mediaFacts.length) || (!messageId && !turnId)) return false;
+      const merge = (message: StreamMessage) => {
+        if (cardRefs.length) {
+          message.cardRefs = this._applyCardRefFacts(
+            mergeCardRefList(message.cardRefs, cardRefs),
+          );
+        }
+        if (mediaFacts.length) {
+          message.mediaFacts = mergeMediaFactList(message.mediaFacts, mediaFacts);
+        }
+      };
+      let target = messageId ? this.messages.find((m) => m.id === messageId) : undefined;
+      if (!target && turnId) {
+        target = this.messages.find((m) => m.turnId === turnId && m.role === "user");
+      }
+      if (target) {
+        merge(target);
+        return true;
+      }
+      this._rememberPendingMessageFacts({ messageId, turnId, cardRefs, mediaFacts });
+      return false;
+    },
+
+    /** QIO 0.38：暂存还没载入的消息事实（有界；同一消息的多次事件合并成一条）。 */
+    _rememberPendingMessageFacts(entry: PendingMessageFacts) {
+      if (!entry.messageId && !entry.turnId) return;
+      const list = Array.isArray(this.pendingMessageFacts)
+        ? this.pendingMessageFacts.slice()
+        : [];
+      const existing = list.find((item) =>
+        entry.messageId ? item.messageId === entry.messageId : item.turnId === entry.turnId,
+      );
+      if (existing) {
+        existing.cardRefs = mergeCardRefList(existing.cardRefs, entry.cardRefs);
+        existing.mediaFacts = mergeMediaFactList(existing.mediaFacts, entry.mediaFacts);
+        if (entry.messageId) existing.messageId = entry.messageId;
+        if (entry.turnId) existing.turnId = entry.turnId;
+        this.pendingMessageFacts = list;
+        return;
+      }
+      list.push(entry);
+      while (list.length > MAX_PENDING_MESSAGE_FACTS) list.shift();
+      this.pendingMessageFacts = list;
+    },
+
+    /**
+     * QIO 0.38：取走属于这条历史消息的暂存事实（命中即移除；有界表，不常驻）。
+     *
+     * 只按 messageId 精确命中；只有当历史消息是**该轮的用户消息**时，才按 turnId
+     * 命中 —— 否则同一轮的工具卡 / 助手消息会把用户消息的事实抢走。
+     */
+    _takePendingMessageFacts(
+      messageId: string,
+      turnId: string,
+      role: string,
+    ): PendingMessageFacts | null {
+      const list = Array.isArray(this.pendingMessageFacts)
+        ? this.pendingMessageFacts
+        : [];
+      if (!list.length) return null;
+      const id = String(messageId || "");
+      const tid = String(turnId || "");
+      const hit = list.find((item) => {
+        if (id && item.messageId && item.messageId === id) return true;
+        return role === "user" && Boolean(tid) && item.turnId === tid && !item.messageId;
+      });
+      if (!hit) return null;
+      this.pendingMessageFacts = list.filter((item) => item !== hit);
+      return hit;
+    },
+
+    /**
      * R29：把本机已成功的移除 / 改绑事实套到历史读取结果上（返回新数组，不改入参）。
      *
      * 这是「迟到读取不回填」的落地闸门：loadHistory / loadOlderHistory 无论谁先返回，
@@ -7732,11 +7958,28 @@ const sessionStoreDefinition = defineStore("session", {
       /** R29：卡片引用摘要（服务端 cardRefs / card_refs） */
       cardRefs?: unknown;
       card_refs?: unknown;
+      /** QIO 0.38：媒体读取事实（服务端 media_facts / mediaFacts），与事件同一形状 */
+      media_facts?: unknown;
+      mediaFacts?: unknown;
     }): StreamMessage {
       const attachments = historyAttachmentRefs(m.attachments);
+      // QIO 0.38：事件先到、历史后到时，把暂存事实并进这条消息（命中即取走）。
+      const pendingFacts = this._takePendingMessageFacts(
+        m.id,
+        String(m.turn_id ?? ""),
+        m.role,
+      );
       // R29：本地已移除 / 已改绑的引用事实优先于这份历史快照（迟到读取不回填）。
       const cardRefs = this._applyCardRefFacts(
-        historyCardRefs(m.cardRefs ?? m.card_refs),
+        mergeCardRefList(
+          historyCardRefs(m.cardRefs ?? m.card_refs),
+          pendingFacts?.cardRefs ?? [],
+        ),
+      );
+      // QIO 0.38：媒体读取事实（历史页 message.media_facts）与暂存事实同一套合并规则。
+      const mediaFacts = mergeMediaFactList(
+        historyMediaFacts(m.media_facts ?? m.mediaFacts),
+        pendingFacts?.mediaFacts ?? [],
       );
       // 只认服务端字段：content_type 命中且有对象才当记录；缺对象按普通消息降级
       const intentExecution =
@@ -7791,6 +8034,8 @@ const sessionStoreDefinition = defineStore("session", {
         ...(attachments.length ? { attachments } : {}),
         // R29：引用过的卡片历史版本（胶囊入口在 MessageItem）
         ...(cardRefs.length ? { cardRefs } : {}),
+        // QIO 0.38：多媒体读取事实（附件行据此显示「已送达 / 抽样 N 帧 / 未送达 + 原因」）
+        ...(mediaFacts.length ? { mediaFacts } : {}),
       };
     },
     /**

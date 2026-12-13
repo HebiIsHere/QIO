@@ -8,6 +8,7 @@ import {
 } from "../services/events";
 import {
   useSessionStore,
+  type MessageFactsPayload,
   type RuntimeAnchorSnapshot,
   type ToolExecutionSnapshot,
   type ToolFileReadFact,
@@ -535,6 +536,16 @@ export const useEventStore = defineStore("events", {
               reason?: string;
             },
           );
+          break;
+        }
+        case "MESSAGE_FACTS_CHANGED": {
+          /**
+           * QIO 0.38 契约（引用实时更新 / 媒体读取回执）：某条已存在的消息上多了
+           * **真实发生**的事实。事件只带事实，形状与历史页 message.cardRefs /
+           * message.media_facts 逐字段相同 —— 合并、去重、补读全部在
+           * session.applyMessageFacts 里做一次，这里不再另写一套状态同步。
+           */
+          session.applyMessageFacts(event.data as unknown as MessageFactsPayload);
           break;
         }
         case "QUESTIONS_CHANGED": {

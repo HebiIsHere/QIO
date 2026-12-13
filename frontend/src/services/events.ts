@@ -37,6 +37,10 @@ export const EVENT_TYPES = [
   // PM-QIO032 #26：互动待确认 / 已确认任务的真实状态变化（board_id + intent_ids + statuses）。
   // 事件不是清单权威：前端按 intent_id 幂等应用，未知 id / 任务数走 intent-views 权威快照兜底。
   "INTERACTIVE_INTENTS_CHANGED",
+  // QIO 0.38：消息事实（卡片引用 / 媒体读取回执）—— 某条已存在消息上多了真实发生的事实。
+  // 载荷 {message_id, topic_id, turn_id, card_refs?, media_facts?}；形状与历史页
+  // message.cardRefs / message.media_facts 逐字段相同，客户端幂等合并（不新增第二套解析）。
+  "MESSAGE_FACTS_CHANGED",
   // 统一提问（契约 §8）：{questionGroupId, state, mode, delivery}。
   // 事件只是「去重读」的信号，待答状态永远以 GET /api/questions/pending 为准。
   "QUESTIONS_CHANGED",

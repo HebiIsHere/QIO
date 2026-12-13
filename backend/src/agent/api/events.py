@@ -46,6 +46,14 @@ class EventType(str, Enum):
     # 客户端按 intent_id 幂等应用（upsert）：重复投递 / 重连补发不会生成重复卡；
     # 权威状态仍以 GET intent-views 为准，本事件只表示「清单可能变了」。
     INTERACTIVE_INTENTS_CHANGED = "INTERACTIVE_INTENTS_CHANGED"
+    # QIO 0.38（引用实时更新 / 媒体读取回执）：某条**已经存在**的消息上多了真实发生的事实。
+    # 载荷：{message_id, topic_id, turn_id, reason, card_refs?: [...], media_facts?: [...]}。
+    # card_refs 与 GET 历史页的 message.cardRefs **逐字段同形**（同一份
+    # card_references.message_ref_summaries 投影）；media_facts 与历史页的
+    # message.media_facts 同形。前端只有一条合并路径（stores/session.ts::applyMessageFacts），
+    # 按 refId / 附件 id 幂等合并；消息还没载入时暂存，历史落地时合并。
+    # 归类为关键事件：丢帧会让页面永远停在「没有引用 / 没有读取」的旧事实上。
+    MESSAGE_FACTS_CHANGED = "MESSAGE_FACTS_CHANGED"
     # 统一提问（契约 §8）：待答组的状态变了（新建 waiting / 回答 / 不回答 / 续作落定）。
     # 载荷只有四个事实：{questionGroupId, state, mode, delivery}；前端只据此重新读取
     # GET /api/questions/pending，权威状态永远来自那次读取（事件重放不会造成假状态）。

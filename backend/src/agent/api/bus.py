@@ -93,6 +93,10 @@ CRITICAL_EVENTS: frozenset[EventType] = frozenset(
         # 一直看不到新虚线卡 / 任务数，即使溢出触发 RESYNC，前端也会拉 intent-views 兜底，
         # 但按关键事件处理才能保证「生成待确认任务 → 页面立即同步」这条路径不丢。
         EventType.INTERACTIVE_INTENTS_CHANGED,
+        # QIO 0.38：消息事实（卡片引用 / 媒体读取回执）是一次性的「这条消息多了事实」通知；
+        # 丢帧会让页面一直显示「没有引用」「这一轮没有媒体读取事实」，即使历史页其实有。
+        # 按关键事件处理（溢出仍走 RESYNC → 重新读历史兜底）。
+        EventType.MESSAGE_FACTS_CHANGED,
         # 统一提问：待答组状态变化丢了，前端会一直显示「可以发送」或一直卡着门禁；
         # 按关键事件处理（重连后仍有 RESYNC → GET /api/questions/pending 兜底）。
         EventType.QUESTIONS_CHANGED,
