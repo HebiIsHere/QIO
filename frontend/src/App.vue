@@ -22,7 +22,6 @@ import ResetApplicationDialog from "./components/settings/ResetApplicationDialog
 import AskUserModal from "./components/questions/AskUserModal.vue";
 import { waitForBackend } from "./services/boot";
 import { setSendGate } from "./services/sendGate";
-import type { AgentEvent } from "./services/events";
 import { getResetStatus, type ResetStatus } from "./services/reset";
 import { useWindowFrame } from "./composables/useWindowFrame";
 
@@ -142,32 +141,22 @@ async function checkResetThenBoot() {
 }
 
 /**
- * 待答状态只以 GET /api/questions/pending 为准：
- * - QUESTIONS_CHANGED 事件到达 → 重读一次（不拿载荷拼状态）；
- * - 事件流重连（connected 变 true）→ 重读，补上断线期间的变化。
+ * 待答状态只以 GET /api/questions/pending 为准，读取入口收敛到**一处**：
+ * - 普通事件：stores/events.ts 的 QUESTIONS_CHANGED 分发处调用
+ *   useQuestionsStore().refresh()（事件只是「去重读」的信号，不拿载荷拼状态）；
+ * - 恢复期：stores/restore.ts 在有效快照 + 按序重放完成后补读「恢复期间发生过的
+ *   待答变化」，被 500 条恢复缓冲淘汰的那条也不会丢；
+ * - 这里只保留**页面生命周期**相关的入口，不再扫描展示列表：
+ *   曾经在 App 里按 eventList 长度 watch 再刷新，与事件分发处形成双入口 ——
+ *   同一条真实变化会读两次（一次来自分发、一次来自展示列表 watch），
+ *   违反「一次真实变化只发起一次必要读取」。
  *
- * 事件流在组件单测里可能被替换成只有 connect() 的桩：读取一律走可选链，
- * 没有事件数组时不建立任何监听副作用。
+ * 事件流在组件单测里可能被替换成只有 connect() 的桩：connected 读取走可选链。
  */
-const eventList = computed<AgentEvent[]>(() => {
-  const list = (events as unknown as { events?: AgentEvent[] }).events;
-  return Array.isArray(list) ? list : [];
-});
-let lastSeenEvent: AgentEvent | null = null;
-watch(
-  () => eventList.value.length,
-  () => {
-    const list = eventList.value;
-    const index = lastSeenEvent ? list.lastIndexOf(lastSeenEvent) : -1;
-    // 数组有上限会丢最旧的：找不到上次那条时只看最后一条，避免把旧事件当新事件。
-    const fresh = index >= 0 ? list.slice(index + 1) : list.slice(-1);
-    lastSeenEvent = list[list.length - 1] ?? lastSeenEvent;
-    if (fresh.some((event) => event?.type === "QUESTIONS_CHANGED")) void questions.refresh();
-  },
-);
 watch(
   () => (events as unknown as { connected?: boolean }).connected,
   (connected) => {
+    // 重连补读：断线期间的事件不会再补发，只能重读权威待答。
     if (connected) void questions.refresh();
   },
 );
