@@ -1,0 +1,1077 @@
+{
+  "fixture_version": 1,
+  "generated_from": {
+    "baseline_a": "a682b826fc7a7d94e8bd785bf4f027c70dcb25b6",
+    "baseline_b": "659cf471355c14de637708b97663ef86bc9fc944",
+    "worktree_head": "659cf471355c14de637708b97663ef86bc9fc944",
+    "implementation": "clean A/B: TopicService.fingerprint + TopicService.list_with_fingerprints (one get_topic + one fragment SQL + one index SQL per fragment + one activity SQL)",
+    "generator": "D:/qio-dev/_qio038-phase1/evidence/backend/generate_topics_golden.py",
+    "tie_order": "same created_at observed as rowid ASC (see diagnostics)"
+  },
+  "topics_order": [
+    "t_empty",
+    "t_open_only",
+    "t_interleave",
+    "t_tie",
+    "t_multi_idx",
+    "t_ended",
+    "t_summary",
+    "t_rich"
+  ],
+  "edge_cases": {
+    "no_fragments": [
+      "t_empty"
+    ],
+    "open_fragments_only": [
+      "t_open_only"
+    ],
+    "interleaved_open_closed": [
+      "t_interleave"
+    ],
+    "same_created_at_truncation": [
+      "t_tie",
+      "t_rich"
+    ],
+    "multiple_index_rows": [
+      "t_multi_idx"
+    ],
+    "missing_index": [
+      "t_tie",
+      "t_multi_idx",
+      "t_rich",
+      "t_interleave"
+    ],
+    "ended_topic_meta": [
+      "t_ended"
+    ],
+    "keyword_frequency_ties": [
+      "t_multi_idx"
+    ],
+    "empty_summary": [
+      "t_summary",
+      "t_rich",
+      "t_interleave",
+      "t_multi_idx"
+    ],
+    "long_summary": [
+      "t_summary"
+    ]
+  },
+  "recent_n_values": [
+    -1,
+    0,
+    1,
+    3,
+    5,
+    7
+  ],
+  "diagnostics": {
+    "sql_counts_old": {
+      "-1": 97,
+      "0": 33,
+      "1": 57,
+      "3": 79,
+      "5": 91,
+      "7": 97
+    },
+    "tie_observed": [
+      "f_tie_a",
+      "f_tie_b",
+      "f_tie_c",
+      "f_tie_d",
+      "f_tie_e",
+      "f_tie_f"
+    ],
+    "tie_rowid_asc": [
+      "f_tie_a",
+      "f_tie_b",
+      "f_tie_c",
+      "f_tie_d",
+      "f_tie_e",
+      "f_tie_f"
+    ],
+    "tie_order_matches_rowid_asc": true,
+    "long_summary_len": 130,
+    "backend_diff_a_b": ""
+  },
+  "cases": {
+    "-1": {
+      "single": [
+        {
+          "topic_id": "t_empty",
+          "title": "空话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_open_only",
+          "title": "只有开放片段",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_interleave",
+          "title": "新旧交错",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙"
+          ],
+          "fragment_count": 4,
+          "last_activity": "2026-06-01T00:00:00+00:00",
+          "summary_preview": "交错最新"
+        },
+        {
+          "topic_id": "t_tie",
+          "title": "同时间截断",
+          "keywords": [],
+          "fragment_count": 6,
+          "last_activity": "2026-02-02T00:00:00+00:00",
+          "summary_preview": "摘要-a"
+        },
+        {
+          "topic_id": "t_multi_idx",
+          "title": "多索引同频",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙",
+            "丁"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-05-05T00:00:00+00:00",
+          "summary_preview": "多索引一"
+        },
+        {
+          "topic_id": "t_ended",
+          "title": "已结束话题",
+          "keywords": [
+            "结束语",
+            "收口"
+          ],
+          "fragment_count": 2,
+          "last_activity": "2026-03-02T00:00:00+00:00",
+          "summary_preview": "结束前最后一段"
+        },
+        {
+          "topic_id": "t_summary",
+          "title": "空摘要与超长摘要",
+          "keywords": [
+            "长",
+            "短"
+          ],
+          "fragment_count": 4,
+          "last_activity": "2026-04-04T00:00:00+00:00",
+          "summary_preview": "超长摘要甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲"
+        },
+        {
+          "topic_id": "t_rich",
+          "title": "综合话题",
+          "keywords": [
+            "同",
+            "频",
+            "尾"
+          ],
+          "fragment_count": 7,
+          "last_activity": "2026-07-07T00:00:00+00:00",
+          "summary_preview": "丰富二"
+        }
+      ],
+      "batch": [
+        {
+          "topic_id": "t_empty",
+          "title": "空话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_open_only",
+          "title": "只有开放片段",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_interleave",
+          "title": "新旧交错",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙"
+          ],
+          "fragment_count": 4,
+          "last_activity": "2026-06-01T00:00:00+00:00",
+          "summary_preview": "交错最新"
+        },
+        {
+          "topic_id": "t_tie",
+          "title": "同时间截断",
+          "keywords": [],
+          "fragment_count": 6,
+          "last_activity": "2026-02-02T00:00:00+00:00",
+          "summary_preview": "摘要-a"
+        },
+        {
+          "topic_id": "t_multi_idx",
+          "title": "多索引同频",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙",
+            "丁"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-05-05T00:00:00+00:00",
+          "summary_preview": "多索引一"
+        },
+        {
+          "topic_id": "t_ended",
+          "title": "已结束话题",
+          "keywords": [
+            "结束语",
+            "收口"
+          ],
+          "fragment_count": 2,
+          "last_activity": "2026-03-02T00:00:00+00:00",
+          "summary_preview": "结束前最后一段"
+        },
+        {
+          "topic_id": "t_summary",
+          "title": "空摘要与超长摘要",
+          "keywords": [
+            "长",
+            "短"
+          ],
+          "fragment_count": 4,
+          "last_activity": "2026-04-04T00:00:00+00:00",
+          "summary_preview": "超长摘要甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲"
+        },
+        {
+          "topic_id": "t_rich",
+          "title": "综合话题",
+          "keywords": [
+            "同",
+            "频",
+            "尾"
+          ],
+          "fragment_count": 7,
+          "last_activity": "2026-07-07T00:00:00+00:00",
+          "summary_preview": "丰富二"
+        }
+      ]
+    },
+    "0": {
+      "single": [
+        {
+          "topic_id": "t_empty",
+          "title": "空话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_open_only",
+          "title": "只有开放片段",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_interleave",
+          "title": "新旧交错",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_tie",
+          "title": "同时间截断",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_multi_idx",
+          "title": "多索引同频",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_ended",
+          "title": "已结束话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_summary",
+          "title": "空摘要与超长摘要",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_rich",
+          "title": "综合话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        }
+      ],
+      "batch": [
+        {
+          "topic_id": "t_empty",
+          "title": "空话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_open_only",
+          "title": "只有开放片段",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_interleave",
+          "title": "新旧交错",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_tie",
+          "title": "同时间截断",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_multi_idx",
+          "title": "多索引同频",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_ended",
+          "title": "已结束话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_summary",
+          "title": "空摘要与超长摘要",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_rich",
+          "title": "综合话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        }
+      ]
+    },
+    "1": {
+      "single": [
+        {
+          "topic_id": "t_empty",
+          "title": "空话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_open_only",
+          "title": "只有开放片段",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_interleave",
+          "title": "新旧交错",
+          "keywords": [
+            "甲",
+            "乙"
+          ],
+          "fragment_count": 1,
+          "last_activity": "2026-06-01T00:00:00+00:00",
+          "summary_preview": "交错最新"
+        },
+        {
+          "topic_id": "t_tie",
+          "title": "同时间截断",
+          "keywords": [],
+          "fragment_count": 1,
+          "last_activity": "2026-02-02T00:00:00+00:00",
+          "summary_preview": "摘要-a"
+        },
+        {
+          "topic_id": "t_multi_idx",
+          "title": "多索引同频",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙"
+          ],
+          "fragment_count": 1,
+          "last_activity": "2026-05-05T00:00:00+00:00",
+          "summary_preview": "多索引一"
+        },
+        {
+          "topic_id": "t_ended",
+          "title": "已结束话题",
+          "keywords": [
+            "结束语",
+            "收口"
+          ],
+          "fragment_count": 1,
+          "last_activity": "2026-03-02T00:00:00+00:00",
+          "summary_preview": "结束前最后一段"
+        },
+        {
+          "topic_id": "t_summary",
+          "title": "空摘要与超长摘要",
+          "keywords": [
+            "长"
+          ],
+          "fragment_count": 1,
+          "last_activity": "2026-04-04T00:00:00+00:00",
+          "summary_preview": "超长摘要甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲"
+        },
+        {
+          "topic_id": "t_rich",
+          "title": "综合话题",
+          "keywords": [
+            "同"
+          ],
+          "fragment_count": 1,
+          "last_activity": "2026-07-07T00:00:00+00:00",
+          "summary_preview": null
+        }
+      ],
+      "batch": [
+        {
+          "topic_id": "t_empty",
+          "title": "空话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_open_only",
+          "title": "只有开放片段",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_interleave",
+          "title": "新旧交错",
+          "keywords": [
+            "甲",
+            "乙"
+          ],
+          "fragment_count": 1,
+          "last_activity": "2026-06-01T00:00:00+00:00",
+          "summary_preview": "交错最新"
+        },
+        {
+          "topic_id": "t_tie",
+          "title": "同时间截断",
+          "keywords": [],
+          "fragment_count": 1,
+          "last_activity": "2026-02-02T00:00:00+00:00",
+          "summary_preview": "摘要-a"
+        },
+        {
+          "topic_id": "t_multi_idx",
+          "title": "多索引同频",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙"
+          ],
+          "fragment_count": 1,
+          "last_activity": "2026-05-05T00:00:00+00:00",
+          "summary_preview": "多索引一"
+        },
+        {
+          "topic_id": "t_ended",
+          "title": "已结束话题",
+          "keywords": [
+            "结束语",
+            "收口"
+          ],
+          "fragment_count": 1,
+          "last_activity": "2026-03-02T00:00:00+00:00",
+          "summary_preview": "结束前最后一段"
+        },
+        {
+          "topic_id": "t_summary",
+          "title": "空摘要与超长摘要",
+          "keywords": [
+            "长"
+          ],
+          "fragment_count": 1,
+          "last_activity": "2026-04-04T00:00:00+00:00",
+          "summary_preview": "超长摘要甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲"
+        },
+        {
+          "topic_id": "t_rich",
+          "title": "综合话题",
+          "keywords": [
+            "同"
+          ],
+          "fragment_count": 1,
+          "last_activity": "2026-07-07T00:00:00+00:00",
+          "summary_preview": null
+        }
+      ]
+    },
+    "3": {
+      "single": [
+        {
+          "topic_id": "t_empty",
+          "title": "空话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_open_only",
+          "title": "只有开放片段",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_interleave",
+          "title": "新旧交错",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-06-01T00:00:00+00:00",
+          "summary_preview": "交错最新"
+        },
+        {
+          "topic_id": "t_tie",
+          "title": "同时间截断",
+          "keywords": [],
+          "fragment_count": 3,
+          "last_activity": "2026-02-02T00:00:00+00:00",
+          "summary_preview": "摘要-a"
+        },
+        {
+          "topic_id": "t_multi_idx",
+          "title": "多索引同频",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙",
+            "丁"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-05-05T00:00:00+00:00",
+          "summary_preview": "多索引一"
+        },
+        {
+          "topic_id": "t_ended",
+          "title": "已结束话题",
+          "keywords": [
+            "结束语",
+            "收口"
+          ],
+          "fragment_count": 2,
+          "last_activity": "2026-03-02T00:00:00+00:00",
+          "summary_preview": "结束前最后一段"
+        },
+        {
+          "topic_id": "t_summary",
+          "title": "空摘要与超长摘要",
+          "keywords": [
+            "长"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-04-04T00:00:00+00:00",
+          "summary_preview": "超长摘要甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲"
+        },
+        {
+          "topic_id": "t_rich",
+          "title": "综合话题",
+          "keywords": [
+            "同",
+            "频"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-07-07T00:00:00+00:00",
+          "summary_preview": "丰富二"
+        }
+      ],
+      "batch": [
+        {
+          "topic_id": "t_empty",
+          "title": "空话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_open_only",
+          "title": "只有开放片段",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_interleave",
+          "title": "新旧交错",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-06-01T00:00:00+00:00",
+          "summary_preview": "交错最新"
+        },
+        {
+          "topic_id": "t_tie",
+          "title": "同时间截断",
+          "keywords": [],
+          "fragment_count": 3,
+          "last_activity": "2026-02-02T00:00:00+00:00",
+          "summary_preview": "摘要-a"
+        },
+        {
+          "topic_id": "t_multi_idx",
+          "title": "多索引同频",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙",
+            "丁"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-05-05T00:00:00+00:00",
+          "summary_preview": "多索引一"
+        },
+        {
+          "topic_id": "t_ended",
+          "title": "已结束话题",
+          "keywords": [
+            "结束语",
+            "收口"
+          ],
+          "fragment_count": 2,
+          "last_activity": "2026-03-02T00:00:00+00:00",
+          "summary_preview": "结束前最后一段"
+        },
+        {
+          "topic_id": "t_summary",
+          "title": "空摘要与超长摘要",
+          "keywords": [
+            "长"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-04-04T00:00:00+00:00",
+          "summary_preview": "超长摘要甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲"
+        },
+        {
+          "topic_id": "t_rich",
+          "title": "综合话题",
+          "keywords": [
+            "同",
+            "频"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-07-07T00:00:00+00:00",
+          "summary_preview": "丰富二"
+        }
+      ]
+    },
+    "5": {
+      "single": [
+        {
+          "topic_id": "t_empty",
+          "title": "空话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_open_only",
+          "title": "只有开放片段",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_interleave",
+          "title": "新旧交错",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙"
+          ],
+          "fragment_count": 4,
+          "last_activity": "2026-06-01T00:00:00+00:00",
+          "summary_preview": "交错最新"
+        },
+        {
+          "topic_id": "t_tie",
+          "title": "同时间截断",
+          "keywords": [],
+          "fragment_count": 5,
+          "last_activity": "2026-02-02T00:00:00+00:00",
+          "summary_preview": "摘要-a"
+        },
+        {
+          "topic_id": "t_multi_idx",
+          "title": "多索引同频",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙",
+            "丁"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-05-05T00:00:00+00:00",
+          "summary_preview": "多索引一"
+        },
+        {
+          "topic_id": "t_ended",
+          "title": "已结束话题",
+          "keywords": [
+            "结束语",
+            "收口"
+          ],
+          "fragment_count": 2,
+          "last_activity": "2026-03-02T00:00:00+00:00",
+          "summary_preview": "结束前最后一段"
+        },
+        {
+          "topic_id": "t_summary",
+          "title": "空摘要与超长摘要",
+          "keywords": [
+            "长",
+            "短"
+          ],
+          "fragment_count": 4,
+          "last_activity": "2026-04-04T00:00:00+00:00",
+          "summary_preview": "超长摘要甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲"
+        },
+        {
+          "topic_id": "t_rich",
+          "title": "综合话题",
+          "keywords": [
+            "同",
+            "频"
+          ],
+          "fragment_count": 5,
+          "last_activity": "2026-07-07T00:00:00+00:00",
+          "summary_preview": "丰富二"
+        }
+      ],
+      "batch": [
+        {
+          "topic_id": "t_empty",
+          "title": "空话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_open_only",
+          "title": "只有开放片段",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_interleave",
+          "title": "新旧交错",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙"
+          ],
+          "fragment_count": 4,
+          "last_activity": "2026-06-01T00:00:00+00:00",
+          "summary_preview": "交错最新"
+        },
+        {
+          "topic_id": "t_tie",
+          "title": "同时间截断",
+          "keywords": [],
+          "fragment_count": 5,
+          "last_activity": "2026-02-02T00:00:00+00:00",
+          "summary_preview": "摘要-a"
+        },
+        {
+          "topic_id": "t_multi_idx",
+          "title": "多索引同频",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙",
+            "丁"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-05-05T00:00:00+00:00",
+          "summary_preview": "多索引一"
+        },
+        {
+          "topic_id": "t_ended",
+          "title": "已结束话题",
+          "keywords": [
+            "结束语",
+            "收口"
+          ],
+          "fragment_count": 2,
+          "last_activity": "2026-03-02T00:00:00+00:00",
+          "summary_preview": "结束前最后一段"
+        },
+        {
+          "topic_id": "t_summary",
+          "title": "空摘要与超长摘要",
+          "keywords": [
+            "长",
+            "短"
+          ],
+          "fragment_count": 4,
+          "last_activity": "2026-04-04T00:00:00+00:00",
+          "summary_preview": "超长摘要甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲"
+        },
+        {
+          "topic_id": "t_rich",
+          "title": "综合话题",
+          "keywords": [
+            "同",
+            "频"
+          ],
+          "fragment_count": 5,
+          "last_activity": "2026-07-07T00:00:00+00:00",
+          "summary_preview": "丰富二"
+        }
+      ]
+    },
+    "7": {
+      "single": [
+        {
+          "topic_id": "t_empty",
+          "title": "空话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_open_only",
+          "title": "只有开放片段",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_interleave",
+          "title": "新旧交错",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙"
+          ],
+          "fragment_count": 4,
+          "last_activity": "2026-06-01T00:00:00+00:00",
+          "summary_preview": "交错最新"
+        },
+        {
+          "topic_id": "t_tie",
+          "title": "同时间截断",
+          "keywords": [],
+          "fragment_count": 6,
+          "last_activity": "2026-02-02T00:00:00+00:00",
+          "summary_preview": "摘要-a"
+        },
+        {
+          "topic_id": "t_multi_idx",
+          "title": "多索引同频",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙",
+            "丁"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-05-05T00:00:00+00:00",
+          "summary_preview": "多索引一"
+        },
+        {
+          "topic_id": "t_ended",
+          "title": "已结束话题",
+          "keywords": [
+            "结束语",
+            "收口"
+          ],
+          "fragment_count": 2,
+          "last_activity": "2026-03-02T00:00:00+00:00",
+          "summary_preview": "结束前最后一段"
+        },
+        {
+          "topic_id": "t_summary",
+          "title": "空摘要与超长摘要",
+          "keywords": [
+            "长",
+            "短"
+          ],
+          "fragment_count": 4,
+          "last_activity": "2026-04-04T00:00:00+00:00",
+          "summary_preview": "超长摘要甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲"
+        },
+        {
+          "topic_id": "t_rich",
+          "title": "综合话题",
+          "keywords": [
+            "同",
+            "频",
+            "尾"
+          ],
+          "fragment_count": 7,
+          "last_activity": "2026-07-07T00:00:00+00:00",
+          "summary_preview": "丰富二"
+        }
+      ],
+      "batch": [
+        {
+          "topic_id": "t_empty",
+          "title": "空话题",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_open_only",
+          "title": "只有开放片段",
+          "keywords": [],
+          "fragment_count": 0,
+          "last_activity": null,
+          "summary_preview": null
+        },
+        {
+          "topic_id": "t_interleave",
+          "title": "新旧交错",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙"
+          ],
+          "fragment_count": 4,
+          "last_activity": "2026-06-01T00:00:00+00:00",
+          "summary_preview": "交错最新"
+        },
+        {
+          "topic_id": "t_tie",
+          "title": "同时间截断",
+          "keywords": [],
+          "fragment_count": 6,
+          "last_activity": "2026-02-02T00:00:00+00:00",
+          "summary_preview": "摘要-a"
+        },
+        {
+          "topic_id": "t_multi_idx",
+          "title": "多索引同频",
+          "keywords": [
+            "甲",
+            "乙",
+            "丙",
+            "丁"
+          ],
+          "fragment_count": 3,
+          "last_activity": "2026-05-05T00:00:00+00:00",
+          "summary_preview": "多索引一"
+        },
+        {
+          "topic_id": "t_ended",
+          "title": "已结束话题",
+          "keywords": [
+            "结束语",
+            "收口"
+          ],
+          "fragment_count": 2,
+          "last_activity": "2026-03-02T00:00:00+00:00",
+          "summary_preview": "结束前最后一段"
+        },
+        {
+          "topic_id": "t_summary",
+          "title": "空摘要与超长摘要",
+          "keywords": [
+            "长",
+            "短"
+          ],
+          "fragment_count": 4,
+          "last_activity": "2026-04-04T00:00:00+00:00",
+          "summary_preview": "超长摘要甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲"
+        },
+        {
+          "topic_id": "t_rich",
+          "title": "综合话题",
+          "keywords": [
+            "同",
+            "频",
+            "尾"
+          ],
+          "fragment_count": 7,
+          "last_activity": "2026-07-07T00:00:00+00:00",
+          "summary_preview": "丰富二"
+        }
+      ]
+    }
+  }
+}
