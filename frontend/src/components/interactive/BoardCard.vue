@@ -304,7 +304,7 @@ import {
 // R9：文件卡 / 图片卡的源引用事实（attachment id + 版本）合并进 meta，不复制文件内容。
 import { mergeAttachmentIntoMeta } from "../../interactive/fileCardRef";
 import { useTransientNotice, type NoticeRetry } from "../../composables/useTransientNotice";
-import type { BoardCard, BoardGroup } from "../../interactive/types";
+import type { BoardCard } from "../../interactive/types";
 import SelectionMenu from "./SelectionMenu.vue";
 import CardReferenceList from "./CardReferenceList.vue";
 // #12：引用列表用共享弹窗外壳（QModal）打开 —— 不被画布/工具栏宿主裁切，键盘可用。
@@ -334,8 +334,6 @@ const props = withDefaults(
     groupDragging?: boolean;
     x: number;
     y: number;
-    groupName: string | null;
-    groups: BoardGroup[];
     /**
      * 局部工具栏行内 left/top 的数值，语义 = **相对 toolbarHost 定位原点**的屏幕像素
      * （由 BoardCanvas 按「卡片真实外框 − 宿主原点」算好；不再有任何板面 / 视口夹取）。
