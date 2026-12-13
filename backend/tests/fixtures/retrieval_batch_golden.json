@@ -1,0 +1,700 @@
+{
+  "affinity_035": {
+    "hits": [
+      {
+        "created_at": "2026-06-01T00:00:00+00:00",
+        "doc_id": "idx_diet_1",
+        "fragment_id": "f_diet_1",
+        "preview": "饮食偏好",
+        "score": 1.2966666666666666,
+        "sources": [
+          "bm25"
+        ],
+        "title": "饮食偏好",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-30T12:00:00+00:00",
+        "doc_id": "idx_diet_2",
+        "fragment_id": "f_diet_2",
+        "preview": "清淡清单",
+        "score": 1.0716666666666668,
+        "sources": [
+          "bm25"
+        ],
+        "title": "清淡清单",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-31T12:00:00+00:00",
+        "doc_id": "idx_sql_1",
+        "fragment_id": "f_sql_1",
+        "preview": "数据库设计",
+        "score": 0.8966666666666666,
+        "sources": [
+          "bm25",
+          "vector"
+        ],
+        "title": "数据库设计",
+        "token_estimate": 10,
+        "topic_id": "t_sql"
+      }
+    ],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好",
+        6,
+        null
+      ]
+    ]
+  },
+  "affinity_035_anchor": {
+    "hits": [
+      {
+        "created_at": "2026-06-01T00:00:00+00:00",
+        "doc_id": "idx_diet_1",
+        "fragment_id": "f_diet_1",
+        "preview": "饮食偏好",
+        "score": 1.6,
+        "sources": [
+          "bm25"
+        ],
+        "title": "饮食偏好",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-30T12:00:00+00:00",
+        "doc_id": "idx_diet_2",
+        "fragment_id": "f_diet_2",
+        "preview": "清淡清单",
+        "score": 1.375,
+        "sources": [
+          "bm25"
+        ],
+        "title": "清淡清单",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-31T12:00:00+00:00",
+        "doc_id": "idx_sql_1",
+        "fragment_id": "f_sql_1",
+        "preview": "数据库设计",
+        "score": 0.8966666666666666,
+        "sources": [
+          "bm25",
+          "vector"
+        ],
+        "title": "数据库设计",
+        "token_estimate": 10,
+        "topic_id": "t_sql"
+      }
+    ],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好",
+        6,
+        "t_diet"
+      ]
+    ]
+  },
+  "all_on_affinity": {
+    "hits": [
+      {
+        "created_at": "2026-06-01T00:00:00+00:00",
+        "doc_id": "idx_diet_1",
+        "fragment_id": "f_diet_1",
+        "preview": "饮食偏好",
+        "score": 1.6,
+        "sources": [
+          "bm25"
+        ],
+        "title": "饮食偏好",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-30T12:00:00+00:00",
+        "doc_id": "idx_diet_2",
+        "fragment_id": "f_diet_2",
+        "preview": "清淡清单",
+        "score": 1.375,
+        "sources": [
+          "bm25"
+        ],
+        "title": "清淡清单",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-31T12:00:00+00:00",
+        "doc_id": "idx_sql_1",
+        "fragment_id": "f_sql_1",
+        "preview": "数据库设计",
+        "score": 0.8966666666666666,
+        "sources": [
+          "bm25",
+          "vector"
+        ],
+        "title": "数据库设计",
+        "token_estimate": 10,
+        "topic_id": "t_sql"
+      }
+    ],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好 清单 清淡 饮食 sqlite 索引 结构",
+        6,
+        "t_diet"
+      ],
+      [
+        "清淡 饮食 索引 结构 偏好 清单 清淡 饮食 sqlite 索引 结构",
+        24,
+        "t_diet"
+      ]
+    ]
+  },
+  "default": {
+    "hits": [
+      {
+        "created_at": "2026-06-01T00:00:00+00:00",
+        "doc_id": "idx_diet_1",
+        "fragment_id": "f_diet_1",
+        "preview": "饮食偏好",
+        "score": 1.25,
+        "sources": [
+          "bm25"
+        ],
+        "title": "饮食偏好",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-30T12:00:00+00:00",
+        "doc_id": "idx_diet_2",
+        "fragment_id": "f_diet_2",
+        "preview": "清淡清单",
+        "score": 1.025,
+        "sources": [
+          "bm25"
+        ],
+        "title": "清淡清单",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-31T12:00:00+00:00",
+        "doc_id": "idx_sql_1",
+        "fragment_id": "f_sql_1",
+        "preview": "数据库设计",
+        "score": 0.85,
+        "sources": [
+          "bm25",
+          "vector"
+        ],
+        "title": "数据库设计",
+        "token_estimate": 10,
+        "topic_id": "t_sql"
+      }
+    ],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好",
+        6,
+        null
+      ]
+    ]
+  },
+  "default_anchor": {
+    "hits": [
+      {
+        "created_at": "2026-06-01T00:00:00+00:00",
+        "doc_id": "idx_diet_1",
+        "fragment_id": "f_diet_1",
+        "preview": "饮食偏好",
+        "score": 1.25,
+        "sources": [
+          "bm25"
+        ],
+        "title": "饮食偏好",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-30T12:00:00+00:00",
+        "doc_id": "idx_diet_2",
+        "fragment_id": "f_diet_2",
+        "preview": "清淡清单",
+        "score": 1.025,
+        "sources": [
+          "bm25"
+        ],
+        "title": "清淡清单",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-31T12:00:00+00:00",
+        "doc_id": "idx_sql_1",
+        "fragment_id": "f_sql_1",
+        "preview": "数据库设计",
+        "score": 0.85,
+        "sources": [
+          "bm25",
+          "vector"
+        ],
+        "title": "数据库设计",
+        "token_estimate": 10,
+        "topic_id": "t_sql"
+      }
+    ],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好",
+        6,
+        "t_diet"
+      ]
+    ]
+  },
+  "empty_candidates": {
+    "hits": [],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好",
+        6,
+        null
+      ]
+    ]
+  },
+  "expand_explicit_hints": {
+    "hits": [
+      {
+        "created_at": "2026-06-01T00:00:00+00:00",
+        "doc_id": "idx_diet_1",
+        "fragment_id": "f_diet_1",
+        "preview": "饮食偏好",
+        "score": 1.25,
+        "sources": [
+          "bm25"
+        ],
+        "title": "饮食偏好",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-30T12:00:00+00:00",
+        "doc_id": "idx_diet_2",
+        "fragment_id": "f_diet_2",
+        "preview": "清淡清单",
+        "score": 1.025,
+        "sources": [
+          "bm25"
+        ],
+        "title": "清淡清单",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-31T12:00:00+00:00",
+        "doc_id": "idx_sql_1",
+        "fragment_id": "f_sql_1",
+        "preview": "数据库设计",
+        "score": 0.85,
+        "sources": [
+          "bm25",
+          "vector"
+        ],
+        "title": "数据库设计",
+        "token_estimate": 10,
+        "topic_id": "t_sql"
+      }
+    ],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好",
+        6,
+        null
+      ],
+      [
+        "清淡 饮食 索引 结构 偏好",
+        24,
+        null
+      ]
+    ]
+  },
+  "expand_only": {
+    "hits": [
+      {
+        "created_at": "2026-06-01T00:00:00+00:00",
+        "doc_id": "idx_diet_1",
+        "fragment_id": "f_diet_1",
+        "preview": "饮食偏好",
+        "score": 1.25,
+        "sources": [
+          "bm25"
+        ],
+        "title": "饮食偏好",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-30T12:00:00+00:00",
+        "doc_id": "idx_diet_2",
+        "fragment_id": "f_diet_2",
+        "preview": "清淡清单",
+        "score": 1.025,
+        "sources": [
+          "bm25"
+        ],
+        "title": "清淡清单",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-31T12:00:00+00:00",
+        "doc_id": "idx_sql_1",
+        "fragment_id": "f_sql_1",
+        "preview": "数据库设计",
+        "score": 0.85,
+        "sources": [
+          "bm25",
+          "vector"
+        ],
+        "title": "数据库设计",
+        "token_estimate": 10,
+        "topic_id": "t_sql"
+      }
+    ],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好",
+        6,
+        null
+      ],
+      [
+        "清淡 饮食 索引 结构 偏好",
+        24,
+        null
+      ]
+    ]
+  },
+  "expand_relation_affinity": {
+    "hits": [
+      {
+        "created_at": "2026-06-01T00:00:00+00:00",
+        "doc_id": "idx_diet_1",
+        "fragment_id": "f_diet_1",
+        "preview": "饮食偏好",
+        "score": 1.6,
+        "sources": [
+          "bm25"
+        ],
+        "title": "饮食偏好",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-30T12:00:00+00:00",
+        "doc_id": "idx_diet_2",
+        "fragment_id": "f_diet_2",
+        "preview": "清淡清单",
+        "score": 1.375,
+        "sources": [
+          "bm25"
+        ],
+        "title": "清淡清单",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-31T12:00:00+00:00",
+        "doc_id": "idx_sql_1",
+        "fragment_id": "f_sql_1",
+        "preview": "数据库设计",
+        "score": 0.8966666666666666,
+        "sources": [
+          "bm25",
+          "vector"
+        ],
+        "title": "数据库设计",
+        "token_estimate": 10,
+        "topic_id": "t_sql"
+      }
+    ],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好",
+        6,
+        "t_diet"
+      ],
+      [
+        "清淡 饮食 索引 结构 偏好",
+        24,
+        "t_diet"
+      ]
+    ]
+  },
+  "recency_fixed_clock": {
+    "hits": [
+      {
+        "created_at": "2026-06-01T00:00:00+00:00",
+        "doc_id": "idx_diet_1",
+        "fragment_id": "f_diet_1",
+        "preview": "饮食偏好",
+        "score": 2.2334714538216174,
+        "sources": [
+          "bm25"
+        ],
+        "title": "饮食偏好",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-30T12:00:00+00:00",
+        "doc_id": "idx_diet_2",
+        "fragment_id": "f_diet_2",
+        "preview": "清淡清单",
+        "score": 1.9605069850316177,
+        "sources": [
+          "bm25"
+        ],
+        "title": "清淡清单",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-31T12:00:00+00:00",
+        "doc_id": "idx_sql_1",
+        "fragment_id": "f_sql_1",
+        "preview": "数据库设计",
+        "score": 1.817216100482006,
+        "sources": [
+          "bm25",
+          "vector"
+        ],
+        "title": "数据库设计",
+        "token_estimate": 10,
+        "topic_id": "t_sql"
+      }
+    ],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好",
+        6,
+        null
+      ]
+    ]
+  },
+  "relation_only": {
+    "hits": [
+      {
+        "created_at": "2026-06-01T00:00:00+00:00",
+        "doc_id": "idx_diet_1",
+        "fragment_id": "f_diet_1",
+        "preview": "饮食偏好",
+        "score": 1.25,
+        "sources": [
+          "bm25"
+        ],
+        "title": "饮食偏好",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-30T12:00:00+00:00",
+        "doc_id": "idx_diet_2",
+        "fragment_id": "f_diet_2",
+        "preview": "清淡清单",
+        "score": 1.025,
+        "sources": [
+          "bm25"
+        ],
+        "title": "清淡清单",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-31T12:00:00+00:00",
+        "doc_id": "idx_sql_1",
+        "fragment_id": "f_sql_1",
+        "preview": "数据库设计",
+        "score": 0.85,
+        "sources": [
+          "bm25",
+          "vector"
+        ],
+        "title": "数据库设计",
+        "token_estimate": 10,
+        "topic_id": "t_sql"
+      }
+    ],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好",
+        6,
+        "t_diet"
+      ],
+      [
+        "清淡 饮食 索引 结构 偏好",
+        24,
+        "t_diet"
+      ]
+    ]
+  },
+  "rewrite_affinity_explicit_hints": {
+    "hits": [
+      {
+        "created_at": "2026-06-01T00:00:00+00:00",
+        "doc_id": "idx_diet_1",
+        "fragment_id": "f_diet_1",
+        "preview": "饮食偏好",
+        "score": 1.2966666666666666,
+        "sources": [
+          "bm25"
+        ],
+        "title": "饮食偏好",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-30T12:00:00+00:00",
+        "doc_id": "idx_diet_2",
+        "fragment_id": "f_diet_2",
+        "preview": "清淡清单",
+        "score": 1.0716666666666668,
+        "sources": [
+          "bm25"
+        ],
+        "title": "清淡清单",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-31T12:00:00+00:00",
+        "doc_id": "idx_sql_1",
+        "fragment_id": "f_sql_1",
+        "preview": "数据库设计",
+        "score": 0.8966666666666666,
+        "sources": [
+          "bm25",
+          "vector"
+        ],
+        "title": "数据库设计",
+        "token_estimate": 10,
+        "topic_id": "t_sql"
+      }
+    ],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好 sqlite 索引 结构",
+        6,
+        null
+      ]
+    ]
+  },
+  "rewrite_explicit_hints": {
+    "hits": [
+      {
+        "created_at": "2026-06-01T00:00:00+00:00",
+        "doc_id": "idx_diet_1",
+        "fragment_id": "f_diet_1",
+        "preview": "饮食偏好",
+        "score": 1.25,
+        "sources": [
+          "bm25"
+        ],
+        "title": "饮食偏好",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-30T12:00:00+00:00",
+        "doc_id": "idx_diet_2",
+        "fragment_id": "f_diet_2",
+        "preview": "清淡清单",
+        "score": 1.025,
+        "sources": [
+          "bm25"
+        ],
+        "title": "清淡清单",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-31T12:00:00+00:00",
+        "doc_id": "idx_sql_1",
+        "fragment_id": "f_sql_1",
+        "preview": "数据库设计",
+        "score": 0.85,
+        "sources": [
+          "bm25",
+          "vector"
+        ],
+        "title": "数据库设计",
+        "token_estimate": 10,
+        "topic_id": "t_sql"
+      }
+    ],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好 sqlite 索引 结构",
+        6,
+        null
+      ]
+    ]
+  },
+  "rewrite_only": {
+    "hits": [
+      {
+        "created_at": "2026-06-01T00:00:00+00:00",
+        "doc_id": "idx_diet_1",
+        "fragment_id": "f_diet_1",
+        "preview": "饮食偏好",
+        "score": 1.25,
+        "sources": [
+          "bm25"
+        ],
+        "title": "饮食偏好",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-30T12:00:00+00:00",
+        "doc_id": "idx_diet_2",
+        "fragment_id": "f_diet_2",
+        "preview": "清淡清单",
+        "score": 1.025,
+        "sources": [
+          "bm25"
+        ],
+        "title": "清淡清单",
+        "token_estimate": 10,
+        "topic_id": "t_diet"
+      },
+      {
+        "created_at": "2026-05-31T12:00:00+00:00",
+        "doc_id": "idx_sql_1",
+        "fragment_id": "f_sql_1",
+        "preview": "数据库设计",
+        "score": 0.85,
+        "sources": [
+          "bm25",
+          "vector"
+        ],
+        "title": "数据库设计",
+        "token_estimate": 10,
+        "topic_id": "t_sql"
+      }
+    ],
+    "queries": [
+      [
+        "清淡 饮食 索引 结构 偏好 清单 清淡 饮食 sqlite 索引 结构",
+        6,
+        null
+      ]
+    ]
+  }
+}
