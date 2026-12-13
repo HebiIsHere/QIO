@@ -89,10 +89,6 @@ function renderInlineNode(node: any): string {
         '" data-alt="' + escapeAttr(alt) + '">[' + escapeHtml(alt) + "]</span>"
       );
     }
-    case "textDirective":
-    case "leafDirective":
-    case "containerDirective":
-      return inlineHtml(node.children ?? []);
     case "html":
       // 阅读态本来就不执行原始 HTML；编辑态同样只把它当文字显示。
       return '<span class="reply-edit-html">' + escapeHtml(node.value ?? "") + "</span>";

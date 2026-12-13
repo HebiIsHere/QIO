@@ -166,9 +166,13 @@ APPROVAL_REQUIRED 到达 → 队列弹出 → 展示 payload（解释/测试摘�
 
 ## 6. 技术决策（已确认 2026-08-03）
 
-1. Markdown 渲染：remark（unified）系——remark-gfm + remark-directive + 自定义 Vue 渲染器。
+1. Markdown 渲染：remark（unified）系——remark-gfm + 自定义 Vue 渲染器（**不含 remark-directive**）。
    理由：为内联结构化内容保留迭代路径（记忆引用/知识链接/内嵌组件）；AST 三层解耦可复用
    （导出/搜索/版本化）。代价：初始封装成本高 30-50%，包体积用 tree-shaking 控制。
+   边界（QIO 0.38 实测 #1）：不支持的语法不得进入解析结果——remark-directive 会把 `15:00` 里的
+   `:00` 解析成空指令并吞掉字面量（聊天正文 / 成果卡阅读态 / 成果卡原位编辑同时退化成 `15`），
+   因此它不进唯一管线；将来若要重新支持 directive，必须先在渲染层按 `node.position` 源区间
+   保留原始字面量（见 `frontend/src/utils/markdownTree.ts` 的说明）。
 2. 虚拟滚动：@tanstack/vue-virtual——原语级（渲染完全自控）+ 维护活跃。
    聊天流锚定与动态测量由应用层组装（measureElement + 底部跟随，约百行）。
    弃用 vue-virtual-scroller：维护放缓 + 封装形态限制扩展。
