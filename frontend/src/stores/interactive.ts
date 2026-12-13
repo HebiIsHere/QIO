@@ -11300,11 +11300,12 @@ writeSaveResultToStashedSession(ownerBoardId, {
       );
     }
     /**
-     * 只有请求真的失败才做一次有上限的延迟重试；「读到的版本比目标旧」是服务器事实暂时
-     * 落后，不是错误 —— 重试也只会读到同样的版本，交给下一次有效事件恢复。
+     * 只有请求真的失败、且原目标仍未被其它读取覆盖，才做一次有上限的延迟重试；「读到的版本
+     * 比目标旧」是服务器事实暂时落后，不是错误 —— 重试也只会读到同样的版本，交给下一次
+     * 有效事件恢复。失败但原目标已被覆盖时不能直接返回：读取期间新到达的目标（更高版本 /
+     * 之后的 TURN_END）要交给下面的统一结算（pendingCompensation + reconcilePendingBoardRefresh）。
      */
-    if (failed) {
-      if (versionCovered && unversionedCovered) return;
+    if (failed && !(versionCovered && unversionedCovered)) {
       if (state.retryCount >= BOARD_REFRESH_MAX_RETRY) return;
       state.retryCount += 1;
       armBoardRefresh(targetBoardId, state, BOARD_REFRESH_RETRY_MS);
