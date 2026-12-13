@@ -6,6 +6,14 @@
 **产品术语**：统一按 `docs/QIO-Terminology.md`。
 **协作契约**：`docs/qio-038-live-audit-contract.md`（共享事件 / 数据合同 + 每个共享文件的写入权）。
 
+## 交付信息
+
+- **远端分支**：https://github.com/HebiIsHere/QIO/tree/fix/qio-038-live-audit
+- **基线 SHA**：`6c8da6ca0092010fa7edd44e09b96c9a81b4ea86`（integration/terminology-20261212，fetch 后与远端一致）
+- **受测 SHA（17 项功能代码）**：`18de177b6743a4c69fcfe387b9b3c3f03dbc7a2b` —— 全部定向测试与产品入口复测在这一版上完成
+- **推送 SHA（交付收口）**：`397e40c1da8cd46e97adaa02f298f771c1216057` —— 追加 TURN_END 兜底范围收窄、交付文档与改前/改后对照截图；收口后重跑的最终门禁（前端 19 个文件 161 项、`vue-tsc`、`check_docs`）通过
+- 远端 tip 以 `git ls-remote --heads origin fix/qio-038-live-audit` 为准（本文件后续如有提交，以远端为准）
+
 ## 一、共享合同（先定合同，再分头修）
 
 三处同步问题（板面同步、引用同步、媒体回执）最容易被不同修复各写一套，所以主智能体先落合同与共享实现，再派活：
