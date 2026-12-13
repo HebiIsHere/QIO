@@ -207,10 +207,17 @@ export interface ConfirmResponse {
 
 export type StatusTone = "open" | "waiting" | "active" | "settled" | "problem";
 
-/** 状态 → 人话（只映射真实状态；未知状态原样显示，绝不猜成完成）。 */
+/**
+ * 状态 → 人话（只映射真实状态；未知状态原样显示，绝不猜成完成）。
+ *
+ * #8：awaiting_confirmation 是**首次提案就会落到的**「等用户确认」状态，
+ * 不是「再次确认」。是否真的需要重新确认只由授权事实决定
+ * （见 v2/intentDisplay.ts 的 authorizationNotice：旧授权快照确实被实质变更作废时才给
+ * 「需重新确认」+ 真实变更）。状态文案不能反过来替授权事实下结论。
+ */
 export const INTENT_STATUS_LABELS: Record<string, string> = {
   proposed: "待确认",
-  awaiting_confirmation: "待再次确认",
+  awaiting_confirmation: "待确认",
   approved: "已确认（等待执行）",
   running: "执行中",
   paused: "已暂停",

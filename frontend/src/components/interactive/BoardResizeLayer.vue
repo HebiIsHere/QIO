@@ -281,6 +281,10 @@ function cornerHitPath(w: number, h: number): string {
  * 唯一缩放入口：沿右下角加粗边框走的 L 形带状热区。
  * 视觉边框仍是卡片自己的轮廓；这里只是一层透明的 stroke 命中带，
  * 宽度 26px，比看得见的加粗边框向外、向内各多一圈，不是方块按钮。
+ *
+ * #11：这段 stroke 会盖住「右边中点」锚点的一小段（见 BoardCardAnchorLayer 的
+ * z-index 说明）。显式优先级：连接点命中区（锚点层 z 46）> 本层（z 45）；
+ * 本层只在锚点没覆盖到的位置接管。pointerdown 的目标一旦确定，手势类型不再改变。
  */
 .corner-resize {
   position: absolute;

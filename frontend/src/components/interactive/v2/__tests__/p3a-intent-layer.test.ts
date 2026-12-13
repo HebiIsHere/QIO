@@ -527,3 +527,54 @@ describe("板上只画还需要处理的意图（2026-12-10 用户返修）", ()
     wrapper.unmount();
   });
 });
+
+describe("#8 / #9 授权文案与意图工具栏的可见性（0.3.8 实测回归）", () => {
+  it("#8 首次待确认写「待确认」；只有旧授权真的失效才写「需重新确认」", async () => {
+    const wrapper = mountLayer([
+      // 首次提案：awaiting_confirmation + 从未授权
+      view({ intent_id: "first", status: "awaiting_confirmation", authorization_valid: false }),
+      // 曾经授权（v1），之后被实质更新到 v2：旧授权失效
+      view({
+        intent_id: "again",
+        status: "awaiting_confirmation",
+        version: 2,
+        authorization_valid: false,
+        authorization: { version: 1, scope: { read_card_ids: [], write_card_ids: [] } },
+        scope: { read_card_ids: ["c1"], write_card_ids: ["c2"], allowed_actions: ["update_card"] },
+      }),
+    ]);
+    const labelOf = (id: string) =>
+      cardOf(wrapper, id).get('[data-im="virtual-intent-status"]').text();
+    expect(labelOf("first")).toBe("待确认");
+    expect(labelOf("first")).not.toContain("再次");
+    // 真实变化后：标签 + 详情里的变化原因都要有
+    expect(labelOf("again")).toBe("需重新确认");
+    tap(wrapper, "again");
+    await flushPromises();
+    const detailStatus = wrapper.get('[data-im="intent-detail-status"]').text();
+    expect(detailStatus).toBe("需重新确认");
+    const reason = wrapper.get('[data-im="intent-reauth-change"]').text();
+    expect(reason).toContain("需重新确认");
+    expect(reason).toMatch(/读取|修改|动作|版本/);
+    wrapper.unmount();
+  });
+
+  it("#9 意图在视口上缘外时：工具栏夹进可视区，并给出「定位」入口", async () => {
+    const wrapper = mountLayer([view({ intent_id: "i1", display: { x: 100, y: 60 } })], {
+      width: 800,
+      height: 600,
+      view: { x: 0, y: -400, scale: 1 },
+    });
+    tap(wrapper, "i1");
+    await flushPromises();
+    const toolbar = wrapper.find('[data-im="intent-card-toolbar"]');
+    expect(toolbar.exists()).toBe(true);
+    const top = Number.parseFloat(styleOf(toolbar.element).top || "NaN");
+    expect(Number.isFinite(top)).toBe(true);
+    // 屏幕 y = -340：旧实现会写成负值（被层 overflow 裁掉），现在必须留在可视区顶部以内
+    expect(top).toBeGreaterThanOrEqual(8);
+    expect(top).toBeLessThanOrEqual(600 - 30 - 8);
+    expect(wrapper.find('[data-im="intent-locate"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});

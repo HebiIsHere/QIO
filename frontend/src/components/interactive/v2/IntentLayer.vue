@@ -513,6 +513,41 @@ const summaryTitle = computed(() => {
 });
 const canAct = computed(() => Boolean(props.boardId) && !props.disabled);
 
+/**
+ * #8：详情头部的状态与卡片同口径 —— 只有授权事实说「需重新确认」时才用授权标签，
+ * 否则按真实状态显示（首次待确认 = 待确认，不写「待再次确认」）。
+ */
+function displayStatusOf(item: RenderedIntent | null): string {
+  if (!item) return "";
+  return item.auth.state === "reconfirm" ? item.auth.label : statusLabel(item.view.status);
+}
+
+/** #9：这张卡在视口里是否完整可见（不完整时工具栏给「定位」，用既有居中逻辑把它带回来）。 */
+const activeFullyVisible = computed<boolean>(() => {
+  const item = activeItem.value;
+  if (!item) return true;
+  const screen = rectToScreen({ x: item.display.x, y: item.display.y, w: CARD.w, h: CARD.h }, overlayView.value);
+  const vp = viewportSize.value;
+  if (vp.w <= 0 || vp.h <= 0) return true;
+  return screen.x >= 0 && screen.y >= 0 && screen.x + screen.w <= vp.w && screen.y + screen.h <= vp.h;
+});
+
+/** 定位到当前意图：复用屏外水滴的同一套居中 + 平滑平移入口（只改视野，不改状态）。 */
+function locateActive(): void {
+  const item = activeItem.value;
+  if (!item) return;
+  const target = viewToCenterCard(
+    { x: item.display.x, y: item.display.y, w: CARD.w, h: CARD.h },
+    viewportSize.value,
+    overlayView.value,
+  );
+  window.dispatchEvent(
+    new CustomEvent("qio:interactive:pan-view", {
+      detail: { x: target.x, y: target.y, scale: target.scale, ms: 620 },
+    }),
+  );
+}
+
 /** 工具栏跟着「当前那张卡」：优先选中卡，其次最后勾选的卡。 */
 const activeItem = computed<RenderedIntent | null>(() => {
   if (selectedView.value) return selectedView.value;
@@ -569,8 +604,13 @@ const toolbarStyle = computed(() => {
   let left = screen.x + screen.w + 8;
   if (left + width > rightLimit) left = screen.x - width - 8;
   left = Math.max(8, Math.min(left, Math.max(8, rightLimit - width)));
-  let top = screen.y;
-  if (top + height > vp.h - 8) top = Math.max(8, vp.h - height - 8);
+  /*
+    #9：工具栏必须留在意图层自己的可视区内 —— 卡片被平移到视口上缘外时，
+    原实现直接把 top 写成负值：工具栏被层的 overflow:hidden 裁掉（或被全局栏盖住），
+    「确认这条」既看不见也点不到。上下都夹进 [8, vp.h - 8 - height]。
+  */
+  const maxTop = Math.max(8, vp.h - height - 8);
+  const top = Math.max(8, Math.min(maxTop, screen.y));
   return { left: Math.round(left) + "px", top: Math.round(top) + "px" };
 });
 
@@ -891,7 +931,16 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
 </script>
 
 <template>
+  <!--
+    #9 / #10：意图层拆成**两个显式子层**，层级有确定语义（见 style 里的注释）：
+    - cards 子层（z 46）：意图卡本身 —— 在板面卡片与尺寸把手（45）之上，
+      但**低于**卡片局部工具栏宿主（50）：卡片的「更多 / 整理」菜单打开时，
+      菜单永远收得到鼠标，不会被一张飘过去的意图卡挡住；
+    - ui 子层（z 56）：当前意图的工具栏 / 详情 / 屏外水滴 / 结果 —— 必须高于
+      卡片局部工具栏，选中的意图点「确认这条」不会被邻卡的复制 / 书签等按钮抢走。
+  -->
   <section class="intent-layer" data-im="intent-layer" aria-label="虚拟意图（确认前不执行）" :style="layerStyle">
+    <div class="intent-cards-layer">
     <!-- 世界层：卡片保持板面坐标（自己复制画布的 translate + scale） -->
     <div class="intent-world" :style="worldStyle">
       <article
@@ -919,6 +968,7 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
             :class="item.tone"
             data-im="virtual-intent-status"
             :data-auth-state="item.auth.state"
+            :title="item.auth.state === 'reconfirm' ? item.auth.reason : undefined"
           >{{ item.statusText }}</span>
           <span v-if="dragPoint[item.view.intent_id]" class="vi-move" data-im="intent-move-preview">移动预览</span>
           <label v-if="item.selectable" class="vi-check" @pointerdown.stop>
@@ -944,7 +994,9 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
         <p v-if="item.view.raw_legacy_status" class="vi-meta mono" data-im="intent-legacy-status">旧状态 {{ item.view.raw_legacy_status }}（只读，不冒充新状态）</p>
       </article>
     </div>
+    </div>
 
+    <div class="intent-ui-layer">
     <!-- ① 新意图到达：整块板四边主题色闪一次（屏幕空间，恒定） -->
     <div v-if="flashActive" :key="flashKey" class="intent-arrival-flash" data-im="intent-arrival-flash"></div>
 
@@ -977,7 +1029,7 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
         <div class="d-head-main">
           <h2 class="d-title">{{ selectedView.view.title || "待确认意图" }}</h2>
           <div class="d-meta">
-            <span class="vi-status" :class="selectedView.tone" data-im="intent-detail-status">{{ statusLabel(selectedView.view.status) }}</span>
+            <span class="vi-status" :class="selectedView.tone" data-im="intent-detail-status">{{ displayStatusOf(selectedView) }}</span>
             <span class="d-ver mono" data-im="intent-detail-version">v{{ selectedView.view.version }}</span>
           </div>
         </div>
@@ -1056,6 +1108,19 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
       勾选 1 条 = 确认这条；勾选 ≥2 条 = 同批确认（数量是按钮上的徽标，不用句子解释）。
     -->
     <div v-if="activeItem" ref="toolbarEl" class="intent-card-toolbar" data-im="intent-card-toolbar" :style="toolbarStyle">
+      <!--
+        #9：这张意图没有完整落在视口里（标题被上缘裁掉 / 主体在屏外）时，
+        先给一个「定位」入口，用既有的居中 + 平移把它带回可视区，再确认。
+        工具栏本身已被夹进可视区，所以这个入口一定点得到。
+      -->
+      <button
+        v-if="!activeFullyVisible"
+        type="button"
+        class="tb"
+        data-im="intent-locate"
+        title="把这张意图移到视野中央（只改视野，不改意图）"
+        @click="locateActive"
+      >定位</button>
       <button
         v-if="batch.enabled"
         type="button"
@@ -1114,6 +1179,7 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
         <p v-if="summary.startedUnknownIds.length" class="warn" data-im="intent-confirm-started-unknown">没有返回执行轮次：{{ labelsOf(summary.startedUnknownIds) }}（不能认为已经开始执行）</p>
       </div>
     </div>
+    </div>
   </section>
 </template>
 
@@ -1123,13 +1189,36 @@ defineExpose({ displayOf, select, confirmOne, confirmBatch });
   - 不随画布缩放 / 平移，所以工具栏、详情、结果、屏外标记全是恒定尺寸；
   - 卡片在 .intent-world 里，由本组件复制一份 translate+scale，保持板面坐标与缩放。
 */
+/*
+  #9 / #10：层级是**显式优先级**，不是随手抬 z-index：
+  - 板面卡片 / 连线（board-surface 里，z 自动）；
+  - 尺寸把手 / 连接点（.board-overlay，z 45）；
+  - 意图**卡**子层（z 46）：在把手之上，但在卡片局部工具栏宿主（z 50）之下
+    —— 卡片打开「更多 / 整理」菜单时，菜单不会被飘在上面的意图卡截走点击；
+  - 意图**工具**子层（z 56）：当前意图的工具栏 / 详情 / 水滴 / 结果，必须高于
+    卡片局部工具栏，选中的意图点「确认这条」不会被邻卡的复制 / 书签按钮抢走；
+  - 对话窗口 / 审批等全局浮层（z 80+）仍在两层之上。
+  根节点自身不建层叠上下文（z-index: auto），两个子层才带 z-index，所以上面的
+  优先级真实生效；透明区域继续穿透（pointer-events: none，只有控件自己收回事件）。
+*/
 .intent-layer {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none; /* 整层不挡板面；卡片与浮层自己收回事件 */
-  z-index: 46;
   font-family: var(--sans);
+}
+.intent-cards-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 46;
+}
+.intent-ui-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 56;
 }
 .intent-world {
   position: absolute;

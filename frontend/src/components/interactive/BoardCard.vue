@@ -307,6 +307,8 @@ import { useTransientNotice, type NoticeRetry } from "../../composables/useTrans
 import type { BoardCard, BoardGroup } from "../../interactive/types";
 import SelectionMenu from "./SelectionMenu.vue";
 import CardReferenceList from "./CardReferenceList.vue";
+// #12：引用列表用共享弹窗外壳（QModal）打开 —— 不被画布/工具栏宿主裁切，键盘可用。
+import QModal from "../ui/QModal.vue";
 import CardDraftHint from "./CardDraftHint.vue";
 import CardAttachmentPreview from "./CardAttachmentPreview.vue";
 import FileCardMaterialPanel from "./FileCardMaterialPanel.vue";
@@ -1516,14 +1518,12 @@ const referencesOpen = ref(false);
 
 function toggleReferences(): void {
   referencesOpen.value = !referencesOpen.value;
-  // 面板高度会变（列表插进来）：重测一次方向，避免把菜单开到自己身上
-  void nextTick(() => {
-    const element = morePanel.value;
-    const rect =
-      element && typeof element.getBoundingClientRect === "function" ? element.getBoundingClientRect() : null;
-    if (rect && rect.height > 0) morePanelHeight.value = rect.height;
-    moreOpensUp.value = menuFitsAbove();
-  });
+}
+
+/** 「在互动板中查看」：先收起弹窗（要看见板面），再发既有定位事件。 */
+function locateReferenceAndClose(): void {
+  referencesOpen.value = false;
+  locateReferenceCard();
 }
 
 /** 「在互动板中查看」：只发既有定位事件（显示态桥，不进板面状态）。 */
@@ -2553,7 +2553,52 @@ watch(
       <button class="tool-icon danger" type="button" data-im="card-icon-delete" :style="toolbarButtonStyle(4)" v-qio-tip="'删除'" aria-label="删除" @click="emit('remove', card.id)">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 5h10M6 5V3h4v2M5 5l1 9h4l1-9"/></svg>
       </button>
+      <!--
+        #12：相关对话的**可见入口**。旧实现把它放在 .more-panel 里，而 .more-panel 在
+        2026-10-24 的六圆钮改版中被 display:none 隐藏 —— 入口存在但永远看不见，鼠标点不到。
+        这里把它做成第六个圆钮，直接打开同一条只读引用列表（复用 CardReferenceList）。
+      -->
+      <button
+        class="tool-icon"
+        type="button"
+        data-im="card-icon-references"
+        :style="toolbarButtonStyle(5)"
+        v-qio-tip="'相关对话：这张卡片在互动对话里被引用过的记录'"
+        aria-label="相关对话"
+        aria-haspopup="dialog"
+        :aria-expanded="referencesOpen"
+        @click="toggleReferences"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2Z"/><path d="M5 6.2h6M5 8.2h4"/></svg>
+      </button>
     </div>
+
+    <!--
+      #12：引用列表（只读）用共享弹窗外壳打开，而不是塞回被隐藏的「更多」面板里。
+      列表自己区分「尚无记录」与「读取失败 + 重试」；点一行交给既有
+      open-reference-message → 页面壳 reveal-message 定位真实原消息。
+      卡片已删除时历史照常可读，定位入口由列表按服务端 card.exists 隐藏。
+
+      为什么是弹窗而不是贴着卡片的浮层：卡片工具栏宿主会裁切超出卡片的内容，
+      靠左/靠右的卡片会把列表裁掉一半（1414×800 实测被裁掉左侧 43px）；
+      弹窗不参与画布平移缩放，窄窗也完整可见，且自带焦点陷阱 / Esc / 焦点归还。
+    -->
+    <QModal
+      :open="referencesOpen"
+      title="相关对话"
+      modal-id="board-card-references"
+      width="min(560px, calc(100vw - 48px))"
+      @close="referencesOpen = false"
+    >
+      <CardReferenceList
+        data-im="card-references-panel"
+        :card-id="card.id"
+        :board-id="store.boardId"
+        :deleted="card.deleted"
+        @locate-card="locateReferenceAndClose"
+        @open-message="openReferenceMessage"
+      />
+    </QModal>
 
     <!-- 多选：只显示共同适用的操作，不把单卡片编辑应用到整组 -->
     <template v-if="multi">
@@ -2561,7 +2606,11 @@ watch(
         {{ card.folded ? "恢复卡片" : "折成标题" }}
       </button>
       <span class="divider" aria-hidden="true"></span>
-      <SelectionMenu :open-up="menuOpensUp" />
+      <!--
+        #10：多选的「整理」入口只保留 icon-tools 里那一个圆钮（旧 .tb 行视觉早已隐藏）。
+        这里原来还渲染第二个 SelectionMenu：它不是 .tb，绕过了隐藏规则，会漂在卡片标题上，
+        与「整理」圆钮重复且定位更差。一个可见入口，才有确定的命中层级。
+      -->
       <button class="tb danger" type="button" data-im="delete-card" :data-card-id="card.id" @click="emit('remove', card.id)">
         删除
       </button>
@@ -2711,17 +2760,7 @@ watch(
           :data-card-id="card.id"
           @click="moreAction(() => emit('toggle', card.id, 'bookmarked'))"
         >{{ card.bookmarked ? "取消书签" : "书签" }}</button>
-        <!-- 相关对话：这张卡被引用的记录（真实分页；点行展开原板对话并定位消息） -->
-        <button
-          class="tb"
-          type="button"
-          role="menuitem"
-          data-im="card-related-conversations"
-          :data-card-id="card.id"
-          :aria-expanded="referencesOpen"
-          v-qio-tip="'这张卡片在互动对话里被引用过的记录'"
-          @click="toggleReferences"
-        >相关对话</button>
+        <!-- #12：相关对话已移到可见的圆钮（card-icon-references）；这里不再重复入口。 -->
         <!-- 分组类操作（成组 / 加入组 / 移出组 / 解除组 / 序号 / 合并 / 删除所选）都在整理菜单里 -->
         <SelectionMenu :open-up="menuOpensUp" />
         <button
@@ -2733,20 +2772,6 @@ watch(
           @click="moreAction(() => emit('remove', card.id))"
         >删除</button>
 
-        <!--
-          引用列表放在「更多」面板内部（低频、只读）：
-          卡片已删除时仍显示历史（deleted 传下去，列表自己隐藏失效定位）。
-        -->
-        <CardReferenceList
-          v-if="referencesOpen"
-          class="more-references"
-          data-im="card-reference-list"
-          :card-id="card.id"
-          :board-id="store.boardId"
-          :deleted="card.deleted"
-          @locate-card="locateReferenceCard"
-          @open-message="openReferenceMessage"
-        />
       </div>
       </template>
     </div>
