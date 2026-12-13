@@ -50,7 +50,10 @@ def _create(conn: sqlite3.Connection, instance_id: str, turn_id: str) -> str:
 
 @pytest.mark.real_migrations
 def test_fresh_migration_creates_question_objects(db_conn: sqlite3.Connection):
-    assert current_version(db_conn) == SCHEMA_VERSION == COMPENSATION_VERSION == 90
+    # 本轮新增迁移 91/92（索引 + 补偿）后版本号继续前进：断言「最新 = 补偿」，
+    # 只保留下界 90（统一提问那轮的实际版本），不写死具体号。
+    assert current_version(db_conn) == SCHEMA_VERSION == COMPENSATION_VERSION
+    assert SCHEMA_VERSION >= 90
     assert missing_objects(db_conn) == {"tables": [], "columns": [], "indexes": []}
 
     columns = {row[1] for row in db_conn.execute("PRAGMA table_info(question_groups)")}
