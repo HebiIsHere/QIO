@@ -468,6 +468,13 @@ export const useEventStore = defineStore("events", {
            * 否则用户得刷新页面才看得到刚发生的事。
            */
           void session.refreshDevTasks();
+          /**
+           * #2：TURN_END 是「事件丢失时的补读」——板面写入的实时事件若丢掉（重连、
+           * 背压溢出后没有 RESYNC），这一轮结束后仍要对当前板面做一次合并读取，
+           * 让执行完成后的成果卡自动出现。去抖 / 版本去重 / 只刷当前板都在 store 里，
+           * 因此事件先到时这里不会多发请求。
+           */
+          useInteractiveStore().applyInteractiveBoardChanged({ reason: "turn_end" });
           break;
         }
         case "TURN_QUEUE": {
@@ -528,14 +535,24 @@ export const useEventStore = defineStore("events", {
            * store 按 intent_id 幂等 upsert（重复投递 / 重连补发不生成重复卡），
            * 非当前板面的事件直接忽略；未知 id 不编造卡片，走权威 intent-views 合并刷新。
            */
-          useInteractiveStore().applyInteractiveIntentsChanged(
-            event.data as unknown as {
-              board_id?: string;
-              intent_ids?: string[];
-              statuses?: Record<string, string>;
-              reason?: string;
-            },
-          );
+          const intentsPayload = event.data as unknown as {
+            board_id?: string;
+            board_version?: number;
+            cards_changed?: boolean;
+            intent_ids?: string[];
+            statuses?: Record<string, string>;
+            reason?: string;
+          };
+          const interactive = useInteractiveStore();
+          interactive.applyInteractiveIntentsChanged(intentsPayload);
+          /**
+           * #2（QIO 0.38）：同一条事件在板面写入提交成功后还带
+           * `board_version` / `cards_changed` —— 执行完成的成果卡必须**自动出现**，
+           * 不能等用户手动刷新。合并 / 去重 / 旧事件跳过全部在 store 里做一次。
+           */
+          if (intentsPayload.cards_changed || typeof intentsPayload.board_version === "number") {
+            interactive.applyInteractiveBoardChanged(intentsPayload);
+          }
           break;
         }
         case "MESSAGE_FACTS_CHANGED": {

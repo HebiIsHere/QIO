@@ -25,6 +25,7 @@ from agent.interactive import (
     card_references,
     intent_service,
     materials as materials_module,
+    message_facts,
     models,
     runtime,
     tool_models,
@@ -258,6 +259,37 @@ async def _publish_intents_changed(conn: Any, **kwargs: Any) -> None:
         await publisher(conn, **kwargs)
     except Exception:  # noqa: BLE001 - 事件失败不影响工具结果
         logger.warning("publish interactive intents changed failed", exc_info=True)
+
+
+async def _publish_message_card_refs(
+    conn: Any,
+    *,
+    message_id: str,
+    board_id: str,
+    topic_id: str,
+    turn: Any,
+) -> None:
+    """#4：把「这条消息多了哪些卡片引用」实时告诉前端（事件旁路，失败只告警）。
+
+    `card_refs` **必须**用 `card_references.message_ref_summaries` 的同一份投影 ——
+    与 GET 历史页里 `message.cardRefs` 逐字段相同；前端因此只有一条合并路径
+    （stores/session.ts::applyMessageFacts），不新增第二套解析。
+    """
+    try:
+        summaries = card_references.message_ref_summaries(conn, [str(message_id)]) or {}
+    except Exception:  # noqa: BLE001 - 投影失败：引用已落库，历史页仍可读
+        logger.warning("message card refs projection failed", exc_info=True)
+        return
+    refs = summaries.get(str(message_id)) or []
+    if not refs:
+        return
+    await message_facts.publish_message_facts_changed(
+        conn,
+        message_id=str(message_id),
+        topic_id=str(topic_id or ""),
+        turn_id=str(getattr(turn, "turn_id", "") or ""),
+        card_refs=refs,
+    )
 
 
 def _visible_ids(state: Mapping[str, Any]) -> set[str]:
@@ -759,7 +791,7 @@ async def _grant_board_material_reads(
 # -- 写操作事务封装 ----------------------------------------------------------
 
 
-def _run_write(
+async def _run_write(
     tool: "_BoardTool",
     turn: "Any",
     args: Any,
@@ -769,7 +801,11 @@ def _run_write(
     expected_versions: Mapping[str, Any],
     mutate: Callable[[dict], tuple[dict, dict]],
 ) -> ToolResult:
-    """授权 + 幂等账本 + CAS 板面写入 + 操作落账；冲突只暂停本次受影响步骤。"""
+    """授权 + 幂等账本 + CAS 板面写入 + 操作落账；冲突只暂停本次受影响步骤。
+
+    #2：**提交成功之后**发一条「板面内容变了」的事件（携带这次写入落库后的
+    board_states.seq 作为板面版本）。事件是旁路：发不出去也已经写进库，工具结果不变。
+    """
     conn = _conn(tool)
     try:
         with transaction(conn):
@@ -837,6 +873,17 @@ def _run_write(
                 result=payload.get("result") or {},
             )
             intent_view = intent_service.get_intent(conn, turn.board_id, str(args.intent_id)) or {}
+        # #2：成果卡等板面写入**已经提交**，立刻告诉前端这块板面的新版本；
+        # 没有 SSE 总线时静默跳过（不影响写入结果）。
+        await _publish_intents_changed(
+            conn,
+            board_id=str(turn.board_id or ""),
+            submission_id=str(getattr(turn, "submission_id", "") or ""),
+            intent_ids=[str(args.intent_id)],
+            reason="board_changed",
+            board_version=saved.get("seq"),
+            cards_changed=True,
+        )
         data = {
             "board_id": turn.board_id,
             "intent_id": str(args.intent_id),
@@ -1537,6 +1584,16 @@ class ReferenceBoardCardsTool(_BoardTool):
                 recoverable=True,
                 data={"board_id": board_id, "message_id": message_id, "zero_writes": True},
             )
+        # #4：引用已经归档并挂到这条消息上 —— 立刻把**同一份投影**（与 GET 历史页
+        # message.cardRefs 完全同形）发给前端，原消息无需刷新就出现引用入口。
+        # 投影失败 / 没有总线都只降级：引用已经落库，历史页仍然读得到。
+        await _publish_message_card_refs(
+            conn,
+            message_id=message_id,
+            board_id=board_id,
+            topic_id=topic_id,
+            turn=turn,
+        )
         items = []
         for raw_item in attached.get("items") or []:
             if not isinstance(raw_item, Mapping):
@@ -1766,7 +1823,7 @@ class BoardCreateCardTool(_BoardTool):
                 "versions": {"cards": {snapshot["id"]: snapshot["version"]}, "groups": {}, "links": {}},
             }
 
-        return _run_write(
+        return await _run_write(
             self,
             turn,
             args,
@@ -1824,7 +1881,7 @@ class BoardUpdateCardTool(_BoardTool):
                 "versions": {"cards": {card_id: snapshot["version"]}, "groups": {}, "links": {}},
             }
 
-        return _run_write(
+        return await _run_write(
             self,
             turn,
             args,
@@ -1870,7 +1927,7 @@ class BoardMoveCardTool(_BoardTool):
                 "versions": {"cards": {card_id: snapshot["version"]}, "groups": {}, "links": {}},
             }
 
-        return _run_write(
+        return await _run_write(
             self,
             turn,
             args,
@@ -1986,7 +2043,7 @@ class BoardGroupCardsTool(_BoardTool):
                 "versions": versions,
             }
 
-        return _run_write(
+        return await _run_write(
             self,
             turn,
             args,
@@ -2091,7 +2148,7 @@ class BoardOrderGroupTool(_BoardTool):
                 "versions": _versions_map(new_state, member_order, [group_id]),
             }
 
-        return _run_write(
+        return await _run_write(
             self,
             turn,
             args,
@@ -2231,7 +2288,7 @@ class BoardAddLinkTool(_BoardTool):
                 group = _group_by_id(state, endpoint_id)
                 if group is not None:
                     before_groups.append(_group_snapshot(group, visible_ids=visible))
-        return _run_write(
+        return await _run_write(
             self,
             turn,
             args,
@@ -2268,6 +2325,14 @@ class BoardFinishIntentTool(_BoardTool):
         data = dict(payload)
         data.pop("ok", None)
         data["outcome"] = outcome
+        # #2：意图终态（完成 / 部分完成 / 失败）也要实时同步，页面不用刷新才看到状态。
+        await _publish_intents_changed(
+            conn,
+            board_id=str(turn.board_id or ""),
+            submission_id=str(getattr(turn, "submission_id", "") or ""),
+            intent_ids=[str(args.intent_id)],
+            reason="finished",
+        )
         return _ok(action, data, status=status, code="intent_" + outcome)
 
 

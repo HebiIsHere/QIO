@@ -1715,6 +1715,8 @@ async def publish_intents_changed(
     submission_id: str = "",
     intent_ids: Iterable[str] = (),
     reason: str = "changed",
+    board_version: int | None = None,
+    cards_changed: bool = False,
 ) -> bool:
     """发布 EventType.INTERACTIVE_INTENTS_CHANGED；返回是否真的投递到总线。
 
@@ -1722,6 +1724,12 @@ async def publish_intents_changed(
     - 读不到 / 不属于本板面的 intent 不放进 statuses（不编造状态）；
     - 没有宿主应用或没有 SSE 总线（例如裸连接单测）时静默跳过、返回 False；
     - 通知失败只告警，绝不影响提案 / 确认 / 更新等主流程。
+
+    #2（QIO 0.38）：板面内容写入提交成功后，同一个事件再带两个**可选**字段：
+    - `board_version`：这次写入落库后的板面持久化版本（board_states.seq）；
+      没有可靠版本时不填 —— 前端据此跳过旧事件，避免旧响应覆盖新板面；
+    - `cards_changed`：这次写入是否可能改了板面卡片（成果卡等）。
+    只增不改：旧客户端忽略这两个字段，行为不变。
     """
     ids = list(dict.fromkeys(str(item) for item in intent_ids or () if str(item).strip()))
     if not ids:
@@ -1748,6 +1756,10 @@ async def publish_intents_changed(
             "statuses": statuses,
             "reason": str(reason or "changed"),
         }
+        if isinstance(board_version, int) and not isinstance(board_version, bool):
+            payload["board_version"] = board_version
+        if cards_changed:
+            payload["cards_changed"] = True
         await bus.publish(make_event(EventType.INTERACTIVE_INTENTS_CHANGED, payload))
         return True
     except Exception:  # noqa: BLE001 - 通知是旁路，失败不影响主流程

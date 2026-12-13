@@ -395,6 +395,27 @@ export interface InteractiveIntentsChangedPayload {
   intentIds?: string[];
   statuses?: Record<string, string>;
   reason?: string;
+  /**
+   * #2（QIO 0.38）：板面写入提交成功后的**持久化版本**（后端 board_states.seq）。
+   * 没有可靠版本时不出现 —— 前端按「可能变了」处理，不据此判断新旧。
+   */
+  board_version?: number;
+  boardVersion?: number;
+  /** #2：这次事件是否可能改了板面卡片（成果卡 / 卡片编辑 / 分组 / 连线）。 */
+  cards_changed?: boolean;
+  cardsChanged?: boolean;
+}
+
+/** #2：板面内容可能变了的信号（事件带版本；TURN_END 兜底补读不带版本）。 */
+export interface InteractiveBoardChangedPayload {
+  board_id?: string;
+  boardId?: string;
+  board_version?: number;
+  boardVersion?: number;
+  cards_changed?: boolean;
+  cardsChanged?: boolean;
+  /** 事件来源，只用于排查（不进任何判断） */
+  reason?: string;
 }
 
 /**
@@ -10979,6 +11000,66 @@ writeSaveResultToStashedSession(ownerBoardId, {
    * 未知 intent（还没有视图行）不编造卡片：记下来后合并刷新一次权威快照。
    * 应用它不重置用户视图/焦点：只改数据，不碰画布视口、选择、面板开合。
    * ------------------------------------------------------------------ */
+  /* ------------------------------------------------------------------
+   * #2（QIO 0.38）：板面内容变了 → 复用既有读取，自动补上成果卡
+   *
+   * 缺口：执行记录靠 INTERACTIVE_INTENTS_CHANGED / TURN_END 更新，但**板面卡片**
+   * 没有任何刷新路径 —— 执行完成后成果卡要手动刷新页面才出现。
+   *
+   * 口径（本文件是唯一入口）：
+   * - 事件带 board_version（board_states.seq）时按版本去重：<= 已采用读取的 seq
+   *   直接跳过，旧事件绝不把板面回退；
+   * - 去抖合并：同一批事件只发一次读取，读取本身走 refreshBoardFromServer 里既有的
+   *   版本核对 / 草稿合并 / 视口不动逻辑；
+   * - 非当前板面不写（不把别的板内容放进当前板）；切过去时按既有切换逻辑重新读取；
+   * - TURN_END 作为事件丢失时的兜底：没有版本，同样只发一次合并读取。
+   * ------------------------------------------------------------------ */
+  let boardChangedRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 每块板面已经见过的最大事件版本（只增不减；旧事件不重复触发读取）。 */
+  const boardEventSeqs = new Map<string, number>();
+
+  function scheduleBoardRefresh(targetBoardId: string): void {
+    if (boardChangedRefreshTimer !== null) return;
+    boardChangedRefreshTimer = setTimeout(() => {
+      boardChangedRefreshTimer = null;
+      const current = String(boardId.value ?? "").trim();
+      // 去抖期间又切了板面：只刷当前那块（别的板由切换逻辑自己读）
+      if (!current || current !== targetBoardId) return;
+      void refreshBoardFromServer(current);
+    }, 120);
+  }
+
+  /**
+   * #2：应用「板面内容可能变了」。返回 true = 已安排一次合并读取。
+   *
+   * 只碰数据：不改选择、不改画布视口、不改用户正在编辑的草稿（都由现有读取路径保证）。
+   */
+  function applyInteractiveBoardChanged(
+    payload: InteractiveBoardChangedPayload | null | undefined,
+  ): boolean {
+    if (!payload) return false;
+    const current = String(boardId.value ?? "").trim();
+    if (!current) return false;
+    const eventBoard = String(payload.board_id ?? payload.boardId ?? "").trim();
+    if (eventBoard && eventBoard !== current) return false;
+    const rawVersion = payload.board_version ?? payload.boardVersion;
+    const version =
+      typeof rawVersion === "number" && Number.isFinite(rawVersion)
+        ? Math.trunc(rawVersion)
+        : null;
+    if (version !== null) {
+      const seen = boardEventSeqs.get(current) ?? 0;
+      // 同一版本 / 更旧版本：这条事件已经被处理过（重复投递、重连重放都走这里）
+      if (version <= seen) return false;
+      boardEventSeqs.set(current, version);
+      const adopted = adoptedReadFor(current);
+      // 已经按这个版本（或更新的版本）读过：不需要再读一次
+      if (adopted && version <= adopted.seq) return false;
+    }
+    scheduleBoardRefresh(current);
+    return true;
+  }
+
   let intentsEventRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   function scheduleIntentEventRefresh(): void {
     if (intentsEventRefreshTimer !== null) return;
@@ -11291,6 +11372,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
     statusLabel,
     /** #26：幂等应用 INTERACTIVE_INTENTS_CHANGED（按 intent_id upsert，不重复建卡） */
     applyInteractiveIntentsChanged,
+    /** #2：板面内容可能变了 → 复用既有读取自动补上成果卡（去抖 + 版本去重） */
+    applyInteractiveBoardChanged,
     /** #44/#45/#46：批次导入数据层 */
     importBatches,
     latestImportBatchId,
