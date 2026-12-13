@@ -5522,6 +5522,13 @@ writeSaveResultToStashedSession(ownerBoardId, {
     if (!stillCurrentSelection()) return supersededResult;
     if (boardId.value !== id) {
       /**
+       * #2（QIO 0.38 专项返修）：切走时清掉**原板面**的自动刷新状态（待执行定时器 /
+       * 待读取版本 / 延迟重试）。它们属于原板面，不能阻塞新板面的事件；已经发出的旧读取
+       * 仍由 refreshBoardFromServer 的板面身份与读取代次保护丢弃。回到原板面时沿用既有
+       * load() 读取最新事实，所以这里不需要保留原板面的待处理版本。
+       */
+      dropBoardRefreshState(boardId.value);
+      /**
        * #46（第二轮）：切换板面前先把**当前板面的待保存内容**整体存起来 ——
        * 候选、版本记账、与服务器一致的基线、冲突、影响确认、勾选/参与选择、撤销栈与保存状态。
        * 不存的话，切回 A 时 A 的读取会把 B 的候选合并进 A 的服务端结果（发往 A 的保存请求
@@ -11007,32 +11014,221 @@ writeSaveResultToStashedSession(ownerBoardId, {
    * 没有任何刷新路径 —— 执行完成后成果卡要手动刷新页面才出现。
    *
    * 口径（本文件是唯一入口）：
-   * - 事件带 board_version（board_states.seq）时按版本去重：<= 已采用读取的 seq
-   *   直接跳过，旧事件绝不把板面回退；
+   * - 事件带 board_version（board_states.seq）时按**已采用版本**去重：<= 已采用读取的
+   *   seq 直接跳过，旧事件绝不把板面回退；读取失败 / 没采纳的事件不算「已处理」，
+   *   同一版本再次到达时必须还能重新读取；
    * - 去抖合并：同一批事件只发一次读取，读取本身走 refreshBoardFromServer 里既有的
-   *   版本核对 / 草稿合并 / 视口不动逻辑；
-   * - 非当前板面不写（不把别的板内容放进当前板）；切过去时按既有切换逻辑重新读取；
-   * - TURN_END 作为事件丢失时的兜底：没有版本，同样只发一次合并读取。
+   *   版本核对 / 草稿合并 / 视口不动逻辑；飞行期间到达的更高版本在本次落定后补读；
+   * - 刷新状态按板面归属：旧板面的待执行任务不能阻塞新板面，切板时一并清理；
+   * - 非当前板面不写、也不主动读（不把别的板内容放进当前板）；切过去时按既有切换逻辑重新读取；
+   * - TURN_END 作为事件丢失时的兜底：没有版本，只对已经读过的板面发一次合并读取。
    * ------------------------------------------------------------------ */
-  let boardChangedRefreshTimer: ReturnType<typeof setTimeout> | null = null;
-  /** 每块板面已经见过的最大事件版本（只增不减；旧事件不重复触发读取）。 */
-  const boardEventSeqs = new Map<string, number>();
+  /**
+   * 每块板面**自己的**自动刷新状态。
+   *
+   * 缺陷（QIO 0.38 专项返修）：旧实现是一个全局单一定时器 + 一张「已经见过的最大事件版本」
+   * 表 —— 前者让 A 板待执行的 120ms 去抖吞掉 B 板的刷新请求，后者在读取**成功之前**就把
+   * 事件版本记成已处理，读取失败后同一版本的更新通知再也触发不了读取。
+   *
+   * 现在三个状态严格分开：
+   * - 已采用版本：只来自 adoptedReadFor()（真实落到板面的服务器事实，长期去重依据）；
+   * - 待读取版本：pendingVersion / pendingUnversioned（临时合并，不表示已处理）；
+   * - 正在读取版本：inFlight + taskToken（一次合并读取一个身份）。
+   */
+  interface BoardRefreshState {
+    /** 本板面唯一待执行的定时器（120ms 去抖或 300ms 延迟重试）。 */
+    timer: ReturnType<typeof setTimeout> | null;
+    /** 待读取的最高事件版本（只合并，不表示已处理）；null = 没有带版本的待读。 */
+    pendingVersion: number | null;
+    /** 待处理的无版本信号（TURN_END 兜底）。 */
+    pendingUnversioned: boolean;
+    /** 本板面是否真的有一次自动刷新读取在飞（调度口径，不是网络计数）。 */
+    inFlight: boolean;
+    /** 当前自动刷新任务身份：旧任务落定时只清自己，绝不清理新任务的状态。 */
+    taskToken: number;
+    /** 连续失败次数（自动重试上限；新事件接受 / 读取达标时归零）。 */
+    retryCount: number;
+  }
 
-  function scheduleBoardRefresh(targetBoardId: string): void {
-    if (boardChangedRefreshTimer !== null) return;
-    boardChangedRefreshTimer = setTimeout(() => {
-      boardChangedRefreshTimer = null;
-      const current = String(boardId.value ?? "").trim();
-      // 去抖期间又切了板面：只刷当前那块（别的板由切换逻辑自己读）
-      if (!current || current !== targetBoardId) return;
-      void refreshBoardFromServer(current);
-    }, 120);
+  const boardRefreshStates = new Map<string, BoardRefreshState>();
+  let boardRefreshTaskSeq = 0;
+  /** 同一批事件合并成一次读取的窗口（既有 120ms 去抖语义不变）。 */
+  const BOARD_REFRESH_DEBOUNCE_MS = 120;
+  /** 自动刷新失败后唯一的一次延迟重试间隔。 */
+  const BOARD_REFRESH_RETRY_MS = 300;
+  /** 自动刷新最多额外重试一次的硬上限（不引入常驻轮询）。 */
+  const BOARD_REFRESH_MAX_RETRY = 1;
+
+  function boardRefreshStateFor(targetBoardId: string): BoardRefreshState {
+    let state = boardRefreshStates.get(targetBoardId);
+    if (!state) {
+      state = {
+        timer: null,
+        pendingVersion: null,
+        pendingUnversioned: false,
+        inFlight: false,
+        taskToken: 0,
+        retryCount: 0,
+      };
+      boardRefreshStates.set(targetBoardId, state);
+    }
+    return state;
+  }
+
+  function boardRefreshHasWork(state: BoardRefreshState): boolean {
+    return state.pendingVersion !== null || state.pendingUnversioned;
   }
 
   /**
-   * #2：应用「板面内容可能变了」。返回 true = 已安排一次合并读取。
+   * 清掉一块板面的自动刷新状态（切走 / 已不在当前板面时）。
+   *
+   * `taskToken = 0` 让仍在飞的任务失去归属：它落定时只清自己，既不安排后续读取，
+   * 也不会清理新板面（或切回后新任务）的状态。
+   */
+  function dropBoardRefreshState(targetBoardId: string): void {
+    const state = boardRefreshStates.get(targetBoardId);
+    if (!state) return;
+    if (state.timer !== null) clearTimeout(state.timer);
+    state.timer = null;
+    state.pendingVersion = null;
+    state.pendingUnversioned = false;
+    state.inFlight = false;
+    state.taskToken = 0;
+    state.retryCount = 0;
+    boardRefreshStates.delete(targetBoardId);
+  }
+
+  /** 安排一次读取；已有待执行定时器或正在读取时不重复排程（合并进那一次）。 */
+  function armBoardRefresh(
+    targetBoardId: string,
+    state: BoardRefreshState,
+    delayMs: number,
+  ): void {
+    if (state.timer !== null || state.inFlight) return;
+    if (!boardRefreshHasWork(state)) return;
+    state.timer = setTimeout(() => {
+      state.timer = null;
+      // 失败在 runBoardRefresh 内部处理：这里绝不留下未处理的 rejection
+      void runBoardRefresh(targetBoardId, state);
+    }, delayMs);
+  }
+
+  /**
+   * 收到「板面内容可能变了」：合并目标版本并安排一次合并读取。
+   *
+   * 返回 true 只表示这次事件被接受（会被一次读取覆盖，或已经合并进在飞 / 待执行的那次），
+   * **不表示已经读到**；读取失败过的版本不会因此变成「已处理」。
+   */
+  function scheduleBoardRefresh(
+    targetBoardId: string,
+    version: number | null,
+    delayMs: number = BOARD_REFRESH_DEBOUNCE_MS,
+  ): boolean {
+    if (String(boardId.value ?? "").trim() !== targetBoardId) return false;
+    const state = boardRefreshStateFor(targetBoardId);
+    if (version !== null) {
+      state.pendingVersion = Math.max(state.pendingVersion ?? 0, version);
+    } else {
+      state.pendingUnversioned = true;
+    }
+    // 新事件是新的外部信号：重试预算归零（每次事件仍然最多 1 次自动重试）
+    state.retryCount = 0;
+    armBoardRefresh(targetBoardId, state, delayMs);
+    return true;
+  }
+
+  /**
+   * 执行一次合并读取。
+   *
+   * 只以「真实采纳事实」判断达标（refreshBoardFromServer 返回 true 也可能是只合并了草稿的
+   * 旧读取，不能当依据）；失败不冒泡、不写保存错误状态，最多延迟重试一次。
+   */
+  async function runBoardRefresh(
+    targetBoardId: string,
+    state: BoardRefreshState,
+  ): Promise<void> {
+    // 已经不在那块板面：这块板面的待处理刷新作废（回到它时由既有 load() 读取）
+    if (String(boardId.value ?? "").trim() !== targetBoardId) {
+      dropBoardRefreshState(targetBoardId);
+      return;
+    }
+    if (state.inFlight) return;
+    const requestedVersion = state.pendingVersion;
+    const requestedUnversioned = state.pendingUnversioned;
+    if (requestedVersion === null && !requestedUnversioned) return;
+    state.pendingVersion = null;
+    state.pendingUnversioned = false;
+    // 延迟重试期间别的读取已经拿到目标版本：这一次读取没有必要再发
+    if (requestedVersion !== null) {
+      const adoptedBefore = adoptedReadFor(targetBoardId);
+      if (adoptedBefore && adoptedBefore.seq >= requestedVersion) {
+        state.retryCount = 0;
+        if (boardRefreshHasWork(state)) armBoardRefresh(targetBoardId, state, 0);
+        else dropBoardRefreshState(targetBoardId);
+        return;
+      }
+    }
+    const token = ++boardRefreshTaskSeq;
+    state.inFlight = true;
+    state.taskToken = token;
+    let failed = false;
+    try {
+      await refreshBoardFromServer(targetBoardId);
+    } catch {
+      /**
+       * 自动刷新失败：不写 saveError / 不弹窗 / 不向外抛。下一次有效事件、每轮 TURN_END
+       * 与正常板面加载都是恢复入口，这里只负责本次任务的有界重试。
+       */
+      failed = true;
+    }
+    // 任务身份：切板清理 / 新任务接手后，旧任务只退出，绝不清理别人的状态
+    const currentState = boardRefreshStates.get(targetBoardId);
+    if (currentState !== state || state.taskToken !== token) return;
+    state.inFlight = false;
+    state.taskToken = 0;
+    // 期间切走了：丢弃这块板面的待处理刷新（回到它时由 load() 读取最新事实）
+    if (String(boardId.value ?? "").trim() !== targetBoardId) {
+      dropBoardRefreshState(targetBoardId);
+      return;
+    }
+    const adopted = adoptedReadFor(targetBoardId);
+    const reached =
+      requestedVersion === null
+        ? !failed
+        : adopted !== null && adopted.seq >= requestedVersion;
+    if (reached) {
+      state.retryCount = 0;
+      // 读取期间出现的更高目标 / 无版本信号：本次结果已经覆盖它们才不补读
+      const pendingVersion = state.pendingVersion;
+      const needsAnotherRead =
+        (pendingVersion !== null && (adopted === null || adopted.seq < pendingVersion)) ||
+        state.pendingUnversioned;
+      if (needsAnotherRead) armBoardRefresh(targetBoardId, state, 0);
+      else if (!boardRefreshHasWork(state)) dropBoardRefreshState(targetBoardId);
+      return;
+    }
+    // 没达标：目标版本保留下来，等下一次同版本事件 / TURN_END 继续恢复（绝不记为已处理）
+    if (requestedVersion !== null) {
+      state.pendingVersion = Math.max(state.pendingVersion ?? 0, requestedVersion);
+    }
+    // 无版本信号（TURN_END 兜底）同样保留待处理：失败后的那一次重试才有目标可读
+    if (requestedUnversioned) state.pendingUnversioned = true;
+    /**
+     * 只有请求真的失败才做一次有上限的延迟重试；「读到的版本比目标旧」是服务器事实暂时
+     * 落后，不是错误 —— 重试也只会读到同样的版本，交给下一次有效事件恢复。
+     */
+    if (!failed) return;
+    if (state.retryCount >= BOARD_REFRESH_MAX_RETRY) return;
+    state.retryCount += 1;
+    armBoardRefresh(targetBoardId, state, BOARD_REFRESH_RETRY_MS);
+  }
+
+  /**
+   * #2：应用「板面内容可能变了」。返回 true = 这次事件已被接受（会由一次合并读取覆盖，
+   * 或已经合并进在飞 / 待执行的那次读取）。
    *
    * 只碰数据：不改选择、不改画布视口、不改用户正在编辑的草稿（都由现有读取路径保证）。
+   * 长期去重只认「真正采纳过的服务器版本」，读取失败不会被记成已处理。
    */
   function applyInteractiveBoardChanged(
     payload: InteractiveBoardChangedPayload | null | undefined,
@@ -11041,21 +11237,15 @@ writeSaveResultToStashedSession(ownerBoardId, {
     const current = String(boardId.value ?? "").trim();
     if (!current) return false;
     const eventBoard = String(payload.board_id ?? payload.boardId ?? "").trim();
+    // 别的板面的事件不写、也不读当前板面（切过去时由既有 load() 读取）
     if (eventBoard && eventBoard !== current) return false;
     const rawVersion = payload.board_version ?? payload.boardVersion;
     const version =
-      typeof rawVersion === "number" && Number.isFinite(rawVersion)
+      typeof rawVersion === "number" && Number.isFinite(rawVersion) && rawVersion > 0
         ? Math.trunc(rawVersion)
         : null;
-    if (version !== null) {
-      const seen = boardEventSeqs.get(current) ?? 0;
-      // 同一版本 / 更旧版本：这条事件已经被处理过（重复投递、重连重放都走这里）
-      if (version <= seen) return false;
-      boardEventSeqs.set(current, version);
-      const adopted = adoptedReadFor(current);
-      // 已经按这个版本（或更新的版本）读过：不需要再读一次
-      if (adopted && version <= adopted.seq) return false;
-    } else if (!adoptedReadFor(current)) {
+    const adopted = adoptedReadFor(current);
+    if (version === null) {
       /**
        * 没有版本的信号（TURN_END 兜底）只对**已经在本会话里读过**的板面生效。
        *
@@ -11064,10 +11254,23 @@ writeSaveResultToStashedSession(ownerBoardId, {
        * 制造真实网络请求（单测里表现为未处理的连接失败）。
        * 带 board_version 的事件不受这句限制：那是后端**真的**写进了这块板。
        */
+      if (!adopted) return false;
+      return scheduleBoardRefresh(current, null);
+    }
+    // 只有真正采纳过的版本才能长期去重：失败过的版本必须还能重新读取
+    if (adopted && version <= adopted.seq) return false;
+    /**
+     * 同版本重复投递 / 更旧事件已经在这块板面的待执行窗口或正在读取的那次里：
+     * 合并进既有读取，不重复排程（也不把这条事件当成新的恢复信号）。
+     */
+    const state = boardRefreshStateFor(current);
+    if (
+      version <= (state.pendingVersion ?? 0) &&
+      (state.timer !== null || state.inFlight)
+    ) {
       return false;
     }
-    scheduleBoardRefresh(current);
-    return true;
+    return scheduleBoardRefresh(current, version);
   }
 
   let intentsEventRefreshTimer: ReturnType<typeof setTimeout> | null = null;
