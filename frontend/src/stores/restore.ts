@@ -30,6 +30,7 @@ import { resetBackend } from "../services/backend";
 import { api } from "../services/api";
 import { RESYNC_NOTICE, RESYNC_NOTICE_DELAY_MS, useEventStore } from "./events";
 import { useSessionStore } from "./session";
+import { useQuestionsStore } from "./questions";
 
 export type RestoreReason =
   | "connect"
@@ -107,18 +108,42 @@ export async function restoreRuntimeState(reason: RestoreReason = "resync"): Pro
   const graceTimer = setTimeout(() => {
     if (session.resyncState === "resyncing") session.warning = notice;
   }, RESYNC_NOTICE_DELAY_MS);
+  /**
+   * 恢复期的「待答变化」标记在本轮恢复开始时清零，之后**跨 runRestore 的内部轮次
+   * （do/while rounds）累积**：每轮开始的 resyncDroppedEvents 清零不影响它。
+   * 快照（GET /api/runtime/state）不含待答状态，靠它决定恢复结束后要不要补读。
+   */
+  events.resyncQuestionsChanged = false;
+  events.resyncQuestionsDropped = 0;
+  events.resyncQuestionsReplayed = false;
   events.resyncing = true;
 
   const outcome = runRestore(reason, notice);
   running = outcome;
+  let settled: RestoreOutcome | null = null;
   try {
-    return await outcome;
+    settled = await outcome;
+    return settled;
   } finally {
     // 顺序固定：先清提示定时器、再解除缓冲，最后才放开单飞锁。
     clearTimeout(graceTimer);
     events.resyncing = false;
     events.flushResyncBuffer();
     running = null;
+    /**
+     * 恢复期发生过待答变化、而它没有随按序重放被分发（被 500 条缓冲上限淘汰），
+     * 就在**有效快照 + 重放完成之后**补读一次权威待答 —— 且只补这一次。
+     *
+     * 重放里的 QUESTIONS_CHANGED 会走 events.dispatch → questions.refresh()，
+     * 已经覆盖这条真实变化，这里复用（resyncQuestionsReplayed），不重复请求。
+     * 恢复失败（没有有效快照）时不补读，也绝不清空已有问题。
+     */
+    if (settled?.ok && events.resyncQuestionsChanged && !events.resyncQuestionsReplayed) {
+      void useQuestionsStore().refresh();
+    }
+    events.resyncQuestionsChanged = false;
+    events.resyncQuestionsDropped = 0;
+    events.resyncQuestionsReplayed = false;
   }
 }
 
