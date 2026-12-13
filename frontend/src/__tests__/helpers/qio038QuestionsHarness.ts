@@ -249,7 +249,7 @@ export interface HeldRuntimeState {
 export function holdNextRuntimeState(): HeldRuntimeState {
   const original = runtimeApi.handler;
   let release: (() => void) | null = null;
-  let fail: (() => void) | null = null;
+  let fail: ((error?: unknown) => void) | null = null;
   let released = 0;
   let used = false;
   runtimeApi.handler = () => {
