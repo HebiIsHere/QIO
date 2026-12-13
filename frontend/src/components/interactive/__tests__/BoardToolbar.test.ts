@@ -14,7 +14,7 @@
  * - 撤销 / 重做跟随 store.canUndo / canRedo。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { createPinia, setActivePinia } from "pinia";
 import BoardToolbar from "../BoardToolbar.vue";
@@ -22,6 +22,13 @@ import BoardCard from "../BoardCard.vue";
 import { useInteractiveStore } from "../../../stores/interactive";
 import * as board from "../../../interactive/board";
 import type { BoardCard as CardModel, BoardState } from "../../../interactive/types";
+
+// #12：卡片「相关对话」入口的回归 —— 点开才查询，列表拿到真实分页。
+const cardRefMocks = vi.hoisted(() => ({ fetchCardReferences: vi.fn() }));
+vi.mock("../../../services/cardReferences", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../services/cardReferences")>();
+  return { ...actual, fetchCardReferences: cardRefMocks.fetchCardReferences };
+});
 
 describe("BoardToolbar 接线", () => {
   let store: ReturnType<typeof useInteractiveStore>;
@@ -214,11 +221,13 @@ describe("选中对象附近的整理菜单（SelectionMenu）", () => {
     for (const hook of ["card-edit", "card-duplicate", "card-fold", "delete-card"]) {
       expect(toolbar.find('[data-im="' + hook + '"]').exists(), hook).toBe(true);
     }
-    // 2026-10-24：视觉上六个圆形图标；旧按钮保留在 DOM 只作兼容
-    for (const hook of ["card-icon-edit", "card-icon-copy", "card-icon-hide", "card-icon-bookmark", "card-icon-delete"]) {
+    // 2026-10-24：视觉上是圆形图标；旧按钮保留在 DOM 只作兼容。
+    // #12（0.3.8 实测）：相关对话原来藏在被 display:none 的「更多」面板里，鼠标点不到；
+    // 现在它是可见的第六个圆钮（卡片工具栏的唯一相关对话入口）。
+    for (const hook of ["card-icon-edit", "card-icon-copy", "card-icon-hide", "card-icon-bookmark", "card-icon-delete", "card-icon-references"]) {
       expect(toolbar.find('[data-im="' + hook + '"]').exists(), hook).toBe(true);
     }
-    expect(toolbar.findAll('button[data-im^="card-icon-"]')).toHaveLength(5);
+    expect(toolbar.findAll('button[data-im^="card-icon-"]')).toHaveLength(6);
     // 整卡许可 UI 已移除：工具栏里不再有勾选框与许可「说明」
     expect(toolbar.find('[data-im="check"]').exists()).toBe(false);
     expect(toolbar.find(".check").exists()).toBe(false);
@@ -317,6 +326,53 @@ describe("选中对象附近的整理菜单（SelectionMenu）", () => {
 
     expect(wrapper.find('[data-im="selection-menu-list"]').exists()).toBe(false);
     expect(seen).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it("#12 相关对话是可见的圆钮：点开才查询，并显示真实引用行", async () => {
+    const seed = board.addCard(board.emptyState("board_t"), { kind: "text", content: "一条注释" });
+    const cardId = seed.cards[0].id;
+    store.board = board.setSelection(seed, [cardId]);
+    cardRefMocks.fetchCardReferences.mockResolvedValue({
+      cardId,
+      card: { exists: true, title: "一条注释", currentVersion: 1 },
+      references: [
+        {
+          refId: "ref_1",
+          archiveId: "arc_1",
+          cardId,
+          version: 1,
+          title: "一条注释",
+          kind: "text",
+          availability: "readable",
+          messageId: "msg_1",
+          boardId: "board_t",
+          topicId: "topic_1",
+          createdAt: "2026-12-13T00:00:00Z",
+          excerpt: "引用摘录",
+          message: null,
+        },
+      ],
+      total: 1,
+      offset: 0,
+      limit: 10,
+    });
+    const wrapper = mountCard(cardId);
+    const icon = wrapper.get('[data-im="card-icon-references"]');
+    // 入口必须真的在卡片工具栏里（旧的「更多」面板被 display:none，鼠标点不到）
+    expect(icon.attributes("aria-expanded")).toBe("false");
+    expect(cardRefMocks.fetchCardReferences).not.toHaveBeenCalled();
+
+    await icon.trigger("click");
+    await flushPromises();
+    expect(icon.attributes("aria-expanded")).toBe("true");
+    // #12：列表用共享弹窗打开（Teleport 到 body）——不会被画布/工具栏宿主裁切，
+    // 这才是「用户真的看得到、点得到」的入口。
+    const panel = document.querySelector('[data-im="card-references-panel"]');
+    expect(panel).not.toBeNull();
+    expect(document.body.textContent).toContain("引用摘录");
+    expect(cardRefMocks.fetchCardReferences).toHaveBeenCalledTimes(1);
+    expect(cardRefMocks.fetchCardReferences.mock.calls[0][1]).toBe(cardId);
     wrapper.unmount();
   });
 

@@ -1096,7 +1096,12 @@ function toolbarButtonPositions(card: BoardCardModel): Array<{ x: number; y: num
     { x: rect.w / 2, y: rect.h, r: TOOLBAR_PORT_RADIUS },
     { x: 0, y: rect.h / 2, r: TOOLBAR_PORT_RADIUS },
   ];
-  return toolbarButtonLayout({ card: rect, visible, ports }).map((box) => ({ x: box.x, y: box.y }));
+  /*
+    #12：局部工具栏多了一个「相关对话」圆钮（第六个），逐按钮定位必须按 6 个算；
+    否则第 6 个会落回 BoardCard 的兜底坐标、与其它按钮/邻卡叠在一起。
+    toolbarButtonLayout 的默认按钮数（5）不变 —— 这里显式传入，其它调用方不受影响。
+  */
+  return toolbarButtonLayout({ card: rect, visible, ports, count: 6 }).map((box) => ({ x: box.x, y: box.y }));
 }
 
 /**

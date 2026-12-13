@@ -69,6 +69,11 @@ describe("intentWorkbench 纯逻辑", () => {
     expect(statusLabel("partially_completed")).toBe("部分完成");
     expect(statusLabel("weird_status")).toBe("weird_status");
     expect(statusLabel(undefined)).toBe("状态未知");
+    // #8：awaiting_confirmation 首次提案就会落到这个状态，不能写成「待再次确认」；
+    // 是否真的需要重新确认只由 authorizationNotice 按授权事实决定。
+    expect(statusLabel("awaiting_confirmation")).toBe("待确认");
+    expect(statusLabel("awaiting_confirmation")).not.toContain("再次");
+    expect(statusLabel("proposed")).toBe("待确认");
     expect(statusTone("completed")).toBe("settled");
     expect(statusTone("failed")).toBe("problem");
     expect(statusTone("running")).toBe("active");

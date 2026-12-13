@@ -126,7 +126,16 @@ function onAnchorDown(anchor: CardAnchor, event: PointerEvent): void {
 <style scoped>
 /*
   整层只定位，不接管指针；只有锚点自己的 34×34 命中区接管。
-  z-index 低于 BoardResizeLayer（45）：同位置的卡片连接点更具体，永远优先。
+
+  #11：命中优先级是**显式**的，不是 DOM 顺序碰巧：
+  - 变大/变小的命中区（BoardResizeLayer，z 45）里，右下角有一条 26px 粗的 L 形
+    stroke 热区；它的竖直段正好盖住「右边中点」那一小段边框（240×150 的卡片上
+    右边锚点中心 y=75，而 L 形竖直段从 y≈74 开始，stroke 半径 13 → 中心就在热区里）。
+  - 旧实现把本层放在 z 44（低于 ResizeLayer 的 45），于是从右锚点按下会被
+    corner-hit-path 接走：拖动变成改尺寸，关系建不出来。
+  - 现在锚点层在 ResizeLayer **之上**（46）：锚点命中区覆盖到的那一小块，连接点优先；
+    锚点没覆盖的右下角/边，仍然由尺寸手柄接管 —— 两种手势都能用，且谁接到
+    pointerdown 从头用到 pointerup（BoardCanvas 的 releaseGestures 只会保留一种手势）。
 */
 .card-anchor-layer {
   position: absolute;
@@ -136,7 +145,7 @@ function onAnchorDown(anchor: CardAnchor, event: PointerEvent): void {
   height: 100%;
   overflow: visible;
   pointer-events: none;
-  z-index: 44;
+  z-index: 46;
 }
 
 /*

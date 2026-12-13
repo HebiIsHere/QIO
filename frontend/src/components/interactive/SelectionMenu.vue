@@ -543,7 +543,14 @@ function deleteSelected(): void {
 </template>
 
 <style scoped>
-.sel { position: relative; display: inline-flex; }
+/*
+  #10：本组件挂在卡片局部工具栏里，而 .card-toolbar 整层是 pointer-events: none
+  （只让每个按钮自己收回事件）。旧实现只有 .tool-icon 设了 auto，SelectionMenu 的
+  触发按钮与面板都继承 none —— 鼠标点「整理」会**穿透**到卡片上，命中卡片自己的
+  「纳入提交」等控件；键盘（focus + Enter）却能用，正好对上实测现象。
+  这里显式把触发按钮与整块菜单收回指针；空白处仍由工具栏宿主穿透。
+*/
+.sel { position: relative; display: inline-flex; pointer-events: auto; }
 .trigger {
   font: inherit;
   font-size: var(--fs-sm);
@@ -563,6 +570,7 @@ function deleteSelected(): void {
 .panel {
   position: absolute;
   z-index: 3;
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
