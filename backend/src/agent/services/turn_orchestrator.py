@@ -1717,6 +1717,11 @@ class TurnOrchestrator:
             logging.getLogger(__name__).warning(
                 "question runtime set failed", exc_info=True
             )
+        # QIO 0.38 #15：媒体材料此刻已经挂到**即将发出的第一条 user 消息**上
+        # （上面 build_initial_messages 用的就是 plan.media_parts），把同一份事实
+        # 写进本轮用户消息并实时通知前端。准备完成但没送出的条目照原样记成
+        # read=false + 真实原因，绝不把「准备了」写成「送达了」。
+        await self._record_media_facts(ctx, plan)
         try:
             result = await loop.run(plan.user_text, initial_messages=initial_messages)
             # 统一提问（契约 §6）：本轮因为一组问题暂停时，把事实写进 ctx
@@ -1782,6 +1787,34 @@ class TurnOrchestrator:
                 except Exception:  # noqa: BLE001 - 清理失败不影响终态
                     logging.getLogger(__name__).warning("board runtime reset failed", exc_info=True)
 
+
+    async def _record_media_facts(self, ctx, plan: _Plan) -> None:
+        """把本轮**真正放进模型请求**的媒体事实写进用户消息并实时通知前端。
+
+        依据是 `plan.media_entries`（`materials.resolve_media` 对每一项媒体给出的
+        诚实回执：交付了字节 / 抽了哪几帧 / 为什么没交付），而 `plan.media_parts`
+        就是此刻挂在首条 user 消息上的内容块 —— 两者同源，不会出现「请求里没有、
+        事实里却说送达」。
+
+        旁路纪律：消息还没进历史（理论上的早退轮）或写库失败就什么都不做；
+        任何异常只告警，绝不挡住这一轮回答。
+        """
+        entries = list(getattr(plan, "media_entries", ()) or ())
+        message_id = str(getattr(ctx, "user_message_id", "") or "")
+        if not entries or not message_id or bool(getattr(ctx, "cancelled", False)):
+            return
+        try:
+            from agent.interactive import message_media_facts
+
+            await message_media_facts.record_for_turn(
+                self.app.conn,
+                message_id=message_id,
+                turn_id=str(getattr(ctx, "turn_id", "") or ""),
+                topic_id=str(getattr(ctx, "bound_topic", None) or plan.topic or ""),
+                entries=entries,
+            )
+        except Exception:  # noqa: BLE001 - 媒体事实是旁路，绝不挡住这一轮
+            logging.getLogger(__name__).warning("record media facts failed", exc_info=True)
 
     # -- 交付方式 / 提交通道（统一提问契约 §6 / §7）-------------------------
 

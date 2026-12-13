@@ -3564,6 +3564,14 @@ def create_app(
             logger.warning("intent execution decoration failed: %s", redact_text(str(exc)))
         # R29：卡片引用摘要（只加 cardRefs，不改既有字段）
         enriched = _attach_card_refs(enriched)
+        # QIO 0.38 #15：媒体读取事实（与 MESSAGE_FACTS_CHANGED 事件**同一份**投影）——
+        # 刷新 / 重进历史后附件行仍说得出「图片已送达 / 视频抽样了哪几帧 / 为什么没送出」。
+        try:
+            from agent.interactive import message_media_facts
+
+            enriched = message_media_facts.decorate_messages(ctx.conn, enriched)
+        except Exception as exc:  # noqa: BLE001 - 展示装饰失败不能影响历史返回
+            logger.warning("media facts decoration failed: %s", redact_text(str(exc)))
         # 结束事实（R4 S6）：刷新 / 换设备后失败轮仍要说得出为什么、还有哪些操作。
         # 只查这一页涉及的轮次（一次批量），旧记录没有事实就不出现。
         return {
@@ -3886,6 +3894,13 @@ def create_app(
             logger.warning("intent execution decoration failed: %s", redact_text(str(exc)))
         # R29：卡片引用摘要（真实引用 ID + 卡名 + 版本 + 可用性）
         messages = _attach_card_refs(messages)
+        # QIO 0.38 #15：这条通道同样给媒体读取事实（与历史页 / 实时事件同一形状）。
+        try:
+            from agent.interactive import message_media_facts
+
+            messages = message_media_facts.decorate_messages(ctx.conn, messages)
+        except Exception as exc:  # noqa: BLE001 - 展示装饰失败不能影响历史返回
+            logger.warning("media facts decoration failed: %s", redact_text(str(exc)))
         for message in messages:
             message.pop("raw", None)
         return {
