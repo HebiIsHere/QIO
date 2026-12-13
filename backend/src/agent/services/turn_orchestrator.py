@@ -603,22 +603,40 @@ class TurnOrchestrator:
             # 二者职责不同（spec 第 43~46 条）。
             # 设置页改版 §8：原因可能是「显式指定的用途 Key 现在不能用」，此时说
             # 「还没有配置凭据」是错的 —— 文案统一由 AppContext 按真实原因给出。
+            #
+            # #16：措辞已经能说「额度用完 / 已撤销 / 已停用」，但**结构化原因**以前
+            # 仍被压成 no_credential：CREDENTIAL_STATUS 事件、TURN_END 的 reason_code、
+            # 轮次记录与恢复记录全都退回「没配 Key」。这里把同一份真实原因传到底。
             await app.announce_credential_unavailable(ctx.turn_id)
+            unavailable = app.usage_unavailable.get("main-chat")
+            reason_code = (
+                unavailable.reason_code if unavailable is not None else "no_credential"
+            )
+            reason_text = app.main_adapter_unavailable_message()
             await app.bus.publish(
                 make_warning(
-                    app.main_adapter_unavailable_message(),
+                    reason_text,
                     turn_id=ctx.turn_id,
                 )
             )
-            ctx.result = {"ok": False, "reason": "no_credential"}
+            ctx.result = {
+                "ok": False,
+                "reason": reason_code,
+                "reason_code": reason_code,
+                "message": reason_text,
+            }
             # 终态由 TurnManager 收口：没有凭据也必须产生 TURN_END(unavailable)，
             # 否则前端会永远停在 running。
             ctx.status = "unavailable"
-            ctx.error = "no_credential"
+            ctx.error = reason_code
+            # TURN_END 的 reason_code / reason 从这两个字段取（旧调用方不设置时
+            # core/turn.py 保持原口径 credential_unavailable，行为不变）。
+            ctx.unavailable_reason_code = reason_code
+            ctx.unavailable_reason = reason_text
             app.bindings.mark_status(ctx.turn_id, "unavailable")
             # 没有凭据也是这一轮的终态：Trace 不能永远停在 running（阶段时间由
             # TurnManager 的兜底收口写入）。
-            app.trace_store.finish(ctx.turn_id, "unavailable", error="no_credential")
+            app.trace_store.finish(ctx.turn_id, "unavailable", error=reason_code)
             return None
         with tracer.phase("turn_setup"):
             # 能力模式与降级：正常时不显示，降级时用户得到一次性低干扰提示

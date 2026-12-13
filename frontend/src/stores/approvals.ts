@@ -202,6 +202,28 @@ export interface ApprovalVerification {
   detail: string;
 }
 
+/** 授权范围的三种真实事实（后端生命周期口径，不是界面偏好）。 */
+export type ApprovalScopeKind = "once" | "task" | "long_term";
+
+/**
+ * 一次审批的授权范围投影（#14）。
+ *
+ * 为什么必须是一个对象而不是一句 `scopeLabel`：标题（眉题）、正文「授权范围」、
+ * 主按钮文案必须由**同一份后端事实**生成。以前标题写死「单次授权」、正文按 kind
+ * 猜「长期生效」、按钮写死「允许此次操作」，用户看到的三个说法互相矛盾。
+ */
+export interface ApprovalScopeFacts {
+  kind: ApprovalScopeKind;
+  /** 眉题里的短标签 */
+  shortLabel: string;
+  /** 正文「授权范围」 */
+  label: string;
+  /** 主按钮文案 */
+  approveLabel: string;
+  /** 事实来自哪个后端字段（scope / grant.lifetime / code_boundary.lifetime / kind 旧策略） */
+  source: "scope" | "grant.lifetime" | "code_boundary.lifetime" | "legacy_kind";
+}
+
 /**
  * 审批界面要用到的**全部**事实。
  *
@@ -229,8 +251,19 @@ export interface ApprovalFacts {
   sideEffect: string;
   /** 会改变什么（把副作用枚举翻成人话） */
   changeSummary: string;
-  /** 授权范围：仅这一次 / 长期生效 */
+  /** 授权范围（正文一句话）：仅这一次 / 当前开发任务内 / 长期生效 */
   scopeLabel: string;
+  /**
+   * #14：授权范围的**唯一投影**（后端字段 → 用户可见事实）。
+   *
+   * 标题、正文、主按钮都从这里取，三者不可能各说一套：
+   * * 数据源优先级：`grant.lifetime`（开发执行授权真正落库的生命周期）→
+   *   `code_boundary.lifetime`（同一事实的边界镜像）→ `scope`（普通工具审批的
+   *   授权范围）→ 旧审批按 kind 的原有策略回退；
+   * * 旧审批缺少范围字段时保留原策略（tool_create / credential_grant /
+   *   high_impact_knowledge 长期，其余仅这一次），不把「没字段」硬编码成默认长期。
+   */
+  scope: ApprovalScopeFacts;
   /** 真实操作事实：具体命令 */
   command: string;
   /** 真实操作事实：具体路径（工具参数里的 path/paths/files + 明细里的工作目录） */
@@ -339,6 +372,93 @@ function prettyJson(value: unknown): string {
 }
 
 /**
+ * 把后端返回的授权范围字段投影成一份用户可见事实（#14 的唯一来源）。
+ *
+ * 优先级就是语义，不是排序偏好：
+ * 1. `grant.lifetime`：开发执行授权**真正落库**的生命周期（任务提交/结束即失效）；
+ * 2. `code_boundary.lifetime`：同一事实的边界镜像（旧载荷可能只带这一份）；
+ * 3. `scope`：普通工具审批的授权范围（once / long_term）；
+ * 4. 都没有 = 旧审批记录：按 kind 保留原审批策略，绝不统一猜成长期。
+ *
+ * 注意 1 必须压过 3：测试执行审批的 `scope` 是「这条操作本身」的一次性描述，
+ * 而用户实际授出的是任务级生命周期（同一任务不再重复问）—— 两者同时存在时，
+ * 「真正生效的那一个」才是用户要看到的授权范围。
+ */
+export function approvalScopeFacts(
+  kind: string,
+  payload: Record<string, unknown> | null | undefined,
+): ApprovalScopeFacts {
+  const p = asRecord(payload);
+  const grant = asRecord(p.grant);
+  const boundary = asRecord(p.code_boundary);
+
+  const fromLifecycle = (raw: unknown): ApprovalScopeKind | "" => {
+    const text = trimmed(raw).toLowerCase();
+    if (!text) return "";
+    if (text === "long_term" || text === "long-term" || text === "permanent") return "long_term";
+    if (
+      text === "task" ||
+      text === "task_scope" ||
+      text === "instruction" ||
+      text === "instruction_scope" ||
+      text === "range"
+    ) {
+      return "task";
+    }
+    if (text === "once" || text === "one_time" || text === "single") return "once";
+    return "";
+  };
+
+  let scopeKind = fromLifecycle(grant.lifetime);
+  let source: ApprovalScopeFacts["source"] = "grant.lifetime";
+  if (!scopeKind) {
+    scopeKind = fromLifecycle(boundary.lifetime);
+    source = "code_boundary.lifetime";
+  }
+  if (!scopeKind) {
+    const rawScope = typeof p.scope === "string" ? trimmed(p.scope).toLowerCase() : "";
+    if (rawScope === "long_term") scopeKind = "long_term";
+    else if (rawScope === "once") scopeKind = "once";
+    else if (rawScope === "task") scopeKind = "task";
+    if (scopeKind) source = "scope";
+  }
+  if (!scopeKind) {
+    // 旧审批：没有范围字段 → 保留原有审批策略（这两类动作本来就是长期能力）。
+    scopeKind = ["tool_create", "credential_grant", "high_impact_knowledge"].includes(kind)
+      ? "long_term"
+      : "once";
+    source = "legacy_kind";
+  }
+
+  if (scopeKind === "long_term") {
+    return {
+      kind: "long_term",
+      shortLabel: "长期授权",
+      label: "长期生效：同意后它会一直可用（或一直生效），直到你撤销",
+      approveLabel: "允许并长期生效",
+      source,
+    };
+  }
+  if (scopeKind === "task") {
+    return {
+      kind: "task",
+      shortLabel: "任务内授权",
+      label:
+        "当前开发任务内有效：这个任务里的同类执行不再重复询问；任务提交、结束或授权范围变化后失效",
+      approveLabel: "允许本任务内的操作",
+      source,
+    };
+  }
+  return {
+    kind: "once",
+    shortLabel: "单次授权",
+    label: "仅这一次：只对本次操作有效，之后同类操作会再问你",
+    approveLabel: "允许此次操作",
+    source,
+  };
+}
+
+/**
  * 审批载荷 → 用户可见事实（**唯一**的一份整理）。
  *
  * 取值顺序沿用既有 approvalIntent（description → tool_name → name → explanation → reason），
@@ -417,10 +537,7 @@ export function approvalFacts(
     };
   }
 
-  const rawScope = trimmed(p.scope);
-  const longTerm =
-    rawScope === "long_term" ||
-    (!rawScope && ["tool_create", "credential_grant", "high_impact_knowledge"].includes(kind));
+  const scope = approvalScopeFacts(kind, p);
 
   const budgetRaw = asRecord(p.subagent_budget);
   const budgetNumber = (value: unknown, fallback: number): number => {
@@ -526,9 +643,8 @@ export function approvalFacts(
     capabilityList: capabilities.filter((c) => !c.startsWith("副作用：")),
     sideEffect,
     changeSummary: CHANGE_SUMMARY[sideEffect] ?? "",
-    scopeLabel: longTerm
-      ? "长期生效：同意后它会一直可用（或一直生效），直到你撤销"
-      : "仅这一次：只对本次操作有效，之后同类操作会再问你",
+    scopeLabel: scope.label,
+    scope,
     command: extractCommand(p, trimmed(p.detail)),
     paths: extractPaths(p, trimmed(p.detail)),
     params: prettyJson(p.arguments),

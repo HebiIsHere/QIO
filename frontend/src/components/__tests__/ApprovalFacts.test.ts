@@ -218,3 +218,58 @@ describe("问题 1：内联卡与弹窗共用同一份审批事实（说同样�
     inline.unmount();
   });
 });
+
+/**
+ * #14：标题（眉题）、正文授权范围、主按钮必须来自**同一份后端授权事实**。
+ * 以前标题写死「单次授权」、正文按 kind 猜「长期生效」、按钮写死「允许此次操作」。
+ */
+describe("#14 授权范围：同一份后端事实 → 标题 / 正文 / 按钮一致", () => {
+  /** 测试执行授权（真实载荷形状）：grant.lifetime=task 才是真正落库的生命周期。 */
+  const TEST_EXECUTION_PAYLOAD: Record<string, unknown> = {
+    tool: "dev_run_tests",
+    description: "想在受限环境里运行这个工具的测试",
+    scope: "once",
+    grant: { lifetime: "task", lifetime_label: "当前开发任务" },
+    code_boundary: { lifetime: "task" },
+  };
+
+  it("任务级测试授权：正文说任务内有效，不再说「仅这一次」", () => {
+    const f = approvalFacts(item(TEST_EXECUTION_PAYLOAD, "tool_execution"));
+    expect(f?.scope.kind).toBe("task");
+    expect(f?.scope.source).toBe("grant.lifetime");
+    expect(f?.scope.shortLabel).toContain("任务内");
+    expect(f?.scopeLabel).toContain("当前开发任务");
+    expect(f?.scopeLabel).not.toContain("仅这一次");
+    expect(f?.scope.approveLabel).toBe("允许本任务内的操作");
+  });
+
+  it("工具注册审批（旧记录没有范围字段，kind=tool_create）：长期授权，正文/按钮都说长期", () => {
+    const f = approvalFacts(
+      item({ name: "f14_add", test_summary: "1/1 tests passed" }, "tool_create"),
+    );
+    expect(f?.scope.kind).toBe("long_term");
+    expect(f?.scope.source).toBe("legacy_kind");
+    expect(f?.scope.shortLabel).toBe("长期授权");
+    expect(f?.scopeLabel).toContain("长期生效");
+    expect(f?.scope.approveLabel).toBe("允许并长期生效");
+  });
+
+  it("没有范围字段的普通审批：保留原策略（仅这一次），不硬编码成长期", () => {
+    const f = approvalFacts(item({ description: "想执行一个操作" }, "tool_execution"));
+    expect(f?.scope.kind).toBe("once");
+    expect(f?.scope.source).toBe("legacy_kind");
+    expect(f?.scopeLabel).toContain("仅这一次");
+    expect(f?.scope.approveLabel).toBe("允许此次操作");
+  });
+
+  it("显式 scope=long_term 压过旧 kind 回退；code_boundary.lifetime 在 grant 缺失时兜底", () => {
+    const explicit = approvalFacts(item({ scope: "long_term" }, "tool_execution"));
+    expect(explicit?.scope.kind).toBe("long_term");
+    expect(explicit?.scope.source).toBe("scope");
+    const boundaryOnly = approvalFacts(
+      item({ code_boundary: { lifetime: "task" } }, "tool_execution"),
+    );
+    expect(boundaryOnly?.scope.kind).toBe("task");
+    expect(boundaryOnly?.scope.source).toBe("code_boundary.lifetime");
+  });
+});

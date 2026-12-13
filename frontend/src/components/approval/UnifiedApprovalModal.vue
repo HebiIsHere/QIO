@@ -173,6 +173,13 @@ const hiddenByLayer = computed(() => {
 const toolFacts = computed(() =>
   item.value?.approval ? approvalFacts(item.value.approval) : null,
 );
+/**
+ * #14：主按钮文案由**实际后端授权范围**决定（与眉题、正文授权范围同源）。
+ * 没有授权范围事实时（非工具类审批）沿用旧文案，行为不变。
+ */
+const approveButtonText = computed(
+  () => toolFacts.value?.scope.approveLabel || "允许此次操作",
+);
 const budgetForm = ref<ApprovalBudget | null>(null);
 /**
  * 用户是否真的改过预算（F06）。
@@ -279,7 +286,10 @@ const kicker = computed(() => {
     return topicKicker.value;
   }
   const origin = TOOL_ORIGIN_LABELS[item.value.origin] ?? "来源未记录";
-  return origin + "提出的申请 · " + (item.value.highRisk ? "重点确认" : "单次授权");
+  // #14：眉题里的授权范围不再写死「单次授权」，与正文章节、主按钮同源。
+  // 高风险的「重点确认」是另一条事实，两者一起说，不互相替换。
+  const scope = toolFacts.value?.scope.shortLabel || "单次授权";
+  return origin + "提出的申请 · " + scope + (item.value.highRisk ? " · 重点确认" : "");
 });
 
 const errorText = computed(() => {
@@ -1064,7 +1074,7 @@ function retryKnowledgeDetail() {
               data-test="unified-approval-allow"
               @click="submit('approve')"
             >
-              {{ busy ? "提交中…" : "允许此次操作" }}
+              {{ busy ? "提交中…" : approveButtonText }}
             </button>
           </template>
         </template>

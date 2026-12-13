@@ -236,6 +236,11 @@ class TurnContext:
     # 前端据此在回答下方显示「后端已核对」那一行。
     final_verification: dict | None = None
     error: str | None = None
+    # #16：凭据不可用导致本轮没有开始时的**真实原因**（no_credential /
+    # budget_exhausted / credential_revoked / credential_disabled / …）。
+    # 旧调用方不设置 → TURN_END 保持既有 credential_unavailable 口径，行为不变。
+    unavailable_reason_code: str = ""
+    unavailable_reason: str = ""
     usage: dict | None = None
     result: dict | None = None
     notify: bool = False  # system-driven (e.g. subagent completion) turn
@@ -1280,10 +1285,12 @@ class TurnManager:
             else:
                 code, stopped_by, reason = "interrupted", "system", INTERRUPTED_REASON
         elif status == "unavailable":
+            # #16：真实原因由编排器写入（额度用完 / 撤销 / 停用 …）；旧调用方
+            # 没有写这两个字段时保留既有口径，不凭空编一个原因。
             code, stopped_by, reason = (
-                "credential_unavailable",
+                str(getattr(ctx, "unavailable_reason_code", "") or "credential_unavailable"),
                 "system",
-                NO_CREDENTIAL_REASON,
+                getattr(ctx, "unavailable_reason", "") or NO_CREDENTIAL_REASON,
             )
         elif status == "failed":
             code, stopped_by, reason = self._failure_facts(ctx.error)
