@@ -504,7 +504,7 @@ describe("QIO 0.38 自动刷新与业务读取并发：新版本不得被吞", (
     expect(liveCardIds()).toContain("a7");
   });
 
-  it("R25 多个新版本与多个 TURN_END 连续到达 → 合并补读（不超过 4 次）、最终采用最新版本 9", async () => {
+  it("R25 多个新版本与多个 TURN_END 连续到达 → 合并补读（恰好 3 次）、第三次已返回最新版本时不得再读第 4 次", async () => {
     const reads = await bootAtVersion5();
     await fireVersion6AndWaitForFirstRead(reads);
     await startBusinessReadThroughLoad();
@@ -523,18 +523,20 @@ describe("QIO 0.38 自动刷新与业务读取并发：新版本不得被吞", (
     await flushPromises();
 
     await advanceUntil(() => totalBoardCalls() >= 3, 3000);
-    // 补读一次即覆盖到最新版本 9；若实现再补一次也允许（上界 4），用 9 的正文结算
+    // 补读一次即覆盖到最新版本 9：第三次读取已带回最新版本，此后不得再发第 4 次
     resolveRead(reads, 2, payloadFor(BOARD_A, 9, [textCard("a9", "版本 9 的卡")]) as never);
     await flushPromises();
-    await settle(3000);
-    if (reads[3]) {
-      resolveRead(reads, 3, payloadFor(BOARD_A, 9, [textCard("a9", "版本 9 的卡")]) as never);
-      await flushPromises();
-      await settle(300);
-    }
+    expect(totalBoardCalls(), `R25 读取次数（实际 ${totalBoardCalls()} 次，应恰好 3 次）`).toBe(3);
+    expect(reads.length, `R25 读取队列（实际 ${reads.length} 次，应恰好 3 次）`).toBe(3);
 
-    expect.soft(totalBoardCalls(), `R25 读取次数（实际 ${totalBoardCalls()} 次，上界 4）`).toBeLessThanOrEqual(4);
-    expect.soft(totalBoardCalls(), "R25 多个新版本没有合并成有限次补读（连一次补读都没有）").toBeGreaterThanOrEqual(3);
+    // 再推进 3 秒：第三次已返回最新版本 9、本批补读额度已用尽，不得出现第 4 次请求
+    await settle(3000);
+    expect(
+      totalBoardCalls(),
+      `R25 第三次已返回最新版本 9，却又发了第 4 次请求（实际 ${totalBoardCalls()} 次）`,
+    ).toBe(3);
+    expect(reads.length, `R25 推进时间后出现了第 4 次读取（实际 ${reads.length} 次）`).toBe(3);
+
     expect(store.board?.seq ?? 0, `R25 最终 seq（实际 ${store.board?.seq ?? 0}，读取 ${totalBoardCalls()} 次）`).toBe(9);
     expect(liveCardIds(), "R25 最终板面必须采用最新版本 9 的内容").toContain("a9");
   });
