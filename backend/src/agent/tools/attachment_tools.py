@@ -709,10 +709,118 @@ class ReadAttachmentTool(Tool):
             if getattr(item, "id", None)
         }
 
+    def _board_read_basis(self, turn: Any, att: Attachment) -> dict:
+        """本轮**实际读到过**这张文件卡的读取依据（读取账本，程序记账）。
+
+        绑定事实：本轮轮次 + 板面 + 卡片版本 + 附件身份。只认 board_read_cards
+        真正返回给模型的那些卡片（读取账本由 runtime 按轮隔离，上一轮的事实不继承）；
+        模型没法靠猜 attachment id 绕过。
+        """
+        try:
+            from agent.interactive import runtime as runtime_module
+        except Exception:  # noqa: BLE001 - 互动模块不可用：没有读取依据
+            return {}
+        try:
+            facts = runtime_module.current_card_reads()
+        except Exception:  # noqa: BLE001 - 账本读不到按没有依据处理
+            return {}
+        target = str(att.id or "")
+        board_id = str(getattr(turn, "board_id", "") or "")
+        if not target:
+            return {}
+        for fact in facts or []:
+            if str(getattr(fact, "board_id", "") or "") != board_id:
+                continue
+            file_facts = getattr(fact, "file_facts", None)
+            file_facts = file_facts if isinstance(file_facts, dict) else {}
+            card = getattr(fact, "card", None)
+            card = card if isinstance(card, dict) else {}
+            meta = card.get("meta") if isinstance(card.get("meta"), dict) else {}
+            block = meta.get("file") if isinstance(meta.get("file"), dict) else {}
+            declared = str(
+                file_facts.get("declaredAttachmentId")
+                or file_facts.get("attachmentId")
+                or block.get("attachmentId")
+                or block.get("attachment_id")
+                or meta.get("attachmentId")
+                or ""
+            )
+            copy_id = str(file_facts.get("copyAttachmentId") or "")
+            if target not in {declared, copy_id}:
+                continue
+            return {
+                "ok": True,
+                "attachment_id": target,
+                "board_id": board_id,
+                "card_id": str(getattr(fact, "card_id", "") or ""),
+                "card_version": int(getattr(fact, "card_version", 0) or 0),
+                "version_source": str(getattr(fact, "version_source", "") or ""),
+                "read_at": str(getattr(fact, "read_at", "") or ""),
+                "submission_id": str(getattr(fact, "submission_id", "") or ""),
+            }
+        return {}
+
+    def _board_material_guard(
+        self, turn: Any, att: Attachment
+    ) -> tuple[ToolResult | None, dict]:
+        """普通互动轮：只读**本轮实际读到**的板面文件卡（否则给出具体原因）。
+
+        与 board_read_cards 的授权是同一套：那张卡被读到时，board_tools 已按同一个
+        AuthorizationGateway 把附件并入本轮 READ 授权；这里只核对「本轮是否真的读过
+        这张文件卡」以及那份授权是否还在，不另造一套权限。
+        """
+        from agent.services import attachment_access
+
+        basis = self._board_read_basis(turn, att)
+        if not basis.get("ok"):
+            return (
+                ToolResult(
+                    ok=False,
+                    error=(
+                        f"附件「{att.original_name}」属于互动板材料，但本轮还没有读过对应的文件卡："
+                        "先用 board_read_cards 读取这张文件卡，再读它的正文。"
+                        "（未勾选 / 已隐藏 / 不在本轮范围的材料不会被读取）"
+                    ),
+                    category="permission",
+                    recoverable=True,
+                    code="not_in_board_read_scope",
+                    protocol_version=TOOL_RESULT_PROTOCOL_VERSION,
+                    data={
+                        "attachment_id": att.id,
+                        "board_id": str(getattr(turn, "board_id", "") or ""),
+                        "next_step": "board_read_cards",
+                    },
+                ),
+                {},
+            )
+        if not attachment_access.read_allowed(att.id):
+            return (
+                ToolResult(
+                    ok=False,
+                    error=(
+                        "这张文件卡本轮读到过，但它没有被并入本轮的读取授权"
+                        "（可能是本轮开始时授权网关拒绝了这次读取）；本次没有读取任何内容。"
+                        "可以先不传 attachment_id 调用一次，确认本轮可读的附件。"
+                    ),
+                    category="permission",
+                    recoverable=True,
+                    code="board_read_not_authorized",
+                    protocol_version=TOOL_RESULT_PROTOCOL_VERSION,
+                    data={
+                        "attachment_id": att.id,
+                        "board_id": basis.get("board_id"),
+                        "card_id": basis.get("card_id"),
+                        "card_version": basis.get("card_version"),
+                    },
+                ),
+                {},
+            )
+        return None, dict(basis)
+
     def _submission_material_guard(
         self, att: Attachment
     ) -> tuple[ToolResult | None, dict]:
-        """互动提交轮次：附件读取必须与提交快照（A 版）用同一授权判断。
+        """互动模式：普通轮按「本轮读到的文件卡」放行；提交轮按提交快照（A 版）核对。
 
         #08/#54：被排除 / 隐藏的材料不读；#28：提交后新增（B 版）的附件不读；
         源文件已变化 / 旧记录无法核对内容版本 → 提示重新提交，绝不读当前内容冒充旧材料。
@@ -733,11 +841,12 @@ class ReadAttachmentTool(Tool):
         if turn is None:
             return None, {}
         submission_id = str(getattr(turn, "submission_id", "") or "")
-        if not submission_id:
-            return None, {}
-        # 本轮消息自带的附件是用户这次新给的上下文，不受提交快照范围限制。
+        # 本轮消息自带的附件是用户这次新给的上下文，不受板面材料范围限制。
         if att.id in self._turn_attachment_ids(turn):
             return None, {}
+        if not submission_id:
+            # 普通互动轮：复用「本轮实际读到的文件卡」作为唯一读取依据。
+            return self._board_material_guard(turn, att)
         conn = getattr(self.attachments, "conn", None)
         if conn is None:
             return None, {}

@@ -11,7 +11,7 @@
  * - 输入法：组字中的 Enter 不提交；textarea 内 Enter 换行，Ctrl/Cmd+Enter 提交；
  * - 答案已保存但续作失败：只呈现「已保存 + 重试」，不伪装成失败、也不让人重填。
  */
-import { computed } from "vue";
+import { computed, nextTick, watch } from "vue";
 import QModal from "../ui/QModal.vue";
 import { useQuestionsStore } from "../../stores/questions";
 import type { QuestionView } from "../../services/questions";
@@ -83,6 +83,39 @@ function choose(question: QuestionView, optionId: string): void {
 function errorFor(question: QuestionView): string {
   return questions.errorFor(question.questionId);
 }
+
+/**
+ * 把视野与焦点送到**第一条有错误的题**（#13）。
+ *
+ * store 的 `errorFocusToken` 只在一次「逐题校验失败」时递增：用户改正输入会清掉
+ * 某一条错误，但不会反复抢焦点。题目多到滚出可视区时，光有题下提示等于没提示。
+ */
+function locateFirstError(): void {
+  const questionId = questions.firstErrorQuestionId;
+  if (!questionId) return;
+  const panel = document.querySelector('[data-modal-id="ask-user"]');
+  if (!panel) return;
+  const row = panel.querySelector<HTMLElement>(
+    `[data-test="ask-user-row-${questionId}"]`,
+  );
+  if (!row) return;
+  if (typeof row.scrollIntoView === "function") {
+    row.scrollIntoView({ block: "nearest" });
+  }
+  const focusable = row.querySelector<HTMLElement>(
+    "textarea, input[type=\"radio\"], button, [tabindex]",
+  );
+  focusable?.focus();
+}
+
+watch(
+  () => questions.errorFocusToken,
+  async (token) => {
+    if (!token) return;
+    await nextTick();
+    locateFirstError();
+  },
+);
 
 function onSubmit(): void {
   if (busy.value || !waiting.value) return;
@@ -159,7 +192,12 @@ function onKeydown(event: KeyboardEvent): void {
 
       <template v-else>
         <ol class="ask-list">
-          <li v-for="(question, index) in questionsList" :key="question.questionId" class="ask-q">
+          <li
+            v-for="(question, index) in questionsList"
+            :key="question.questionId"
+            class="ask-q"
+            :data-test="`ask-user-row-${question.questionId}`"
+          >
             <p :id="promptId(index)" class="ask-q__prompt">
               <span class="ask-q__index mono" aria-hidden="true">{{ index + 1 }}</span>
               {{ question.prompt }}

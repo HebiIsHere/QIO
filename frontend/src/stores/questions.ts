@@ -17,9 +17,11 @@ import { defineStore } from "pinia";
 import {
   declineQuestionGroup,
   fetchPendingQuestions,
+  looksLikeProtocolText,
   questionApiError,
   retryQuestionContinuation,
   submitQuestionAnswers,
+  type QuestionAnswerErrorView,
   type QuestionAnswerInput,
   type QuestionGroupView,
 } from "../services/questions";
@@ -64,11 +66,51 @@ function continuationStarted(continuation: { ok?: boolean; state?: string } | nu
   return continuation.ok === undefined && continuation.state === "started";
 }
 
+/**
+ * 把一次失败翻译成**用户能读**的一句话。
+ *
+ * 纪律（#13）：弹窗里不出现接口路径、HTTP 状态码和 JSON —— `questionApiError`
+ * 已经保证 `message` / `reason` 只来自结构化响应里的用户字段；这里再按
+ * 「网络没响应 / 服务端暂时失败」给出受控文案，最后才用调用方兜底。
+ */
 function readableError(error: unknown, fallback: string): string {
   const parsed = questionApiError(error);
-  if (parsed.message) return parsed.message;
-  const text = error instanceof Error ? error.message : "";
-  return text || fallback;
+  if (parsed.status === 0 && !parsed.structured) {
+    // 网络层 / 超时：给出受控结论；底层错误只有可读、非接口排障文本时才作为括号说明。
+    const generic = error instanceof Error ? String(error.message || "").trim() : "";
+    const detail =
+      generic && !looksLikeProtocolText(generic) && !generic.includes("/api/")
+        ? generic
+        : "";
+    return detail
+      ? `网络没有响应（${detail}）。请检查连接后再试。`
+      : "网络没有响应。请检查连接后再试。";
+  }
+  if (parsed.status >= 500) {
+    return "服务暂时没有响应，请稍后再试。";
+  }
+  if (parsed.reason && !looksLikeProtocolText(parsed.reason)) return parsed.reason;
+  if (parsed.message && !looksLikeProtocolText(parsed.message)) return parsed.message;
+  return fallback;
+}
+
+/** 服务端逐题错误码 → 受控提示（message 不可用 / 是排障文本时才用）。 */
+const QUESTION_CODE_TEXT: Readonly<Record<string, string>> = {
+  answer_missing: "这一题还没有填写。",
+  answer_empty: "这一题还没有填写。",
+  answer_too_long: "这一题的回答太长了，请精简后重试。",
+  option_required: "这一题还没有选择。",
+  option_multiple: "这一题只能选择一个选项。",
+  option_unknown: "这一题的选项无效，请重新选择。",
+  question_unknown: "这一题的答案对不上原题，请重新填写。",
+  answer_duplicate: "这一题只能给一个答案。",
+};
+
+/** 一道题在题下的提示：优先服务端用户文案，否则按 code 的受控文案。 */
+function questionErrorText(item: QuestionAnswerErrorView): string {
+  const message = String(item.message || "").trim();
+  if (message && !looksLikeProtocolText(message)) return message;
+  return QUESTION_CODE_TEXT[item.code] || "这一题的回答没有通过校验，请检查后重试。";
 }
 
 export const useQuestionsStore = defineStore("questions", () => {
@@ -88,6 +130,13 @@ export const useQuestionsStore = defineStore("questions", () => {
   const submitState = ref<QuestionsSubmitState>("idle");
   /** 逐题错误（questionId -> 可读原因）；组级原因放 lastError。 */
   const errors = ref<Record<string, string>>({});
+  /**
+   * 每次「逐题校验失败」递增的定位信号。
+   *
+   * 弹窗只监听这个数：错误集合变化（用户改输入会清掉一条）不该反复抢焦点，
+   * 一次提交失败只把焦点/视野送到第一条错误。
+   */
+  const errorFocusToken = ref(0);
   /** 最近一次失败 / 提示（组级）；null = 没有要说的。 */
   const lastError = ref<string | null>(null);
   /** 用户主动收起的那一组：事件重放与刷新都不得自动重开它。 */
@@ -163,6 +212,15 @@ export const useQuestionsStore = defineStore("questions", () => {
     return errors.value[questionId] ?? "";
   }
 
+  /** 第一条有错误的题（按题目顺序；没有就空串）—— 弹窗滚动 / 聚焦的依据。 */
+  const firstErrorQuestionId = computed<string>(() => {
+    const group = activeGroup.value;
+    for (const question of group?.questions ?? []) {
+      if (errorFor(question.questionId)) return question.questionId;
+    }
+    return "";
+  });
+
   /* -------------------------------------------------------------- actions */
 
   function claimEntry(entryId: string, priority = 0): void {
@@ -190,6 +248,7 @@ export const useQuestionsStore = defineStore("questions", () => {
     declineRequestGroupId.value = "";
     submitState.value = "idle";
     errors.value = {};
+    errorFocusToken.value = 0;
     lastError.value = null;
     if (expanded.value) {
       expanded.value = false;
@@ -367,6 +426,7 @@ export const useQuestionsStore = defineStore("questions", () => {
     declineRequestGroupId.value = "";
     submitState.value = "idle";
     errors.value = {};
+    errorFocusToken.value = 0;
     expanded.value = false;
     collapsed.value = true;
     dismissedGroupId.value = groupId;
@@ -418,16 +478,32 @@ export const useQuestionsStore = defineStore("questions", () => {
     } catch (error) {
       const detail = questionApiError(error);
       if (detail.code === "answer_invalid" && detail.errors.length) {
+        // 逐题绑定：只认这一组里真实存在的 questionId；对应不到题的协议错误
+        // 不伪造一道题，统一并到组级提示里（用户可以读，而不是看到 JSON）。
+        const known = new Set((group.questions ?? []).map((item) => item.questionId));
         const next: Record<string, string> = {};
+        let unbound = 0;
         for (const item of detail.errors) {
-          const key = item.questionId || "__group__";
-          next[key] = item.message || "答案不合法，请修改后重试";
+          if (item.questionId && known.has(item.questionId)) {
+            next[item.questionId] = questionErrorText(item);
+          } else {
+            unbound += 1;
+          }
         }
         errors.value = next;
         submitState.value = "failed";
         expanded.value = true;
         collapsed.value = false;
-        lastError.value = detail.message || "有答案没有通过校验，请按题下的提示修改后重新提交。";
+        const groupText =
+          detail.reason ||
+          detail.message ||
+          "有答案没有通过校验，请按题下的提示修改后重新提交。";
+        lastError.value =
+          unbound && !Object.keys(next).length
+            ? groupText + "（有 " + unbound + " 条提示对不上题目，请刷新后重试）"
+            : groupText;
+        // 一次失败只定位一次：第一条错误题（弹窗负责滚动 + 聚焦）。
+        if (Object.keys(next).length) errorFocusToken.value += 1;
         return false;
       }
       if (detail.code === "question_already_answered" || detail.code === "question_declined") {
@@ -446,9 +522,11 @@ export const useQuestionsStore = defineStore("questions", () => {
       submitState.value = "failed";
       expanded.value = true;
       collapsed.value = false;
-      const groupError = `回答没有保存：${readableError(error, "网络没有响应")}`;
+      // 组级失败只用受控文案：网络 / 服务端故障都不把接口原文带进弹窗。
+      const groupError = `回答没有保存：${readableError(error, "请稍后再试。")}`;
       lastError.value = groupError;
-      // 整组级错误也进 errors（__group__），弹窗顶部与逐题错误共用同一份状态。
+      // 组级错误保留 __group__ 键（弹窗只在题下渲染真实题目，不会把它当某道题），
+      // 便于失败状态有统一的可断言事实；正文仍是受控文案。
       errors.value = { __group__: groupError };
       return false;
     }
@@ -487,7 +565,8 @@ export const useQuestionsStore = defineStore("questions", () => {
     } catch (error) {
       const detail = questionApiError(error);
       if (detail.code === "question_already_answered" || detail.code === "question_declined") {
-        lastError.value = detail.message || "这组问题的状态已经变化，正在同步最新状态。";
+        lastError.value =
+          detail.reason || detail.message || "这组问题的状态已经变化，正在同步最新状态。";
         settleGroup(groupId);
         return false;
       }
@@ -555,6 +634,7 @@ export const useQuestionsStore = defineStore("questions", () => {
     drafts.value = {};
     submitState.value = "idle";
     errors.value = {};
+    errorFocusToken.value = 0;
     lastError.value = null;
     dismissedGroupId.value = "";
     answerRequestId.value = "";
@@ -577,6 +657,7 @@ export const useQuestionsStore = defineStore("questions", () => {
     submitState,
     errors,
     lastError,
+    errorFocusToken,
     dismissedGroupId,
     refreshing,
     // getters
@@ -591,6 +672,7 @@ export const useQuestionsStore = defineStore("questions", () => {
     draftsFor,
     draftFor,
     errorFor,
+    firstErrorQuestionId,
     // actions
     refresh,
     open,

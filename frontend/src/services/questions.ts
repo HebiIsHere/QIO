@@ -134,21 +134,51 @@ export interface QuestionAnswerErrorView {
 export interface QuestionApiErrorView {
   status: number;
   code: string;
+  /**
+   * 服务端**面向用户**的 message（detail.message）。
+   *
+   * 只来自结构化响应体；**绝不**退回到 ApiError 自带的
+   * `路径 -> 400: {json}` 那句话 —— 那句话是给开发者排障的，不是给用户看的。
+   * 没有结构化 message 时为空串，调用方按 code/status 用受控文案。
+   */
   message: string;
+  /** 服务端面向用户的原因（detail.reason；answer_invalid 等会带）。 */
+  reason: string;
   errors: QuestionAnswerErrorView[];
   /** 409 question_already_answered / question_declined 会带。 */
   state: string;
   questionGroupId: string;
+  /** 响应体是结构化 detail 对象（false = 网络故障 / 非 JSON 响应）。 */
+  structured: boolean;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
 }
 
+/**
+ * 这句话是不是「接口排障文本」而不是用户文案。
+ *
+ * `ApiError.message` 的形状是 `/api/... -> 400: {json}`（还带一段响应体）：
+ * 它只该出现在日志 / trace 里，**不能**被弹窗直接渲染。网络层的普通 Error
+ * （`Failed to fetch`、`网络断开`）不是排障文本，仍可如实呈现。
+ */
+export function looksLikeProtocolText(text: string): boolean {
+  const value = String(text ?? "").trim();
+  if (!value) return false;
+  if (/^[{[]/.test(value)) return true;
+  if (/\s->\s*[1-5]\d\d\s*:/.test(value)) return true;
+  if (value.includes('"detail"')) return true;
+  return false;
+}
+
 export function questionApiError(error: unknown): QuestionApiErrorView {
   const status = Number((error as { status?: unknown } | null)?.status ?? 0) || 0;
   const outer = asRecord((error as { body?: unknown } | null)?.body);
-  const detail = asRecord(outer?.detail) ?? outer;
+  const detailRecord = asRecord(outer?.detail);
+  // 只有对象形状的 detail 才是结构化响应；detail 是字符串（FastAPI 的纯文本
+  // detail）时**不**把整个 body 当成 detail 去读（避免读错字段）。
+  const detail = detailRecord ?? (outer && outer.detail === undefined ? outer : null);
   const code = String(detail?.error ?? "").trim();
   const errors: QuestionAnswerErrorView[] = [];
   const rawErrors = detail?.errors;
@@ -163,13 +193,22 @@ export function questionApiError(error: unknown): QuestionApiErrorView {
       });
     }
   }
+  const serverMessage = String(detail?.message ?? "").trim();
+  const reason = String(detail?.reason ?? "").trim();
+  const generic = String((error as Error | null)?.message ?? "").trim();
+  // 结构化响应体存在时不再退回到 Error.message（那是 ApiError 的排障文本）；
+  // 没有响应体时（网络层失败 / 超时）普通 Error.message 才是可读事实。
+  const message =
+    serverMessage || (detail ? "" : looksLikeProtocolText(generic) ? "" : generic);
   return {
     status,
     code,
-    message: String(detail?.message ?? (error as Error | null)?.message ?? "").trim(),
+    message,
+    reason,
     errors,
     state: String(detail?.state ?? "").trim(),
     questionGroupId: String(detail?.questionGroupId ?? detail?.question_group_id ?? "").trim(),
+    structured: Boolean(detail),
   };
 }
 
