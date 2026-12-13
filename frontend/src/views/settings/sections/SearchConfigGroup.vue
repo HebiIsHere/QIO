@@ -14,12 +14,17 @@
  * 保存方式：数字参数与 SearXNG 地址属于「搜索配置组」，一起保存（有未保存标记）；
  * 免密钥开关与博查 Key 的替换/清除是显式动作，各自独立。
  */
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import QConfirm from "../../../components/ui/QConfirm.vue";
 import QIcon from "../../../components/ui/QIcon.vue";
 import QInput from "../../../components/ui/QInput.vue";
 import QNumber from "../../../components/ui/QNumber.vue";
-import { api, type SearchChannelStatus, type SearchSettings } from "../../../services/api";
+import { api, type SearchSettings } from "../../../services/api";
+import {
+  adaptSearchChannels,
+  summarizeSearchCheck,
+  type SearchChannelView,
+} from "../searchChannelStatus";
 import {
   useGroupDraft,
   useQioSettingsSave,
@@ -47,33 +52,51 @@ const bochaKeyDraft = ref("");
 const pendingClear = ref(false);
 
 /* ---------------- 通道检查状态（可选端点） ---------------- */
-type ChannelId = "keyless" | "bocha" | "searxng";
-interface ChannelCheck {
-  checked: boolean;
-  ok: boolean | null;
-  reason: string;
-}
-const checks = reactive<Record<ChannelId, ChannelCheck>>({
-  keyless: { checked: false, ok: null, reason: "" },
-  bocha: { checked: false, ok: null, reason: "" },
-  searxng: { checked: false, ok: null, reason: "" },
-});
+/**
+ * 通道状态只在数据适配层（../searchChannelStatus.ts）解释一次：
+ * 后端真实字段是 check_state / usable / configured / enabled / reason_code / message，
+ * 旧后端是 checked / ok / reason；两种形状都在适配层归一成 SearchChannelView，
+ * 这里与模板只读视图对象，不再各自解释原始字段（#7：字段没对上就不该报「全部通过」）。
+ */
+const channelChecks = ref<SearchChannelView[]>([]);
 /** null = 未知；false = 该版本后端没有状态/检查端点（界面降级） */
 const statusAvailable = ref<boolean | null>(null);
 const checking = ref(false);
 const checkedAt = ref("");
 
-function applyChannels(channels: SearchChannelStatus[] | undefined): void {
-  if (!channels?.length) return;
-  for (const item of channels) {
-    const id = item.channel as ChannelId;
-    if (id !== "keyless" && id !== "bocha" && id !== "searxng") continue;
-    checks[id] = {
-      checked: Boolean(item.checked),
-      ok: item.checked ? Boolean(item.ok) : null,
-      reason: item.reason || item.detail || "",
-    };
+/** 三个免密钥提供方：界面上聚合成「免密钥通道」一行；数量统计按真实通道各算一次。 */
+const KEYLESS_PROVIDER_IDS = ["exa", "parallel", "duckduckgo"];
+
+function applyChannels(channels: unknown): void {
+  const adapted = adaptSearchChannels(channels);
+  if (!adapted.length) return;
+  channelChecks.value = adapted;
+  const stamps = adapted
+    .map((item) => item.checkedAt)
+    .filter((value): value is string => Boolean(value))
+    .sort();
+  checkedAt.value = stamps.length ? stamps[stamps.length - 1] : "";
+}
+
+function channelOf(id: string): SearchChannelView | null {
+  return channelChecks.value.find((item) => item.id === id) ?? null;
+}
+
+/** 「免密钥通道」这一行的检查结论由三个提供方的真实结论聚合（不另造结论）。 */
+function keylessAggregate(): SearchChannelView | null {
+  const legacy = channelOf("keyless");
+  const providers = KEYLESS_PROVIDER_IDS.map((id) => channelOf(id)).filter(
+    (item): item is SearchChannelView => item !== null,
+  );
+  if (!providers.length) return legacy;
+  const failed = providers.find((item) => item.state === "failed");
+  if (failed) return { ...failed, id: "keyless", label: "免密钥通道" };
+  const unchecked = providers.find((item) => item.state === "unchecked");
+  if (unchecked) return { ...unchecked, id: "keyless", label: "免密钥通道" };
+  if (providers.every((item) => item.state === "passed")) {
+    return { ...providers[0], id: "keyless", label: "免密钥通道" };
   }
+  return { ...providers[0], id: "keyless", label: "免密钥通道", state: "disabled" };
 }
 
 async function loadStatus(): Promise<void> {
@@ -81,105 +104,169 @@ async function loadStatus(): Promise<void> {
     const status = await api.getSearchStatus();
     statusAvailable.value = true;
     applyChannels(status.channels);
-    checkedAt.value = status.checked_at ?? "";
+    if (!checkedAt.value) checkedAt.value = status.checked_at ?? "";
   } catch {
     // 旧后端 / 尚未集成：降级为只显示「已配置 / 未配置」，不据此判断通道不可用
     statusAvailable.value = false;
   }
 }
 
+type RowCheckState = "unchecked" | "ok" | "failed" | "off";
+interface ChannelRow {
+  id: string;
+  name: string;
+  group: string;
+  configured: boolean;
+  configText: string;
+  /** 检查状态是**状态**，不只是文案：模板写成 data-channel-check-state，测试按状态断言。 */
+  checkState: RowCheckState;
+  checkText: string;
+  checkTone: string;
+  tone: string;
+}
+
+function checkStateOf(entry: SearchChannelView | null, configured: boolean): RowCheckState {
+  if (!configured) return "off";
+  if (!entry) return "unchecked";
+  if (entry.state === "passed") return "ok";
+  if (entry.state === "failed") return "failed";
+  if (entry.state === "unchecked") return "unchecked";
+  // 未配置 / 已停用不是检查结论：交给配置状态说明，不冒充「尚未检查」。
+  return "off";
+}
+
+function checkTextOf(state: RowCheckState, entry: SearchChannelView | null): string {
+  if (state === "ok") return "，检查通过";
+  if (state === "failed") return "，检查失败" + (entry?.reason ? "：" + entry.reason : "");
+  if (state === "unchecked") return "，尚未检查";
+  if (entry?.state === "disabled") return "，已停用";
+  return "";
+}
+
+function checkToneOf(state: RowCheckState): string {
+  if (state === "ok") return "ok";
+  if (state === "failed") return "err";
+  if (state === "unchecked") return "warn";
+  return "quiet";
+}
+
 /**
- * 通道状态分两段，各说一件事（#7 / #23）：
- * - 配置状态：未配置 / 已配置 / 已填写地址；免密钥通道只写「已开启 / 已关闭」；
- * - 检查状态：尚未检查 / 检查通过 / 检查失败（原因）——只有用户**主动点过检查**才存在，
- *   「检查通过」也只能来自真实成功的这一次检查。
+ * 通道行 = 配置状态一段 + 检查状态一段，各说一件事（#7 / #23）：
+ * - 配置状态：未配置 / 已配置（免密钥通道只写「已开启 / 已关闭」）；
+ * - 检查状态：尚未检查 / 检查通过 / 检查失败（原因）——只有真实检查过才有结论。
+ * 后端返回的其余真实通道（免密钥提供方、抓取通道）也各占一行，失败原因逐个可见。
  */
-const channelViews = computed(() => {
-  function configText(configured: boolean, text: string): string {
-    return configured ? text : "未配置";
-  }
-  /** 检查状态是**状态**，不只是文案：模板把它写成 data-channel-check-state，测试按状态断言。 */
-  function checkState(check: ChannelCheck): "unchecked" | "ok" | "failed" {
-    if (!check.checked) return "unchecked";
-    return check.ok ? "ok" : "failed";
-  }
-  function checkText(check: ChannelCheck): string {
-    if (!check.checked) return "，尚未检查";
-    return check.ok ? "，检查通过" : `，检查失败${check.reason ? `：${check.reason}` : ""}`;
-  }
-  function checkTone(check: ChannelCheck): string {
-    if (!check.checked) return "warn";
-    return check.ok ? "ok" : "err";
-  }
-  return [
-    {
-      id: "keyless" as ChannelId,
-      name: "免密钥通道",
-      configured: keyless.value,
-      configText: keyless.value ? "已开启" : "已关闭",
-      // 文案 7：配置状态只写「已开启 / 已关闭」；检查状态是**另一段**（「尚未检查 / 检查通过」），
-      // 不混进配置状态里，也不伪装成「已验证」。开关本身保留。
-      checkText: keyless.value ? checkText(checks.keyless) : "",
-      checkState: keyless.value ? checkState(checks.keyless) : "off",
-      tone: !keyless.value ? "off" : checks.keyless.checked ? (checks.keyless.ok ? "ok" : "err") : "warn",
-      checkTone: checkTone(checks.keyless),
-    },
-    {
-      id: "bocha" as ChannelId,
-      name: "博查 API Key",
-      configured: bochaConfigured.value,
-      configText: configText(bochaConfigured.value, "已配置"),
-      checkText: bochaConfigured.value ? checkText(checks.bocha) : "",
-      checkState: bochaConfigured.value ? checkState(checks.bocha) : "off",
-      tone: !bochaConfigured.value ? "off" : checks.bocha.checked ? (checks.bocha.ok ? "ok" : "err") : "warn",
-      checkTone: checkTone(checks.bocha),
-    },
-    {
-      id: "searxng" as ChannelId,
-      name: "自建 SearXNG",
-      configured: Boolean(search.values.searxngUrl.trim()),
-      configText: configText(Boolean(search.values.searxngUrl.trim()), "已填写地址"),
-      checkText: search.values.searxngUrl.trim() ? checkText(checks.searxng) : "",
-      checkState: search.values.searxngUrl.trim() ? checkState(checks.searxng) : "off",
-      tone: !search.values.searxngUrl.trim()
+const channelViews = computed<ChannelRow[]>(() => {
+  const rows: ChannelRow[] = [];
+  function push(
+    id: string,
+    name: string,
+    configured: boolean,
+    configText: string,
+    entry: SearchChannelView | null,
+    group = "",
+  ): void {
+    const checkState = checkStateOf(entry, configured);
+    rows.push({
+      id,
+      name,
+      group,
+      configured,
+      configText,
+      checkState,
+      checkText: checkTextOf(checkState, entry),
+      checkTone: checkToneOf(checkState),
+      tone: !configured
         ? "off"
-        : checks.searxng.checked
-          ? checks.searxng.ok
-            ? "ok"
-            : "err"
-          : "warn",
-      checkTone: checkTone(checks.searxng),
-    },
-  ];
+        : checkState === "ok"
+          ? "ok"
+          : checkState === "failed"
+            ? "err"
+            : "warn",
+    });
+  }
+
+  // 文案 7：配置状态只写「已开启 / 已关闭」；检查状态是**另一段**，不混进配置状态里。
+  push(
+    "keyless",
+    "免密钥通道",
+    keyless.value,
+    keyless.value ? "已开启" : "已关闭",
+    keyless.value ? keylessAggregate() : null,
+  );
+  push(
+    "bocha",
+    "博查 API Key",
+    bochaConfigured.value,
+    bochaConfigured.value ? "已配置" : "未配置",
+    channelOf("bocha"),
+  );
+  const searxngConfigured = Boolean(search.values.searxngUrl.trim());
+  push(
+    "searxng",
+    "自建 SearXNG",
+    searxngConfigured,
+    searxngConfigured ? "已填写地址" : "未配置",
+    channelOf("searxng"),
+  );
+
+  for (const entry of channelChecks.value) {
+    if (entry.id === "keyless" || entry.id === "bocha" || entry.id === "searxng") continue;
+    const group = KEYLESS_PROVIDER_IDS.includes(entry.id) ? "keyless-provider" : "channel";
+    push(
+      entry.id,
+      entry.label,
+      entry.configured,
+      entry.configured ? "已配置" : "未配置",
+      entry,
+      group,
+    );
+  }
+  return rows;
 });
 
 /**
  * 配置变了，旧的检查结论就不再属于这份配置：回到「尚未检查」，
  * 避免把上一份地址/Key 的「检查通过」继续显示成当前配置的结论。
  */
-function resetCheck(id: ChannelId): void {
-  checks[id] = { checked: false, ok: null, reason: "" };
+function resetCheck(id: string): void {
+  const targets = id === "keyless" ? [...KEYLESS_PROVIDER_IDS, "keyless"] : [id];
+  const remaining = channelChecks.value.filter((item) => !targets.includes(item.id));
+  if (remaining.length === channelChecks.value.length) return;
+  channelChecks.value = remaining;
+  // 结论作废时，上次检查时间也不再描述当前配置：一起清掉，避免「上次检查」与新状态矛盾。
+  checkedAt.value = "";
 }
 
 const hasCheckedAnyChannel = computed(() =>
-  (["keyless", "bocha", "searxng"] as ChannelId[]).some((id) => checks[id].checked),
+  channelChecks.value.some((item) => item.state === "passed" || item.state === "failed"),
 );
 
+/**
+ * 一次真实连接检查：结论由适配层统一解释，界面按真实数量说结果。
+ *
+ * 关键约束（#7）：只有**每个通道都真实通过**才说「全部通道通过」；失败 / 未配置 /
+ * 停用 / 未检查分开计数，失败的通道逐条保留原因（放技术详情，不把内部 JSON 给用户）。
+ */
 async function runConnectionCheck(): Promise<void> {
   if (checking.value) return;
   checking.value = true;
   try {
     const result = await api.checkSearch();
     statusAvailable.value = true;
-    applyChannels(result.channels);
-    if (result.channels?.length) {
-      const failed = result.channels.filter((c) => c.checked && c.ok === false);
-      save.setNotice(
-        failed.length ? "warn" : "ok",
-        failed.length
-          ? `连接检查完成：${failed.length} 个通道未通过（原因见上方状态）`
-          : "连接检查完成：全部通道通过",
-      );
+    const raw = Array.isArray(result.channels) ? result.channels : [];
+    if (raw.length) {
+      applyChannels(raw);
+      const report = summarizeSearchCheck(channelChecks.value);
+      save.setNotice(report.kind, report.text, undefined, {
+        detail: report.detail || undefined,
+        retry:
+          report.kind === "warn" || report.kind === "err"
+            ? () => {
+                void runConnectionCheck();
+              }
+            : undefined,
+      });
       return;
     }
     if (result.ok === false) {
@@ -442,6 +529,7 @@ onMounted(() => {
         :key="channel.id"
         class="set-channel"
         :data-search-channel="channel.id"
+        :data-channel-group="channel.group || undefined"
         :data-channel-state="channel.tone"
       >
         <span class="set-channel__dot" aria-hidden="true"></span>

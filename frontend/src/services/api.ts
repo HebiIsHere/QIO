@@ -266,22 +266,38 @@ export interface SearchSettings {
 }
 
 /**
- * 联网搜索通道状态（可选端点，由 C 提供后端）。
+ * 联网搜索通道状态（`GET /api/settings/search/status`、`POST /api/settings/search/check`）。
  *
  * 只描述「是否配置 / 是否检查过 / 检查结果」，**不包含任何密钥**。
- * 形状按前端需要的字段做最小约定，后端多返回的字段忽略：
+ *
+ * 字段说明（两套形状都保留，解释集中在 views/settings/searchChannelStatus.ts）：
+ * - 真实后端给 `id / configured / enabled / usable / check_state / reason_code / message / checked_at`
+ *   （`config` 为本地判断；`usable` 只来自一次真实检查，没检查过是 null）；
+ * - 旧后端 / 早期夹具给 `channel / checked / ok / reason`。
  * 调用方拿不到该端点（旧后端 / 404）时降级为只显示「已配置 / 未配置」，
  * 绝不把「已配置」显示成「检查通过」。
  */
 export interface SearchChannelStatus {
-  /** keyless | bocha | searxng */
-  channel: string;
-  configured: boolean;
-  /** 是否做过真实连接检查 */
+  /** 通道 id：bocha | searxng | exa | parallel | duckduckgo | bing | baidu（真实后端字段） */
+  id?: string;
+  /** 通道 id（旧字段） */
+  channel?: string;
+  label?: string;
+  configured?: boolean;
+  /** 是否参与当前回退链（关闭免密钥通道后为 false） */
+  enabled?: boolean;
+  /** 一次真实检查的结论；没检查过是 null */
+  usable?: boolean | null;
+  /** 检查状态：unchecked | passed | failed */
+  check_state?: string;
+  checked_at?: string | null;
+  reason_code?: string | null;
+  message?: string;
+  /** 是否做过真实连接检查（旧字段） */
   checked?: boolean;
-  /** 检查结果；只有 checked=true 时才有意义 */
+  /** 检查结果；只有 checked=true 时才有意义（旧字段） */
   ok?: boolean;
-  /** 失败原因（不含密钥） */
+  /** 失败原因（不含密钥，旧字段） */
   reason?: string;
   detail?: string;
 }
@@ -297,6 +313,7 @@ export interface SearchCheckResponse {
   channels?: SearchChannelStatus[];
   message?: string;
   error?: string;
+  checked_channels?: string[];
 }
 
 export interface ComputerSettings {
@@ -478,9 +495,54 @@ export interface MemoryAnswerOutcome {
   item?: PendingItemView | null;
 }
 
+/**
+ * 手动维护入口里**知识整理**（QIO 0.3.8 #6「立即整理」）的真实结论。
+ *
+ * 与定时任务共用同一道并发门禁与批次记录：`reason` 明确区分受理 / 已有一批在跑 /
+ * 没有待处理内容 / 执行成功 / 执行失败（失败保留可重试位置）；`batch_id` 指向
+ * 星球「整理记录」里的真实批次（成功批次可在那里进入恢复预览）。
+ */
+export interface MaintenanceKnowledgeRunResult {
+  ok: boolean;
+  accepted: boolean;
+  started: boolean;
+  running: boolean;
+  reason?:
+    | "shutting_down"
+    | "unavailable"
+    | "already_running"
+    | "no_pending"
+    | "completed"
+    | "failed"
+    | "running"
+    | "cancelled"
+    | null;
+  batch_id?: string | null;
+  batch_seq?: number | null;
+  /** 批次状态：completed | partial | failed（来自批次记录） */
+  status?: string | null;
+  applied?: number;
+  asked?: number;
+  rejected?: number;
+  pending_change_count?: number;
+  processed_change_seq?: number | null;
+  error?: string | null;
+}
+
+/** POST /api/maintenance/run：顶层保持既有契约，知识整理的结论在 `knowledge`。 */
+export interface MaintenanceRunResponse {
+  ok: boolean;
+  started: boolean;
+  accepted?: boolean;
+  running?: boolean;
+  reason?: string | null;
+  knowledge?: MaintenanceKnowledgeRunResult;
+  housekeeping?: Record<string, unknown>;
+}
+
 export interface MaintenanceBatchSummary {
   id: string;
-  /** change_count | waiting_turns（来源是批次记录本身，界面只做展示映射） */
+  /** change_count | waiting_turns | manual（来源是批次记录本身，界面只做展示映射） */
   trigger?: string | null;
   status: string;
   model?: string | null;
@@ -1813,8 +1875,12 @@ export const api = {
     request<{ fragment_max_turns: number; fragment_max_tokens: number }>(
       "/api/settings/memory",
     ),
+  /**
+   * 手动维护入口：知识整理（#6）+ 工具输出清理 / 自动化建议。
+   * 知识整理的真实结论在返回的 `knowledge` 里（受理 / 已在运行 / 无内容 / 成功 / 失败）。
+   */
   runMaintenance: () =>
-    request<{ ok: boolean; started: boolean }>("/api/maintenance/run", {
+    request<MaintenanceRunResponse>("/api/maintenance/run", {
       method: "POST",
       timeoutMs: API_TIMEOUT_MS.long,
     }),

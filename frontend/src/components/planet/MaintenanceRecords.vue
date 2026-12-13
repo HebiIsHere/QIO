@@ -40,6 +40,8 @@ const BATCH_STATUS_LABELS: Record<string, string> = {
 const TRIGGER_LABELS: Record<string, string> = {
   change_count: "变化数达到阈值",
   waiting_turns: "等待轮数达到阈值",
+  // #6：设置页「立即整理」的批次与定时批次是同一份记录，触发原因如实区分。
+  manual: "手动立即整理",
 };
 const STATS_LABELS: Record<string, string> = {
   applied: "生效",

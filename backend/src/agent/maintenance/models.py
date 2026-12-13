@@ -210,6 +210,10 @@ class BatchStatus(str, Enum):
 class MaintenanceTrigger(str, Enum):
     CHANGE_COUNT = "change_count"
     WAITING_TURNS = "waiting_turns"
+    #: 设置页「立即整理」：用户显式要求立刻整理一次。
+    #: 它只跳过「触发阈值」与「失败退避等待」，**不**绕过并发门禁（running）
+    #: 与批次记录：与定时任务走同一条 claim → 快照 → runner.run_batch 链。
+    MANUAL = "manual"
 
 
 class MaintenanceCandidateStatus(str, Enum):

@@ -4413,21 +4413,34 @@ def create_app(
 
     @app.post("/api/maintenance/run")
     async def run_maintenance() -> dict:
-        """手动维护入口（审计 F06）。
+        """手动维护入口（审计 F06 + QIO 0.3.8 #6「立即整理」）。
+
+        两件事都在这一个入口里，但都走**已有的执行链**，不另写旁路：
+
+        1. 知识整理（#6）：`ctx.maintenance.run_knowledge_now()` → 知识维护调度器的
+           `maybe_run(manual=True)` → runner 的批次记录。它与定时任务共用同一道
+           并发门禁与运行状态：已有一批在跑返回 already_running，没有待处理变化返回
+           no_pending，执行成功/失败都带着真实 batch_id 与状态回来。
+        2. 工具输出清理 + 自动化建议：仍走 `run_manual()`（F06 修好的登记入口）。
 
         以前这里是 `asyncio.create_task(ctx.maintenance.run_once())` 然后把句柄丢掉 ——
         一个**无人管理的后台任务**：关闭时既不取消也不等待，于是「手动维护还在跑」
         也会被报告成干净退出，而它依赖的数据库/适配器可能已经被释放。
 
-        现在统一交给 MaintenanceScheduler 登记（run_manual），由它负责：
+        现在统一交给 MaintenanceScheduler 登记，由它负责：
         * 关闭中拒绝新维护（409 + reason=shutting_down），不再起新的执行单元；
         * 并发请求合并到既有运行（reason=already_running），不重复执行同一份工作；
         * 关闭时按既有有界等待/取消机制收尾，并如实回报是否确认终止。
+
+        响应顶层保留既有契约（ok / started / accepted / running / reason），
+        另加 `knowledge`（本次知识整理的真实结论）与 `housekeeping`（工具清理结果）。
         """
+        knowledge = await ctx.maintenance.run_knowledge_now()
         result = await ctx.maintenance.run_manual()
+        payload = {**result, "knowledge": knowledge, "housekeeping": result}
         if not result.get("started") and result.get("reason") == "shutting_down":
-            return JSONResponse(status_code=409, content=result)
-        return result
+            return JSONResponse(status_code=409, content=payload)
+        return payload
 
     @app.get("/api/settings/maintenance")
     async def get_maintenance_settings() -> dict:

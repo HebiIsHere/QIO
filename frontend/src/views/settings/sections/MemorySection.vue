@@ -12,7 +12,11 @@ import { onMounted, ref } from "vue";
 import QNumber from "../../../components/ui/QNumber.vue";
 import QSelect from "../../../components/ui/QSelect.vue";
 import QConfirm from "../../../components/ui/QConfirm.vue";
-import { api } from "../../../services/api";
+import {
+  api,
+  type MaintenanceKnowledgeRunResult,
+  type MaintenanceRunResponse,
+} from "../../../services/api";
 import {
   useGroupDraft,
   useQioSettingsSave,
@@ -224,17 +228,115 @@ function askRunMaintenance(): void {
   if (maintenanceRunning.value) return;
   pendingRun.value = true;
 }
+
+/** 批次状态 → 用户能核对的中文（状态值来自真实批次记录，不另造）。 */
+const MAINTENANCE_BATCH_STATUS: Record<string, string> = {
+  completed: "已完成",
+  partial: "部分完成",
+  failed: "失败",
+};
+
+/** 批次的可读指代：有真实 batch_id 才报，没有就什么都不说（不编造批次号）。 */
+function batchIdText(knowledge: MaintenanceKnowledgeRunResult): string {
+  const id = String(knowledge.batch_id || "").trim();
+  return id ? `批次 ${id}` : "";
+}
+function batchSuffix(knowledge: MaintenanceKnowledgeRunResult): string {
+  const text = batchIdText(knowledge);
+  return text ? `（${text}）` : "";
+}
+
+/**
+ * 把真实执行结论翻译成一句准确提示（QIO 0.3.8 #6）。
+ *
+ * 以前无论后端做了什么都说「后台整理已启动」——用户看到「已启动」，待处理项没少、
+ * 整理记录还是 0。现在按后端**真实原因**分开说：受理 / 已有一批在跑 / 没有可整理的
+ * 内容 / 执行成功 / 执行失败（失败保留可重试的处理位置）。界面不越过回执自己下结论。
+ */
+function reportMaintenanceRun(result: MaintenanceRunResponse): void {
+  const knowledge = result.knowledge;
+  if (!knowledge) {
+    // 旧后端只有 started 这一层事实：如实说启动/未启动，不冒充「已有批次」。
+    save.setNotice(
+      "info",
+      result.started ? "后台整理已启动（后台执行）" : "后台整理未启动",
+    );
+    return;
+  }
+  const reason = knowledge.reason ?? null;
+  const retry = () => {
+    void runMaintenanceNow();
+  };
+  if (reason === "shutting_down") {
+    save.setNotice("err", "整理服务正在关闭：本次没有启动，稍后可以重试。", undefined, { retry });
+    return;
+  }
+  if (reason === "unavailable") {
+    save.setNotice("err", "这次整理没有执行", undefined, {
+      detail: knowledge.error || undefined,
+      retry,
+    });
+    return;
+  }
+  if (reason === "already_running") {
+    save.setNotice(
+      "info",
+      `已有一批整理在运行${batchSuffix(knowledge)}：本次没有重复启动，可以在星球 → 整理记录查看进度。`,
+    );
+    return;
+  }
+  if (reason === "no_pending") {
+    save.setNotice("info", "没有可整理的内容：当前没有待处理的资料变更。");
+    return;
+  }
+  if (reason === "running") {
+    save.setNotice(
+      "info",
+      `整理已受理，正在后台运行${batchSuffix(knowledge)}；稍后可在星球 → 整理记录查看结果。`,
+    );
+    return;
+  }
+  if (reason === "cancelled") {
+    save.setNotice("err", "整理在确认结果前被取消（关闭流程）：处理位置保留，可以重试。", undefined, {
+      detail: knowledge.error || undefined,
+      retry,
+    });
+    return;
+  }
+  if (reason === "failed" || knowledge.status === "failed" || !knowledge.ok) {
+    save.setNotice("err", "这次整理没有完成", undefined, {
+      detail: knowledge.error || undefined,
+      retry,
+    });
+    return;
+  }
+  // 执行成功（completed / partial）：说清批次与真实结果，并指明记录位置与恢复入口。
+  const status = String(knowledge.status || "completed");
+  const statusText = MAINTENANCE_BATCH_STATUS[status] || status;
+  const parts = [`整理${statusText}`];
+  const batch = batchIdText(knowledge);
+  if (batch) parts.push(batch);
+  parts.push(`生效 ${Number(knowledge.applied ?? 0)} 条`);
+  if (Number(knowledge.asked ?? 0) > 0) parts.push(`新增提问 ${Number(knowledge.asked)} 条`);
+  if (Number(knowledge.rejected ?? 0) > 0) parts.push(`未采纳 ${Number(knowledge.rejected)} 条`);
+  save.setNotice(
+    "ok",
+    `${parts.join(" · ")}；可在星球 → 整理记录查看，成功批次可以进入恢复预览。`,
+  );
+}
+
 async function runMaintenanceNow(): Promise<void> {
   pendingRun.value = false;
   maintenanceRunning.value = true;
   try {
-    const r = await api.runMaintenance();
-    save.setNotice(
-      r.started ? "ok" : "info",
-      r.started ? "后台整理已启动（后台执行）" : "后台整理未启动",
-    );
+    reportMaintenanceRun(await api.runMaintenance());
   } catch (e) {
-    save.setNotice("err", `启动后台整理失败：${(e as Error).message}`);
+    save.setNotice("err", "启动后台整理失败", undefined, {
+      detail: (e as Error).message,
+      retry: () => {
+        void runMaintenanceNow();
+      },
+    });
   } finally {
     maintenanceRunning.value = false;
   }

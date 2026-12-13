@@ -15,7 +15,7 @@ import asyncio
 import json
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Mapping
 
 from agent.knowledge.lifecycle import HIGH_IMPACT_CATEGORIES, KnowledgeService
 from agent.selector.tokenize import tokenize
@@ -33,6 +33,14 @@ logger = logging.getLogger(__name__)
 # 不会并发执行两份同样的工作（F06 的并发规则）。
 RUN_NAME = "maintenance:run"
 
+#: 手动知识整理（设置页「立即整理」）在注册表里的名字。与工具清理分开命名（是两份
+#: 不同的工作），但同样挂在 _runs 上：关闭时有界等待 + 取消 + 如实回报（F06 的生命周期）。
+KNOWLEDGE_RUN_NAME = "knowledge-maintenance:manual"
+
+#: 手动知识整理等结论的上限（秒）：一轮 = 一次模型调用。超过就如实回报「已受理、
+#: 仍在运行」，由整理记录给出最终状态——绝不假装成功，也不假装失败。
+MANUAL_KNOWLEDGE_WAIT_SECONDS = 30.0
+
 # 关闭报告里的阶段名（与 services/lifecycle.py 同名常量一致；定义在这里避免
 # maintenance 反向依赖 lifecycle）。
 PHASE_MAINTENANCE_STOPPED = "maintenance_stopped"
@@ -45,6 +53,18 @@ CLUSTER_MIN_SIZE = 3
 EMBED_SIMILARITY_THRESHOLD = 0.85
 TOKEN_OVERLAP_THRESHOLD = 0.6
 SCAN_LIMIT = 500
+
+
+def _readable_error(error: object, *, limit: int = 300) -> str:
+    """错误出口统一语义：先打码、再截断（与 trace.redact 的出口约定一致）。"""
+    from agent.trace.redact import redact_text
+
+    if isinstance(error, BaseException):
+        text = f"{type(error).__name__}: {error}"
+    else:
+        text = str(error)
+    cleaned = redact_text(text).strip()
+    return (cleaned or "维护执行失败")[:limit]
 
 
 def _token_overlap(a: str, b: str) -> float:
@@ -665,6 +685,8 @@ class MaintenanceScheduler:
         # 维护发起的等待（审批等）：同一生命周期，不能是无人管理的 create_task。
         self._approvals = BackgroundTasks(name="maintenance-approval")
         self._run_handle: BackgroundHandle | None = None
+        # 手动知识整理（#6）最近一次登记的句柄：同一进程内连点会合并到它，不重复起批次。
+        self._knowledge_handle: BackgroundHandle | None = None
         self._last_result: dict | None = None
         # 阶段二：独立知识维护检查循环（与周期巡检分开；由 start()/stop() 同一生命周期托管）。
         self._knowledge_task: asyncio.Task | None = None
@@ -825,6 +847,168 @@ class MaintenanceScheduler:
             "accepted": True,
             "running": True,
             "reason": None,
+        }
+
+    # -- 手动知识整理（设置页「立即整理」）--------------------------------
+
+    async def run_knowledge_now(self) -> dict:
+        """手动整理入口（QIO 0.3.8 #6）：把用户动作接进**已有**的知识整理链路。
+
+        缺陷背景：「立即整理」以前只调 `run_once()`（工具输出清理 + 自动化建议），
+        知识整理（变化日志 → 批次 → 合并 / 整理 / 提问）只在定时循环里发生。
+        于是界面说「已启动」，星球整理记录却永远是 0 —— 用户的动作没有落到任何
+        批次记录上。
+
+        修法：走 `ctx.knowledge_maintenance.maybe_run(manual=True)`，与定时任务是
+        **同一条** claim → 快照 → `runner.run_batch` 链：
+        * 共用同一道并发门禁（state.running / 注册表句柄）——已有一批在跑就合并，
+          双击不会起第二个批次；
+        * 共用批次记录（runner 的 create_batch / finish_batch）——成功批次可在
+          现有「整理记录 → 恢复预览」里看到；
+        * 失败保留处理位置（last_processed_seq 不动），可以直接重试。
+
+        返回契约（与 API 层冻结的键）：
+
+        * {ok, accepted, started, running, reason}
+        * reason：
+          - `shutting_down`：关闭中，未执行（API 映射 409）；
+          - `unavailable`：知识维护调度器未接入 / 状态读不出来（本次没有可执行整理）；
+          - `already_running`：已有一批在跑（定时或上一次手动），本次未重复启动；
+          - `no_pending`：没有待处理的资料变更（没有可整理的内容）；
+          - `completed` / `failed`：本次受理并已得到执行结论（失败保留可重试位置）；
+          - `running`：已受理，等待窗口内还没跑完（真实结果见整理记录）；
+          - `cancelled`：等待期间随关闭流程被取消（未确认完成）。
+        * 其余字段（batch_id / batch_seq / status / applied / asked / rejected /
+          processed_change_seq / pending_change_count / error）来自真实执行结果。
+        """
+        if self._closing:
+            return {
+                "ok": False,
+                "accepted": False,
+                "started": False,
+                "running": self.is_busy(),
+                "reason": "shutting_down",
+            }
+        scheduler = getattr(self.ctx, "knowledge_maintenance", None)
+        if scheduler is None:
+            return {
+                "ok": False,
+                "accepted": False,
+                "started": False,
+                "running": False,
+                "reason": "unavailable",
+                "error": "知识维护调度器未接入（ctx.knowledge_maintenance 缺失）：本次没有可执行的整理。",
+            }
+        try:
+            state = scheduler.pending_state()
+        except Exception as exc:  # noqa: BLE001 - 状态读不出来就如实说，不猜
+            return {
+                "ok": False,
+                "accepted": False,
+                "started": False,
+                "running": False,
+                "reason": "unavailable",
+                "error": f"读取知识维护状态失败：{_readable_error(exc)}",
+            }
+        pending = int(state.get("pending_change_count") or 0)
+        if bool(state.get("in_flight")):
+            return {
+                "ok": True,
+                "accepted": True,
+                "started": False,
+                "running": True,
+                "reason": "already_running",
+                "batch_seq": state.get("batch_seq"),
+                "pending_change_count": pending,
+            }
+        if pending <= 0:
+            return {
+                "ok": True,
+                "accepted": True,
+                "started": False,
+                "running": False,
+                "reason": "no_pending",
+                "pending_change_count": 0,
+            }
+        # 与工具清理挂在同一份后台注册表里：关闭时有界等待 / 取消 / 如实回报。
+        try:
+            handle = self._runs.register(
+                KNOWLEDGE_RUN_NAME, lambda: scheduler.maybe_run(manual=True)
+            )
+        except BackgroundClosed:
+            return {
+                "ok": False,
+                "accepted": False,
+                "started": False,
+                "running": self.is_busy(),
+                "reason": "shutting_down",
+            }
+        # 连点 / 双击：注册表把第二次合并到既有句柄上（同一进程内也不并发起第二批）。
+        if handle is self._knowledge_handle and not handle.done:
+            return {
+                "ok": True,
+                "accepted": True,
+                "started": False,
+                "running": True,
+                "reason": "already_running",
+                "pending_change_count": pending,
+            }
+        self._knowledge_handle = handle
+        try:
+            done, _still = await asyncio.wait(
+                {handle.task}, timeout=MANUAL_KNOWLEDGE_WAIT_SECONDS
+            )
+        except asyncio.CancelledError:
+            # 请求本身被取消：登记的执行单元仍在注册表里（关闭流程负责收尾），原样上抛。
+            raise
+        if not done:
+            return {
+                "ok": True,
+                "accepted": True,
+                "started": True,
+                "running": True,
+                "reason": "running",
+                "pending_change_count": pending,
+            }
+        try:
+            outcome = handle.task.result()
+        except asyncio.CancelledError:
+            return {
+                "ok": False,
+                "accepted": True,
+                "started": True,
+                "running": False,
+                "reason": "cancelled",
+                "pending_change_count": pending,
+                "error": "这次整理在确认结果前被取消（关闭流程）：处理位置保留，可重试。",
+            }
+        except Exception as exc:  # noqa: BLE001 - 执行体异常要变成可读结果
+            return {
+                "ok": False,
+                "accepted": True,
+                "started": True,
+                "running": False,
+                "reason": "failed",
+                "pending_change_count": pending,
+                "error": _readable_error(exc),
+            }
+        result = dict(outcome) if isinstance(outcome, Mapping) else {}
+        ok = bool(result.get("ok"))
+        return {
+            "ok": ok,
+            "accepted": True,
+            "started": True,
+            "running": self.is_busy(),
+            "reason": "completed" if ok else "failed",
+            "batch_id": result.get("batch_id"),
+            "batch_seq": result.get("batch_seq"),
+            "status": result.get("status"),
+            "applied": int(result.get("applied") or 0),
+            "asked": int(result.get("asked") or 0),
+            "rejected": int(result.get("rejected") or 0),
+            "pending_change_count": int(result.get("pending_change_count") or pending),
+            "processed_change_seq": result.get("processed_change_seq"),
+            "error": result.get("error"),
         }
 
     async def _run_registered(self) -> dict:

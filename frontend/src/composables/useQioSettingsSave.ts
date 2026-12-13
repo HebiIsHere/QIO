@@ -187,10 +187,12 @@ export function useQioSettingsSave(section: string): QioSettingsSave {
       if (owner !== null) errorNotices.set(owner, error);
       return;
     }
-    // 中性 / 成功态提示：有未解决的错误时不动（错误优先保留）。
+    // 中性 / 警告提示：有未解决的错误时不动（错误优先保留）。
+    // 非错误提示也可以带「技术详情 / 重放动作」：连接检查这类**有结论但需要核对**的
+    // 结果是 warn + 逐项原因，不能只留一句主文案（#7）。
     if (errorNotices.size) return;
     clearTimer();
-    notice.value = { kind, text };
+    notice.value = { kind, text, detail: extra?.detail, retry: extra?.retry };
     noticeKey = owner;
   }
 
