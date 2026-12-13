@@ -117,13 +117,26 @@ describe("QIO 0.38 #2 板面内容自动同步", () => {
     expect(api.fetchBoardState).not.toHaveBeenCalled();
   });
 
-  it("一批事件去抖成一次读取；无版本的 TURN_END 兜底也走同一条路径", async () => {
+  it("一批事件去抖成一次读取；读过这块板之后，无版本的 TURN_END 兜底也走同一条路径", async () => {
     const store = useInteractiveStore();
-    store.applyInteractiveBoardChanged({ board_id: "board_default", cards_changed: true });
+    // 先有一次真实读取（模拟页面已打开这块板面），之后才允许无版本信号触发补读。
+    store.applyInteractiveBoardChanged({ board_id: "board_default", board_version: 5 });
     store.applyInteractiveBoardChanged({ reason: "turn_end" });
     store.applyInteractiveBoardChanged({ reason: "turn_end" });
     await settle();
     expect(api.fetchBoardState).toHaveBeenCalledTimes(1);
+
+    // 第二轮的 TURN_END：再去抖成一次读取（事件丢失时的补读）
+    store.applyInteractiveBoardChanged({ reason: "turn_end" });
+    await settle();
+    expect(api.fetchBoardState).toHaveBeenCalledTimes(2);
+  });
+
+  it("对话模式（这块板从没读过）不因为 TURN_END 去拉一块没打开的板", async () => {
+    const store = useInteractiveStore();
+    expect(store.applyInteractiveBoardChanged({ reason: "turn_end" })).toBe(false);
+    await settle();
+    expect(api.fetchBoardState).not.toHaveBeenCalled();
   });
 
   it("没有当前板面（未进入互动模式）时不动任何东西", async () => {

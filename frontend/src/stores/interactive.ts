@@ -11055,6 +11055,16 @@ writeSaveResultToStashedSession(ownerBoardId, {
       const adopted = adoptedReadFor(current);
       // 已经按这个版本（或更新的版本）读过：不需要再读一次
       if (adopted && version <= adopted.seq) return false;
+    } else if (!adoptedReadFor(current)) {
+      /**
+       * 没有版本的信号（TURN_END 兜底）只对**已经在本会话里读过**的板面生效。
+       *
+       * 为什么必须有这一条：对话模式下 boardId 也有默认值，每轮 TURN_END 都去读一块
+       * 从没打开过的板面，既无意义（读到也不会显示），又会在没有互动板面的环境里
+       * 制造真实网络请求（单测里表现为未处理的连接失败）。
+       * 带 board_version 的事件不受这句限制：那是后端**真的**写进了这块板。
+       */
+      return false;
     }
     scheduleBoardRefresh(current);
     return true;
