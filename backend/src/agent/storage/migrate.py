@@ -385,6 +385,11 @@ REQUIRED_OBJECTS: dict[str, tuple[str, ...]] = {
         "idx_question_groups_state",
         "idx_question_groups_turn",
         "idx_question_groups_instance",
+        # 话题指纹批量读取（迁移 91/92）：按 fragment_id 取一个片段的索引行，以及
+        # 批量窗口查询按 fragment_id 的 LEFT JOIN。缺了它两个入口都退回全表扫描；
+        # 补偿迁移 92 里有对应 CREATE INDEX。列进清单后，「版本已登记但索引被删」
+        # 的存量库会在启动时被补偿迁移补回（不改数据）。
+        "idx_memory_index_fragment",
     ),
 }
 

@@ -2233,7 +2233,34 @@ MIGRATIONS.append(
     )
 )
 
+
+# ── 话题指纹批量读取（2026-12-14）：memory_index(fragment_id) 索引（迁移 91/92）──────
+# 为什么需要：单话题指纹按 fragment_id 取一个片段的索引行，批量接口也要按
+# fragment_id LEFT JOIN memory_index。现库只有 idx_memory_index_topic（topic_id
+# 前导），对 fragment_id 的查找只能全表扫描（迁移前实测 EXPLAIN QUERY PLAN 为
+# "SCAN memory_index"，见 _qio038-phase1/evidence/backend/migration-index-before.json）。
+# 只追加、只建对象，不动任何数据行；索引是幂等的 IF NOT EXISTS。
+_MEMORY_INDEX_FRAGMENT_DDL: list[str] = [
+    "CREATE INDEX IF NOT EXISTS idx_memory_index_fragment ON memory_index(fragment_id)",
+]
+
+MIGRATIONS.append((91, list(_MEMORY_INDEX_FRAGMENT_DDL)))
+
+# 补偿入口（新，92）：补偿 90 的全部语句 + 迁移 91 的建对象语句。
+# 与 66/68/70/72/74/76/78/80/82/84/86/88/90 同口径：纯追加 DDL
+# （CREATE TABLE/INDEX IF NOT EXISTS + ADD COLUMN）；「版本已登记但对象缺失」的
+# 存量库由 migrate.verify_required_objects 重放这里补齐，不改任何数据行。
+MIGRATIONS.append(
+    (
+        92,
+        _dedupe_statements(
+            [stmt for target, stmts in MIGRATIONS if target == 90 for stmt in stmts]
+            + list(_MEMORY_INDEX_FRAGMENT_DDL)
+        ),
+    )
+)
+
 SCHEMA_VERSION = MIGRATIONS[-1][0]
-# 统一提问：补偿版本 = max(MIGRATIONS 版本)（与 76/78/80/82/84/86/88 同口径）。
-COMPENSATION_VERSION = 90
+# 统一提问 + 指纹索引：补偿版本 = max(MIGRATIONS 版本)（与 76/78/80/82/84/86/88/90 同口径）。
+COMPENSATION_VERSION = 92
 
