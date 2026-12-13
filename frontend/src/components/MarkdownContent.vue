@@ -1,7 +1,9 @@
 <script lang="ts">
 /**
  * Markdown 渲染（remark 管线 → 自定义 mdast → HTML 渲染器）。
- * directive 节点 v1 渲染为行内文本，后续扩展为内联组件。
+ * 支持的语法就是「remark-parse + GFM」这一套（标题 / 列表 / 表格 / 代码块 / 任务列表 /
+ * 链接 / 引用 …）；**没有 directive**：它会把 `15:00` 里的 `:00` 当成指令吞掉
+ * （QIO 0.38 #1，见 utils/markdownTree.ts 的说明）。
  *
  * 这一块是**模块级**：解析管线只建一次、代码高亮结果做记忆化；
  * 组件实例只负责「显现动画」与交互（复制代码、外链安全）。
@@ -91,10 +93,6 @@ function renderNode(node: any): string {
     }
     case "break":
       return "<br />";
-    case "textDirective":
-    case "leafDirective":
-    case "containerDirective":
-      return renderInline(node.children ?? []);
     default:
       return renderInline(node.children ?? []);
   }
