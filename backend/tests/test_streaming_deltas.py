@@ -1515,6 +1515,96 @@ async def test_undeclared_long_answer_is_delivered_once_without_regeneration(
     assert _process_area(bus) == [], "过程区不得留副本"
 
 
+# ---- 未声明正文的落盘边界：同步点必须落在真实的 AnswerBuffer.append 完成之后 ----
+
+# P1-2（Windows CI #475）：旧用例在 create_task 之后固定 sleep(0.25)，等的是「暂存文件已经
+# 出现」。这个等待与机器快慢绑定：CI 的 Windows 任务用 -n 4 跑全量，第二块正文的追加可能
+# 250 ms 还没完成，于是 [ascii] 阈值后（262,145 字节）看不到本应存在的 .spill。同步点也不能
+# 设在 provider 重新进入 _pause(script, emitted=2)：AgentLoop._await_stream 用 _pump 任务把
+# adapter.stream 抽干进无界队列（backend/src/agent/core/loop.py），pump 可以先跑到 hold，而
+# 消费侧的 AnswerBuffer.append 还没开始（本机实测 pump 领先 21.5–30.8 ms，那一刻文件还没建）。
+# 所以这里包装**真实的 AnswerBuffer.append**：第二块追加完成（暂存已 write + flush）之后才
+# 检查落盘；该信号对阈值前/等号/阈值后三组同样成立，也不以「文件存在」本身作为同步条件。
+
+
+def _spill_files(spill_dir) -> list[str]:
+    """当前 <data_dir>/tmp 下的 .spill 文件名（目录不存在 = 空列表）。"""
+    return sorted(p.name for p in spill_dir.glob("*.spill")) if spill_dir.is_dir() else []
+
+
+def _spill_dir_state(spill_dir) -> str:
+    """诊断用：暂存目录当前内容（目录不存在时如实说明）。"""
+    if not spill_dir.is_dir():
+        return "（未创建）"
+    return str(_spill_files(spill_dir))
+
+
+class _SecondAppendGate:
+    """测试装置：把「第二块正文的 AnswerBuffer.append 真的完成」变成事件。
+
+    为什么同步点不能设在 provider 重新进入 ``_pause(script, emitted=2)``：
+    ``AgentLoop._await_stream`` 用 ``_pump`` 任务把 ``adapter.stream`` 抽干进无界队列，
+    pump 可以先跑到 hold，而消费侧的 ``AnswerBuffer.append`` 可能还没开始（本机实测
+    pump 领先 21.5–30.8 ms，那一刻暂存文件还不存在）。所以信号只能落在**真实 append
+    完成之后**：那一刻暂存文件（若该落盘）已经 write + flush，断言与机器快慢无关。
+
+    ``delay_seconds`` 人为拖慢这一次追加（模拟 CI 机器上 Windows 的线程/文件系统变慢），
+    用来证明新断言不会在第二块处理完成之前提前执行。
+    """
+
+    def __init__(self, *, target_call: int = 2, delay_seconds: float = 0.0) -> None:
+        self.target_call = target_call
+        self.delay_seconds = delay_seconds
+        self.done = asyncio.Event()
+        self.calls = 0
+        self.completed_at: float | None = None
+
+    def install(self, monkeypatch, module, original) -> None:  # noqa: ANN001 - pytest fixture
+        """把包装器装到 AnswerBuffer.append 上；original 必须是未被包装的原函数。"""
+
+        async def _append_then_signal(buffer_self, text):
+            self.calls += 1
+            call = self.calls
+            if call == self.target_call and self.delay_seconds:
+                await asyncio.sleep(self.delay_seconds)
+            await original(buffer_self, text)
+            if call == self.target_call:
+                self.completed_at = asyncio.get_running_loop().time()
+                self.done.set()
+
+        monkeypatch.setattr(module.AnswerBuffer, "append", _append_then_signal)
+
+
+async def _wait_for_second_append(
+    gate: _SecondAppendGate, task, spill_dir, *, timeout: float = 10.0, old_wait: float = 0.25
+):
+    """有界等待第二块 append 完成；返回「旧的固定等待时长那一刻」的落盘状态。
+
+    返回值 True/False = 到 old_wait 时已/未出现 .spill；None = 在那之前 append 就完成了。
+    任务提前结束或等待超时都带诊断失败（不静默通过），且不以文件存在作为唤醒条件。
+    """
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    spill_at_old_wait: bool | None = None
+    while not gate.done.is_set():
+        if task.done():
+            detail = "已取消" if task.cancelled() else f"异常 {task.exception()!r}"
+            raise AssertionError(
+                f"任务在第二块正文 append 完成之前就结束了（{detail}）；"
+                f"append 已调用 {gate.calls} 次，暂存目录：{_spill_dir_state(spill_dir)}"
+            )
+        elapsed = loop.time() - started
+        if spill_at_old_wait is None and elapsed >= old_wait:
+            spill_at_old_wait = bool(_spill_files(spill_dir))
+        if elapsed > timeout:
+            raise AssertionError(
+                f"等待第二块正文 append 完成超时（{timeout:.1f}s）；"
+                f"append 已调用 {gate.calls} 次，暂存目录：{_spill_dir_state(spill_dir)}"
+            )
+        await asyncio.sleep(0.005)
+    return spill_at_old_wait
+
+
 async def test_undeclared_memory_limit_is_measured_in_utf8_bytes(tmp_path, monkeypatch):
     """缓冲上限按 **UTF-8 字节** 计量，超出部分落临时暂存（旧实现按字符数，中文差 3 倍）。"""
     monkeypatch.setenv("APPDATA", str(tmp_path))
@@ -1528,12 +1618,19 @@ async def test_undeclared_memory_limit_is_measured_in_utf8_bytes(tmp_path, monke
     bus = EventBus()
     loop = AgentLoop(adapter, _registry(), bus, turn_id="turn_1")
     spill_dir = tmp_path / "qio" / "tmp"
+    from agent.core import answer_buffer as buffer_module
+
+    original_append = buffer_module.AnswerBuffer.append
+    gate = _SecondAppendGate()
+    gate.install(monkeypatch, buffer_module, original_append)
     task = asyncio.create_task(loop.run("hi"))
     try:
-        await asyncio.sleep(0.3)  # provider 卡在 hold：暂存文件此刻应该已经在
-        assert not task.done()
+        # 等真实 append 完成（暂存已 write + flush），不用固定 sleep：CI 的 Windows
+        # 任务上 250–300 ms 可能还没轮到这次追加（P1-2）。
+        await _wait_for_second_append(gate, task, spill_dir)
+        assert not task.done(), "provider 还卡在 hold：任务不该在第二块处理完就结束"
         assert spill_dir.is_dir(), "超出内存上限的正文必须落到 <data_dir>/tmp 暂存"
-        assert list(spill_dir.glob("*.spill")), "暂存文件没有创建（上限按 UTF-8 字节算）"
+        assert _spill_files(spill_dir), "暂存文件没有创建（上限按 UTF-8 字节算）"
     finally:
         hold.set()
     result = await asyncio.wait_for(task, 5)
@@ -1604,8 +1701,17 @@ async def test_declaration_recognition_is_chunking_invariant():
 async def test_memory_threshold_boundaries_spill_only_beyond_the_byte_limit(
     tmp_path, monkeypatch, unit
 ):
-    """阈值前 / 等号 / 阈值后：只有 **UTF-8 字节数超过** 256 KiB 才落暂存。"""
+    """阈值前 / 等号 / 阈值后：只有 **UTF-8 字节数超过** 256 KiB 才落暂存。
+
+    同步点用 _SecondAppendGate（真实 AnswerBuffer.append 完成）而不是固定 sleep：
+    旧写法在 create_task 后 sleep(0.25)，CI 的 Windows 任务上第二块正文可能还没追加完，
+    [ascii] 阈值后（262,145 字节）的 .spill 断言因此误红（P1-2）。断言本身未放宽：
+    只有**严格超过**上限才允许出现暂存文件，且阈值前/等号/阈值后三组走同一条信号。
+    """
     monkeypatch.setenv("APPDATA", str(tmp_path))
+    from agent.core import answer_buffer as buffer_module
+
+    original_append = buffer_module.AnswerBuffer.append
     limit = 256 * 1024
     char, per_char = ("a", 1) if unit == "ascii" else ("汉", 3)
     equal_chars = limit // per_char  # ASCII 恰好等号；CJK 取「还放得下」的最大字符数
@@ -1621,10 +1727,14 @@ async def test_memory_threshold_boundaries_spill_only_beyond_the_byte_limit(
         )
         bus = EventBus()
         loop = AgentLoop(adapter, _registry(), bus, turn_id=f"turn_th_{unit}_{seq}")
+        gate = _SecondAppendGate()
+        gate.install(monkeypatch, buffer_module, original_append)
         task = asyncio.create_task(loop.run("hi"))
         try:
-            await asyncio.sleep(0.25)
-            spilled = bool(list(spill_dir.glob("*.spill")))
+            # 第二块正文真的被消费完（append 返回 = 暂存若该落盘就已 write + flush）再断言。
+            await _wait_for_second_append(gate, task, spill_dir)
+            assert not task.done(), (unit, label, "provider 还卡在 hold，任务不该结束")
+            spilled = bool(_spill_files(spill_dir))
             assert spilled is expect_spill, (
                 f"{unit} {label}：字节数 {len(answer.encode('utf-8'))} vs 上限 {limit}",
                 spilled,
@@ -1638,6 +1748,52 @@ async def test_memory_threshold_boundaries_spill_only_beyond_the_byte_limit(
         assert len(events) == 1 and events[0]["content"] == answer, (unit, label)
         assert events[0]["role_evidence"] == "undeclared_answer"
         assert not list(spill_dir.glob("*.spill")), (unit, label, "收尾后暂存未清理")
+
+
+async def test_spill_boundary_wait_does_not_depend_on_the_clock(tmp_path, monkeypatch):
+    """第二块正文被人为拖过旧的 250 ms 固定等待：新同步点仍等它，旧写法必然误判。
+
+    延迟发生在真实 AnswerBuffer.append 内部（模拟 CI 机器上 Windows 的线程/文件系统
+    变慢），不是把固定等待改长：250 ms 时暂存文件确实还不存在 —— 旧断言在那一刻会红；
+    append 完成（含暂存 write + flush）后暂存文件按字节边界如实在位。用来证明新断言
+    不会在第二块处理完成之前提前执行。
+    """
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    from agent.core import answer_buffer as buffer_module
+
+    original_append = buffer_module.AnswerBuffer.append
+    limit = 256 * 1024
+    answer = "a" * (limit + 1)  # 262,145 字节：严格超过上限，必须落盘
+    assert len(answer.encode("utf-8")) == limit + 1
+    hold = asyncio.Event()
+    adapter = FakeStreamAdapter(
+        [StreamScript(text_chunks=[answer[:1], answer[1:]], hold=hold, hold_after=2)]
+    )
+    bus = EventBus()
+    loop = AgentLoop(adapter, _registry(), bus, turn_id="turn_th_delay")
+    spill_dir = tmp_path / "qio" / "tmp"
+    gate = _SecondAppendGate(delay_seconds=0.4)
+    gate.install(monkeypatch, buffer_module, original_append)
+    started = asyncio.get_running_loop().time()
+    task = asyncio.create_task(loop.run("hi"))
+    try:
+        spill_at_old_wait = await _wait_for_second_append(gate, task, spill_dir)
+        # 旧的固定等待在 250 ms 检查：这一刻还没有暂存文件 —— 旧断言会在这里红
+        assert spill_at_old_wait is False, (
+            "250 ms 时不该已出现暂存文件（延迟发生在 append 内部）"
+        )
+        assert gate.completed_at is not None and gate.completed_at - started >= 0.3
+        assert _spill_files(spill_dir), "append 完成（含 write + flush）后必须已有落盘文件"
+        assert not task.done(), "provider 还卡在 hold，任务不该结束"
+    finally:
+        hold.set()
+    result = await asyncio.wait_for(task, 5)
+    assert result.final_content == answer
+    assert len(adapter.requests) == 1
+    events = _events(bus, "ASSISTANT")
+    assert len(events) == 1 and events[0]["content"] == answer
+    assert events[0]["role_evidence"] == "undeclared_answer"
+    assert not _spill_files(spill_dir), "收尾后暂存文件必须清理"
 
 
 async def test_spill_write_failure_is_reported_honestly(tmp_path, monkeypatch):
