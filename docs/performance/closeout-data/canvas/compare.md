@@ -1,4 +1,4 @@
-# QIO 0.3.8 Phase-1 B/T comparison (generated 2026-12-14T12:10:02.620Z)
+# QIO 0.3.8 Phase-1 B/T comparison (generated 2026-12-14T13:37:58.172Z)
 
 Targets: before=b after=t
 
@@ -102,6 +102,38 @@ wallMs = rounds[].wallMs (whole-round elapsed time). roundTaskMs = rounds[].metr
 | heapUsedMB | MB | 38.68 | 158.99 | 120.31 | -311.05% |
 | heapTotalMB | MB | 190.92 | 305.25 | 114.33 | -59.88% |
 | nodes | count | 35374 | 70711 | 35337 | -99.90% |
+| consoleErrors | count | 0 | 0 | 0 | null |
+
+### s1000x200  B(b)=a38594138cf043bfa043b7a9300ef6060af8fc84  T(t)=ced392506844faa039c879c328e9ff3cd1c23076  rounds=5/5  steps=0.1/0.1
+
+| metric | unit | B | T | delta (T-B) | reduction |
+|---|---|---:|---:|---:|---:|
+| wallMs | ms | 663282 | 17127 | -646155 | 97.42% |
+| roundTaskMs | ms | 662191.493 | 15941.793 | -646249.7 | 97.59% |
+| roundScriptMs | ms | 656.275 | 588.389 | -67.886 | 10.34% |
+| mountStableMs | ms | 25094.4 | 1154.7 | -23939.7 | 95.40% |
+| mountRenderSyncMs | ms | 12897.7 | 932.6 | -11965.1 | 92.77% |
+| mountScriptMs | ms | 15.06 | 14.17 | -0.89 | 5.92% |
+| mountLayoutMs | ms | 57.01 | 56.37 | -0.65 | 1.13% |
+| dragCardScriptMs | ms | 260.78 | 263.08 | 2.3 | -0.88% |
+| dragGroupScriptMs | ms | 182.62 | 120.94 | -61.68 | 33.78% |
+| zoomScriptMs | ms | 5.37 | 3.59 | -1.78 | 33.14% |
+| boxSelectScriptMs | ms | 194.12 | 175.38 | -18.74 | 9.66% |
+| dragCardP95 | ms | 27450 | 1050 | -26400 | 96.17% |
+| dragGroupP95 | ms | 14005.8 | 816.7 | -13189.1 | 94.17% |
+| zoomP95 | ms | 26524.5 | 191.8 | -26332.7 | 99.28% |
+| boxSelectP95 | ms | 28184.7 | 883.4 | -27301.3 | 96.87% |
+| allP95 | ms | 26676.3 | 708.3 | -25968 | 97.34% |
+| allMaxFrameMs | ms | 28541.6 | 1149.9 | -27391.7 | 95.97% |
+| dragCardSlow33 | ratio | 0.75 | 0.86 | 0.11 | -14.29% |
+| dragGroupSlow33 | ratio | 0.46 | 0.32 | -0.15 | 31.58% |
+| zoomSlow33 | ratio | 0.35 | 0.38 | 0.02 | -6.25% |
+| boxSelectSlow33 | ratio | 0.55 | 0.48 | -0.07 | 12.00% |
+| allSlow33 | ratio | 0.23 | 0.17 | -0.06 | 25.18% |
+| longTaskTotalMs | ms | 661353 | 15228 | -646125 | 97.70% |
+| heapUsedMB | MB | 124.23 | 443.46 | 319.22 | -256.96% |
+| heapTotalMB | MB | 193.33 | 503.19 | 309.86 | -160.28% |
+| nodes | count | 65683 | 131325 | 65642 | -99.94% |
 | consoleErrors | count | 0 | 0 | 0 | null |
 
 ## Template counts (per parent render; separately sampled)
