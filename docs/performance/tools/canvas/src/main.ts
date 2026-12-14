@@ -498,6 +498,7 @@ function locateDragCard(): PhaseTarget {
         meta: {
           cardId,
           delta: DRAG_CARD_DELTA,
+          steps: scaledSteps(12, 3),
           scale: currentScale(),
           hit: hitInfo(element),
           domRect: rectInfo(item.rect),
@@ -565,6 +566,7 @@ function locateDragGroup(): PhaseTarget {
         meta: {
           groupId,
           delta: DRAG_GROUP_DELTA,
+          steps: scaledSteps(10, 3),
           scale: currentScale(),
           hit: hitInfo(element),
           domRect: rectInfo(item.rect),
@@ -597,7 +599,7 @@ function locateZoom(): PhaseTarget {
       skipped: false,
       ok: true,
       point,
-      meta: { hit: hitInfo(element), steps: scaledSteps(10, 4), initialScale: transform.scale, surface: transform },
+      meta: { hit: hitInfo(element), steps: scaledSteps(10, 3), wheelEvents: scaledSteps(10, 3) * 2, initialScale: transform.scale, surface: transform },
       before: { scale: transform.scale, surface: transform },
     };
   }
@@ -635,7 +637,7 @@ function locateBoxSelect(): PhaseTarget {
     ok: true,
     point: best.point,
     end,
-    meta: { expectedCardsInRect: best.cards, hit: hitInfo(hitAt(best.point)), scale: currentScale() },
+    meta: { expectedCardsInRect: best.cards, hit: hitInfo(hitAt(best.point)), scale: currentScale(), selectionSteps: scaledSteps(12, 3) },
     before: { selection: currentSelection(), selectedDom: host.querySelectorAll('[data-im="card"].selected').length },
   };
 }
@@ -675,7 +677,7 @@ function locateMultiDrag(): PhaseTarget {
         ok: true,
         point,
         end: { x: point.x + DRAG_MULTI_DELTA.dx, y: point.y + DRAG_MULTI_DELTA.dy },
-        meta: { cardId, delta: DRAG_MULTI_DELTA, scale: currentScale(), hit: hitInfo(hit), selectionSize: selection.length, sourceGroupId },
+        meta: { cardId, delta: DRAG_MULTI_DELTA, steps: scaledSteps(10, 3), scale: currentScale(), hit: hitInfo(hit), selectionSize: selection.length, sourceGroupId },
         before: { cardId, x: state.x, y: state.y, rect: rectInfo(rect), selection, members, sourceGroupId },
       };
     }
@@ -776,6 +778,7 @@ function finishDragCard(pending: PendingPhase, durationMs: number): Record<strin
     point: pending.target.point,
     end: pending.target.end,
     hit: pending.target.meta?.hit ?? null,
+    steps: pending.target.meta?.steps ?? null,
     scale,
     before: { x: before.x, y: before.y, w: before.w, h: before.h, rect: before.rect },
     after: card ? { x: card.x, y: card.y, w: card.w, h: card.h, rect: afterRect } : null,
@@ -819,6 +822,7 @@ function finishDragGroup(pending: PendingPhase, durationMs: number): Record<stri
     end: pending.target.end,
     hit: pending.target.meta?.hit ?? null,
     usedDragHandle: pending.target.meta?.usedDragHandle ?? null,
+    steps: pending.target.meta?.steps ?? null,
     scale,
     before: { x: before.x, y: before.y, w: before.w, h: before.h, rect: pending.target.meta?.groupRect ?? null, members: beforeMembers },
     after: group ? { x: group.x, y: group.y, w: group.w, h: group.h, rect: afterRect } : null,
@@ -848,6 +852,7 @@ function finishZoom(pending: PendingPhase, durationMs: number): Record<string, u
     point: pending.target.point,
     hit: pending.target.meta?.hit ?? null,
     steps: pending.target.meta?.steps ?? null,
+    wheelEvents: pending.target.meta?.wheelEvents ?? null,
     before: { scale: initial, surface: before.surface ?? null },
     after: { scale: finalScale, surface: surfaceTransform() },
     minScale,
@@ -929,6 +934,7 @@ function finishBoxSelect(pending: PendingPhase, durationMs: number): Record<stri
       point: multi.point,
       end: multi.end,
       hit: multi.meta?.hit ?? null,
+      steps: multi.meta?.steps ?? null,
       scale,
       moved,
       requested: expected,
@@ -950,6 +956,7 @@ function finishBoxSelect(pending: PendingPhase, durationMs: number): Record<stri
     point: pending.target.point,
     end: pending.target.end,
     hit: pending.target.meta?.hit ?? null,
+    selectionSteps: pending.target.meta?.selectionSteps ?? null,
     expectedCardsInRect,
     selectionStepCount,
     selectionBefore,

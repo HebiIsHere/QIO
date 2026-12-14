@@ -93,6 +93,12 @@ if (canvas.target.b && canvas.target.c) {
     ["zoomSlow33", "ratio"], ["boxSelectSlow33", "ratio"], ["allSlow33", "ratio"],
     ["longTaskTotalMs", "ms"], ["heapUsedMB", "MB"], ["heapTotalMB", "MB"], ["nodes", "count"], ["consoleErrors", "count"],
   ];
+  // A scenario measured on one side only is a missing input, not a row to skip silently.
+  for (const scenario of canvasScenarios) {
+    const inB = Boolean(canvas.target.b.scenarios[scenario]);
+    const inC = Boolean(canvas.target.c.scenarios[scenario]);
+    if (inB !== inC) missing.push("canvas/" + scenario + (inB ? " (only in b)" : " (only in c)"));
+  }
   for (const scenario of canvasScenarios) {
     const bSummary = canvas.target.b.scenarios[scenario];
     const cSummary = canvas.target.c.scenarios[scenario];
@@ -113,6 +119,12 @@ if (canvas.target.b && canvas.target.c) {
       rows,
       traceRows,
     });
+  }
+  // Both sides have a summary but no scenario was measured on both: nothing is comparable.
+  if (!canvas.tables.length) {
+    const bHasAny = Object.keys(canvas.target.b.scenarios).length > 0;
+    const cHasAny = Object.keys(canvas.target.c.scenarios).length > 0;
+    if (bHasAny && cHasAny) missing.push("canvas/scenarios (no scenario measured by both targets)");
   }
 }
 
