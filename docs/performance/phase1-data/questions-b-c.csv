@@ -1,0 +1,12 @@
+scenario,b_pending_get,c_pending_get,b_max_concurrent,c_max_concurrent,b_stable_ms,c_stable_ms,b_final_group,c_final_group,b_visible,c_visible
+single-questions-changed,2,1,1,1,0.4,0.3,qgrp_new,qgrp_new,true,true
+after-300-display-events,1,1,1,1,1,2.8,qgrp_new,qgrp_new,true,true
+unrelated-event,0,0,0,0,0,0,,,false,false
+change-while-first-read-in-flight,2,2,1,1,215.9,186.6,qgrp_new,qgrp_new,true,true
+resync-buffered-question-change,2,1,1,1,97.3,90.2,qgrp_new,qgrp_new,true,true
+reconnect,1,1,1,1,0.6,0.4,qgrp_new,qgrp_new,true,true
+resync-buffer-overflow-drops-question-change,0,1,0,1,0,215.3,,qgrp_new,false,true
+read-failure-then-recovery,4,2,1,1,144.4,136.8,qgrp_new,qgrp_new,true,true
+resync-failure-keeps-existing-questions,0,0,0,0,0,0,qgrp_keep,qgrp_keep,true,true
+collapse-then-same-group-refresh,4,2,1,1,102,91.4,qgrp_new,qgrp_new,true,true
+event-layer-only,1,1,1,1,4.9,5.4,qgrp_new,qgrp_new,false,false

@@ -188,6 +188,13 @@ Agent Runtime 自身的状态机在 `agent/core/loop.py`：
 权重集中在 `agent/services/params.py::RETRIEVAL`（`RetrievalConfig` 的默认值直接取自它，不再各写一份）。
 话题判定同理只有一个入口：`agent/services/affinity.py::classify`，由 `services/predict.py` 提供 owner 证据。
 
+话题指纹（first hop）有两个入口，数据口径相同：单话题 `TopicService.fingerprint(topic_id)`（轻量路径，
+不反查全库）与批量 `TopicService.list_topic_fingerprint_pairs()`（一次话题列表 + 一次片段活动时间 +
+一次窗口排名查询，SQL 次数不随话题数增长，同时带出 `Node.meta` 供判断已结束话题）。
+`Retriever.search()` 在**单次**查询内按需加载这一份批量指纹：默认排序权重 `affinity_weight == 0`
+且候选生成不需要推断提示时不读指纹；非零亲和或改写/扩展需要时只读一次，并在亲和评分与改写之间复用。
+不引入跨轮/进程级缓存，改库后下一次查询即看到最新数据。
+
 预算模型（`TokenBudgetPlanner`）不是「上下文窗口 × 固定比例」：
 
 ```

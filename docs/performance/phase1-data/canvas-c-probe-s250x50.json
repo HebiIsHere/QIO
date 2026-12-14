@@ -1,0 +1,108 @@
+{
+  "scenario": "s250x50",
+  "target": "c",
+  "prep": {
+    "cards": 250,
+    "groups": 50,
+    "links": 83,
+    "boardId": "harness-s250x50",
+    "mode": "probe",
+    "dpr": 1,
+    "viewport": [
+      1600,
+      900
+    ]
+  },
+  "probe": {
+    "scenario": "s250x50",
+    "mount": {
+      "mountStableMs": 422.10000002384186,
+      "mountRenderSyncMs": 298.10000002384186,
+      "mountToFirstFrameMs": 8.500000095367454,
+      "mountAfterRenderStableMs": 124,
+      "stableFrames": 3,
+      "stableTimedOut": false,
+      "domCards": 250,
+      "expectCards": 250,
+      "mountedAt": 568.6999999284744,
+      "firstFrameAt": 279.1
+    },
+    "domCards": 250,
+    "expectedCards": 250,
+    "groups": 50,
+    "snapshots": {
+      "afterMount": {
+        "filterCalls": 1,
+        "callbackRuns": 50,
+        "mapCalls": 1,
+        "sites": {
+          "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at watch.immediate (http://127.0.0.1:64596/assets/index-_g13Uocu.js:62877:37)": {
+            "calls": 1,
+            "callbacks": 50,
+            "sample": "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at watch.immediate (http://127.0.0.1:64596/assets/index-_g13Uocu.js:62877:37)"
+          }
+        }
+      },
+      "afterSelection": {
+        "filterCalls": 4,
+        "callbackRuns": 200,
+        "mapCalls": 2,
+        "sites": {
+          "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at watch.immediate (http://127.0.0.1:64596/assets/index-_g13Uocu.js:62877:37)": {
+            "calls": 2,
+            "callbacks": 100,
+            "sample": "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at watch.immediate (http://127.0.0.1:64596/assets/index-_g13Uocu.js:62877:37)"
+          },
+          "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at ComputedRefImpl.fn (http://127.0.0.1:64596/assets/index-_g13Uocu.js:54657:29)": {
+            "calls": 1,
+            "callbacks": 50,
+            "sample": "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at ComputedRefImpl.fn (http://127.0.0.1:64596/assets/index-_g13Uocu.js:54657:29)"
+          },
+          "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at ComputedRefImpl.fn (http://127.0.0.1:64596/assets/index-_g13Uocu.js:54668:29)": {
+            "calls": 1,
+            "callbacks": 50,
+            "sample": "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at ComputedRefImpl.fn (http://127.0.0.1:64596/assets/index-_g13Uocu.js:54668:29)"
+          }
+        }
+      },
+      "afterSelection2": {
+        "filterCalls": 6,
+        "callbackRuns": 300,
+        "mapCalls": 3,
+        "sites": {
+          "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at watch.immediate (http://127.0.0.1:64596/assets/index-_g13Uocu.js:62877:37)": {
+            "calls": 3,
+            "callbacks": 150,
+            "sample": "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at watch.immediate (http://127.0.0.1:64596/assets/index-_g13Uocu.js:62877:37)"
+          },
+          "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at ComputedRefImpl.fn (http://127.0.0.1:64596/assets/index-_g13Uocu.js:54657:29)": {
+            "calls": 2,
+            "callbacks": 100,
+            "sample": "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at ComputedRefImpl.fn (http://127.0.0.1:64596/assets/index-_g13Uocu.js:54657:29)"
+          },
+          "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at ComputedRefImpl.fn (http://127.0.0.1:64596/assets/index-_g13Uocu.js:54668:29)": {
+            "calls": 1,
+            "callbacks": 50,
+            "sample": "at apply (http://127.0.0.1:64596/assets/index-_g13Uocu.js:1057:30) <- at Proxy.filter (http://127.0.0.1:64596/assets/index-_g13Uocu.js:943:12) <- at ComputedRefImpl.fn (http://127.0.0.1:64596/assets/index-_g13Uocu.js:54668:29)"
+          }
+        }
+      }
+    },
+    "frameStats": {
+      "probeRender": {
+        "samples": 5,
+        "mean": 43.1,
+        "p50": 39,
+        "p95": 116.69999999999993,
+        "p99": 116.69999999999993,
+        "max": 116.69999999999993,
+        "slow33Ratio": 0.6,
+        "slow50Ratio": 0.2,
+        "longFrameCount": 3
+      }
+    },
+    "consoleErrorCount": 0,
+    "consoleErrors": []
+  },
+  "capturedAt": "2026-12-13T18:48:25.273Z"
+}

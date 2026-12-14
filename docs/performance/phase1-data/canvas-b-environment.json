@@ -1,0 +1,390 @@
+{
+  "edgeVersion": {
+    "Browser": "Edg/159.0.4402.55",
+    "File-Path-Style": "windows",
+    "Protocol-Version": "1.3",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+    "V8-Version": "15.9.17.4",
+    "WebKit-Version": "537.36 (@981554cd2b984e60274c04ab7a6cbaaa34d644c7)",
+    "webSocketDebuggerUrl": "ws://127.0.0.1:52609/devtools/browser/9a2a97d0-d29f-4129-8b6f-233943b2a345"
+  },
+  "pageEnv": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+    "platform": "Win32",
+    "hardwareConcurrency": 16,
+    "deviceMemory": null,
+    "dpr": 1,
+    "innerWidth": 1600,
+    "innerHeight": 900,
+    "screen": [
+      800,
+      600
+    ],
+    "webglVendor": "Google Inc. (Intel)",
+    "webglRenderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "timezone": "Asia/Shanghai"
+  },
+  "os": {
+    "platform": "win32",
+    "release": "10.0.26200",
+    "arch": "x64",
+    "cpus": 16,
+    "totalMemMB": 32253,
+    "hostname": "admin"
+  },
+  "headless": true,
+  "node": "v24.11.1",
+  "target": {
+    "target": "b",
+    "worktree": "D:\\qio-dev\\worktrees\\qio-p1-B",
+    "frontend": "frontend",
+    "src": "D:\\qio-dev\\worktrees\\qio-p1-B\\frontend\\src",
+    "git": {
+      "sha": "a38594138cf043bfa043b7a9300ef6060af8fc84",
+      "branch": "HEAD",
+      "headMessage": "a3859413 test(interactive): 收紧 R25 断言为恰好 3 次且不得发第 4 次补读",
+      "dirty": false,
+      "status": []
+    },
+    "preparedAt": "2026-12-13T18:10:06.274Z",
+    "builds": {
+      "perf": {
+        "outDir": "D:\\qio-dev\\_qio038-phase1\\verify\\canvas\\targets\\b\\dist-perf",
+        "durationMs": 12125,
+        "files": [
+          {
+            "path": "assets/app-dr5Mr74n.js",
+            "bytes": 1372
+          },
+          {
+            "path": "assets/BoardTopicTransition-CvkDNhEI.css",
+            "bytes": 2175
+          },
+          {
+            "path": "assets/BoardTopicTransition-DNswpdUW.js",
+            "bytes": 19034
+          },
+          {
+            "path": "assets/browseSession-BXsP76GW.js",
+            "bytes": 398575
+          },
+          {
+            "path": "assets/code-CXXsmyFe.js",
+            "bytes": 1208
+          },
+          {
+            "path": "assets/ConversationView-frzh8pS1.css",
+            "bytes": 30348
+          },
+          {
+            "path": "assets/ConversationView-ydYeypLn.js",
+            "bytes": 80698
+          },
+          {
+            "path": "assets/core-DhEqZVGG.js",
+            "bytes": 2441
+          },
+          {
+            "path": "assets/DebugView-BHyy6AVw.js",
+            "bytes": 5633
+          },
+          {
+            "path": "assets/DebugView-m3M3TCHf.css",
+            "bytes": 3516
+          },
+          {
+            "path": "assets/docx-j0ZKjAgn.js",
+            "bytes": 1244
+          },
+          {
+            "path": "assets/event-BK_86lmQ.js",
+            "bytes": 1407
+          },
+          {
+            "path": "assets/globalIssues-7SAO2XKG.css",
+            "bytes": 1981
+          },
+          {
+            "path": "assets/globalIssues-DfFB6d19.js",
+            "bytes": 17045
+          },
+          {
+            "path": "assets/image-DNK7xb7J.js",
+            "bytes": 625
+          },
+          {
+            "path": "assets/index-BDnttWMh.css",
+            "bytes": 79803
+          },
+          {
+            "path": "assets/index-BtxZ4G-N.js",
+            "bytes": 1076737
+          },
+          {
+            "path": "assets/index-C6vaIspU.js",
+            "bytes": 1067
+          },
+          {
+            "path": "assets/index-yW3ljqrP.js",
+            "bytes": 192
+          },
+          {
+            "path": "assets/InteractiveView-BRoJs3Cs.js",
+            "bytes": 175485
+          },
+          {
+            "path": "assets/InteractiveView-w-wh5w-u.css",
+            "bytes": 74767
+          },
+          {
+            "path": "assets/markdown-Svu1hird.js",
+            "bytes": 160
+          },
+          {
+            "path": "assets/modelCatalog-gCM1PfNA.js",
+            "bytes": 5976
+          },
+          {
+            "path": "assets/pdf-B-56WX36.js",
+            "bytes": 474511
+          },
+          {
+            "path": "assets/pdf-DTbpIQci.js",
+            "bytes": 2068
+          },
+          {
+            "path": "assets/pdf.worker.min-CjEcRF4W.mjs",
+            "bytes": 1264342
+          },
+          {
+            "path": "assets/PlanetView-BOC9UGYX.js",
+            "bytes": 162098
+          },
+          {
+            "path": "assets/PlanetView-iEXBwamZ.css",
+            "bytes": 54005
+          },
+          {
+            "path": "assets/pptx-Cqz_RbRP.js",
+            "bytes": 811
+          },
+          {
+            "path": "assets/QInput-DK1evtNJ.css",
+            "bytes": 577
+          },
+          {
+            "path": "assets/QInput.vue_vue_type_script_setup_true_lang-LwTq31IG.js",
+            "bytes": 3850
+          },
+          {
+            "path": "assets/SettingsView-DAVTxl6A.js",
+            "bytes": 465283
+          },
+          {
+            "path": "assets/SettingsView-DKX0NF4_.css",
+            "bytes": 55327
+          },
+          {
+            "path": "assets/topicData-DHFfnDHu.js",
+            "bytes": 166443
+          },
+          {
+            "path": "assets/UnifiedApprovalLayer-B027vAn6.css",
+            "bytes": 115982
+          },
+          {
+            "path": "assets/UnifiedApprovalLayer-CtLmgSy_.js",
+            "bytes": 309759
+          },
+          {
+            "path": "assets/webview-CJ9yQuyy.js",
+            "bytes": 15712
+          },
+          {
+            "path": "assets/xlsx-B3ywrx6T.js",
+            "bytes": 1716
+          },
+          {
+            "path": "index.html",
+            "bytes": 775
+          }
+        ],
+        "totalBytes": 5074748
+      },
+      "probe": {
+        "outDir": "D:\\qio-dev\\_qio038-phase1\\verify\\canvas\\targets\\b\\dist-probe",
+        "durationMs": 12334,
+        "files": [
+          {
+            "path": "assets/app-Jpiqw_eA.js",
+            "bytes": 1906
+          },
+          {
+            "path": "assets/BoardTopicTransition-BsJbCkRn.js",
+            "bytes": 41766
+          },
+          {
+            "path": "assets/BoardTopicTransition-Cj7xoRl3.css",
+            "bytes": 3475
+          },
+          {
+            "path": "assets/browseSession-DOLPC3Nu.js",
+            "bytes": 682790
+          },
+          {
+            "path": "assets/code-Cpr5-1pW.js",
+            "bytes": 1790
+          },
+          {
+            "path": "assets/ConversationView-DqgOkVQQ.js",
+            "bytes": 169757
+          },
+          {
+            "path": "assets/ConversationView-sUEDxXuu.css",
+            "bytes": 42334
+          },
+          {
+            "path": "assets/core-Bo9SoPMG.js",
+            "bytes": 5687
+          },
+          {
+            "path": "assets/DebugView-DH2qXgwD.css",
+            "bytes": 4904
+          },
+          {
+            "path": "assets/DebugView-DRc9giKs.js",
+            "bytes": 13125
+          },
+          {
+            "path": "assets/docx-CR32PBmy.js",
+            "bytes": 2364
+          },
+          {
+            "path": "assets/event-BSrVMye_.js",
+            "bytes": 2329
+          },
+          {
+            "path": "assets/globalIssues-BDcSMeBv.css",
+            "bytes": 2784
+          },
+          {
+            "path": "assets/globalIssues-BJG1p0jp.js",
+            "bytes": 39774
+          },
+          {
+            "path": "assets/image-SoO3G-v-.js",
+            "bytes": 2267
+          },
+          {
+            "path": "assets/index-BBtaTmS_.css",
+            "bytes": 132243
+          },
+          {
+            "path": "assets/index-CQusmB6n.js",
+            "bytes": 2439562
+          },
+          {
+            "path": "assets/index-Djh9xaba.js",
+            "bytes": 231
+          },
+          {
+            "path": "assets/index-xLfELKtb.js",
+            "bytes": 2517
+          },
+          {
+            "path": "assets/InteractiveView-CBDgo0BC.css",
+            "bytes": 115002
+          },
+          {
+            "path": "assets/InteractiveView-DXFvNzs-.js",
+            "bytes": 369238
+          },
+          {
+            "path": "assets/markdown-Bmj6KG-X.js",
+            "bytes": 165
+          },
+          {
+            "path": "assets/modelCatalog-DdIuBc06.js",
+            "bytes": 10534
+          },
+          {
+            "path": "assets/pdf-B0BrN1tv.js",
+            "bytes": 4171
+          },
+          {
+            "path": "assets/pdf-De7nmT-B.js",
+            "bytes": 978719
+          },
+          {
+            "path": "assets/pdf.worker.min-CjEcRF4W.mjs",
+            "bytes": 1264342
+          },
+          {
+            "path": "assets/PlanetView-BbLaXO4W.css",
+            "bytes": 76075
+          },
+          {
+            "path": "assets/PlanetView-BbR8ZHWj.js",
+            "bytes": 355279
+          },
+          {
+            "path": "assets/pptx-DBykuP7Y.js",
+            "bytes": 1510
+          },
+          {
+            "path": "assets/QInput-CjV3BHk9.css",
+            "bytes": 1228
+          },
+          {
+            "path": "assets/QInput.vue_vue_type_script_setup_true_lang-DHNW8GbS.js",
+            "bytes": 7663
+          },
+          {
+            "path": "assets/SettingsView-beUXbMAe.js",
+            "bytes": 662242
+          },
+          {
+            "path": "assets/SettingsView-DrMFso6g.css",
+            "bytes": 78200
+          },
+          {
+            "path": "assets/topicData-aPy9eZvO.js",
+            "bytes": 505160
+          },
+          {
+            "path": "assets/UnifiedApprovalLayer-CQM7Wa-2.css",
+            "bytes": 159418
+          },
+          {
+            "path": "assets/UnifiedApprovalLayer-DYHKc1dR.js",
+            "bytes": 663629
+          },
+          {
+            "path": "assets/webview-B4zQZs9K.js",
+            "bytes": 74431
+          },
+          {
+            "path": "assets/xlsx-e4QpkqG5.js",
+            "bytes": 3156
+          },
+          {
+            "path": "index.html",
+            "bytes": 775
+          }
+        ],
+        "totalBytes": 8922542
+      }
+    }
+  },
+  "measurement": {
+    "measuredRounds": 5,
+    "stepsScale": 1,
+    "headless": true,
+    "trace": false,
+    "profile": true
+  },
+  "harness": {
+    "dist": "canvas\\targets\\b\\dist-perf",
+    "baseUrl": "http://127.0.0.1:52608/index.html"
+  }
+}

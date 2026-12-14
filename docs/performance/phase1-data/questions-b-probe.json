@@ -1,0 +1,781 @@
+{
+  "target": "b",
+  "worktree": "D:\\qio-dev\\worktrees\\qio-p1-B",
+  "shaBefore": "a38594138cf043bfa043b7a9300ef6060af8fc84",
+  "shaAfter": "a38594138cf043bfa043b7a9300ef6060af8fc84",
+  "repeat": 5,
+  "fromRef": "b4915067",
+  "copiedFiles": [
+    "src/__tests__/qio038-questions-refresh-probe.spec.ts",
+    "src/__tests__/helpers/qio038QuestionsHarness.ts",
+    "src/__tests__/helpers/qio038QuestionsScenarios.ts"
+  ],
+  "files": [
+    {
+      "path": "src/__tests__/qio038-questions-refresh-probe.spec.ts",
+      "sha256": "c1a29a7141390a3c9ddc7d7b57775a1ab1c58169abf87f2c0024c20f3bd08e8a",
+      "bytes": 7313
+    },
+    {
+      "path": "src/__tests__/helpers/qio038QuestionsHarness.ts",
+      "sha256": "46b930c7dda4f408cef3afa708ddc09224ee9cfe46deeee78ebfda664d0b4bc7",
+      "bytes": 16385
+    },
+    {
+      "path": "src/__tests__/helpers/qio038QuestionsScenarios.ts",
+      "sha256": "5b0f10364db7f01a629ef368c8518f8f8f0c8139d88f39fb858ef8c667e83940",
+      "bytes": 17939
+    }
+  ],
+  "exitCode": 0,
+  "probeParsed": true,
+  "probe": {
+    "repeat": 5,
+    "rows": [
+      {
+        "scenario": "single-questions-changed",
+        "description": "单条 QUESTIONS_CHANGED（列表很短）",
+        "repeat": 5,
+        "samples": [
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 3.6,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 5.6,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 0.3,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 0.4,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 0.3,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          }
+        ],
+        "medianEventToStableMs": 0.4,
+        "pendingGetDelta": 2,
+        "maxConcurrentPendingGets": 1,
+        "finalGroupId": "qgrp_new",
+        "visible": true,
+        "expected": {
+          "pendingGetDelta": 1,
+          "finalGroupId": "qgrp_new",
+          "visible": true
+        },
+        "checks": {}
+      },
+      {
+        "scenario": "after-300-display-events",
+        "description": "展示列表已有 300 条事件后再发一条问题变化",
+        "repeat": 5,
+        "samples": [
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 1.3,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 11,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 0.9,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 1,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 0.7,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          }
+        ],
+        "medianEventToStableMs": 1,
+        "pendingGetDelta": 1,
+        "maxConcurrentPendingGets": 1,
+        "finalGroupId": "qgrp_new",
+        "visible": true,
+        "expected": {
+          "pendingGetDelta": 1,
+          "finalGroupId": "qgrp_new",
+          "visible": true
+        },
+        "checks": {
+          "displayEventsBefore": 300,
+          "pendingGetBeforeChange": 0
+        }
+      },
+      {
+        "scenario": "unrelated-event",
+        "description": "普通无关事件（WARNING）",
+        "repeat": 5,
+        "samples": [
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "",
+            "visible": false,
+            "blocked": false,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "",
+            "visible": false,
+            "blocked": false,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "",
+            "visible": false,
+            "blocked": false,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "",
+            "visible": false,
+            "blocked": false,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "",
+            "visible": false,
+            "blocked": false,
+            "lastError": null
+          }
+        ],
+        "medianEventToStableMs": 0,
+        "pendingGetDelta": 0,
+        "maxConcurrentPendingGets": 0,
+        "finalGroupId": "",
+        "visible": false,
+        "expected": {
+          "pendingGetDelta": 0,
+          "finalGroupId": "",
+          "visible": false
+        },
+        "checks": {}
+      },
+      {
+        "scenario": "change-while-first-read-in-flight",
+        "description": "首次读取未完成时又发生真实变化",
+        "repeat": 5,
+        "samples": [
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 219.1,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 225.7,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 205.5,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 184.8,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 215.9,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          }
+        ],
+        "medianEventToStableMs": 215.9,
+        "pendingGetDelta": 2,
+        "maxConcurrentPendingGets": 1,
+        "finalGroupId": "qgrp_new",
+        "visible": true,
+        "expected": {
+          "pendingGetDelta": 2,
+          "finalGroupId": "qgrp_new",
+          "visible": true
+        },
+        "checks": {
+          "callsWhileFirstReadInFlight": 1,
+          "maxConcurrentWhileFirstReadInFlight": 1,
+          "callsAfterFirstReadSettled": 2,
+          "groupAfterFirstReadSettled": "qgrp_old",
+          "maxConcurrentAfterFirstReadSettled": 1,
+          "groupAfterSecondReadSettled": "qgrp_new"
+        }
+      },
+      {
+        "scenario": "resync-buffered-question-change",
+        "description": "连接保持时 RESYNC：同步期间的问题变化在快照后按序重放",
+        "repeat": 5,
+        "samples": [
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 105,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 91.5,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 97.3,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 95.9,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 2,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 127.2,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          }
+        ],
+        "medianEventToStableMs": 97.3,
+        "pendingGetDelta": 2,
+        "maxConcurrentPendingGets": 1,
+        "finalGroupId": "qgrp_new",
+        "visible": true,
+        "expected": {
+          "pendingGetDelta": 1,
+          "finalGroupId": "qgrp_new",
+          "visible": true
+        },
+        "checks": {
+          "bufferedQuestionEvents": 1,
+          "droppedWhileBuffered": 0
+        }
+      },
+      {
+        "scenario": "reconnect",
+        "description": "断线重连（连接保持期间没有缓冲事件）",
+        "repeat": 5,
+        "samples": [
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 0.4,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 1,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 0.5,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 1.1,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 0.6,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          }
+        ],
+        "medianEventToStableMs": 0.6,
+        "pendingGetDelta": 1,
+        "maxConcurrentPendingGets": 1,
+        "finalGroupId": "qgrp_new",
+        "visible": true,
+        "expected": {
+          "pendingGetDelta": 1,
+          "finalGroupId": "qgrp_new",
+          "visible": true
+        },
+        "checks": {
+          "connectedAfterBreak": false
+        }
+      },
+      {
+        "scenario": "resync-buffer-overflow-drops-question-change",
+        "description": "恢复缓冲超过 500 条，早期 QUESTIONS_CHANGED 被淘汰",
+        "repeat": 5,
+        "samples": [
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "",
+            "visible": false,
+            "blocked": false,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "",
+            "visible": false,
+            "blocked": false,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "",
+            "visible": false,
+            "blocked": false,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "",
+            "visible": false,
+            "blocked": false,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "",
+            "visible": false,
+            "blocked": false,
+            "lastError": null
+          }
+        ],
+        "medianEventToStableMs": 0,
+        "pendingGetDelta": 0,
+        "maxConcurrentPendingGets": 0,
+        "finalGroupId": "",
+        "visible": false,
+        "expected": {
+          "pendingGetDelta": 1,
+          "finalGroupId": "qgrp_new",
+          "visible": true
+        },
+        "checks": {
+          "bufferLimit": 500,
+          "floodEvents": 505,
+          "questionSurvivedBuffer": false,
+          "bufferedEvents": 500,
+          "droppedWhileBuffered": 6,
+          "scheduleAnotherRound": true
+        }
+      },
+      {
+        "scenario": "read-failure-then-recovery",
+        "description": "读取失败后下一次真实变化恢复",
+        "repeat": 5,
+        "samples": [
+          {
+            "pendingGetDelta": 4,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 116.1,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 4,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 148,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 4,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 144.4,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 4,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 144.6,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 4,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 142.6,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          }
+        ],
+        "medianEventToStableMs": 144.4,
+        "pendingGetDelta": 4,
+        "maxConcurrentPendingGets": 1,
+        "finalGroupId": "qgrp_new",
+        "visible": true,
+        "expected": {
+          "pendingGetDelta": 2,
+          "finalGroupId": "qgrp_new",
+          "visible": true
+        },
+        "checks": {
+          "callsAfterFailure": 2,
+          "groupAfterFailure": "",
+          "lastErrorAfterFailure": null,
+          "callsAfterRecovery": 4,
+          "lastErrorAfterRecovery": null
+        }
+      },
+      {
+        "scenario": "resync-failure-keeps-existing-questions",
+        "description": "恢复失败（快照读不到）不补读、也不清空已有的待答问题",
+        "repeat": 5,
+        "samples": [
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "qgrp_keep",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "qgrp_keep",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "qgrp_keep",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "qgrp_keep",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 0,
+            "maxConcurrentPendingGets": 0,
+            "eventToStableMs": 0,
+            "finalGroupId": "qgrp_keep",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          }
+        ],
+        "medianEventToStableMs": 0,
+        "pendingGetDelta": 0,
+        "maxConcurrentPendingGets": 0,
+        "finalGroupId": "qgrp_keep",
+        "visible": true,
+        "expected": {
+          "pendingGetDelta": 0,
+          "finalGroupId": "qgrp_keep",
+          "visible": true
+        },
+        "checks": {
+          "groupBeforeFailure": "qgrp_keep",
+          "visibleBeforeFailure": true,
+          "callsBeforeMark": 2,
+          "questionSurvivedBuffer": false,
+          "callsAfterFailedRestore": 2,
+          "groupAfterFailedRestore": "qgrp_keep"
+        }
+      },
+      {
+        "scenario": "collapse-then-same-group-refresh",
+        "description": "收起后同组刷新不自行重开，新组才重开",
+        "repeat": 5,
+        "samples": [
+          {
+            "pendingGetDelta": 4,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 102,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 4,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 111.2,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 4,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 109.6,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 4,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 89.9,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 4,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 93.8,
+            "finalGroupId": "qgrp_new",
+            "visible": true,
+            "blocked": true,
+            "lastError": null
+          }
+        ],
+        "medianEventToStableMs": 102,
+        "pendingGetDelta": 4,
+        "maxConcurrentPendingGets": 1,
+        "finalGroupId": "qgrp_new",
+        "visible": true,
+        "expected": {
+          "pendingGetDelta": 2,
+          "finalGroupId": "qgrp_new",
+          "visible": true
+        },
+        "checks": {
+          "visibleBeforeChange": false,
+          "callsBeforeMark": 2,
+          "visibleAfterSameGroupRefresh": false,
+          "draftAfterSameGroupRefresh": "草稿内容",
+          "callsAfterSameGroupRefresh": 4,
+          "visibleAfterNewGroupRefresh": true,
+          "callsAfterNewGroupRefresh": 6
+        }
+      },
+      {
+        "scenario": "event-layer-only",
+        "description": "只接事件层（不挂 App）注入同一条变化：对照双入口",
+        "repeat": 5,
+        "samples": [
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 10.6,
+            "finalGroupId": "qgrp_new",
+            "visible": false,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 2.8,
+            "finalGroupId": "qgrp_new",
+            "visible": false,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 4.9,
+            "finalGroupId": "qgrp_new",
+            "visible": false,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 2.4,
+            "finalGroupId": "qgrp_new",
+            "visible": false,
+            "blocked": true,
+            "lastError": null
+          },
+          {
+            "pendingGetDelta": 1,
+            "maxConcurrentPendingGets": 1,
+            "eventToStableMs": 10.4,
+            "finalGroupId": "qgrp_new",
+            "visible": false,
+            "blocked": true,
+            "lastError": null
+          }
+        ],
+        "medianEventToStableMs": 4.9,
+        "pendingGetDelta": 1,
+        "maxConcurrentPendingGets": 1,
+        "finalGroupId": "qgrp_new",
+        "visible": false,
+        "expected": {
+          "pendingGetDelta": 1,
+          "finalGroupId": "qgrp_new",
+          "visible": false
+        },
+        "checks": {
+          "startedAt": 59674.9
+        }
+      }
+    ]
+  },
+  "statusBefore": "",
+  "statusAfter": "",
+  "statusRestored": true,
+  "durationMs": 65403,
+  "logPath": "out\\questions\\b\\probe-b-repeat5.log",
+  "capturedAt": "2026-12-13T18:49:24.910Z"
+}
