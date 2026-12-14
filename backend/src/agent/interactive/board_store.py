@@ -202,8 +202,14 @@ def state_version_error(*, claimed: int | None, current: int) -> str | None:
     )
 
 
-def _refresh_pending(conn: sqlite3.Connection, board_id: str) -> dict:
+def _refresh_pending(
+    conn: sqlite3.Connection, board_id: str, state: dict | None = None
+) -> dict:
     """重算「未提交的有效改动」（纯本地求差，不调用 QIO）。
+
+    state 是**刚保存**的那份板面（已带新 seq）：给了就复用它，不再重复 load_board /
+    二次解析；并发下如果它已经不是数据库里的最新已保存版本，submission 会自己
+    回退到重新读库的路径。
 
     保存不允许因为这个重算失败而失败：出错时退化成空列表 + error 说明，
     界面显示文字而不是白屏。
@@ -211,6 +217,8 @@ def _refresh_pending(conn: sqlite3.Connection, board_id: str) -> dict:
     try:
         from agent.interactive import submission  # 延迟 import：避免模块级循环依赖
 
+        if isinstance(state, dict):
+            return submission.refresh_pending_from_state(conn, board_id, state)
         return submission.refresh_pending(conn, board_id)
     except Exception as exc:  # noqa: BLE001 - 保存必须成功，重算失败只降级
         return {
@@ -221,56 +229,116 @@ def _refresh_pending(conn: sqlite3.Connection, board_id: str) -> dict:
         }
 
 
+def _write_state(
+    conn: sqlite3.Connection,
+    board_id: str,
+    payload: dict,
+    *,
+    seq: int,
+    stamp: str,
+    label: str,
+) -> None:
+    """把一条新板面状态写进 board_states 并追加同 seq 的快照（须在调用方事务内）。"""
+    dumped = models.dumps(payload)
+    conn.execute(
+        "UPDATE board_states SET seq = ?, state = ?, reason = ?, updated_at = ?"
+        " WHERE board_id = ?",
+        (seq, dumped, label, stamp, board_id),
+    )
+    conn.execute(
+        "INSERT INTO board_state_snapshots (id, board_id, seq, state, reason, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (models.new_id("snap"), board_id, seq, dumped, label, stamp),
+    )
+    conn.execute(
+        "DELETE FROM board_state_snapshots WHERE board_id = ? AND seq <= ?",
+        (board_id, seq - SNAPSHOT_KEEP),
+    )
+
+
+def _previous_version_snapshot(
+    conn: sqlite3.Connection, board_id: str, row: sqlite3.Row | None
+) -> tuple[dict, dict[str, Any]]:
+    """读数据库里的**上一份已保存板面**，返回 (归一化状态, 语义版本快照)。
+
+    Phase 2 / A5：这份状态是对象版本的**权威基线** —— 即使客户端没带 version、
+    或进程刚刚重启，也不会把已有版本退回 1。
+
+    A4：调用方自己管理版本快照，所以读取时显式 observe_board=False，跳过
+    models.loads 的观察者（否则这里会为了维护进程缓存再算一轮全量语义指纹）；
+    但 sanitize_board_state 清洗照旧执行，不是裸 json.loads。
+    """
+    if row is None:
+        return {}, {}
+    raw_previous = models.loads(row["state"], None, observe_board=False)
+    if not isinstance(raw_previous, dict):
+        return {}, {}
+    raw_previous["boardId"] = board_id
+    raw_previous["seq"] = int(row["seq"])
+    previous_migrated, _changed = text_migration.migrate_state(raw_previous)
+    # 保存路径不依赖进程缓存推断版本：只做结构整理，版本原样取自库里的上一份。
+    previous_state = board._normalize_state_data(previous_migrated)
+    return previous_state, board._state_version_snapshot(previous_state)
+
+
+def _prepare_payload(
+    state: dict,
+    *,
+    board_id: str,
+    seq: int,
+    stamp: str,
+    previous_snapshot: Mapping[str, Any] | None,
+) -> tuple[dict, dict[str, Any]]:
+    """迁移 + 归一化 + 版本推进，返回 (将要落库的 payload, 推进后的版本快照)。
+
+    写入即规范化（契约 §2.2：「迁移只发生在板面状态加载 / 保存这一层」）：历史
+    code / url 卡与缺 meta.doc 的文字卡在这里补齐，于是**保存返回的 seq 就是数据库
+    里的 seq** —— 不然保存内部的重算会顺手触发一次加载迁移，让调用方手里的版本号
+    悄悄变旧。
+
+    签名只算两轮：上一份一次（_previous_version_snapshot）、这一份一次
+    （_state_version_snapshot），推进版本时直接复用，不再整份重算。
+    """
+    migrated_state, _migrated = text_migration.migrate_state({**state, "boardId": board_id})
+    payload = board._normalize_state_data(migrated_state)
+    payload["seq"] = seq
+    payload["updatedAt"] = stamp
+    next_snapshot = board._state_version_snapshot(payload)
+    board._apply_versions_from_snapshots(payload, previous_snapshot, next_snapshot)
+    return payload, next_snapshot
+
+
 def save_board(
     conn: sqlite3.Connection, board_id: str, state: dict, *, reason: str = "op"
 ) -> dict:
     """保存最新状态并追加快照。**这里不调用 QIO，也不做任何模型 / 网络调用。**"""
     if not isinstance(state, dict):
         raise ValueError("state 必须是 JSON 对象")
+    from agent.storage.db import has_outer_transaction, transaction
+
     info = ensure_board(conn, board_id=board_id)
     # Phase 2：保存前先取数据库里的**上一份已保存板面**，作为对象版本的权威基线。
-    # 即使客户端没带 version、或进程刚重启，也不会把已有版本退回 1。
     row = conn.execute(
         "SELECT seq, state FROM board_states WHERE board_id = ?", (info["id"],)
     ).fetchone()
-    previous_state: dict | None = None
-    if row is not None:
-        raw_previous = models.loads(row["state"], None)
-        if isinstance(raw_previous, dict):
-            raw_previous["boardId"] = info["id"]
-            raw_previous["seq"] = int(row["seq"])
-            previous_migrated, _previous_migrated_changed = text_migration.migrate_state(raw_previous)
-            previous_state = board.normalize_state(previous_migrated)
-    # 写入即规范化（契约 §2.2：「迁移只发生在板面状态加载 / 保存这一层」）：历史 code / url
-    # 卡与缺 meta.doc 的文字卡在这里补齐，于是**保存返回的 seq 就是数据库里的 seq** ——
-    # 不然保存内部的重算会顺手触发一次加载迁移，让调用方手里的版本号悄悄变旧。
-    migrated_state, _migrated = text_migration.migrate_state({**state, "boardId": info["id"]})
-    payload = board.normalize_state(migrated_state)
+    _previous_state, previous_snapshot = _previous_version_snapshot(conn, info["id"], row)
     seq = (int(row["seq"]) if row else 0) + 1
     stamp = _now()
-    payload["seq"] = seq
-    payload["updatedAt"] = stamp
-    board.apply_versions_from_previous(payload, previous_state)
-    dumped = models.dumps(payload)
+    payload, next_snapshot = _prepare_payload(
+        state,
+        board_id=info["id"],
+        seq=seq,
+        stamp=stamp,
+        previous_snapshot=previous_snapshot,
+    )
     label = _clip(reason or "op", limit=64)
-    from agent.storage.db import transaction
-
+    # 外层事务里内层无法确认最终提交：此时不写缓存（A5），由已提交的库恢复基线。
+    deferred = has_outer_transaction(conn)
     with transaction(conn):
-        conn.execute(
-            "UPDATE board_states SET seq = ?, state = ?, reason = ?, updated_at = ?"
-            " WHERE board_id = ?",
-            (seq, dumped, label, stamp, info["id"]),
-        )
-        conn.execute(
-            "INSERT INTO board_state_snapshots (id, board_id, seq, state, reason, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (models.new_id("snap"), info["id"], seq, dumped, label, stamp),
-        )
-        conn.execute(
-            "DELETE FROM board_state_snapshots WHERE board_id = ? AND seq <= ?",
-            (info["id"], seq - SNAPSHOT_KEEP),
-        )
-    pending = _refresh_pending(conn, info["id"])
+        _write_state(conn, info["id"], payload, seq=seq, stamp=stamp, label=label)
+    if not deferred:
+        board.remember_committed_state(payload, next_snapshot, seq=seq)
+    pending = _refresh_pending(conn, info["id"], payload)
     return {"seq": seq, "savedAt": stamp, "state": payload, "pending": pending}
 
 
@@ -651,9 +719,13 @@ def check_expected_versions(
 
 
 def current_state(conn: sqlite3.Connection, board_id: str) -> dict:
-    """读取最新已保存板面（含迁移）并规范化；返回带真实 seq 与对象 version 的状态。"""
+    """读取最新已保存板面（含迁移）并规范化；返回带真实 seq 与对象 version 的状态。
+
+    读的是**数据库里的已保存版本**，所以只做结构整理（_normalize_state_data）：
+    对象 version 直接取自库里那一份（权威基线），不再按进程缓存二次推断。
+    """
     loaded = load_board(conn, board_id)
-    return board.normalize_state(loaded["state"])
+    return board._normalize_state_data(loaded["state"])
 
 
 def write_board_cas(
@@ -671,17 +743,21 @@ def write_board_cas(
     板面工具用它保证「查看 / 读取不是编辑许可」：只有显式 expected_versions
     与真实版本一致时才落地。
     """
-    from agent.storage.db import transaction
+    from agent.storage.db import has_outer_transaction, transaction
 
     info = ensure_board(conn, board_id=board_id)
+    # 外层事务里内层无法确认最终提交：此时不写缓存（A5），由已提交的库恢复基线。
+    deferred = has_outer_transaction(conn)
     with transaction(conn):
         row = conn.execute(
             "SELECT seq, state FROM board_states WHERE board_id = ?", (info["id"],)
         ).fetchone()
-        loaded = models.loads(row["state"] if row else None, None)
+        # A4：自己管理版本快照，读取时跳过观察者；清洗照旧（不是裸 json.loads）。
+        loaded = models.loads(row["state"] if row else None, None, observe_board=False)
         raw_state = loaded if isinstance(loaded, dict) else models.empty_state(info["id"])
         raw_state["boardId"] = info["id"]
-        state = board.normalize_state(raw_state)
+        # 版本基线就是库里这一份已保存状态（权威），不按进程缓存二次推断。
+        state = board._normalize_state_data(raw_state)
         current_seq = int(row["seq"]) if row else 0
         conflicts = check_expected_versions(state, expected_versions)
         if conflicts:
@@ -693,31 +769,24 @@ def write_board_cas(
                 "seq": current_seq,
                 "state": state,
             }
+        # A7：mutate 可能原地改 state，**先**把旧基线的语义指纹算出来（快照不可变），
+        # 否则「改了才发现和旧的一样」这种变化会被漏判。
+        previous_snapshot = board._state_version_snapshot(state)
         new_state, result = mutate(state)
         seq = current_seq + 1
         stamp = _now()
-        payload = board.normalize_state({**new_state, "boardId": info["id"]})
-        payload["seq"] = seq
-        payload["updatedAt"] = stamp
-        # 工具写入同样以事务内读到的当前已保存状态为版本基线（纯布局不推进）。
-        board.apply_versions_from_previous(payload, state)
-        dumped = models.dumps(payload)
+        payload, next_snapshot = _prepare_payload(
+            new_state,
+            board_id=info["id"],
+            seq=seq,
+            stamp=stamp,
+            previous_snapshot=previous_snapshot,
+        )
         label = _clip(reason or "board_tool", limit=64)
-        conn.execute(
-            "UPDATE board_states SET seq = ?, state = ?, reason = ?, updated_at = ?"
-            " WHERE board_id = ?",
-            (seq, dumped, label, stamp, info["id"]),
-        )
-        conn.execute(
-            "INSERT INTO board_state_snapshots (id, board_id, seq, state, reason, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (models.new_id("snap"), info["id"], seq, dumped, label, stamp),
-        )
-        conn.execute(
-            "DELETE FROM board_state_snapshots WHERE board_id = ? AND seq <= ?",
-            (info["id"], seq - SNAPSHOT_KEEP),
-        )
-    pending = _refresh_pending(conn, info["id"])
+        _write_state(conn, info["id"], payload, seq=seq, stamp=stamp, label=label)
+    if not deferred:
+        board.remember_committed_state(payload, next_snapshot, seq=seq)
+    pending = _refresh_pending(conn, info["id"], payload)
     return {
         "ok": True,
         "conflict": False,

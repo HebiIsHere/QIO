@@ -494,6 +494,14 @@ backend/evals/*.jsonl  →  agent/eval/run.py  →  指标 JSON  →  与 backen
 
 归档策略：消息原文超过冷归档期限后 gzip 归档，SQLite 保留元数据与归档引用；摘要、索引与知识永久保留。
 
+**互动板状态的读取与对象版本（Phase 2）**：板面本体在 `board_states`，每次保存同 seq 追加一条
+`board_state_snapshots`；未提交改动落在 `board_pending`。对象版本（卡片 / 组 / 链接）的**权威基线
+永远是数据库里上一份已保存板面**：保存与工具条件写入（`board_store.save_board` /
+`write_board_cas`）用 `board._normalize_state_data` 做结构整理、按显式快照推进版本，读上一份板面时
+`models.loads(..., observe_board=False)` 跳过观察者但仍执行 `sanitize_board_state` 清洗；进程内缓存
+（`board._BOARD_VERSIONS`）只在**持久化提交成功后**更新（外层事务中无法确认提交时不写，由已提交的
+库恢复），因此失败 / 回滚不会污染它。保存后的「未提交改动」重算复用刚保存的 payload，不再重复读库。
+
 ## 10. 里程碑状态
 
 各里程碑的完成情况、实现位置、测试与已知限制统一记录在 **`docs/status.md`**，本文不再重复维护一张状态表，避免两处漂移。

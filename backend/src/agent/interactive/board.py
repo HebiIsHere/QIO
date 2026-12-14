@@ -26,7 +26,7 @@ from __future__ import annotations
 import copy
 import json
 import re
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 from agent.interactive import models
 
@@ -321,14 +321,37 @@ def _endpoint_exists(endpoint: str, live_cards: set[str], live_groups: set[str])
 
 
 def normalize_state(state: dict) -> dict:
+    """落实契约 §1.2 的全部不变式（G1..G8），并按**进程内基线**推进对象版本。
+
+    这是读取路径的公共入口，语义与 Phase 1 完全一致：
+
+        result = _normalize_state_data(state)
+        _apply_authoritative_versions(result)   # 用进程缓存推断基线
+        _remember_state(result)                 # 更新进程缓存
+        return result
+
+    保存路径 / 工具条件写入**不走这里**：它们以数据库里上一份已保存板面为显式
+    基线（_normalize_state_data + _apply_versions_from_snapshots），不再依赖进程
+    缓存推断版本，也不会因为一次读取就顺带重算全量语义指纹。
+    """
+    result = _normalize_state_data(state)
+    # 服务端权威推进 card / group / link 版本（纯布局不改语义版本）。
+    _apply_authoritative_versions(result)
+    _remember_state(result)
+    return result
+
+
+def _normalize_state_data(state: dict) -> dict:
     """落实契约 §1.2 的全部不变式（G1..G8），返回**新**状态（不原地改）。
 
     Phase 2 追加：
 
     - 每张卡都带 participation（唯一事实源；旧数据按 checked / hidden 迁移一次）；
     - 组端点链接使用 group:<id>，归一化 / 校验与卡片端点同一套；
-    - file 图片卡的 meta.display 只保留合法比例，并约束 w/h；
-    - 版本由服务端权威推进：与上一版语义指纹比较，纯布局不改变版本。
+    - file 图片卡的 meta.display 只保留合法比例，并约束 w/h。
+
+    **纯结构整理**：不推进对象版本、不读写进程缓存。版本由调用方按显式基线
+    推进（保存路径见 board_store，读取路径见 normalize_state）。
     """
     source = state if isinstance(state, dict) else {}
     stamp = _now()
@@ -392,11 +415,7 @@ def normalize_state(state: dict) -> dict:
         "selection": selection,
         "participationVersion": marker,
     }
-    # 服务端权威推进 card / group / link 版本（纯布局不改语义版本）。
-    _apply_authoritative_versions(result)
-    _remember_state(result)
     return result
-
 
 
 # --- 服务端权威对象版本（Phase 2） -----------------------------------------
@@ -462,6 +481,38 @@ def _state_version_snapshot(state: dict) -> dict[str, Any]:
     return snapshot
 
 
+#: 参与版本推进的三类对象及其语义签名函数（顺序与 _state_version_snapshot 一致）。
+_VERSION_TRACKED: tuple[tuple[str, Any], ...] = (
+    ("cards", _card_signature),
+    ("groups", _group_signature),
+    ("links", _link_signature),
+)
+
+
+def _is_stale_remember(board_id: str, seq: int) -> bool:
+    """这份状态比已记住的版本更旧吗（读取历史快照 / 撤销时不许把基线拉回旧版）。"""
+    existing = _BOARD_VERSIONS.get(board_id)
+    return existing is not None and seq < int(existing.get("seq") or 0)
+
+
+def _remember_snapshot(board_id: str, seq: int, snapshot: Mapping[str, Any]) -> None:
+    """把**已经算好的**版本快照写进进程缓存（有界；不比已知版本更旧）。
+
+    与 _remember_state 的区别只是「签名已经算过」：保存路径用它在提交成功后
+    写入最终版本，避免为同一份状态再算一轮全量语义指纹。
+    """
+    if not board_id:
+        return
+    if _is_stale_remember(board_id, seq):
+        return
+    if board_id not in _BOARD_VERSIONS and len(_BOARD_VERSIONS) >= _MAX_REMEMBERED_BOARDS:
+        # 有界：丢最早记住的板面（单机常用板面很少，不影响正确性；缺失时退化为源版本）。
+        _BOARD_VERSIONS.pop(next(iter(_BOARD_VERSIONS)))
+    stored = dict(snapshot)
+    stored["seq"] = seq
+    _BOARD_VERSIONS[board_id] = stored
+
+
 def _remember_state(state: dict) -> None:
     """记录一份板面状态的语义版本指纹（读取与保存都调用；有界，不无限增长）。
 
@@ -473,15 +524,35 @@ def _remember_state(state: dict) -> None:
     if not board_id:
         return
     seq = int(_as_float(state.get("seq"), 0))
-    existing = _BOARD_VERSIONS.get(board_id)
-    if existing is not None and seq < int(existing.get("seq") or 0):
+    if _is_stale_remember(board_id, seq):
         return
-    if existing is None and len(_BOARD_VERSIONS) >= _MAX_REMEMBERED_BOARDS:
-        # 有界：丢最早记住的板面（单机常用板面很少，不影响正确性；缺失时退化为源版本）。
-        _BOARD_VERSIONS.pop(next(iter(_BOARD_VERSIONS)))
-    snapshot = _state_version_snapshot(state)
-    snapshot["seq"] = seq
-    _BOARD_VERSIONS[board_id] = snapshot
+    _remember_snapshot(board_id, seq, _state_version_snapshot(state))
+
+
+def remember_committed_state(
+    state: dict, snapshot: Mapping[str, Any] | None = None, *, seq: int | None = None
+) -> None:
+    """**持久化真正提交成功之后**才调用：把这一版的语义指纹写进进程缓存。
+
+    Phase 2 / A5 的唯一缓存写入口（保存路径）：
+
+    - 写入失败、快照插入失败、外层事务回滚都不会走到这里，缓存不会被污染；
+    - 数据库里的上一份已保存板面始终是权威基线，这里只是把**已落盘**的那一版
+      记成下一次比较的起点；
+    - 仍然遵守「不比已知版本更旧」的既有规则与有界缓存上限；
+    - snapshot 传入事先算好的 `_state_version_snapshot(state)`，省掉一轮全量签名，
+      且其中的版本是**推进后**的最终版本（不会出现「状态已是 5、缓存仍记 4」）。
+    """
+    if not isinstance(state, dict):
+        return
+    board_id = _as_text(state.get("boardId"))
+    if not board_id:
+        return
+    target_seq = int(_as_float(state.get("seq"), 0)) if seq is None else int(seq)
+    if snapshot is None:
+        _remember_state(state)
+        return
+    _remember_snapshot(board_id, target_seq, snapshot)
 
 
 def _apply_authoritative_versions(state: dict) -> None:
@@ -493,7 +564,7 @@ def _apply_authoritative_versions(state: dict) -> None:
 
 
 def apply_versions_from_previous(next_state: dict, previous_state: dict | None) -> None:
-    """服务端权威版本推进（board_store 保存路径调用）。
+    """服务端权威版本推进（兼容入口；board_store 保存路径已改用显式快照）。
 
     previous_state 是数据库里**上一份已保存板面**（已做文字迁移与归一化）；
     这样即使客户端没带 version、或进程刚刚重启，也不会把版本退回 1。
@@ -501,15 +572,14 @@ def apply_versions_from_previous(next_state: dict, previous_state: dict | None) 
     """
     if not isinstance(next_state, dict):
         return
+    previous_snapshot: Mapping[str, Any] = {}
     if isinstance(previous_state, dict) and previous_state:
-        _apply_versions(next_state, _state_version_snapshot(previous_state))
-    else:
-        # 新板面 / 首次保存：没有历史可比，保留客户端给的版本（缺失按 1）。
-        for key in ("cards", "groups", "links"):
-            for item in next_state.get(key, []) or []:
-                if isinstance(item, dict):
-                    item["version"] = _version_of(item)
-    _remember_state(next_state)
+        previous_snapshot = _state_version_snapshot(previous_state)
+    next_snapshot = _apply_versions_from_snapshots(next_state, previous_snapshot)
+    board_id = _as_text(next_state.get("boardId"))
+    if board_id:
+        _remember_snapshot(board_id, int(_as_float(next_state.get("seq"), 0)), next_snapshot)
+
 
 def _remember_loaded_state(state: dict) -> None:
     """models.loads 的观察者：读取到的板面状态成为下一次保存的版本基线。"""
@@ -520,25 +590,62 @@ def _apply_versions(state: dict, known: dict[str, Any]) -> None:
     """按上一版语义指纹推进对象版本（纯布局不改版本）。"""
     if not known:
         return
-    for key, objects, signature in (
-        ("cards", state.get("cards", []) or [], _card_signature),
-        ("groups", state.get("groups", []) or [], _group_signature),
-        ("links", state.get("links", []) or [], _link_signature),
-    ):
-        known_objects = known.get(key, {})
-        for item in objects:
+    _apply_versions_from_snapshots(state, known)
+
+
+def _apply_versions_from_snapshots(
+    next_state: dict,
+    previous_snapshot: Mapping[str, Any] | None,
+    next_snapshot: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """按「上一版语义指纹快照」推进对象版本，一次保存里每个对象只算一次签名。
+
+    语义与 _apply_versions 完全一致：
+
+    - 旧对象签名相同 → 沿用旧 version；
+    - 旧对象签名不同 → max(1, old + 1)；
+    - 新对象（上一版没有这个 id）/ 缺失 id / 异常数据 → _version_of(item)
+      （历史数据缺 version 按 1，与 _apply_versions 的 entry 缺失分支一致）；
+    - previous_snapshot 为空（新板面 / 首次保存）→ 全部走 _version_of。
+
+    next_snapshot 是事先算好的 `_state_version_snapshot(next_state)`：函数直接复用它
+    给的签名，于是「每个新对象最多算一次内容签名」。算完把**新版本**写回
+    next_snapshot，调用方随后用它更新进程缓存，缓存里记的就是最终版本。
+    """
+    if not isinstance(next_state, dict):
+        return next_snapshot if isinstance(next_snapshot, dict) else {"cards": {}, "groups": {}, "links": {}}
+    snapshot = next_snapshot if isinstance(next_snapshot, dict) else _state_version_snapshot(next_state)
+    known: Mapping[str, Any] = previous_snapshot if isinstance(previous_snapshot, Mapping) else {}
+    for key, signature in _VERSION_TRACKED:
+        target = snapshot.get(key)
+        if not isinstance(target, dict):
+            target = {}
+            snapshot[key] = target
+        known_objects = known.get(key)
+        if not isinstance(known_objects, Mapping):
+            known_objects = {}
+        for item in next_state.get(key, []) or []:
             if not isinstance(item, dict) or not item.get("id"):
                 continue
             object_id = str(item["id"])
-            entry = known_objects.get(object_id)
-            if entry is None:
-                item["version"] = _version_of(item)
-                continue
-            base_version, previous_signature = entry
-            if signature(item) == previous_signature:
-                item["version"] = base_version
+            entry = target.get(object_id)
+            if isinstance(entry, (tuple, list)) and len(entry) == 2:
+                # 复用 next_snapshot 里已经算好的语义签名
+                current_signature = entry[1]
             else:
-                item["version"] = max(1, int(base_version) + 1)
+                current_signature = signature(item)
+            base = known_objects.get(object_id)
+            if isinstance(base, (tuple, list)) and len(base) == 2:
+                base_version, previous_signature = base
+                if current_signature == previous_signature:
+                    version = base_version
+                else:
+                    version = max(1, int(base_version) + 1)
+            else:
+                version = _version_of(item)
+            item["version"] = version
+            target[object_id] = (version, current_signature)
+    return snapshot
 
 
 # --- 卡片：添加 / 编辑 / 删除 / 复制 ---------------------------------------

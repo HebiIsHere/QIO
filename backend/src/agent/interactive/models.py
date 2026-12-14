@@ -138,7 +138,14 @@ def dumps(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
-def loads(text: str | None, fallback: Any) -> Any:
+def loads(text: str | None, fallback: Any, *, observe_board: bool = True) -> Any:
+    """解析 JSON；板面状态额外做一次清洗，并（默认）通知观察者。
+
+    observe_board=False 只跳过**观察者通知**（board.py 用它维护「上一版语义指纹」），
+    **不跳过** `sanitize_board_state`：读取层清洗是板面状态的口径保证，保存路径
+    自己管理版本快照时才用这个开关，绝不因此把旧数据（无 participation / 旧图片
+    比例）读成未清洗的裸 JSON。
+    """
     if not text:
         return fallback
     try:
@@ -150,9 +157,10 @@ def loads(text: str | None, fallback: Any) -> Any:
     # （board.py 用它维护「上一版语义指纹」，保存时权威推进对象版本）。
     if is_board_state_payload(value):
         value = sanitize_board_state(value)
-        observer = _BOARD_STATE_OBSERVER
-        if observer is not None:
-            observer(value)
+        if observe_board:
+            observer = _BOARD_STATE_OBSERVER
+            if observer is not None:
+                observer(value)
     return value
 
 

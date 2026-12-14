@@ -30,6 +30,16 @@ def close(conn: sqlite3.Connection) -> None:
     conn.close()
 
 
+def has_outer_transaction(conn: sqlite3.Connection) -> bool:
+    """当前连接是否已经处在一个外层事务里（transaction() 会直接复用它）。
+
+    用途：需要「确认落盘之后才做某件事」（例如刷新进程内版本缓存）的调用方，
+    必须先问这一句——外层事务没结束时内层不知道最终是提交还是回滚，只能延后
+    或干脆不做，**绝不能替外层提前 COMMIT**。
+    """
+    return bool(conn.in_transaction)
+
+
 @contextmanager
 def transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
     """把逻辑上属于同一个动作的多次写入包成一个原子操作。

@@ -758,10 +758,42 @@ def last_success_baseline(conn: sqlite3.Connection, board_id: str) -> dict | Non
 
 
 def refresh_pending(conn: sqlite3.Connection, board_id: str) -> dict:
-    """重算并落库「未提交的有效改动」（保存后调用；纯本地求差，不调用 QIO）。"""
+    """重新读库重算「未提交的有效改动」（保存后调用；纯本地求差，不调用 QIO）。
+
+    兼容入口：不知道刚保存的板面时用它。保存路径本身有那份 payload，走
+    refresh_pending_from_state（省掉一次完整读取与二次解析）。
+    """
     loaded = board_store.load_board(conn, board_id)
-    state = loaded["state"]
-    baseline = last_success_baseline(conn, loaded["board"]["id"])
+    return _write_pending(conn, loaded["board"]["id"], loaded["state"])
+
+
+def refresh_pending_from_state(
+    conn: sqlite3.Connection, board_id: str, state: dict
+) -> dict:
+    """用**刚保存的**板面状态重算并落库「未提交的有效改动」（A6）。
+
+    省掉 refresh_pending 里的 load_board（一次完整读取 + 二次解析 + 历史迁移）。
+
+    并发保护：只有当 state 的 seq 仍是数据库里**最新已保存版本**时才复用它；
+    否则（保存之后又有更高 seq 的写入）回退到重新读库的路径 —— 绝不用较旧的
+    payload 覆盖更新的未提交状态。
+
+    业务语义与 refresh_pending 完全一致：同样的 last_success_baseline /
+    project_baseline / project_snapshot / diff_states，同样的 {baselineSeq,
+    expressions, updatedAt} 结构与表达式顺序。
+    """
+    if not isinstance(state, dict):
+        return refresh_pending(conn, board_id)
+    resolved = board_store.ensure_board(conn, board_id=board_id)["id"]
+    if board_store.saved_seq(conn, resolved) != board_store.parse_state_seq(state):
+        # 调用方手里的 payload 已经不是最新已保存版本：宁可多读一次库
+        return refresh_pending(conn, resolved)
+    return _write_pending(conn, resolved, state)
+
+
+def _write_pending(conn: sqlite3.Connection, board_id: str, state: dict) -> dict:
+    """求差 + 落库 board_pending（refresh_pending 两条路径共用的唯一实现）。"""
+    baseline = last_success_baseline(conn, board_id)
     expressions = diff_states(project_baseline(baseline, state), project_snapshot(state))
     stamp = models.now_iso()
     conn.execute(
@@ -770,7 +802,7 @@ def refresh_pending(conn: sqlite3.Connection, board_id: str) -> dict:
         " baseline_seq = excluded.baseline_seq, expressions = excluded.expressions,"
         " updated_at = excluded.updated_at",
         (
-            loaded["board"]["id"],
+            board_id,
             int(baseline["seq"]) if baseline else None,
             models.dumps(expressions),
             stamp,
