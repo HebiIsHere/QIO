@@ -149,6 +149,7 @@ export async function restoreRuntimeState(
   events.resyncQuestionsDropped = 0;
   events.resyncQuestionsReplayed = false;
   events.resyncQuestionsReplayCoveredLoss = -1;
+  events.resyncQuestionsLastChangeReadSeq = -1;
   /**
    * 首次进入：按**本次信号**初始化「待答状态需核对」标记（不是靠 reason 字符串）。
    * 该标记跨 runRestore 的 do/while 轮次保留，不能依赖每轮清零的 resyncDroppedEvents。
@@ -173,27 +174,33 @@ export async function restoreRuntimeState(
      * * 服务端明确告知事件流不完整（RESYNC，经 RestoreOptions.questionsNeedCheck 传入的独立信号）；
      * * 恢复期到达过待答变化、却没有随按序重放被分发（旧口径：被 500 条缓冲上限淘汰）。
      *
-     * 判定全部在**有效快照被采用 + 按序重放完成之后**进行，顺序如下：
-     * 1. 重放里的 QUESTIONS_CHANGED 已经触发一次权威读取，且覆盖到最近一次丢失 → 复用；
-     * 2. 最近一次丢失之后（按 questionsReadSeq 的**读取开始顺序**，不用墙钟）已有读取开始
+     * 判定全部在**有效快照被采用 + 按序重放完成之后**进行。两种来源的覆盖关系必须
+     * **分开算** —— 混在一起时，重连触发的那次读取（序号比后来才抵达的变化更大）会被
+     * 误当成「那条新变化也读过了」，于是新增问题看不见、已解决的问题继续阻塞：
+     * 1. 服务端丢失：重放里的 QUESTIONS_CHANGED 触发的读取覆盖到最近一次丢失
+     *    （resyncQuestionsReplayCoveredLoss === lossSeq）→ 复用；
+     * 2. 服务端丢失：最近一次丢失之后（按读取**开始顺序**，不用墙钟）已有读取开始
      *    —— 重连/启动补读、业务读取都算 → 复用，不再多发一次；
-     * 3. 否则补读一次：服务端丢掉的通知本来就不会出现在重放里，只能靠这次读取把
-     *    新问题 / 已解决的问题同步过来（「相同丢失重复通知」也只会走到这里一次）。
+     * 3. 恢复期到达的变化：只有**变化抵达之后才发起**的读取（序号 > 抵达时序号）才算
+     *    覆盖；重连/启动读到、早于变化发出的读取序号不大于它 → 仍然补读。
      *
+     * 两种来源合起来**最多补读一次**（一次 refresh 读到的就是最新权威状态）。
      * 早于丢失的在飞读取序号更小，不算覆盖（它会带来丢失前的旧状态）。
      * 恢复失败（没有有效快照）不补读，也不清空已有问题、答案或草稿。
      */
     const questions = useQuestionsStore();
+    const seq = questions.readSeq;
     const lossSeq = events.resyncQuestionsLossSeq;
     const serverLoss = events.resyncQuestionsCheck && lossSeq > 0;
-    const droppedWithoutReplay =
-      events.resyncQuestionsChanged && !events.resyncQuestionsReplayed;
-    const coveredByReplay =
-      serverLoss &&
-      events.resyncQuestionsReplayed &&
-      events.resyncQuestionsReplayCoveredLoss === lossSeq;
-    const coveredByRead = serverLoss && events.questionsReadSeq > events.resyncQuestionsLostReadSeq;
-    if (settled?.ok && (serverLoss || droppedWithoutReplay) && !coveredByReplay && !coveredByRead) {
+    const replayCoversLoss =
+      events.resyncQuestionsReplayed && events.resyncQuestionsReplayCoveredLoss === lossSeq;
+    const needServerRead =
+      serverLoss && !replayCoversLoss && seq <= events.resyncQuestionsLostReadSeq;
+    const needBufferedRead =
+      events.resyncQuestionsChanged &&
+      !events.resyncQuestionsReplayed &&
+      seq <= events.resyncQuestionsLastChangeReadSeq;
+    if (settled?.ok && (needServerRead || needBufferedRead)) {
       void questions.refresh();
     }
     events.resyncQuestionsCheck = false;
@@ -201,6 +208,7 @@ export async function restoreRuntimeState(
     events.resyncQuestionsChanged = false;
     events.resyncQuestionsDropped = 0;
     events.resyncQuestionsReplayed = false;
+    events.resyncQuestionsLastChangeReadSeq = -1;
   }
 }
 

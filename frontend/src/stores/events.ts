@@ -1,5 +1,4 @@
 import { defineStore } from "pinia";
-import { watch } from "vue";
 import {
   connectEvents,
   publishTestEvent,
@@ -129,14 +128,6 @@ export const RESYNC_NOTICE_DELAY_MS = 1500;
  */
 export const RESYNC_BUFFER_LIMIT = 500;
 
-/**
- * connect() 安装的「待答读取开始序号」跟踪器（观测 questions.refreshing 的上升沿）。
- *
- * 模块级单例：同一时间只有一份连接 / 一条恢复协议；disconnect() 时停止，
- * 避免 watcher 泄漏到下一次连接或下一个 Pinia 实例。
- */
-let stopQuestionsReadWatch: (() => void) | null = null;
-
 export interface TurnUsage {
   /** 该 turn 的模型输出 token 累计（后端 USAGE/TURN_END 事件，按 turn_id 归属） */
   tokens: number;
@@ -191,14 +182,6 @@ export const useEventStore = defineStore("events", {
     resyncQuestionsDropped: 0,
     /** 恢复期间到达的待答变化是否已随按序重放分发（分发会自己触发一次权威读取）。 */
     resyncQuestionsReplayed: false,
-    /**
-     * 待答权威读取的**开始序号**：每发起一次 GET /api/questions/pending +1。
-     *
-     * 由 connect() 安装的同步 watcher 观测 questions.refreshing 的上升沿维护，只记顺序，
-     * 不改读取行为。恢复协议用它判断「丢失之后是否已经有读取开始」—— 不依赖墙钟，
-     * 也就能区分「早于丢失的在飞读取（不算覆盖）」与「丢失之后发起的读取（可复用）」。
-     */
-    questionsReadSeq: 0,
     /** 最近一次连接建立（onopen）时的读取序号：replay_cursor_expired 的丢失发生在断线期间。 */
     questionsReadSeqAtConnect: 0,
     /** 服务端 RESYNC 丢失信号的序号（每个控制事件 +1；跨恢复的 do/while 轮次保留）。 */
@@ -215,10 +198,29 @@ export const useEventStore = defineStore("events", {
     resyncQuestionsCheck: false,
     /** 本次恢复期按序重放的待答变化覆盖到的丢失序号（-1 = 没有重放覆盖任何丢失）。 */
     resyncQuestionsReplayCoveredLoss: -1,
+    /**
+     * 本次恢复期**最后一条**待答变化抵达时的读取开始序号（-1 = 恢复期没有待答变化）。
+     *
+     * 与「丢失基线」分开记：服务端丢失的基线是连接/丢失时刻，而这条变化是**之后**
+     * 才到达的 —— 只有序号比它更大的读取（变化抵达之后才开始）才算读到了它。
+     * 由 route() 在事件抵达那一刻写入，跨 do/while 恢复轮次保留，恢复结束才清。
+     */
+    resyncQuestionsLastChangeReadSeq: -1,
   }),
   getters: {
     turnUsageFor: (state) => (turnId?: string | null): TurnUsage | undefined =>
       turnId ? state.usageByTurn[turnId] : undefined,
+    /**
+     * 待答权威读取的**开始序号**（唯一来源：questions store 的只增计数器）。
+     *
+     * 每发起一次真实 GET /api/questions/pending 就 +1 —— 包括同一个 refresh() 的
+     * do/while 链里的第二次读取（只观测 refreshing 的上升沿会漏掉那一次）。
+     * 恢复协议用它判断「丢失 / 变化之后是否已经有读取开始」：只记顺序、不用墙钟，
+     * 也就能区分「早于丢失的在飞读取（不算覆盖）」与「丢失之后发起的读取（可复用）」。
+     */
+    questionsReadSeq(): number {
+      return useQuestionsStore().readSeq;
+    },
   },
   actions: {
     connect() {
@@ -259,14 +261,11 @@ export const useEventStore = defineStore("events", {
         this.error = "SSE 连接断开，请确认后端已启动";
       };
       this._source = source;
-      // 先装好读取序号跟踪，再让 App 启动期的 questions.refresh() 发起（启动读取也要计数）
-      this.trackQuestionsReads();
     },
     disconnect() {
       this._source?.close();
       this._source = null;
       this.connected = false;
-      this.stopQuestionsReadTracking();
       /**
        * 连接断开 = 事件流不再连续：在飞的那次恢复可能带回旧连接上的旧状态，
        * 必须作废（代次 +1）；重连时由唯一入口重新拉一份权威快照。
@@ -298,6 +297,15 @@ export const useEventStore = defineStore("events", {
           // 恢复期到达的待答变化：即使随后被缓冲上限淘汰，也要在恢复结束后补读一次
           // （快照不含待答状态；restore.ts 在有效快照 + 按序重放完成后兑现）。
           this.resyncQuestionsChanged = true;
+          /**
+           * 记下**这条变化抵达那一刻**的读取开始序号（多条变化取最后一次）。
+           *
+           * 结算时只有序号更大的读取（变化抵达之后才开始）才算读到了它：重连 / 启动
+           * 触发、早于变化的读取序号不大于它，不能因为「已经读过一次」就跳过补读。
+           * 以抵达时为准、不在淘汰时才取 —— 淘汰发生在更晚的事件上，那时的序号可能
+           * 已被之后的读取推大，会把没读过这条变化的读取误判成覆盖。
+           */
+          this.resyncQuestionsLastChangeReadSeq = this.questionsReadSeq;
         }
         if (this.resyncBuffer.length >= RESYNC_BUFFER_LIMIT) {
           // 到顶：丢最旧的一条（保留最新状态），并登记「这一轮缓冲已经不完整」。
@@ -1365,34 +1373,6 @@ export const useEventStore = defineStore("events", {
         }
         this.dispatch(buffered);
       }
-    },
-
-    /**
-     * 安装「待答权威读取开始序号」跟踪器（观测 questions.refreshing 的上升沿）。
-     *
-     * 为什么需要它：恢复结束后要判断「丢失之后是否已经有一次 pending 读取」，
-     * 只靠 resyncQuestionsReplayed 覆盖不了「重连已触发的读取」；而墙钟先后
-     * 在并发请求下不可靠（慢请求可能开始得更早、结束得更晚）。序号只记录**开始顺序**：
-     * 丢失信号记下当时的序号基线，之后任何一次读取开始都会让序号超过它。
-     */
-    trackQuestionsReads() {
-      this.stopQuestionsReadTracking();
-      const questions = useQuestionsStore();
-      let wasRefreshing = questions.refreshing;
-      stopQuestionsReadWatch = watch(
-        () => questions.refreshing,
-        (refreshing) => {
-          if (refreshing && !wasRefreshing) this.questionsReadSeq += 1;
-          wasRefreshing = refreshing;
-        },
-        { flush: "sync" },
-      );
-    },
-
-    /** 停止读取序号跟踪（disconnect / 重新 connect 时调用，避免 watcher 泄漏）。 */
-    stopQuestionsReadTracking() {
-      stopQuestionsReadWatch?.();
-      stopQuestionsReadWatch = null;
     },
 
     /**

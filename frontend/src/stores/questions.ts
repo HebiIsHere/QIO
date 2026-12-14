@@ -144,6 +144,16 @@ export const useQuestionsStore = defineStore("questions", () => {
   const dismissedGroupId = ref("");
   /** 正在读服务端待答（单飞；期间再来的 refresh 只排一次补拉）。 */
   const refreshing = ref(false);
+  /**
+   * 待答权威读取的**只增序号**：每**真正**发起一次 GET /api/questions/pending 之前 +1。
+   *
+   * 为什么不能只看 refreshing 的上升沿：一次 refresh() 的 do/while 链里可能真的读多次
+   * （等待期间又来 refresh 请求 → refreshAgain），refreshing 全程为 true，上升沿只记一次。
+   * 恢复协议要按「读取开始顺序」判断丢失 / 变化是否已被覆盖，所以每次真实读取各记一次。
+   * 命中在飞的 refreshInFlight（只设置 refreshAgain）不计数 —— 那一次没有发起读取。
+   * 只增：resetForTest 也不清零，序号一旦被当作基线就不能回退。
+   */
+  const readSeqCounter = ref(0);
   /** 三个写操作的稳定幂等键：按组保存，成功 / 换组才换新。 */
   const answerRequestId = ref("");
   const answerRequestGroupId = ref("");
@@ -161,6 +171,9 @@ export const useQuestionsStore = defineStore("questions", () => {
     if (isWaiting(pending.value)) return pending.value;
     return retryable.value;
   });
+
+  /** 读取开始序号的只读视图（调用方只读，不能改它）。 */
+  const readSeq = computed(() => readSeqCounter.value);
 
   /** 是否还有 waiting 组（门禁是否生效的唯一判据）。 */
   const hasWaiting = computed(() => isWaiting(pending.value));
@@ -300,6 +313,8 @@ export const useQuestionsStore = defineStore("questions", () => {
         do {
           refreshAgain = false;
           try {
+            // 每一轮 do/while 都是一次**真实**读取：先计数，再发请求（开始顺序）。
+            readSeqCounter.value += 1;
             const data = await fetchPendingQuestions();
             if (data && data.ok !== false) {
               applyPending(data);
@@ -661,6 +676,7 @@ export const useQuestionsStore = defineStore("questions", () => {
     errorFocusToken,
     dismissedGroupId,
     refreshing,
+    readSeq,
     // getters
     activeGroup,
     hasWaiting,
