@@ -172,9 +172,8 @@ def _tool_title(name: str) -> str:
     return tool_label(name)
 
 
-def _preview(row: dict) -> dict:
-
-    output = row.get("output") or ""
+def _preview_fields(row: dict, preview: Any, output_chars: int) -> dict:
+    """预览对象（字段与顺序是历史接口的稳定契约，两种读取路径共用）。"""
     return {
         "id": row["id"],
         "turn_id": row["turn_id"],
@@ -188,8 +187,8 @@ def _preview(row: dict) -> dict:
         "truncated": bool(row["truncated"]),
         "output_missing": bool(row["output_missing"]),
         "missing_reason": row["missing_reason"],
-        "output_chars": len(output),
-        "preview": output[:PREVIEW_CHARS],
+        "output_chars": output_chars,
+        "preview": preview,
         "created_at": row["created_at"],
         # 结构化事实（迁移 75）：旧行 / 未表态时如实为 None，不猜。
         "code": row.get("code"),
@@ -201,20 +200,78 @@ def _preview(row: dict) -> dict:
     }
 
 
+#: 预览行里「全文没有取到」的哨兵：与 NULL / 空串区分开（U+0000 回退用）。
+_MISSING_FULL_OUTPUT = object()
+
+
+def _preview(row: dict) -> dict:
+    """完整行（get_record）的预览字段：全文已经在 Python 手里，按原语义切片。"""
+    output = row.get("output") or ""
+    return _preview_fields(row, output[:PREVIEW_CHARS], len(output))
+
+
+def _preview_from_row(row: dict, full_output: Any = _MISSING_FULL_OUTPUT) -> dict:
+    """预览行：preview / output_chars 由 SQL 算好，不再把 4 万字输出搬进 Python。
+
+    SQLite 的 length()/substr() 遇到文本中间的 U+0000 会提前截断，与 Python 的
+    len()/切片语义不同；这类记录由 _full_outputs_for_embedded_nul() 批量取回全文，
+    走 full_output 参数按原实现逐字节派生（不改变预览长度、不碰原始输出）。
+    """
+    if full_output is not _MISSING_FULL_OUTPUT:
+        output = full_output or ""
+        return _preview_fields(row, output[:PREVIEW_CHARS], len(output))
+    preview = row.get("preview")
+    output_chars = int(row.get("output_chars") or 0)
+    return _preview_fields(row, "" if preview is None else preview, output_chars)
+
+
+def _full_outputs_for_embedded_nul(
+    conn: sqlite3.Connection, rows: list[sqlite3.Row]
+) -> dict[str, Any]:
+    """含 U+0000 的记录：一次批量取回全文（不为每条记录单独查一次）。
+
+    这类记录极少见；正常预览路径一条都不会走到这里。
+    """
+    ids = [str(row["id"]) for row in rows if row["has_nul"]]
+    if not ids:
+        return {}
+    placeholders = ",".join("?" for _ in ids)
+    full = conn.execute(
+        "SELECT id, output FROM tool_records "
+        f"WHERE id IN ({placeholders})",
+        ids,
+    ).fetchall()
+    return {str(row["id"]): row["output"] for row in full}
+
+
 def previews_for_turns(conn: sqlite3.Connection, turn_ids: list[str]) -> list[dict]:
-    """按轮次取预览（历史接口随消息带上；不含输出全文）。"""
+    """按轮次取预览（历史接口随消息带上；不含输出全文）。
+
+    只让数据库返回前 PREVIEW_CHARS 字的预览和总字数，避免把每条 4 万字的输出
+    整体传到 Python（100 条 × 4 万字 = 400 万字符的传输被省掉）。字段与排序
+    保持原样：ORDER BY created_at ASC, seq ASC，按 turn_id 归属。
+    """
     ids = [str(t) for t in turn_ids if str(t or "")]
     if not ids:
         return []
     placeholders = ",".join("?" for _ in ids)
     rows = conn.execute(
-        "SELECT id, turn_id, call_id, seq, tool_name, output, status, error, duration_ms, "
-        "truncated, output_missing, missing_reason, created_at, code, category, "
-        "recoverable, result_status FROM tool_records "
+        "SELECT id, turn_id, call_id, seq, tool_name, "
+        "substr(COALESCE(output, ''), 1, ?) AS preview, "
+        "length(COALESCE(output, '')) AS output_chars, "
+        "instr(CAST(output AS BLOB), X'00') > 0 AS has_nul, "
+        "status, error, duration_ms, truncated, output_missing, missing_reason, "
+        "created_at, code, category, recoverable, result_status FROM tool_records "
         f"WHERE turn_id IN ({placeholders}) ORDER BY created_at ASC, seq ASC",
-        ids,
+        (PREVIEW_CHARS, *ids),
     ).fetchall()
-    return [_preview(dict(r)) for r in rows]
+    full_outputs = _full_outputs_for_embedded_nul(conn, rows)
+    return [
+        _preview_from_row(
+            dict(row), full_outputs.get(str(row["id"]), _MISSING_FULL_OUTPUT)
+        )
+        for row in rows
+    ]
 
 
 def get_record(conn: sqlite3.Connection, record_id: str) -> dict | None:
