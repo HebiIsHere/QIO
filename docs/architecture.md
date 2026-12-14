@@ -1204,6 +1204,7 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
   `/api/turns`（去重命中后、新轮创建前）、`/api/turns/{id}/resend`、板面提交受理前
   共用实例级门禁，返回 409 `question_pending`；回执/答复/拒答/草稿/读取不拦。
   `QUESTIONS_CHANGED` 只携带 `{questionGroupId,state,mode,delivery}`，前端据此重读。
+  当服务端事件流完整性受损（RESYNC）时，被丢弃的 QUESTIONS_CHANGED 客户端收不到，前端把该控制事件作为独立核对信号传给恢复入口，在有效快照 + 按序重放后按读取开始序号判断是否已有覆盖，没有才补读一次待答；不依赖是否收到原事件。
 - **工具与循环**：`ask_user` 两种模式都可见；身份只从 `questions/runtime.py` 的
   当前轮绑定取。含 ask_user 的批次只执行它，成功即暂停本轮（`TurnResult.paused_for_questions`），
   不发布正文、不落正式回答；其它工具 `awaiting_input` 语义不变。续作由

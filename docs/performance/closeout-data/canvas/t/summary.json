@@ -1,0 +1,3266 @@
+{
+  "target": "t",
+  "sha": "ced392506844faa039c879c328e9ff3cd1c23076",
+  "metadata": {
+    "target": "t",
+    "worktree": "D:\\qio-dev\\worktrees\\qio-c-T",
+    "frontend": "frontend",
+    "src": "D:\\qio-dev\\worktrees\\qio-c-T\\frontend\\src",
+    "targetDir": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\targets\\t",
+    "git": {
+      "sha": "ced392506844faa039c879c328e9ff3cd1c23076",
+      "branch": "HEAD",
+      "headMessage": "ced39250 merge(c5): 补交可复跑真实应用 e2e 驱动与两类重试验证工具",
+      "dirty": false,
+      "status": []
+    },
+    "dependencyLink": {
+      "type": "junction",
+      "target": "D:\\qio-dev\\worktrees\\qio-c-T\\frontend\\node_modules",
+      "resolved": "D:\\qio-dev\\qio\\frontend\\node_modules",
+      "worktreeNodeModulesIsSymlink": true
+    },
+    "source": {
+      "toolRoot": "D:\\qio-dev\\worktrees\\qio-c-T\\docs\\performance\\tools\\canvas",
+      "entries": [
+        "index.html",
+        "vite.config.mjs",
+        "src"
+      ],
+      "copied": [
+        {
+          "path": "index.html",
+          "sha256": "fc3e187f6372d46bd81953791caa988eb688a13809b78996adfff6325b135edc",
+          "bytes": 694
+        },
+        {
+          "path": "vite.config.mjs",
+          "sha256": "6e71a3f6db3c30ff575bdc3f70982c4f3d7c8be5d85f3b13d315ad048f8087ab",
+          "bytes": 793
+        },
+        {
+          "path": "src/boardData.ts",
+          "sha256": "9c197c4e6e8f6acbc49353f94361f05a9fb1c1e0801b94d08c803e3dd80bf55f",
+          "bytes": 5526
+        },
+        {
+          "path": "src/main.ts",
+          "sha256": "6b75a63b376a343ce6a2950c9ae7420a948ec598e241324c0d7b85c987178d9a",
+          "bytes": 55699
+        }
+      ]
+    },
+    "preparedAt": "2026-12-14T07:27:04.105Z",
+    "builds": {
+      "perf": {
+        "outDir": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\targets\\t\\dist-perf",
+        "durationMs": 9896,
+        "files": [
+          {
+            "path": "assets/app-dr5Mr74n.js",
+            "bytes": 1372
+          },
+          {
+            "path": "assets/BoardTopicTransition-CXrzrLA9.css",
+            "bytes": 2175
+          },
+          {
+            "path": "assets/BoardTopicTransition-Mr05lore.js",
+            "bytes": 19034
+          },
+          {
+            "path": "assets/browseSession-Cc9WIFoD.js",
+            "bytes": 398575
+          },
+          {
+            "path": "assets/code-DEvlxZSn.js",
+            "bytes": 1208
+          },
+          {
+            "path": "assets/ConversationView-C8-4MHe1.css",
+            "bytes": 30348
+          },
+          {
+            "path": "assets/ConversationView-DLD8joEM.js",
+            "bytes": 80698
+          },
+          {
+            "path": "assets/core-DhEqZVGG.js",
+            "bytes": 2441
+          },
+          {
+            "path": "assets/DebugView-C0XL5UkM.css",
+            "bytes": 3516
+          },
+          {
+            "path": "assets/DebugView-DuWDU4Nt.js",
+            "bytes": 5633
+          },
+          {
+            "path": "assets/docx-C9JEGdQE.js",
+            "bytes": 1244
+          },
+          {
+            "path": "assets/event-BK_86lmQ.js",
+            "bytes": 1407
+          },
+          {
+            "path": "assets/globalIssues-AUUECzjE.js",
+            "bytes": 17045
+          },
+          {
+            "path": "assets/globalIssues-Dnv4FlJU.css",
+            "bytes": 1981
+          },
+          {
+            "path": "assets/image-DNK7xb7J.js",
+            "bytes": 625
+          },
+          {
+            "path": "assets/index-C6vaIspU.js",
+            "bytes": 1067
+          },
+          {
+            "path": "assets/index-DRoej7Jr.js",
+            "bytes": 1091892
+          },
+          {
+            "path": "assets/index-DwcLx2q7.css",
+            "bytes": 79803
+          },
+          {
+            "path": "assets/index-yW3ljqrP.js",
+            "bytes": 192
+          },
+          {
+            "path": "assets/InteractiveView-B4eMYj-h.js",
+            "bytes": 175485
+          },
+          {
+            "path": "assets/InteractiveView-bnktIJ1l.css",
+            "bytes": 74767
+          },
+          {
+            "path": "assets/markdown-TjeKOhMl.js",
+            "bytes": 160
+          },
+          {
+            "path": "assets/modelCatalog-CzO18ghn.js",
+            "bytes": 5976
+          },
+          {
+            "path": "assets/pdf-B-56WX36.js",
+            "bytes": 474511
+          },
+          {
+            "path": "assets/pdf-rVCIY5do.js",
+            "bytes": 2068
+          },
+          {
+            "path": "assets/pdf.worker.min-CjEcRF4W.mjs",
+            "bytes": 1264342
+          },
+          {
+            "path": "assets/PlanetView-CjCvemZ8.css",
+            "bytes": 54005
+          },
+          {
+            "path": "assets/PlanetView-R0Igu9SQ.js",
+            "bytes": 162098
+          },
+          {
+            "path": "assets/pptx-Cgd5kAHX.js",
+            "bytes": 811
+          },
+          {
+            "path": "assets/QInput-DvD05iQ8.css",
+            "bytes": 577
+          },
+          {
+            "path": "assets/QInput.vue_vue_type_script_setup_true_lang-CkaYycYy.js",
+            "bytes": 3850
+          },
+          {
+            "path": "assets/SettingsView-BFH27Xi0.css",
+            "bytes": 55327
+          },
+          {
+            "path": "assets/SettingsView-D27-MGEX.js",
+            "bytes": 465283
+          },
+          {
+            "path": "assets/topicData-DHFfnDHu.js",
+            "bytes": 166443
+          },
+          {
+            "path": "assets/UnifiedApprovalLayer-L3mGLxFK.js",
+            "bytes": 309759
+          },
+          {
+            "path": "assets/UnifiedApprovalLayer-sI8Y4Vzw.css",
+            "bytes": 115982
+          },
+          {
+            "path": "assets/webview-CJ9yQuyy.js",
+            "bytes": 15712
+          },
+          {
+            "path": "assets/xlsx-DF6aduPK.js",
+            "bytes": 1716
+          },
+          {
+            "path": "index.html",
+            "bytes": 788
+          }
+        ],
+        "totalBytes": 5089916
+      },
+      "probe": {
+        "outDir": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\targets\\t\\dist-probe",
+        "durationMs": 10195,
+        "files": [
+          {
+            "path": "assets/app-Jpiqw_eA.js",
+            "bytes": 1906
+          },
+          {
+            "path": "assets/BoardTopicTransition-CVVfIVWU.js",
+            "bytes": 41766
+          },
+          {
+            "path": "assets/BoardTopicTransition-DoMxvuAJ.css",
+            "bytes": 3475
+          },
+          {
+            "path": "assets/browseSession-Dqsls2Aj.js",
+            "bytes": 682790
+          },
+          {
+            "path": "assets/code-CgH0Vvca.js",
+            "bytes": 1790
+          },
+          {
+            "path": "assets/ConversationView-BgmjMJGk.css",
+            "bytes": 42334
+          },
+          {
+            "path": "assets/ConversationView-CUyZ_HgQ.js",
+            "bytes": 169757
+          },
+          {
+            "path": "assets/core-Bo9SoPMG.js",
+            "bytes": 5687
+          },
+          {
+            "path": "assets/DebugView-CbcjNrrX.js",
+            "bytes": 13125
+          },
+          {
+            "path": "assets/DebugView-DNIWf7Ve.css",
+            "bytes": 4904
+          },
+          {
+            "path": "assets/docx-_qpXxub7.js",
+            "bytes": 2364
+          },
+          {
+            "path": "assets/event-BSrVMye_.js",
+            "bytes": 2329
+          },
+          {
+            "path": "assets/globalIssues-C87BbiIe.css",
+            "bytes": 2784
+          },
+          {
+            "path": "assets/globalIssues-CrsGby9A.js",
+            "bytes": 39774
+          },
+          {
+            "path": "assets/image-SoO3G-v-.js",
+            "bytes": 2267
+          },
+          {
+            "path": "assets/index-BxfdJ2l5.css",
+            "bytes": 132243
+          },
+          {
+            "path": "assets/index-CXD4KVug.js",
+            "bytes": 2470652
+          },
+          {
+            "path": "assets/index-Djh9xaba.js",
+            "bytes": 231
+          },
+          {
+            "path": "assets/index-xLfELKtb.js",
+            "bytes": 2517
+          },
+          {
+            "path": "assets/InteractiveView-BfEFldz8.js",
+            "bytes": 369238
+          },
+          {
+            "path": "assets/InteractiveView-Dkq4NcnL.css",
+            "bytes": 115002
+          },
+          {
+            "path": "assets/markdown-Clq_tuxL.js",
+            "bytes": 165
+          },
+          {
+            "path": "assets/modelCatalog-tu5w-oFJ.js",
+            "bytes": 10534
+          },
+          {
+            "path": "assets/pdf-C7PoWsWV.js",
+            "bytes": 4171
+          },
+          {
+            "path": "assets/pdf-De7nmT-B.js",
+            "bytes": 978719
+          },
+          {
+            "path": "assets/pdf.worker.min-CjEcRF4W.mjs",
+            "bytes": 1264342
+          },
+          {
+            "path": "assets/PlanetView-BQdpYsjr.css",
+            "bytes": 76075
+          },
+          {
+            "path": "assets/PlanetView-B_ZpSniT.js",
+            "bytes": 355279
+          },
+          {
+            "path": "assets/pptx-BVN1DGuw.js",
+            "bytes": 1510
+          },
+          {
+            "path": "assets/QInput-QS-miLns.css",
+            "bytes": 1228
+          },
+          {
+            "path": "assets/QInput.vue_vue_type_script_setup_true_lang-CHvgRoP0.js",
+            "bytes": 7663
+          },
+          {
+            "path": "assets/SettingsView-BHNo6k0J.js",
+            "bytes": 662242
+          },
+          {
+            "path": "assets/SettingsView-Cx32VDSx.css",
+            "bytes": 78200
+          },
+          {
+            "path": "assets/topicData-aPy9eZvO.js",
+            "bytes": 505160
+          },
+          {
+            "path": "assets/UnifiedApprovalLayer-Cx7NFtsu.css",
+            "bytes": 159418
+          },
+          {
+            "path": "assets/UnifiedApprovalLayer-EKJiEQIF.js",
+            "bytes": 663629
+          },
+          {
+            "path": "assets/webview-B4zQZs9K.js",
+            "bytes": 74431
+          },
+          {
+            "path": "assets/xlsx-DPcn1kH_.js",
+            "bytes": 3156
+          },
+          {
+            "path": "index.html",
+            "bytes": 788
+          }
+        ],
+        "totalBytes": 8953645
+      }
+    }
+  },
+  "env": {
+    "edgeVersion": {
+      "Browser": "Edg/159.0.4402.55",
+      "File-Path-Style": "windows",
+      "Protocol-Version": "1.3",
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+      "V8-Version": "15.9.17.4",
+      "WebKit-Version": "537.36 (@981554cd2b984e60274c04ab7a6cbaaa34d644c7)",
+      "webSocketDebuggerUrl": "ws://127.0.0.1:64770/devtools/browser/48168423-78b6-47fe-949e-8f7be71bceaf"
+    },
+    "pageEnv": {
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+      "platform": "Win32",
+      "hardwareConcurrency": 16,
+      "deviceMemory": null,
+      "dpr": 1,
+      "innerWidth": 1600,
+      "innerHeight": 900,
+      "screen": [
+        800,
+        600
+      ],
+      "webglVendor": "Google Inc. (Intel)",
+      "webglRenderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "timezone": "Asia/Shanghai"
+    },
+    "os": {
+      "platform": "win32",
+      "release": "10.0.26200",
+      "arch": "x64",
+      "cpus": 16,
+      "totalMemMB": 32253,
+      "hostname": "admin"
+    },
+    "headless": true,
+    "node": "v24.11.1",
+    "command": [
+      "--target",
+      "t",
+      "--target-dir",
+      "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\targets\\t",
+      "--out-dir",
+      "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\t",
+      "--scenarios",
+      "s1000x0,s250x50,s500x100",
+      "--rounds",
+      "5",
+      "--steps",
+      "0.1",
+      "--no-trace"
+    ],
+    "target": {
+      "target": "t",
+      "worktree": "D:\\qio-dev\\worktrees\\qio-c-T",
+      "frontend": "frontend",
+      "src": "D:\\qio-dev\\worktrees\\qio-c-T\\frontend\\src",
+      "targetDir": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\targets\\t",
+      "git": {
+        "sha": "ced392506844faa039c879c328e9ff3cd1c23076",
+        "branch": "HEAD",
+        "headMessage": "ced39250 merge(c5): 补交可复跑真实应用 e2e 驱动与两类重试验证工具",
+        "dirty": false,
+        "status": []
+      },
+      "dependencyLink": {
+        "type": "junction",
+        "target": "D:\\qio-dev\\worktrees\\qio-c-T\\frontend\\node_modules",
+        "resolved": "D:\\qio-dev\\qio\\frontend\\node_modules",
+        "worktreeNodeModulesIsSymlink": true
+      },
+      "source": {
+        "toolRoot": "D:\\qio-dev\\worktrees\\qio-c-T\\docs\\performance\\tools\\canvas",
+        "entries": [
+          "index.html",
+          "vite.config.mjs",
+          "src"
+        ],
+        "copied": [
+          {
+            "path": "index.html",
+            "sha256": "fc3e187f6372d46bd81953791caa988eb688a13809b78996adfff6325b135edc",
+            "bytes": 694
+          },
+          {
+            "path": "vite.config.mjs",
+            "sha256": "6e71a3f6db3c30ff575bdc3f70982c4f3d7c8be5d85f3b13d315ad048f8087ab",
+            "bytes": 793
+          },
+          {
+            "path": "src/boardData.ts",
+            "sha256": "9c197c4e6e8f6acbc49353f94361f05a9fb1c1e0801b94d08c803e3dd80bf55f",
+            "bytes": 5526
+          },
+          {
+            "path": "src/main.ts",
+            "sha256": "6b75a63b376a343ce6a2950c9ae7420a948ec598e241324c0d7b85c987178d9a",
+            "bytes": 55699
+          }
+        ]
+      },
+      "preparedAt": "2026-12-14T07:27:04.105Z",
+      "builds": {
+        "perf": {
+          "outDir": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\targets\\t\\dist-perf",
+          "durationMs": 9896,
+          "files": [
+            {
+              "path": "assets/app-dr5Mr74n.js",
+              "bytes": 1372
+            },
+            {
+              "path": "assets/BoardTopicTransition-CXrzrLA9.css",
+              "bytes": 2175
+            },
+            {
+              "path": "assets/BoardTopicTransition-Mr05lore.js",
+              "bytes": 19034
+            },
+            {
+              "path": "assets/browseSession-Cc9WIFoD.js",
+              "bytes": 398575
+            },
+            {
+              "path": "assets/code-DEvlxZSn.js",
+              "bytes": 1208
+            },
+            {
+              "path": "assets/ConversationView-C8-4MHe1.css",
+              "bytes": 30348
+            },
+            {
+              "path": "assets/ConversationView-DLD8joEM.js",
+              "bytes": 80698
+            },
+            {
+              "path": "assets/core-DhEqZVGG.js",
+              "bytes": 2441
+            },
+            {
+              "path": "assets/DebugView-C0XL5UkM.css",
+              "bytes": 3516
+            },
+            {
+              "path": "assets/DebugView-DuWDU4Nt.js",
+              "bytes": 5633
+            },
+            {
+              "path": "assets/docx-C9JEGdQE.js",
+              "bytes": 1244
+            },
+            {
+              "path": "assets/event-BK_86lmQ.js",
+              "bytes": 1407
+            },
+            {
+              "path": "assets/globalIssues-AUUECzjE.js",
+              "bytes": 17045
+            },
+            {
+              "path": "assets/globalIssues-Dnv4FlJU.css",
+              "bytes": 1981
+            },
+            {
+              "path": "assets/image-DNK7xb7J.js",
+              "bytes": 625
+            },
+            {
+              "path": "assets/index-C6vaIspU.js",
+              "bytes": 1067
+            },
+            {
+              "path": "assets/index-DRoej7Jr.js",
+              "bytes": 1091892
+            },
+            {
+              "path": "assets/index-DwcLx2q7.css",
+              "bytes": 79803
+            },
+            {
+              "path": "assets/index-yW3ljqrP.js",
+              "bytes": 192
+            },
+            {
+              "path": "assets/InteractiveView-B4eMYj-h.js",
+              "bytes": 175485
+            },
+            {
+              "path": "assets/InteractiveView-bnktIJ1l.css",
+              "bytes": 74767
+            },
+            {
+              "path": "assets/markdown-TjeKOhMl.js",
+              "bytes": 160
+            },
+            {
+              "path": "assets/modelCatalog-CzO18ghn.js",
+              "bytes": 5976
+            },
+            {
+              "path": "assets/pdf-B-56WX36.js",
+              "bytes": 474511
+            },
+            {
+              "path": "assets/pdf-rVCIY5do.js",
+              "bytes": 2068
+            },
+            {
+              "path": "assets/pdf.worker.min-CjEcRF4W.mjs",
+              "bytes": 1264342
+            },
+            {
+              "path": "assets/PlanetView-CjCvemZ8.css",
+              "bytes": 54005
+            },
+            {
+              "path": "assets/PlanetView-R0Igu9SQ.js",
+              "bytes": 162098
+            },
+            {
+              "path": "assets/pptx-Cgd5kAHX.js",
+              "bytes": 811
+            },
+            {
+              "path": "assets/QInput-DvD05iQ8.css",
+              "bytes": 577
+            },
+            {
+              "path": "assets/QInput.vue_vue_type_script_setup_true_lang-CkaYycYy.js",
+              "bytes": 3850
+            },
+            {
+              "path": "assets/SettingsView-BFH27Xi0.css",
+              "bytes": 55327
+            },
+            {
+              "path": "assets/SettingsView-D27-MGEX.js",
+              "bytes": 465283
+            },
+            {
+              "path": "assets/topicData-DHFfnDHu.js",
+              "bytes": 166443
+            },
+            {
+              "path": "assets/UnifiedApprovalLayer-L3mGLxFK.js",
+              "bytes": 309759
+            },
+            {
+              "path": "assets/UnifiedApprovalLayer-sI8Y4Vzw.css",
+              "bytes": 115982
+            },
+            {
+              "path": "assets/webview-CJ9yQuyy.js",
+              "bytes": 15712
+            },
+            {
+              "path": "assets/xlsx-DF6aduPK.js",
+              "bytes": 1716
+            },
+            {
+              "path": "index.html",
+              "bytes": 788
+            }
+          ],
+          "totalBytes": 5089916
+        },
+        "probe": {
+          "outDir": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\targets\\t\\dist-probe",
+          "durationMs": 10195,
+          "files": [
+            {
+              "path": "assets/app-Jpiqw_eA.js",
+              "bytes": 1906
+            },
+            {
+              "path": "assets/BoardTopicTransition-CVVfIVWU.js",
+              "bytes": 41766
+            },
+            {
+              "path": "assets/BoardTopicTransition-DoMxvuAJ.css",
+              "bytes": 3475
+            },
+            {
+              "path": "assets/browseSession-Dqsls2Aj.js",
+              "bytes": 682790
+            },
+            {
+              "path": "assets/code-CgH0Vvca.js",
+              "bytes": 1790
+            },
+            {
+              "path": "assets/ConversationView-BgmjMJGk.css",
+              "bytes": 42334
+            },
+            {
+              "path": "assets/ConversationView-CUyZ_HgQ.js",
+              "bytes": 169757
+            },
+            {
+              "path": "assets/core-Bo9SoPMG.js",
+              "bytes": 5687
+            },
+            {
+              "path": "assets/DebugView-CbcjNrrX.js",
+              "bytes": 13125
+            },
+            {
+              "path": "assets/DebugView-DNIWf7Ve.css",
+              "bytes": 4904
+            },
+            {
+              "path": "assets/docx-_qpXxub7.js",
+              "bytes": 2364
+            },
+            {
+              "path": "assets/event-BSrVMye_.js",
+              "bytes": 2329
+            },
+            {
+              "path": "assets/globalIssues-C87BbiIe.css",
+              "bytes": 2784
+            },
+            {
+              "path": "assets/globalIssues-CrsGby9A.js",
+              "bytes": 39774
+            },
+            {
+              "path": "assets/image-SoO3G-v-.js",
+              "bytes": 2267
+            },
+            {
+              "path": "assets/index-BxfdJ2l5.css",
+              "bytes": 132243
+            },
+            {
+              "path": "assets/index-CXD4KVug.js",
+              "bytes": 2470652
+            },
+            {
+              "path": "assets/index-Djh9xaba.js",
+              "bytes": 231
+            },
+            {
+              "path": "assets/index-xLfELKtb.js",
+              "bytes": 2517
+            },
+            {
+              "path": "assets/InteractiveView-BfEFldz8.js",
+              "bytes": 369238
+            },
+            {
+              "path": "assets/InteractiveView-Dkq4NcnL.css",
+              "bytes": 115002
+            },
+            {
+              "path": "assets/markdown-Clq_tuxL.js",
+              "bytes": 165
+            },
+            {
+              "path": "assets/modelCatalog-tu5w-oFJ.js",
+              "bytes": 10534
+            },
+            {
+              "path": "assets/pdf-C7PoWsWV.js",
+              "bytes": 4171
+            },
+            {
+              "path": "assets/pdf-De7nmT-B.js",
+              "bytes": 978719
+            },
+            {
+              "path": "assets/pdf.worker.min-CjEcRF4W.mjs",
+              "bytes": 1264342
+            },
+            {
+              "path": "assets/PlanetView-BQdpYsjr.css",
+              "bytes": 76075
+            },
+            {
+              "path": "assets/PlanetView-B_ZpSniT.js",
+              "bytes": 355279
+            },
+            {
+              "path": "assets/pptx-BVN1DGuw.js",
+              "bytes": 1510
+            },
+            {
+              "path": "assets/QInput-QS-miLns.css",
+              "bytes": 1228
+            },
+            {
+              "path": "assets/QInput.vue_vue_type_script_setup_true_lang-CHvgRoP0.js",
+              "bytes": 7663
+            },
+            {
+              "path": "assets/SettingsView-BHNo6k0J.js",
+              "bytes": 662242
+            },
+            {
+              "path": "assets/SettingsView-Cx32VDSx.css",
+              "bytes": 78200
+            },
+            {
+              "path": "assets/topicData-aPy9eZvO.js",
+              "bytes": 505160
+            },
+            {
+              "path": "assets/UnifiedApprovalLayer-Cx7NFtsu.css",
+              "bytes": 159418
+            },
+            {
+              "path": "assets/UnifiedApprovalLayer-EKJiEQIF.js",
+              "bytes": 663629
+            },
+            {
+              "path": "assets/webview-B4zQZs9K.js",
+              "bytes": 74431
+            },
+            {
+              "path": "assets/xlsx-DPcn1kH_.js",
+              "bytes": 3156
+            },
+            {
+              "path": "index.html",
+              "bytes": 788
+            }
+          ],
+          "totalBytes": 8953645
+        }
+      }
+    },
+    "targetDir": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\targets\\t",
+    "measurement": {
+      "requestedScenarios": [
+        "s1000x0",
+        "s250x50",
+        "s500x100"
+      ],
+      "measuredRounds": 5,
+      "stepsScale": 0.1,
+      "headless": true,
+      "trace": false,
+      "profile": true
+    },
+    "harness": {
+      "dist": "..\\..\\..\\..\\..\\_qio038-closeout-lead\\out\\canvas\\targets\\t\\dist-perf",
+      "baseUrl": "http://127.0.0.1:64766/index.html"
+    }
+  },
+  "scenarios": [
+    {
+      "summary": {
+        "scenario": "s1000x0",
+        "rounds": 5,
+        "metrics": {
+          "mountStableMs": {
+            "median": 813.9000000003725,
+            "mean": 818.120000000298,
+            "min": 767.0999999996275,
+            "max": 871.8000000007451,
+            "samples": 5
+          },
+          "mountRenderSyncMs": {
+            "median": 605,
+            "mean": 605.160000000149,
+            "min": 559.5,
+            "max": 647.8000000007451,
+            "samples": 5
+          },
+          "mountAfterRenderStableMs": {
+            "median": 210.90000000037253,
+            "mean": 212.96000000014902,
+            "min": 207.59999999962747,
+            "max": 224,
+            "samples": 5
+          },
+          "mountScriptMs": {
+            "median": 14.131,
+            "mean": 13.795599999999999,
+            "min": 12.794,
+            "max": 14.389,
+            "samples": 5
+          },
+          "mountLayoutMs": {
+            "median": 40.537,
+            "mean": 41.8494,
+            "min": 38.885,
+            "max": 46.094,
+            "samples": 5
+          },
+          "mountStyleMs": {
+            "median": 40.88,
+            "mean": 42.6024,
+            "min": 40.023,
+            "max": 48.84,
+            "samples": 5
+          },
+          "dragCardScriptMs": {
+            "median": 149.686,
+            "mean": 153.5356,
+            "min": 145.189,
+            "max": 167.873,
+            "samples": 5
+          },
+          "dragGroupScriptMs": {
+            "median": 0.264,
+            "mean": 0.35960000000000003,
+            "min": 0.238,
+            "max": 0.586,
+            "samples": 5
+          },
+          "zoomScriptMs": {
+            "median": 3.772,
+            "mean": 3.8928,
+            "min": 3.548,
+            "max": 4.419,
+            "samples": 5
+          },
+          "boxSelectScriptMs": {
+            "median": 178.663,
+            "mean": 178.69340000000003,
+            "min": 168.99,
+            "max": 188.427,
+            "samples": 5
+          },
+          "roundScriptMs": {
+            "median": 346,
+            "mean": 350.6998,
+            "min": 342.234,
+            "max": 374.957,
+            "samples": 5
+          },
+          "roundTaskMs": {
+            "median": 7937.849,
+            "mean": 8140.219999999999,
+            "min": 7863.167,
+            "max": 8602.052,
+            "samples": 5
+          },
+          "dragCardP95": {
+            "median": 583.3,
+            "mean": 596.66,
+            "min": 575,
+            "max": 625,
+            "samples": 5
+          },
+          "dragGroupP95": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "samples": 0
+          },
+          "zoomP95": {
+            "median": 183.40000000000055,
+            "mean": 196.7000000000001,
+            "min": 175.10000000000036,
+            "max": 249.79999999999927,
+            "samples": 5
+          },
+          "boxSelectP95": {
+            "median": 525.1000000000004,
+            "mean": 525.0400000000002,
+            "min": 491.6999999999998,
+            "max": 541.7000000000007,
+            "samples": 5
+          },
+          "allP95": {
+            "median": 400,
+            "mean": 405.0000000000003,
+            "min": 383.2000000000007,
+            "max": 441.7000000000007,
+            "samples": 5
+          },
+          "dragCardSlow33": {
+            "median": 0.6666666666666666,
+            "mean": 0.6533333333333333,
+            "min": 0.5,
+            "max": 0.75,
+            "samples": 5
+          },
+          "dragGroupSlow33": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "samples": 0
+          },
+          "zoomSlow33": {
+            "median": 0.4,
+            "mean": 0.3864285714285714,
+            "min": 0.35714285714285715,
+            "max": 0.4,
+            "samples": 5
+          },
+          "boxSelectSlow33": {
+            "median": 0.52,
+            "mean": 0.5133913043478261,
+            "min": 0.48,
+            "max": 0.5652173913043478,
+            "samples": 5
+          },
+          "allSlow33": {
+            "median": 0.16463414634146342,
+            "mean": 0.16465179173954364,
+            "min": 0.15853658536585366,
+            "max": 0.16875,
+            "samples": 5
+          },
+          "allMaxFrameMs": {
+            "median": 783.3,
+            "mean": 790.04,
+            "min": 741.7,
+            "max": 841.7,
+            "samples": 5
+          },
+          "longTaskCount": {
+            "median": 30,
+            "mean": 29.8,
+            "min": 29,
+            "max": 31,
+            "samples": 5
+          },
+          "longTaskTotalMs": {
+            "median": 7488,
+            "mean": 7605,
+            "min": 7354,
+            "max": 8042,
+            "samples": 5
+          },
+          "heapUsedMB": {
+            "median": 252.944,
+            "mean": 213.4928,
+            "min": 113.228,
+            "max": 324.702,
+            "samples": 5
+          },
+          "heapTotalMB": {
+            "median": 385.148,
+            "mean": 373.0818,
+            "min": 316.32,
+            "max": 410.57,
+            "samples": 5
+          },
+          "nodes": {
+            "median": 97211,
+            "mean": 106708.4,
+            "min": 96209,
+            "max": 146671,
+            "samples": 5
+          },
+          "consoleErrors": {
+            "median": 0,
+            "mean": 0,
+            "min": 0,
+            "max": 0,
+            "samples": 5
+          },
+          "wallMs": {
+            "median": 9093,
+            "mean": 9236,
+            "min": 9014,
+            "max": 9630,
+            "samples": 5
+          }
+        },
+        "trace": null
+      },
+      "profile": {
+        "mount": {
+          "scriptMs": 691.592,
+          "spanMs": 1424.619,
+          "top": [
+            {
+              "functionName": "Ui",
+              "file": "index-DRoej7Jr.js",
+              "line": 127,
+              "selfMs": 88.629
+            },
+            {
+              "functionName": "Yc",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 16.252
+            },
+            {
+              "functionName": "ru",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 10.777
+            },
+            {
+              "functionName": "ru",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 9.849
+            },
+            {
+              "functionName": "$d",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 9.233
+            },
+            {
+              "functionName": "Yc",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 8.477
+            },
+            {
+              "functionName": "ru",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 7.739
+            },
+            {
+              "functionName": "W",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 7.588
+            },
+            {
+              "functionName": "CQ",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 6.852
+            },
+            {
+              "functionName": "K_",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 6.452
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 6.17
+            },
+            {
+              "functionName": "g0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 5.675
+            },
+            {
+              "functionName": "Yx",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 5.532
+            },
+            {
+              "functionName": "setAttribute",
+              "file": "",
+              "line": -1,
+              "selfMs": 4.887
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.601
+            },
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 4.583
+            },
+            {
+              "functionName": "set",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.172
+            },
+            {
+              "functionName": "FQ",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 4.115
+            },
+            {
+              "functionName": "r",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 4.054
+            },
+            {
+              "functionName": "querySelectorAll",
+              "file": "",
+              "line": -1,
+              "selfMs": 4.029
+            }
+          ]
+        },
+        "dragCard": {
+          "scriptMs": 1970.183,
+          "spanMs": 3150.669,
+          "top": [
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 100.865
+            },
+            {
+              "functionName": "r",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 100.017
+            },
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 93.614
+            },
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 71.404
+            },
+            {
+              "functionName": "Ui",
+              "file": "index-DRoej7Jr.js",
+              "line": 127,
+              "selfMs": 48.437
+            },
+            {
+              "functionName": "getBoundingClientRect",
+              "file": "",
+              "line": -1,
+              "selfMs": 47.772
+            },
+            {
+              "functionName": "g0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 29.857
+            },
+            {
+              "functionName": "set",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 28.48
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 27.161
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 24.377
+            },
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 24.228
+            },
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 23.785
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 23.371
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 21.618
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 19.943
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 18.964
+            },
+            {
+              "functionName": "H4",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 18.442
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 17.952
+            },
+            {
+              "functionName": "KO",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 17.469
+            },
+            {
+              "functionName": "Yc",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 14.423
+            }
+          ]
+        },
+        "zoom": {
+          "scriptMs": 914.897,
+          "spanMs": 1733.25,
+          "top": [
+            {
+              "functionName": "$i",
+              "file": "index-DRoej7Jr.js",
+              "line": 128,
+              "selfMs": 276.616
+            },
+            {
+              "functionName": "set",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 46.033
+            },
+            {
+              "functionName": "g0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 32.121
+            },
+            {
+              "functionName": "Pw",
+              "file": "index-DRoej7Jr.js",
+              "line": 129,
+              "selfMs": 30.626
+            },
+            {
+              "functionName": "KO",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 30.017
+            },
+            {
+              "functionName": "yd",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 28.366
+            },
+            {
+              "functionName": "v5",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 20.393
+            },
+            {
+              "functionName": "M",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 14.908
+            },
+            {
+              "functionName": "querySelector",
+              "file": "",
+              "line": -1,
+              "selfMs": 13.278
+            },
+            {
+              "functionName": "C",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 11.39
+            },
+            {
+              "functionName": "nextSibling",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 11.367
+            },
+            {
+              "functionName": "gn",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 10.843
+            },
+            {
+              "functionName": "EL",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 9.789
+            },
+            {
+              "functionName": "ye",
+              "file": "index-DRoej7Jr.js",
+              "line": 125,
+              "selfMs": 9.577
+            },
+            {
+              "functionName": "N0",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 9.562
+            },
+            {
+              "functionName": "M",
+              "file": "index-DRoej7Jr.js",
+              "line": 21,
+              "selfMs": 8.325
+            },
+            {
+              "functionName": "M",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 6.588
+            },
+            {
+              "functionName": "track",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 6.486
+            },
+            {
+              "functionName": "mf",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 6.433
+            },
+            {
+              "functionName": "bw",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 6.278
+            }
+          ]
+        },
+        "boxSelect": {
+          "scriptMs": 2735.235,
+          "spanMs": 4276.737,
+          "top": [
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 131.505
+            },
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 130.429
+            },
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 129.825
+            },
+            {
+              "functionName": "r",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 110.929
+            },
+            {
+              "functionName": "set",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 74.516
+            },
+            {
+              "functionName": "getBoundingClientRect",
+              "file": "",
+              "line": -1,
+              "selfMs": 63.914
+            },
+            {
+              "functionName": "Ui",
+              "file": "index-DRoej7Jr.js",
+              "line": 127,
+              "selfMs": 63.812
+            },
+            {
+              "functionName": "g0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 54.341
+            },
+            {
+              "functionName": "yd",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 40.31
+            },
+            {
+              "functionName": "KO",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 37.137
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 34.605
+            },
+            {
+              "functionName": "Yc",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 33.215
+            },
+            {
+              "functionName": "Gt",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 31.259
+            },
+            {
+              "functionName": "iS",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 28.422
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 26.639
+            },
+            {
+              "functionName": "ru",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 26.331
+            },
+            {
+              "functionName": "$d",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 24.286
+            },
+            {
+              "functionName": "M",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 22.039
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 21.543
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 20.998
+            }
+          ]
+        }
+      },
+      "wallSeconds": 67
+    },
+    {
+      "summary": {
+        "scenario": "s250x50",
+        "rounds": 5,
+        "metrics": {
+          "mountStableMs": {
+            "median": 264.5,
+            "mean": 264.560000000149,
+            "min": 252.59999999962747,
+            "max": 277.19999999925494,
+            "samples": 5
+          },
+          "mountRenderSyncMs": {
+            "median": 188,
+            "mean": 189.24000000022352,
+            "min": 179.40000000037253,
+            "max": 201.5,
+            "samples": 5
+          },
+          "mountAfterRenderStableMs": {
+            "median": 75.70000000111759,
+            "mean": 75.3199999999255,
+            "min": 68.19999999925494,
+            "max": 80.5,
+            "samples": 5
+          },
+          "mountScriptMs": {
+            "median": 4.292,
+            "mean": 4.3726,
+            "min": 3.966,
+            "max": 5.014,
+            "samples": 5
+          },
+          "mountLayoutMs": {
+            "median": 14.021,
+            "mean": 14.046000000000001,
+            "min": 13.661,
+            "max": 14.459,
+            "samples": 5
+          },
+          "mountStyleMs": {
+            "median": 14.894,
+            "mean": 15.11,
+            "min": 14.22,
+            "max": 16.502,
+            "samples": 5
+          },
+          "dragCardScriptMs": {
+            "median": 51.299,
+            "mean": 53.129,
+            "min": 49.982,
+            "max": 60.24,
+            "samples": 5
+          },
+          "dragGroupScriptMs": {
+            "median": 28.785,
+            "mean": 29.2372,
+            "min": 27.539,
+            "max": 31.583,
+            "samples": 5
+          },
+          "zoomScriptMs": {
+            "median": 7.265,
+            "mean": 7.361800000000001,
+            "min": 6.716,
+            "max": 8.426,
+            "samples": 5
+          },
+          "boxSelectScriptMs": {
+            "median": 40.152,
+            "mean": 42.3624,
+            "min": 39.847,
+            "max": 50.237,
+            "samples": 5
+          },
+          "roundScriptMs": {
+            "median": 139.046,
+            "mean": 140.75439999999998,
+            "min": 133.621,
+            "max": 148.616,
+            "samples": 5
+          },
+          "roundTaskMs": {
+            "median": 2584.188,
+            "mean": 2624.7122,
+            "min": 2509.711,
+            "max": 2837.499,
+            "samples": 5
+          },
+          "dragCardP95": {
+            "median": 166.69999999999993,
+            "mean": 161.61999999999995,
+            "min": 124.89999999999986,
+            "max": 183.29999999999995,
+            "samples": 5
+          },
+          "dragGroupP95": {
+            "median": 66.60000000000014,
+            "mean": 68.35999999999999,
+            "min": 58.399999999999864,
+            "max": 83.5,
+            "samples": 5
+          },
+          "zoomP95": {
+            "median": 50.100000000000364,
+            "mean": 54.30000000000009,
+            "min": 50.09999999999991,
+            "max": 66.5,
+            "samples": 5
+          },
+          "boxSelectP95": {
+            "median": 133.39999999999964,
+            "mean": 138.33999999999986,
+            "min": 124.90000000000009,
+            "max": 166.69999999999982,
+            "samples": 5
+          },
+          "allP95": {
+            "median": 83.29999999999973,
+            "mean": 81.69999999999996,
+            "min": 75.09999999999991,
+            "max": 83.5,
+            "samples": 5
+          },
+          "dragCardSlow33": {
+            "median": 0.29411764705882354,
+            "mean": 0.2935457516339869,
+            "min": 0.25,
+            "max": 0.3333333333333333,
+            "samples": 5
+          },
+          "dragGroupSlow33": {
+            "median": 0.20833333333333334,
+            "mean": 0.2090610114523158,
+            "min": 0.19230769230769232,
+            "max": 0.22727272727272727,
+            "samples": 5
+          },
+          "zoomSlow33": {
+            "median": 0.3157894736842105,
+            "mean": 0.30012531328320796,
+            "min": 0.25,
+            "max": 0.3333333333333333,
+            "samples": 5
+          },
+          "boxSelectSlow33": {
+            "median": 0.13953488372093023,
+            "mean": 0.1476463487354015,
+            "min": 0.13333333333333333,
+            "max": 0.1794871794871795,
+            "samples": 5
+          },
+          "allSlow33": {
+            "median": 0.10747663551401869,
+            "mean": 0.10807509542830965,
+            "min": 0.1036036036036036,
+            "max": 0.11483253588516747,
+            "samples": 5
+          },
+          "allMaxFrameMs": {
+            "median": 241.59999999999997,
+            "mean": 241.63999999999996,
+            "min": 233.19999999999993,
+            "max": 258.29999999999995,
+            "samples": 5
+          },
+          "longTaskCount": {
+            "median": 22,
+            "mean": 21.6,
+            "min": 20,
+            "max": 23,
+            "samples": 5
+          },
+          "longTaskTotalMs": {
+            "median": 2033,
+            "mean": 2051.4,
+            "min": 1873,
+            "max": 2293,
+            "samples": 5
+          },
+          "heapUsedMB": {
+            "median": 199.844,
+            "mean": 187.42759999999998,
+            "min": 101.781,
+            "max": 255.461,
+            "samples": 5
+          },
+          "heapTotalMB": {
+            "median": 338.004,
+            "mean": 371.3882,
+            "min": 333.859,
+            "max": 427.371,
+            "samples": 5
+          },
+          "nodes": {
+            "median": 106195,
+            "mean": 109936.6,
+            "min": 69437,
+            "max": 152307,
+            "samples": 5
+          },
+          "consoleErrors": {
+            "median": 0,
+            "mean": 0,
+            "min": 0,
+            "max": 0,
+            "samples": 5
+          },
+          "wallMs": {
+            "median": 4165,
+            "mean": 4210,
+            "min": 4091,
+            "max": 4380,
+            "samples": 5
+          }
+        },
+        "trace": null
+      },
+      "profile": {
+        "mount": {
+          "scriptMs": 248.089,
+          "spanMs": 646.3,
+          "top": [
+            {
+              "functionName": "Ui",
+              "file": "index-DRoej7Jr.js",
+              "line": 127,
+              "selfMs": 33.347
+            },
+            {
+              "functionName": "O0",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 5.561
+            },
+            {
+              "functionName": "Yc",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 4.864
+            },
+            {
+              "functionName": "ru",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 4.183
+            },
+            {
+              "functionName": "ru",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 4.127
+            },
+            {
+              "functionName": "v0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 3.879
+            },
+            {
+              "functionName": "Yc",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 3.591
+            },
+            {
+              "functionName": "createHTML",
+              "file": "",
+              "line": -1,
+              "selfMs": 2.779
+            },
+            {
+              "functionName": "get",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 2.625
+            },
+            {
+              "functionName": "FQ",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 2.523
+            },
+            {
+              "functionName": "r1",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 2.431
+            },
+            {
+              "functionName": "W",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 2.327
+            },
+            {
+              "functionName": "$d",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 2.311
+            },
+            {
+              "functionName": "Ot",
+              "file": "index-DRoej7Jr.js",
+              "line": 5,
+              "selfMs": 2.214
+            },
+            {
+              "functionName": "Rn",
+              "file": "index-DRoej7Jr.js",
+              "line": 5,
+              "selfMs": 2.021
+            },
+            {
+              "functionName": "setAttribute",
+              "file": "",
+              "line": -1,
+              "selfMs": 1.939
+            },
+            {
+              "functionName": "Rn",
+              "file": "index-DRoej7Jr.js",
+              "line": 5,
+              "selfMs": 1.908
+            },
+            {
+              "functionName": "yd",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 1.896
+            },
+            {
+              "functionName": "kL",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 1.786
+            },
+            {
+              "functionName": "Gv",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 1.769
+            }
+          ]
+        },
+        "dragCard": {
+          "scriptMs": 487.944,
+          "spanMs": 1164.097,
+          "top": [
+            {
+              "functionName": "Ui",
+              "file": "index-DRoej7Jr.js",
+              "line": 127,
+              "selfMs": 25.572
+            },
+            {
+              "functionName": "getBoundingClientRect",
+              "file": "",
+              "line": -1,
+              "selfMs": 17.919
+            },
+            {
+              "functionName": "g0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 11.053
+            },
+            {
+              "functionName": "set",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 8.937
+            },
+            {
+              "functionName": "H4",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 6.67
+            },
+            {
+              "functionName": "KO",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 6.517
+            },
+            {
+              "functionName": "yd",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 6.386
+            },
+            {
+              "functionName": "iS",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 5.865
+            },
+            {
+              "functionName": "$d",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 5.038
+            },
+            {
+              "functionName": "Dg",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.869
+            },
+            {
+              "functionName": "ru",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 4.735
+            },
+            {
+              "functionName": "Dg",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.692
+            },
+            {
+              "functionName": "gn",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.554
+            },
+            {
+              "functionName": "Yc",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 4.091
+            },
+            {
+              "functionName": "Dg",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.088
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 3.943
+            },
+            {
+              "functionName": "M",
+              "file": "index-DRoej7Jr.js",
+              "line": 21,
+              "selfMs": 3.886
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 3.528
+            },
+            {
+              "functionName": "H4",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 3.485
+            },
+            {
+              "functionName": "bw",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 3.452
+            }
+          ]
+        },
+        "dragGroup": {
+          "scriptMs": 322.67,
+          "spanMs": 780.69,
+          "top": [
+            {
+              "functionName": "c",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 17.215
+            },
+            {
+              "functionName": "set",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 9.793
+            },
+            {
+              "functionName": "Yc",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 6.572
+            },
+            {
+              "functionName": "g0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 6.151
+            },
+            {
+              "functionName": "H4",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 5.905
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 5.74
+            },
+            {
+              "functionName": "V2",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 5.23
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 5.089
+            },
+            {
+              "functionName": "Ui",
+              "file": "index-DRoej7Jr.js",
+              "line": 127,
+              "selfMs": 5.062
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.959
+            },
+            {
+              "functionName": "get",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.44
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 4.404
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.299
+            },
+            {
+              "functionName": "track",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.28
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 3.413
+            },
+            {
+              "functionName": "ye",
+              "file": "index-DRoej7Jr.js",
+              "line": 125,
+              "selfMs": 3.315
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 3.289
+            },
+            {
+              "functionName": "I$",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 2.994
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 2.816
+            },
+            {
+              "functionName": "g0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 2.724
+            }
+          ]
+        },
+        "zoom": {
+          "scriptMs": 280.815,
+          "spanMs": 620.885,
+          "top": [
+            {
+              "functionName": "$i",
+              "file": "index-DRoej7Jr.js",
+              "line": 128,
+              "selfMs": 90.427
+            },
+            {
+              "functionName": "Pw",
+              "file": "index-DRoej7Jr.js",
+              "line": 129,
+              "selfMs": 15.495
+            },
+            {
+              "functionName": "set",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 12.592
+            },
+            {
+              "functionName": "g0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 11.811
+            },
+            {
+              "functionName": "KO",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 9.865
+            },
+            {
+              "functionName": "ye",
+              "file": "index-DRoej7Jr.js",
+              "line": 125,
+              "selfMs": 5.328
+            },
+            {
+              "functionName": "querySelector",
+              "file": "",
+              "line": -1,
+              "selfMs": 5.11
+            },
+            {
+              "functionName": "yd",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 4.777
+            },
+            {
+              "functionName": "M",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 4.445
+            },
+            {
+              "functionName": "EL",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 3.715
+            },
+            {
+              "functionName": "y0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 3.489
+            },
+            {
+              "functionName": "N0",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 3.402
+            },
+            {
+              "functionName": "gn",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 3.028
+            },
+            {
+              "functionName": "yo",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 2.899
+            },
+            {
+              "functionName": "Ym",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 2.858
+            },
+            {
+              "functionName": "Ym",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 2.785
+            },
+            {
+              "functionName": "G_",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 2.686
+            },
+            {
+              "functionName": "kl",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 2.27
+            },
+            {
+              "functionName": "dr",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 2.204
+            },
+            {
+              "functionName": "Rn",
+              "file": "index-DRoej7Jr.js",
+              "line": 5,
+              "selfMs": 2.15
+            }
+          ]
+        },
+        "boxSelect": {
+          "scriptMs": 625.365,
+          "spanMs": 1249.755,
+          "top": [
+            {
+              "functionName": "getBoundingClientRect",
+              "file": "",
+              "line": -1,
+              "selfMs": 24.548
+            },
+            {
+              "functionName": "Ui",
+              "file": "index-DRoej7Jr.js",
+              "line": 127,
+              "selfMs": 21.957
+            },
+            {
+              "functionName": "g0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 15.102
+            },
+            {
+              "functionName": "N0",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 14.132
+            },
+            {
+              "functionName": "set",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 11.968
+            },
+            {
+              "functionName": "Fs",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 11.695
+            },
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 11.638
+            },
+            {
+              "functionName": "yd",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 10.704
+            },
+            {
+              "functionName": "V2",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 9.824
+            },
+            {
+              "functionName": "KO",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 9.549
+            },
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 8.283
+            },
+            {
+              "functionName": "Gt",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 8.014
+            },
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 7.857
+            },
+            {
+              "functionName": "gn",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 7.728
+            },
+            {
+              "functionName": "Fs",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 6.903
+            },
+            {
+              "functionName": "M",
+              "file": "index-DRoej7Jr.js",
+              "line": 21,
+              "selfMs": 6.785
+            },
+            {
+              "functionName": "FQ",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 6.736
+            },
+            {
+              "functionName": "v5",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 6.33
+            },
+            {
+              "functionName": "Yc",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 5.181
+            },
+            {
+              "functionName": "H4",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 5.147
+            }
+          ]
+        }
+      },
+      "wallSeconds": 31
+    },
+    {
+      "summary": {
+        "scenario": "s500x100",
+        "rounds": 5,
+        "metrics": {
+          "mountStableMs": {
+            "median": 620.2999999988824,
+            "mean": 629.6599999997765,
+            "min": 560.8000000007451,
+            "max": 730.0999999996275,
+            "samples": 5
+          },
+          "mountRenderSyncMs": {
+            "median": 441.5,
+            "mean": 461.060000000149,
+            "min": 436.40000000037253,
+            "max": 495,
+            "samples": 5
+          },
+          "mountAfterRenderStableMs": {
+            "median": 177.59999999962747,
+            "mean": 168.59999999962747,
+            "min": 119.30000000074506,
+            "max": 235.09999999962747,
+            "samples": 5
+          },
+          "mountScriptMs": {
+            "median": 8.162,
+            "mean": 9.5236,
+            "min": 7.791,
+            "max": 12.711,
+            "samples": 5
+          },
+          "mountLayoutMs": {
+            "median": 28.585,
+            "mean": 29.8308,
+            "min": 26.681,
+            "max": 34.322,
+            "samples": 5
+          },
+          "mountStyleMs": {
+            "median": 29.941,
+            "mean": 30.5796,
+            "min": 28.391,
+            "max": 32.859,
+            "samples": 5
+          },
+          "dragCardScriptMs": {
+            "median": 133.859,
+            "mean": 128.77159999999998,
+            "min": 112.557,
+            "max": 145.552,
+            "samples": 5
+          },
+          "dragGroupScriptMs": {
+            "median": 68.566,
+            "mean": 69.6576,
+            "min": 60.588,
+            "max": 76.245,
+            "samples": 5
+          },
+          "zoomScriptMs": {
+            "median": 6.452,
+            "mean": 5.3362,
+            "min": 3.201,
+            "max": 7.029,
+            "samples": 5
+          },
+          "boxSelectScriptMs": {
+            "median": 117.004,
+            "mean": 108.52560000000001,
+            "min": 93.181,
+            "max": 119.045,
+            "samples": 5
+          },
+          "roundScriptMs": {
+            "median": 333.941,
+            "mean": 322.29799999999994,
+            "min": 281.965,
+            "max": 353.408,
+            "samples": 5
+          },
+          "roundTaskMs": {
+            "median": 8202.689,
+            "mean": 7837.3408,
+            "min": 6957.971,
+            "max": 8437.655,
+            "samples": 5
+          },
+          "dragCardP95": {
+            "median": 461,
+            "mean": 470.5799999999999,
+            "min": 441.70000000000005,
+            "max": 500.5999999999999,
+            "samples": 5
+          },
+          "dragGroupP95": {
+            "median": 283.1999999999998,
+            "mean": 276.7800000000002,
+            "min": 250,
+            "max": 288.2000000000007,
+            "samples": 5
+          },
+          "zoomP95": {
+            "median": 138,
+            "mean": 152.7,
+            "min": 116.59999999999945,
+            "max": 239.30000000000018,
+            "samples": 5
+          },
+          "boxSelectP95": {
+            "median": 443.60000000000036,
+            "mean": 438.53999999999996,
+            "min": 408.3000000000002,
+            "max": 458.89999999999964,
+            "samples": 5
+          },
+          "allP95": {
+            "median": 351.3000000000002,
+            "mean": 336.43999999999977,
+            "min": 283.4000000000001,
+            "max": 392,
+            "samples": 5
+          },
+          "dragCardSlow33": {
+            "median": 0.6,
+            "mean": 0.5718315018315019,
+            "min": 0.3333333333333333,
+            "max": 0.75,
+            "samples": 5
+          },
+          "dragGroupSlow33": {
+            "median": 0.2608695652173913,
+            "mean": 0.2636551853943158,
+            "min": 0.23809523809523808,
+            "max": 0.2857142857142857,
+            "samples": 5
+          },
+          "zoomSlow33": {
+            "median": 0.4,
+            "mean": 0.41802197802197794,
+            "min": 0.4,
+            "max": 0.46153846153846156,
+            "samples": 5
+          },
+          "boxSelectSlow33": {
+            "median": 0.44,
+            "mean": 0.4378631802979629,
+            "min": 0.2727272727272727,
+            "max": 0.5652173913043478,
+            "samples": 5
+          },
+          "allSlow33": {
+            "median": 0.19186046511627908,
+            "mean": 0.17545245929411749,
+            "min": 0.14136125654450263,
+            "max": 0.20118343195266272,
+            "samples": 5
+          },
+          "allMaxFrameMs": {
+            "median": 620.7,
+            "mean": 649.1999999999998,
+            "min": 531.8000000000001,
+            "max": 920.2999999999993,
+            "samples": 5
+          },
+          "longTaskCount": {
+            "median": 29,
+            "mean": 27.8,
+            "min": 24,
+            "max": 31,
+            "samples": 5
+          },
+          "longTaskTotalMs": {
+            "median": 7193,
+            "mean": 6926.8,
+            "min": 6243,
+            "max": 7563,
+            "samples": 5
+          },
+          "heapUsedMB": {
+            "median": 158.99,
+            "mean": 180.9622,
+            "min": 124.741,
+            "max": 278.795,
+            "samples": 5
+          },
+          "heapTotalMB": {
+            "median": 305.254,
+            "mean": 299.14459999999997,
+            "min": 257.082,
+            "max": 334.953,
+            "samples": 5
+          },
+          "nodes": {
+            "median": 70711,
+            "mean": 84659.6,
+            "min": 70613,
+            "max": 140517,
+            "samples": 5
+          },
+          "consoleErrors": {
+            "median": 0,
+            "mean": 0,
+            "min": 0,
+            "max": 0,
+            "samples": 5
+          },
+          "wallMs": {
+            "median": 10110,
+            "mean": 9786.8,
+            "min": 8282,
+            "max": 10809,
+            "samples": 5
+          }
+        },
+        "trace": null
+      },
+      "profile": {
+        "mount": {
+          "scriptMs": 532.643,
+          "spanMs": 1094.178,
+          "top": [
+            {
+              "functionName": "Ui",
+              "file": "index-DRoej7Jr.js",
+              "line": 127,
+              "selfMs": 67.178
+            },
+            {
+              "functionName": "$d",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 9.827
+            },
+            {
+              "functionName": "iS",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 8.316
+            },
+            {
+              "functionName": "W",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 8.031
+            },
+            {
+              "functionName": "v0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 7.131
+            },
+            {
+              "functionName": "ru",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 6.098
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 5.612
+            },
+            {
+              "functionName": "FQ",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 5.222
+            },
+            {
+              "functionName": "Yc",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 5.173
+            },
+            {
+              "functionName": "setAttribute",
+              "file": "",
+              "line": -1,
+              "selfMs": 5.085
+            },
+            {
+              "functionName": "Dg",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 5.016
+            },
+            {
+              "functionName": "querySelectorAll",
+              "file": "",
+              "line": -1,
+              "selfMs": 4.975
+            },
+            {
+              "functionName": "ty",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.828
+            },
+            {
+              "functionName": "KO",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 4.705
+            },
+            {
+              "functionName": "Ee",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 4.39
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.085
+            },
+            {
+              "functionName": "Yx",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 3.895
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 3.644
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 3.607
+            },
+            {
+              "functionName": "SS",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 3.592
+            }
+          ]
+        },
+        "dragCard": {
+          "scriptMs": 1577.003,
+          "spanMs": 2467.84,
+          "top": [
+            {
+              "functionName": "Ui",
+              "file": "index-DRoej7Jr.js",
+              "line": 127,
+              "selfMs": 52.26
+            },
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 48.954
+            },
+            {
+              "functionName": "r",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 44.321
+            },
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 40.276
+            },
+            {
+              "functionName": "ow",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 39.554
+            },
+            {
+              "functionName": "getBoundingClientRect",
+              "file": "",
+              "line": -1,
+              "selfMs": 38.404
+            },
+            {
+              "functionName": "c",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 35.385
+            },
+            {
+              "functionName": "g0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 25.991
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 25.692
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 20.472
+            },
+            {
+              "functionName": "N0",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 17.55
+            },
+            {
+              "functionName": "set",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 16.648
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 16.396
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 12.358
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 12.109
+            },
+            {
+              "functionName": "KO",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 11.644
+            },
+            {
+              "functionName": "iS",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 11.598
+            },
+            {
+              "functionName": "H4",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 11.389
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 11.342
+            },
+            {
+              "functionName": "EL",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 10.855
+            }
+          ]
+        },
+        "dragGroup": {
+          "scriptMs": 939.867,
+          "spanMs": 2435.895,
+          "top": [
+            {
+              "functionName": "c",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 50.966
+            },
+            {
+              "functionName": "r",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 45.581
+            },
+            {
+              "functionName": "g0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 23.673
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 23.301
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 18.92
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 17.728
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 16.542
+            },
+            {
+              "functionName": "set",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 14.567
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 12.384
+            },
+            {
+              "functionName": "Ui",
+              "file": "index-DRoej7Jr.js",
+              "line": 127,
+              "selfMs": 10.98
+            },
+            {
+              "functionName": "dr",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 10.874
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 10.573
+            },
+            {
+              "functionName": "get",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 10.35
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 10.248
+            },
+            {
+              "functionName": "H4",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 9.473
+            },
+            {
+              "functionName": "aw",
+              "file": "index-DRoej7Jr.js",
+              "line": 52,
+              "selfMs": 8.4
+            },
+            {
+              "functionName": "KO",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 8.297
+            },
+            {
+              "functionName": "M",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 8.284
+            },
+            {
+              "functionName": "yd",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 8.259
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 8.217
+            }
+          ]
+        },
+        "zoom": {
+          "scriptMs": 697.972,
+          "spanMs": 1164.562,
+          "top": [
+            {
+              "functionName": "$i",
+              "file": "index-DRoej7Jr.js",
+              "line": 128,
+              "selfMs": 215.703
+            },
+            {
+              "functionName": "Pw",
+              "file": "index-DRoej7Jr.js",
+              "line": 129,
+              "selfMs": 40.528
+            },
+            {
+              "functionName": "g0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 39.367
+            },
+            {
+              "functionName": "set",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 21.455
+            },
+            {
+              "functionName": "KO",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 20.259
+            },
+            {
+              "functionName": "yd",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 18.771
+            },
+            {
+              "functionName": "M",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 11.978
+            },
+            {
+              "functionName": "querySelector",
+              "file": "",
+              "line": -1,
+              "selfMs": 10.843
+            },
+            {
+              "functionName": "M",
+              "file": "index-DRoej7Jr.js",
+              "line": 21,
+              "selfMs": 8.087
+            },
+            {
+              "functionName": "M",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 7.76
+            },
+            {
+              "functionName": "EL",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 6.553
+            },
+            {
+              "functionName": "M",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 6.17
+            },
+            {
+              "functionName": "parentNode",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 5.538
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 5.183
+            },
+            {
+              "functionName": "N0",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 5.107
+            },
+            {
+              "functionName": "C",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 4.929
+            },
+            {
+              "functionName": "fa",
+              "file": "index-DRoej7Jr.js",
+              "line": 128,
+              "selfMs": 4.775
+            },
+            {
+              "functionName": "v0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.681
+            },
+            {
+              "functionName": "ye",
+              "file": "index-DRoej7Jr.js",
+              "line": 125,
+              "selfMs": 4.681
+            },
+            {
+              "functionName": "get",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 4.563
+            }
+          ]
+        },
+        "boxSelect": {
+          "scriptMs": 1908.861,
+          "spanMs": 3411.684,
+          "top": [
+            {
+              "functionName": "getBoundingClientRect",
+              "file": "",
+              "line": -1,
+              "selfMs": 57.763
+            },
+            {
+              "functionName": "Ui",
+              "file": "index-DRoej7Jr.js",
+              "line": 127,
+              "selfMs": 56.41
+            },
+            {
+              "functionName": "g0",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 51.316
+            },
+            {
+              "functionName": "yd",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 39.128
+            },
+            {
+              "functionName": "set",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 31.888
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 30.267
+            },
+            {
+              "functionName": "KO",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 25.753
+            },
+            {
+              "functionName": "iS",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 20.524
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 20.433
+            },
+            {
+              "functionName": "M",
+              "file": "index-DRoej7Jr.js",
+              "line": 13,
+              "selfMs": 19.602
+            },
+            {
+              "functionName": "Uk",
+              "file": "index-DRoej7Jr.js",
+              "line": 51,
+              "selfMs": 19.595
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 18.211
+            },
+            {
+              "functionName": "EL",
+              "file": "index-DRoej7Jr.js",
+              "line": 17,
+              "selfMs": 17.738
+            },
+            {
+              "functionName": "Dg",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 16.98
+            },
+            {
+              "functionName": "Dg",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 16.29
+            },
+            {
+              "functionName": "Yc",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 15.843
+            },
+            {
+              "functionName": "Dg",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 15.72
+            },
+            {
+              "functionName": "ai",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 14.759
+            },
+            {
+              "functionName": "ru",
+              "file": "index-DRoej7Jr.js",
+              "line": 124,
+              "selfMs": 13.812
+            },
+            {
+              "functionName": "Dg",
+              "file": "index-DRoej7Jr.js",
+              "line": 9,
+              "selfMs": 13.515
+            }
+          ]
+        }
+      },
+      "wallSeconds": 69
+    }
+  ],
+  "measuredRounds": 5,
+  "stepsScale": 0.1,
+  "measuredAt": "2026-12-14T08:29:35.312Z"
+}

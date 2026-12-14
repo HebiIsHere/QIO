@@ -1,0 +1,217 @@
+{
+  "scenario": "s1000x0",
+  "rounds": 5,
+  "metrics": {
+    "mountStableMs": {
+      "median": 864.7999999988824,
+      "mean": 866.4,
+      "min": 789.1000000014901,
+      "max": 993.7999999988824,
+      "samples": 5
+    },
+    "mountRenderSyncMs": {
+      "median": 640.0999999996275,
+      "mean": 636.7000000003725,
+      "min": 583.1000000014901,
+      "max": 715.4000000003725,
+      "samples": 5
+    },
+    "mountAfterRenderStableMs": {
+      "median": 222.59999999962747,
+      "mean": 229.69999999962747,
+      "min": 206,
+      "max": 278.3999999985099,
+      "samples": 5
+    },
+    "mountScriptMs": {
+      "median": 13.678,
+      "mean": 14.308599999999998,
+      "min": 13.172,
+      "max": 17.1,
+      "samples": 5
+    },
+    "mountLayoutMs": {
+      "median": 41.959,
+      "mean": 44.5966,
+      "min": 40.872,
+      "max": 51.833,
+      "samples": 5
+    },
+    "mountStyleMs": {
+      "median": 41.062,
+      "mean": 43.607800000000005,
+      "min": 40.219,
+      "max": 52.679,
+      "samples": 5
+    },
+    "dragCardScriptMs": {
+      "median": 175.482,
+      "mean": 174.6616,
+      "min": 162.998,
+      "max": 189.885,
+      "samples": 5
+    },
+    "dragGroupScriptMs": {
+      "median": 0.268,
+      "mean": 0.2846,
+      "min": 0.247,
+      "max": 0.361,
+      "samples": 5
+    },
+    "zoomScriptMs": {
+      "median": 3.353,
+      "mean": 3.6802,
+      "min": 3.118,
+      "max": 4.884,
+      "samples": 5
+    },
+    "boxSelectScriptMs": {
+      "median": 197.096,
+      "mean": 208.67920000000004,
+      "min": 190.494,
+      "max": 246.892,
+      "samples": 5
+    },
+    "roundScriptMs": {
+      "median": 393.418,
+      "mean": 401.9732,
+      "min": 374.035,
+      "max": 459.702,
+      "samples": 5
+    },
+    "roundTaskMs": {
+      "median": 8015.031,
+      "mean": 8495.533,
+      "min": 7905.59,
+      "max": 10355.856,
+      "samples": 5
+    },
+    "dragCardP95": {
+      "median": 633.5,
+      "mean": 628.3999999999999,
+      "min": 600,
+      "max": 666.6999999999998,
+      "samples": 5
+    },
+    "dragGroupP95": {
+      "median": null,
+      "mean": null,
+      "min": null,
+      "max": null,
+      "samples": 0
+    },
+    "zoomP95": {
+      "median": 175.09999999999945,
+      "mean": 193.32,
+      "min": 174.9000000000001,
+      "max": 258.10000000000036,
+      "samples": 5
+    },
+    "boxSelectP95": {
+      "median": 527.3000000000002,
+      "mean": 573.7800000000001,
+      "min": 508.3000000000002,
+      "max": 774.8000000000002,
+      "samples": 5
+    },
+    "allP95": {
+      "median": 408.2999999999993,
+      "mean": 423.35999999999984,
+      "min": 383.39999999999964,
+      "max": 508.3000000000002,
+      "samples": 5
+    },
+    "dragCardSlow33": {
+      "median": 0.6,
+      "mean": 0.6081818181818182,
+      "min": 0.5454545454545454,
+      "max": 0.75,
+      "samples": 5
+    },
+    "dragGroupSlow33": {
+      "median": null,
+      "mean": null,
+      "min": null,
+      "max": null,
+      "samples": 0
+    },
+    "zoomSlow33": {
+      "median": 0.4,
+      "mean": 0.4086102133160957,
+      "min": 0.35294117647058826,
+      "max": 0.46153846153846156,
+      "samples": 5
+    },
+    "boxSelectSlow33": {
+      "median": 0.5217391304347826,
+      "mean": 0.536815358554489,
+      "min": 0.5,
+      "max": 0.5909090909090909,
+      "samples": 5
+    },
+    "allSlow33": {
+      "median": 0.16352201257861634,
+      "mean": 0.16524926090806663,
+      "min": 0.16149068322981366,
+      "max": 0.175,
+      "samples": 5
+    },
+    "allMaxFrameMs": {
+      "median": 833.4,
+      "mean": 873.36,
+      "min": 766.8000000000001,
+      "max": 1133.1999999999998,
+      "samples": 5
+    },
+    "longTaskCount": {
+      "median": 29,
+      "mean": 29.6,
+      "min": 29,
+      "max": 31,
+      "samples": 5
+    },
+    "longTaskTotalMs": {
+      "median": 7566,
+      "mean": 7967.4,
+      "min": 7351,
+      "max": 9674,
+      "samples": 5
+    },
+    "heapUsedMB": {
+      "median": 270.242,
+      "mean": 245.877,
+      "min": 113.284,
+      "max": 396.614,
+      "samples": 5
+    },
+    "heapTotalMB": {
+      "median": 460.602,
+      "mean": 428.31479999999993,
+      "min": 324.285,
+      "max": 474.625,
+      "samples": 5
+    },
+    "nodes": {
+      "median": 97211,
+      "mean": 125810.8,
+      "min": 96240,
+      "max": 194427,
+      "samples": 5
+    },
+    "consoleErrors": {
+      "median": 0,
+      "mean": 0,
+      "min": 0,
+      "max": 0,
+      "samples": 5
+    },
+    "wallMs": {
+      "median": 9185,
+      "mean": 9593.4,
+      "min": 8998,
+      "max": 11375,
+      "samples": 5
+    }
+  },
+  "trace": null
+}

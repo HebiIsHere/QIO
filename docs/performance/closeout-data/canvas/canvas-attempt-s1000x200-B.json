@@ -1,0 +1,2529 @@
+{
+  "scenario": "s1000x200",
+  "target": "b",
+  "sha": "a38594138cf043bfa043b7a9300ef6060af8fc84",
+  "rounds": [
+    {
+      "scenario": "s1000x200",
+      "round": 0,
+      "warmup": false,
+      "prep": {
+        "cards": 1000,
+        "groups": 200,
+        "links": 200,
+        "boardId": "harness-s1000x200",
+        "mode": "perf",
+        "dpr": 1,
+        "viewport": [
+          1600,
+          900
+        ]
+      },
+      "mount": {
+        "scenario": "s1000x200",
+        "mode": "perf",
+        "expected": {
+          "cards": 1000,
+          "groups": 200
+        },
+        "dom": {
+          "cards": 1000,
+          "groups": 200,
+          "links": 3359
+        },
+        "frameStats": {
+          "mount": {
+            "samples": 3,
+            "mean": 8302.8,
+            "p50": 16.700000000000728,
+            "p95": 24883.399999999998,
+            "p99": 24883.399999999998,
+            "max": 24883.399999999998,
+            "slow33Ratio": 0.3333333333333333,
+            "slow50Ratio": 0.3333333333333333,
+            "longFrameCount": 1
+          },
+          "dragCard": {
+            "samples": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null,
+            "slow33Ratio": null,
+            "slow50Ratio": null,
+            "longFrameCount": 0
+          },
+          "dragGroup": {
+            "samples": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null,
+            "slow33Ratio": null,
+            "slow50Ratio": null,
+            "longFrameCount": 0
+          },
+          "zoom": {
+            "samples": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null,
+            "slow33Ratio": null,
+            "slow50Ratio": null,
+            "longFrameCount": 0
+          },
+          "boxSelect": {
+            "samples": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null,
+            "slow33Ratio": null,
+            "slow50Ratio": null,
+            "longFrameCount": 0
+          },
+          "all": {
+            "samples": 21,
+            "mean": 1193.2571428571428,
+            "p50": 8.300000000000011,
+            "p95": 16.700000000000728,
+            "p99": 24883.399999999998,
+            "max": 24883.399999999998,
+            "slow33Ratio": 0.047619047619047616,
+            "slow50Ratio": 0.047619047619047616,
+            "longFrameCount": 1
+          },
+          "rafSamples": 22
+        },
+        "longTasks": {
+          "count": 2,
+          "totalMs": 24887,
+          "maxMs": 24824
+        },
+        "consoleErrorCount": 0,
+        "consoleErrors": [],
+        "marks": {
+          "firstFrameAt": 372.2,
+          "mountStart": 370.40000000037253,
+          "stableFrame": 25288.299999999814
+        },
+        "extra": {
+          "mountStableMs": 24917.89999999944,
+          "mountRenderSyncMs": 12561.599999999627,
+          "mountToFirstFrameMs": 1.7999999996274596,
+          "mountAfterRenderStableMs": 12356.299999999814,
+          "stableFrames": 3,
+          "stableTimedOut": false,
+          "domCards": 1000,
+          "expectCards": 1000,
+          "mountedAt": 12932,
+          "firstFrameAt": 372.2
+        }
+      },
+      "page": {
+        "scenario": "s1000x200",
+        "mode": "perf",
+        "expected": {
+          "cards": 1000,
+          "groups": 200
+        },
+        "dom": {
+          "cards": 1000,
+          "groups": 200,
+          "links": 3372
+        },
+        "frameStats": {
+          "mount": {
+            "samples": 3,
+            "mean": 8302.8,
+            "p50": 16.700000000000728,
+            "p95": 24883.399999999998,
+            "p99": 24883.399999999998,
+            "max": 24883.399999999998,
+            "slow33Ratio": 0.3333333333333333,
+            "slow50Ratio": 0.3333333333333333,
+            "longFrameCount": 1
+          },
+          "dragCard": {
+            "samples": 8,
+            "mean": 15771.887499999999,
+            "p50": 13591.699999999983,
+            "p95": 26475,
+            "p99": 26475,
+            "max": 26475,
+            "slow33Ratio": 0.75,
+            "slow50Ratio": 0.75,
+            "longFrameCount": 6
+          },
+          "dragGroup": {
+            "samples": 16,
+            "mean": 4930.65625,
+            "p50": 8.39999999999418,
+            "p95": 13791.700000000012,
+            "p99": 13791.700000000012,
+            "max": 13791.700000000012,
+            "slow33Ratio": 0.375,
+            "slow50Ratio": 0.375,
+            "longFrameCount": 6
+          },
+          "zoom": {
+            "samples": 17,
+            "mean": 9247.558823529413,
+            "p50": 16.5,
+            "p95": 27616.699999999983,
+            "p99": 27616.699999999983,
+            "max": 27616.699999999983,
+            "slow33Ratio": 0.35294117647058826,
+            "slow50Ratio": 0.35294117647058826,
+            "longFrameCount": 6
+          },
+          "boxSelect": {
+            "samples": 20,
+            "mean": 10817.509999999998,
+            "p50": 12258.400000000023,
+            "p95": 28525.099999999977,
+            "p99": 29033.300000000047,
+            "max": 29033.300000000047,
+            "slow33Ratio": 0.6,
+            "slow50Ratio": 0.55,
+            "longFrameCount": 12
+          },
+          "all": {
+            "samples": 170,
+            "mean": 3863.679411764706,
+            "p50": 8.39999999999418,
+            "p95": 26475,
+            "p99": 28525.099999999977,
+            "max": 29033.300000000047,
+            "slow33Ratio": 0.21764705882352942,
+            "slow50Ratio": 0.2,
+            "longFrameCount": 37
+          },
+          "rafSamples": 171
+        },
+        "longTasks": {
+          "count": 38,
+          "totalMs": 655324,
+          "maxMs": 29030
+        },
+        "consoleErrorCount": 0,
+        "consoleErrors": [],
+        "marks": {
+          "firstFrameAt": 372.2,
+          "mountStart": 370.40000000037253,
+          "stableFrame": 25288.299999999814
+        },
+        "extra": {}
+      },
+      "phases": {
+        "dragCard": {
+          "skipped": false,
+          "ok": true,
+          "cardId": "c0001",
+          "groupBefore": "g0001",
+          "groupAfter": null,
+          "directionMatchesRequested": true,
+          "overlapsOtherAfter": [
+            "c0002"
+          ],
+          "point": {
+            "x": 200,
+            "y": 159
+          },
+          "end": {
+            "x": 60,
+            "y": 79
+          },
+          "hit": {
+            "tag": "p",
+            "dataIm": "card-block-paragraph",
+            "cardId": "c0001",
+            "groupId": null,
+            "classes": "blk blk-paragraph"
+          },
+          "steps": 3,
+          "scale": 1,
+          "before": {
+            "x": 80,
+            "y": 120,
+            "w": 240,
+            "h": 150,
+            "rect": {
+              "left": 80,
+              "top": 120,
+              "right": 320,
+              "bottom": 270,
+              "width": 240,
+              "height": 150
+            }
+          },
+          "after": {
+            "x": -60,
+            "y": 40,
+            "w": 240,
+            "h": 150,
+            "rect": {
+              "left": -60,
+              "top": 40,
+              "right": 180,
+              "bottom": 190,
+              "width": 240,
+              "height": 150
+            }
+          },
+          "moved": {
+            "dx": -140,
+            "dy": -80
+          },
+          "expected": {
+            "dx": -140,
+            "dy": -80
+          },
+          "domMoved": {
+            "dx": -140,
+            "dy": -80
+          },
+          "durationMs": 126211.9,
+          "screenshots": {
+            "before": null,
+            "after": null
+          }
+        },
+        "dragGroup": {
+          "skipped": false,
+          "ok": true,
+          "groupId": "g0002",
+          "directionMatchesRequested": true,
+          "point": {
+            "x": 960,
+            "y": 75
+          },
+          "end": {
+            "x": 1100,
+            "y": 15
+          },
+          "hit": {
+            "tag": "span",
+            "dataIm": "group-drag-handle",
+            "cardId": null,
+            "groupId": "g0002",
+            "classes": "drag-grip"
+          },
+          "usedDragHandle": true,
+          "steps": 3,
+          "scale": 1,
+          "before": {
+            "x": 952,
+            "y": 62,
+            "w": 800,
+            "h": 392,
+            "rect": {
+              "left": 952,
+              "top": 62,
+              "right": 1752,
+              "bottom": 454,
+              "width": 800,
+              "height": 392
+            },
+            "members": [
+              {
+                "id": "c0006",
+                "x": 968,
+                "y": 120
+              },
+              {
+                "id": "c0007",
+                "x": 1232,
+                "y": 120
+              },
+              {
+                "id": "c0008",
+                "x": 1496,
+                "y": 120
+              },
+              {
+                "id": "c0009",
+                "x": 968,
+                "y": 288
+              },
+              {
+                "id": "c0010",
+                "x": 1232,
+                "y": 288
+              }
+            ]
+          },
+          "after": {
+            "x": 1024,
+            "y": 2,
+            "w": 800,
+            "h": 392,
+            "rect": {
+              "left": 1024,
+              "top": 2,
+              "right": 1824,
+              "bottom": 394,
+              "width": 800,
+              "height": 392
+            }
+          },
+          "moved": {
+            "dx": 72,
+            "dy": -60
+          },
+          "expected": {
+            "dx": 140,
+            "dy": -60
+          },
+          "memberMoves": [
+            {
+              "id": "c0006",
+              "dx": 72,
+              "dy": -60
+            },
+            {
+              "id": "c0007",
+              "dx": 72,
+              "dy": -60
+            },
+            {
+              "id": "c0008",
+              "dx": 72,
+              "dy": -60
+            },
+            {
+              "id": "c0009",
+              "dx": 72,
+              "dy": -60
+            },
+            {
+              "id": "c0010",
+              "dx": 72,
+              "dy": -60
+            }
+          ],
+          "membersFollow": true,
+          "domMoved": {
+            "dx": 72,
+            "dy": -60
+          },
+          "durationMs": 92429.1,
+          "screenshots": {
+            "before": null,
+            "after": null
+          }
+        },
+        "zoom": {
+          "skipped": false,
+          "ok": true,
+          "point": {
+            "x": 800,
+            "y": 450
+          },
+          "hit": {
+            "tag": "div",
+            "dataIm": null,
+            "cardId": null,
+            "groupId": null,
+            "classes": "board-viewport"
+          },
+          "steps": 3,
+          "wheelEvents": 6,
+          "before": {
+            "scale": 1,
+            "surface": {
+              "scale": 1,
+              "x": 0,
+              "y": 0
+            }
+          },
+          "after": {
+            "scale": 1,
+            "surface": {
+              "scale": 1,
+              "x": 2.27374e-13,
+              "y": 1.13687e-13
+            }
+          },
+          "minScale": 1,
+          "maxScale": 1.71601,
+          "samples": 18,
+          "durationMs": 157218,
+          "screenshots": {
+            "before": null,
+            "after": null
+          }
+        },
+        "boxSelect": {
+          "skipped": false,
+          "ok": true,
+          "point": {
+            "x": 300,
+            "y": 75
+          },
+          "end": {
+            "x": 1540,
+            "y": 840
+          },
+          "hit": {
+            "tag": "div",
+            "dataIm": null,
+            "cardId": null,
+            "groupId": null,
+            "classes": "board-viewport"
+          },
+          "selectionSteps": 3,
+          "expectedCardsInRect": 14,
+          "selectionStepCount": 14,
+          "selectionBefore": [
+            "c0001"
+          ],
+          "selection": [
+            "c0006"
+          ],
+          "selectedDom": 1,
+          "multi": {
+            "ok": true,
+            "semantics": "group-reorder",
+            "directionMatchesRequested": false,
+            "overlapsOtherAfter": [],
+            "sourceGroupId": "g0002",
+            "groupAfter": "g0002",
+            "cardId": "c0006",
+            "point": {
+              "x": 1160,
+              "y": 99
+            },
+            "end": {
+              "x": 1280,
+              "y": 149
+            },
+            "hit": {
+              "tag": "p",
+              "dataIm": "card-block-paragraph",
+              "cardId": "c0006",
+              "groupId": null,
+              "classes": "blk blk-paragraph"
+            },
+            "steps": 3,
+            "scale": 1,
+            "moved": {
+              "dx": 0,
+              "dy": 324
+            },
+            "requested": {
+              "dx": 120,
+              "dy": 50
+            },
+            "domMoved": {
+              "dx": 0,
+              "dy": 324
+            },
+            "dragged": {
+              "id": "c0006",
+              "dx": 0,
+              "dy": 324
+            },
+            "othersUnchanged": false,
+            "membersReflowed": true,
+            "selectionBefore": [
+              "c0006",
+              "c0007",
+              "c0009",
+              "c0010",
+              "c0101",
+              "c0102",
+              "c0103",
+              "c0104",
+              "c0105",
+              "c0106",
+              "c0107",
+              "c0108",
+              "c0109",
+              "c0110"
+            ],
+            "selectionAfter": [
+              "c0006"
+            ],
+            "memberMoves": [
+              {
+                "id": "c0006",
+                "dx": 0,
+                "dy": 324
+              },
+              {
+                "id": "c0007",
+                "dx": -264,
+                "dy": 0
+              },
+              {
+                "id": "c0009",
+                "dx": 0,
+                "dy": 318
+              },
+              {
+                "id": "c0010",
+                "dx": -264,
+                "dy": 480
+              },
+              {
+                "id": "c0101",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0102",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0103",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0104",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0105",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0106",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0107",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0108",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0109",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0110",
+                "dx": 0,
+                "dy": 0
+              }
+            ],
+            "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+          },
+          "durationMs": 242356.8,
+          "screenshots": {
+            "before": null,
+            "after": null
+          }
+        }
+      },
+      "metrics": {
+        "mount": {
+          "scriptMs": 16.491,
+          "layoutMs": 59.256,
+          "styleMs": 55.166,
+          "taskMs": 24951.7,
+          "layoutCount": 3,
+          "styleCount": 204
+        },
+        "dragCard": {
+          "scriptMs": 265.959,
+          "layoutMs": 17.796,
+          "styleMs": 137.271,
+          "taskMs": 126344.69,
+          "layoutCount": 11,
+          "styleCount": 15
+        },
+        "dragGroup": {
+          "scriptMs": 187.392,
+          "layoutMs": 8.323,
+          "styleMs": 5.362,
+          "taskMs": 92438.893,
+          "layoutCount": 5,
+          "styleCount": 11
+        },
+        "zoom": {
+          "scriptMs": 5.512,
+          "layoutMs": 15.486,
+          "styleMs": 356.403,
+          "taskMs": 157219.985,
+          "layoutCount": 8,
+          "styleCount": 22
+        },
+        "boxSelect": {
+          "scriptMs": 197.238,
+          "layoutMs": 25.588,
+          "styleMs": 174.365,
+          "taskMs": 255233.978,
+          "layoutCount": 23,
+          "styleCount": 33
+        },
+        "round": {
+          "scriptMs": 672.904,
+          "layoutMs": 126.449,
+          "styleMs": 728.567,
+          "taskMs": 656208.61,
+          "layoutCount": 50,
+          "styleCount": 285
+        },
+        "finalHeap": {
+          "JSHeapUsedSize": 201288772,
+          "JSHeapTotalSize": 265527296,
+          "Nodes": 66144,
+          "Documents": 1,
+          "LayoutCount": 52,
+          "RecalcStyleCount": 287,
+          "Frames": 1
+        }
+      },
+      "wallMs": 657212,
+      "screenshot": null
+    },
+    {
+      "scenario": "s1000x200",
+      "round": 1,
+      "warmup": false,
+      "prep": {
+        "cards": 1000,
+        "groups": 200,
+        "links": 200,
+        "boardId": "harness-s1000x200",
+        "mode": "perf",
+        "dpr": 1,
+        "viewport": [
+          1600,
+          900
+        ]
+      },
+      "mount": {
+        "scenario": "s1000x200",
+        "mode": "perf",
+        "expected": {
+          "cards": 1000,
+          "groups": 200
+        },
+        "dom": {
+          "cards": 1000,
+          "groups": 200,
+          "links": 3359
+        },
+        "frameStats": {
+          "mount": {
+            "samples": 3,
+            "mean": 8243.2,
+            "p50": 16.80000000000291,
+            "p95": 24704.5,
+            "p99": 24704.5,
+            "max": 24704.5,
+            "slow33Ratio": 0.3333333333333333,
+            "slow50Ratio": 0.3333333333333333,
+            "longFrameCount": 1
+          },
+          "dragCard": {
+            "samples": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null,
+            "slow33Ratio": null,
+            "slow50Ratio": null,
+            "longFrameCount": 0
+          },
+          "dragGroup": {
+            "samples": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null,
+            "slow33Ratio": null,
+            "slow50Ratio": null,
+            "longFrameCount": 0
+          },
+          "zoom": {
+            "samples": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null,
+            "slow33Ratio": null,
+            "slow50Ratio": null,
+            "longFrameCount": 0
+          },
+          "boxSelect": {
+            "samples": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null,
+            "slow33Ratio": null,
+            "slow50Ratio": null,
+            "longFrameCount": 0
+          },
+          "all": {
+            "samples": 22,
+            "mean": 1132.1000000000001,
+            "p50": 8.300000000000011,
+            "p95": 16.80000000000291,
+            "p99": 24704.5,
+            "max": 24704.5,
+            "slow33Ratio": 0.045454545454545456,
+            "slow50Ratio": 0.045454545454545456,
+            "longFrameCount": 1
+          },
+          "rafSamples": 23
+        },
+        "longTasks": {
+          "count": 2,
+          "totalMs": 24716,
+          "maxMs": 24653
+        },
+        "consoleErrorCount": 0,
+        "consoleErrors": [],
+        "marks": {
+          "firstFrameAt": 387.1,
+          "mountStart": 377.40000000037253,
+          "stableFrame": 25125.10000000056
+        },
+        "extra": {
+          "mountStableMs": 24747.700000000186,
+          "mountRenderSyncMs": 12409.399999999441,
+          "mountToFirstFrameMs": 9.699999999627494,
+          "mountAfterRenderStableMs": 12338.300000000745,
+          "stableFrames": 3,
+          "stableTimedOut": false,
+          "domCards": 1000,
+          "expectCards": 1000,
+          "mountedAt": 12786.799999999814,
+          "firstFrameAt": 387.1
+        }
+      },
+      "page": {
+        "scenario": "s1000x200",
+        "mode": "perf",
+        "expected": {
+          "cards": 1000,
+          "groups": 200
+        },
+        "dom": {
+          "cards": 1000,
+          "groups": 200,
+          "links": 3372
+        },
+        "frameStats": {
+          "mount": {
+            "samples": 3,
+            "mean": 8243.2,
+            "p50": 16.80000000000291,
+            "p95": 24704.5,
+            "p99": 24704.5,
+            "max": 24704.5,
+            "slow33Ratio": 0.3333333333333333,
+            "slow50Ratio": 0.3333333333333333,
+            "longFrameCount": 1
+          },
+          "dragCard": {
+            "samples": 9,
+            "mean": 15062.866666666669,
+            "p50": 14275,
+            "p95": 27716.70000000001,
+            "p99": 27716.70000000001,
+            "max": 27716.70000000001,
+            "slow33Ratio": 0.6666666666666666,
+            "slow50Ratio": 0.6666666666666666,
+            "longFrameCount": 6
+          },
+          "dragGroup": {
+            "samples": 12,
+            "mean": 6574.308333333334,
+            "p50": 16.70000000001164,
+            "p95": 13933.299999999988,
+            "p99": 13933.299999999988,
+            "max": 13933.299999999988,
+            "slow33Ratio": 0.5,
+            "slow50Ratio": 0.5,
+            "longFrameCount": 6
+          },
+          "zoom": {
+            "samples": 17,
+            "mean": 9220.111764705884,
+            "p50": 16.600000000034925,
+            "p95": 26375.099999999977,
+            "p99": 26375.099999999977,
+            "max": 26375.099999999977,
+            "slow33Ratio": 0.35294117647058826,
+            "slow50Ratio": 0.35294117647058826,
+            "longFrameCount": 6
+          },
+          "boxSelect": {
+            "samples": 16,
+            "mean": 13634.381249999999,
+            "p50": 13125,
+            "p95": 28058.5,
+            "p99": 28058.5,
+            "max": 28058.5,
+            "slow33Ratio": 0.75,
+            "slow50Ratio": 0.6875,
+            "longFrameCount": 12
+          },
+          "all": {
+            "samples": 167,
+            "mean": 3998.4874251497,
+            "p50": 8.39999999999418,
+            "p95": 27091.79999999999,
+            "p99": 27916.599999999977,
+            "max": 28058.5,
+            "slow33Ratio": 0.2215568862275449,
+            "slow50Ratio": 0.20359281437125748,
+            "longFrameCount": 37
+          },
+          "rafSamples": 168
+        },
+        "longTasks": {
+          "count": 38,
+          "totalMs": 666179,
+          "maxMs": 27912
+        },
+        "consoleErrorCount": 0,
+        "consoleErrors": [],
+        "marks": {
+          "firstFrameAt": 387.1,
+          "mountStart": 377.40000000037253,
+          "stableFrame": 25125.10000000056
+        },
+        "extra": {}
+      },
+      "phases": {
+        "dragCard": {
+          "skipped": false,
+          "ok": true,
+          "cardId": "c0001",
+          "groupBefore": "g0001",
+          "groupAfter": null,
+          "directionMatchesRequested": true,
+          "overlapsOtherAfter": [
+            "c0002"
+          ],
+          "point": {
+            "x": 200,
+            "y": 159
+          },
+          "end": {
+            "x": 60,
+            "y": 79
+          },
+          "hit": {
+            "tag": "p",
+            "dataIm": "card-block-paragraph",
+            "cardId": "c0001",
+            "groupId": null,
+            "classes": "blk blk-paragraph"
+          },
+          "steps": 3,
+          "scale": 1,
+          "before": {
+            "x": 80,
+            "y": 120,
+            "w": 240,
+            "h": 150,
+            "rect": {
+              "left": 80,
+              "top": 120,
+              "right": 320,
+              "bottom": 270,
+              "width": 240,
+              "height": 150
+            }
+          },
+          "after": {
+            "x": -60,
+            "y": 40,
+            "w": 240,
+            "h": 150,
+            "rect": {
+              "left": -60,
+              "top": 40,
+              "right": 180,
+              "bottom": 190,
+              "width": 240,
+              "height": 150
+            }
+          },
+          "moved": {
+            "dx": -140,
+            "dy": -80
+          },
+          "expected": {
+            "dx": -140,
+            "dy": -80
+          },
+          "domMoved": {
+            "dx": -140,
+            "dy": -80
+          },
+          "durationMs": 135596.5,
+          "screenshots": {
+            "before": null,
+            "after": null
+          }
+        },
+        "dragGroup": {
+          "skipped": false,
+          "ok": true,
+          "groupId": "g0002",
+          "directionMatchesRequested": true,
+          "point": {
+            "x": 960,
+            "y": 75
+          },
+          "end": {
+            "x": 1100,
+            "y": 15
+          },
+          "hit": {
+            "tag": "span",
+            "dataIm": "group-drag-handle",
+            "cardId": null,
+            "groupId": "g0002",
+            "classes": "drag-grip"
+          },
+          "usedDragHandle": true,
+          "steps": 3,
+          "scale": 1,
+          "before": {
+            "x": 952,
+            "y": 62,
+            "w": 800,
+            "h": 392,
+            "rect": {
+              "left": 952,
+              "top": 62,
+              "right": 1752,
+              "bottom": 454,
+              "width": 800,
+              "height": 392
+            },
+            "members": [
+              {
+                "id": "c0006",
+                "x": 968,
+                "y": 120
+              },
+              {
+                "id": "c0007",
+                "x": 1232,
+                "y": 120
+              },
+              {
+                "id": "c0008",
+                "x": 1496,
+                "y": 120
+              },
+              {
+                "id": "c0009",
+                "x": 968,
+                "y": 288
+              },
+              {
+                "id": "c0010",
+                "x": 1232,
+                "y": 288
+              }
+            ]
+          },
+          "after": {
+            "x": 1024,
+            "y": 2,
+            "w": 800,
+            "h": 392,
+            "rect": {
+              "left": 1024,
+              "top": 2,
+              "right": 1824,
+              "bottom": 394,
+              "width": 800,
+              "height": 392
+            }
+          },
+          "moved": {
+            "dx": 72,
+            "dy": -60
+          },
+          "expected": {
+            "dx": 140,
+            "dy": -60
+          },
+          "memberMoves": [
+            {
+              "id": "c0006",
+              "dx": 72,
+              "dy": -60
+            },
+            {
+              "id": "c0007",
+              "dx": 72,
+              "dy": -60
+            },
+            {
+              "id": "c0008",
+              "dx": 72,
+              "dy": -60
+            },
+            {
+              "id": "c0009",
+              "dx": 72,
+              "dy": -60
+            },
+            {
+              "id": "c0010",
+              "dx": 72,
+              "dy": -60
+            }
+          ],
+          "membersFollow": true,
+          "domMoved": {
+            "dx": 72,
+            "dy": -60
+          },
+          "durationMs": 91972.5,
+          "screenshots": {
+            "before": null,
+            "after": null
+          }
+        },
+        "zoom": {
+          "skipped": false,
+          "ok": true,
+          "point": {
+            "x": 800,
+            "y": 450
+          },
+          "hit": {
+            "tag": "div",
+            "dataIm": null,
+            "cardId": null,
+            "groupId": null,
+            "classes": "board-viewport"
+          },
+          "steps": 3,
+          "wheelEvents": 6,
+          "before": {
+            "scale": 1,
+            "surface": {
+              "scale": 1,
+              "x": 0,
+              "y": 0
+            }
+          },
+          "after": {
+            "scale": 1,
+            "surface": {
+              "scale": 1,
+              "x": 2.27374e-13,
+              "y": 1.13687e-13
+            }
+          },
+          "minScale": 1,
+          "maxScale": 1.71601,
+          "samples": 18,
+          "durationMs": 156755.9,
+          "screenshots": {
+            "before": null,
+            "after": null
+          }
+        },
+        "boxSelect": {
+          "skipped": false,
+          "ok": true,
+          "point": {
+            "x": 300,
+            "y": 75
+          },
+          "end": {
+            "x": 1540,
+            "y": 840
+          },
+          "hit": {
+            "tag": "div",
+            "dataIm": null,
+            "cardId": null,
+            "groupId": null,
+            "classes": "board-viewport"
+          },
+          "selectionSteps": 3,
+          "expectedCardsInRect": 14,
+          "selectionStepCount": 14,
+          "selectionBefore": [
+            "c0001"
+          ],
+          "selection": [
+            "c0006"
+          ],
+          "selectedDom": 1,
+          "multi": {
+            "ok": true,
+            "semantics": "group-reorder",
+            "directionMatchesRequested": false,
+            "overlapsOtherAfter": [],
+            "sourceGroupId": "g0002",
+            "groupAfter": "g0002",
+            "cardId": "c0006",
+            "point": {
+              "x": 1160,
+              "y": 99
+            },
+            "end": {
+              "x": 1280,
+              "y": 149
+            },
+            "hit": {
+              "tag": "p",
+              "dataIm": "card-block-paragraph",
+              "cardId": "c0006",
+              "groupId": null,
+              "classes": "blk blk-paragraph"
+            },
+            "steps": 3,
+            "scale": 1,
+            "moved": {
+              "dx": 0,
+              "dy": 324
+            },
+            "requested": {
+              "dx": 120,
+              "dy": 50
+            },
+            "domMoved": {
+              "dx": 0,
+              "dy": 324
+            },
+            "dragged": {
+              "id": "c0006",
+              "dx": 0,
+              "dy": 324
+            },
+            "othersUnchanged": false,
+            "membersReflowed": true,
+            "selectionBefore": [
+              "c0006",
+              "c0007",
+              "c0009",
+              "c0010",
+              "c0101",
+              "c0102",
+              "c0103",
+              "c0104",
+              "c0105",
+              "c0106",
+              "c0107",
+              "c0108",
+              "c0109",
+              "c0110"
+            ],
+            "selectionAfter": [
+              "c0006"
+            ],
+            "memberMoves": [
+              {
+                "id": "c0006",
+                "dx": 0,
+                "dy": 324
+              },
+              {
+                "id": "c0007",
+                "dx": -264,
+                "dy": 0
+              },
+              {
+                "id": "c0009",
+                "dx": 0,
+                "dy": 318
+              },
+              {
+                "id": "c0010",
+                "dx": -264,
+                "dy": 480
+              },
+              {
+                "id": "c0101",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0102",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0103",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0104",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0105",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0106",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0107",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0108",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0109",
+                "dx": 0,
+                "dy": 0
+              },
+              {
+                "id": "c0110",
+                "dx": 0,
+                "dy": 0
+              }
+            ],
+            "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+          },
+          "durationMs": 244862.5,
+          "screenshots": {
+            "before": null,
+            "after": null
+          }
+        }
+      },
+      "metrics": {
+        "mount": {
+          "scriptMs": 17.013,
+          "layoutMs": 59.06,
+          "styleMs": 54.558,
+          "taskMs": 24853.682,
+          "layoutCount": 3,
+          "styleCount": 204
+        },
+        "dragCard": {
+          "scriptMs": 270.834,
+          "layoutMs": 11.701,
+          "styleMs": 118.479,
+          "taskMs": 135725.918,
+          "layoutCount": 11,
+          "styleCount": 15
+        },
+        "dragGroup": {
+          "scriptMs": 193.977,
+          "layoutMs": 8.803,
+          "styleMs": 5.133,
+          "taskMs": 92011.566,
+          "layoutCount": 5,
+          "styleCount": 11
+        },
+        "zoom": {
+          "scriptMs": 5.224,
+          "layoutMs": 19.698,
+          "styleMs": 393.028,
+          "taskMs": 156758.768,
+          "layoutCount": 8,
+          "styleCount": 22
+        },
+        "boxSelect": {
+          "scriptMs": 202.317,
+          "layoutMs": 22.342,
+          "styleMs": 163.869,
+          "taskMs": 257890.569,
+          "layoutCount": 23,
+          "styleCount": 33
+        },
+        "round": {
+          "scriptMs": 690.009,
+          "layoutMs": 121.604,
+          "styleMs": 735.067,
+          "taskMs": 667279.428,
+          "layoutCount": 50,
+          "styleCount": 285
+        },
+        "finalHeap": {
+          "JSHeapUsedSize": 74896176,
+          "JSHeapTotalSize": 211464192,
+          "Nodes": 65633,
+          "Documents": 1,
+          "LayoutCount": 52,
+          "RecalcStyleCount": 288,
+          "Frames": 1
+        }
+      },
+      "wallMs": 668131,
+      "screenshot": null
+    }
+  ],
+  "warmup": {
+    "scenario": "s1000x200",
+    "round": -1,
+    "warmup": true,
+    "prep": {
+      "cards": 1000,
+      "groups": 200,
+      "links": 200,
+      "boardId": "harness-s1000x200",
+      "mode": "perf",
+      "dpr": 1,
+      "viewport": [
+        1600,
+        900
+      ]
+    },
+    "mount": {
+      "scenario": "s1000x200",
+      "mode": "perf",
+      "expected": {
+        "cards": 1000,
+        "groups": 200
+      },
+      "dom": {
+        "cards": 1000,
+        "groups": 200,
+        "links": 3359
+      },
+      "frameStats": {
+        "mount": {
+          "samples": 3,
+          "mean": 8372.233333333332,
+          "p50": 16.69999999999709,
+          "p95": 25091.699999999997,
+          "p99": 25091.699999999997,
+          "max": 25091.699999999997,
+          "slow33Ratio": 0.3333333333333333,
+          "slow50Ratio": 0.3333333333333333,
+          "longFrameCount": 1
+        },
+        "dragCard": {
+          "samples": 0,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "slow33Ratio": null,
+          "slow50Ratio": null,
+          "longFrameCount": 0
+        },
+        "dragGroup": {
+          "samples": 0,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "slow33Ratio": null,
+          "slow50Ratio": null,
+          "longFrameCount": 0
+        },
+        "zoom": {
+          "samples": 0,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "slow33Ratio": null,
+          "slow50Ratio": null,
+          "longFrameCount": 0
+        },
+        "boxSelect": {
+          "samples": 0,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "slow33Ratio": null,
+          "slow50Ratio": null,
+          "longFrameCount": 0
+        },
+        "all": {
+          "samples": 22,
+          "mean": 1149.331818181818,
+          "p50": 8.30000000000291,
+          "p95": 16.700000000000728,
+          "p99": 25091.699999999997,
+          "max": 25091.699999999997,
+          "slow33Ratio": 0.045454545454545456,
+          "slow50Ratio": 0.045454545454545456,
+          "longFrameCount": 1
+        },
+        "rafSamples": 23
+      },
+      "longTasks": {
+        "count": 2,
+        "totalMs": 25099,
+        "maxMs": 25036
+      },
+      "consoleErrorCount": 0,
+      "consoleErrors": [],
+      "marks": {
+        "firstFrameAt": 356.4,
+        "mountStart": 350.90000000037253,
+        "stableFrame": 25485.599999999627
+      },
+      "extra": {
+        "mountStableMs": 25134.699999999255,
+        "mountRenderSyncMs": 13011.899999999441,
+        "mountToFirstFrameMs": 5.499999999627448,
+        "mountAfterRenderStableMs": 12122.799999999814,
+        "stableFrames": 3,
+        "stableTimedOut": false,
+        "domCards": 1000,
+        "expectCards": 1000,
+        "mountedAt": 13362.799999999814,
+        "firstFrameAt": 356.4
+      }
+    },
+    "page": {
+      "scenario": "s1000x200",
+      "mode": "perf",
+      "expected": {
+        "cards": 1000,
+        "groups": 200
+      },
+      "dom": {
+        "cards": 1000,
+        "groups": 200,
+        "links": 3372
+      },
+      "frameStats": {
+        "mount": {
+          "samples": 3,
+          "mean": 8372.233333333332,
+          "p50": 16.69999999999709,
+          "p95": 25091.699999999997,
+          "p99": 25091.699999999997,
+          "max": 25091.699999999997,
+          "slow33Ratio": 0.3333333333333333,
+          "slow50Ratio": 0.3333333333333333,
+          "longFrameCount": 1
+        },
+        "dragCard": {
+          "samples": 9,
+          "mean": 15092.600000000002,
+          "p50": 14566.800000000017,
+          "p95": 28350.09999999999,
+          "p99": 28350.09999999999,
+          "max": 28350.09999999999,
+          "slow33Ratio": 0.6666666666666666,
+          "slow50Ratio": 0.6666666666666666,
+          "longFrameCount": 6
+        },
+        "dragGroup": {
+          "samples": 14,
+          "mean": 5538.699999999999,
+          "p50": 8.39999999999418,
+          "p95": 13933.399999999994,
+          "p99": 13933.399999999994,
+          "max": 13933.399999999994,
+          "slow33Ratio": 0.42857142857142855,
+          "slow50Ratio": 0.42857142857142855,
+          "longFrameCount": 6
+        },
+        "zoom": {
+          "samples": 18,
+          "mean": 8356.483333333334,
+          "p50": 8.39999999999418,
+          "p95": 25791.70000000001,
+          "p99": 25791.70000000001,
+          "max": 25791.70000000001,
+          "slow33Ratio": 0.3333333333333333,
+          "slow50Ratio": 0.3333333333333333,
+          "longFrameCount": 6
+        },
+        "boxSelect": {
+          "samples": 20,
+          "mean": 10697.930000000002,
+          "p50": 12450.099999999977,
+          "p95": 28208.399999999965,
+          "p99": 28233.400000000023,
+          "max": 28233.400000000023,
+          "slow33Ratio": 0.6,
+          "slow50Ratio": 0.55,
+          "longFrameCount": 12
+        },
+        "all": {
+          "samples": 257,
+          "mean": 2557.7591439688713,
+          "p50": 8.300000000046566,
+          "p95": 25091.699999999997,
+          "p99": 28233.400000000023,
+          "max": 28350.09999999999,
+          "slow33Ratio": 0.14007782101167315,
+          "slow50Ratio": 0.13229571984435798,
+          "longFrameCount": 36
+        },
+        "rafSamples": 258
+      },
+      "longTasks": {
+        "count": 38,
+        "totalMs": 655133,
+        "maxMs": 28342
+      },
+      "consoleErrorCount": 0,
+      "consoleErrors": [],
+      "marks": {
+        "firstFrameAt": 356.4,
+        "mountStart": 350.90000000037253,
+        "stableFrame": 25485.599999999627
+      },
+      "extra": {}
+    },
+    "phases": {
+      "dragCard": {
+        "skipped": false,
+        "ok": true,
+        "cardId": "c0001",
+        "groupBefore": "g0001",
+        "groupAfter": null,
+        "directionMatchesRequested": true,
+        "overlapsOtherAfter": [
+          "c0002"
+        ],
+        "point": {
+          "x": 200,
+          "y": 159
+        },
+        "end": {
+          "x": 60,
+          "y": 79
+        },
+        "hit": {
+          "tag": "p",
+          "dataIm": "card-block-paragraph",
+          "cardId": "c0001",
+          "groupId": null,
+          "classes": "blk blk-paragraph"
+        },
+        "steps": 3,
+        "scale": 1,
+        "before": {
+          "x": 80,
+          "y": 120,
+          "w": 240,
+          "h": 150,
+          "rect": {
+            "left": 80,
+            "top": 120,
+            "right": 320,
+            "bottom": 270,
+            "width": 240,
+            "height": 150
+          }
+        },
+        "after": {
+          "x": -60,
+          "y": 40,
+          "w": 240,
+          "h": 150,
+          "rect": {
+            "left": -60,
+            "top": 40,
+            "right": 180,
+            "bottom": 190,
+            "width": 240,
+            "height": 150
+          }
+        },
+        "moved": {
+          "dx": -140,
+          "dy": -80
+        },
+        "expected": {
+          "dx": -140,
+          "dy": -80
+        },
+        "domMoved": {
+          "dx": -140,
+          "dy": -80
+        },
+        "durationMs": 135869.7,
+        "screenshots": {
+          "before": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\b\\screenshots\\s1000x200-dragCard-before.png",
+          "after": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\b\\screenshots\\s1000x200-dragCard-after.png"
+        }
+      },
+      "dragGroup": {
+        "skipped": false,
+        "ok": true,
+        "groupId": "g0002",
+        "directionMatchesRequested": true,
+        "point": {
+          "x": 960,
+          "y": 75
+        },
+        "end": {
+          "x": 1100,
+          "y": 15
+        },
+        "hit": {
+          "tag": "span",
+          "dataIm": "group-drag-handle",
+          "cardId": null,
+          "groupId": "g0002",
+          "classes": "drag-grip"
+        },
+        "usedDragHandle": true,
+        "steps": 3,
+        "scale": 1,
+        "before": {
+          "x": 952,
+          "y": 62,
+          "w": 800,
+          "h": 392,
+          "rect": {
+            "left": 952,
+            "top": 62,
+            "right": 1752,
+            "bottom": 454,
+            "width": 800,
+            "height": 392
+          },
+          "members": [
+            {
+              "id": "c0006",
+              "x": 968,
+              "y": 120
+            },
+            {
+              "id": "c0007",
+              "x": 1232,
+              "y": 120
+            },
+            {
+              "id": "c0008",
+              "x": 1496,
+              "y": 120
+            },
+            {
+              "id": "c0009",
+              "x": 968,
+              "y": 288
+            },
+            {
+              "id": "c0010",
+              "x": 1232,
+              "y": 288
+            }
+          ]
+        },
+        "after": {
+          "x": 1024,
+          "y": 2,
+          "w": 800,
+          "h": 392,
+          "rect": {
+            "left": 1024,
+            "top": 2,
+            "right": 1824,
+            "bottom": 394,
+            "width": 800,
+            "height": 392
+          }
+        },
+        "moved": {
+          "dx": 72,
+          "dy": -60
+        },
+        "expected": {
+          "dx": 140,
+          "dy": -60
+        },
+        "memberMoves": [
+          {
+            "id": "c0006",
+            "dx": 72,
+            "dy": -60
+          },
+          {
+            "id": "c0007",
+            "dx": 72,
+            "dy": -60
+          },
+          {
+            "id": "c0008",
+            "dx": 72,
+            "dy": -60
+          },
+          {
+            "id": "c0009",
+            "dx": 72,
+            "dy": -60
+          },
+          {
+            "id": "c0010",
+            "dx": 72,
+            "dy": -60
+          }
+        ],
+        "membersFollow": true,
+        "domMoved": {
+          "dx": 72,
+          "dy": -60
+        },
+        "durationMs": 90609.7,
+        "screenshots": {
+          "before": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\b\\screenshots\\s1000x200-dragGroup-before.png",
+          "after": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\b\\screenshots\\s1000x200-dragGroup-after.png"
+        }
+      },
+      "zoom": {
+        "skipped": false,
+        "ok": true,
+        "point": {
+          "x": 800,
+          "y": 450
+        },
+        "hit": {
+          "tag": "div",
+          "dataIm": null,
+          "cardId": null,
+          "groupId": null,
+          "classes": "board-viewport"
+        },
+        "steps": 3,
+        "wheelEvents": 6,
+        "before": {
+          "scale": 1,
+          "surface": {
+            "scale": 1,
+            "x": 0,
+            "y": 0
+          }
+        },
+        "after": {
+          "scale": 1,
+          "surface": {
+            "scale": 1,
+            "x": 2.27374e-13,
+            "y": 1.13687e-13
+          }
+        },
+        "minScale": 1,
+        "maxScale": 1.71601,
+        "samples": 19,
+        "durationMs": 150425.7,
+        "screenshots": {
+          "before": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\b\\screenshots\\s1000x200-zoom-before.png",
+          "after": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\b\\screenshots\\s1000x200-zoom-after.png"
+        }
+      },
+      "boxSelect": {
+        "skipped": false,
+        "ok": true,
+        "point": {
+          "x": 300,
+          "y": 75
+        },
+        "end": {
+          "x": 1540,
+          "y": 840
+        },
+        "hit": {
+          "tag": "div",
+          "dataIm": null,
+          "cardId": null,
+          "groupId": null,
+          "classes": "board-viewport"
+        },
+        "selectionSteps": 3,
+        "expectedCardsInRect": 14,
+        "selectionStepCount": 14,
+        "selectionBefore": [
+          "c0001"
+        ],
+        "selection": [
+          "c0006"
+        ],
+        "selectedDom": 1,
+        "multi": {
+          "ok": true,
+          "semantics": "group-reorder",
+          "directionMatchesRequested": false,
+          "overlapsOtherAfter": [],
+          "sourceGroupId": "g0002",
+          "groupAfter": "g0002",
+          "cardId": "c0006",
+          "point": {
+            "x": 1160,
+            "y": 99
+          },
+          "end": {
+            "x": 1280,
+            "y": 149
+          },
+          "hit": {
+            "tag": "p",
+            "dataIm": "card-block-paragraph",
+            "cardId": "c0006",
+            "groupId": null,
+            "classes": "blk blk-paragraph"
+          },
+          "steps": 3,
+          "scale": 1,
+          "moved": {
+            "dx": 0,
+            "dy": 324
+          },
+          "requested": {
+            "dx": 120,
+            "dy": 50
+          },
+          "domMoved": {
+            "dx": 0,
+            "dy": 324
+          },
+          "dragged": {
+            "id": "c0006",
+            "dx": 0,
+            "dy": 324
+          },
+          "othersUnchanged": false,
+          "membersReflowed": true,
+          "selectionBefore": [
+            "c0006",
+            "c0007",
+            "c0009",
+            "c0010",
+            "c0101",
+            "c0102",
+            "c0103",
+            "c0104",
+            "c0105",
+            "c0106",
+            "c0107",
+            "c0108",
+            "c0109",
+            "c0110"
+          ],
+          "selectionAfter": [
+            "c0006"
+          ],
+          "memberMoves": [
+            {
+              "id": "c0006",
+              "dx": 0,
+              "dy": 324
+            },
+            {
+              "id": "c0007",
+              "dx": -264,
+              "dy": 0
+            },
+            {
+              "id": "c0009",
+              "dx": 0,
+              "dy": 318
+            },
+            {
+              "id": "c0010",
+              "dx": -264,
+              "dy": 480
+            },
+            {
+              "id": "c0101",
+              "dx": 0,
+              "dy": 0
+            },
+            {
+              "id": "c0102",
+              "dx": 0,
+              "dy": 0
+            },
+            {
+              "id": "c0103",
+              "dx": 0,
+              "dy": 0
+            },
+            {
+              "id": "c0104",
+              "dx": 0,
+              "dy": 0
+            },
+            {
+              "id": "c0105",
+              "dx": 0,
+              "dy": 0
+            },
+            {
+              "id": "c0106",
+              "dx": 0,
+              "dy": 0
+            },
+            {
+              "id": "c0107",
+              "dx": 0,
+              "dy": 0
+            },
+            {
+              "id": "c0108",
+              "dx": 0,
+              "dy": 0
+            },
+            {
+              "id": "c0109",
+              "dx": 0,
+              "dy": 0
+            },
+            {
+              "id": "c0110",
+              "dx": 0,
+              "dy": 0
+            }
+          ],
+          "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+        },
+        "durationMs": 240338.5,
+        "screenshots": {
+          "before": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\b\\screenshots\\s1000x200-boxSelect-before.png",
+          "after": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\b\\screenshots\\s1000x200-boxSelect-after.png"
+        }
+      }
+    },
+    "metrics": {
+      "mount": {
+        "scriptMs": 16.633,
+        "layoutMs": 66.957,
+        "styleMs": 54.427,
+        "taskMs": 25189.751,
+        "layoutCount": 3,
+        "styleCount": 204
+      },
+      "dragCard": {
+        "scriptMs": 269.786,
+        "layoutMs": 11.286,
+        "styleMs": 121.737,
+        "taskMs": 136058.632,
+        "layoutCount": 11,
+        "styleCount": 15
+      },
+      "dragGroup": {
+        "scriptMs": 194.06,
+        "layoutMs": 8.71,
+        "styleMs": 5.031,
+        "taskMs": 90714.87,
+        "layoutCount": 5,
+        "styleCount": 11
+      },
+      "zoom": {
+        "scriptMs": 5.449,
+        "layoutMs": 17.727,
+        "styleMs": 355.581,
+        "taskMs": 150438.186,
+        "layoutCount": 8,
+        "styleCount": 22
+      },
+      "boxSelect": {
+        "scriptMs": 201.629,
+        "layoutMs": 24.959,
+        "styleMs": 182.657,
+        "taskMs": 253762.696,
+        "layoutCount": 23,
+        "styleCount": 33
+      },
+      "round": {
+        "scriptMs": 687.964,
+        "layoutMs": 129.639,
+        "styleMs": 719.433,
+        "taskMs": 656195.911,
+        "layoutCount": 50,
+        "styleCount": 285
+      },
+      "finalHeap": {
+        "JSHeapUsedSize": 130748984,
+        "JSHeapTotalSize": 198098944,
+        "Nodes": 65683,
+        "Documents": 1,
+        "LayoutCount": 52,
+        "RecalcStyleCount": 288,
+        "Frames": 1
+      }
+    },
+    "wallMs": 657791,
+    "screenshot": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\b\\screenshots\\s1000x200-mount.png"
+  },
+  "env": {
+    "edgeVersion": {
+      "Browser": "Edg/159.0.4402.55",
+      "File-Path-Style": "windows",
+      "Protocol-Version": "1.3",
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+      "V8-Version": "15.9.17.4",
+      "WebKit-Version": "537.36 (@981554cd2b984e60274c04ab7a6cbaaa34d644c7)",
+      "webSocketDebuggerUrl": "ws://127.0.0.1:59675/devtools/browser/e31ca14d-3802-4c8a-a764-a4fd1c342989"
+    },
+    "pageEnv": {
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+      "platform": "Win32",
+      "hardwareConcurrency": 16,
+      "deviceMemory": null,
+      "dpr": 1,
+      "innerWidth": 1600,
+      "innerHeight": 900,
+      "screen": [
+        800,
+        600
+      ],
+      "webglVendor": "Google Inc. (Intel)",
+      "webglRenderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "timezone": "Asia/Shanghai"
+    },
+    "os": {
+      "platform": "win32",
+      "release": "10.0.26200",
+      "arch": "x64",
+      "cpus": 16,
+      "totalMemMB": 32253,
+      "hostname": "admin"
+    },
+    "headless": true,
+    "node": "v24.11.1",
+    "command": [
+      "--target",
+      "b",
+      "--target-dir",
+      "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\targets\\b",
+      "--out-dir",
+      "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\b",
+      "--scenarios",
+      "all",
+      "--rounds",
+      "5",
+      "--steps",
+      "0.1",
+      "--no-trace",
+      "--expect-sha",
+      "a38594138cf043bfa043b7a9300ef6060af8fc84"
+    ],
+    "target": {
+      "target": "b",
+      "worktree": "D:\\qio-dev\\worktrees\\qio-p1-B",
+      "frontend": "frontend",
+      "src": "D:\\qio-dev\\worktrees\\qio-p1-B\\frontend\\src",
+      "targetDir": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\targets\\b",
+      "git": {
+        "sha": "a38594138cf043bfa043b7a9300ef6060af8fc84",
+        "branch": "HEAD",
+        "headMessage": "a3859413 test(interactive): 收紧 R25 断言为恰好 3 次且不得发第 4 次补读",
+        "dirty": false,
+        "status": []
+      },
+      "dependencyLink": {
+        "type": "junction",
+        "target": "D:\\qio-dev\\worktrees\\qio-p1-B\\frontend\\node_modules",
+        "resolved": "D:\\qio-dev\\qio\\frontend\\node_modules",
+        "worktreeNodeModulesIsSymlink": true
+      },
+      "source": {
+        "toolRoot": "D:\\qio-dev\\worktrees\\qio-c-T\\docs\\performance\\tools\\canvas",
+        "entries": [
+          "index.html",
+          "vite.config.mjs",
+          "src"
+        ],
+        "copied": [
+          {
+            "path": "index.html",
+            "sha256": "fc3e187f6372d46bd81953791caa988eb688a13809b78996adfff6325b135edc",
+            "bytes": 694
+          },
+          {
+            "path": "vite.config.mjs",
+            "sha256": "6e71a3f6db3c30ff575bdc3f70982c4f3d7c8be5d85f3b13d315ad048f8087ab",
+            "bytes": 793
+          },
+          {
+            "path": "src/boardData.ts",
+            "sha256": "9c197c4e6e8f6acbc49353f94361f05a9fb1c1e0801b94d08c803e3dd80bf55f",
+            "bytes": 5526
+          },
+          {
+            "path": "src/main.ts",
+            "sha256": "6b75a63b376a343ce6a2950c9ae7420a948ec598e241324c0d7b85c987178d9a",
+            "bytes": 55699
+          }
+        ]
+      },
+      "preparedAt": "2026-12-14T07:26:45.386Z",
+      "builds": {
+        "perf": {
+          "outDir": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\targets\\b\\dist-perf",
+          "durationMs": 8985,
+          "files": [
+            {
+              "path": "assets/app-dr5Mr74n.js",
+              "bytes": 1372
+            },
+            {
+              "path": "assets/BoardTopicTransition-CvkDNhEI.css",
+              "bytes": 2175
+            },
+            {
+              "path": "assets/BoardTopicTransition-DHBwCML9.js",
+              "bytes": 19034
+            },
+            {
+              "path": "assets/browseSession-CJdMQH1F.js",
+              "bytes": 398575
+            },
+            {
+              "path": "assets/code-C3A7cQI7.js",
+              "bytes": 1208
+            },
+            {
+              "path": "assets/ConversationView-frzh8pS1.css",
+              "bytes": 30348
+            },
+            {
+              "path": "assets/ConversationView-vE7AD4im.js",
+              "bytes": 80698
+            },
+            {
+              "path": "assets/core-DhEqZVGG.js",
+              "bytes": 2441
+            },
+            {
+              "path": "assets/DebugView-CLnItnar.js",
+              "bytes": 5633
+            },
+            {
+              "path": "assets/DebugView-m3M3TCHf.css",
+              "bytes": 3516
+            },
+            {
+              "path": "assets/docx-B7Aexj-h.js",
+              "bytes": 1244
+            },
+            {
+              "path": "assets/event-BK_86lmQ.js",
+              "bytes": 1407
+            },
+            {
+              "path": "assets/globalIssues-7SAO2XKG.css",
+              "bytes": 1981
+            },
+            {
+              "path": "assets/globalIssues-Dj16tgtU.js",
+              "bytes": 17045
+            },
+            {
+              "path": "assets/image-DNK7xb7J.js",
+              "bytes": 625
+            },
+            {
+              "path": "assets/index-BDnttWMh.css",
+              "bytes": 79803
+            },
+            {
+              "path": "assets/index-C6vaIspU.js",
+              "bytes": 1067
+            },
+            {
+              "path": "assets/index-IUuHJV58.js",
+              "bytes": 1090222
+            },
+            {
+              "path": "assets/index-yW3ljqrP.js",
+              "bytes": 192
+            },
+            {
+              "path": "assets/InteractiveView-DFdJzTNr.js",
+              "bytes": 175485
+            },
+            {
+              "path": "assets/InteractiveView-w-wh5w-u.css",
+              "bytes": 74767
+            },
+            {
+              "path": "assets/markdown-dhIgw-7U.js",
+              "bytes": 160
+            },
+            {
+              "path": "assets/modelCatalog-mkpE7Ob6.js",
+              "bytes": 5976
+            },
+            {
+              "path": "assets/pdf-B-56WX36.js",
+              "bytes": 474511
+            },
+            {
+              "path": "assets/pdf-B24ybLdU.js",
+              "bytes": 2068
+            },
+            {
+              "path": "assets/pdf.worker.min-CjEcRF4W.mjs",
+              "bytes": 1264342
+            },
+            {
+              "path": "assets/PlanetView-BOjQ1ZMb.js",
+              "bytes": 162098
+            },
+            {
+              "path": "assets/PlanetView-iEXBwamZ.css",
+              "bytes": 54005
+            },
+            {
+              "path": "assets/pptx-CXjHBFoL.js",
+              "bytes": 811
+            },
+            {
+              "path": "assets/QInput-DK1evtNJ.css",
+              "bytes": 577
+            },
+            {
+              "path": "assets/QInput.vue_vue_type_script_setup_true_lang-Dmm05ROP.js",
+              "bytes": 3850
+            },
+            {
+              "path": "assets/SettingsView-DKX0NF4_.css",
+              "bytes": 55327
+            },
+            {
+              "path": "assets/SettingsView-DsxtgHT6.js",
+              "bytes": 465283
+            },
+            {
+              "path": "assets/topicData-DHFfnDHu.js",
+              "bytes": 166443
+            },
+            {
+              "path": "assets/UnifiedApprovalLayer-B027vAn6.css",
+              "bytes": 115982
+            },
+            {
+              "path": "assets/UnifiedApprovalLayer-pC3EkNE6.js",
+              "bytes": 309759
+            },
+            {
+              "path": "assets/webview-CJ9yQuyy.js",
+              "bytes": 15712
+            },
+            {
+              "path": "assets/xlsx-Bdgs0Cdn.js",
+              "bytes": 1716
+            },
+            {
+              "path": "index.html",
+              "bytes": 788
+            }
+          ],
+          "totalBytes": 5088246
+        },
+        "probe": {
+          "outDir": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\targets\\b\\dist-probe",
+          "durationMs": 9233,
+          "files": [
+            {
+              "path": "assets/app-Jpiqw_eA.js",
+              "bytes": 1906
+            },
+            {
+              "path": "assets/BoardTopicTransition-Cj7xoRl3.css",
+              "bytes": 3475
+            },
+            {
+              "path": "assets/BoardTopicTransition-DBNu06fB.js",
+              "bytes": 41766
+            },
+            {
+              "path": "assets/browseSession-DLzlKC-m.js",
+              "bytes": 682790
+            },
+            {
+              "path": "assets/code-BKJufes9.js",
+              "bytes": 1790
+            },
+            {
+              "path": "assets/ConversationView-CYEYptbT.js",
+              "bytes": 169757
+            },
+            {
+              "path": "assets/ConversationView-sUEDxXuu.css",
+              "bytes": 42334
+            },
+            {
+              "path": "assets/core-Bo9SoPMG.js",
+              "bytes": 5687
+            },
+            {
+              "path": "assets/DebugView-CeWvPqtz.js",
+              "bytes": 13125
+            },
+            {
+              "path": "assets/DebugView-DH2qXgwD.css",
+              "bytes": 4904
+            },
+            {
+              "path": "assets/docx-ClbY14Da.js",
+              "bytes": 2364
+            },
+            {
+              "path": "assets/event-BSrVMye_.js",
+              "bytes": 2329
+            },
+            {
+              "path": "assets/globalIssues-BDcSMeBv.css",
+              "bytes": 2784
+            },
+            {
+              "path": "assets/globalIssues-NZUAFnsa.js",
+              "bytes": 39774
+            },
+            {
+              "path": "assets/image-SoO3G-v-.js",
+              "bytes": 2267
+            },
+            {
+              "path": "assets/index-BBtaTmS_.css",
+              "bytes": 132243
+            },
+            {
+              "path": "assets/index-CRA7SZsj.js",
+              "bytes": 2464714
+            },
+            {
+              "path": "assets/index-Djh9xaba.js",
+              "bytes": 231
+            },
+            {
+              "path": "assets/index-xLfELKtb.js",
+              "bytes": 2517
+            },
+            {
+              "path": "assets/InteractiveView-CBDgo0BC.css",
+              "bytes": 115002
+            },
+            {
+              "path": "assets/InteractiveView-DO_YKinO.js",
+              "bytes": 369238
+            },
+            {
+              "path": "assets/markdown-B3xcaKF6.js",
+              "bytes": 165
+            },
+            {
+              "path": "assets/modelCatalog-DxclcQ6W.js",
+              "bytes": 10534
+            },
+            {
+              "path": "assets/pdf-B4hNH2M6.js",
+              "bytes": 4171
+            },
+            {
+              "path": "assets/pdf-De7nmT-B.js",
+              "bytes": 978719
+            },
+            {
+              "path": "assets/pdf.worker.min-CjEcRF4W.mjs",
+              "bytes": 1264342
+            },
+            {
+              "path": "assets/PlanetView-BbLaXO4W.css",
+              "bytes": 76075
+            },
+            {
+              "path": "assets/PlanetView-BM90zFFQ.js",
+              "bytes": 355279
+            },
+            {
+              "path": "assets/pptx-Bg0didnF.js",
+              "bytes": 1510
+            },
+            {
+              "path": "assets/QInput-CjV3BHk9.css",
+              "bytes": 1228
+            },
+            {
+              "path": "assets/QInput.vue_vue_type_script_setup_true_lang-zZLSxBbH.js",
+              "bytes": 7663
+            },
+            {
+              "path": "assets/SettingsView-DrMFso6g.css",
+              "bytes": 78200
+            },
+            {
+              "path": "assets/SettingsView-DZiLTMbM.js",
+              "bytes": 662242
+            },
+            {
+              "path": "assets/topicData-aPy9eZvO.js",
+              "bytes": 505160
+            },
+            {
+              "path": "assets/UnifiedApprovalLayer-B0pXSOjf.js",
+              "bytes": 663629
+            },
+            {
+              "path": "assets/UnifiedApprovalLayer-CQM7Wa-2.css",
+              "bytes": 159418
+            },
+            {
+              "path": "assets/webview-B4zQZs9K.js",
+              "bytes": 74431
+            },
+            {
+              "path": "assets/xlsx-C2MrTepo.js",
+              "bytes": 3156
+            },
+            {
+              "path": "index.html",
+              "bytes": 788
+            }
+          ],
+          "totalBytes": 8947707
+        }
+      }
+    },
+    "targetDir": "D:\\qio-dev\\_qio038-closeout-lead\\out\\canvas\\targets\\b",
+    "measurement": {
+      "requestedScenarios": [
+        "s1000x0",
+        "s250x50",
+        "s500x100",
+        "s1000x200"
+      ],
+      "measuredRounds": 5,
+      "stepsScale": 0.1,
+      "headless": true,
+      "trace": false,
+      "profile": true
+    },
+    "harness": {
+      "dist": "..\\..\\..\\..\\..\\_qio038-closeout-lead\\out\\canvas\\targets\\b\\dist-perf",
+      "baseUrl": "http://127.0.0.1:59674/index.html"
+    }
+  },
+  "updatedAt": "2026-12-14T08:12:22.808Z"
+}

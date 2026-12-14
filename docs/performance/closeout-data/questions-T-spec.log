@@ -1,0 +1,58 @@
+﻿
+ RUN  v4.1.10 D:/qio-dev/worktrees/qio-c-T/frontend
+
+stdout | src/__tests__/qio038-resync-recovery.spec.ts > 连接保持，服务端过载触发 RESYNC 后同步待答状态且不重复读 · new
+{"mode":"new","reads":1,"state":{"calls":1,"maxInFlight":1,"pendingGroupId":"new","visible":true,"expanded":true,"collapsed":false,"dismissedGroupId":"","blocked":true,"lastError":null}}
+
+stdout | src/__tests__/qio038-resync-recovery.spec.ts > 连接保持，服务端过载触发 RESYNC 后同步待答状态且不重复读 · resolved
+{"mode":"resolved","reads":1,"state":{"calls":2,"maxInFlight":1,"pendingGroupId":"","visible":false,"expanded":false,"collapsed":true,"dismissedGroupId":"","blocked":false,"lastError":null}}
+
+stdout | src/__tests__/qio038-resync-recovery.spec.ts > 连接保持，服务端过载触发 RESYNC 后同步待答状态且不重复读 · normal-replay
+{"mode":"normal-replay","reads":1,"state":{"calls":1,"maxInFlight":1,"pendingGroupId":"new","visible":true,"expanded":true,"collapsed":false,"dismissedGroupId":"","blocked":true,"lastError":null}}
+
+stdout | src/__tests__/qio038-resync-recovery.spec.ts > 新增场景：服务端丢失问题通知后的核对补读（App 集成层） > server-loss-buffer-dropped：问题通知被前端 500 条恢复缓冲淘汰：快照后补读一次
+[QIO038-RESYNC] {"scenario":"server-loss-buffer-dropped","description":"问题通知被前端 500 条恢复缓冲淘汰：快照后补读一次","pendingGetDelta":1,"maxConcurrentPendingGets":1,"eventToStableMs":190,"finalGroupId":"dropped_new","visible":true,"blocked":true,"lastError":null,"expected":{"pendingGetDelta":1,"finalGroupId":"dropped_new","visible":true,"blocked":true},"checks":{"bufferLimit":500,"questionSurvivedBuffer":false,"droppedWhileBuffered":6}}
+
+stdout | src/__tests__/qio038-resync-recovery.spec.ts > 新增场景：服务端丢失问题通知后的核对补读（App 集成层） > server-loss-repeated-during-recovery：相同丢失在恢复中重复通知：跨内部轮次合并为一次
+[QIO038-RESYNC] {"scenario":"server-loss-repeated-during-recovery","description":"相同丢失在恢复中重复通知：跨内部轮次合并为一次","pendingGetDelta":1,"maxConcurrentPendingGets":1,"eventToStableMs":108.8,"finalGroupId":"repeat_new","visible":true,"blocked":true,"lastError":null,"expected":{"pendingGetDelta":1,"finalGroupId":"repeat_new","visible":true,"blocked":true},"checks":{"roundsRequested":1}}
+
+stdout | src/__tests__/qio038-resync-recovery.spec.ts > 新增场景：服务端丢失问题通知后的核对补读（App 集成层） > reconnect-with-expired-cursor-resync：重连与 RESYNC（replay_cursor_expired）重叠：复用重连触发的有效读取
+[QIO038-RESYNC] {"scenario":"reconnect-with-expired-cursor-resync","description":"重连与 RESYNC（replay_cursor_expired）重叠：复用重连触发的有效读取","pendingGetDelta":1,"maxConcurrentPendingGets":1,"eventToStableMs":0.3,"finalGroupId":"reconnect_new","visible":true,"blocked":true,"lastError":null,"expected":{"pendingGetDelta":1,"finalGroupId":"reconnect_new","visible":true,"blocked":true},"checks":{"connectedAfterBreak":false,"callsAfterReconnectRead":1}}
+
+stdout | src/__tests__/qio038-resync-recovery.spec.ts > 新增场景：服务端丢失问题通知后的核对补读（App 集成层） > server-loss-replay-then-second-loss：重放后再次丢失：两次丢失各需要一次覆盖读取
+[QIO038-RESYNC] {"scenario":"server-loss-replay-then-second-loss","description":"重放后再次丢失：两次丢失各需要一次覆盖读取","pendingGetDelta":2,"maxConcurrentPendingGets":1,"eventToStableMs":281.8,"finalGroupId":"loss_two","visible":true,"blocked":true,"lastError":null,"expected":{"pendingGetDelta":2,"finalGroupId":"loss_two","visible":true,"blocked":true},"checks":{"callsBeforeSecondLoss":1,"groupAfterReplay":"loss_one","secondLossReadStarted":true,"runtimeCalls":2}}
+
+stdout | src/__tests__/qio038-resync-recovery.spec.ts > 新增场景：服务端丢失问题通知后的核对补读（App 集成层） > server-loss-fallback-read-failed-then-retry：补读失败后重试：保留旧状态，下一条真实变化恢复
+[QIO038-RESYNC] {"scenario":"server-loss-fallback-read-failed-then-retry","description":"补读失败后重试：保留旧状态，下一条真实变化恢复","pendingGetDelta":2,"maxConcurrentPendingGets":1,"eventToStableMs":171.6,"finalGroupId":"fail_recovered","visible":true,"blocked":true,"lastError":null,"expected":{"pendingGetDelta":2,"finalGroupId":"fail_recovered","visible":true,"blocked":true},"checks":{"groupBeforeFailure":"fail_old","callsBeforeResync":1,"fallbackReadStarted":true,"callsAfterFailedFallback":1,"groupAfterFailedFallback":"fail_old","lastErrorAfterFailedFallback":"暂时读不到待回答的问题：网络没有响应（网络断开）。请检查连接后再试。"}}
+
+stdout | src/__tests__/qio038-resync-recovery.spec.ts > 新增场景：服务端丢失问题通知后的核对补读（App 集成层） > server-loss-stale-read-not-coverage：早于丢失的在飞读取不算覆盖：旧结果不覆盖新状态
+[QIO038-RESYNC] {"scenario":"server-loss-stale-read-not-coverage","description":"早于丢失的在飞读取不算覆盖：旧结果不覆盖新状态","pendingGetDelta":2,"maxConcurrentPendingGets":1,"eventToStableMs":218.5,"finalGroupId":"stale_new","visible":true,"blocked":true,"lastError":null,"expected":{"pendingGetDelta":2,"finalGroupId":"stale_new","visible":true,"blocked":true},"checks":{"callsWhileStaleInFlight":1,"secondReadStarted":true,"groupAfterStaleSettled":"stale_old","maxConcurrentAfterStaleSettled":1}}
+
+stdout | src/__tests__/qio038-resync-recovery.spec.ts > 新增场景：服务端丢失问题通知后的核对补读（App 集成层） > server-loss-same-group-collapsed-draft：同组收起与草稿保留：RESYNC 后不自行弹开、草稿不丢
+[QIO038-RESYNC] {"scenario":"server-loss-same-group-collapsed-draft","description":"同组收起与草稿保留：RESYNC 后不自行弹开、草稿不丢","pendingGetDelta":1,"maxConcurrentPendingGets":1,"eventToStableMs":15.8,"finalGroupId":"grp_collapse","visible":false,"blocked":true,"lastError":null,"expected":{"pendingGetDelta":1,"finalGroupId":"grp_collapse","visible":false,"blocked":true},"checks":{"visibleBefore":false,"draftAfter":"草稿内容"}}
+
+stdout | src/__tests__/qio038-resync-recovery.spec.ts > 新增场景：服务端丢失问题通知后的核对补读（App 集成层） > manual-resync-no-question-check：手动同步入口（startResync）不额外读待答：只有服务端 RESYNC 才核对
+[QIO038-RESYNC] {"scenario":"manual-resync-no-question-check","description":"手动同步入口（startResync）不额外读待答：只有服务端 RESYNC 才核对","pendingGetDelta":0,"maxConcurrentPendingGets":0,"eventToStableMs":0,"finalGroupId":"","visible":false,"blocked":false,"lastError":null,"expected":{"pendingGetDelta":0,"finalGroupId":"","visible":false,"blocked":false},"checks":{"manualResyncMs":0.5}}
+
+stdout | src/__tests__/qio038-resync-recovery.spec.ts > 新增场景：服务端丢失问题通知后的核对补读（App 集成层） > server-loss-restore-failure：恢复失败（无有效快照）不补读、不清空已有待答
+[QIO038-RESYNC] {"scenario":"server-loss-restore-failure","description":"恢复失败（无有效快照）不补读、不清空已有待答","pendingGetDelta":0,"maxConcurrentPendingGets":0,"eventToStableMs":0,"finalGroupId":"grp_keep","visible":true,"blocked":true,"lastError":null,"expected":{"pendingGetDelta":0,"finalGroupId":"grp_keep","visible":true,"blocked":true},"checks":{"groupBeforeFailure":"grp_keep","resyncState":"failed","groupAfterFailure":"grp_keep","lastError":null}}
+
+ ✓ src/__tests__/qio038-resync-recovery.spec.ts (12 tests) 8662ms
+   ✓ 连接保持，服务端过载触发 RESYNC 后同步待答状态且不重复读 · new  2117ms
+   ✓ 连接保持，服务端过载触发 RESYNC 后同步待答状态且不重复读 · resolved  522ms
+   ✓ 连接保持，服务端过载触发 RESYNC 后同步待答状态且不重复读 · normal-replay  505ms
+     ✓ server-loss-buffer-dropped：问题通知被前端 500 条恢复缓冲淘汰：快照后补读一次  650ms
+     ✓ server-loss-repeated-during-recovery：相同丢失在恢复中重复通知：跨内部轮次合并为一次  591ms
+     ✓ reconnect-with-expired-cursor-resync：重连与 RESYNC（replay_cursor_expired）重叠：复用重连触发的有效读取  766ms
+     ✓ server-loss-replay-then-second-loss：重放后再次丢失：两次丢失各需要一次覆盖读取  811ms
+     ✓ server-loss-fallback-read-failed-then-retry：补读失败后重试：保留旧状态，下一条真实变化恢复  645ms
+     ✓ server-loss-stale-read-not-coverage：早于丢失的在飞读取不算覆盖：旧结果不覆盖新状态  655ms
+     ✓ server-loss-same-group-collapsed-draft：同组收起与草稿保留：RESYNC 后不自行弹开、草稿不丢  539ms
+     ✓ manual-resync-no-question-check：手动同步入口（startResync）不额外读待答：只有服务端 RESYNC 才核对  327ms
+     ✓ server-loss-restore-failure：恢复失败（无有效快照）不补读、不清空已有待答  531ms
+
+ Test Files  1 passed (1)
+      Tests  12 passed (12)
+   Start at  15:24:16
+   Duration  11.08s (transform 2.12s, setup 21ms, import 896ms, tests 8.66s, environment 1.30s)
+

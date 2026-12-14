@@ -1,0 +1,19 @@
+label=T worktree=D:\qio-dev\worktrees\qio-c-T out=D:\qio-dev\_qio038-closeout-lead\out\e2e-T
+ports free: provider=8817, backend=8756, vite=5188, edge=9497, control=8827
+
+== 1. 本地假厂商（OpenAI 兼容；不是真实厂商）端口 8817 ==
+provider_ready pid=32032
+
+== 2. 真实后端（隔离数据域）+ 真实前端（vite dev） ==
+backend_ready 48.4s
+vite_ready
+
+== 3. 凭据（指向假厂商）+ onboarding ==
+credential create status=200 key_id=key_86422b041de0 verify=True
+default model status=200 usable=True
+
+== 4. 测试控制面（故障注入 + 只读数据库事实）端口 8827 ==
+
+== 5. 真实前端操作流程（Edge CDP，headless）: flow.mjs ==
+[control] fault enabled=True trigger_present=True
+[control] fault enabled=False trigger_present=False

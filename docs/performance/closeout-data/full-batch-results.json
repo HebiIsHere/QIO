@@ -1,0 +1,40 @@
+{
+  "tested_product_sha": "ced392506844faa039c879c328e9ff3cd1c23076",
+  "backend": {
+    "parallel": {
+      "passed": 7185,
+      "skipped": 39,
+      "failed": 0,
+      "errors": 0,
+      "rc": 0
+    },
+    "serial": {
+      "passed": 104,
+      "skipped": 12,
+      "failed": 0,
+      "errors": 0,
+      "rc": 0
+    },
+    "total": 7340,
+    "suite": "OK",
+    "elapsed_s": 956.8
+  },
+  "frontend": {
+    "files": 704,
+    "tests": 6392,
+    "failed": 0,
+    "duration_s": 398.98,
+    "vue_tsc_exit": 0
+  },
+  "docs": {
+    "check_docs": "pass",
+    "diff_check": "clean"
+  },
+  "environment": {
+    "os": "Windows 10.0.26200 x64",
+    "python": "3.11.16",
+    "sqlite": "3.53.1",
+    "node": "v24.11.1",
+    "edge": "159.0.4402.55"
+  }
+}
