@@ -27,7 +27,8 @@ driver/
   run-canvas.mjs    生产构建 + headless Edge + **真实浏览器输入**测量（安装/交互/帧/脚本/堆）
   run-probe.mjs     模板计数探针（未压缩构建，统计逐卡 groups 候选数组与成员查找）
   run-questions.mjs 待答问题刷新探针（vitest + 真实 App/Pinia，替换 HTTP/事件传输）
-  compare.mjs       B/C 汇总表与 CSV
+  compare.mjs       B/T（历史 B/C 布局仍可读）汇总表与 CSV
+  recompute-canvas.mjs  只读 raw-*.json.gz 复算 wallMs / roundTaskMs / roundScriptMs
 ```
 
 `canvas/` 下没有 template 目录：`prepare.mjs` 显式复制 `index.html`、`vite.config.mjs`、`src/`，
@@ -154,15 +155,26 @@ node driver/run-questions.mjs --target b --worktree <B> --repeat 5 --out-root <o
 ```powershell
 node driver/compare.mjs --out-root <out> --phase-root <repo>/docs/performance --questions-repeat 5
 node driver/compare.mjs --out-root <out> --backend-before <before.json> --backend-after <after.json>
+# 显式指定被测目录；缺省 after 先找 t、再找 c，历史 b/c 布局无需改名
+node driver/compare.mjs --out-root <out> --before-target b --after-target t
 ```
 
-读取 `<out>/canvas/{b,c}/summary.json` 与 `probe-*.json`、`<out>/questions/{b,c}/probe-<target>-repeat<N>.json`、
-后端探针 JSON（`--backend-before/--backend-after`，或 `<out>/probe/{b,c}`，或
+读取 `<out>/canvas/{b,t}/summary.json` 与 `probe-*.json`、`<out>/questions/{b,t}/probe-<target>-repeat<N>.json`、
+后端探针 JSON（`--backend-before/--backend-after`，或 `<out>/probe/{b,t}`，或
 `<phase-root>/evidence/lead/before-B-final.json` / `after-C-final.json`），输出
-`<out>/compare/compare.md`、`compare.json` 与 `canvas.csv`、`questions.csv`、`template-counts.csv`、`backend.csv`
-（列：scenario,metric,b,c,delta,deltaPct；降幅 = (B-C)/B）。
+`<out>/compare/compare.md`、`compare.json` 与 `canvas.csv`、`questions.csv`、`template-counts.csv`、`backend.csv`。
+Canvas 的 JSON / CSV / Markdown 三处都带单位：`canvas.csv` 列为 scenario,metric,unit,b,c,delta,deltaPct；
+降幅 = (B-T)/B，且从未舍入中位数计算。计时字段分开：`wallMs`（整轮实际经过时间）、
+`roundTaskMs`（浏览器任务执行时间，**不是墙钟**）、`roundScriptMs`（浏览器脚本执行时间）。
 
-缺任何一组输入时默认**非零退出**（可用 `--allow-missing` 明确接受部分表）；缺失值写 null/空，不当 0。
+缺任何一组输入时默认**非零退出**（可用 `--allow-missing` 明确接受部分表）；缺失值在 JSON/CSV/Markdown
+都写 null，不当 0。
+
+从原始轮次独立复算（不读 summary 派生值，不对期望值硬编码）：
+
+```powershell
+node driver/recompute-canvas.mjs --dir <repo>/docs/performance/closeout-data/canvas --out <evidence> --cross-check <evidence>/canvas-check.txt
+```
 
 ## 已知限制（如实）
 

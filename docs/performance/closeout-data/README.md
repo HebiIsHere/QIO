@@ -12,8 +12,10 @@
 | `questions-{S,T}-spec.log` | 随包 spec 的 S（先红）与 T（12 passed）输出 |
 | `questions-{S,T}-orig11.log` | 原 11 组待答探针输出 |
 | `canvas/{b,t}/` | 画布测量 summary/environment 与压缩后的每轮 raw（三场景，B/T 各 1 预热+5 轮；raw-*.json.gz） |
-| `canvas/compare.md`、`compare-canvas.csv`、`compare-backend.csv` | 工具生成的 B/T 汇总对照 |
-| `canvas/canvas-attempt-s1000x200-B.json` | s1000x200 在 B 上完成 2 轮后中止的尝试数据（不作对照结论） |
+| `canvas/compare.md`、`compare-canvas.csv`、`compare-backend.csv`、`template-counts.csv` | 工具生成的 B/T 汇总对照；`compare.md` 用完整 40 位 SHA，canvas 指标带 unit 列。`template-counts.csv` 为空表：本目录未保留 `probe-*.json`，模板计数证据在上一轮独立目录，不据此推断 |
+| `canvas/recompute-canvas.md`、`.csv`、`.json` | 只读 `raw-*.json.gz` 的独立复算证据：排除 warmup、每场景 5 个有效轮，分别给出 `wallMs` / `roundTaskMs` / `roundScriptMs` 中位数、交互断言与元数据校验；脚本不含硬编码期望值 |
+| `canvas/canvas-check.txt` | 随包 `canvas-check.py` 对同一批 raw 的输出（仅 wallMs/taskMs 两列），用于交叉复核 `recompute-canvas.json` 的 `crossCheck` |
+| `canvas/canvas-attempt-s1000x200-B.json` | s1000x200 在 B 上完成 2 轮后中止的**旧尝试**（SHA a3859413、环境同正式 B，但 n=2 且无 T）；不参与中位数、不作对照结论 |
 | `canvas/{b,t}/*.png` | s500x100 首屏与框选后截图 |
 | `e2e-T/` | T 上真实全栈 e2e：PASS-FAIL.md、flow-result.json.gz、run.log、2 张关键截图 |
 | `e2e-S-PASS-FAIL.md`、`e2e-S-flow-result.json.gz` | S 上同一驱动 32/32 的对照证据 |
@@ -27,4 +29,6 @@ SQLite 3.53.1；Node v24.11.1；Edge 159.0.4402.55（headless=new，DPR=1，1600
 ## 复跑
 
 见 `docs/performance/tools/README.md` 与收尾报告 §9；所有命令可逐条复制执行。原始采样保留全部轮次，未挑选最好一轮。
+复算与比较的当前口径：`wallMs` = 整轮实际经过时间，`roundTaskMs` = 浏览器任务执行时间（**不是墙钟**），
+`roundScriptMs` = 浏览器脚本执行时间；降幅按 `(B−T)/B` 从未舍入中位数计算。
 > 大文件用 gzip 保留原始内容（`.jsonl.gz`/`.json.gz`），解压后即为原始 JSON；截图为关键前后对照，未保留全部截图。
