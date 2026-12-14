@@ -534,7 +534,14 @@ def test_pending_recompute_failure_does_not_fail_save(conn, monkeypatch):
     def _boom(*_args, **_kwargs):
         raise RuntimeError("pending recompute boom")
 
-    monkeypatch.setattr(submission, "refresh_pending", _boom)
+    # 保存主路径的真实接缝：B 调 refresh_pending；T（A6 起）改调
+    # refresh_pending_from_state。只 patch 真实接缝，不靠“两个都 patch”蒙混。
+    main_seam = (
+        "refresh_pending_from_state"
+        if hasattr(submission, "refresh_pending_from_state")
+        else "refresh_pending"
+    )
+    monkeypatch.setattr(submission, main_seam, _boom)
     changed = board.update_card(_load(conn), "a", {"content": "B"})
     result = _save(conn, changed)
 
@@ -545,6 +552,23 @@ def test_pending_recompute_failure_does_not_fail_save(conn, monkeypatch):
     assert result["pending"]["baselineSeq"] is None
     assert "pending recompute boom" in result["pending"]["error"]
     assert board_store.saved_seq(conn, BOARD) == 2
+
+
+def test_pending_recompute_failure_on_compat_path_also_degrades(conn, monkeypatch):
+    """兼容入口（没有刚保存 payload、必须重新读库）失败时同样只降级。"""
+    _save(conn, _state([_card("a", "A")]))
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("compat recompute boom")
+
+    # 这条路径就是 _refresh_pending(conn, board_id)（不带 state）：B 与 T 都会落到
+    # submission.refresh_pending；异常必须被 board_store 捕获并给出 error。
+    monkeypatch.setattr(submission, "refresh_pending", _boom)
+    result = board_store._refresh_pending(conn, BOARD)
+
+    assert result["baselineSeq"] is None
+    assert result["expressions"] == []
+    assert "compat recompute boom" in result["error"]
 
 
 def test_save_query_count_does_not_grow_with_card_count(conn):
