@@ -1,0 +1,2763 @@
+{
+  "tool": "recompute-canvas.mjs",
+  "method": {
+    "warmup": "rounds with warmup === true are excluded",
+    "samples": "effective formal rounds; expected count comes from env.measurement.measuredRounds",
+    "medians": "statistics.median over finite per-round values; missing stays null",
+    "reduction": "reductionPercent = (before - after) / before * 100, from unrounded medians",
+    "fields": {
+      "wallMs": "rounds[].wallMs (whole-round elapsed time)",
+      "roundTaskMs": "rounds[].metrics.round.taskMs (browser task execution time)",
+      "roundScriptMs": "rounds[].metrics.round.scriptMs (browser script execution time)"
+    }
+  },
+  "sourceDir": "docs/performance/closeout-data/canvas",
+  "targets": {
+    "before": "b",
+    "after": "t"
+  },
+  "records": [
+    {
+      "target": "b",
+      "scenario": "s1000x0",
+      "sha": "a38594138cf043bfa043b7a9300ef6060af8fc84",
+      "file": "docs/performance/closeout-data/canvas/b/raw-s1000x0.json.gz",
+      "samples": 5,
+      "expectedSamples": 5,
+      "warmupRounds": 0,
+      "medians": {
+        "wallMs": 9185,
+        "roundTaskMs": 8015.031,
+        "roundScriptMs": 393.418
+      },
+      "metricSamples": {
+        "wallMs": 5,
+        "roundTaskMs": 5,
+        "roundScriptMs": 5
+      },
+      "rounds": [
+        {
+          "round": 0,
+          "wallMs": 11375,
+          "roundTaskMs": 10355.856,
+          "roundScriptMs": 459.702,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "skipped": true,
+              "reason": "0 groups in this scenario (dragGroup is the only phase a zero-group scenario skips)",
+              "moved": null,
+              "expected": null,
+              "domMoved": null
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 18
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 29,
+              "selectedDom": 1,
+              "selectionStepCount": 29,
+              "multi": {
+                "ok": true,
+                "semantics": "free-move",
+                "moved": {
+                  "dx": 24,
+                  "dy": -46
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": false,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 1,
+          "wallMs": 9349,
+          "roundTaskMs": 8206.725,
+          "roundScriptMs": 406.613,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "skipped": true,
+              "reason": "0 groups in this scenario (dragGroup is the only phase a zero-group scenario skips)",
+              "moved": null,
+              "expected": null,
+              "domMoved": null
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 15
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 29,
+              "selectedDom": 1,
+              "selectionStepCount": 29,
+              "multi": {
+                "ok": true,
+                "semantics": "free-move",
+                "moved": {
+                  "dx": 24,
+                  "dy": -46
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": false,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 2,
+          "wallMs": 9185,
+          "roundTaskMs": 7994.463,
+          "roundScriptMs": 376.098,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "skipped": true,
+              "reason": "0 groups in this scenario (dragGroup is the only phase a zero-group scenario skips)",
+              "moved": null,
+              "expected": null,
+              "domMoved": null
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 16
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 29,
+              "selectedDom": 1,
+              "selectionStepCount": 29,
+              "multi": {
+                "ok": true,
+                "semantics": "free-move",
+                "moved": {
+                  "dx": 24,
+                  "dy": -46
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": false,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 3,
+          "wallMs": 9060,
+          "roundTaskMs": 8015.031,
+          "roundScriptMs": 374.035,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "skipped": true,
+              "reason": "0 groups in this scenario (dragGroup is the only phase a zero-group scenario skips)",
+              "moved": null,
+              "expected": null,
+              "domMoved": null
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 16
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 29,
+              "selectedDom": 1,
+              "selectionStepCount": 29,
+              "multi": {
+                "ok": true,
+                "semantics": "free-move",
+                "moved": {
+                  "dx": 24,
+                  "dy": -46
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": false,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 4,
+          "wallMs": 8998,
+          "roundTaskMs": 7905.59,
+          "roundScriptMs": 393.418,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "skipped": true,
+              "reason": "0 groups in this scenario (dragGroup is the only phase a zero-group scenario skips)",
+              "moved": null,
+              "expected": null,
+              "domMoved": null
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 14
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 29,
+              "selectedDom": 1,
+              "selectionStepCount": 29,
+              "multi": {
+                "ok": true,
+                "semantics": "free-move",
+                "moved": {
+                  "dx": 24,
+                  "dy": -46
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": false,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        }
+      ],
+      "interactions": {
+        "ok": true,
+        "failures": 0
+      },
+      "notes": [
+        "rounds 0,1,2,3,4: documented multi-select collapse (semantics=free-move, directionMatchesRequested=false, membersReflowed=false); recorded as product behavior, not counted as a measurement failure"
+      ],
+      "rawNotes": [
+        "round 0: documented multi-select collapse (semantics=free-move, directionMatchesRequested=false, membersReflowed=false); recorded as product behavior, not counted as a measurement failure",
+        "round 1: documented multi-select collapse (semantics=free-move, directionMatchesRequested=false, membersReflowed=false); recorded as product behavior, not counted as a measurement failure",
+        "round 2: documented multi-select collapse (semantics=free-move, directionMatchesRequested=false, membersReflowed=false); recorded as product behavior, not counted as a measurement failure",
+        "round 3: documented multi-select collapse (semantics=free-move, directionMatchesRequested=false, membersReflowed=false); recorded as product behavior, not counted as a measurement failure",
+        "round 4: documented multi-select collapse (semantics=free-move, directionMatchesRequested=false, membersReflowed=false); recorded as product behavior, not counted as a measurement failure"
+      ],
+      "checks": [
+        {
+          "name": "sha-40-hex",
+          "ok": true,
+          "detail": "sha=a38594138cf043bfa043b7a9300ef6060af8fc84"
+        },
+        {
+          "name": "sha-matches-env",
+          "ok": true,
+          "detail": "archive=a38594138cf043bfa043b7a9300ef6060af8fc84 env=a38594138cf043bfa043b7a9300ef6060af8fc84"
+        },
+        {
+          "name": "target-name-matches-dir",
+          "ok": true,
+          "detail": "archive=b dir=b"
+        },
+        {
+          "name": "scenario-matches-file",
+          "ok": true,
+          "detail": "archive=s1000x0 file=s1000x0"
+        },
+        {
+          "name": "scenario-matches-rounds",
+          "ok": true,
+          "detail": "0 mismatch(es)"
+        },
+        {
+          "name": "effective-rounds",
+          "ok": true,
+          "detail": "formal=5 expected=5"
+        },
+        {
+          "name": "wall-and-task-present",
+          "ok": true,
+          "detail": "wall=5/5 task=5/5"
+        },
+        {
+          "name": "script-present",
+          "ok": true,
+          "detail": "script=5/5"
+        },
+        {
+          "name": "interactions",
+          "ok": true,
+          "detail": "0 failed round check(s)"
+        }
+      ],
+      "failedChecks": []
+    },
+    {
+      "target": "b",
+      "scenario": "s250x50",
+      "sha": "a38594138cf043bfa043b7a9300ef6060af8fc84",
+      "file": "docs/performance/closeout-data/canvas/b/raw-s250x50.json.gz",
+      "samples": 5,
+      "expectedSamples": 5,
+      "warmupRounds": 0,
+      "medians": {
+        "wallMs": 13236,
+        "roundTaskMs": 11917.407,
+        "roundScriptMs": 147.918
+      },
+      "metricSamples": {
+        "wallMs": 5,
+        "roundTaskMs": 5,
+        "roundScriptMs": 5
+      },
+      "rounds": [
+        {
+          "round": 0,
+          "wallMs": 13419,
+          "roundTaskMs": 12015.956,
+          "roundScriptMs": 149.289,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 15
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 1,
+          "wallMs": 12494,
+          "roundTaskMs": 11149.807,
+          "roundScriptMs": 145.114,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 14
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 2,
+          "wallMs": 12999,
+          "roundTaskMs": 11670.734,
+          "roundScriptMs": 147.809,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 14
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 3,
+          "wallMs": 13236,
+          "roundTaskMs": 11917.407,
+          "roundScriptMs": 147.918,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 14
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 4,
+          "wallMs": 13828,
+          "roundTaskMs": 12503.932,
+          "roundScriptMs": 155.876,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 13
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        }
+      ],
+      "interactions": {
+        "ok": true,
+        "failures": 0
+      },
+      "notes": [
+        "rounds 0,1,2,3,4: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure"
+      ],
+      "rawNotes": [
+        "round 0: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 1: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 2: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 3: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 4: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure"
+      ],
+      "checks": [
+        {
+          "name": "sha-40-hex",
+          "ok": true,
+          "detail": "sha=a38594138cf043bfa043b7a9300ef6060af8fc84"
+        },
+        {
+          "name": "sha-matches-env",
+          "ok": true,
+          "detail": "archive=a38594138cf043bfa043b7a9300ef6060af8fc84 env=a38594138cf043bfa043b7a9300ef6060af8fc84"
+        },
+        {
+          "name": "target-name-matches-dir",
+          "ok": true,
+          "detail": "archive=b dir=b"
+        },
+        {
+          "name": "scenario-matches-file",
+          "ok": true,
+          "detail": "archive=s250x50 file=s250x50"
+        },
+        {
+          "name": "scenario-matches-rounds",
+          "ok": true,
+          "detail": "0 mismatch(es)"
+        },
+        {
+          "name": "effective-rounds",
+          "ok": true,
+          "detail": "formal=5 expected=5"
+        },
+        {
+          "name": "wall-and-task-present",
+          "ok": true,
+          "detail": "wall=5/5 task=5/5"
+        },
+        {
+          "name": "script-present",
+          "ok": true,
+          "detail": "script=5/5"
+        },
+        {
+          "name": "interactions",
+          "ok": true,
+          "detail": "0 failed round check(s)"
+        }
+      ],
+      "failedChecks": []
+    },
+    {
+      "target": "b",
+      "scenario": "s500x100",
+      "sha": "a38594138cf043bfa043b7a9300ef6060af8fc84",
+      "file": "docs/performance/closeout-data/canvas/b/raw-s500x100.json.gz",
+      "samples": 5,
+      "expectedSamples": 5,
+      "warmupRounds": 0,
+      "medians": {
+        "wallMs": 79325,
+        "roundTaskMs": 78061.382,
+        "roundScriptMs": 332.043
+      },
+      "metricSamples": {
+        "wallMs": 5,
+        "roundTaskMs": 5,
+        "roundScriptMs": 5
+      },
+      "rounds": [
+        {
+          "round": 0,
+          "wallMs": 78468,
+          "roundTaskMs": 77325.941,
+          "roundScriptMs": 329.059,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 17
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 1,
+          "wallMs": 79549,
+          "roundTaskMs": 78348.542,
+          "roundScriptMs": 327.869,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 16
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 2,
+          "wallMs": 79386,
+          "roundTaskMs": 78233.14,
+          "roundScriptMs": 338.699,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 12
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 3,
+          "wallMs": 77792,
+          "roundTaskMs": 76624.276,
+          "roundScriptMs": 332.043,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 17
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 4,
+          "wallMs": 79325,
+          "roundTaskMs": 78061.382,
+          "roundScriptMs": 334.128,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 17
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        }
+      ],
+      "interactions": {
+        "ok": true,
+        "failures": 0
+      },
+      "notes": [
+        "rounds 0,1,2,3,4: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure"
+      ],
+      "rawNotes": [
+        "round 0: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 1: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 2: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 3: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 4: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure"
+      ],
+      "checks": [
+        {
+          "name": "sha-40-hex",
+          "ok": true,
+          "detail": "sha=a38594138cf043bfa043b7a9300ef6060af8fc84"
+        },
+        {
+          "name": "sha-matches-env",
+          "ok": true,
+          "detail": "archive=a38594138cf043bfa043b7a9300ef6060af8fc84 env=a38594138cf043bfa043b7a9300ef6060af8fc84"
+        },
+        {
+          "name": "target-name-matches-dir",
+          "ok": true,
+          "detail": "archive=b dir=b"
+        },
+        {
+          "name": "scenario-matches-file",
+          "ok": true,
+          "detail": "archive=s500x100 file=s500x100"
+        },
+        {
+          "name": "scenario-matches-rounds",
+          "ok": true,
+          "detail": "0 mismatch(es)"
+        },
+        {
+          "name": "effective-rounds",
+          "ok": true,
+          "detail": "formal=5 expected=5"
+        },
+        {
+          "name": "wall-and-task-present",
+          "ok": true,
+          "detail": "wall=5/5 task=5/5"
+        },
+        {
+          "name": "script-present",
+          "ok": true,
+          "detail": "script=5/5"
+        },
+        {
+          "name": "interactions",
+          "ok": true,
+          "detail": "0 failed round check(s)"
+        }
+      ],
+      "failedChecks": []
+    },
+    {
+      "target": "t",
+      "scenario": "s1000x0",
+      "sha": "ced392506844faa039c879c328e9ff3cd1c23076",
+      "file": "docs/performance/closeout-data/canvas/t/raw-s1000x0.json.gz",
+      "samples": 5,
+      "expectedSamples": 5,
+      "warmupRounds": 0,
+      "medians": {
+        "wallMs": 9093,
+        "roundTaskMs": 7937.849,
+        "roundScriptMs": 346
+      },
+      "metricSamples": {
+        "wallMs": 5,
+        "roundTaskMs": 5,
+        "roundScriptMs": 5
+      },
+      "rounds": [
+        {
+          "round": 0,
+          "wallMs": 9630,
+          "roundTaskMs": 8602.052,
+          "roundScriptMs": 374.957,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "skipped": true,
+              "reason": "0 groups in this scenario (dragGroup is the only phase a zero-group scenario skips)",
+              "moved": null,
+              "expected": null,
+              "domMoved": null
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 16
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 29,
+              "selectedDom": 1,
+              "selectionStepCount": 29,
+              "multi": {
+                "ok": true,
+                "semantics": "free-move",
+                "moved": {
+                  "dx": 24,
+                  "dy": -46
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": false,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 1,
+          "wallMs": 9407,
+          "roundTaskMs": 8386.109,
+          "roundScriptMs": 347.779,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "skipped": true,
+              "reason": "0 groups in this scenario (dragGroup is the only phase a zero-group scenario skips)",
+              "moved": null,
+              "expected": null,
+              "domMoved": null
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 15
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 29,
+              "selectedDom": 1,
+              "selectionStepCount": 29,
+              "multi": {
+                "ok": true,
+                "semantics": "free-move",
+                "moved": {
+                  "dx": 24,
+                  "dy": -46
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": false,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 2,
+          "wallMs": 9093,
+          "roundTaskMs": 7911.923,
+          "roundScriptMs": 346,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "skipped": true,
+              "reason": "0 groups in this scenario (dragGroup is the only phase a zero-group scenario skips)",
+              "moved": null,
+              "expected": null,
+              "domMoved": null
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 16
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 29,
+              "selectedDom": 1,
+              "selectionStepCount": 29,
+              "multi": {
+                "ok": true,
+                "semantics": "free-move",
+                "moved": {
+                  "dx": 24,
+                  "dy": -46
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": false,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 3,
+          "wallMs": 9036,
+          "roundTaskMs": 7863.167,
+          "roundScriptMs": 342.234,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "skipped": true,
+              "reason": "0 groups in this scenario (dragGroup is the only phase a zero-group scenario skips)",
+              "moved": null,
+              "expected": null,
+              "domMoved": null
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 17
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 29,
+              "selectedDom": 1,
+              "selectionStepCount": 29,
+              "multi": {
+                "ok": true,
+                "semantics": "free-move",
+                "moved": {
+                  "dx": 24,
+                  "dy": -46
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": false,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 4,
+          "wallMs": 9014,
+          "roundTaskMs": 7937.849,
+          "roundScriptMs": 342.529,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "skipped": true,
+              "reason": "0 groups in this scenario (dragGroup is the only phase a zero-group scenario skips)",
+              "moved": null,
+              "expected": null,
+              "domMoved": null
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 16
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 29,
+              "selectedDom": 1,
+              "selectionStepCount": 29,
+              "multi": {
+                "ok": true,
+                "semantics": "free-move",
+                "moved": {
+                  "dx": 24,
+                  "dy": -46
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": false,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        }
+      ],
+      "interactions": {
+        "ok": true,
+        "failures": 0
+      },
+      "notes": [
+        "rounds 0,1,2,3,4: documented multi-select collapse (semantics=free-move, directionMatchesRequested=false, membersReflowed=false); recorded as product behavior, not counted as a measurement failure"
+      ],
+      "rawNotes": [
+        "round 0: documented multi-select collapse (semantics=free-move, directionMatchesRequested=false, membersReflowed=false); recorded as product behavior, not counted as a measurement failure",
+        "round 1: documented multi-select collapse (semantics=free-move, directionMatchesRequested=false, membersReflowed=false); recorded as product behavior, not counted as a measurement failure",
+        "round 2: documented multi-select collapse (semantics=free-move, directionMatchesRequested=false, membersReflowed=false); recorded as product behavior, not counted as a measurement failure",
+        "round 3: documented multi-select collapse (semantics=free-move, directionMatchesRequested=false, membersReflowed=false); recorded as product behavior, not counted as a measurement failure",
+        "round 4: documented multi-select collapse (semantics=free-move, directionMatchesRequested=false, membersReflowed=false); recorded as product behavior, not counted as a measurement failure"
+      ],
+      "checks": [
+        {
+          "name": "sha-40-hex",
+          "ok": true,
+          "detail": "sha=ced392506844faa039c879c328e9ff3cd1c23076"
+        },
+        {
+          "name": "sha-matches-env",
+          "ok": true,
+          "detail": "archive=ced392506844faa039c879c328e9ff3cd1c23076 env=ced392506844faa039c879c328e9ff3cd1c23076"
+        },
+        {
+          "name": "target-name-matches-dir",
+          "ok": true,
+          "detail": "archive=t dir=t"
+        },
+        {
+          "name": "scenario-matches-file",
+          "ok": true,
+          "detail": "archive=s1000x0 file=s1000x0"
+        },
+        {
+          "name": "scenario-matches-rounds",
+          "ok": true,
+          "detail": "0 mismatch(es)"
+        },
+        {
+          "name": "effective-rounds",
+          "ok": true,
+          "detail": "formal=5 expected=5"
+        },
+        {
+          "name": "wall-and-task-present",
+          "ok": true,
+          "detail": "wall=5/5 task=5/5"
+        },
+        {
+          "name": "script-present",
+          "ok": true,
+          "detail": "script=5/5"
+        },
+        {
+          "name": "interactions",
+          "ok": true,
+          "detail": "0 failed round check(s)"
+        }
+      ],
+      "failedChecks": []
+    },
+    {
+      "target": "t",
+      "scenario": "s250x50",
+      "sha": "ced392506844faa039c879c328e9ff3cd1c23076",
+      "file": "docs/performance/closeout-data/canvas/t/raw-s250x50.json.gz",
+      "samples": 5,
+      "expectedSamples": 5,
+      "warmupRounds": 0,
+      "medians": {
+        "wallMs": 4165,
+        "roundTaskMs": 2584.188,
+        "roundScriptMs": 139.046
+      },
+      "metricSamples": {
+        "wallMs": 5,
+        "roundTaskMs": 5,
+        "roundScriptMs": 5
+      },
+      "rounds": [
+        {
+          "round": 0,
+          "wallMs": 4165,
+          "roundTaskMs": 2543.405,
+          "roundScriptMs": 133.621,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 22
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 1,
+          "wallMs": 4152,
+          "roundTaskMs": 2509.711,
+          "roundScriptMs": 139.046,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 25
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 2,
+          "wallMs": 4091,
+          "roundTaskMs": 2584.188,
+          "roundScriptMs": 135.188,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 20
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 3,
+          "wallMs": 4380,
+          "roundTaskMs": 2837.499,
+          "roundScriptMs": 148.616,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 19
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 4,
+          "wallMs": 4262,
+          "roundTaskMs": 2648.758,
+          "roundScriptMs": 147.301,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 20
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        }
+      ],
+      "interactions": {
+        "ok": true,
+        "failures": 0
+      },
+      "notes": [
+        "rounds 0,1,2,3,4: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure"
+      ],
+      "rawNotes": [
+        "round 0: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 1: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 2: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 3: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 4: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure"
+      ],
+      "checks": [
+        {
+          "name": "sha-40-hex",
+          "ok": true,
+          "detail": "sha=ced392506844faa039c879c328e9ff3cd1c23076"
+        },
+        {
+          "name": "sha-matches-env",
+          "ok": true,
+          "detail": "archive=ced392506844faa039c879c328e9ff3cd1c23076 env=ced392506844faa039c879c328e9ff3cd1c23076"
+        },
+        {
+          "name": "target-name-matches-dir",
+          "ok": true,
+          "detail": "archive=t dir=t"
+        },
+        {
+          "name": "scenario-matches-file",
+          "ok": true,
+          "detail": "archive=s250x50 file=s250x50"
+        },
+        {
+          "name": "scenario-matches-rounds",
+          "ok": true,
+          "detail": "0 mismatch(es)"
+        },
+        {
+          "name": "effective-rounds",
+          "ok": true,
+          "detail": "formal=5 expected=5"
+        },
+        {
+          "name": "wall-and-task-present",
+          "ok": true,
+          "detail": "wall=5/5 task=5/5"
+        },
+        {
+          "name": "script-present",
+          "ok": true,
+          "detail": "script=5/5"
+        },
+        {
+          "name": "interactions",
+          "ok": true,
+          "detail": "0 failed round check(s)"
+        }
+      ],
+      "failedChecks": []
+    },
+    {
+      "target": "t",
+      "scenario": "s500x100",
+      "sha": "ced392506844faa039c879c328e9ff3cd1c23076",
+      "file": "docs/performance/closeout-data/canvas/t/raw-s500x100.json.gz",
+      "samples": 5,
+      "expectedSamples": 5,
+      "warmupRounds": 0,
+      "medians": {
+        "wallMs": 10110,
+        "roundTaskMs": 8202.689,
+        "roundScriptMs": 333.941
+      },
+      "metricSamples": {
+        "wallMs": 5,
+        "roundTaskMs": 5,
+        "roundScriptMs": 5
+      },
+      "rounds": [
+        {
+          "round": 0,
+          "wallMs": 8282,
+          "roundTaskMs": 6957.971,
+          "roundScriptMs": 281.965,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 14
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 1,
+          "wallMs": 9132,
+          "roundTaskMs": 7223.075,
+          "roundScriptMs": 295.076,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 15
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 2,
+          "wallMs": 10809,
+          "roundTaskMs": 8202.689,
+          "roundScriptMs": 333.941,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 16
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 3,
+          "wallMs": 10110,
+          "roundTaskMs": 8365.314,
+          "roundScriptMs": 353.408,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 16
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        },
+        {
+          "round": 4,
+          "wallMs": 10601,
+          "roundTaskMs": 8437.655,
+          "roundScriptMs": 347.1,
+          "phases": {
+            "dragCard": {
+              "ok": true,
+              "skipped": false,
+              "moved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "expected": {
+                "dx": -140,
+                "dy": -80
+              },
+              "domMoved": {
+                "dx": -140,
+                "dy": -80
+              },
+              "directionMatchesRequested": true
+            },
+            "dragGroup": {
+              "ok": true,
+              "skipped": false,
+              "reason": null,
+              "moved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "expected": {
+                "dx": 140,
+                "dy": -60
+              },
+              "domMoved": {
+                "dx": 72,
+                "dy": -60
+              },
+              "membersFollow": true,
+              "directionMatchesRequested": true
+            },
+            "zoom": {
+              "ok": true,
+              "skipped": false,
+              "beforeScale": 1,
+              "afterScale": 1,
+              "maxScale": 1.71601,
+              "samples": 16
+            },
+            "boxSelect": {
+              "ok": true,
+              "skipped": false,
+              "selected": 1,
+              "expectedCardsInRect": 14,
+              "selectedDom": 1,
+              "selectionStepCount": 14,
+              "multi": {
+                "ok": true,
+                "semantics": "group-reorder",
+                "moved": {
+                  "dx": 0,
+                  "dy": 324
+                },
+                "requested": {
+                  "dx": 120,
+                  "dy": 50
+                },
+                "directionMatchesRequested": false,
+                "membersReflowed": true,
+                "note": "the product collapses a multi-card selection to the pressed card on pointerdown (BoardCard emits select without a modifier); this is measured as it is, not changed by the harness"
+              }
+            }
+          }
+        }
+      ],
+      "interactions": {
+        "ok": true,
+        "failures": 0
+      },
+      "notes": [
+        "rounds 0,1,2,3,4: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure"
+      ],
+      "rawNotes": [
+        "round 0: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 1: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 2: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 3: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure",
+        "round 4: documented multi-select collapse (semantics=group-reorder, directionMatchesRequested=false, membersReflowed=true); recorded as product behavior, not counted as a measurement failure"
+      ],
+      "checks": [
+        {
+          "name": "sha-40-hex",
+          "ok": true,
+          "detail": "sha=ced392506844faa039c879c328e9ff3cd1c23076"
+        },
+        {
+          "name": "sha-matches-env",
+          "ok": true,
+          "detail": "archive=ced392506844faa039c879c328e9ff3cd1c23076 env=ced392506844faa039c879c328e9ff3cd1c23076"
+        },
+        {
+          "name": "target-name-matches-dir",
+          "ok": true,
+          "detail": "archive=t dir=t"
+        },
+        {
+          "name": "scenario-matches-file",
+          "ok": true,
+          "detail": "archive=s500x100 file=s500x100"
+        },
+        {
+          "name": "scenario-matches-rounds",
+          "ok": true,
+          "detail": "0 mismatch(es)"
+        },
+        {
+          "name": "effective-rounds",
+          "ok": true,
+          "detail": "formal=5 expected=5"
+        },
+        {
+          "name": "wall-and-task-present",
+          "ok": true,
+          "detail": "wall=5/5 task=5/5"
+        },
+        {
+          "name": "script-present",
+          "ok": true,
+          "detail": "script=5/5"
+        },
+        {
+          "name": "interactions",
+          "ok": true,
+          "detail": "0 failed round check(s)"
+        }
+      ],
+      "failedChecks": []
+    }
+  ],
+  "pairs": [
+    {
+      "scenario": "s1000x0",
+      "before": "b",
+      "after": "t",
+      "samples": 5,
+      "afterSamples": 5,
+      "rows": [
+        {
+          "metric": "wallMs",
+          "unit": "ms",
+          "before": 9185,
+          "after": 9093,
+          "delta": -92,
+          "reductionPercent": 1
+        },
+        {
+          "metric": "roundTaskMs",
+          "unit": "ms",
+          "before": 8015.031,
+          "after": 7937.849,
+          "delta": -77.182,
+          "reductionPercent": 0.96
+        },
+        {
+          "metric": "roundScriptMs",
+          "unit": "ms",
+          "before": 393.418,
+          "after": 346,
+          "delta": -47.418,
+          "reductionPercent": 12.05
+        }
+      ]
+    },
+    {
+      "scenario": "s250x50",
+      "before": "b",
+      "after": "t",
+      "samples": 5,
+      "afterSamples": 5,
+      "rows": [
+        {
+          "metric": "wallMs",
+          "unit": "ms",
+          "before": 13236,
+          "after": 4165,
+          "delta": -9071,
+          "reductionPercent": 68.53
+        },
+        {
+          "metric": "roundTaskMs",
+          "unit": "ms",
+          "before": 11917.407,
+          "after": 2584.188,
+          "delta": -9333.219,
+          "reductionPercent": 78.32
+        },
+        {
+          "metric": "roundScriptMs",
+          "unit": "ms",
+          "before": 147.918,
+          "after": 139.046,
+          "delta": -8.872,
+          "reductionPercent": 6
+        }
+      ]
+    },
+    {
+      "scenario": "s500x100",
+      "before": "b",
+      "after": "t",
+      "samples": 5,
+      "afterSamples": 5,
+      "rows": [
+        {
+          "metric": "wallMs",
+          "unit": "ms",
+          "before": 79325,
+          "after": 10110,
+          "delta": -69215,
+          "reductionPercent": 87.25
+        },
+        {
+          "metric": "roundTaskMs",
+          "unit": "ms",
+          "before": 78061.382,
+          "after": 8202.689,
+          "delta": -69858.693,
+          "reductionPercent": 89.49
+        },
+        {
+          "metric": "roundScriptMs",
+          "unit": "ms",
+          "before": 332.043,
+          "after": 333.941,
+          "delta": 1.898,
+          "reductionPercent": -0.57
+        }
+      ]
+    }
+  ],
+  "crossCheck": {
+    "file": "docs/performance/closeout-data/canvas/canvas-check.txt",
+    "present": true,
+    "printedLines": 6,
+    "matched": 6,
+    "mismatches": []
+  },
+  "checks": {
+    "passed": true,
+    "failedRecords": [],
+    "failedChecks": [],
+    "crossCheckMismatches": []
+  }
+}

@@ -1,98 +1,108 @@
-# QIO 0.3.8 Phase-1 B/C comparison (generated 2026-12-14T08:56:20.955Z)
+# QIO 0.3.8 Phase-1 B/T comparison (generated 2026-12-14T12:10:02.620Z)
 
-Missing inputs: questions/b, questions/c
+Targets: before=b after=t
 
-## Canvas (median over measured rounds; reduction = (B-C)/B)
+Missing inputs: questions/b, questions/t
 
-### s1000x0  B=a3859413 C=ced39250  rounds=5/5  steps=0.1/0.1
+## Canvas (median over measured rounds; reduction = (B-T)/B from unrounded medians)
 
-| metric | unit | B | C | delta (C-B) | reduction |
+wallMs = rounds[].wallMs (whole-round elapsed time). roundTaskMs = rounds[].metrics.round.taskMs (browser task execution time, NOT wall clock). roundScriptMs = rounds[].metrics.round.scriptMs (browser script execution time).
+
+### s1000x0  B(b)=a38594138cf043bfa043b7a9300ef6060af8fc84  T(t)=ced392506844faa039c879c328e9ff3cd1c23076  rounds=5/5  steps=0.1/0.1
+
+| metric | unit | B | T | delta (T-B) | reduction |
 |---|---|---:|---:|---:|---:|
+| wallMs | ms | 9185 | 9093 | -92 | 1.00% |
+| roundTaskMs | ms | 8015.031 | 7937.849 | -77.182 | 0.96% |
+| roundScriptMs | ms | 393.418 | 346 | -47.418 | 12.05% |
 | mountStableMs | ms | 864.8 | 813.9 | -50.9 | 5.89% |
 | mountRenderSyncMs | ms | 640.1 | 605 | -35.1 | 5.48% |
-| mountScriptMs | ms | 13.68 | 14.13 | 0.45 | -3.29% |
-| mountLayoutMs | ms | 41.96 | 40.54 | -1.42 | 3.38% |
-| dragCardScriptMs | ms | 175.48 | 149.69 | -25.79 | 14.7% |
-| dragGroupScriptMs | ms | 0.27 | 0.26 | -0.01 | 3.7% |
-| zoomScriptMs | ms | 3.35 | 3.77 | 0.42 | -12.54% |
-| boxSelectScriptMs | ms | 197.1 | 178.66 | -18.44 | 9.36% |
-| roundScriptMs | ms | 393.42 | 346 | -47.42 | 12.05% |
+| mountScriptMs | ms | 13.68 | 14.13 | 0.45 | -3.31% |
+| mountLayoutMs | ms | 41.96 | 40.54 | -1.42 | 3.39% |
+| dragCardScriptMs | ms | 175.48 | 149.69 | -25.8 | 14.70% |
+| dragGroupScriptMs | ms | 0.27 | 0.26 | 0 | 1.49% |
+| zoomScriptMs | ms | 3.35 | 3.77 | 0.42 | -12.50% |
+| boxSelectScriptMs | ms | 197.1 | 178.66 | -18.43 | 9.35% |
 | dragCardP95 | ms | 633.5 | 583.3 | -50.2 | 7.92% |
-| dragGroupP95 | ms | n/a | n/a | n/a | n/a |
+| dragGroupP95 | ms | null | null | null | null |
 | zoomP95 | ms | 175.1 | 183.4 | 8.3 | -4.74% |
 | boxSelectP95 | ms | 527.3 | 525.1 | -2.2 | 0.42% |
 | allP95 | ms | 408.3 | 400 | -8.3 | 2.03% |
 | allMaxFrameMs | ms | 833.4 | 783.3 | -50.1 | 6.01% |
-| dragCardSlow33 | ratio | 0.6 | 0.67 | 0.07 | -11.67% |
-| dragGroupSlow33 | ratio | n/a | n/a | n/a | n/a |
-| zoomSlow33 | ratio | 0.4 | 0.4 | 0 | 0% |
-| boxSelectSlow33 | ratio | 0.52 | 0.52 | 0 | 0% |
-| allSlow33 | ratio | 0.16 | 0.16 | 0 | 0% |
+| dragCardSlow33 | ratio | 0.6 | 0.67 | 0.07 | -11.11% |
+| dragGroupSlow33 | ratio | null | null | null | null |
+| zoomSlow33 | ratio | 0.4 | 0.4 | 0 | 0.00% |
+| boxSelectSlow33 | ratio | 0.52 | 0.52 | 0 | 0.33% |
+| allSlow33 | ratio | 0.16 | 0.16 | 0 | -0.68% |
 | longTaskTotalMs | ms | 7566 | 7488 | -78 | 1.03% |
-| heapUsedMB | MB | 270.24 | 252.94 | -17.3 | 6.4% |
+| heapUsedMB | MB | 270.24 | 252.94 | -17.3 | 6.40% |
 | heapTotalMB | MB | 460.6 | 385.15 | -75.45 | 16.38% |
-| nodes | count | 97211 | 97211 | 0 | 0% |
-| consoleErrors | count | 0 | 0 | 0 | n/a |
+| nodes | count | 97211 | 97211 | 0 | 0.00% |
+| consoleErrors | count | 0 | 0 | 0 | null |
 
-### s250x50  B=a3859413 C=ced39250  rounds=5/5  steps=0.1/0.1
+### s250x50  B(b)=a38594138cf043bfa043b7a9300ef6060af8fc84  T(t)=ced392506844faa039c879c328e9ff3cd1c23076  rounds=5/5  steps=0.1/0.1
 
-| metric | unit | B | C | delta (C-B) | reduction |
+| metric | unit | B | T | delta (T-B) | reduction |
 |---|---|---:|---:|---:|---:|
+| wallMs | ms | 13236 | 4165 | -9071 | 68.53% |
+| roundTaskMs | ms | 11917.407 | 2584.188 | -9333.219 | 78.32% |
+| roundScriptMs | ms | 147.918 | 139.046 | -8.872 | 6.00% |
 | mountStableMs | ms | 615.6 | 264.5 | -351.1 | 57.03% |
 | mountRenderSyncMs | ms | 365.4 | 188 | -177.4 | 48.55% |
-| mountScriptMs | ms | 4.5 | 4.29 | -0.21 | 4.67% |
-| mountLayoutMs | ms | 13.89 | 14.02 | 0.13 | -0.94% |
-| dragCardScriptMs | ms | 57.08 | 51.3 | -5.78 | 10.13% |
-| dragGroupScriptMs | ms | 34.06 | 28.79 | -5.27 | 15.47% |
-| zoomScriptMs | ms | 3.32 | 7.27 | 3.95 | -118.98% |
-| boxSelectScriptMs | ms | 49.7 | 40.15 | -9.55 | 19.22% |
-| roundScriptMs | ms | 147.92 | 139.05 | -8.87 | 6% |
+| mountScriptMs | ms | 4.5 | 4.29 | -0.21 | 4.58% |
+| mountLayoutMs | ms | 13.89 | 14.02 | 0.14 | -0.98% |
+| dragCardScriptMs | ms | 57.08 | 51.3 | -5.78 | 10.12% |
+| dragGroupScriptMs | ms | 34.06 | 28.79 | -5.28 | 15.49% |
+| zoomScriptMs | ms | 3.32 | 7.27 | 3.95 | -119.09% |
+| boxSelectScriptMs | ms | 49.7 | 40.15 | -9.54 | 19.20% |
 | dragCardP95 | ms | 566.8 | 166.7 | -400.1 | 70.59% |
 | dragGroupP95 | ms | 275 | 66.6 | -208.4 | 75.78% |
 | zoomP95 | ms | 441.7 | 50.1 | -391.6 | 88.66% |
 | boxSelectP95 | ms | 516.7 | 133.4 | -383.3 | 74.18% |
 | allP95 | ms | 466.6 | 83.3 | -383.3 | 82.15% |
 | allMaxFrameMs | ms | 633.4 | 241.6 | -391.8 | 61.86% |
-| dragCardSlow33 | ratio | 0.46 | 0.29 | -0.17 | 36.96% |
-| dragGroupSlow33 | ratio | 0.25 | 0.21 | -0.04 | 16% |
-| zoomSlow33 | ratio | 0.46 | 0.32 | -0.14 | 30.43% |
-| boxSelectSlow33 | ratio | 0.43 | 0.14 | -0.29 | 67.44% |
-| allSlow33 | ratio | 0.16 | 0.11 | -0.05 | 31.25% |
+| dragCardSlow33 | ratio | 0.46 | 0.29 | -0.17 | 36.27% |
+| dragGroupSlow33 | ratio | 0.25 | 0.21 | -0.04 | 16.67% |
+| zoomSlow33 | ratio | 0.46 | 0.32 | -0.15 | 31.58% |
+| boxSelectSlow33 | ratio | 0.43 | 0.14 | -0.3 | 67.91% |
+| allSlow33 | ratio | 0.16 | 0.11 | -0.05 | 33.01% |
 | longTaskTotalMs | ms | 11601 | 2033 | -9568 | 82.48% |
-| heapUsedMB | MB | 73.65 | 199.84 | 126.19 | -171.34% |
-| heapTotalMB | MB | 166.38 | 338 | 171.62 | -103.15% |
+| heapUsedMB | MB | 73.65 | 199.84 | 126.2 | -171.36% |
+| heapTotalMB | MB | 166.38 | 338 | 171.63 | -103.15% |
 | nodes | count | 17955 | 106195 | 88240 | -491.45% |
-| consoleErrors | count | 0 | 0 | 0 | n/a |
+| consoleErrors | count | 0 | 0 | 0 | null |
 
-### s500x100  B=a3859413 C=ced39250  rounds=5/5  steps=0.1/0.1
+### s500x100  B(b)=a38594138cf043bfa043b7a9300ef6060af8fc84  T(t)=ced392506844faa039c879c328e9ff3cd1c23076  rounds=5/5  steps=0.1/0.1
 
-| metric | unit | B | C | delta (C-B) | reduction |
+| metric | unit | B | T | delta (T-B) | reduction |
 |---|---|---:|---:|---:|---:|
+| wallMs | ms | 79325 | 10110 | -69215 | 87.25% |
+| roundTaskMs | ms | 78061.382 | 8202.689 | -69858.693 | 89.49% |
+| roundScriptMs | ms | 332.043 | 333.941 | 1.898 | -0.57% |
 | mountStableMs | ms | 3273.1 | 620.3 | -2652.8 | 81.05% |
 | mountRenderSyncMs | ms | 1806 | 441.5 | -1364.5 | 75.55% |
-| mountScriptMs | ms | 7.99 | 8.16 | 0.17 | -2.13% |
-| mountLayoutMs | ms | 29.56 | 28.59 | -0.97 | 3.28% |
+| mountScriptMs | ms | 7.99 | 8.16 | 0.17 | -2.11% |
+| mountLayoutMs | ms | 29.56 | 28.59 | -0.98 | 3.31% |
 | dragCardScriptMs | ms | 128.8 | 133.86 | 5.06 | -3.93% |
 | dragGroupScriptMs | ms | 85.38 | 68.57 | -16.81 | 19.69% |
-| zoomScriptMs | ms | 3.51 | 6.45 | 2.94 | -83.76% |
-| boxSelectScriptMs | ms | 103.5 | 117 | 13.5 | -13.04% |
-| roundScriptMs | ms | 332.04 | 333.94 | 1.9 | -0.57% |
+| zoomScriptMs | ms | 3.51 | 6.45 | 2.94 | -83.71% |
+| boxSelectScriptMs | ms | 103.5 | 117 | 13.5 | -13.05% |
 | dragCardP95 | ms | 3624.9 | 461 | -3163.9 | 87.28% |
 | dragGroupP95 | ms | 1691.7 | 283.2 | -1408.5 | 83.26% |
 | zoomP95 | ms | 4475 | 138 | -4337 | 96.92% |
 | boxSelectP95 | ms | 3325.1 | 443.6 | -2881.5 | 86.66% |
 | allP95 | ms | 3266.7 | 351.3 | -2915.4 | 89.25% |
 | allMaxFrameMs | ms | 4475 | 620.7 | -3854.3 | 86.13% |
-| dragCardSlow33 | ratio | 0.55 | 0.6 | 0.05 | -9.09% |
-| dragGroupSlow33 | ratio | 0.27 | 0.26 | -0.01 | 3.7% |
-| zoomSlow33 | ratio | 0.38 | 0.4 | 0.02 | -5.26% |
-| boxSelectSlow33 | ratio | 0.4 | 0.44 | 0.04 | -10% |
-| allSlow33 | ratio | 0.16 | 0.19 | 0.03 | -18.75% |
+| dragCardSlow33 | ratio | 0.55 | 0.6 | 0.05 | -10.00% |
+| dragGroupSlow33 | ratio | 0.27 | 0.26 | -0.01 | 4.35% |
+| zoomSlow33 | ratio | 0.38 | 0.4 | 0.03 | -6.67% |
+| boxSelectSlow33 | ratio | 0.4 | 0.44 | 0.04 | -10.00% |
+| allSlow33 | ratio | 0.16 | 0.19 | 0.03 | -20.23% |
 | longTaskTotalMs | ms | 77613 | 7193 | -70420 | 90.73% |
-| heapUsedMB | MB | 38.68 | 158.99 | 120.31 | -311.04% |
+| heapUsedMB | MB | 38.68 | 158.99 | 120.31 | -311.05% |
 | heapTotalMB | MB | 190.92 | 305.25 | 114.33 | -59.88% |
-| nodes | count | 35374 | 70711 | 35337 | -99.9% |
-| consoleErrors | count | 0 | 0 | 0 | n/a |
+| nodes | count | 35374 | 70711 | 35337 | -99.90% |
+| consoleErrors | count | 0 | 0 | 0 | null |
 
 ## Template counts (per parent render; separately sampled)
 
@@ -101,12 +111,12 @@ Missing inputs: questions/b, questions/c
 
 ## Questions (pending GET delta / max concurrency / event-to-stable)
 
-| scenario | B GET | C GET | B maxConc | C maxConc | B stable ms | C stable ms | B group | C group | B visible | C visible | final state equal |
+| scenario | B GET | T GET | B maxConc | T maxConc | B stable ms | T stable ms | B group | T group | B visible | T visible | final state equal |
 |---|---:|---:|---:|---:|---:|---:|---|---|---|---|---|
 
-## Backend (same probe, same environment; reduction = (B-C)/B)
+## Backend (same probe, same environment; reduction = (B-T)/B)
 
-| size | path | B SQL | C SQL | SQL reduction | B median ms | C median ms | ms reduction | digest same |
+| size | path | B SQL | T SQL | SQL reduction | B median ms | T median ms | ms reduction | digest same |
 |---|---|---:|---:|---:|---:|---:|---:|---|
 | 10 | fingerprints | 81 | 3 | 96.3% | 0.619 | 0.307 | 50.4% | true |
 | 10 | prediction_rules | 81 | 3 | 96.3% | 0.646 | 0.301 | 53.41% | true |

@@ -158,50 +158,81 @@ queue_limit=1 与默认 256 × waiting/answered 四种组合都只收到 `RESYNC
   `environment.json`/每轮结果）；串行先 B 后 T，测量期间无其它重负载任务（后台系统服务除外，CPU Load 36%-60%）。
 - 输入全部走真实浏览器鼠标/键盘（CDP Input），起终点都在视口内，并用 `elementFromPoint` 核对命中卡片/组头；
   每阶段断言卡/组位置、缩放值、框选成员、多选位移实际改变；缺失值写 null 不写 0。
+- 交互断言（三档 × B/T 共 30 个正式轮全部通过）：拖卡 `moved=expected=domMoved=(−140,−80)`；
+  拖组 20 个有组轮次 `membersFollow=true`、`domMoved=moved=(72,−60)`（请求 `(140,−60)`，dx 被视口
+  右边界截断，`directionMatchesRequested=true`）；缩放 `maxScale=1.71601 > 起始 1.0`（`after` 回到 1.0，
+  峰值看 `maxScale`）；框选先选 14/29 张、`selectedDom=1`，多选拖动按产品语义收敛为被按下的卡
+  （`directionMatchesRequested=false`，`semantics=free-move/group-reorder`，原始记录 note 已说明），
+  这是产品行为，不判为测量失败。逐轮字段见 `recompute-canvas.md` 的 Interaction field detail。
 
-| 场景/指标（中位） | B | T | 变化 |
+**口径（2026-12-14 纠正）**：本表把三个字段分开列——`wallMs` 是整轮实际经过时间
+（`rounds[].wallMs`），`roundTaskMs` 是浏览器任务执行时间（`rounds[].metrics.round.taskMs`），
+`roundScriptMs` 是浏览器脚本执行时间（`rounds[].metrics.round.scriptMs`）。上一版把 `roundTaskMs`
+写成“整轮墙钟”，并据此给出 −78.3% / −89.5%；该标签是错的，那两个数只是任务执行时间，
+真正的整轮实际经过时间降幅是 −68.53% / −87.25%。三行都可查 `recompute-canvas.md` 的原始轮次复算。
+降幅统一按 `(B−T)/B×100%` 从未舍入中位数计算；慢帧比例用**百分点（pp）**，不写成百分比。
+
+| 场景/指标（中位） | B | T | 变化（(B−T)/B，未舍入） |
 |---|---:|---:|---:|
 | **s1000x0（1000 卡/0 组）** | | | |
-| 首屏稳定 ms | 864.8 | 813.9 | −5.9% |
-| 首屏 render 同步 ms | 640.1 | 605.0 | −5.5% |
-| 整轮脚本 ms | 393.4 | 346.0 | −12.1% |
-| 拖卡脚本 ms | 175.5 | 149.7 | −14.7% |
-| 框选脚本 ms | 197.1 | 178.7 | −9.4% |
-| 帧间隔 P95 ms | 408.3 | 400.0 | −2.0% |
-| >33.3ms 慢帧比例 | 16.0% | 16.0% | 0 |
+| 首屏稳定 ms | 864.8 | 813.9 | −5.89% |
+| 首屏 render 同步 ms | 640.1 | 605.0 | −5.48% |
+| 整轮实际经过时间 wallMs | 9185 | 9093 | −1.00% |
+| 浏览器任务执行时间 roundTaskMs | 8015.031 | 7937.849 | −0.96% |
+| 浏览器脚本执行时间 roundScriptMs | 393.418 | 346.0 | −12.05% |
+| 拖卡脚本 ms | 175.5 | 149.7 | −14.70% |
+| 框选脚本 ms | 197.1 | 178.7 | −9.35% |
+| 帧间隔 P95 ms | 408.3 | 400.0 | −2.03% |
+| >33.3ms 慢帧比例 | 16.0% | 16.0% | 0 pp |
 | **s250x50（250 卡/50 组）** | | | |
-| 首屏稳定 ms | 615.6 | 264.5 | **−57.0%** |
-| 首屏 render 同步 ms | 365.4 | 188.0 | **−48.6%** |
-| 整轮脚本 ms | 147.9 | 139.1 | −6.0% |
-| 拖卡脚本 ms | 57.1 | 51.3 | −10.1% |
-| 拖组脚本 ms | 34.1 | 28.8 | −15.5% |
-| 框选脚本 ms | 49.7 | 40.2 | −19.2% |
-| 帧间隔 P95 ms | 466.6 | 83.3 | **−82.2%** |
-| >33.3ms 慢帧比例（全程） | 16.0% | 11.0% | −5.0 个百分点 |
-| 整轮墙钟 ms | 11917 | 2584 | **−78.3%** |
+| 首屏稳定 ms | 615.6 | 264.5 | **−57.03%** |
+| 首屏 render 同步 ms | 365.4 | 188.0 | **−48.55%** |
+| 整轮实际经过时间 wallMs | 13236 | 4165 | **−68.53%** |
+| 浏览器任务执行时间 roundTaskMs | 11917.407 | 2584.188 | **−78.32%** |
+| 浏览器脚本执行时间 roundScriptMs | 147.918 | 139.046 | −6.00% |
+| 拖卡脚本 ms | 57.1 | 51.3 | −10.12% |
+| 拖组脚本 ms | 34.1 | 28.8 | −15.49% |
+| 框选脚本 ms | 49.7 | 40.2 | −19.20% |
+| 帧间隔 P95 ms | 466.6 | 83.3 | **−82.15%** |
+| >33.3ms 慢帧比例（全程） | 16.0% | 11.0% | −5.0 pp |
 | **s500x100（500 卡/100 组）** | | | |
-| 首屏稳定 ms | 3273.1 | 620.3 | **−81.1%** |
-| 首屏 render 同步 ms | 1806.0 | 441.5 | **−75.6%** |
-| 整轮脚本 ms | 332.0 | 333.9 | +0.6%（噪声） |
-| 拖组脚本 ms | 85.4 | 68.6 | −19.7% |
-| 帧间隔 P95 ms | 3266.7 | 351.3 | **−89.3%** |
-| >33.3ms 慢帧比例（全程） | 16.0% | 19.0% | +3.0 个百分点（更差） |
-| 整轮墙钟 ms | 78061 | 8203 | **−89.5%** |
-| long task 合计 ms | 77613 | 7193 | **−90.7%** |
+| 首屏稳定 ms | 3273.1 | 620.3 | **−81.05%** |
+| 首屏 render 同步 ms | 1806.0 | 441.5 | **−75.55%** |
+| 整轮实际经过时间 wallMs | 79325 | 10110 | **−87.25%** |
+| 浏览器任务执行时间 roundTaskMs | 78061.382 | 8202.689 | **−89.49%** |
+| 浏览器脚本执行时间 roundScriptMs | 332.043 | 333.941 | +0.57%（噪声） |
+| 拖组脚本 ms | 85.4 | 68.6 | −19.69% |
+| 帧间隔 P95 ms | 3266.7 | 351.3 | **−89.25%** |
+| >33.3ms 慢帧比例（全程） | 16.0% | 19.0% | +3.0 pp（更差） |
+| long task 合计 ms | 77613 | 7193 | **−90.73%** |
+| **s1000x200（1000 卡/200 组）** | 未测 | 未测 | 未测 |
 
 - **结论（诚实口径）**：删除逐卡 `groups.filter(... groupIdOf ...)` 后，**分组越多收益越大**：
-  B 的该项对每张卡每个组条目都调用一次 `groupIdOf`（内部再扫描 groups），复杂度约 O(卡 × 组²)；
-  0 组场景几乎无收益，50/100 组场景首屏/帧间隔/整轮墙钟大幅下降，1000/200 场景在 B 上直接不可用
-  （单轮 657-668s，见下）。这修正了上一轮「画布收益只有约 7%」的结论——上一轮只测了 0 组场景。
-- **不宣称的项**：s500x100 的 `heapUsedMB`（B 38.7 vs T 159.0）与 DOM 节点数（B 35374 vs T 70711）与本轮改动方向不符，
-  且同场景同夹具不应有 2 倍节点差；判定为采样时机/页面状态差异，**不作为结论**（已保留原始值）。慢帧比例在 s500x100 上
-  反而高 3 个百分点，与 P95/墙钟大幅下降矛盾，说明该指标受长帧分布影响大，仅作参考。
-- **s1000x200（1000 卡/200 组）未完成**：B 完成 2 个正式轮，单轮墙钟 657s/668s（每帧数秒），按此速度两版本各 5 轮需数小时，
-  超出本轮时间；T 未跑。尝试的 2 轮原始数据保留在 `docs/performance/closeout-data/canvas-attempt-s1000x200-B.json`，
-  **不构成 B/T 对照，不宣称该场景结果**。
+  B 的该项对每张卡每个组条目都调用一次 `groupIdOf`（内部再扫描 groups），复杂度约 O(卡 × 组²)。
+  0 组场景几乎没有整轮/任务收益（wallMs −1.00%、roundTaskMs −0.96%，只有 roundScriptMs −12.05%）；
+  250/50 与 500/100 的 wallMs 分别为 −68.53%/−87.25%，roundTaskMs 为 −78.32%/−89.49%。
+  `roundScriptMs` 只在 250/50 降 −6.00%，在 500/100 反而 +0.57%（噪声），说明收益主要来自更少的
+  任务执行/长任务，不是脚本 CPU 时间的线性下降。wallMs 与 roundTaskMs 的降幅本来就不会相等
+  （前者还含等待、截图与驱动开销），不能把一个当作另一个引用。这修正了上一轮「画布收益只有约 7%」的
+  结论——上一轮只测了 0 组场景。1000/200 在 B 上直接不可用（旧尝试单轮 wallMs 657212/668131 ms），
+  本轮只准备了两版目标树，正式 5 轮未测。
+- **不宣称的项**：
+  - `heapUsedMB`/DOM 节点数采样局限：s500x100 的 B 38.7 vs T 159.0 MB、35,374 vs 70,711 节点，
+    同场景同夹具不应有 2 倍节点差；判定为采样时机/页面状态差异，**不作为结论**（原始值保留，见
+    `recompute-canvas.md` 与 raw）。这是内存采样局限，不是本轮改动收益。
+  - 慢帧比例不是单调改善：s500x100 由 16.0% 升到 19.0%（+3.0 pp，更差），与 wallMs、roundTaskMs、
+    P95 的下降方向相反；s1000x0 为 16.0%→16.0%（0 pp），s250x50 为 16.0%→11.0%（−5.0 pp）。
+    因此**不能仅凭耗时缩短宣称帧率或桌面体验改善**；本报告没有 Windows 桌面/安装版（Tauri WebView2）
+    证据，只有 headless Edge。
+  - **s1000x200 未测**：旧尝试只有 B 的 2 个正式轮（wallMs 657212/668131 ms，roundTaskMs
+    656208.610/667279.428 ms；SHA a3859413、环境与正式 B 相同），没有 T 对照，**不参与中位数、
+    不构成 B/T 对照**，保留在 `docs/performance/closeout-data/canvas-attempt-s1000x200-B.json` 作为
+    「旧尝试」；本轮只准备了 B/T 目标树（prepare），未运行正式 5 轮，结果写「未测」。
 - 模板计数（上一轮独立探针、与本轮 T 结构相同）：B 在 1000 卡/0 组为每渲染 1000 个逐卡候选数组、0 次成员查找；
   250/50 为每渲染 250 个数组 + 12,500 次成员查找；T/C 为 0/0（残余少量调用为合法几何/选择重算，与卡数无关）。
-- 原始数据：`docs/performance/closeout-data/canvas/`（B/T summary、environment、compare.md/canvas.csv、尝试数据、关键截图）。
+- 原始数据与复算：`docs/performance/closeout-data/canvas/`（B/T summary、environment、raw-*.json.gz、
+  `compare.md`/`compare-canvas.csv`/`compare-backend.csv`、`recompute-canvas.md/.csv/.json`、
+  `canvas-check.txt`、旧尝试、关键截图）。
 
 ## 6. P2-3 真实操作流程（M4 / R1 / R2）
 
@@ -276,13 +307,15 @@ queue_limit=1 与默认 256 × waiting/answered 四种组合都只收到 `RESYNC
 - **未验证 / 未做到**（如实列出）：
   - P1-2 的 Windows 最终确认依赖本轮唯一一次 CI 的 Windows backend job；本机（Windows 3.11/3.12 + 锁文件依赖）
     修改前后目标用例都通过，**没有复现 CI #475 的 250ms 超时**；因此修复依据是确定性延迟实验，不是本机复现。
-  - 画布测量只完成 s1000x0 / s250x50 / s500x100 三个场景（B、T 各 1 预热 + 5 正式轮）。s1000x200 在 B 上完成
-    2 轮后被中止：单轮墙钟 657s / 668s（200 组 + 1000 卡 + 大量连线在 headless 软件渲染下每帧数秒），
-    按此速度两版本各 5 轮需数小时，超出本轮时间；T 未跑该场景，**不构成 B/T 对照，不宣称该场景结果**。
-    尝试数据保留在 `_qio038-closeout-lead/out/canvas-attempt-s1000x200-B.json`。
+  - 画布测量只完成 s1000x0 / s250x50 / s500x100 三个场景（B、T 各 1 预热 + 5 正式轮）。s1000x200
+    的旧尝试只有 B 的 2 个正式轮（wallMs 657212 / 668131 ms，roundTaskMs 656208.610 / 667279.428 ms），
+    没有 T 对照，**不构成 B/T 对照，不宣称该场景结果**；本轮只准备了 B/T 目标树（prepare），正式
+    5 轮未测（未测）。旧尝试保留在 `docs/performance/closeout-data/canvas-attempt-s1000x200-B.json`。
   - 画布绝对毫秒受本机后台负载影响（HnPCAIService / audiodg 等，测量期间 CPU Load 约 36%-60%），
     只保留同工具、同夹具、同步骤、B/T 背靠背的对照；不把 headless Edge 数据当作 Windows 桌面/安装版帧率。
-    慢帧比例与首屏受负载影响，收益结论以脚本耗时为主，帧指标只作参考。
+    `wallMs` / `roundTaskMs` / `roundScriptMs` 已分开记录；旧尝试里的 657/668 s 是 `wallMs`，不是
+    `roundTaskMs`。慢帧比例与首屏受负载影响，收益结论以 `wallMs`/`roundTaskMs` 为主并同时报告变差的
+    慢帧比例；帧指标不用于宣称帧率改善。
   - R2（答案已保存但续作未启动）的 retryable 状态由临时库触发器注入真实故障构造，不是生产环境自然发生；
     R1 的 500 来自本地假厂商。所有 e2e 都是本机假厂商 + headless Edge，**不是真实模型、真实厂商或桌面壳验证**。
   - 提问探针的 HTTP/SSE 是 0 延迟替身与同步注入，事件到稳定的毫秒只反映前端调度开销，不是真实网络 RTT；
@@ -317,8 +350,11 @@ node docs/performance/tools/canvas/prepare.mjs --name b --worktree <B> --target-
 node docs/performance/tools/canvas/prepare.mjs --name t --worktree <T> --target-root <verify>/canvas/targets --expect-sha ced39250
 node docs/performance/tools/driver/run-canvas.mjs --target b --target-dir <verify>/canvas/targets/b --out-dir <verify>/canvas/b --scenarios s1000x0,s250x50,s500x100 --rounds 5 --steps 0.1 --no-trace
 node docs/performance/tools/driver/run-canvas.mjs --target t --target-dir <verify>/canvas/targets/t --out-dir <verify>/canvas/t --scenarios s1000x0,s250x50,s500x100 --rounds 5 --steps 0.1 --no-trace
-# compare 需要 <out-root>/canvas/{b,c} 布局；把 t 目录映射为 c 后：
+# compare 直接读 canvas/{b,t}；--after-target 缺省时先找 t、再找 c，无需改名：
 node docs/performance/tools/driver/compare.mjs --out-root <out-root> --allow-missing
+# 需要显式指定时：--before-target b --after-target t（历史 b/c 布局仍可用）
+# 从 raw-*.json.gz 复算（不读 summary 派生值，脚本内无硬编码期望值）：
+node docs/performance/tools/driver/recompute-canvas.mjs --dir docs/performance/closeout-data/canvas --out <evidence>
 
 # 5) 真实全栈 e2e（隔离数据域、假厂商、真实后端/vite/Edge）
 cd <T>; & <python> docs/performance/tools/e2e/run_e2e.py all --out <evidence>/e2e-T --label T
