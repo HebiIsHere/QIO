@@ -50,13 +50,13 @@ stdout | src/__tests__/qio038-resync-recovery.spec.ts > 新增场景：服务端
      × server-loss-same-group-collapsed-draft：同组收起与草稿保留：RESYNC 后不自行弹开、草稿不丢 528ms
      ✓ manual-resync-no-question-check：手动同步入口（startResync）不额外读待答：只有服务端 RESYNC 才核对  473ms
      ✓ server-loss-restore-failure：恢复失败（无有效快照）不补读、不清空已有待答  533ms
-node.exe : 
+node.exe :
 At line:1 char:1
 + & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
 + ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : NotSpecified: (:String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
- 
+
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
 
  FAIL  src/__tests__/qio038-resync-recovery.spec.ts > 连接保持，服务端过载触发 RESYNC 后同步待答状态且不重复读 · new
@@ -242,4 +242,3 @@ AssertionError: 本次新增 pending GET: expected 1 to be 2 // Object.is equali
     181|         expect(metric.finalGroupId, "最终待答组").toBe(metric.expected.fina…
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/13]⎯
-

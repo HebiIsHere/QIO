@@ -125,4 +125,3 @@
 - D:\qio-dev\_qio038-closeout\evidence\c5\final-S/screenshots/S-18-r2-retryable-entry.png
 - D:\qio-dev\_qio038-closeout\evidence\c5\final-S/screenshots/S-18a-r2-retryable-narrow.png
 - D:\qio-dev\_qio038-closeout\evidence\c5\final-S/screenshots/S-19-r2-continuation-restarted.png
-
