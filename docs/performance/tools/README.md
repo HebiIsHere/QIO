@@ -1,5 +1,9 @@
 # QIO 0.3.8 Phase-1 独立测量工具（可提交 bundle）
 
+> 第二阶段（QIO Phase 2）的独立基准见 [`../phase2.md`](../phase2.md) 与
+> [`QIO_Phase2_Probe.py`](QIO_Phase2_Probe.py)；本文件只描述 Phase-1 工具。
+
+
 这套脚本是对 QIO 0.3.8 第一阶段性能目标做**独立、可复跑**测量的工具：
 用真实组件 / 真实 Store / 真实后端模块，在仓库外构建 harness 并测量；
 不修改产品代码、不写入用户数据库、不读取私人对话。
