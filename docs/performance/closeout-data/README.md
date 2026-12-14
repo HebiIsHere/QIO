@@ -31,6 +31,7 @@ SQLite 3.53.1；Node v24.11.1；Edge 159.0.4402.55（headless=new，DPR=1，1600
 ## 复跑
 
 见 `docs/performance/tools/README.md` 与收尾报告 §9；所有命令可逐条复制执行。原始采样保留全部轮次，未挑选最好一轮。
+`canvas/{b,t}/environment-s1000x200.json` 里的本机绝对路径与主机名替换为 `<workspace>` / `<redacted>` 占位符（脱敏）；测量数值、开关、版本与 git SHA 原样保留。历史 `environment.json` 未改动。
 复算与比较的当前口径：`wallMs` = 整轮实际经过时间，`roundTaskMs` = 浏览器任务执行时间（**不是墙钟**），
 `roundScriptMs` = 浏览器脚本执行时间；降幅按 `(B−T)/B` 从未舍入中位数计算。
 > 大文件用 gzip 保留原始内容（`.jsonl.gz`/`.json.gz`），解压后即为原始 JSON；截图为关键前后对照，未保留全部截图。

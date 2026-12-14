@@ -1,4 +1,4 @@
-{
+﻿{
   "edgeVersion": {
     "Browser": "Edg/159.0.4402.55",
     "File-Path-Style": "windows",
@@ -30,7 +30,7 @@
     "arch": "x64",
     "cpus": 16,
     "totalMemMB": 32253,
-    "hostname": "admin"
+    "hostname": "<redacted>"
   },
   "headless": true,
   "node": "v24.11.1",
@@ -38,9 +38,9 @@
     "--target",
     "t",
     "--target-dir",
-    "D:\\qio-dev\\_qio038-final\\canvas-1000x200\\targets\\t",
+    "<workspace>\\_qio038-final\\canvas-1000x200\\targets\\t",
     "--out-dir",
-    "D:\\qio-dev\\_qio038-final\\canvas-1000x200\\canvas\\t",
+    "<workspace>\\_qio038-final\\canvas-1000x200\\canvas\\t",
     "--scenarios",
     "s1000x200",
     "--rounds",
@@ -53,10 +53,10 @@
   ],
   "target": {
     "target": "t",
-    "worktree": "D:\\qio-dev\\worktrees\\qio-c-T",
+    "worktree": "<workspace>\\worktrees\\qio-c-T",
     "frontend": "frontend",
-    "src": "D:\\qio-dev\\worktrees\\qio-c-T\\frontend\\src",
-    "targetDir": "D:\\qio-dev\\_qio038-final\\canvas-1000x200\\targets\\t",
+    "src": "<workspace>\\worktrees\\qio-c-T\\frontend\\src",
+    "targetDir": "<workspace>\\_qio038-final\\canvas-1000x200\\targets\\t",
     "git": {
       "sha": "ced392506844faa039c879c328e9ff3cd1c23076",
       "branch": "HEAD",
@@ -66,12 +66,12 @@
     },
     "dependencyLink": {
       "type": "junction",
-      "target": "D:\\qio-dev\\worktrees\\qio-c-T\\frontend\\node_modules",
-      "resolved": "D:\\qio-dev\\qio\\frontend\\node_modules",
+      "target": "<workspace>\\worktrees\\qio-c-T\\frontend\\node_modules",
+      "resolved": "<workspace>\\qio\\frontend\\node_modules",
       "worktreeNodeModulesIsSymlink": true
     },
     "source": {
-      "toolRoot": "D:\\qio-dev\\worktrees\\qio-p1f-canvas\\docs\\performance\\tools\\canvas",
+      "toolRoot": "<workspace>\\worktrees\\qio-p1f-canvas\\docs\\performance\\tools\\canvas",
       "entries": [
         "index.html",
         "vite.config.mjs",
@@ -103,7 +103,7 @@
     "preparedAt": "2026-12-14T12:03:30.438Z",
     "builds": {
       "perf": {
-        "outDir": "D:\\qio-dev\\_qio038-final\\canvas-1000x200\\targets\\t\\dist-perf",
+        "outDir": "<workspace>\\_qio038-final\\canvas-1000x200\\targets\\t\\dist-perf",
         "durationMs": 9325,
         "files": [
           {
@@ -266,7 +266,7 @@
         "totalBytes": 5089916
       },
       "probe": {
-        "outDir": "D:\\qio-dev\\_qio038-final\\canvas-1000x200\\targets\\t\\dist-probe",
+        "outDir": "<workspace>\\_qio038-final\\canvas-1000x200\\targets\\t\\dist-probe",
         "durationMs": 10331,
         "files": [
           {
@@ -430,7 +430,7 @@
       }
     }
   },
-  "targetDir": "D:\\qio-dev\\_qio038-final\\canvas-1000x200\\targets\\t",
+  "targetDir": "<workspace>\\_qio038-final\\canvas-1000x200\\targets\\t",
   "measurement": {
     "requestedScenarios": [
       "s1000x200"
