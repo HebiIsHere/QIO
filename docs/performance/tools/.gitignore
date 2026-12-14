@@ -1,0 +1,3 @@
+# Measurement scratch data must never be committed.
+out/
+canvas/targets/
