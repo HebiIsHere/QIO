@@ -454,23 +454,98 @@ def group_participation(state: dict, group: dict) -> str:
     return "partial"
 
 
+def _cards_by_str_id(state: dict) -> dict[str, dict]:
+    """id → 卡片（键是 `str(id)`；缺 id 的卡片落在 "None" 上，与既有实现一致）。
+
+    既有的组可见性规则就是按这个键集合查成员的，所以这里连"缺 id"的行为都照抄：
+    一张没有 id 的卡片只会匹配到成员值恰好是 "None" 的组。
+    """
+    cards: dict[str, dict] = {}
+    for card in state.get("cards", []) or []:
+        if isinstance(card, dict):
+            cards[str(card.get("id"))] = card
+    return cards
+
+
+def _group_is_visible(cards: dict[str, dict], group: Any) -> bool:
+    """`group_is_visible` 的索引版：cards 字典由调用方建好、一次复用。
+
+    判定与逐条实现逐字一致：未删除，且至少一名成员 included（成员表里存在这个
+    键：`str(card_id) in cards`；真正取值仍用**原样的** card_id）。
+    """
+    if not isinstance(group, dict) or group.get("deleted"):
+        return False
+    return any(
+        card_is_included(cards.get(card_id, {}))
+        for card_id in group.get("members", []) or []
+        if str(card_id) in cards
+    )
+
+
+class _VisibilityIndex:
+    """一次调用内复用的可见性索引（Phase 2：读取侧去重，不改任何判定规则）。
+
+    为什么要有它：`link_endpoint_visible` 原来对**每条链接的每个端点**都重建一次
+    `selectable_ids(state)`（O(卡片数)），组端点还走 `group_by_id` + `group_is_visible`
+    （各自 O(组数) / O(卡片数)）。于是 `visible_links` 是 O(链接数 × 卡片数)，一次
+    未提交改动重算里 `selectable_cards` 会被调用上千次。
+
+    这里把三份只读事实建一次：卡片 by str(id)、组 by str(id)（**第一个未删除**的，
+    与 `group_by_id` 同序）、可见组 id 集合；卡片端点集合惰性构建（没有卡片端点时
+    完全不建，缺 id 的卡片仍只在真正用到 `selectable_ids` 时抛错）。端点判定因此
+    变成 O(1)（并按解析后的端点缓存一次）。
+
+    只做去重：deleted / participation / 非法端点 / 组端点需至少一名 included 成员
+    这些规则一条都不动，公共函数签名与返回顺序也不动。
+    """
+
+    __slots__ = ("state", "cards", "groups_by_id", "visible_groups", "endpoints", "_selectable")
+
+    def __init__(self, state: Any) -> None:
+        self.state = state if isinstance(state, dict) else {}
+        self.cards = _cards_by_str_id(self.state)
+        self.groups_by_id: dict[str, dict] = {}
+        self.visible_groups: set[str] = set()
+        self.endpoints: dict[tuple[str, str], bool] = {}
+        self._selectable: set[str] | None = None
+        for group in self.state.get("groups", []) or []:
+            if not isinstance(group, dict):
+                continue
+            if not group.get("deleted"):
+                # group_by_id 的口径：同 id 取**第一个未删除**的组（列表顺序）
+                key = str(group.get("id"))
+                if key not in self.groups_by_id:
+                    self.groups_by_id[key] = group
+            if group.get("id") and _group_is_visible(self.cards, group):
+                self.visible_groups.add(str(group["id"]))
+
+    @property
+    def selectable(self) -> set[str]:
+        """允许查看的卡片 id 集合（惰性：一次调用里最多建一次）。"""
+        if self._selectable is None:
+            self._selectable = selectable_ids(self.state)
+        return self._selectable
+
+
+def _visibility_index(state: Any) -> "_VisibilityIndex":
+    """为一次读取构建可见性索引（调用方在同一个循环里复用同一份）。"""
+    return _VisibilityIndex(state)
+
+
 def group_is_visible(state: dict, group: dict) -> bool:
     """组进入模型可见范围的条件：未删除，且至少一名成员 included。
 
     只列出 included 成员；组名沿用既有规则（≥1 可见成员时才出现）。
     """
-    if not isinstance(group, dict) or group.get("deleted"):
-        return False
-    cards = {str(card.get("id")): card for card in state.get("cards", []) or [] if isinstance(card, dict)}
-    return any(card_is_included(cards.get(card_id, {})) for card_id in group.get("members", []) or [] if str(card_id) in cards)
+    return _group_is_visible(_cards_by_str_id(state), group)
 
 
 def visible_group_ids(state: dict) -> set[str]:
-    return {
-        str(group["id"])
-        for group in state.get("groups", []) or []
-        if isinstance(group, dict) and group.get("id") and group_is_visible(state, group)
-    }
+    groups = state.get("groups", []) or []
+    if not groups:
+        # 没有组就没有索引可建：纯卡片板面不为一次读组付 O(卡片数) 的成本。
+        return set()
+    return set(_visibility_index(state).visible_groups)
 
 
 # --- 连线端点（Phase 2） ---------------------------------------------------
@@ -512,23 +587,39 @@ def is_group_endpoint(value: Any) -> bool:
     return parsed is not None and parsed[0] == "group"
 
 
-def link_endpoint_visible(state: dict, value: Any) -> bool:
-    """一个端点是否对模型可见：卡片看 participation；组看 ≥1 名 included 成员。"""
+def _endpoint_visible(index: "_VisibilityIndex", value: Any) -> bool:
+    """索引版端点判定：与逐条 `link_endpoint_visible` 的真假值完全一致。"""
     parsed = parse_link_endpoint(value)
     if parsed is None:
         return False
+    cached = index.endpoints.get(parsed)
+    if cached is not None:
+        return cached
     kind, endpoint_id = parsed
     if kind == "card":
-        return endpoint_id in selectable_ids(state)
-    group = group_by_id(state, endpoint_id)
-    return group is not None and group_is_visible(state, group)
+        result = endpoint_id in index.selectable
+    else:
+        # 组端点：先按 group_by_id 的口径取组，再判可见（不可见 / 不存在都算 False）
+        group = index.groups_by_id.get(endpoint_id)
+        result = group is not None and _group_is_visible(index.cards, group)
+    index.endpoints[parsed] = result
+    return result
+
+
+def _link_visible(index: "_VisibilityIndex", link: Any) -> bool:
+    if not isinstance(link, dict) or link.get("deleted"):
+        return False
+    return _endpoint_visible(index, link.get("src")) and _endpoint_visible(index, link.get("dst"))
+
+
+def link_endpoint_visible(state: dict, value: Any) -> bool:
+    """一个端点是否对模型可见：卡片看 participation；组看 ≥1 名 included 成员。"""
+    return _endpoint_visible(_visibility_index(state), value)
 
 
 def link_visible(state: dict, link: dict) -> bool:
     """链接进入模型可见范围的条件：未删除，且两端都可见。"""
-    if not isinstance(link, dict) or link.get("deleted"):
-        return False
-    return link_endpoint_visible(state, link.get("src")) and link_endpoint_visible(state, link.get("dst"))
+    return _link_visible(_visibility_index(state), link)
 
 
 def visible_links(state: dict) -> list[dict]:
@@ -536,8 +627,16 @@ def visible_links(state: dict) -> list[dict]:
 
     submission.project_snapshot / project_baseline 目前仍按卡片 id 过滤链接；
     接入 Phase 2 时改用这个函数即可，避免前端与模型看到不同的关系集合。
+
+    一次调用只构建一份可见性索引：顺序与内容与逐条 `link_visible` 完全一致，
+    但不再是「每条链接 × 每张卡片」的重复扫描。
     """
-    return [link for link in state.get("links", []) or [] if link_visible(state, link)]
+    links = state.get("links", []) or []
+    if not links:
+        # 没有链接就没有端点要判：纯卡片板面不为一次链接过滤付 O(卡片数) 的成本。
+        return []
+    index = _visibility_index(state)
+    return [link for link in links if _link_visible(index, link)]
 
 
 # --- 图片比例（meta.display） ----------------------------------------------
