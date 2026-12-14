@@ -22,7 +22,11 @@
  *    上次没执行完的用户消息与「那次操作没执行」的审批，一次拉齐；
  * 6. **可恢复记录收件箱**：快照里的 `orphaned_turns` 与专用接口
  *    `/api/recovery/records` 并成**同一份**清单，并按「已解决 id 集合」过滤 ——
- *    旧快照不得复活已处理记录；专用接口失败时快照里的孤儿仍可见。
+ *    旧快照不得复活已处理记录；专用接口失败时快照里的孤儿仍可见；
+ * 7. **服务端丢失待答通知**：RESYNC 控制事件（关键事件溢出 / 重放游标过期）表示
+ *    服务端事件流已不完整，被丢弃的 QUESTIONS_CHANGED 客户端根本收不到。
+ *    Events store 通过可选的 RestoreOptions 传入「本次需要核对待答状态」，恢复在
+ *    有效快照 + 按序重放完成后才判断是否已有覆盖最近一次丢失的读取，没有才补读一次。
  *
  * 首次连接、页面刷新、普通重连、RESYNC、实例变化全部走 `restoreRuntimeState(reason)`。
  */
@@ -39,6 +43,25 @@ export type RestoreReason =
   | "resync"
   | "instance-change"
   | (string & {});
+
+/**
+ * 恢复入口的显式控制信号（可选）。
+ *
+ * 只有 Events store 收到**服务端** RESYNC 控制事件（事件流在服务端已不完整、
+ * 待答通知可能已丢失）时才传 questionsNeedCheck=true。启动 / 重连 / 手动同步
+ * 等入口不传 —— 「reason === "resync"」这个字符串在所有这些入口都会出现，
+ * 不能当成「服务端丢过事件」的判据。
+ */
+export interface RestoreOptions {
+  /**
+   * 本次恢复必须核对待答状态（GET /api/questions/pending）。
+   *
+   * 快照（GET /api/runtime/state）不含待答状态；服务端丢失的 QUESTIONS_CHANGED
+   * 客户端根本收不到，恢复缓冲里也就没有可重放的通知。首次进入按此初始化，
+   * 已有恢复在跑时逻辑或合并，跨内部轮次保留，恢复结束清理。
+   */
+  questionsNeedCheck?: boolean;
+}
 
 export interface RestoreOutcome {
   ok: boolean;
@@ -88,13 +111,22 @@ export function invalidateRestore(): number {
  * 恢复入口。并发调用是**单飞**的：后来者只会登记「完成后再来一轮」，
  * 并拿到同一轮的结果。
  */
-export async function restoreRuntimeState(reason: RestoreReason = "resync"): Promise<RestoreOutcome> {
+export async function restoreRuntimeState(
+  reason: RestoreReason = "resync",
+  options: RestoreOptions = {},
+): Promise<RestoreOutcome> {
   const events = useEventStore();
   if (running) {
     // 单飞：重复请求只做标记（并在本轮结束时按顺序补放缓冲事件）。
     // 注意：这里绝不能建提示定时器 —— 以前每次重复 RESYNC 都会留下一个
     // 没人清理的 graceTimer（稍后可能写出一条过期提示）。
     events._resyncAgain = true;
+    /**
+     * 已有恢复在跑：新的控制信号必须在**提前返回前**合并进去。
+     * 不能「先置位再被初始化清零」—— 首次初始化只在没有 running 时发生。
+     */
+    events.resyncQuestionsCheck =
+      events.resyncQuestionsCheck || Boolean(options.questionsNeedCheck);
     return running;
   }
 
@@ -116,6 +148,12 @@ export async function restoreRuntimeState(reason: RestoreReason = "resync"): Pro
   events.resyncQuestionsChanged = false;
   events.resyncQuestionsDropped = 0;
   events.resyncQuestionsReplayed = false;
+  events.resyncQuestionsReplayCoveredLoss = -1;
+  /**
+   * 首次进入：按**本次信号**初始化「待答状态需核对」标记（不是靠 reason 字符串）。
+   * 该标记跨 runRestore 的 do/while 轮次保留，不能依赖每轮清零的 resyncDroppedEvents。
+   */
+  events.resyncQuestionsCheck = Boolean(options.questionsNeedCheck);
   events.resyncing = true;
 
   const outcome = runRestore(reason, notice);
@@ -131,16 +169,35 @@ export async function restoreRuntimeState(reason: RestoreReason = "resync"): Pro
     events.flushResyncBuffer();
     running = null;
     /**
-     * 恢复期发生过待答变化、而它没有随按序重放被分发（被 500 条缓冲上限淘汰），
-     * 就在**有效快照 + 重放完成之后**补读一次权威待答 —— 且只补这一次。
+     * 恢复期「待答状态需要核对」的两个来源：
+     * * 服务端明确告知事件流不完整（RESYNC，经 RestoreOptions.questionsNeedCheck 传入的独立信号）；
+     * * 恢复期到达过待答变化、却没有随按序重放被分发（旧口径：被 500 条缓冲上限淘汰）。
      *
-     * 重放里的 QUESTIONS_CHANGED 会走 events.dispatch → questions.refresh()，
-     * 已经覆盖这条真实变化，这里复用（resyncQuestionsReplayed），不重复请求。
-     * 恢复失败（没有有效快照）时不补读，也绝不清空已有问题。
+     * 判定全部在**有效快照被采用 + 按序重放完成之后**进行，顺序如下：
+     * 1. 重放里的 QUESTIONS_CHANGED 已经触发一次权威读取，且覆盖到最近一次丢失 → 复用；
+     * 2. 最近一次丢失之后（按 questionsReadSeq 的**读取开始顺序**，不用墙钟）已有读取开始
+     *    —— 重连/启动补读、业务读取都算 → 复用，不再多发一次；
+     * 3. 否则补读一次：服务端丢掉的通知本来就不会出现在重放里，只能靠这次读取把
+     *    新问题 / 已解决的问题同步过来（「相同丢失重复通知」也只会走到这里一次）。
+     *
+     * 早于丢失的在飞读取序号更小，不算覆盖（它会带来丢失前的旧状态）。
+     * 恢复失败（没有有效快照）不补读，也不清空已有问题、答案或草稿。
      */
-    if (settled?.ok && events.resyncQuestionsChanged && !events.resyncQuestionsReplayed) {
-      void useQuestionsStore().refresh();
+    const questions = useQuestionsStore();
+    const lossSeq = events.resyncQuestionsLossSeq;
+    const serverLoss = events.resyncQuestionsCheck && lossSeq > 0;
+    const droppedWithoutReplay =
+      events.resyncQuestionsChanged && !events.resyncQuestionsReplayed;
+    const coveredByReplay =
+      serverLoss &&
+      events.resyncQuestionsReplayed &&
+      events.resyncQuestionsReplayCoveredLoss === lossSeq;
+    const coveredByRead = serverLoss && events.questionsReadSeq > events.resyncQuestionsLostReadSeq;
+    if (settled?.ok && (serverLoss || droppedWithoutReplay) && !coveredByReplay && !coveredByRead) {
+      void questions.refresh();
     }
+    events.resyncQuestionsCheck = false;
+    events.resyncQuestionsReplayCoveredLoss = -1;
     events.resyncQuestionsChanged = false;
     events.resyncQuestionsDropped = 0;
     events.resyncQuestionsReplayed = false;
