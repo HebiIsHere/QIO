@@ -3258,6 +3258,858 @@
         }
       },
       "wallSeconds": 560
+    },
+    {
+      "summary": {
+        "scenario": "s1000x200",
+        "rounds": 5,
+        "metrics": {
+          "mountStableMs": {
+            "median": 25094.39999999851,
+            "mean": 25135.43999999985,
+            "min": 24311.39999999851,
+            "max": 26061.10000000149,
+            "samples": 5
+          },
+          "mountRenderSyncMs": {
+            "median": 12897.699999999255,
+            "mean": 12753.9,
+            "min": 12268.39999999851,
+            "max": 13030.60000000149,
+            "samples": 5
+          },
+          "mountAfterRenderStableMs": {
+            "median": 12311.199999999255,
+            "mean": 12381.539999999852,
+            "min": 12043,
+            "max": 13030.5,
+            "samples": 5
+          },
+          "mountScriptMs": {
+            "median": 15.06,
+            "mean": 15.354800000000001,
+            "min": 14.146,
+            "max": 16.786,
+            "samples": 5
+          },
+          "mountLayoutMs": {
+            "median": 57.011,
+            "mean": 57.47180000000001,
+            "min": 56.356,
+            "max": 59.493,
+            "samples": 5
+          },
+          "mountStyleMs": {
+            "median": 54.359,
+            "mean": 54.57280000000001,
+            "min": 53.912,
+            "max": 55.813,
+            "samples": 5
+          },
+          "dragCardScriptMs": {
+            "median": 260.78,
+            "mean": 260.8744,
+            "min": 247.65,
+            "max": 278.919,
+            "samples": 5
+          },
+          "dragGroupScriptMs": {
+            "median": 182.622,
+            "mean": 187.3636,
+            "min": 177.656,
+            "max": 206.13,
+            "samples": 5
+          },
+          "zoomScriptMs": {
+            "median": 5.365,
+            "mean": 5.4388000000000005,
+            "min": 4.939,
+            "max": 6.277,
+            "samples": 5
+          },
+          "boxSelectScriptMs": {
+            "median": 194.119,
+            "mean": 195.4178,
+            "min": 192.43,
+            "max": 202.534,
+            "samples": 5
+          },
+          "roundScriptMs": {
+            "median": 656.275,
+            "mean": 664.9058,
+            "min": 639.289,
+            "max": 701.569,
+            "samples": 5
+          },
+          "roundTaskMs": {
+            "median": 662191.493,
+            "mean": 664031.2858,
+            "min": 653988.603,
+            "max": 677528.841,
+            "samples": 5
+          },
+          "dragCardP95": {
+            "median": 27450,
+            "mean": 27522.7,
+            "min": 27060.199999999997,
+            "max": 28383.399999999994,
+            "samples": 5
+          },
+          "dragGroupP95": {
+            "median": 14005.799999999988,
+            "mean": 14129.220000000001,
+            "min": 13609,
+            "max": 14707.700000000012,
+            "samples": 5
+          },
+          "zoomP95": {
+            "median": 26524.5,
+            "mean": 26351.679999999986,
+            "min": 25123.199999999953,
+            "max": 27183.099999999977,
+            "samples": 5
+          },
+          "boxSelectP95": {
+            "median": 28184.699999999953,
+            "mean": 28181.03999999998,
+            "min": 27378.400000000023,
+            "max": 29400.099999999977,
+            "samples": 5
+          },
+          "allP95": {
+            "median": 26676.29999999993,
+            "mean": 26617.359999999986,
+            "min": 26256.900000000023,
+            "max": 26916.79999999999,
+            "samples": 5
+          },
+          "dragCardSlow33": {
+            "median": 0.75,
+            "mean": 0.7547619047619047,
+            "min": 0.6666666666666666,
+            "max": 0.8571428571428571,
+            "samples": 5
+          },
+          "dragGroupSlow33": {
+            "median": 0.46153846153846156,
+            "mean": 0.4794205794205794,
+            "min": 0.42857142857142855,
+            "max": 0.5454545454545454,
+            "samples": 5
+          },
+          "zoomSlow33": {
+            "median": 0.35294117647058826,
+            "mean": 0.3460010319917441,
+            "min": 0.3157894736842105,
+            "max": 0.375,
+            "samples": 5
+          },
+          "boxSelectSlow33": {
+            "median": 0.5454545454545454,
+            "mean": 0.5614840402564187,
+            "min": 0.5217391304347826,
+            "max": 0.6470588235294118,
+            "samples": 5
+          },
+          "allSlow33": {
+            "median": 0.22641509433962265,
+            "mean": 0.2227151365714731,
+            "min": 0.21022727272727273,
+            "max": 0.22981366459627328,
+            "samples": 5
+          },
+          "allMaxFrameMs": {
+            "median": 28541.600000000093,
+            "mean": 28547.460000000032,
+            "min": 27378.400000000023,
+            "max": 30667.5,
+            "samples": 5
+          },
+          "longTaskCount": {
+            "median": 38,
+            "mean": 38,
+            "min": 38,
+            "max": 38,
+            "samples": 5
+          },
+          "longTaskTotalMs": {
+            "median": 661353,
+            "mean": 663186.4,
+            "min": 653057,
+            "max": 676770,
+            "samples": 5
+          },
+          "heapUsedMB": {
+            "median": 124.233,
+            "mean": 112.7982,
+            "min": 71.331,
+            "max": 140.41,
+            "samples": 5
+          },
+          "heapTotalMB": {
+            "median": 193.328,
+            "mean": 209.3376,
+            "min": 178.422,
+            "max": 254.848,
+            "samples": 5
+          },
+          "nodes": {
+            "median": 65683,
+            "mean": 65681.8,
+            "min": 65633,
+            "max": 65740,
+            "samples": 5
+          },
+          "consoleErrors": {
+            "median": 0,
+            "mean": 0,
+            "min": 0,
+            "max": 0,
+            "samples": 5
+          },
+          "wallMs": {
+            "median": 663282,
+            "mean": 665107.4,
+            "min": 654993,
+            "max": 678637,
+            "samples": 5
+          }
+        },
+        "trace": null
+      },
+      "profile": {
+        "mount": {
+          "scriptMs": 18902.258,
+          "spanMs": 24566.807,
+          "top": [
+            {
+              "functionName": "Pg",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 2905.8
+            },
+            {
+              "functionName": "Pg",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 2800.327
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 773.577
+            },
+            {
+              "functionName": "ui",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 696.656
+            },
+            {
+              "functionName": "c",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 675.971
+            },
+            {
+              "functionName": "ui",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 675.181
+            },
+            {
+              "functionName": "gn",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 645.229
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 614.985
+            },
+            {
+              "functionName": "gn",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 609.406
+            },
+            {
+              "functionName": "c",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 585.847
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 510.409
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 450.349
+            },
+            {
+              "functionName": "track",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 404.075
+            },
+            {
+              "functionName": "pb",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 401.416
+            },
+            {
+              "functionName": "track",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 396.929
+            },
+            {
+              "functionName": "ui",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 391.094
+            },
+            {
+              "functionName": "ui",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 384.785
+            },
+            {
+              "functionName": "pb",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 366.429
+            },
+            {
+              "functionName": "Ds",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 358.202
+            },
+            {
+              "functionName": "pb",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 334.891
+            }
+          ]
+        },
+        "dragCard": {
+          "scriptMs": 103061.649,
+          "spanMs": 138988.717,
+          "top": [
+            {
+              "functionName": "Pg",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 30126.218
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 8193.769
+            },
+            {
+              "functionName": "ui",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 7901.893
+            },
+            {
+              "functionName": "gn",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 6845.485
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 5074.868
+            },
+            {
+              "functionName": "Ds",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 5053.339
+            },
+            {
+              "functionName": "ui",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 4925.665
+            },
+            {
+              "functionName": "pb",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 4556.595
+            },
+            {
+              "functionName": "track",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 4278.144
+            },
+            {
+              "functionName": "pb",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 4137.09
+            },
+            {
+              "functionName": "ur",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 3127.203
+            },
+            {
+              "functionName": "c",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 2549.754
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 2055.73
+            },
+            {
+              "functionName": "Xh",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 1962.833
+            },
+            {
+              "functionName": "track",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 1716.154
+            },
+            {
+              "functionName": "En",
+              "file": "index-CcUkjqjv.js",
+              "line": 5,
+              "selfMs": 995.904
+            },
+            {
+              "functionName": "gn",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 870.275
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 689.561
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 413.279
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 397.8
+            }
+          ]
+        },
+        "dragGroup": {
+          "scriptMs": 67987.85,
+          "spanMs": 92927.419,
+          "top": [
+            {
+              "functionName": "Pg",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 20754.099
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 5395.437
+            },
+            {
+              "functionName": "gn",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 4673.917
+            },
+            {
+              "functionName": "ui",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 4553.732
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 4479.164
+            },
+            {
+              "functionName": "Ds",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 3192.354
+            },
+            {
+              "functionName": "pb",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 3067.308
+            },
+            {
+              "functionName": "pb",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 2987.012
+            },
+            {
+              "functionName": "ui",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 2727.115
+            },
+            {
+              "functionName": "track",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 2658.814
+            },
+            {
+              "functionName": "ur",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 1990.166
+            },
+            {
+              "functionName": "Xh",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 1374.62
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 1269.652
+            },
+            {
+              "functionName": "track",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 1100.876
+            },
+            {
+              "functionName": "c",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 1045.786
+            },
+            {
+              "functionName": "gn",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 565.093
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 500.524
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 303.614
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 290.612
+            },
+            {
+              "functionName": "includes",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 247.833
+            }
+          ]
+        },
+        "zoom": {
+          "scriptMs": 117041.248,
+          "spanMs": 157999.337,
+          "top": [
+            {
+              "functionName": "Pg",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 35094.043
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 9812.593
+            },
+            {
+              "functionName": "gn",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 9088.187
+            },
+            {
+              "functionName": "ui",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 7884.356
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 7779.088
+            },
+            {
+              "functionName": "Ds",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 5576.181
+            },
+            {
+              "functionName": "pb",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 5536.381
+            },
+            {
+              "functionName": "pb",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 5405.885
+            },
+            {
+              "functionName": "track",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 4811.355
+            },
+            {
+              "functionName": "ui",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 4722.336
+            },
+            {
+              "functionName": "ur",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 3759.102
+            },
+            {
+              "functionName": "Xh",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 2397.02
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 2264.942
+            },
+            {
+              "functionName": "track",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 1986.054
+            },
+            {
+              "functionName": "c",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 1786.13
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 1256.575
+            },
+            {
+              "functionName": "gn",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 852.035
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 513.504
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 508.266
+            },
+            {
+              "functionName": "includes",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 455.564
+            }
+          ]
+        },
+        "boxSelect": {
+          "scriptMs": 190120.351,
+          "spanMs": 257144.169,
+          "top": [
+            {
+              "functionName": "Pg",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 55828.506
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 15861.831
+            },
+            {
+              "functionName": "ui",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 13788.539
+            },
+            {
+              "functionName": "gn",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 13635.407
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 9845.996
+            },
+            {
+              "functionName": "Ds",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 9324.182
+            },
+            {
+              "functionName": "ui",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 8795.881
+            },
+            {
+              "functionName": "pb",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 8460.458
+            },
+            {
+              "functionName": "pb",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 8436.151
+            },
+            {
+              "functionName": "track",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 7655.078
+            },
+            {
+              "functionName": "ur",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 5322.395
+            },
+            {
+              "functionName": "c",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 4090.116
+            },
+            {
+              "functionName": "Xh",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 4065.45
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 3903.417
+            },
+            {
+              "functionName": "track",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 3488.275
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 1519.347
+            },
+            {
+              "functionName": "gn",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 1455.903
+            },
+            {
+              "functionName": "En",
+              "file": "index-CcUkjqjv.js",
+              "line": 5,
+              "selfMs": 1250.826
+            },
+            {
+              "functionName": "ra",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 806.737
+            },
+            {
+              "functionName": "get",
+              "file": "index-CcUkjqjv.js",
+              "line": 9,
+              "selfMs": 753.649
+            }
+          ]
+        }
+      },
+      "wallSeconds": 4610
     }
   ],
   "measuredRounds": 5,

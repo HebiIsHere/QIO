@@ -113,6 +113,11 @@ for (const file of files) {
   const raw = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString("utf8"));
   const rounds = Array.isArray(raw.rounds) ? raw.rounds : [];
   const formalRounds = rounds.filter((entry) => entry.warmup !== true);
+  // run-canvas keeps the warmup round as a separate top-level raw.warmup object; older
+  // archives may instead carry warmup:true entries inside rounds[]. Both are excluded
+  // from the medians and both are counted here so the evidence says 1 warmup + 5 formal.
+  const warmupInRounds = rounds.filter((entry) => entry.warmup === true);
+  const topLevelWarmup = raw.warmup && typeof raw.warmup === "object" ? 1 : 0;
   const expectedSamples = numberOrNull(raw.env && raw.env.measurement && raw.env.measurement.measuredRounds);
   const wallValues = formalRounds.map((entry) => numberOrNull(entry.wallMs));
   const taskValues = formalRounds.map((entry) => numberOrNull(entry.metrics && entry.metrics.round && entry.metrics.round.taskMs));
@@ -235,7 +240,8 @@ for (const file of files) {
     file: displayPath(file),
     samples: formalRounds.length,
     expectedSamples,
-    warmupRounds: rounds.length - formalRounds.length,
+    warmupRounds: warmupInRounds.length + topLevelWarmup,
+    warmupWallMs: numberOrNull(raw.warmup && raw.warmup.wallMs),
     medians,
     metricSamples: {
       wallMs: wallValues.filter((value) => value !== null).length,
@@ -333,7 +339,7 @@ const failedChecks = records.filter((entry) => entry.failedChecks.length > 0);
 const result = {
   tool: "recompute-canvas.mjs",
   method: {
-    warmup: "rounds with warmup === true are excluded",
+    warmup: "the top-level raw.warmup round and any warmup === true entries in rounds[] are excluded from the medians",
     samples: "effective formal rounds; expected count comes from env.measurement.measuredRounds",
     medians: "statistics.median over finite per-round values; missing stays null",
     reduction: "reductionPercent = (before - after) / before * 100, from unrounded medians",
@@ -363,13 +369,14 @@ function csvEscape(value) {
   const text = value === null || value === undefined ? "null" : String(value);
   return '"' + text.replaceAll('"', '""') + '"';
 }
-const csvLines = [["target", "scenario", "sha", "samples", "wallMs", "roundTaskMs", "roundScriptMs", "interactions", "failedChecks"].map(csvEscape).join(",")];
+const csvLines = [["target", "scenario", "sha", "samples", "warmup", "wallMs", "roundTaskMs", "roundScriptMs", "interactions", "failedChecks"].map(csvEscape).join(",")];
 for (const entry of records) {
   csvLines.push([
     entry.target,
     entry.scenario,
     entry.sha,
     entry.samples,
+    entry.warmupRounds,
     fmt(entry.medians.wallMs),
     fmt(entry.medians.roundTaskMs),
     fmt(entry.medians.roundScriptMs),
@@ -383,16 +390,16 @@ const lines = [];
 lines.push("# Canvas timing recompute (raw archives)");
 lines.push("");
 lines.push("- Source: " + displayPath(sourceDir));
-lines.push("- Warmup rounds excluded; medians are statistics.median over the effective formal rounds.");
+lines.push("- Warmup rounds excluded (the top-level raw.warmup round and any warmup:true entries in rounds[]); medians are statistics.median over the effective formal rounds.");
 lines.push("- wallMs = rounds[].wallMs (whole-round elapsed time); roundTaskMs = rounds[].metrics.round.taskMs (browser task execution time, NOT wall clock); roundScriptMs = rounds[].metrics.round.scriptMs (browser script execution time).");
 lines.push("- Missing values are written as null, never as 0.");
 lines.push("");
 lines.push("## Per archive");
 lines.push("");
-lines.push("| target | scenario | samples | wallMs | roundTaskMs | roundScriptMs | interactions | SHA (40) |");
-lines.push("|---|---|---:|---:|---:|---:|---|---|");
+lines.push("| target | scenario | samples | warmup | wallMs | roundTaskMs | roundScriptMs | interactions | SHA (40) |");
+lines.push("|---|---|---:|---:|---:|---:|---:|---|---|");
 for (const entry of records) {
-  lines.push("| " + entry.target + " | " + entry.scenario + " | " + entry.samples + " | " + fmt(entry.medians.wallMs) + " | " + fmt(entry.medians.roundTaskMs) + " | " + fmt(entry.medians.roundScriptMs) + " | " + (entry.interactions.ok ? "OK" : "FAIL") + " | " + (entry.sha || "null") + " |");
+  lines.push("| " + entry.target + " | " + entry.scenario + " | " + entry.samples + " | " + entry.warmupRounds + " | " + fmt(entry.medians.wallMs) + " | " + fmt(entry.medians.roundTaskMs) + " | " + fmt(entry.medians.roundScriptMs) + " | " + (entry.interactions.ok ? "OK" : "FAIL") + " | " + (entry.sha || "null") + " |");
 }
 lines.push("");
 lines.push("## Paired comparison (reduction = (B-T)/B from unrounded medians)");
