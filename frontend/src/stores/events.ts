@@ -1,4 +1,5 @@
 import { defineStore } from "pinia";
+import { watch } from "vue";
 import {
   connectEvents,
   publishTestEvent,
@@ -128,6 +129,14 @@ export const RESYNC_NOTICE_DELAY_MS = 1500;
  */
 export const RESYNC_BUFFER_LIMIT = 500;
 
+/**
+ * connect() 安装的「待答读取开始序号」跟踪器（观测 questions.refreshing 的上升沿）。
+ *
+ * 模块级单例：同一时间只有一份连接 / 一条恢复协议；disconnect() 时停止，
+ * 避免 watcher 泄漏到下一次连接或下一个 Pinia 实例。
+ */
+let stopQuestionsReadWatch: (() => void) | null = null;
+
 export interface TurnUsage {
   /** 该 turn 的模型输出 token 累计（后端 USAGE/TURN_END 事件，按 turn_id 归属） */
   tokens: number;
@@ -182,6 +191,30 @@ export const useEventStore = defineStore("events", {
     resyncQuestionsDropped: 0,
     /** 恢复期间到达的待答变化是否已随按序重放分发（分发会自己触发一次权威读取）。 */
     resyncQuestionsReplayed: false,
+    /**
+     * 待答权威读取的**开始序号**：每发起一次 GET /api/questions/pending +1。
+     *
+     * 由 connect() 安装的同步 watcher 观测 questions.refreshing 的上升沿维护，只记顺序，
+     * 不改读取行为。恢复协议用它判断「丢失之后是否已经有读取开始」—— 不依赖墙钟，
+     * 也就能区分「早于丢失的在飞读取（不算覆盖）」与「丢失之后发起的读取（可复用）」。
+     */
+    questionsReadSeq: 0,
+    /** 最近一次连接建立（onopen）时的读取序号：replay_cursor_expired 的丢失发生在断线期间。 */
+    questionsReadSeqAtConnect: 0,
+    /** 服务端 RESYNC 丢失信号的序号（每个控制事件 +1；跨恢复的 do/while 轮次保留）。 */
+    resyncQuestionsLossSeq: 0,
+    /** 最近一次丢失对应的读取序号基线：只有**序号更大**的读取才算丢失之后的读取。 */
+    resyncQuestionsLostReadSeq: 0,
+    /**
+     * 本次恢复是否必须核对待答状态。
+     *
+     * 只由**显式信号**置位（服务端 RESYNC 控制事件经 restore 的可选参数传入），
+     * 不靠 reason === "resync" 字符串判断 —— 启动、手动同步等入口也用同一个名称。
+     * 首次进入按参数初始化；已有恢复在跑时做逻辑或合并；跨内部轮次保留，恢复结束才清。
+     */
+    resyncQuestionsCheck: false,
+    /** 本次恢复期按序重放的待答变化覆盖到的丢失序号（-1 = 没有重放覆盖任何丢失）。 */
+    resyncQuestionsReplayCoveredLoss: -1,
   }),
   getters: {
     turnUsageFor: (state) => (turnId?: string | null): TurnUsage | undefined =>
@@ -198,6 +231,12 @@ export const useEventStore = defineStore("events", {
       });
       source.onopen = () => {
         this.connected = true;
+        /**
+         * 本次连接建立时的读取序号：replay_cursor_expired 的丢失发生在**断线期间**，
+         * 连接建立之后发起的待答读取都算丢失之后的读取（重连与 RESYNC 重叠时可复用）。
+         * 之前就已发起的读取（包括在飞）序号更小，不算覆盖。
+         */
+        this.questionsReadSeqAtConnect = this.questionsReadSeq;
         /**
          * 连接建立后走**唯一恢复入口**拉一次权威状态。
          *
@@ -220,11 +259,14 @@ export const useEventStore = defineStore("events", {
         this.error = "SSE 连接断开，请确认后端已启动";
       };
       this._source = source;
+      // 先装好读取序号跟踪，再让 App 启动期的 questions.refresh() 发起（启动读取也要计数）
+      this.trackQuestionsReads();
     },
     disconnect() {
       this._source?.close();
       this._source = null;
       this.connected = false;
+      this.stopQuestionsReadTracking();
       /**
        * 连接断开 = 事件流不再连续：在飞的那次恢复可能带回旧连接上的旧状态，
        * 必须作废（代次 +1）；重连时由唯一入口重新拉一份权威快照。
@@ -238,7 +280,14 @@ export const useEventStore = defineStore("events", {
        * 会先被应用，随后旧 snapshot 返回又把它覆盖掉。
        */
       if (event.type === "RESYNC") {
-        void restoreRuntimeState("resync").then(() =>
+        /**
+         * 服务端控制事件：事件流在服务端已无法保证完整（关键事件被挤出缓冲 /
+         * 重放游标过期），待答通知**可能已经丢失**而客户端无从得知。
+         * 记一次丢失信号（含读取顺序基线），并用**显式可选参数**要求本次恢复
+         * 核对一次待答状态 —— 不靠 reason === "resync" 字符串（启动/手动入口同名）。
+         */
+        this.noteServerResyncControl(String((event.data as Record<string, unknown>)?.reason ?? ""));
+        void restoreRuntimeState("resync", { questionsNeedCheck: true }).then(() =>
           // RESYNC 完成后补读审批生命周期（pending + 终态历史），与 onopen 同一入口
           useApprovalsStore().refreshApprovalsAndHistory("resync"),
         );
@@ -533,7 +582,8 @@ export const useEventStore = defineStore("events", {
         }
         case "RESYNC": {
           // RESYNC 在 `route()` 里就已经拦下并触发同步，这里只是兜底
-          void restoreRuntimeState("resync").then(() =>
+          this.noteServerResyncControl(String((event.data as Record<string, unknown>)?.reason ?? ""));
+          void restoreRuntimeState("resync", { questionsNeedCheck: true }).then(() =>
             useApprovalsStore().refreshApprovalsAndHistory("resync"),
           );
           break;
@@ -1309,9 +1359,55 @@ export const useEventStore = defineStore("events", {
           // 这次分发会调用 questions.refresh()：恢复期的那次真实变化已被权威读取覆盖，
           // restore.ts 不再重复补读（只有「全被淘汰」时才补一次）。
           this.resyncQuestionsReplayed = true;
+          // 记下这次重放覆盖到的丢失序号：它马上触发的权威读取起点在这条变化之后，
+          // 因此能覆盖「那一刻为止」的最近一次服务端丢失（更新的丢失需要再核一次）。
+          this.resyncQuestionsReplayCoveredLoss = this.resyncQuestionsLossSeq;
         }
         this.dispatch(buffered);
       }
+    },
+
+    /**
+     * 安装「待答权威读取开始序号」跟踪器（观测 questions.refreshing 的上升沿）。
+     *
+     * 为什么需要它：恢复结束后要判断「丢失之后是否已经有一次 pending 读取」，
+     * 只靠 resyncQuestionsReplayed 覆盖不了「重连已触发的读取」；而墙钟先后
+     * 在并发请求下不可靠（慢请求可能开始得更早、结束得更晚）。序号只记录**开始顺序**：
+     * 丢失信号记下当时的序号基线，之后任何一次读取开始都会让序号超过它。
+     */
+    trackQuestionsReads() {
+      this.stopQuestionsReadTracking();
+      const questions = useQuestionsStore();
+      let wasRefreshing = questions.refreshing;
+      stopQuestionsReadWatch = watch(
+        () => questions.refreshing,
+        (refreshing) => {
+          if (refreshing && !wasRefreshing) this.questionsReadSeq += 1;
+          wasRefreshing = refreshing;
+        },
+        { flush: "sync" },
+      );
+    },
+
+    /** 停止读取序号跟踪（disconnect / 重新 connect 时调用，避免 watcher 泄漏）。 */
+    stopQuestionsReadTracking() {
+      stopQuestionsReadWatch?.();
+      stopQuestionsReadWatch = null;
+    },
+
+    /**
+     * 服务端控制事件 RESYNC：事件流在服务端已经**无法保证完整**。
+     *
+     * 记一次丢失信号（序号 +1），并把「丢失之后才算覆盖」的读取序号基线定下来：
+     * * subscriber_backlog_overflow 等：丢失就发生在此刻，此前的读取（包括在飞）不算覆盖；
+     * * replay_cursor_expired：丢失发生在断线期间，连接建立（onopen）之后的读取都覆盖它。
+     */
+    noteServerResyncControl(reason: string) {
+      this.resyncQuestionsLossSeq += 1;
+      this.resyncQuestionsLostReadSeq =
+        reason === "replay_cursor_expired"
+          ? this.questionsReadSeqAtConnect
+          : this.questionsReadSeq;
     },
 
     /**
