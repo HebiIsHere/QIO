@@ -6,18 +6,18 @@ stdout | src/__tests__/qio038-resync-recovery-probe.spec.ts > 服务端 RESYNC �
 [QIO038-RESYNC-PROBE-TABLE]
 场景                                          | 本次新增 pending GET | 最大并发 | 事件→稳定(中位 ms) | 最终组           | 显示  | 发送门禁 | T 期望 GET
 --------------------------------------------+------------------+------+--------------+---------------+-----+------+---------
-server-loss-new-waiting                     | 0                | 0    | 0            | (无)           | 不可见 | 放行   | 1       
-server-loss-resolved-answered               | 0                | 0    | 0            | server_old    | 可见  | 受限   | 1       
-server-loss-with-replay                     | 1                | 1    | 109.9        | replay_new    | 可见  | 受限   | 1       
-server-loss-buffer-dropped                  | 1                | 1    | 189.8        | dropped_new   | 可见  | 受限   | 1       
-server-loss-repeated-during-recovery        | 0                | 0    | 0            | (无)           | 不可见 | 放行   | 1       
-reconnect-with-expired-cursor-resync        | 1                | 1    | 0.4          | reconnect_new | 可见  | 受限   | 1       
-server-loss-replay-then-second-loss         | 1                | 1    | 234.6        | loss_one      | 可见  | 受限   | 2       
-server-loss-fallback-read-failed-then-retry | 1                | 1    | 187.1        | fail_old      | 可见  | 受限   | 2       
-server-loss-stale-read-not-coverage         | 1                | 1    | 217.4        | stale_old     | 可见  | 受限   | 2       
-server-loss-same-group-collapsed-draft      | 0                | 0    | 0            | grp_collapse  | 不可见 | 受限   | 1       
-manual-resync-no-question-check             | 0                | 0    | 0            | (无)           | 不可见 | 放行   | 0       
-server-loss-restore-failure                 | 0                | 0    | 0            | grp_keep      | 可见  | 受限   | 0       
+server-loss-new-waiting                     | 0                | 0    | 0            | (无)           | 不可见 | 放行   | 1
+server-loss-resolved-answered               | 0                | 0    | 0            | server_old    | 可见  | 受限   | 1
+server-loss-with-replay                     | 1                | 1    | 109.9        | replay_new    | 可见  | 受限   | 1
+server-loss-buffer-dropped                  | 1                | 1    | 189.8        | dropped_new   | 可见  | 受限   | 1
+server-loss-repeated-during-recovery        | 0                | 0    | 0            | (无)           | 不可见 | 放行   | 1
+reconnect-with-expired-cursor-resync        | 1                | 1    | 0.4          | reconnect_new | 可见  | 受限   | 1
+server-loss-replay-then-second-loss         | 1                | 1    | 234.6        | loss_one      | 可见  | 受限   | 2
+server-loss-fallback-read-failed-then-retry | 1                | 1    | 187.1        | fail_old      | 可见  | 受限   | 2
+server-loss-stale-read-not-coverage         | 1                | 1    | 217.4        | stale_old     | 可见  | 受限   | 2
+server-loss-same-group-collapsed-draft      | 0                | 0    | 0            | grp_collapse  | 不可见 | 受限   | 1
+manual-resync-no-question-check             | 0                | 0    | 0            | (无)           | 不可见 | 放行   | 0
+server-loss-restore-failure                 | 0                | 0    | 0            | grp_keep      | 可见  | 受限   | 0
 
  ✓ src/__tests__/qio038-resync-recovery-probe.spec.ts (1 test) 57066ms
      ✓ 输出 12 个场景的 pending GET / 并发 / 稳定耗时（repeat=5）  57065ms
@@ -26,4 +26,3 @@ server-loss-restore-failure                 | 0                | 0    | 0       
       Tests  1 passed (1)
    Start at  15:24:40
    Duration  59.38s (transform 1.96s, setup 17ms, import 801ms, tests 57.07s, environment 1.31s)
-
