@@ -1,0 +1,33 @@
+{
+  "source": "backend/tests/test_events_overflow_resync.py",
+  "how": "真实 EventBus(queue_limit=256)：先发 QUESTIONS_CHANGED，再发 256 条 TURN_END，期间不消费；收到的第一帧就是 RESYNC。replay_cursor_expired 用未知 Last-Event-ID 建流复现。",
+  "overflow": {
+    "waiting": {
+      "type": "RESYNC",
+      "id": "evt_0bb819e1f939",
+      "ts": "2026-12-14T07:06:20.517753+00:00",
+      "data": {
+        "reason": "subscriber_backlog_overflow",
+        "message": "事件流可能不完整，请重新同步状态"
+      }
+    },
+    "answered": {
+      "type": "RESYNC",
+      "id": "evt_133b1e02efc3",
+      "ts": "2026-12-14T07:06:20.729069+00:00",
+      "data": {
+        "reason": "subscriber_backlog_overflow",
+        "message": "事件流可能不完整，请重新同步状态"
+      }
+    }
+  },
+  "replay_cursor_expired": {
+    "type": "RESYNC",
+    "id": "evt_3b2339c9a6c9",
+    "ts": "2026-12-14T07:06:20.941987+00:00",
+    "data": {
+      "reason": "replay_cursor_expired",
+      "message": "断线期间的事件已超出服务端缓冲，请重新同步状态"
+    }
+  }
+}
