@@ -5073,6 +5073,11 @@ class AppContext:
         游标是 `created_at|id` 的复合键。只按 `created_at` 分页时，同一时刻写入的
         多条消息会被整段跳过或整段重复 —— 复合游标 + `id` 兜底排序才能保证
         「不丢、不重、顺序正确」。
+
+        读取顺序：**先筛这一页的消息标识，再回表取正文**。候选集只读
+        `id, created_at`（走 idx_messages_fragment_created_id 覆盖索引），
+        content/raw 只对最终一页的 limit+1 行读取；一条 SQL 完成，同一页读取期间
+        一致。
         """
         limit = max(1, min(int(limit or SESSION_PAGE_DEFAULT_LIMIT), SESSION_PAGE_MAX_LIMIT))
         params: list[Any] = [topic_id]
@@ -5080,12 +5085,23 @@ class AppContext:
         cursor = _parse_history_cursor(before)
         if cursor is not None:
             created_at, message_id = cursor
-            where += " AND (created_at < ? OR (created_at = ? AND id < ?))"
-            params.extend([created_at, created_at, message_id])
+            # 行值比较与原来的 `(created_at < ? OR (created_at = ? AND id < ?))` 语义
+            # 完全相同（都是「(created_at, id) 严格早于游标」），但能收成一段索引范围：
+            # 写成 OR 时规划器会退化成 idx_messages_created 的 MULTI-INDEX OR + 全量
+            # 排序（本机 50k 条基准库深页实测：OR 形式 86ms，行值比较 1.3ms）。
+            where += " AND (created_at, id) < (?, ?)"
+            params.extend([created_at, message_id])
         params.append(limit + 1)  # 多取一条判断是否还有更早的
+        # 候选集 MATERIALIZED：先把 limit+1 个 (id, created_at) 定下来，再按 id 回表。
+        # 排序器里只有两个窄列（不含 content/raw），正文只读最终一页的行。
         rows = self.conn.execute(
-            "SELECT id, role, content, content_type, created_at, raw, turn_id FROM messages "
-            f"WHERE {where} ORDER BY created_at DESC, id DESC LIMIT ?",
+            "WITH candidates AS MATERIALIZED ("
+            "SELECT id, created_at FROM messages "
+            f"WHERE {where} ORDER BY created_at DESC, id DESC LIMIT ?"
+            ") "
+            "SELECT m.id, m.role, m.content, m.content_type, m.created_at, m.raw, m.turn_id "
+            "FROM candidates c JOIN messages m ON m.id = c.id "
+            "ORDER BY c.created_at DESC, c.id DESC",
             params,
         ).fetchall()
         page = [dict(r) for r in rows]

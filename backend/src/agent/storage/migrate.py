@@ -390,6 +390,11 @@ REQUIRED_OBJECTS: dict[str, tuple[str, ...]] = {
         # 补偿迁移 92 里有对应 CREATE INDEX。列进清单后，「版本已登记但索引被删」
         # 的存量库会在启动时被补偿迁移补回（不改数据）。
         "idx_memory_index_fragment",
+        # 历史消息分页（迁移 93/94）：messages 的「片段过滤 + 页序」复合索引。
+        # 缺了它，分页候选集退回 idx_messages_fragment + 临时 B 树重排，回表前要多读
+        # 全部话题消息；补偿迁移 94 里有对应 CREATE INDEX。列进清单后，「版本已登记
+        # 但索引被删」的存量库会在启动时被补偿迁移补回（不改数据）。
+        "idx_messages_fragment_created_id",
     ),
 }
 

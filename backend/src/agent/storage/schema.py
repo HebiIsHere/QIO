@@ -2260,7 +2260,42 @@ MIGRATIONS.append(
     )
 )
 
+
+# ── 历史消息分页（2026-12-14）：messages(fragment_id, created_at DESC, id DESC) ────────
+# 为什么需要：历史消息页从最近往前翻，一页 = 同一话题（若干片段）里按
+# (created_at DESC, id DESC) 取 limit+1 条，再回表读 content/raw。现库只有
+# idx_messages_fragment(fragment_id) 与 idx_messages_created(created_at)：
+# * 前者只能按 fragment_id 取行，页序要靠临时 B 树重排（整段话题消息进排序器，
+#   排序记录里带 content/raw 正文，话题越大越慢）；
+# * 后者是全局 created_at 序，收不成「同一话题的若干片段」这一段有序范围。
+# 复合索引把「片段过滤 + 页序」放进同一个索引：候选集只需 (id, created_at)，
+# 可覆盖索引取得；正文/raw 只对最终一页的行回表（分页查询已改为先筛候选集）。
+# 只追加、只建对象，不动任何数据行；索引是幂等的 IF NOT EXISTS。
+# 索引列顺序：fragment_id 前导（过滤），随后 created_at DESC, id DESC 与
+# session_messages_page 的 ORDER BY 逐列一致。
+_MESSAGES_PAGE_INDEX_DDL: list[str] = [
+    "CREATE INDEX IF NOT EXISTS idx_messages_fragment_created_id "
+    "ON messages(fragment_id, created_at DESC, id DESC)",
+]
+
+MIGRATIONS.append((93, list(_MESSAGES_PAGE_INDEX_DDL)))
+
+# 补偿入口（新，94）：补偿 92 的全部语句 + 迁移 93 的建对象语句。
+# 与 66/68/70/72/74/76/78/80/82/84/86/88/90/92 同口径：纯追加 DDL
+# （CREATE TABLE/INDEX IF NOT EXISTS + ADD COLUMN）；「版本已登记但对象缺失」的
+# 存量库由 migrate.verify_required_objects 重放这里补齐，不改任何数据行。
+MIGRATIONS.append(
+    (
+        94,
+        _dedupe_statements(
+            [stmt for target, stmts in MIGRATIONS if target == 92 for stmt in stmts]
+            + list(_MESSAGES_PAGE_INDEX_DDL)
+        ),
+    )
+)
+
 SCHEMA_VERSION = MIGRATIONS[-1][0]
-# 统一提问 + 指纹索引：补偿版本 = max(MIGRATIONS 版本)（与 76/78/80/82/84/86/88/90 同口径）。
-COMPENSATION_VERSION = 92
+# 统一提问 + 指纹索引 + 消息分页索引：补偿版本 = max(MIGRATIONS 版本)
+# （与 76/78/80/82/84/86/88/90/92 同口径）。
+COMPENSATION_VERSION = MIGRATIONS[-1][0]
 

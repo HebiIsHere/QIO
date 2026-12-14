@@ -47,6 +47,10 @@ def _rollback_to_v90(conn: sqlite3.Connection) -> None:
     迁移 91/92 只创建一个索引（92 是纯 DDL 补偿入口），所以「删掉新索引 + 删掉
     91/92 的版本行」与 90 版代码建出来的库形状一致；测试随后用真实 apply_migrations
     走正式升级路径（含 repair_branch_schema 的兼容修复与按对象复核）。
+
+    注：本用例只考 91/92 的索引。后续轮次（93/94 的 idx_messages_fragment_created_id）
+    建的对象在退回时保留原样 —— 那是另一张表的索引，不影响这里对 memory_index
+    索引形状、缺失清单与数据摘要的断言。
     """
     conn.execute(f"DROP INDEX IF EXISTS {INDEX_NAME}")
     conn.execute("DELETE FROM schema_version WHERE version > ?", (V90,))
@@ -61,7 +65,7 @@ def _index_names(conn: sqlite3.Connection, table: str = "memory_index") -> set[s
 def _table_snapshot(conn: sqlite3.Connection) -> dict[str, dict]:
     """每张业务表的行数 + 完整内容摘要（用于升级前后逐表对照）。
 
-    schema_version 是迁移账本本身（升级会追加 91/92 两行），单独断言；
+    schema_version 是迁移账本本身（升级会追加 91 及之后各轮迁移的版本行），单独断言；
     这里只比对业务数据表。
     """
     tables = [
@@ -142,7 +146,7 @@ def _new_db(tmp_path: Path, name: str) -> sqlite3.Connection:
 
 
 # ---------------------------------------------------------------------------
-# 空库：新库直接到 92，索引形状正确
+# 空库：新库直接到当前最新版本，索引形状正确
 # ---------------------------------------------------------------------------
 
 
@@ -150,9 +154,10 @@ def _new_db(tmp_path: Path, name: str) -> sqlite3.Connection:
 def test_fresh_database_creates_fragment_index(tmp_path: Path):
     conn = _new_db(tmp_path, "fresh.db")
     try:
-        assert SCHEMA_VERSION == COMPENSATION_VERSION == 92 == _current_version(conn)
-        assert apply_migrations(conn) == 92
-        assert _current_version(conn) == 92
+        # 「等于当前最新版本」用常量表达；91/92 的历史行为仍由下面的索引断言钉住。
+        assert SCHEMA_VERSION == COMPENSATION_VERSION == _current_version(conn)
+        assert apply_migrations(conn) == SCHEMA_VERSION
+        assert _current_version(conn) == SCHEMA_VERSION
 
         assert INDEX_NAME in REQUIRED_OBJECTS["indexes"]
         entries = {str(row["name"]): dict(row) for row in conn.execute("PRAGMA index_list('memory_index')")}
@@ -168,7 +173,7 @@ def test_fresh_database_creates_fragment_index(tmp_path: Path):
         compensation = [str(stmt) for target, stmts in MIGRATIONS if target == COMPENSATION_VERSION for stmt in stmts]
         assert any(
             "CREATE INDEX" in stmt and INDEX_NAME in stmt for stmt in compensation
-        ), "补偿迁移 92 必须包含新索引的 CREATE INDEX"
+        ), "统一补偿入口（当前 COMPENSATION_VERSION）必须包含 91 索引的 CREATE INDEX"
     finally:
         conn.close()
 
@@ -200,10 +205,10 @@ def test_upgrade_from_v90_preserves_data_and_adds_index(tmp_path: Path):
         assert missing_objects(conn)["indexes"] == [INDEX_NAME]
 
         started = time.perf_counter()
-        assert apply_migrations(conn) == SCHEMA_VERSION == 92
+        assert apply_migrations(conn) == SCHEMA_VERSION
         elapsed_ms = (time.perf_counter() - started) * 1000.0
 
-        assert _current_version(conn) == 92
+        assert _current_version(conn) == SCHEMA_VERSION
         assert INDEX_NAME in _index_names(conn)
         assert missing_objects(conn) == {"tables": [], "columns": [], "indexes": []}
 
@@ -228,7 +233,7 @@ def test_upgrade_from_v90_preserves_data_and_adds_index(tmp_path: Path):
         assert not any("SCAN memory_index" in line for line in plan), plan
 
         # 记录一次性升级耗时（证据文件里另有更大样本的实测）
-        print(f"v90 -> 92 upgrade on tiny sample: {elapsed_ms:.3f} ms")
+        print(f"v90 -> {SCHEMA_VERSION} upgrade on tiny sample: {elapsed_ms:.3f} ms")
     finally:
         conn.close()
 
@@ -248,8 +253,8 @@ def test_second_start_is_idempotent(tmp_path: Path):
         version_count = conn.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0]
         indexes = _index_names(conn)
 
-        assert apply_migrations(conn) == 92
-        assert apply_migrations(conn) == 92
+        assert apply_migrations(conn) == SCHEMA_VERSION
+        assert apply_migrations(conn) == SCHEMA_VERSION
         assert _current_version(conn) == version_rows
         assert conn.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == version_count
         assert _index_names(conn) == indexes
@@ -259,7 +264,7 @@ def test_second_start_is_idempotent(tmp_path: Path):
 
 
 # ---------------------------------------------------------------------------
-# 版本已登记但索引缺失：启动时自愈（补偿 92），数据不动
+# 版本已登记但索引缺失：启动时自愈（统一补偿入口），数据不动
 # ---------------------------------------------------------------------------
 
 
@@ -275,7 +280,7 @@ def test_registered_version_with_missing_index_self_heals(tmp_path: Path):
         assert INDEX_NAME not in _index_names(conn)
         assert missing_objects(conn)["indexes"] == [INDEX_NAME]
 
-        assert apply_migrations(conn) == COMPENSATION_VERSION == 92
+        assert apply_migrations(conn) == COMPENSATION_VERSION
         assert INDEX_NAME in _index_names(conn)
         assert missing_objects(conn) == {"tables": [], "columns": [], "indexes": []}
         # 自愈只补对象：版本行不重复，业务数据一字不改
@@ -327,12 +332,12 @@ def test_index_build_cost_and_extra_space(tmp_path: Path):
         pages_before = int(conn.execute("PRAGMA page_count").fetchone()[0])
 
         started = time.perf_counter()
-        assert apply_migrations(conn) == 92
+        assert apply_migrations(conn) == SCHEMA_VERSION
         upgrade_ms = (time.perf_counter() - started) * 1000.0
 
         pages_after = int(conn.execute("PRAGMA page_count").fetchone()[0])
         extra_bytes = (pages_after - pages_before) * page_size
-        # 单独测一次纯建索引耗时（升级总耗时里还包含 92 补偿入口的重放）
+        # 单独测一次纯建索引耗时（升级总耗时里还包含统一补偿入口的重放）
         conn.execute(f"DROP INDEX {INDEX_NAME}")
         rebuild_started = time.perf_counter()
         conn.execute(f"CREATE INDEX {INDEX_NAME} ON memory_index(fragment_id)")
