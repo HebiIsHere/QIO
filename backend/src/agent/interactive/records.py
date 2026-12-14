@@ -32,6 +32,7 @@
 
 from __future__ import annotations
 
+import bisect
 import json
 import logging
 import re
@@ -151,6 +152,14 @@ _INTERNAL_CODE = re.compile(r"^[a-z0-9_]+$")
 
 #: 一次运行最多承认的尝试条数（防脏数据把历史撑爆）。
 _MAX_ATTEMPTS = 200
+
+#: 本页记录补读时按 raw 元数据做**精确**匹配的 JSON 路径（不用 LIKE 模糊匹配）。
+_RAW_SUBMISSION_PATH = "$." + RAW_KEY + ".submission_id"
+_RAW_RECORD_KEY_PATH = "$." + RAW_KEY + ".record_key"
+
+#: 批量 IN 查询的分片大小：一页最多 200 条消息，每条记录又可能有多轮，
+#: 分片避免 SQLite 的变量上限（旧实现按提交批查也有同样的风险，这里顺手收紧）。
+_IN_CHUNK = 400
 
 
 # ---------------------------------------------------------------------------
@@ -335,6 +344,32 @@ def _key_for(meta: Mapping[str, Any], message_id: str) -> str:
     return built or ("?" + str(message_id))
 
 
+def _submission_from_key(record_key: Any) -> str:
+    """从 record_key 里取 submission_id（新旧两种格式都兼容）。
+
+    新格式 `ie:<sub>:<sig>:<ids>`、旧格式 `ie:<sub>:<ids>` 的前缀相同；
+    不是 `ie:` 开头的 key 没有可核对的提交身份，返回空串。
+    """
+    key = str(record_key or "").strip()
+    if not key.startswith("ie:"):
+        return ""
+    return key[3:].split(":", 1)[0].strip()
+
+
+def _submission_of(meta: Mapping[str, Any], record_key: Any) -> str:
+    """一条记录的提交身份：raw 里的真实字段优先，缺了才从 record_key 推导。"""
+    value = str(meta.get("submission_id") or "").strip()
+    if value:
+        return value
+    return _submission_from_key(record_key)
+
+
+def _key_needs_history(record_key: Any) -> bool:
+    """这个 key 是否需要跨页历史（没有记录身份的旧消息只代表它自己）。"""
+    key = str(record_key or "").strip()
+    return bool(key) and not key.startswith("?")
+
+
 class _RecordContext:
     """一次请求内的记录派生上下文：整页批量查真实记录，按 record_key 缓存派生结果。"""
 
@@ -348,6 +383,16 @@ class _RecordContext:
     ) -> None:
         self.conn = conn
         self.topic_id = str(topic_id or "").strip()
+        # 契约 §三：先整理**本页**真正需要的身份集合；读取范围由它们和它们的
+        # 完整关联历史决定，不再随话题里无关历史执行消息的量增长。
+        self.page_record_keys: list[str] = []
+        self.page_submission_ids: list[str] = []
+        self.page_turn_ids: list[str] = []
+        self.page_message_ids: list[str] = []
+        self._page_entries: list[dict[str, Any]] = []
+        self._collect_page_scope(messages, metas)
+        #: 兼容补读（提交绑定不完整 / 旧数据）是否真的用到；成本核对用。
+        self.backfill_used = False
         self.groups = self._load_groups(messages, metas)
         intent_ids: list[str] = []
         submission_ids: list[str] = []
@@ -371,81 +416,99 @@ class _RecordContext:
                     value = str(turn_id or "").strip()
                     if value and value not in turn_ids:
                         turn_ids.append(value)
-        self.intent_rows = _by_id(
-            _query(
-                conn,
-                "SELECT * FROM board_intents WHERE id IN ({})".format(
-                    _placeholders(intent_ids)
-                ),
-                intent_ids,
+        # 没有对应身份就整段跳过查询（旧实现总是拼 IN (NULL) 跑一遍空查询）。
+        self.intent_rows = (
+            _by_id(
+                _query(
+                    conn,
+                    "SELECT * FROM board_intents WHERE id IN ({})".format(
+                        _placeholders(intent_ids)
+                    ),
+                    intent_ids,
+                )
             )
+            if intent_ids
+            else {}
         )
-        self.claims = {
-            str(row["intent_id"]): row
-            for row in _query(
-                conn,
-                "SELECT * FROM board_intent_turns WHERE intent_id IN ({})".format(
-                    _placeholders(intent_ids)
-                ),
-                intent_ids,
-            )
-        }
+        self.claims = (
+            {
+                str(row["intent_id"]): row
+                for row in _query(
+                    conn,
+                    "SELECT * FROM board_intent_turns WHERE intent_id IN ({})".format(
+                        _placeholders(intent_ids)
+                    ),
+                    intent_ids,
+                )
+            }
+            if intent_ids
+            else {}
+        )
         self.retries: dict[str, list[sqlite3.Row]] = {}
-        for row in _query(
-            conn,
-            "SELECT * FROM board_intent_retries WHERE intent_id IN ({})"
-            " ORDER BY created_at, rowid".format(_placeholders(intent_ids)),
-            intent_ids,
-        ):
-            self.retries.setdefault(str(row["intent_id"]), []).append(row)
-        self.executions: dict[str, list[sqlite3.Row]] = {}
-        for row in _query(
-            conn,
-            "SELECT * FROM board_executions WHERE intent_id IN ({})"
-            " ORDER BY created_at, rowid".format(_placeholders(intent_ids)),
-            intent_ids,
-        ):
-            self.executions.setdefault(str(row["intent_id"]), []).append(row)
-        self.submissions = _by_id(
-            _query(
-                conn,
-                "SELECT id, board_id, status, error FROM board_submissions"
-                " WHERE id IN ({})".format(_placeholders(submission_ids)),
-                submission_ids,
-            )
-        )
-        self.boards = _by_id(
-            _query(
-                conn,
-                "SELECT id, title FROM boards WHERE id IN ({})".format(
-                    _placeholders(board_ids)
-                ),
-                board_ids,
-            )
-        )
-        self.journal: dict[str, sqlite3.Row] = {
-            str(row["turn_id"]): row
+        if intent_ids:
             for row in _query(
                 conn,
-                "SELECT turn_id, status, reason FROM turn_journal WHERE turn_id IN ({})".format(
-                    _placeholders(turn_ids)
-                ),
-                turn_ids,
+                "SELECT * FROM board_intent_retries WHERE intent_id IN ({})"
+                " ORDER BY created_at, rowid".format(_placeholders(intent_ids)),
+                intent_ids,
+            ):
+                self.retries.setdefault(str(row["intent_id"]), []).append(row)
+        self.executions: dict[str, list[sqlite3.Row]] = {}
+        if intent_ids:
+            for row in _query(
+                conn,
+                "SELECT * FROM board_executions WHERE intent_id IN ({})"
+                " ORDER BY created_at, rowid".format(_placeholders(intent_ids)),
+                intent_ids,
+            ):
+                self.executions.setdefault(str(row["intent_id"]), []).append(row)
+        self.submissions = (
+            _by_id(
+                _query(
+                    conn,
+                    "SELECT id, board_id, status, error FROM board_submissions"
+                    " WHERE id IN ({})".format(_placeholders(submission_ids)),
+                    submission_ids,
+                )
             )
-        }
+            if submission_ids
+            else {}
+        )
+        self.boards = (
+            _by_id(
+                _query(
+                    conn,
+                    "SELECT id, title FROM boards WHERE id IN ({})".format(
+                        _placeholders(board_ids)
+                    ),
+                    board_ids,
+                )
+            )
+            if board_ids
+            else {}
+        )
+        self.journal: dict[str, sqlite3.Row] = (
+            {
+                str(row["turn_id"]): row
+                for row in _query(
+                    conn,
+                    "SELECT turn_id, status, reason FROM turn_journal"
+                    " WHERE turn_id IN ({})".format(_placeholders(turn_ids)),
+                    turn_ids,
+                )
+            }
+            if turn_ids
+            else {}
+        )
         # 契约 §三：record_head 只看「本次返回的这一页」。页内消息顺序就是返回顺序
         # （历史通道按 created_at, id 升序）；这里再按同一口径排序，避免调用方乱序时
         # 把后面的消息误判成页内最早。
         self.page_ids: dict[str, list[str]] = {}
         page_entries: dict[str, list[tuple[str, str]]] = {}
-        for message, meta in zip(messages, metas):
-            if meta is None:
-                continue
-            message_id = str(message.get("id") or "")
-            if not message_id:
-                continue
-            page_entries.setdefault(_key_for(meta, message_id), []).append(
-                (str(message.get("created_at") or ""), message_id)
+        # 复用 _collect_page_scope() 的那一次整理结果（同 key / 同 created_at 口径）。
+        for entry in self._page_entries:
+            page_entries.setdefault(entry["record_key"], []).append(
+                (entry["created_at"], entry["id"])
             )
         for record_key, items in page_entries.items():
             items.sort()
@@ -453,81 +516,316 @@ class _RecordContext:
         self._intent_cache: dict[str, dict[str, Any]] = {}
         self._view_cache: dict[str, dict[str, Any]] = {}
 
+    # -- 本页范围 ---------------------------------------------------------
+
+    def _collect_page_scope(
+        self, messages: Sequence[dict], metas: Sequence[dict | None]
+    ) -> None:
+        """一次整理本页真正需要的记录 / 提交 / 轮次 / 消息身份。
+
+        后续所有执行历史查询都从这里出发：没有记录身份的消息（旧文本 / 无效 raw）
+        只代表它自己，不触发任何历史查询。
+        """
+        keys: list[str] = []
+        submissions: list[str] = []
+        turn_ids: list[str] = []
+        message_ids: list[str] = []
+        entries: list[dict[str, Any]] = []
+        for message, meta in zip(messages, metas):
+            if meta is None:
+                continue
+            message_id = str(message.get("id") or "")
+            if not message_id:
+                continue
+            record_key = _key_for(meta, message_id)
+            if record_key not in keys:
+                keys.append(record_key)
+            if message_id not in message_ids:
+                message_ids.append(message_id)
+            submission_id = _submission_of(meta, record_key)
+            if submission_id and submission_id not in submissions:
+                submissions.append(submission_id)
+            for candidate in (meta.get("turn_id"), message.get("turn_id")):
+                value = str(candidate or "").strip()
+                if value and value not in turn_ids:
+                    turn_ids.append(value)
+            entries.append(
+                {
+                    "id": message_id,
+                    "created_at": str(message.get("created_at") or ""),
+                    "turn_id": str(message.get("turn_id") or ""),
+                    "meta": dict(meta),
+                    "record_key": record_key,
+                }
+            )
+        self.page_record_keys = keys
+        self.page_submission_ids = submissions
+        self.page_turn_ids = turn_ids
+        self.page_message_ids = message_ids
+        self._page_entries = entries
+
     # -- 记录分组 ---------------------------------------------------------
 
     def _load_groups(
         self, messages: Sequence[dict], metas: Sequence[dict | None]
     ) -> dict[str, list[dict]]:
-        """把同 record_key 的消息归组（含本话题里不在本页的更早消息，用于 head / attempts）。"""
+        """把同 record_key 的消息归组（含该记录不在本页 / 不在本话题的完整历史）。
+
+        读取范围 = 本页消息 + 这些提交在 board_submission_turns 里登记的轮次 +
+        本页消息自己的轮次，与话题里无关的历史执行消息量脱钩。只有提交绑定
+        不完整（旧数据 / 绑定丢失）或尝试编号露出缺口时，才做一次**按本页记录**
+        的受限补读（_backfill_groups）；最后统一按 created_at, id 排序。
+        """
         groups: dict[str, list[dict]] = {}
         seen: set[str] = set()
-        if self.topic_id:
+        history_needed = any(_key_needs_history(key) for key in self.page_record_keys)
+        submission_turns: dict[str, set[str]] = {}
+        if history_needed:
+            submission_turns = self._submission_turn_index(self.page_submission_ids)
+            turn_ids = self._history_turn_ids(submission_turns)
+            if turn_ids:
+                self._add_rows(groups, seen, self._message_rows_by_turns(turn_ids))
+        # 本页消息本身就是事实：无论上面查没查到，都先归组（record_head / 页内顺序用）。
+        self._add_page_entries(groups, seen)
+        if history_needed and self._needs_backfill(groups, submission_turns):
+            self._backfill_groups(groups, seen)
+        for entries in groups.values():
+            entries.sort(key=lambda entry: (entry["created_at"], entry["id"]))
+        return groups
+
+    def _submission_turn_index(
+        self, submission_ids: Sequence[str]
+    ) -> dict[str, set[str]]:
+        """本页提交在 board_submission_turns 里登记的历次轮次（跨话题也覆盖）。"""
+        index: dict[str, set[str]] = {}
+        for chunk in _chunks(list(submission_ids), _IN_CHUNK):
             for row in _query(
+                self.conn,
+                "SELECT submission_id, turn_id FROM board_submission_turns"
+                " WHERE submission_id IN ({})".format(_placeholders(chunk)),
+                chunk,
+            ):
+                index.setdefault(str(row["submission_id"]), set()).add(
+                    str(row["turn_id"])
+                )
+        return index
+
+    def _history_turn_ids(
+        self, submission_turns: Mapping[str, Iterable[str]]
+    ) -> list[str]:
+        values = set(self.page_turn_ids)
+        for turns in submission_turns.values():
+            values.update(turn for turn in turns if turn)
+        return sorted(value for value in values if value)
+
+    def _message_rows_by_turns(self, turn_ids: Sequence[str]) -> list[sqlite3.Row]:
+        """按轮次读执行消息（走 messages.turn_id 索引；与话题里其它历史无关）。"""
+        rows: list[sqlite3.Row] = []
+        for chunk in _chunks(list(turn_ids), _IN_CHUNK):
+            rows.extend(
+                _query(
+                    self.conn,
+                    "SELECT id, created_at, content_type, raw, turn_id FROM messages"
+                    " WHERE content_type = ? AND turn_id IN ({})"
+                    " ORDER BY created_at, id".format(_placeholders(chunk)),
+                    (CONTENT_TYPE, *chunk),
+                )
+            )
+        return rows
+
+    def _add_rows(
+        self,
+        groups: dict[str, list[dict]],
+        seen: set[str],
+        rows: Iterable[sqlite3.Row],
+    ) -> None:
+        for row in rows:
+            record = dict(row)
+            message_id = str(record.get("id") or "")
+            if not message_id or message_id in seen:
+                continue
+            meta = _metadata_of(record) or {}
+            groups.setdefault(_key_for(meta, message_id), []).append(
+                {
+                    "id": message_id,
+                    "created_at": str(record.get("created_at") or ""),
+                    "turn_id": str(record.get("turn_id") or ""),
+                    "meta": meta,
+                }
+            )
+            seen.add(message_id)
+
+    def _add_page_entries(
+        self, groups: dict[str, list[dict]], seen: set[str]
+    ) -> None:
+        for entry in self._page_entries:
+            if entry["id"] in seen:
+                continue
+            groups.setdefault(entry["record_key"], []).append(
+                {
+                    "id": entry["id"],
+                    "created_at": entry["created_at"],
+                    "turn_id": entry["turn_id"],
+                    "meta": dict(entry["meta"]),
+                }
+            )
+            seen.add(entry["id"])
+
+    # -- 补读：提交绑定不可信时才走 ---------------------------------------
+
+    def _needs_backfill(
+        self,
+        groups: Mapping[str, Sequence[dict]],
+        submission_turns: Mapping[str, set[str]],
+    ) -> bool:
+        """轮次绑定 + 尝试编号能否证明本页记录的历史已经取全。
+
+        触发条件（任一条，均为**兼容补读**而不是主路径）：
+        * 记录没有提交身份 / 提交在 board_submission_turns 里没有登记轮次
+          （旧数据、绑定丢失）；
+        * 本页消息自己的 turn_id 为空、或不在该提交的登记轮次里（消息被搬走又
+          没重绑）；
+        * 按尝试编号推算的历史条数比实际取到的多（中间轮次没被绑定）。
+
+        补读范围仍只限本页记录（提交 / record_key 精确匹配），不是把整个话题的
+        执行消息读进来再过滤。
+        """
+        if not self.topic_id:
+            return False
+        covers_by_key: dict[str, list[dict]] = {}
+        for entry in self._page_entries:
+            covers_by_key.setdefault(entry["record_key"], []).append(entry)
+        positions = self._submission_positions(groups)
+        for record_key, covers in covers_by_key.items():
+            if not _key_needs_history(record_key):
+                continue
+            submission_id = _submission_from_key(record_key)
+            if not submission_id:
+                for entry in covers:
+                    submission_id = str(
+                        (entry.get("meta") or {}).get("submission_id") or ""
+                    ).strip()
+                    if submission_id:
+                        break
+            if not submission_id:
+                return True
+            bound = submission_turns.get(submission_id) or set()
+            if not bound:
+                return True
+            entries = groups.get(record_key) or []
+            max_attempt = 0
+            for entry in covers:
+                turn_id = str(
+                    (entry.get("meta") or {}).get("turn_id")
+                    or entry.get("turn_id")
+                    or ""
+                ).strip()
+                if not turn_id or turn_id not in bound:
+                    return True
+                max_attempt = max(
+                    max_attempt, _as_int((entry.get("meta") or {}).get("attempt"))
+                )
+            if not entries or max_attempt <= 0:
+                continue
+            # attempt 是**整个提交**的第几次续作；重新确认会产生新的授权版本记录，
+            # 所以要用同提交更早的消息条数抵消，不能直接拿 attempt 与记录条数比。
+            first = min((item["created_at"], item["id"]) for item in entries)
+            prior = bisect.bisect_left(positions.get(submission_id) or [], first)
+            if max_attempt - prior > len(entries):
+                return True
+        return False
+
+    def _submission_positions(
+        self, groups: Mapping[str, Sequence[dict]]
+    ) -> dict[str, list[tuple[str, str]]]:
+        """同一提交每条消息的 (created_at, id)，用于按 attempt 编号核对历史条数。"""
+        positions: dict[str, list[tuple[str, str]]] = {}
+        for record_key, items in groups.items():
+            for item in items:
+                submission_id = _submission_of(item.get("meta") or {}, record_key)
+                if not submission_id:
+                    continue
+                positions.setdefault(submission_id, []).append(
+                    (item["created_at"], item["id"])
+                )
+        for values in positions.values():
+            values.sort()
+        return positions
+
+    def _backfill_groups(
+        self, groups: dict[str, list[dict]], seen: set[str]
+    ) -> None:
+        self.backfill_used = True
+        record_keys = [
+            key for key in self.page_record_keys if _key_needs_history(key)
+        ]
+        rows = self._compat_rows(record_keys, self.page_submission_ids)
+        self._add_rows(groups, seen, rows)
+
+    def _compat_rows(
+        self, record_keys: Sequence[str], submission_ids: Sequence[str]
+    ) -> list[sqlite3.Row]:
+        """本页记录的受限补读：raw 里可精确匹配的提交 / record_key（不是 LIKE）。
+
+        JSON1 不可用的老库才退回一次话题级扫描（与优化前一致的兜底，不作主路径）。
+        """
+        if not self.topic_id:
+            return []
+        terms = len(record_keys) + len(submission_ids)
+        if terms <= 600:
+            return self._compat_query(
+                [
+                    (_RAW_SUBMISSION_PATH, list(submission_ids)),
+                    (_RAW_RECORD_KEY_PATH, list(record_keys)),
+                ]
+            )
+        rows: list[sqlite3.Row] = []
+        for path, values in (
+            (_RAW_SUBMISSION_PATH, list(submission_ids)),
+            (_RAW_RECORD_KEY_PATH, list(record_keys)),
+        ):
+            for chunk in _chunks(values, _IN_CHUNK):
+                rows.extend(self._compat_query([(path, chunk)]))
+        return rows
+
+    def _compat_query(
+        self, terms: Sequence[tuple[str, Sequence[str]]]
+    ) -> list[sqlite3.Row]:
+        clauses: list[str] = []
+        params: list[Any] = [CONTENT_TYPE, self.topic_id]
+        for path, values in terms:
+            if not values:
+                continue
+            clauses.append(
+                "(json_valid(raw) AND json_extract(raw, ?) IN ({}))".format(
+                    _placeholders(values)
+                )
+            )
+            params.append(path)
+            params.extend(values)
+        if not clauses:
+            return []
+        sql = (
+            "SELECT id, created_at, content_type, raw, turn_id FROM messages"
+            " WHERE content_type = ? AND fragment_id IN"
+            " (SELECT id FROM fragments WHERE topic_id = ?)"
+            " AND (" + " OR ".join(clauses) + ")"
+            " ORDER BY created_at, id"
+        )
+        try:
+            return list(self.conn.execute(sql, tuple(params)).fetchall())
+        except sqlite3.Error as exc:  # noqa: BLE001 - 老库没有 JSON1 时如实兜底
+            logger.warning(
+                "intent execution compat lookup degraded to topic scan: %s", exc
+            )
+            return _query(
                 self.conn,
                 "SELECT id, created_at, content_type, raw, turn_id FROM messages"
                 " WHERE content_type = ? AND fragment_id IN"
                 " (SELECT id FROM fragments WHERE topic_id = ?)"
                 " ORDER BY created_at, id",
                 (CONTENT_TYPE, self.topic_id),
-            ):
-                record = dict(row)
-                meta = _metadata_of(record) or {}
-                entry = {
-                    "id": str(record["id"]),
-                    "created_at": str(record.get("created_at") or ""),
-                    "turn_id": str(record.get("turn_id") or ""),
-                    "meta": meta,
-                }
-                groups.setdefault(_key_for(meta, entry["id"]), []).append(entry)
-                seen.add(entry["id"])
-        # 同一 record 的消息理论上都在原提交话题里；但本轮工具换话题会把整轮搬走，
-        # 这时只按话题扫描会漏掉更早的消息（head / attempts 就错了）。提交的历次
-        # Turn 绑定是更稳的事实：按 submission 把它们的 user 消息也收进来。
-        submission_ids: list[str] = []
-        for meta in list(metas) + [
-            entry["meta"] for entries in groups.values() for entry in entries
-        ]:
-            value = str((meta or {}).get("submission_id") or "").strip()
-            if value and value not in submission_ids:
-                submission_ids.append(value)
-        if submission_ids:
-            for row in _query(
-                self.conn,
-                "SELECT m.id, m.created_at, m.content_type, m.raw, m.turn_id FROM messages m"
-                " WHERE m.content_type = ? AND m.turn_id IN"
-                " (SELECT turn_id FROM board_submission_turns WHERE submission_id IN ({}))"
-                " ORDER BY m.created_at, m.id".format(_placeholders(submission_ids)),
-                (CONTENT_TYPE, *submission_ids),
-            ):
-                record = dict(row)
-                message_id = str(record["id"])
-                if message_id in seen:
-                    continue
-                meta = _metadata_of(record) or {}
-                entry = {
-                    "id": message_id,
-                    "created_at": str(record.get("created_at") or ""),
-                    "turn_id": str(record.get("turn_id") or ""),
-                    "meta": meta,
-                }
-                groups.setdefault(_key_for(meta, message_id), []).append(entry)
-                seen.add(message_id)
-        for message, meta in zip(messages, metas):
-            if meta is None:
-                continue
-            message_id = str(message.get("id") or "")
-            if not message_id or message_id in seen:
-                continue
-            entry = {
-                "id": message_id,
-                "created_at": str(message.get("created_at") or ""),
-                "turn_id": str(message.get("turn_id") or ""),
-                "meta": meta,
-            }
-            groups.setdefault(_key_for(meta, message_id), []).append(entry)
-        for entries in groups.values():
-            entries.sort(key=lambda entry: (entry["created_at"], entry["id"]))
-        return groups
+            )
 
     # -- 对外：一条消息的展示对象 -----------------------------------------
 
@@ -923,6 +1221,12 @@ class _RecordContext:
 
 def _placeholders(values: Sequence[Any]) -> str:
     return ", ".join("?" for _ in values) if values else "NULL"
+
+
+def _chunks(values: Sequence[Any], size: int) -> Iterable[Sequence[Any]]:
+    """把 IN 查询的参数分片，避免撞上 SQLite 的变量上限。"""
+    for start in range(0, len(values), max(1, int(size))):
+        yield values[start : start + size]
 
 
 def _query(
