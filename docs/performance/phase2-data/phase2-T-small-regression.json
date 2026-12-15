@@ -1,0 +1,371 @@
+{
+ "probe": "QIO_Phase2_Probe.py",
+ "method": "two alternating B/T runs each, 20 samples per run, combined n=40; warmups=2; same small grid",
+ "runs": {
+  "B": 2,
+  "T": 2
+ },
+ "cells": {
+  "board.50.move": {
+   "B": {
+    "n": 40,
+    "median": 15.587,
+    "p95": 19.581,
+    "min": 13.538,
+    "max": 21.303
+   },
+   "T": {
+    "n": 40,
+    "median": 13.089,
+    "p95": 15.116,
+    "min": 9.977,
+    "max": 16.926
+   },
+   "delta_ms": -2.498,
+   "reduction_pct": 16.03,
+   "regression": false
+  },
+  "board.50.edit": {
+   "B": {
+    "n": 40,
+    "median": 15.762,
+    "p95": 20.149,
+    "min": 12.553,
+    "max": 23.955
+   },
+   "T": {
+    "n": 40,
+    "median": 12.924,
+    "p95": 15.59,
+    "min": 11.451,
+    "max": 16.072
+   },
+   "delta_ms": -2.838,
+   "reduction_pct": 18.01,
+   "regression": false
+  },
+  "board.50.participation": {
+   "B": {
+    "n": 40,
+    "median": 19.032,
+    "p95": 22.076,
+    "min": 15.576,
+    "max": 26.871
+   },
+   "T": {
+    "n": 40,
+    "median": 13.591,
+    "p95": 16.922,
+    "min": 11.334,
+    "max": 18.143
+   },
+   "delta_ms": -5.441,
+   "reduction_pct": 28.59,
+   "regression": false
+  },
+  "board.50.add": {
+   "B": {
+    "n": 40,
+    "median": 18.956,
+    "p95": 23.764,
+    "min": 16.166,
+    "max": 25.004
+   },
+   "T": {
+    "n": 40,
+    "median": 14.988,
+    "p95": 17.508,
+    "min": 12.743,
+    "max": 21.017
+   },
+   "delta_ms": -3.968,
+   "reduction_pct": 20.93,
+   "regression": false
+  },
+  "board.50.delete": {
+   "B": {
+    "n": 40,
+    "median": 18.901,
+    "p95": 23.752,
+    "min": 15.1,
+    "max": 26.171
+   },
+   "T": {
+    "n": 40,
+    "median": 14.724,
+    "p95": 19.323,
+    "min": 12.7,
+    "max": 26.32
+   },
+   "delta_ms": -4.177,
+   "reduction_pct": 22.1,
+   "regression": false
+  },
+  "board.50.cas": {
+   "B": {
+    "n": 40,
+    "median": 21.777,
+    "p95": 25.507,
+    "min": 18.742,
+    "max": 28.868
+   },
+   "T": {
+    "n": 40,
+    "median": 17.507,
+    "p95": 21.598,
+    "min": 15.119,
+    "max": 23.903
+   },
+   "delta_ms": -4.27,
+   "reduction_pct": 19.61,
+   "regression": false
+  },
+  "board.50.after_submit": {
+   "B": {
+    "n": 40,
+    "median": 19.819,
+    "p95": 22.846,
+    "min": 16.938,
+    "max": 25.287
+   },
+   "T": {
+    "n": 40,
+    "median": 16.256,
+    "p95": 20.362,
+    "min": 13.353,
+    "max": 21.461
+   },
+   "delta_ms": -3.563,
+   "reduction_pct": 17.98,
+   "regression": false
+  },
+  "board_api.50.move": {
+   "B": {
+    "n": 40,
+    "median": 20.083,
+    "p95": 23.676,
+    "min": 15.625,
+    "max": 23.956
+   },
+   "T": {
+    "n": 40,
+    "median": 16.41,
+    "p95": 18.478,
+    "min": 10.342,
+    "max": 22.721
+   },
+   "delta_ms": -3.673,
+   "reduction_pct": 18.29,
+   "regression": false
+  },
+  "board_api.50.edit": {
+   "B": {
+    "n": 40,
+    "median": 19.716,
+    "p95": 23.702,
+    "min": 16.85,
+    "max": 25.085
+   },
+   "T": {
+    "n": 40,
+    "median": 16.487,
+    "p95": 19.924,
+    "min": 14.89,
+    "max": 21.891
+   },
+   "delta_ms": -3.229,
+   "reduction_pct": 16.38,
+   "regression": false
+  },
+  "board_api.50.participation": {
+   "B": {
+    "n": 40,
+    "median": 20.186,
+    "p95": 22.275,
+    "min": 16.438,
+    "max": 25.407
+   },
+   "T": {
+    "n": 40,
+    "median": 16.639,
+    "p95": 19.671,
+    "min": 13.78,
+    "max": 21.017
+   },
+   "delta_ms": -3.547,
+   "reduction_pct": 17.57,
+   "regression": false
+  },
+  "board_api.50.add": {
+   "B": {
+    "n": 40,
+    "median": 19.991,
+    "p95": 22.965,
+    "min": 17.123,
+    "max": 24.52
+   },
+   "T": {
+    "n": 40,
+    "median": 16.95,
+    "p95": 20.012,
+    "min": 14.511,
+    "max": 24.001
+   },
+   "delta_ms": -3.041,
+   "reduction_pct": 15.21,
+   "regression": false
+  },
+  "board_api.50.delete": {
+   "B": {
+    "n": 40,
+    "median": 20.08,
+    "p95": 26.571,
+    "min": 15.582,
+    "max": 29.715
+   },
+   "T": {
+    "n": 40,
+    "median": 16.402,
+    "p95": 18.811,
+    "min": 13.834,
+    "max": 20.549
+   },
+   "delta_ms": -3.678,
+   "reduction_pct": 18.32,
+   "regression": false
+  },
+  "board_api.50.after_submit": {
+   "B": {
+    "n": 40,
+    "median": 19.809,
+    "p95": 29.1,
+    "min": 16.323,
+    "max": 31.008
+   },
+   "T": {
+    "n": 40,
+    "median": 16.123,
+    "p95": 18.358,
+    "min": 13.552,
+    "max": 20.926
+   },
+   "delta_ms": -3.686,
+   "reduction_pct": 18.61,
+   "regression": false
+  },
+  "history.1000.latest": {
+   "B": {
+    "n": 40,
+    "median": 2.78,
+    "p95": 3.278,
+    "min": 1.895,
+    "max": 3.721
+   },
+   "T": {
+    "n": 40,
+    "median": 2.232,
+    "p95": 2.52,
+    "min": 1.595,
+    "max": 3.492
+   },
+   "delta_ms": -0.548,
+   "reduction_pct": 19.71,
+   "regression": false
+  },
+  "history.1000.second": {
+   "B": {
+    "n": 40,
+    "median": 2.471,
+    "p95": 2.814,
+    "min": 1.832,
+    "max": 2.884
+   },
+   "T": {
+    "n": 40,
+    "median": 2.104,
+    "p95": 2.491,
+    "min": 1.618,
+    "max": 10.032
+   },
+   "delta_ms": -0.367,
+   "reduction_pct": 14.85,
+   "regression": false
+  },
+  "history.1000.middle": {
+   "B": {
+    "n": 40,
+    "median": 1.942,
+    "p95": 2.362,
+    "min": 1.186,
+    "max": 2.846
+   },
+   "T": {
+    "n": 40,
+    "median": 1.677,
+    "p95": 1.956,
+    "min": 1.362,
+    "max": 2.024
+   },
+   "delta_ms": -0.265,
+   "reduction_pct": 13.65,
+   "regression": false
+  },
+  "history.1000.earliest": {
+   "B": {
+    "n": 40,
+    "median": 1.359,
+    "p95": 1.813,
+    "min": 0.81,
+    "max": 2.492
+   },
+   "T": {
+    "n": 40,
+    "median": 1.232,
+    "p95": 1.376,
+    "min": 0.786,
+    "max": 1.548
+   },
+   "delta_ms": -0.127,
+   "reduction_pct": 9.35,
+   "regression": false
+  },
+  "records.100": {
+   "B": {
+    "n": 40,
+    "median": 3.686,
+    "p95": 4.142,
+    "min": 3.021,
+    "max": 4.388
+   },
+   "T": {
+    "n": 40,
+    "median": 0.885,
+    "p95": 1.154,
+    "min": 0.83,
+    "max": 1.815
+   },
+   "delta_ms": -2.801,
+   "reduction_pct": 75.99,
+   "regression": false
+  },
+  "previews.20x400": {
+   "B": {
+    "n": 40,
+    "median": 0.252,
+    "p95": 0.31,
+    "min": 0.142,
+    "max": 0.635
+   },
+   "T": {
+    "n": 40,
+    "median": 0.281,
+    "p95": 0.409,
+    "min": 0.158,
+    "max": 0.482
+   },
+   "delta_ms": 0.029,
+   "reduction_pct": -11.51,
+   "regression": true
+  }
+ }
+}

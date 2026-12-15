@@ -502,6 +502,20 @@ backend/evals/*.jsonl  →  agent/eval/run.py  →  指标 JSON  →  与 backen
 （`board._BOARD_VERSIONS`）只在**持久化提交成功后**更新（外层事务中无法确认提交时不写，由已提交的
 库恢复），因此失败 / 回滚不会污染它。保存后的「未提交改动」重算复用刚保存的 payload，不再重复读库。
 
+**历史消息分页的读取顺序（Phase 2）**：一页历史消息由 `AppContext.session_messages_page` 一条 SQL 取出：
+先在 `messages(fragment_id, created_at DESC, id DESC)`（迁移 93，补偿入口 94）上**只筛候选集**
+（`id, created_at`，游标条件是行值比较 `(created_at, id) < (?, ?)`），再按 id 回表取 `content` / `raw`；
+于是正文只为最终一页的 `limit + 1` 行读取，读取量与话题累计消息数无关。「候选筛选」与「正文读取」
+是同一页读取里明确分开的两步，游标、`has_more`、`next_before` 与页内升序语义不变。
+
+**执行记录与工具预览的读取范围（Phase 2）**：历史页的 `intent_execution` 装饰只从**本页涉及的记录**
+出发——先按本页 `submission_id` 经 `board_submission_turns` 找到历次轮次再按 `messages.turn_id` 读消息，
+只有提交绑定不完整或尝试编号露出缺口时才做一次按本页 `record_key` / `submission_id` 精确匹配的受限补读
+（`json_valid(raw) AND json_extract(...)`，不是 `LIKE` 全表扫描；无 JSON1 的老库才退回一次话题扫描）。
+工具记录的历史列表只取 `substr(output, 1, 400)` 与 `length(output)`；含嵌入 `U+0000` 的记录
+（SQLite 的 `length` / `substr` 会在 NUL 处截断，与 Python 语义不同）由一次批量查询取回全文后按原语义派生。
+完整输出仍只在详情接口 `get_record` 读取。
+
 ## 10. 里程碑状态
 
 各里程碑的完成情况、实现位置、测试与已知限制统一记录在 **`docs/status.md`**，本文不再重复维护一张状态表，避免两处漂移。

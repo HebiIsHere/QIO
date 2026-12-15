@@ -1,0 +1,7009 @@
+{
+ "probe": {
+  "name": "QIO_Phase2_Probe.py",
+  "sha256": "4871ef79b04fb7448d5c7ca8fba670c235f252f59028cb322e5b2400449d2dfb",
+  "python": "3.11.16 (main, Sep  1 2026, 14:15:24) [MSC v.1944 64 bit (AMD64)]",
+  "argv": [
+   "D:\\qio-dev\\worktrees\\qio-p2-d\\docs\\performance\\tools\\QIO_Phase2_Probe.py",
+   "--repo-root",
+   "D:\\qio-dev\\worktrees\\qio-p2-t",
+   "--scenario",
+   "board",
+   "--sizes",
+   "50,250,500,1000",
+   "--repeats",
+   "10",
+   "--key-repeats",
+   "20",
+   "--warmups",
+   "2",
+   "--memory-repeats",
+   "2",
+   "--json-out",
+   "D:\\qio-dev\\worktrees\\qio-p2-d\\docs\\performance\\phase2-data\\phase2-T-board2.json",
+   "--label",
+   "T"
+  ]
+ },
+ "label": "T",
+ "startedAt": "2026-12-14T15:36:51.385911+00:00",
+ "finishedAt": "2026-12-14T15:39:49.191061+00:00",
+ "durationSeconds": 177.803,
+ "environment": {
+  "os": "Windows-10-10.0.26200-SP0",
+  "os_version": "10.0.26200",
+  "machine": "AMD64",
+  "processor": "Intel64 Family 6 Model 197 Stepping 2, GenuineIntel",
+  "cpu_name": "Intel(R) Core(TM) Ultra 9 285H",
+  "cpu_count": 16,
+  "cpu_affinity": null,
+  "memory_total_bytes": 33820106752,
+  "python": "3.11.16 (main, Sep  1 2026, 14:15:24) [MSC v.1944 64 bit (AMD64)]",
+  "python_implementation": "CPython",
+  "python_compiler": "MSC v.1944 64 bit (AMD64)",
+  "python_executable": "D:\\qio-dev\\worktrees\\qio-p2-d\\backend\\.venv\\Scripts\\python.exe",
+  "sqlite": {
+   "sqlite_version": "3.53.1",
+   "sqlite_module": "2.6.0",
+   "compile_options": [
+    "ATOMIC_INTRINSICS=0",
+    "COMPILER=msvc-1944",
+    "DEFAULT_AUTOVACUUM",
+    "DEFAULT_CACHE_SIZE=-2000",
+    "DEFAULT_FILE_FORMAT=4",
+    "DEFAULT_JOURNAL_SIZE_LIMIT=-1",
+    "DEFAULT_MMAP_SIZE=0",
+    "DEFAULT_PAGE_SIZE=4096",
+    "DEFAULT_PCACHE_INITSZ=20",
+    "DEFAULT_RECURSIVE_TRIGGERS",
+    "DEFAULT_SECTOR_SIZE=4096",
+    "DEFAULT_SYNCHRONOUS=2",
+    "DEFAULT_WAL_AUTOCHECKPOINT=1000",
+    "DEFAULT_WAL_SYNCHRONOUS=2",
+    "DEFAULT_WORKER_THREADS=0",
+    "DIRECT_OVERFLOW_READ",
+    "ENABLE_DBSTAT_VTAB",
+    "ENABLE_FTS3",
+    "ENABLE_FTS3_PARENTHESIS",
+    "ENABLE_FTS4",
+    "ENABLE_FTS5",
+    "ENABLE_GEOPOLY",
+    "ENABLE_MATH_FUNCTIONS",
+    "ENABLE_RTREE",
+    "MALLOC_SOFT_LIMIT=1024",
+    "MAX_ATTACHED=10",
+    "MAX_COLUMN=2000",
+    "MAX_COMPOUND_SELECT=500",
+    "MAX_DEFAULT_PAGE_SIZE=8192",
+    "MAX_EXPR_DEPTH=1000",
+    "MAX_FUNCTION_ARG=1000",
+    "MAX_LENGTH=1000000000",
+    "MAX_LIKE_PATTERN_LENGTH=50000",
+    "MAX_MMAP_SIZE=0x7fff0000",
+    "MAX_PAGE_COUNT=0xfffffffe",
+    "MAX_PAGE_SIZE=65536",
+    "MAX_SQL_LENGTH=1000000000",
+    "MAX_TRIGGER_DEPTH=1000",
+    "MAX_VARIABLE_NUMBER=32766",
+    "MAX_VDBE_OP=250000000",
+    "MAX_WORKER_THREADS=8",
+    "MUTEX_W32",
+    "OMIT_AUTOINIT",
+    "SYSTEM_MALLOC",
+    "TEMP_STORE=1",
+    "THREADSAFE=1"
+   ],
+   "dbstat": true,
+   "wal": true
+  },
+  "packages": {
+   "qio": "0.3.8",
+   "fastapi": "0.141.1",
+   "starlette": "1.6.0",
+   "pydantic": "2.13.5",
+   "httpx": "0.28.1",
+   "uvicorn": "0.52.4",
+   "anyio": "4.15.1",
+   "numpy": "2.4.6",
+   "onnxruntime": "1.30.0",
+   "tokenizers": "0.23.2",
+   "pytest": "9.1.1"
+  },
+  "process": {
+   "pid": 17164
+  },
+  "timezone": [
+   "中国标准时间",
+   "中国夏令时"
+  ]
+ },
+ "repo": {
+  "root": "D:\\qio-dev\\worktrees\\qio-p2-t",
+  "sha": "aa3a6f6cada6706b5c442d01ce02778d9e590dd6",
+  "branch": "HEAD",
+  "status_porcelain": "",
+  "worktree_list": "worktree D:/qio-dev/qio\nHEAD 064055085da229652839294975a14470ebe45408\nbranch refs/heads/perf/qio-038-phase1\n\nworktree D:/qio-dev/worktrees/_merge-rehearsal\nHEAD 8cd1dd7f067bd41b3bf91274c840f9060327d851\nbranch refs/heads/rehearsal/main-merge-20261212\n\nworktree D:/qio-dev/worktrees/qio-ask-a\nHEAD 19718ec335529bd3c05a46060a0194f880df5881\nbranch refs/heads/feat/ask-user-a-20261212\n\nworktree D:/qio-dev/worktrees/qio-ask-b\nHEAD 62f0cb48991447c5068892cbb4408af23def4436\nbranch refs/heads/feat/ask-user-b-20261212\n\nworktree D:/qio-dev/worktrees/qio-ask-c\nHEAD 638f46c62c042305d3ab522a8bb598e5b94dbb08\nbranch refs/heads/feat/ask-user-c-20261212\n\nworktree D:/qio-dev/worktrees/qio-ask-d\nHEAD 330ad0616f9817a1363b6487938c0cb7aa9a149d\nbranch refs/heads/feat/ask-user-d-20261212\n\nworktree D:/qio-dev/worktrees/qio-c-S\nHEAD f10ea8b231dfa7f0485ac0c6d0d5ff4a47b68cc8\ndetached\n\nworktree D:/qio-dev/worktrees/qio-c-T\nHEAD ced392506844faa039c879c328e9ff3cd1c23076\ndetached\n\nworktree D:/qio-dev/worktrees/qio-c1-questions\nHEAD 2313df4d251ce7c8403a4c3a7ec7e6afa75d50a9\nbranch refs/heads/perf/qio-038-phase1-c1\n\nworktree D:/qio-dev/worktrees/qio-c2-stream\nHEAD 21139507ab76f564dc5e90e7bb774cf6ad09ef38\nbranch refs/heads/perf/qio-038-phase1-c2\n\nworktree D:/qio-dev/worktrees/qio-c3-history\nHEAD 377935602e40ee25c3c5550c82e63962c1d822fd\nbranch refs/heads/perf/qio-038-phase1-c3\n\nworktree D:/qio-dev/worktrees/qio-c4-tools\nHEAD cc7e93d1c5b52ed0b43c3e38d04369a4b707a32f\nbranch refs/heads/perf/qio-038-phase1-c4\n\nworktree D:/qio-dev/worktrees/qio-c5-e2e\nHEAD 6ec9f7078e88b0d9514e5501fc01c0356b89688d\nbranch refs/heads/perf/qio-038-phase1-c5\n\nworktree D:/qio-dev/worktrees/qio-computer-workspace\nHEAD fac6e55d36f0c8eb8a9256bfa028c74bd655107b\nbranch refs/heads/feat/computer-workspace-20261212\n\nworktree D:/qio-dev/worktrees/qio-p1-B\nHEAD a38594138cf043bfa043b7a9300ef6060af8fc84\ndetached\n\nworktree D:/qio-dev/worktrees/qio-p1-backend\nHEAD cee792ed59875f0975dfe17b9322e04e68998a1b\nbranch refs/heads/perf/qio-038-phase1-s2\n\nworktree D:/qio-dev/worktrees/qio-p1-C\nHEAD b4915067b399947e74caa710fd159f1f05aca1ed\ndetached\n\nworktree D:/qio-dev/worktrees/qio-p1-canvas\nHEAD 734672ac1fa9f6595be9b4763b178bc50153e622\nbranch refs/heads/perf/qio-038-phase1-s4\n\nworktree D:/qio-dev/worktrees/qio-p1-questions\nHEAD fa438163fcd6dbc4d4afccd9fdfb2f267f5caa5b\nbranch refs/heads/perf/qio-038-phase1-s5\n\nworktree D:/qio-dev/worktrees/qio-p1-retrieval\nHEAD 621ce9f86e09eb009af937a70db9884720d432b4\nbranch refs/heads/perf/qio-038-phase1-s3\n\nworktree D:/qio-dev/worktrees/qio-p1-step0\nHEAD a38594138cf043bfa043b7a9300ef6060af8fc84\nbranch refs/heads/perf/qio-038-phase1-s1\n\nworktree D:/qio-dev/worktrees/qio-p1f-canvas\nHEAD a3a5f23a994ad75409cef913c52558c6e1d43e87\nbranch refs/heads/perf/qio-038-phase1-fix3\n\nworktree D:/qio-dev/worktrees/qio-p1f-evidence\nHEAD 55c899b6374be1f8732055acc2514e349efc237c\nbranch refs/heads/perf/qio-038-phase1-fix4\n\nworktree D:/qio-dev/worktrees/qio-p1f-impl\nHEAD 3129284f24aa3e362927fa4e73846f8bf251367c\nbranch refs/heads/perf/qio-038-phase1-fix1\n\nworktree D:/qio-dev/worktrees/qio-p1f-lead\nHEAD 064055085da229652839294975a14470ebe45408\nbranch refs/heads/perf/qio-038-phase1-lead\n\nworktree D:/qio-dev/worktrees/qio-p1f-test\nHEAD 54086c96823764cb602cf69306d2d6f9ebc518c1\nbranch refs/heads/perf/qio-038-phase1-fix2\n\nworktree D:/qio-dev/worktrees/qio-p2-a\nHEAD 3ee6b5438d7ce1e6be3aec358f68e3c460706c99\nbranch refs/heads/perf/qio-038-phase2-a\n\nworktree D:/qio-dev/worktrees/qio-p2-b\nHEAD 4942b86112393de4146f2559515ac33ffc925acc\nbranch refs/heads/perf/qio-038-phase2-b\n\nworktree D:/qio-dev/worktrees/qio-p2-c\nHEAD e8ccb427cb6910fe65a2ef4e899bd60fb81ce8b3\nbranch refs/heads/perf/qio-038-phase2-c\n\nworktree D:/qio-dev/worktrees/qio-p2-d\nHEAD 1b507edf1355c4da5dc86b25e591e2fb4a4289d8\nbranch refs/heads/perf/qio-038-phase2-d\n\nworktree D:/qio-dev/worktrees/qio-p2-e\nHEAD 309b1d0226d428023a7ee63db0576f87ab8a87de\nbranch refs/heads/perf/qio-038-phase2-e\n\nworktree D:/qio-dev/worktrees/qio-p2-lead\nHEAD aa3a6f6cada6706b5c442d01ce02778d9e590dd6\nbranch refs/heads/perf/qio-038-phase2\n\nworktree D:/qio-dev/worktrees/qio-p2-t\nHEAD aa3a6f6cada6706b5c442d01ce02778d9e590dd6\ndetached\n\nworktree D:/qio-dev/worktrees/qio-program-retry\nHEAD 7405281e0e4220a7abaa4d49329705170dc79465\nbranch refs/heads/fix/program-turn-retry-20261211\n\nworktree D:/qio-dev/worktrees/qio-reply-inline-edit\nHEAD 555582fb251dae165cba3715c981fe5b49fd11ec\nbranch refs/heads/feat/reply-inline-edit-20261210\n\nworktree D:/qio-dev/worktrees/qio-submission-wording\nHEAD a21800aafc13dde7210b45bce9711560c019bf11\nbranch refs/heads/fix/submission-wording-20261212\n\nworktree D:/qio-dev/worktrees/qio-term-a\nHEAD 5ea5445e655485fbaf5f60ab1ba40e3c3643bae4\nbranch refs/heads/feat/qio-term-a-20261212\n\nworktree D:/qio-dev/worktrees/qio-term-b\nHEAD b24f3f719c3b8f0422874dd11d7de734355cbf08\nbranch refs/heads/feat/qio-term-b-20261212\n\nworktree D:/qio-dev/worktrees/qio-term-c\nHEAD 9a7b1e7c45adcbc5e49da2d2227d04a7e40dc68e\nbranch refs/heads/feat/qio-term-c-20261212\n\nworktree D:/qio-dev/worktrees/qio038-a\nHEAD d858cd11eef7b1637e469d3d61bb6bf18cbd0a6e\nbranch refs/heads/fix/qio-038-live-audit-a\n\nworktree D:/qio-dev/worktrees/qio038-b\nHEAD 76584f99a9e10f8cb1d9a505c719c94adf1a5bc7\nbranch refs/heads/fix/qio-038-live-audit-b\n\nworktree D:/qio-dev/worktrees/qio038-baseline\nHEAD 6c8da6ca0092010fa7edd44e09b96c9a81b4ea86\ndetached\n\nworktree D:/qio-dev/worktrees/qio038-c\nHEAD 1698886b30cb36be90c840b8d11554e8ae00047a\nbranch refs/heads/fix/qio-038-live-audit-c\n\nworktree D:/qio-dev/worktrees/qio038-d\nHEAD d8049f3629cceb08231b36b1c9b924eaac9aa079\nbranch refs/heads/fix/qio-038-live-audit-d\n\nworktree D:/qio-dev/worktrees/qio038-e\nHEAD b08d3decc2ad39d884784fd5687f3d08cc48f464\nbranch refs/heads/fix/qio-038-live-audit-e\n\nworktree D:/qio-dev/worktrees/qio038-f\nHEAD 4f815416598c356ad1074e9262c8244742d30c03\nbranch refs/heads/fix/qio-038-live-audit-f"
+ },
+ "settings": {
+  "scenario": "board",
+  "sizes": "50,250,500,1000",
+  "history_sizes": "1000,10000,50000",
+  "records_sizes": "100,1000,5000,10000",
+  "preview_sizes": "20x400,20x4000,20x40000,100x4000,100x40000",
+  "repeats": 10,
+  "key_repeats": 20,
+  "warmups": 2,
+  "memory_repeats": 2,
+  "no_api": false,
+  "skip_extra": false,
+  "persistence": "sqlite file + WAL",
+  "api_level": "FastAPI route handler called in-process (no HTTP serialization/network)"
+ },
+ "template": {
+  "path": "C:\\Users\\zxy\\AppData\\Local\\Temp\\qio-phase2-probe-l0diczf4\\template\\template.db",
+  "schema_version": 94,
+  "bytes": 1142784
+ },
+ "scenarios": {
+  "board": {
+   "parameters": {
+    "sizes": [
+     50,
+     250,
+     500,
+     1000
+    ],
+    "operations": [
+     "move",
+     "edit",
+     "participation",
+     "add",
+     "delete",
+     "after_submit",
+     "cas"
+    ],
+    "mixed_extra": "groups=cards/5, links=min(500,cards-1), group links<=20, mixed kinds",
+    "warmups": 2,
+    "repeats": 10,
+    "key_repeats": 20,
+    "persistence": "sqlite file + WAL, save_board includes snapshot and pending refresh",
+    "baseline_policy": "operations 1-5,7 without a succeeded submission; after_submit has one",
+    "fresh_clone_per_sample": true
+   },
+   "sizes": {
+    "50": {
+     "cards": 50,
+     "cases": {
+      "move": {
+       "n": 10,
+       "median_ms": 14.091,
+       "p95_ms": 14.853,
+       "min_ms": 12.363,
+       "max_ms": 14.853,
+       "mean_ms": 13.951,
+       "samples_ms": [
+        14.853,
+        13.106,
+        14.629,
+        13.826,
+        14.355,
+        13.483,
+        14.58,
+        13.512,
+        14.808,
+        12.363
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 3.798,
+        "p95_ms": 4.978,
+        "min_ms": 2.891,
+        "max_ms": 4.978,
+        "mean_ms": 3.806,
+        "samples_ms": [
+         3.799,
+         3.711,
+         4.109,
+         4.963,
+         4.978,
+         2.942,
+         3.797,
+         2.947,
+         3.921,
+         2.891
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 100,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 50,
+        "cards": 50,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "939e2af45079e327029015f4e825abd486a5ffa9c0b88b4d83845862f6125d7f",
+        "versions": "f8f5dee0535e8f8dd518ee0e3934c171bb768c5395c3df619c8e971d7067fce0",
+        "pending": "e2df2cb3cf4783543cc4ef014b1fc8f21ff188d37da9cc07d25a87e7bc27b2fb"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 42,
+        "pending_baseline": null,
+        "cards": 50,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 848084,
+        "min_bytes": 848084,
+        "max_bytes": 848084,
+        "samples_bytes": [
+         848084,
+         848084
+        ]
+       },
+       "key_scenario": false
+      },
+      "edit": {
+       "n": 10,
+       "median_ms": 20.098,
+       "p95_ms": 28.586,
+       "min_ms": 14.931,
+       "max_ms": 28.586,
+       "mean_ms": 20.197,
+       "samples_ms": [
+        28.586,
+        20.07,
+        18.055,
+        17.66,
+        21.32,
+        22.627,
+        14.931,
+        16.482,
+        20.126,
+        22.112
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 5.147,
+        "p95_ms": 6.819,
+        "min_ms": 2.846,
+        "max_ms": 6.819,
+        "mean_ms": 5.063,
+        "samples_ms": [
+         4.935,
+         5.36,
+         3.978,
+         6.819,
+         5.968,
+         5.956,
+         2.846,
+         4.88,
+         3.876,
+         6.01
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 100,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 50,
+        "cards": 50,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "6e44cd3999a36bd3db774d767585c36b82541f78e019120e55025d64e77db97f",
+        "versions": "258eff6aa9842f720427096898553636149ea4d4aec7cfa3535f2f45e9aa4829",
+        "pending": "dc6f0af28a573c2fc883283ced6a946652c7a8ba163c7d6e3834c7ba8c55489d"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 42,
+        "pending_baseline": null,
+        "cards": 50,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 848074,
+        "min_bytes": 848045,
+        "max_bytes": 848103,
+        "samples_bytes": [
+         848103,
+         848045
+        ]
+       },
+       "key_scenario": false
+      },
+      "participation": {
+       "n": 10,
+       "median_ms": 15.375,
+       "p95_ms": 19.544,
+       "min_ms": 13.095,
+       "max_ms": 19.544,
+       "mean_ms": 15.757,
+       "samples_ms": [
+        15.466,
+        15.977,
+        19.544,
+        15.098,
+        16.446,
+        15.284,
+        17.79,
+        13.095,
+        13.635,
+        15.231
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 3.466,
+        "p95_ms": 5.816,
+        "min_ms": 2.911,
+        "max_ms": 5.816,
+        "mean_ms": 3.663,
+        "samples_ms": [
+         3.102,
+         2.911,
+         3.938,
+         2.914,
+         3.998,
+         3.038,
+         5.816,
+         3.049,
+         4.035,
+         3.831
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 100,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 50,
+        "cards": 50,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "939e2af45079e327029015f4e825abd486a5ffa9c0b88b4d83845862f6125d7f",
+        "versions": "258eff6aa9842f720427096898553636149ea4d4aec7cfa3535f2f45e9aa4829",
+        "pending": "bfe9e6b65ddd58421e278379a9a787acb3072ef554f775c052abfc6c233d65ed"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 41,
+        "pending_baseline": null,
+        "cards": 50,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 848084,
+        "min_bytes": 848084,
+        "max_bytes": 848084,
+        "samples_bytes": [
+         848084,
+         848084
+        ]
+       },
+       "key_scenario": false
+      },
+      "add": {
+       "n": 10,
+       "median_ms": 15.641,
+       "p95_ms": 17.063,
+       "min_ms": 14.343,
+       "max_ms": 17.063,
+       "mean_ms": 15.774,
+       "samples_ms": [
+        16.669,
+        14.969,
+        16.489,
+        15.723,
+        15.559,
+        17.063,
+        16.524,
+        15.135,
+        15.264,
+        14.343
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 3.95,
+        "p95_ms": 4.983,
+        "min_ms": 2.983,
+        "max_ms": 4.983,
+        "mean_ms": 3.951,
+        "samples_ms": [
+         3.825,
+         2.983,
+         3.952,
+         4.031,
+         3.994,
+         4.983,
+         3.858,
+         3.947,
+         3.993,
+         3.941
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 101,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 51,
+        "cards": 51,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "efb99a837cbc005072ddc9abe9906a2b14252cee47d4d98e28627e10788c3dd4",
+        "versions": "c8e576e5d0960f1fe9ef337a013b6c868b4eaa385cf9221f50602f1e4e1a4597",
+        "pending": "f62f7bf25e092bfc380947c384fe9a666e7b832d361d4e0e6db80cccbe21dc69"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 42,
+        "pending_baseline": null,
+        "cards": 51,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 858538,
+        "min_bytes": 858538,
+        "max_bytes": 858538,
+        "samples_bytes": [
+         858538,
+         858538
+        ]
+       },
+       "key_scenario": false
+      },
+      "delete": {
+       "n": 10,
+       "median_ms": 18.705,
+       "p95_ms": 22.518,
+       "min_ms": 15.276,
+       "max_ms": 22.518,
+       "mean_ms": 18.818,
+       "samples_ms": [
+        16.429,
+        20.694,
+        22.518,
+        18.715,
+        18.728,
+        20.809,
+        15.276,
+        17.956,
+        18.695,
+        18.363
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 4.419,
+        "p95_ms": 5.934,
+        "min_ms": 2.912,
+        "max_ms": 5.934,
+        "mean_ms": 4.48,
+        "samples_ms": [
+         2.912,
+         3.997,
+         4.979,
+         5.892,
+         5.934,
+         5.457,
+         3.962,
+         3.864,
+         4.841,
+         2.966
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 100,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 49,
+        "cards": 50,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "939e2af45079e327029015f4e825abd486a5ffa9c0b88b4d83845862f6125d7f",
+        "versions": "4280ee9bf6e7e530edb806f2e9ef300e337c306b7589b4358fd5f9fea7edec45",
+        "pending": "de12c4f3874dda5824f45af3de8c6677ca45899863eddf2930a16fda9e5007de"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 42,
+        "pending_baseline": null,
+        "cards": 50,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 848076,
+        "min_bytes": 848076,
+        "max_bytes": 848076,
+        "samples_bytes": [
+         848076,
+         848076
+        ]
+       },
+       "key_scenario": false
+      },
+      "cas": {
+       "n": 10,
+       "median_ms": 19.87,
+       "p95_ms": 24.268,
+       "min_ms": 16.246,
+       "max_ms": 24.268,
+       "mean_ms": 20.04,
+       "samples_ms": [
+        18.539,
+        16.246,
+        17.772,
+        18.47,
+        20.588,
+        24.268,
+        21.671,
+        21.176,
+        22.519,
+        19.151
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 4.411,
+        "p95_ms": 6.253,
+        "min_ms": 2.921,
+        "max_ms": 6.253,
+        "mean_ms": 4.544,
+        "samples_ms": [
+         3.894,
+         3.836,
+         2.982,
+         3.868,
+         6.069,
+         6.253,
+         5.687,
+         4.928,
+         5.004,
+         2.921
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._apply_versions": 2,
+        "board._card_signature": 300,
+        "board._remember_state": 2,
+        "board._state_version_snapshot": 6,
+        "board.normalize_state": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 4,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 50,
+        "cards": 50,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "939e2af45079e327029015f4e825abd486a5ffa9c0b88b4d83845862f6125d7f",
+        "versions": "f8f5dee0535e8f8dd518ee0e3934c171bb768c5395c3df619c8e971d7067fce0",
+        "pending": "25e165056ac870b7c5355b2551a8c79b8f0b178322d0c678d176092af9495c4e"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 42,
+        "pending_baseline": null,
+        "cards": 50,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 1000197,
+        "min_bytes": 1000168,
+        "max_bytes": 1000226,
+        "samples_bytes": [
+         1000226,
+         1000168
+        ]
+       },
+       "key_scenario": false
+      }
+     },
+     "api_cases": {
+      "move": {
+       "n": 10,
+       "median_ms": 18.563,
+       "p95_ms": 20.645,
+       "min_ms": 16.221,
+       "max_ms": 20.645,
+       "mean_ms": 18.501,
+       "samples_ms": [
+        16.765,
+        17.61,
+        20.534,
+        17.056,
+        16.221,
+        20.645,
+        18.553,
+        19.637,
+        18.573,
+        19.413
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 3.961,
+        "p95_ms": 4.998,
+        "min_ms": 3.85,
+        "max_ms": 4.998,
+        "mean_ms": 4.144,
+        "samples_ms": [
+         3.959,
+         4.998,
+         3.85,
+         3.949,
+         3.971,
+         4.936,
+         3.99,
+         3.879,
+         3.945,
+         3.963
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 100,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 50,
+        "cards": 50,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "939e2af45079e327029015f4e825abd486a5ffa9c0b88b4d83845862f6125d7f",
+        "versions": "f8f5dee0535e8f8dd518ee0e3934c171bb768c5395c3df619c8e971d7067fce0",
+        "pending": "22574c1e1f799727711286fe532ef85fec551f19a18399710a1cc73046b2475f"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 42,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 864037,
+        "min_bytes": 864037,
+        "max_bytes": 864037,
+        "samples_bytes": [
+         864037,
+         864037
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "edit": {
+       "n": 10,
+       "median_ms": 17.016,
+       "p95_ms": 20.858,
+       "min_ms": 15.766,
+       "max_ms": 20.858,
+       "mean_ms": 17.49,
+       "samples_ms": [
+        16.975,
+        17.195,
+        18.994,
+        16.854,
+        20.858,
+        18.57,
+        16.791,
+        17.057,
+        15.766,
+        15.842
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 3.911,
+        "p95_ms": 5.986,
+        "min_ms": 3.082,
+        "max_ms": 5.986,
+        "mean_ms": 4.113,
+        "samples_ms": [
+         3.082,
+         5.986,
+         3.841,
+         3.943,
+         3.981,
+         5.062,
+         3.935,
+         3.716,
+         3.699,
+         3.887
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 100,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 50,
+        "cards": 50,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "6e44cd3999a36bd3db774d767585c36b82541f78e019120e55025d64e77db97f",
+        "versions": "258eff6aa9842f720427096898553636149ea4d4aec7cfa3535f2f45e9aa4829",
+        "pending": "a2ed1fe189de07ced0a6243cc4a1abfa2a30d923f1ab11f91bab84f882ec0ce2"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 42,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 864056,
+        "min_bytes": 864056,
+        "max_bytes": 864056,
+        "samples_bytes": [
+         864056,
+         864056
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "participation": {
+       "n": 10,
+       "median_ms": 18.571,
+       "p95_ms": 24.124,
+       "min_ms": 15.944,
+       "max_ms": 24.124,
+       "mean_ms": 18.934,
+       "samples_ms": [
+        16.387,
+        16.754,
+        23.415,
+        18.564,
+        19.824,
+        15.957,
+        18.578,
+        19.794,
+        24.124,
+        15.944
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 3.986,
+        "p95_ms": 4.945,
+        "min_ms": 3.911,
+        "max_ms": 4.945,
+        "mean_ms": 4.147,
+        "samples_ms": [
+         3.953,
+         4.019,
+         4.05,
+         3.912,
+         4.684,
+         3.911,
+         3.926,
+         4.153,
+         4.945,
+         3.914
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 100,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 50,
+        "cards": 50,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "939e2af45079e327029015f4e825abd486a5ffa9c0b88b4d83845862f6125d7f",
+        "versions": "258eff6aa9842f720427096898553636149ea4d4aec7cfa3535f2f45e9aa4829",
+        "pending": "a710407a5e2358fbde113e566c78c609bd5b0e1b1e6316bb327a76562c37f437"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 41,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 864117,
+        "min_bytes": 864037,
+        "max_bytes": 864197,
+        "samples_bytes": [
+         864197,
+         864037
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "add": {
+       "n": 10,
+       "median_ms": 16.9,
+       "p95_ms": 22.982,
+       "min_ms": 13.992,
+       "max_ms": 22.982,
+       "mean_ms": 17.928,
+       "samples_ms": [
+        16.614,
+        13.992,
+        16.782,
+        16.64,
+        20.742,
+        22.982,
+        17.659,
+        17.018,
+        20.22,
+        16.626
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 3.929,
+        "p95_ms": 5.967,
+        "min_ms": 1.874,
+        "max_ms": 5.967,
+        "mean_ms": 4.028,
+        "samples_ms": [
+         3.925,
+         1.874,
+         3.934,
+         3.862,
+         5.967,
+         5.893,
+         4.024,
+         4.016,
+         3.92,
+         2.868
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 101,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 51,
+        "cards": 51,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "efb99a837cbc005072ddc9abe9906a2b14252cee47d4d98e28627e10788c3dd4",
+        "versions": "c8e576e5d0960f1fe9ef337a013b6c868b4eaa385cf9221f50602f1e4e1a4597",
+        "pending": "fe327ee0205c5dc973fe9a85f3962fd34158b0c6a32895f7166ba4ccc5e4753d"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 42,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 874571,
+        "min_bytes": 874491,
+        "max_bytes": 874651,
+        "samples_bytes": [
+         874491,
+         874651
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "delete": {
+       "n": 10,
+       "median_ms": 18.606,
+       "p95_ms": 21.945,
+       "min_ms": 15.614,
+       "max_ms": 21.945,
+       "mean_ms": 18.597,
+       "samples_ms": [
+        20.143,
+        17.606,
+        21.945,
+        17.127,
+        16.199,
+        15.614,
+        18.053,
+        19.159,
+        19.216,
+        20.91
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 3.973,
+        "p95_ms": 5.041,
+        "min_ms": 3.014,
+        "max_ms": 5.041,
+        "mean_ms": 4.165,
+        "samples_ms": [
+         3.977,
+         3.014,
+         3.972,
+         3.877,
+         4.966,
+         3.913,
+         3.897,
+         3.974,
+         5.041,
+         5.022
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 100,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 49,
+        "cards": 50,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "939e2af45079e327029015f4e825abd486a5ffa9c0b88b4d83845862f6125d7f",
+        "versions": "4280ee9bf6e7e530edb806f2e9ef300e337c306b7589b4358fd5f9fea7edec45",
+        "pending": "bfa4fe70a2426e559abf579b3300417d59f93c289fc4f66485d4753c1f5bafcc"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 42,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 864000,
+        "min_bytes": 863971,
+        "max_bytes": 864029,
+        "samples_bytes": [
+         864029,
+         863971
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "after_submit": {
+       "n": 10,
+       "median_ms": 17.424,
+       "p95_ms": 25.387,
+       "min_ms": 15.178,
+       "max_ms": 25.387,
+       "mean_ms": 18.045,
+       "samples_ms": [
+        17.692,
+        17.891,
+        16.763,
+        15.178,
+        16.203,
+        16.513,
+        17.155,
+        25.387,
+        19.768,
+        17.901
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 3.988,
+        "p95_ms": 6.75,
+        "min_ms": 3.022,
+        "max_ms": 6.75,
+        "mean_ms": 4.367,
+        "samples_ms": [
+         3.972,
+         3.925,
+         5.053,
+         3.022,
+         3.913,
+         4.002,
+         3.974,
+         6.75,
+         5.001,
+         4.056
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 100,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 50,
+        "cards": 50,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "82ea486b8e2af506bd2d5599c66cbfb4182a68b8ce12c30a82c38e6d61cc15c4",
+        "versions": "258eff6aa9842f720427096898553636149ea4d4aec7cfa3535f2f45e9aa4829",
+        "pending": "da8cef33ef2819098e636029db3a617bf6c39f0eaed076a7d8a3bae9af6f6c55"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 42,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 864047,
+        "min_bytes": 864018,
+        "max_bytes": 864076,
+        "samples_bytes": [
+         864018,
+         864076
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      }
+     },
+     "plain": {
+      "state_chars": 50394,
+      "state_bytes": 108144,
+      "db_bytes": 1388544,
+      "pending_expressions": 42
+     },
+     "after_submit": {
+      "base": {
+       "baseline_seq": 1,
+       "db_bytes": 1495040
+      },
+      "case": {
+       "n": 10,
+       "median_ms": 16.671,
+       "p95_ms": 19.521,
+       "min_ms": 12.29,
+       "max_ms": 19.521,
+       "mean_ms": 16.547,
+       "samples_ms": [
+        19.521,
+        15.915,
+        19.05,
+        17.675,
+        14.784,
+        16.815,
+        14.091,
+        16.526,
+        12.29,
+        18.805
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 4.087,
+        "p95_ms": 8.017,
+        "min_ms": 3.813,
+        "max_ms": 8.017,
+        "mean_ms": 4.77,
+        "samples_ms": [
+         8.017,
+         3.877,
+         3.976,
+         6.03,
+         4.86,
+         5.065,
+         3.887,
+         4.168,
+         4.006,
+         3.813
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 100,
+        "board._remember_state": 1,
+        "board._state_version_snapshot": 2,
+        "models.loads": 2,
+        "models.sanitize_board_state": 2,
+        "models.selectable_cards": 2,
+        "models.selectable_ids": 1,
+        "models.visible_group_ids": 3,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": 1,
+        "pending_baseline_ok": true,
+        "live_cards": 50,
+        "cards": 50,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "82ea486b8e2af506bd2d5599c66cbfb4182a68b8ce12c30a82c38e6d61cc15c4",
+        "versions": "a6835544941e8ab1de464dfd6c0b2ec14bd72d728005824561175d9c2f0e4650",
+        "pending": "0f31eefa2783419958410e6287e4eb171057e54501f4ba8768919141850ecfef"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 1,
+        "pending_baseline": 1,
+        "cards": 50,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 848123,
+        "min_bytes": 848123,
+        "max_bytes": 848123,
+        "samples_bytes": [
+         848123,
+         848123
+        ]
+       },
+       "key_scenario": false
+      }
+     },
+     "mixed": {
+      "cards": 50,
+      "groups": 10,
+      "links": 58,
+      "state_chars": 55827,
+      "state_bytes": 98715,
+      "db_bytes": 1380352,
+      "cases": {
+       "move": {
+        "n": 10,
+        "median_ms": 19.651,
+        "p95_ms": 21.97,
+        "min_ms": 17.833,
+        "max_ms": 21.97,
+        "mean_ms": 19.559,
+        "samples_ms": [
+         20.596,
+         19.153,
+         21.97,
+         18.457,
+         19.883,
+         19.891,
+         17.833,
+         17.905,
+         20.483,
+         19.419
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+        "pending_refresh_ms": {
+         "n": 10,
+         "median_ms": 4.969,
+         "p95_ms": 6.94,
+         "min_ms": 3.979,
+         "max_ms": 6.94,
+         "mean_ms": 5.153,
+         "samples_ms": [
+          6.94,
+          4.973,
+          4.955,
+          5.9,
+          3.979,
+          4.964,
+          4.068,
+          4.825,
+          5.95,
+          4.973
+         ],
+         "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+        },
+        "sql": {
+         "begin": 1,
+         "board_state_reads": 2,
+         "board_state_writes": 1,
+         "commit": 1,
+         "delete": 1,
+         "insert": 8,
+         "pending_writes": 1,
+         "select": 6,
+         "snapshot_writes": 1,
+         "update": 1
+        },
+        "counters": {
+         "board._card_signature": 100,
+         "board._group_signature": 20,
+         "board._link_signature": 116,
+         "board._state_version_snapshot": 2,
+         "models.loads": 1,
+         "models.sanitize_board_state": 1,
+         "models.selectable_cards": 2,
+         "models.selectable_ids": 1,
+         "models.visible_group_ids": 2,
+         "models.visible_links": 1,
+         "submission.diff_states": 1,
+         "submission.last_success_baseline": 1,
+         "submission.project_baseline": 1,
+         "submission.project_snapshot": 1
+        },
+        "consistency": {
+         "ok": true,
+         "seq_delta_ok": true,
+         "db_seq_ok": true,
+         "state_seq_ok": true,
+         "db_state_seq_ok": true,
+         "pending_written_ok": true,
+         "pending_baseline": null,
+         "pending_baseline_ok": true,
+         "live_cards": 50,
+         "cards": 50,
+         "groups": 10,
+         "links": 58,
+         "effect_ok": true,
+         "all_ok": true
+        },
+        "consistency_all_ok": true,
+        "digest": {
+         "content": "57dfe80cca33ea1f18b45c54cd44b959b603e2950c07e7cb6ce251d645734210",
+         "versions": "3208a7b34277d41e13ef76c5b52c5986ebac2a2d425ab44edddb00d0d37ebabf",
+         "pending": "52ca86b45c1f2a7774b4826de3d9a0a7dcd9a8d08025d9e0163a36cffc038584"
+        },
+        "digest_stable": false,
+        "result": {
+         "seq_delta": 1,
+         "pending_expressions": 96,
+         "pending_baseline": null,
+         "cards": 50,
+         "groups": 10,
+         "links": 58
+        },
+        "peak_memory": {
+         "n": 2,
+         "median_bytes": 983208,
+         "min_bytes": 983208,
+         "max_bytes": 983208,
+         "samples_bytes": [
+          983208,
+          983208
+         ]
+        },
+        "key_scenario": false
+       }
+      },
+      "api_move": {
+       "n": 10,
+       "median_ms": 19.699,
+       "p95_ms": 24.51,
+       "min_ms": 17.542,
+       "max_ms": 24.51,
+       "mean_ms": 19.916,
+       "samples_ms": [
+        18.737,
+        19.969,
+        20.163,
+        19.713,
+        19.684,
+        24.51,
+        19.493,
+        17.542,
+        17.882,
+        21.463
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 4.912,
+        "p95_ms": 5.043,
+        "min_ms": 3.916,
+        "max_ms": 5.043,
+        "mean_ms": 4.73,
+        "samples_ms": [
+         3.943,
+         4.902,
+         5.029,
+         4.929,
+         4.921,
+         4.796,
+         4.846,
+         3.916,
+         5.043,
+         4.972
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 100,
+        "board._group_signature": 20,
+        "board._link_signature": 116,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 2,
+        "models.selectable_ids": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 50,
+        "cards": 50,
+        "groups": 10,
+        "links": 58,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "57dfe80cca33ea1f18b45c54cd44b959b603e2950c07e7cb6ce251d645734210",
+        "versions": "3208a7b34277d41e13ef76c5b52c5986ebac2a2d425ab44edddb00d0d37ebabf",
+        "pending": "a55fcf9414c489cc18fab00b54be6bf99b65a6d2263ec450de2f461687339bfa"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 96,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 999161,
+        "min_bytes": 999161,
+        "max_bytes": 999161,
+        "samples_bytes": [
+         999161,
+         999161
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      }
+     }
+    },
+    "250": {
+     "cards": 250,
+     "cases": {
+      "move": {
+       "n": 10,
+       "median_ms": 37.459,
+       "p95_ms": 38.444,
+       "min_ms": 33.612,
+       "max_ms": 38.444,
+       "mean_ms": 37.175,
+       "samples_ms": [
+        33.612,
+        38.391,
+        38.444,
+        37.067,
+        37.496,
+        37.422,
+        36.325,
+        36.325,
+        38.274,
+        38.398
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 6.505,
+        "p95_ms": 8.059,
+        "min_ms": 5.769,
+        "max_ms": 8.059,
+        "mean_ms": 6.669,
+        "samples_ms": [
+         5.941,
+         6.848,
+         8.059,
+         6.238,
+         5.988,
+         7.925,
+         7.232,
+         5.92,
+         5.769,
+         6.772
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 500,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 250,
+        "cards": 250,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "420cdbee4ab256e6813ef517af00cd802ae457ae698863e2a6af71378565eb44",
+        "versions": "44267fe452fcf11b923e516847a4ff247418bd3f4d5f78dea71647a6ab00da00",
+        "pending": "23067f52fe551296bda899741e4226e55cedc28dcf9c884b511e9532437b98c3"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 214,
+        "pending_baseline": null,
+        "cards": 250,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4143044,
+        "min_bytes": 4143044,
+        "max_bytes": 4143044,
+        "samples_bytes": [
+         4143044,
+         4143044
+        ]
+       },
+       "key_scenario": false
+      },
+      "edit": {
+       "n": 10,
+       "median_ms": 37.534,
+       "p95_ms": 45.504,
+       "min_ms": 35.246,
+       "max_ms": 45.504,
+       "mean_ms": 38.324,
+       "samples_ms": [
+        39.383,
+        36.706,
+        37.584,
+        35.956,
+        35.403,
+        35.246,
+        39.219,
+        40.755,
+        45.504,
+        37.483
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 6.869,
+        "p95_ms": 7.856,
+        "min_ms": 5.888,
+        "max_ms": 7.856,
+        "mean_ms": 6.682,
+        "samples_ms": [
+         6.886,
+         6.904,
+         6.857,
+         5.901,
+         6.798,
+         5.888,
+         5.95,
+         6.897,
+         7.856,
+         6.881
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 500,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 250,
+        "cards": 250,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "428f2dadb6555c9dd64a9ea92962dcf47e27da664e4a60f6318d38a861f67445",
+        "versions": "cbe6db6fab729dd9da0101269d61951781aa08c6857a299137f7ee79fea80e92",
+        "pending": "8f315d3120ab2f67d24ffc3b76f5c0899c1502fda63ec2f84f44124ce0f4572b"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 214,
+        "pending_baseline": null,
+        "cards": 250,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4143063,
+        "min_bytes": 4143063,
+        "max_bytes": 4143063,
+        "samples_bytes": [
+         4143063,
+         4143063
+        ]
+       },
+       "key_scenario": false
+      },
+      "participation": {
+       "n": 10,
+       "median_ms": 39.675,
+       "p95_ms": 55.128,
+       "min_ms": 35.355,
+       "max_ms": 55.128,
+       "mean_ms": 42.094,
+       "samples_ms": [
+        38.831,
+        47.528,
+        39.212,
+        47.184,
+        40.011,
+        41.462,
+        55.128,
+        36.886,
+        39.339,
+        35.355
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 6.964,
+        "p95_ms": 8.741,
+        "min_ms": 5.888,
+        "max_ms": 8.741,
+        "mean_ms": 7.123,
+        "samples_ms": [
+         7.851,
+         6.92,
+         6.196,
+         7.008,
+         5.888,
+         6.909,
+         8.741,
+         6.808,
+         7.081,
+         7.827
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 500,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 250,
+        "cards": 250,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "420cdbee4ab256e6813ef517af00cd802ae457ae698863e2a6af71378565eb44",
+        "versions": "cbe6db6fab729dd9da0101269d61951781aa08c6857a299137f7ee79fea80e92",
+        "pending": "0654159c7f61f17b85e46079818c4959c42a42bd2a10f7f55a10da8bc76ee3c1"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 213,
+        "pending_baseline": null,
+        "cards": 250,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4143044,
+        "min_bytes": 4143044,
+        "max_bytes": 4143044,
+        "samples_bytes": [
+         4143044,
+         4143044
+        ]
+       },
+       "key_scenario": false
+      },
+      "add": {
+       "n": 10,
+       "median_ms": 40.207,
+       "p95_ms": 57.294,
+       "min_ms": 36.217,
+       "max_ms": 57.294,
+       "mean_ms": 42.195,
+       "samples_ms": [
+        39.002,
+        36.217,
+        57.294,
+        44.369,
+        43.029,
+        38.628,
+        43.644,
+        39.355,
+        40.588,
+        39.825
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 6.843,
+        "p95_ms": 10.653,
+        "min_ms": 4.92,
+        "max_ms": 10.653,
+        "mean_ms": 7.248,
+        "samples_ms": [
+         6.774,
+         4.92,
+         10.653,
+         8.959,
+         6.087,
+         6.912,
+         7.937,
+         7.49,
+         6.005,
+         6.748
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 501,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 251,
+        "cards": 251,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "654c0296111c1f744171eb1fd28625248bacc2e297bb028173019d2d7aae5f0f",
+        "versions": "02c079d859c1420df62c7220f9dbf5344044574f0c8cebaa711339fba4a3a58c",
+        "pending": "d69b11fd8fbc007d1586aee4746e49e66020a144c2dca0f4a33e4d4239e364d6"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 214,
+        "pending_baseline": null,
+        "cards": 251,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4153498,
+        "min_bytes": 4153498,
+        "max_bytes": 4153498,
+        "samples_bytes": [
+         4153498,
+         4153498
+        ]
+       },
+       "key_scenario": false
+      },
+      "delete": {
+       "n": 10,
+       "median_ms": 36.797,
+       "p95_ms": 43.35,
+       "min_ms": 34.499,
+       "max_ms": 43.35,
+       "mean_ms": 37.591,
+       "samples_ms": [
+        37.5,
+        39.892,
+        36.094,
+        38.85,
+        35.59,
+        35.496,
+        35.783,
+        34.499,
+        43.35,
+        38.855
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 6.324,
+        "p95_ms": 7.825,
+        "min_ms": 5.001,
+        "max_ms": 7.825,
+        "mean_ms": 6.365,
+        "samples_ms": [
+         5.756,
+         6.953,
+         6.981,
+         5.957,
+         5.753,
+         6.872,
+         7.825,
+         5.858,
+         6.691,
+         5.001
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 500,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 249,
+        "cards": 250,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "420cdbee4ab256e6813ef517af00cd802ae457ae698863e2a6af71378565eb44",
+        "versions": "d1797881b9c1671cedccb5a89608bf5e5d0aaed018a0c248c3b1c2c6253ca616",
+        "pending": "1918a5bbe94188277796e03d5d8b862bb3d3a7cbef5347fd5eb57c50aedb1e64"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 213,
+        "pending_baseline": null,
+        "cards": 250,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4143036,
+        "min_bytes": 4143036,
+        "max_bytes": 4143036,
+        "samples_bytes": [
+         4143036,
+         4143036
+        ]
+       },
+       "key_scenario": false
+      },
+      "cas": {
+       "n": 10,
+       "median_ms": 51.0,
+       "p95_ms": 58.225,
+       "min_ms": 46.542,
+       "max_ms": 58.225,
+       "mean_ms": 51.535,
+       "samples_ms": [
+        53.056,
+        51.934,
+        50.962,
+        58.225,
+        51.038,
+        50.398,
+        54.345,
+        46.542,
+        48.702,
+        50.145
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 7.43,
+        "p95_ms": 8.955,
+        "min_ms": 5.919,
+        "max_ms": 8.955,
+        "mean_ms": 7.495,
+        "samples_ms": [
+         8.955,
+         6.91,
+         5.919,
+         8.913,
+         6.834,
+         7.852,
+         7.866,
+         6.839,
+         7.787,
+         7.073
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._apply_versions": 2,
+        "board._card_signature": 1500,
+        "board._remember_state": 2,
+        "board._state_version_snapshot": 6,
+        "board.normalize_state": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 4,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 250,
+        "cards": 250,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "420cdbee4ab256e6813ef517af00cd802ae457ae698863e2a6af71378565eb44",
+        "versions": "44267fe452fcf11b923e516847a4ff247418bd3f4d5f78dea71647a6ab00da00",
+        "pending": "7ae539be41da0ff176b776f18c430ac4fb8be10651ea05d5d8a46a0b0cb65d96"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 214,
+        "pending_baseline": null,
+        "cards": 250,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4894805,
+        "min_bytes": 4894776,
+        "max_bytes": 4894834,
+        "samples_bytes": [
+         4894776,
+         4894834
+        ]
+       },
+       "key_scenario": false
+      }
+     },
+     "api_cases": {
+      "move": {
+       "n": 10,
+       "median_ms": 46.79,
+       "p95_ms": 48.738,
+       "min_ms": 43.288,
+       "max_ms": 48.738,
+       "mean_ms": 46.386,
+       "samples_ms": [
+        46.434,
+        45.035,
+        45.531,
+        44.299,
+        47.146,
+        47.609,
+        48.738,
+        48.133,
+        43.288,
+        47.642
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 7.811,
+        "p95_ms": 8.949,
+        "min_ms": 6.829,
+        "max_ms": 8.949,
+        "mean_ms": 7.703,
+        "samples_ms": [
+         7.711,
+         6.829,
+         6.928,
+         8.065,
+         6.897,
+         7.919,
+         8.11,
+         8.949,
+         7.752,
+         7.87
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 500,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 250,
+        "cards": 250,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "420cdbee4ab256e6813ef517af00cd802ae457ae698863e2a6af71378565eb44",
+        "versions": "44267fe452fcf11b923e516847a4ff247418bd3f4d5f78dea71647a6ab00da00",
+        "pending": "cbe35b66645942a093244d1ab9a7c101a4306ec54a5842f977df8870ce6d52bd"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 214,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4159049,
+        "min_bytes": 4158940,
+        "max_bytes": 4159158,
+        "samples_bytes": [
+         4159158,
+         4158940
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "edit": {
+       "n": 10,
+       "median_ms": 41.312,
+       "p95_ms": 49.287,
+       "min_ms": 37.331,
+       "max_ms": 49.287,
+       "mean_ms": 41.981,
+       "samples_ms": [
+        39.459,
+        40.701,
+        37.554,
+        37.331,
+        41.589,
+        49.287,
+        41.035,
+        45.863,
+        41.659,
+        45.337
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 6.607,
+        "p95_ms": 8.063,
+        "min_ms": 5.843,
+        "max_ms": 8.063,
+        "mean_ms": 6.667,
+        "samples_ms": [
+         8.063,
+         5.861,
+         5.843,
+         5.938,
+         7.127,
+         6.482,
+         6.733,
+         6.89,
+         5.859,
+         7.878
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 500,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 250,
+        "cards": 250,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "428f2dadb6555c9dd64a9ea92962dcf47e27da664e4a60f6318d38a861f67445",
+        "versions": "cbe6db6fab729dd9da0101269d61951781aa08c6857a299137f7ee79fea80e92",
+        "pending": "ce751651d347208afab67d5be23d0dc0bacd4ce1635d6d496355a0ad5b4c1b4c"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 214,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4159097,
+        "min_bytes": 4159017,
+        "max_bytes": 4159177,
+        "samples_bytes": [
+         4159017,
+         4159177
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "participation": {
+       "n": 10,
+       "median_ms": 39.51,
+       "p95_ms": 44.471,
+       "min_ms": 36.923,
+       "max_ms": 44.471,
+       "mean_ms": 40.106,
+       "samples_ms": [
+        44.471,
+        43.596,
+        38.156,
+        40.189,
+        37.256,
+        39.526,
+        39.493,
+        38.019,
+        36.923,
+        43.429
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 6.017,
+        "p95_ms": 6.944,
+        "min_ms": 5.062,
+        "max_ms": 6.944,
+        "mean_ms": 6.159,
+        "samples_ms": [
+         6.82,
+         6.849,
+         5.062,
+         6.056,
+         5.977,
+         5.915,
+         5.931,
+         5.964,
+         6.072,
+         6.944
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 500,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 250,
+        "cards": 250,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "420cdbee4ab256e6813ef517af00cd802ae457ae698863e2a6af71378565eb44",
+        "versions": "cbe6db6fab729dd9da0101269d61951781aa08c6857a299137f7ee79fea80e92",
+        "pending": "995986476eb6b6ace87ebf47aa1dd0a785d86fcc4967a154b744ce92f350fc09"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 213,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4158998,
+        "min_bytes": 4158998,
+        "max_bytes": 4158998,
+        "samples_bytes": [
+         4158998,
+         4158998
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "add": {
+       "n": 10,
+       "median_ms": 44.909,
+       "p95_ms": 48.096,
+       "min_ms": 40.638,
+       "max_ms": 48.096,
+       "mean_ms": 44.908,
+       "samples_ms": [
+        44.949,
+        45.246,
+        44.426,
+        40.638,
+        48.096,
+        43.026,
+        47.647,
+        47.124,
+        44.87,
+        43.055
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 8.828,
+        "p95_ms": 9.967,
+        "min_ms": 6.798,
+        "max_ms": 9.967,
+        "mean_ms": 8.382,
+        "samples_ms": [
+         9.967,
+         8.823,
+         8.952,
+         8.833,
+         7.828,
+         6.798,
+         8.904,
+         8.892,
+         6.992,
+         7.833
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 501,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 251,
+        "cards": 251,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "654c0296111c1f744171eb1fd28625248bacc2e297bb028173019d2d7aae5f0f",
+        "versions": "02c079d859c1420df62c7220f9dbf5344044574f0c8cebaa711339fba4a3a58c",
+        "pending": "cc57f4e8df57f8e5070afbb42fd2daa6aa5516bcf0ef56459fa190c752a43316"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 214,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4169452,
+        "min_bytes": 4169452,
+        "max_bytes": 4169452,
+        "samples_bytes": [
+         4169452,
+         4169452
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "delete": {
+       "n": 10,
+       "median_ms": 43.575,
+       "p95_ms": 50.44,
+       "min_ms": 38.084,
+       "max_ms": 50.44,
+       "mean_ms": 43.971,
+       "samples_ms": [
+        42.389,
+        43.987,
+        50.44,
+        41.984,
+        42.935,
+        44.653,
+        47.78,
+        38.084,
+        43.162,
+        44.292
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 7.377,
+        "p95_ms": 8.885,
+        "min_ms": 4.848,
+        "max_ms": 8.885,
+        "mean_ms": 7.27,
+        "samples_ms": [
+         7.007,
+         5.817,
+         8.726,
+         7.746,
+         6.893,
+         7.827,
+         8.885,
+         6.87,
+         4.848,
+         8.076
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 500,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 249,
+        "cards": 250,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "420cdbee4ab256e6813ef517af00cd802ae457ae698863e2a6af71378565eb44",
+        "versions": "d1797881b9c1671cedccb5a89608bf5e5d0aaed018a0c248c3b1c2c6253ca616",
+        "pending": "6884b864d1ec46d2152449902ca2007f47e90f159910ef80a55a763335a642f7"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 213,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4158990,
+        "min_bytes": 4158990,
+        "max_bytes": 4158990,
+        "samples_bytes": [
+         4158990,
+         4158990
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "after_submit": {
+       "n": 10,
+       "median_ms": 40.248,
+       "p95_ms": 50.606,
+       "min_ms": 35.13,
+       "max_ms": 50.606,
+       "mean_ms": 41.562,
+       "samples_ms": [
+        40.128,
+        44.119,
+        37.622,
+        35.13,
+        38.241,
+        44.365,
+        40.368,
+        40.12,
+        50.606,
+        44.917
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 6.935,
+        "p95_ms": 9.987,
+        "min_ms": 5.88,
+        "max_ms": 9.987,
+        "mean_ms": 7.364,
+        "samples_ms": [
+         6.954,
+         6.917,
+         5.88,
+         5.915,
+         7.618,
+         9.987,
+         7.764,
+         5.966,
+         9.817,
+         6.825
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 500,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 250,
+        "cards": 250,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "2b2fab08ec0e14dd0861064995308b56b35648c4d9d9540c4c84cb3fc4619d7b",
+        "versions": "cbe6db6fab729dd9da0101269d61951781aa08c6857a299137f7ee79fea80e92",
+        "pending": "ee271b8873a4ace60132753c35d6492e02364059db362b5cac1fbd254fa1197e"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 214,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4159117,
+        "min_bytes": 4159037,
+        "max_bytes": 4159197,
+        "samples_bytes": [
+         4159197,
+         4159037
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      }
+     },
+     "plain": {
+      "state_chars": 251684,
+      "state_bytes": 540434,
+      "db_bytes": 2396160,
+      "pending_expressions": 214
+     },
+     "after_submit": {
+      "base": {
+       "baseline_seq": 1,
+       "db_bytes": 2936832
+      },
+      "case": {
+       "n": 10,
+       "median_ms": 42.028,
+       "p95_ms": 49.774,
+       "min_ms": 33.371,
+       "max_ms": 49.774,
+       "mean_ms": 41.627,
+       "samples_ms": [
+        42.237,
+        44.749,
+        43.908,
+        49.774,
+        41.818,
+        39.252,
+        39.442,
+        37.803,
+        33.371,
+        43.918
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 10.175,
+        "p95_ms": 15.548,
+        "min_ms": 7.837,
+        "max_ms": 15.548,
+        "mean_ms": 10.282,
+        "samples_ms": [
+         7.837,
+         10.953,
+         11.056,
+         15.548,
+         11.194,
+         10.14,
+         8.915,
+         9.081,
+         7.885,
+         10.209
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 500,
+        "board._remember_state": 1,
+        "board._state_version_snapshot": 2,
+        "models.loads": 2,
+        "models.sanitize_board_state": 2,
+        "models.selectable_cards": 2,
+        "models.selectable_ids": 1,
+        "models.visible_group_ids": 3,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": 1,
+        "pending_baseline_ok": true,
+        "live_cards": 250,
+        "cards": 250,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "2b2fab08ec0e14dd0861064995308b56b35648c4d9d9540c4c84cb3fc4619d7b",
+        "versions": "2321b9ee1ba207147e504360177d4144f0ec0a2b21b9073b6551d8e0b8554866",
+        "pending": "420a99308cedf3c7e3a7d3a0a8f93a2fdb7677627c1951cb8cd22c7c471d15b0"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 1,
+        "pending_baseline": 1,
+        "cards": 250,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4143054,
+        "min_bytes": 4143025,
+        "max_bytes": 4143083,
+        "samples_bytes": [
+         4143025,
+         4143083
+        ]
+       },
+       "key_scenario": false
+      }
+     },
+     "mixed": {
+      "cards": 250,
+      "groups": 50,
+      "links": 269,
+      "state_chars": 274205,
+      "state_bytes": 488327,
+      "db_bytes": 2334720,
+      "cases": {
+       "move": {
+        "n": 10,
+        "median_ms": 58.481,
+        "p95_ms": 81.155,
+        "min_ms": 53.83,
+        "max_ms": 81.155,
+        "mean_ms": 62.294,
+        "samples_ms": [
+         59.003,
+         53.83,
+         57.815,
+         57.479,
+         57.959,
+         81.155,
+         66.326,
+         70.23,
+         55.668,
+         63.479
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+        "pending_refresh_ms": {
+         "n": 10,
+         "median_ms": 13.855,
+         "p95_ms": 32.799,
+         "min_ms": 11.879,
+         "max_ms": 32.799,
+         "mean_ms": 15.441,
+         "samples_ms": [
+          12.024,
+          12.126,
+          12.782,
+          14.437,
+          13.837,
+          32.799,
+          14.793,
+          11.879,
+          13.873,
+          15.857
+         ],
+         "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+        },
+        "sql": {
+         "begin": 1,
+         "board_state_reads": 2,
+         "board_state_writes": 1,
+         "commit": 1,
+         "delete": 1,
+         "insert": 8,
+         "pending_writes": 1,
+         "select": 6,
+         "snapshot_writes": 1,
+         "update": 1
+        },
+        "counters": {
+         "board._card_signature": 500,
+         "board._group_signature": 100,
+         "board._link_signature": 538,
+         "board._state_version_snapshot": 2,
+         "models.loads": 1,
+         "models.sanitize_board_state": 1,
+         "models.selectable_cards": 2,
+         "models.selectable_ids": 1,
+         "models.visible_group_ids": 2,
+         "models.visible_links": 1,
+         "submission.diff_states": 1,
+         "submission.last_success_baseline": 1,
+         "submission.project_baseline": 1,
+         "submission.project_snapshot": 1
+        },
+        "consistency": {
+         "ok": true,
+         "seq_delta_ok": true,
+         "db_seq_ok": true,
+         "state_seq_ok": true,
+         "db_state_seq_ok": true,
+         "pending_written_ok": true,
+         "pending_baseline": null,
+         "pending_baseline_ok": true,
+         "live_cards": 250,
+         "cards": 250,
+         "groups": 50,
+         "links": 269,
+         "effect_ok": true,
+         "all_ok": true
+        },
+        "consistency_all_ok": true,
+        "digest": {
+         "content": "54c1439296f72d4cceb54dc3293c4a04eb561382fc3dc7a9454a40e10b9838d0",
+         "versions": "c97059dd65c1fbee0eca104867896513b682bee5b9916531a544e91cc7c9ed76",
+         "pending": "7df0d91c35cc0c45ddf360f6150a91bbbc0417aff372221cf85e303a2d306692"
+        },
+        "digest_stable": false,
+        "result": {
+         "seq_delta": 1,
+         "pending_expressions": 461,
+         "pending_baseline": null,
+         "cards": 250,
+         "groups": 50,
+         "links": 269
+        },
+        "peak_memory": {
+         "n": 2,
+         "median_bytes": 4776879,
+         "min_bytes": 4776879,
+         "max_bytes": 4776879,
+         "samples_bytes": [
+          4776879,
+          4776879
+         ]
+        },
+        "key_scenario": false
+       }
+      },
+      "api_move": {
+       "n": 10,
+       "median_ms": 56.829,
+       "p95_ms": 79.322,
+       "min_ms": 51.682,
+       "max_ms": 79.322,
+       "mean_ms": 60.537,
+       "samples_ms": [
+        63.74,
+        55.043,
+        69.019,
+        57.211,
+        62.332,
+        79.322,
+        56.312,
+        51.682,
+        56.447,
+        54.266
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 11.905,
+        "p95_ms": 14.018,
+        "min_ms": 9.92,
+        "max_ms": 14.018,
+        "mean_ms": 12.014,
+        "samples_ms": [
+         14.018,
+         10.694,
+         13.887,
+         10.004,
+         13.908,
+         12.938,
+         10.041,
+         9.92,
+         13.857,
+         10.871
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 500,
+        "board._group_signature": 100,
+        "board._link_signature": 538,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 2,
+        "models.selectable_ids": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 250,
+        "cards": 250,
+        "groups": 50,
+        "links": 269,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "54c1439296f72d4cceb54dc3293c4a04eb561382fc3dc7a9454a40e10b9838d0",
+        "versions": "c97059dd65c1fbee0eca104867896513b682bee5b9916531a544e91cc7c9ed76",
+        "pending": "70ba4dd73a5693b4442a03f00d92c6ddedb0a82b81333671296d580f3324f07d"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 461,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 4792884,
+        "min_bytes": 4792775,
+        "max_bytes": 4792993,
+        "samples_bytes": [
+         4792775,
+         4792993
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      }
+     }
+    },
+    "500": {
+     "cards": 500,
+     "cases": {
+      "move": {
+       "n": 10,
+       "median_ms": 65.813,
+       "p95_ms": 72.315,
+       "min_ms": 59.009,
+       "max_ms": 72.315,
+       "mean_ms": 65.874,
+       "samples_ms": [
+        67.321,
+        61.636,
+        65.657,
+        72.315,
+        65.969,
+        59.009,
+        65.203,
+        69.185,
+        69.839,
+        62.606
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 10.929,
+        "p95_ms": 12.793,
+        "min_ms": 8.887,
+        "max_ms": 12.793,
+        "mean_ms": 10.78,
+        "samples_ms": [
+         8.887,
+         9.073,
+         12.57,
+         11.879,
+         10.929,
+         10.019,
+         11.825,
+         12.793,
+         10.929,
+         8.897
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 1000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 500,
+        "cards": 500,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "1cbcc19be9771c04c27c142a0cf5ee2bfba5ea600c4beee938223cfb0c9c6e17",
+        "versions": "1fed754fbf0c3497e4f7063dded3cf2736c0b600a06d2648ed3a4976f7b7fa2b",
+        "pending": "fa40946527895376e2ccdbc476570ec3a3814a0629f1f04f9ddbc6cf12378a80"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 428,
+        "pending_baseline": null,
+        "cards": 500,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 8262431,
+        "min_bytes": 8262402,
+        "max_bytes": 8262460,
+        "samples_bytes": [
+         8262402,
+         8262460
+        ]
+       },
+       "key_scenario": false
+      },
+      "edit": {
+       "n": 10,
+       "median_ms": 68.595,
+       "p95_ms": 82.035,
+       "min_ms": 57.179,
+       "max_ms": 82.035,
+       "mean_ms": 67.737,
+       "samples_ms": [
+        64.566,
+        66.728,
+        70.6,
+        73.025,
+        82.035,
+        70.463,
+        57.184,
+        57.179,
+        61.548,
+        74.037
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 9.876,
+        "p95_ms": 13.209,
+        "min_ms": 8.904,
+        "max_ms": 13.209,
+        "mean_ms": 10.527,
+        "samples_ms": [
+         9.822,
+         9.855,
+         11.888,
+         12.812,
+         9.188,
+         9.897,
+         8.904,
+         9.706,
+         9.992,
+         13.209
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 1000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 500,
+        "cards": 500,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "55b18224f4d1fe969b2302cc0c400fbbfc4e76027d2fd38c8d26ac42aa80f208",
+        "versions": "031036bb8ee5204e5f6b036050f470ca429d7b0ff95624e6706a6b0e37a3e7b2",
+        "pending": "9708355d410cdb6b0608e6c673fa9b16b1b9dc91c092e2a9964de4cce3e1448b"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 428,
+        "pending_baseline": null,
+        "cards": 500,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 8262247,
+        "min_bytes": 8262247,
+        "max_bytes": 8262247,
+        "samples_bytes": [
+         8262247,
+         8262247
+        ]
+       },
+       "key_scenario": false
+      },
+      "participation": {
+       "n": 10,
+       "median_ms": 67.996,
+       "p95_ms": 91.475,
+       "min_ms": 64.094,
+       "max_ms": 91.475,
+       "mean_ms": 70.946,
+       "samples_ms": [
+        64.635,
+        66.106,
+        68.662,
+        78.765,
+        91.475,
+        66.006,
+        64.094,
+        67.786,
+        68.207,
+        73.728
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 11.358,
+        "p95_ms": 12.943,
+        "min_ms": 7.866,
+        "max_ms": 12.943,
+        "mean_ms": 11.058,
+        "samples_ms": [
+         9.814,
+         8.895,
+         12.911,
+         12.943,
+         12.797,
+         7.866,
+         9.87,
+         10.156,
+         12.56,
+         12.771
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 1000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 500,
+        "cards": 500,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "1cbcc19be9771c04c27c142a0cf5ee2bfba5ea600c4beee938223cfb0c9c6e17",
+        "versions": "031036bb8ee5204e5f6b036050f470ca429d7b0ff95624e6706a6b0e37a3e7b2",
+        "pending": "92e5acf107798543d7e1a38767b2f460787801854a2be4b73642f87a1274f3e9"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 427,
+        "pending_baseline": null,
+        "cards": 500,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 8262460,
+        "min_bytes": 8262460,
+        "max_bytes": 8262460,
+        "samples_bytes": [
+         8262460,
+         8262460
+        ]
+       },
+       "key_scenario": false
+      },
+      "add": {
+       "n": 10,
+       "median_ms": 70.839,
+       "p95_ms": 77.508,
+       "min_ms": 63.105,
+       "max_ms": 77.508,
+       "mean_ms": 70.578,
+       "samples_ms": [
+        77.508,
+        70.058,
+        71.608,
+        66.772,
+        72.033,
+        63.105,
+        69.097,
+        72.567,
+        72.961,
+        70.069
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 12.331,
+        "p95_ms": 13.568,
+        "min_ms": 8.906,
+        "max_ms": 13.568,
+        "mean_ms": 11.82,
+        "samples_ms": [
+         12.957,
+         9.998,
+         12.854,
+         11.865,
+         13.568,
+         11.618,
+         10.838,
+         12.797,
+         12.804,
+         8.906
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 1001,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 501,
+        "cards": 501,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "f53e8fbf04e67e7c21f20135443a3f9b820f81aa06ff8102a4ba51ca0df22485",
+        "versions": "7a87b5d065bcaa1ff582ece71ee1bb383cbd42cd1d519bb126de5d89239c438b",
+        "pending": "ebaf71fd920e8cfcc402da27ef909a9a770863b31131d881dee1d30f7efa02c9"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 428,
+        "pending_baseline": null,
+        "cards": 501,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 8272682,
+        "min_bytes": 8272682,
+        "max_bytes": 8272682,
+        "samples_bytes": [
+         8272682,
+         8272682
+        ]
+       },
+       "key_scenario": false
+      },
+      "delete": {
+       "n": 10,
+       "median_ms": 70.854,
+       "p95_ms": 92.798,
+       "min_ms": 60.878,
+       "max_ms": 92.798,
+       "mean_ms": 73.218,
+       "samples_ms": [
+        69.787,
+        71.326,
+        69.146,
+        74.315,
+        92.798,
+        74.199,
+        70.382,
+        79.977,
+        69.376,
+        60.878
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 10.919,
+        "p95_ms": 12.921,
+        "min_ms": 9.831,
+        "max_ms": 12.921,
+        "mean_ms": 11.388,
+        "samples_ms": [
+         9.831,
+         10.761,
+         12.159,
+         9.963,
+         10.947,
+         12.921,
+         12.887,
+         12.809,
+         10.71,
+         10.892
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 1000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 499,
+        "cards": 500,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "1cbcc19be9771c04c27c142a0cf5ee2bfba5ea600c4beee938223cfb0c9c6e17",
+        "versions": "8a4593324c56fa141482591d2582e7c39917997880bdf53b5c0f190d0adfe5c3",
+        "pending": "b53dfd1f1136f28753e6b8a9d48679a8285f8ead481cdf68b3c8ce094011b506"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 427,
+        "pending_baseline": null,
+        "cards": 500,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 8262220,
+        "min_bytes": 8262220,
+        "max_bytes": 8262220,
+        "samples_bytes": [
+         8262220,
+         8262220
+        ]
+       },
+       "key_scenario": false
+      },
+      "cas": {
+       "n": 10,
+       "median_ms": 94.363,
+       "p95_ms": 99.184,
+       "min_ms": 85.1,
+       "max_ms": 99.184,
+       "mean_ms": 93.479,
+       "samples_ms": [
+        94.499,
+        94.693,
+        94.227,
+        87.882,
+        97.147,
+        95.487,
+        85.1,
+        99.184,
+        92.549,
+        94.022
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 11.083,
+        "p95_ms": 13.823,
+        "min_ms": 8.944,
+        "max_ms": 13.823,
+        "mean_ms": 11.316,
+        "samples_ms": [
+         10.916,
+         10.92,
+         12.881,
+         11.873,
+         9.889,
+         11.796,
+         8.944,
+         13.823,
+         10.869,
+         11.246
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._apply_versions": 2,
+        "board._card_signature": 3000,
+        "board._remember_state": 2,
+        "board._state_version_snapshot": 6,
+        "board.normalize_state": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 4,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 500,
+        "cards": 500,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "1cbcc19be9771c04c27c142a0cf5ee2bfba5ea600c4beee938223cfb0c9c6e17",
+        "versions": "1fed754fbf0c3497e4f7063dded3cf2736c0b600a06d2648ed3a4976f7b7fa2b",
+        "pending": "57aa41f752dd363e8280a4d9f843989fb3db8617b28c56bada77f134958917fe"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 428,
+        "pending_baseline": null,
+        "cards": 500,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 9763704,
+        "min_bytes": 9763704,
+        "max_bytes": 9763704,
+        "samples_bytes": [
+         9763704,
+         9763704
+        ]
+       },
+       "key_scenario": false
+      }
+     },
+     "api_cases": {
+      "move": {
+       "n": 10,
+       "median_ms": 78.439,
+       "p95_ms": 81.83,
+       "min_ms": 70.658,
+       "max_ms": 81.83,
+       "mean_ms": 77.268,
+       "samples_ms": [
+        79.706,
+        77.171,
+        76.1,
+        81.83,
+        80.925,
+        70.658,
+        80.649,
+        70.834,
+        74.126,
+        80.682
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 11.401,
+        "p95_ms": 12.913,
+        "min_ms": 9.799,
+        "max_ms": 12.913,
+        "mean_ms": 11.498,
+        "samples_ms": [
+         12.913,
+         9.799,
+         11.842,
+         12.558,
+         12.793,
+         10.859,
+         10.519,
+         10.959,
+         9.916,
+         12.826
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 1000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 500,
+        "cards": 500,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "1cbcc19be9771c04c27c142a0cf5ee2bfba5ea600c4beee938223cfb0c9c6e17",
+        "versions": "1fed754fbf0c3497e4f7063dded3cf2736c0b600a06d2648ed3a4976f7b7fa2b",
+        "pending": "5a95894a21ad331e7b7af61512ad25b4fa13a831f63c91b6ca68605b7a0a857f"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 428,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 8278182,
+        "min_bytes": 8278182,
+        "max_bytes": 8278182,
+        "samples_bytes": [
+         8278182,
+         8278182
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "edit": {
+       "n": 10,
+       "median_ms": 75.212,
+       "p95_ms": 80.806,
+       "min_ms": 68.319,
+       "max_ms": 80.806,
+       "mean_ms": 75.032,
+       "samples_ms": [
+        72.758,
+        80.806,
+        68.319,
+        75.75,
+        74.674,
+        78.31,
+        78.705,
+        78.871,
+        70.717,
+        71.412
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 10.835,
+        "p95_ms": 13.992,
+        "min_ms": 8.967,
+        "max_ms": 13.992,
+        "mean_ms": 11.257,
+        "samples_ms": [
+         10.849,
+         13.992,
+         8.967,
+         10.784,
+         10.769,
+         12.784,
+         10.82,
+         11.946,
+         10.787,
+         10.871
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 1000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 500,
+        "cards": 500,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "55b18224f4d1fe969b2302cc0c400fbbfc4e76027d2fd38c8d26ac42aa80f208",
+        "versions": "031036bb8ee5204e5f6b036050f470ca429d7b0ff95624e6706a6b0e37a3e7b2",
+        "pending": "e1f5972c90cfa180602e70796a02ad98a9ab9a296e10e1af4eef082976b94007"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 428,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 8278404,
+        "min_bytes": 8278375,
+        "max_bytes": 8278433,
+        "samples_bytes": [
+         8278375,
+         8278433
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "participation": {
+       "n": 10,
+       "median_ms": 72.514,
+       "p95_ms": 82.051,
+       "min_ms": 66.823,
+       "max_ms": 82.051,
+       "mean_ms": 73.656,
+       "samples_ms": [
+        80.056,
+        67.806,
+        68.404,
+        72.384,
+        70.32,
+        82.051,
+        78.135,
+        77.933,
+        72.645,
+        66.823
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 11.771,
+        "p95_ms": 12.872,
+        "min_ms": 9.873,
+        "max_ms": 12.872,
+        "mean_ms": 11.507,
+        "samples_ms": [
+         12.766,
+         9.873,
+         10.891,
+         11.844,
+         10.779,
+         12.872,
+         11.82,
+         11.807,
+         11.736,
+         10.685
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 1000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 500,
+        "cards": 500,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "1cbcc19be9771c04c27c142a0cf5ee2bfba5ea600c4beee938223cfb0c9c6e17",
+        "versions": "031036bb8ee5204e5f6b036050f470ca429d7b0ff95624e6706a6b0e37a3e7b2",
+        "pending": "c3c0f004966c38e64dfa548eec57f794d7840bab9a7a1c3ef3b58018d772b569"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 427,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 8278298,
+        "min_bytes": 8278182,
+        "max_bytes": 8278414,
+        "samples_bytes": [
+         8278182,
+         8278414
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "add": {
+       "n": 10,
+       "median_ms": 67.267,
+       "p95_ms": 87.484,
+       "min_ms": 65.247,
+       "max_ms": 87.484,
+       "mean_ms": 69.314,
+       "samples_ms": [
+        67.04,
+        65.881,
+        69.2,
+        65.247,
+        87.484,
+        68.404,
+        69.581,
+        66.236,
+        67.494,
+        66.57
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 8.929,
+        "p95_ms": 9.962,
+        "min_ms": 8.101,
+        "max_ms": 9.962,
+        "mean_ms": 9.034,
+        "samples_ms": [
+         8.881,
+         9.063,
+         8.699,
+         9.925,
+         8.101,
+         9.962,
+         8.932,
+         8.982,
+         8.926,
+         8.865
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 1001,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 501,
+        "cards": 501,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "f53e8fbf04e67e7c21f20135443a3f9b820f81aa06ff8102a4ba51ca0df22485",
+        "versions": "7a87b5d065bcaa1ff582ece71ee1bb383cbd42cd1d519bb126de5d89239c438b",
+        "pending": "af7da34b1ed500e7b11ff9ca1a012f7d9509c1c58571f76fba9427a2a3129fb8"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 428,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 8288948,
+        "min_bytes": 8288868,
+        "max_bytes": 8289028,
+        "samples_bytes": [
+         8289028,
+         8288868
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "delete": {
+       "n": 10,
+       "median_ms": 69.555,
+       "p95_ms": 75.807,
+       "min_ms": 65.086,
+       "max_ms": 75.807,
+       "mean_ms": 69.705,
+       "samples_ms": [
+        67.109,
+        72.891,
+        65.086,
+        69.543,
+        72.807,
+        66.064,
+        68.107,
+        75.807,
+        70.066,
+        69.567
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 9.809,
+        "p95_ms": 10.978,
+        "min_ms": 9.001,
+        "max_ms": 10.978,
+        "mean_ms": 9.887,
+        "samples_ms": [
+         9.088,
+         10.777,
+         9.007,
+         10.978,
+         9.861,
+         9.001,
+         9.739,
+         9.758,
+         10.763,
+         9.899
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 1000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 499,
+        "cards": 500,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "1cbcc19be9771c04c27c142a0cf5ee2bfba5ea600c4beee938223cfb0c9c6e17",
+        "versions": "8a4593324c56fa141482591d2582e7c39917997880bdf53b5c0f190d0adfe5c3",
+        "pending": "adb050e2e96f34ba1c6f05affe73fd32585f50bbeb3b367c4c5e417154860900"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 427,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 8278457,
+        "min_bytes": 8278406,
+        "max_bytes": 8278508,
+        "samples_bytes": [
+         8278406,
+         8278508
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "after_submit": {
+       "n": 10,
+       "median_ms": 74.832,
+       "p95_ms": 92.418,
+       "min_ms": 69.36,
+       "max_ms": 92.418,
+       "mean_ms": 77.101,
+       "samples_ms": [
+        73.892,
+        69.749,
+        82.616,
+        75.672,
+        71.093,
+        69.36,
+        80.545,
+        81.674,
+        92.418,
+        73.993
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 11.848,
+        "p95_ms": 15.883,
+        "min_ms": 7.95,
+        "max_ms": 15.883,
+        "mean_ms": 11.805,
+        "samples_ms": [
+         10.872,
+         11.974,
+         12.887,
+         11.861,
+         11.835,
+         7.95,
+         11.041,
+         13.85,
+         15.883,
+         9.901
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 1000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 500,
+        "cards": 500,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "d414ac5302f827bd1837bb82459b9b4f03aa4ba850db114f7a40f1f8030e7dae",
+        "versions": "031036bb8ee5204e5f6b036050f470ca429d7b0ff95624e6706a6b0e37a3e7b2",
+        "pending": "ff5e3d4c73096ca6efc33a04940c2f6fc74debee379fc5df81159b4daf6e6ab9"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 428,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 8278424,
+        "min_bytes": 8278395,
+        "max_bytes": 8278453,
+        "samples_bytes": [
+         8278453,
+         8278395
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      }
+     },
+     "plain": {
+      "state_chars": 503362,
+      "state_bytes": 1080862,
+      "db_bytes": 3649536,
+      "pending_expressions": 428
+     },
+     "after_submit": {
+      "base": {
+       "baseline_seq": 1,
+       "db_bytes": 4730880
+      },
+      "case": {
+       "n": 10,
+       "median_ms": 82.978,
+       "p95_ms": 113.493,
+       "min_ms": 74.011,
+       "max_ms": 113.493,
+       "mean_ms": 85.716,
+       "samples_ms": [
+        84.871,
+        85.585,
+        113.493,
+        82.263,
+        83.693,
+        74.011,
+        80.142,
+        80.499,
+        97.19,
+        75.415
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 18.259,
+        "p95_ms": 47.134,
+        "min_ms": 17.093,
+        "max_ms": 47.134,
+        "mean_ms": 22.929,
+        "samples_ms": [
+         18.401,
+         21.307,
+         47.134,
+         19.014,
+         18.118,
+         18.047,
+         17.094,
+         17.179,
+         35.903,
+         17.093
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 1000,
+        "board._remember_state": 1,
+        "board._state_version_snapshot": 2,
+        "models.loads": 2,
+        "models.sanitize_board_state": 2,
+        "models.selectable_cards": 2,
+        "models.selectable_ids": 1,
+        "models.visible_group_ids": 3,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": 1,
+        "pending_baseline_ok": true,
+        "live_cards": 500,
+        "cards": 500,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "d414ac5302f827bd1837bb82459b9b4f03aa4ba850db114f7a40f1f8030e7dae",
+        "versions": "27cec9a41339ecdb11665db4eb1dba4f98a0453e8d301a149998ff1b9535a9ff",
+        "pending": "e2ec24d37fcc0c216f6f239dda28a230aeef51bc18cf3a869215430523246272"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 1,
+        "pending_baseline": 1,
+        "cards": 500,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 8262507,
+        "min_bytes": 8262507,
+        "max_bytes": 8262507,
+        "samples_bytes": [
+         8262507,
+         8262507
+        ]
+       },
+       "key_scenario": false
+      }
+     },
+     "mixed": {
+      "cards": 500,
+      "groups": 100,
+      "links": 519,
+      "state_chars": 544247,
+      "state_bytes": 972219,
+      "db_bytes": 3514368,
+      "cases": {
+       "move": {
+        "n": 10,
+        "median_ms": 100.065,
+        "p95_ms": 119.882,
+        "min_ms": 96.335,
+        "max_ms": 119.882,
+        "mean_ms": 103.032,
+        "samples_ms": [
+         99.882,
+         96.871,
+         99.623,
+         101.641,
+         115.927,
+         98.34,
+         100.247,
+         101.575,
+         119.882,
+         96.335
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+        "pending_refresh_ms": {
+         "n": 10,
+         "median_ms": 19.736,
+         "p95_ms": 21.984,
+         "min_ms": 17.75,
+         "max_ms": 21.984,
+         "mean_ms": 19.751,
+         "samples_ms": [
+          20.895,
+          17.75,
+          17.9,
+          21.861,
+          18.86,
+          21.984,
+          19.59,
+          19.91,
+          18.876,
+          19.881
+         ],
+         "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+        },
+        "sql": {
+         "begin": 1,
+         "board_state_reads": 2,
+         "board_state_writes": 1,
+         "commit": 1,
+         "delete": 1,
+         "insert": 8,
+         "pending_writes": 1,
+         "select": 6,
+         "snapshot_writes": 1,
+         "update": 1
+        },
+        "counters": {
+         "board._card_signature": 1000,
+         "board._group_signature": 200,
+         "board._link_signature": 1038,
+         "board._state_version_snapshot": 2,
+         "models.loads": 1,
+         "models.sanitize_board_state": 1,
+         "models.selectable_cards": 2,
+         "models.selectable_ids": 1,
+         "models.visible_group_ids": 2,
+         "models.visible_links": 1,
+         "submission.diff_states": 1,
+         "submission.last_success_baseline": 1,
+         "submission.project_baseline": 1,
+         "submission.project_snapshot": 1
+        },
+        "consistency": {
+         "ok": true,
+         "seq_delta_ok": true,
+         "db_seq_ok": true,
+         "state_seq_ok": true,
+         "db_state_seq_ok": true,
+         "pending_written_ok": true,
+         "pending_baseline": null,
+         "pending_baseline_ok": true,
+         "live_cards": 500,
+         "cards": 500,
+         "groups": 100,
+         "links": 519,
+         "effect_ok": true,
+         "all_ok": true
+        },
+        "consistency_all_ok": true,
+        "digest": {
+         "content": "6ce8db9e03f0635b6154fd6f4d8520002e6359df30fe5552a2fd72dd9aa2bd08",
+         "versions": "74e4dedb6648a68770955dd7892d6cb265e750b7bac818cb4ebc6fe454910048",
+         "pending": "99cadf407448d241932fa470d385d72d0dcb220746797fcbfeb534fac9f3c7a2"
+        },
+        "digest_stable": false,
+        "result": {
+         "seq_delta": 1,
+         "pending_expressions": 903,
+         "pending_baseline": null,
+         "cards": 500,
+         "groups": 100,
+         "links": 519
+        },
+        "peak_memory": {
+         "n": 2,
+         "median_bytes": 9390852,
+         "min_bytes": 9390852,
+         "max_bytes": 9390852,
+         "samples_bytes": [
+          9390852,
+          9390852
+         ]
+        },
+        "key_scenario": false
+       }
+      },
+      "api_move": {
+       "n": 10,
+       "median_ms": 106.339,
+       "p95_ms": 134.963,
+       "min_ms": 98.302,
+       "max_ms": 134.963,
+       "mean_ms": 109.783,
+       "samples_ms": [
+        99.704,
+        116.581,
+        106.489,
+        103.593,
+        134.963,
+        112.081,
+        101.919,
+        118.008,
+        98.302,
+        106.189
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 20.556,
+        "p95_ms": 21.778,
+        "min_ms": 17.575,
+        "max_ms": 21.778,
+        "mean_ms": 20.222,
+        "samples_ms": [
+         20.857,
+         21.778,
+         19.917,
+         17.575,
+         20.442,
+         18.671,
+         19.787,
+         20.671,
+         21.753,
+         20.765
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 1000,
+        "board._group_signature": 200,
+        "board._link_signature": 1038,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 2,
+        "models.selectable_ids": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 500,
+        "cards": 500,
+        "groups": 100,
+        "links": 519,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "6ce8db9e03f0635b6154fd6f4d8520002e6359df30fe5552a2fd72dd9aa2bd08",
+        "versions": "74e4dedb6648a68770955dd7892d6cb265e750b7bac818cb4ebc6fe454910048",
+        "pending": "a4762c3cd8caaca8679f65754a56798844a38cc8037e2a3123e09acfa415efa3"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 903,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 9406777,
+        "min_bytes": 9406748,
+        "max_bytes": 9406806,
+        "samples_bytes": [
+         9406806,
+         9406748
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      }
+     }
+    },
+    "1000": {
+     "cards": 1000,
+     "cases": {
+      "move": {
+       "n": 20,
+       "median_ms": 186.525,
+       "p95_ms": 200.613,
+       "min_ms": 177.161,
+       "max_ms": 208.359,
+       "mean_ms": 188.553,
+       "samples_ms": [
+        183.238,
+        186.61,
+        184.732,
+        184.147,
+        189.727,
+        190.711,
+        183.542,
+        196.88,
+        186.44,
+        190.44,
+        178.871,
+        177.161,
+        200.613,
+        195.361,
+        182.06,
+        190.79,
+        186.001,
+        183.022,
+        208.359,
+        192.352
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 20,
+        "median_ms": 24.902,
+        "p95_ms": 27.996,
+        "min_ms": 21.986,
+        "max_ms": 31.972,
+        "mean_ms": 25.057,
+        "samples_ms": [
+         23.613,
+         21.986,
+         25.624,
+         26.86,
+         25.068,
+         27.996,
+         31.972,
+         26.045,
+         23.027,
+         23.888,
+         22.933,
+         24.125,
+         26.094,
+         23.769,
+         24.919,
+         22.647,
+         24.534,
+         24.885,
+         25.34,
+         25.816
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 2000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 1000,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "395cd0fd42466639932d0c530a01758436623cb3732613992722e2c535dbd13b",
+        "versions": "92e8d8a3efa32a641dc2dba83f620207ad454d39f2a73f76188243f63cdf93bf",
+        "pending": "917c362645ce535397e19a146ae0f441aab8afa1bec400655be7ea988e51f60b"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 857,
+        "pending_baseline": null,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 16502892,
+        "min_bytes": 16502892,
+        "max_bytes": 16502892,
+        "samples_bytes": [
+         16502892,
+         16502892
+        ]
+       },
+       "key_scenario": true
+      },
+      "edit": {
+       "n": 20,
+       "median_ms": 186.229,
+       "p95_ms": 210.124,
+       "min_ms": 153.768,
+       "max_ms": 214.767,
+       "mean_ms": 187.313,
+       "samples_ms": [
+        203.405,
+        186.666,
+        182.594,
+        214.767,
+        195.027,
+        185.792,
+        210.124,
+        171.647,
+        183.013,
+        203.694,
+        178.3,
+        182.925,
+        191.14,
+        197.3,
+        179.261,
+        189.554,
+        185.222,
+        163.125,
+        188.936,
+        153.768
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 20,
+        "median_ms": 25.377,
+        "p95_ms": 38.8,
+        "min_ms": 20.067,
+        "max_ms": 59.183,
+        "mean_ms": 27.714,
+        "samples_ms": [
+         23.996,
+         25.869,
+         23.884,
+         28.014,
+         27.926,
+         35.019,
+         59.183,
+         22.401,
+         24.101,
+         38.8,
+         23.038,
+         25.873,
+         24.097,
+         28.818,
+         21.634,
+         24.886,
+         27.806,
+         21.77,
+         27.098,
+         20.067
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 2000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 1000,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "62ac269636fd5c057698576d76a69043a914ebb167bd947ccc2be2a8ded3fd90",
+        "versions": "201f46d59410bc92563a4eea38f8314311be0dc270eefefa85cb7e8fb2560755",
+        "pending": "037debe2a45e1d8a87d86b57132f8330fabae7b0143eed5795b8713ffe6bf004"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 857,
+        "pending_baseline": null,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 16502911,
+        "min_bytes": 16502911,
+        "max_bytes": 16502911,
+        "samples_bytes": [
+         16502911,
+         16502911
+        ]
+       },
+       "key_scenario": true
+      },
+      "participation": {
+       "n": 10,
+       "median_ms": 157.19,
+       "p95_ms": 190.511,
+       "min_ms": 136.091,
+       "max_ms": 190.511,
+       "mean_ms": 157.703,
+       "samples_ms": [
+        170.449,
+        142.763,
+        136.091,
+        159.298,
+        142.694,
+        142.991,
+        190.511,
+        155.081,
+        165.386,
+        171.768
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 20.84,
+        "p95_ms": 55.156,
+        "min_ms": 18.877,
+        "max_ms": 55.156,
+        "mean_ms": 23.789,
+        "samples_ms": [
+         18.911,
+         21.852,
+         18.913,
+         18.907,
+         20.846,
+         18.877,
+         55.156,
+         20.834,
+         21.787,
+         21.808
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 2000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 1000,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "395cd0fd42466639932d0c530a01758436623cb3732613992722e2c535dbd13b",
+        "versions": "201f46d59410bc92563a4eea38f8314311be0dc270eefefa85cb7e8fb2560755",
+        "pending": "9047df70745074c93e2cc4bf80ca11e347e6fd6fdba211b168ee1c8ce9430970"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 856,
+        "pending_baseline": null,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 16502892,
+        "min_bytes": 16502892,
+        "max_bytes": 16502892,
+        "samples_bytes": [
+         16502892,
+         16502892
+        ]
+       },
+       "key_scenario": false
+      },
+      "add": {
+       "n": 10,
+       "median_ms": 144.365,
+       "p95_ms": 174.889,
+       "min_ms": 140.541,
+       "max_ms": 174.889,
+       "mean_ms": 147.954,
+       "samples_ms": [
+        141.688,
+        143.849,
+        141.999,
+        144.881,
+        143.122,
+        152.036,
+        150.649,
+        174.889,
+        145.881,
+        140.541
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 18.992,
+        "p95_ms": 19.976,
+        "min_ms": 17.866,
+        "max_ms": 19.976,
+        "mean_ms": 19.125,
+        "samples_ms": [
+         17.866,
+         19.766,
+         19.804,
+         18.913,
+         19.036,
+         18.933,
+         19.958,
+         19.976,
+         18.053,
+         18.949
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 2001,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 1001,
+        "cards": 1001,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "3e9581becfc615e45952fd4257e7b6e3f0cbb101b6db857d65a7a3bb1825bb15",
+        "versions": "3a67c879d68ff296094d1d86bbeae2b530df48e9ed44c58331e27c7857e97ca8",
+        "pending": "62fe33d8bd0ec7c35c7104d9802802cc726e2a606552fd584e29fa2f21a05678"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 857,
+        "pending_baseline": null,
+        "cards": 1001,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 16513402,
+        "min_bytes": 16513402,
+        "max_bytes": 16513402,
+        "samples_bytes": [
+         16513402,
+         16513402
+        ]
+       },
+       "key_scenario": false
+      },
+      "delete": {
+       "n": 10,
+       "median_ms": 146.707,
+       "p95_ms": 173.213,
+       "min_ms": 139.924,
+       "max_ms": 173.213,
+       "mean_ms": 152.595,
+       "samples_ms": [
+        168.754,
+        148.822,
+        145.304,
+        167.161,
+        146.238,
+        144.159,
+        173.213,
+        147.176,
+        139.924,
+        145.201
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 18.944,
+        "p95_ms": 44.876,
+        "min_ms": 17.742,
+        "max_ms": 44.876,
+        "mean_ms": 21.481,
+        "samples_ms": [
+         18.37,
+         18.0,
+         17.742,
+         18.953,
+         18.891,
+         19.98,
+         44.876,
+         19.128,
+         18.934,
+         19.932
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 2000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 999,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "395cd0fd42466639932d0c530a01758436623cb3732613992722e2c535dbd13b",
+        "versions": "7c2e703a432434fc392563dc34c2ac32ca3eaff2d633f189fa223caa9f6d9e04",
+        "pending": "6893482557651cdd8f063851426fdc968d69d237ebf793ca897689f7524b545a"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 856,
+        "pending_baseline": null,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 16502884,
+        "min_bytes": 16502884,
+        "max_bytes": 16502884,
+        "samples_bytes": [
+         16502884,
+         16502884
+        ]
+       },
+       "key_scenario": false
+      },
+      "cas": {
+       "n": 20,
+       "median_ms": 204.702,
+       "p95_ms": 225.488,
+       "min_ms": 183.115,
+       "max_ms": 250.731,
+       "mean_ms": 206.058,
+       "samples_ms": [
+        206.905,
+        187.649,
+        196.406,
+        203.757,
+        191.227,
+        187.085,
+        220.878,
+        193.771,
+        196.543,
+        225.488,
+        197.993,
+        220.569,
+        250.731,
+        198.195,
+        183.115,
+        220.289,
+        215.03,
+        205.647,
+        210.839,
+        209.035
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 20,
+        "median_ms": 20.748,
+        "p95_ms": 23.713,
+        "min_ms": 17.921,
+        "max_ms": 25.872,
+        "mean_ms": 21.066,
+        "samples_ms": [
+         20.88,
+         19.915,
+         19.898,
+         17.921,
+         19.986,
+         18.917,
+         19.866,
+         19.009,
+         19.89,
+         21.923,
+         20.979,
+         25.872,
+         22.869,
+         21.832,
+         20.616,
+         22.622,
+         22.998,
+         23.713,
+         22.8,
+         18.811
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._apply_versions": 2,
+        "board._card_signature": 6000,
+        "board._remember_state": 2,
+        "board._state_version_snapshot": 6,
+        "board.normalize_state": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 4,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 1000,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "395cd0fd42466639932d0c530a01758436623cb3732613992722e2c535dbd13b",
+        "versions": "92e8d8a3efa32a641dc2dba83f620207ad454d39f2a73f76188243f63cdf93bf",
+        "pending": "6b3bef1a42fbff66e90915d3441de050f6c176a04fe43b89e0921ac7b67ef063"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 857,
+        "pending_baseline": null,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 19504392,
+        "min_bytes": 19504392,
+        "max_bytes": 19504392,
+        "samples_bytes": [
+         19504392,
+         19504392
+        ]
+       },
+       "key_scenario": true
+      }
+     },
+     "api_cases": {
+      "move": {
+       "n": 20,
+       "median_ms": 175.633,
+       "p95_ms": 191.874,
+       "min_ms": 164.624,
+       "max_ms": 198.628,
+       "mean_ms": 178.01,
+       "samples_ms": [
+        198.628,
+        186.737,
+        173.984,
+        167.704,
+        170.366,
+        170.178,
+        184.574,
+        175.911,
+        177.758,
+        173.55,
+        177.371,
+        177.692,
+        187.364,
+        164.624,
+        168.007,
+        191.874,
+        175.356,
+        172.471,
+        174.291,
+        191.768
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 20,
+        "median_ms": 22.422,
+        "p95_ms": 25.108,
+        "min_ms": 16.923,
+        "max_ms": 26.86,
+        "mean_ms": 21.892,
+        "samples_ms": [
+         20.746,
+         23.867,
+         20.997,
+         18.742,
+         22.978,
+         19.905,
+         21.775,
+         20.22,
+         23.087,
+         22.895,
+         26.86,
+         19.985,
+         23.763,
+         21.949,
+         16.923,
+         25.108,
+         23.164,
+         24.087,
+         17.852,
+         22.942
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 2000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 1000,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "395cd0fd42466639932d0c530a01758436623cb3732613992722e2c535dbd13b",
+        "versions": "92e8d8a3efa32a641dc2dba83f620207ad454d39f2a73f76188243f63cdf93bf",
+        "pending": "b579a3c2a5b91bdef03d4d3c32c0abb8d4baac4de089d9ba72b95e59914975bf"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 857,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 16518788,
+        "min_bytes": 16518788,
+        "max_bytes": 16518788,
+        "samples_bytes": [
+         16518788,
+         16518788
+        ]
+       },
+       "key_scenario": true,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "edit": {
+       "n": 20,
+       "median_ms": 185.921,
+       "p95_ms": 198.606,
+       "min_ms": 152.837,
+       "max_ms": 217.335,
+       "mean_ms": 181.633,
+       "samples_ms": [
+        198.272,
+        190.272,
+        188.19,
+        217.335,
+        190.414,
+        194.788,
+        183.653,
+        198.606,
+        191.52,
+        194.261,
+        190.932,
+        174.427,
+        179.553,
+        182.718,
+        169.017,
+        156.342,
+        163.821,
+        159.286,
+        156.411,
+        152.837
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 20,
+        "median_ms": 21.542,
+        "p95_ms": 26.862,
+        "min_ms": 19.056,
+        "max_ms": 28.963,
+        "mean_ms": 22.365,
+        "samples_ms": [
+         21.09,
+         24.897,
+         23.916,
+         23.927,
+         20.785,
+         28.963,
+         21.994,
+         24.909,
+         24.21,
+         26.862,
+         22.171,
+         19.988,
+         19.91,
+         23.008,
+         19.056,
+         21.078,
+         19.752,
+         21.005,
+         19.753,
+         20.026
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 2000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 1000,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "62ac269636fd5c057698576d76a69043a914ebb167bd947ccc2be2a8ded3fd90",
+        "versions": "201f46d59410bc92563a4eea38f8314311be0dc270eefefa85cb7e8fb2560755",
+        "pending": "42de9bfdc36f0f99cf0ff94d4d821abc235a45c4c231a40d2b880213963af3fe"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 857,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 16518916,
+        "min_bytes": 16518865,
+        "max_bytes": 16518967,
+        "samples_bytes": [
+         16518967,
+         16518865
+        ]
+       },
+       "key_scenario": true,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "participation": {
+       "n": 10,
+       "median_ms": 167.017,
+       "p95_ms": 203.595,
+       "min_ms": 152.06,
+       "max_ms": 203.595,
+       "mean_ms": 172.041,
+       "samples_ms": [
+        202.5,
+        155.854,
+        176.655,
+        203.595,
+        160.547,
+        181.655,
+        153.512,
+        162.875,
+        171.159,
+        152.06
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 19.992,
+        "p95_ms": 22.083,
+        "min_ms": 18.971,
+        "max_ms": 22.083,
+        "mean_ms": 20.322,
+        "samples_ms": [
+         22.083,
+         21.808,
+         18.971,
+         20.824,
+         20.878,
+         19.845,
+         19.827,
+         19.968,
+         20.016,
+         19.005
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 2000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 1000,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "395cd0fd42466639932d0c530a01758436623cb3732613992722e2c535dbd13b",
+        "versions": "201f46d59410bc92563a4eea38f8314311be0dc270eefefa85cb7e8fb2560755",
+        "pending": "f9c52d611c202ef72d6e289eec6db7aa448af0aacdcf747c33ea36417e4c3c31"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 856,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 16518897,
+        "min_bytes": 16518788,
+        "max_bytes": 16519006,
+        "samples_bytes": [
+         16518788,
+         16519006
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "add": {
+       "n": 10,
+       "median_ms": 184.585,
+       "p95_ms": 218.577,
+       "min_ms": 153.594,
+       "max_ms": 218.577,
+       "mean_ms": 185.675,
+       "samples_ms": [
+        218.577,
+        181.089,
+        196.714,
+        195.609,
+        175.666,
+        153.594,
+        185.033,
+        191.679,
+        184.138,
+        174.656
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 21.78,
+        "p95_ms": 23.018,
+        "min_ms": 18.983,
+        "max_ms": 23.018,
+        "mean_ms": 21.509,
+        "samples_ms": [
+         21.971,
+         21.047,
+         22.016,
+         20.87,
+         23.018,
+         21.768,
+         18.983,
+         21.892,
+         21.73,
+         21.792
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 2001,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 1001,
+        "cards": 1001,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "3e9581becfc615e45952fd4257e7b6e3f0cbb101b6db857d65a7a3bb1825bb15",
+        "versions": "3a67c879d68ff296094d1d86bbeae2b530df48e9ed44c58331e27c7857e97ca8",
+        "pending": "dc92ad15f3fc759b1f1987e7b518bd4b0271b84cb059728dd8a4e8c410ba1475"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 857,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 16529356,
+        "min_bytes": 16529356,
+        "max_bytes": 16529356,
+        "samples_bytes": [
+         16529356,
+         16529356
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "delete": {
+       "n": 10,
+       "median_ms": 177.724,
+       "p95_ms": 213.169,
+       "min_ms": 161.218,
+       "max_ms": 213.169,
+       "mean_ms": 181.172,
+       "samples_ms": [
+        202.785,
+        185.375,
+        179.581,
+        213.169,
+        175.866,
+        179.919,
+        173.592,
+        161.218,
+        165.269,
+        174.946
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 22.534,
+        "p95_ms": 25.913,
+        "min_ms": 18.96,
+        "max_ms": 25.913,
+        "mean_ms": 22.256,
+        "samples_ms": [
+         22.842,
+         25.913,
+         21.832,
+         24.028,
+         18.96,
+         22.804,
+         22.264,
+         23.959,
+         20.855,
+         19.106
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 2000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 999,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "395cd0fd42466639932d0c530a01758436623cb3732613992722e2c535dbd13b",
+        "versions": "7c2e703a432434fc392563dc34c2ac32ca3eaff2d633f189fa223caa9f6d9e04",
+        "pending": "051a1690ab713e950e8869732d71df44b131bebf0420b8d37d410660bd4c63cd"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 856,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 16518809,
+        "min_bytes": 16518780,
+        "max_bytes": 16518838,
+        "samples_bytes": [
+         16518780,
+         16518838
+        ]
+       },
+       "key_scenario": false,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      },
+      "after_submit": {
+       "n": 10,
+       "median_ms": 158.976,
+       "p95_ms": 201.626,
+       "min_ms": 147.376,
+       "max_ms": 201.626,
+       "mean_ms": 163.638,
+       "samples_ms": [
+        201.626,
+        148.201,
+        148.563,
+        175.937,
+        163.032,
+        154.919,
+        150.988,
+        169.963,
+        147.376,
+        175.773
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 19.981,
+        "p95_ms": 26.681,
+        "min_ms": 17.78,
+        "max_ms": 26.681,
+        "mean_ms": 20.476,
+        "samples_ms": [
+         20.968,
+         19.156,
+         17.78,
+         21.891,
+         18.871,
+         18.89,
+         20.807,
+         20.853,
+         18.858,
+         26.681
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 2000,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 1000,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "3896b3635ee4a1f73e87e1bccb602b01a5e284edf2a5ddfffd9344af5f459b11",
+        "versions": "201f46d59410bc92563a4eea38f8314311be0dc270eefefa85cb7e8fb2560755",
+        "pending": "010f65066901f5f82402d8fad14f5ddba6571428f7d4629bb440fddf918cac73"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 857,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 16518885,
+        "min_bytes": 16518885,
+        "max_bytes": 16518885,
+        "samples_bytes": [
+         16518885,
+         16518885
+        ]
+       },
+       "key_scenario": true,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      }
+     },
+     "plain": {
+      "state_chars": 1006762,
+      "state_bytes": 2161762,
+      "db_bytes": 6156288,
+      "pending_expressions": 857
+     },
+     "after_submit": {
+      "base": {
+       "baseline_seq": 1,
+       "db_bytes": 8318976
+      },
+      "case": {
+       "n": 10,
+       "median_ms": 159.689,
+       "p95_ms": 193.05,
+       "min_ms": 145.484,
+       "max_ms": 193.05,
+       "mean_ms": 164.096,
+       "samples_ms": [
+        163.537,
+        158.544,
+        165.367,
+        160.065,
+        188.769,
+        156.125,
+        159.313,
+        145.484,
+        150.708,
+        193.05
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 10,
+        "median_ms": 34.217,
+        "p95_ms": 66.335,
+        "min_ms": 31.291,
+        "max_ms": 66.335,
+        "mean_ms": 36.831,
+        "samples_ms": [
+         32.387,
+         33.031,
+         31.974,
+         36.111,
+         31.291,
+         34.466,
+         34.284,
+         34.156,
+         34.278,
+         66.335
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 2,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 6,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 2000,
+        "board._remember_state": 1,
+        "board._state_version_snapshot": 2,
+        "models.loads": 2,
+        "models.sanitize_board_state": 2,
+        "models.selectable_cards": 2,
+        "models.selectable_ids": 1,
+        "models.visible_group_ids": 3,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": 1,
+        "pending_baseline_ok": true,
+        "live_cards": 1000,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "3896b3635ee4a1f73e87e1bccb602b01a5e284edf2a5ddfffd9344af5f459b11",
+        "versions": "6e0c7d3c679b9d3eebc1743666c25b3e0c79485452077ef592b387eb31be4779",
+        "pending": "b19d609852e258df317e7833bfe4dc6940e16fb2430fa6fd0380b42ccf981a7d"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 1,
+        "pending_baseline": 1,
+        "cards": 1000,
+        "groups": 0,
+        "links": 0
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 16502939,
+        "min_bytes": 16502939,
+        "max_bytes": 16502939,
+        "samples_bytes": [
+         16502939,
+         16502939
+        ]
+       },
+       "key_scenario": true
+      }
+     },
+     "mixed": {
+      "cards": 1000,
+      "groups": 200,
+      "links": 520,
+      "state_chars": 977087,
+      "state_bytes": 1828767,
+      "db_bytes": 5545984,
+      "cases": {
+       "move": {
+        "n": 20,
+        "median_ms": 193.076,
+        "p95_ms": 218.096,
+        "min_ms": 166.334,
+        "max_ms": 288.757,
+        "mean_ms": 194.392,
+        "samples_ms": [
+         175.322,
+         192.721,
+         185.998,
+         193.431,
+         214.237,
+         218.096,
+         288.757,
+         205.85,
+         166.334,
+         205.966,
+         166.886,
+         200.22,
+         170.073,
+         197.037,
+         171.732,
+         196.312,
+         174.525,
+         206.692,
+         166.911,
+         190.736
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+        "pending_refresh_ms": {
+         "n": 20,
+         "median_ms": 50.323,
+         "p95_ms": 83.12,
+         "min_ms": 43.719,
+         "max_ms": 95.653,
+         "mean_ms": 55.159,
+         "samples_ms": [
+          53.878,
+          57.93,
+          55.714,
+          63.666,
+          83.12,
+          49.756,
+          95.653,
+          47.881,
+          43.833,
+          43.889,
+          45.839,
+          49.619,
+          50.889,
+          45.604,
+          45.905,
+          54.861,
+          43.719,
+          54.875,
+          47.568,
+          68.986
+         ],
+         "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+        },
+        "sql": {
+         "begin": 1,
+         "board_state_reads": 2,
+         "board_state_writes": 1,
+         "commit": 1,
+         "delete": 1,
+         "insert": 8,
+         "pending_writes": 1,
+         "select": 6,
+         "snapshot_writes": 1,
+         "update": 1
+        },
+        "counters": {
+         "board._card_signature": 2000,
+         "board._group_signature": 400,
+         "board._link_signature": 1040,
+         "board._state_version_snapshot": 2,
+         "models.loads": 1,
+         "models.sanitize_board_state": 1,
+         "models.selectable_cards": 2,
+         "models.selectable_ids": 1,
+         "models.visible_group_ids": 2,
+         "models.visible_links": 1,
+         "submission.diff_states": 1,
+         "submission.last_success_baseline": 1,
+         "submission.project_baseline": 1,
+         "submission.project_snapshot": 1
+        },
+        "consistency": {
+         "ok": true,
+         "seq_delta_ok": true,
+         "db_seq_ok": true,
+         "state_seq_ok": true,
+         "db_state_seq_ok": true,
+         "pending_written_ok": true,
+         "pending_baseline": null,
+         "pending_baseline_ok": true,
+         "live_cards": 1000,
+         "cards": 1000,
+         "groups": 200,
+         "links": 520,
+         "effect_ok": true,
+         "all_ok": true
+        },
+        "consistency_all_ok": true,
+        "digest": {
+         "content": "2c6ffd6913586e25303b1a28c4600f18d67683beec761e4eb6b43e50bac623f4",
+         "versions": "efc9d1446df26dcad79ccf9d00725097124371eee3d41074c5d7f6932ab03f02",
+         "pending": "854c8b167c8cf91649105799b7e445a07f387c052e38746d61a70c37c5c65598"
+        },
+        "digest_stable": false,
+        "result": {
+         "seq_delta": 1,
+         "pending_expressions": 1433,
+         "pending_baseline": null,
+         "cards": 1000,
+         "groups": 200,
+         "links": 520
+        },
+        "peak_memory": {
+         "n": 2,
+         "median_bytes": 16100961,
+         "min_bytes": 16100961,
+         "max_bytes": 16100961,
+         "samples_bytes": [
+          16100961,
+          16100961
+         ]
+        },
+        "key_scenario": true
+       }
+      },
+      "api_move": {
+       "n": 20,
+       "median_ms": 203.938,
+       "p95_ms": 221.252,
+       "min_ms": 172.166,
+       "max_ms": 231.673,
+       "mean_ms": 201.268,
+       "samples_ms": [
+        188.353,
+        211.083,
+        196.952,
+        212.876,
+        176.11,
+        191.197,
+        221.252,
+        209.308,
+        204.499,
+        179.041,
+        206.691,
+        216.182,
+        217.338,
+        203.377,
+        172.166,
+        188.178,
+        231.673,
+        191.783,
+        215.241,
+        192.051
+       ],
+       "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值",
+       "pending_refresh_ms": {
+        "n": 20,
+        "median_ms": 57.365,
+        "p95_ms": 81.637,
+        "min_ms": 42.709,
+        "max_ms": 88.466,
+        "mean_ms": 59.127,
+        "samples_ms": [
+         50.731,
+         44.909,
+         54.886,
+         53.147,
+         45.982,
+         59.844,
+         71.805,
+         64.826,
+         62.721,
+         45.565,
+         64.643,
+         68.626,
+         67.812,
+         62.737,
+         42.709,
+         45.807,
+         88.466,
+         52.939,
+         81.637,
+         52.745
+        ],
+        "p95_method": "nearest-rank (ceil(0.95*n)-1); n<20 时接近最大值"
+       },
+       "sql": {
+        "begin": 1,
+        "board_state_reads": 3,
+        "board_state_writes": 1,
+        "commit": 1,
+        "delete": 1,
+        "insert": 8,
+        "pending_writes": 1,
+        "select": 9,
+        "snapshot_writes": 1,
+        "update": 1
+       },
+       "counters": {
+        "board._card_signature": 2000,
+        "board._group_signature": 400,
+        "board._link_signature": 1040,
+        "board._state_version_snapshot": 2,
+        "models.loads": 1,
+        "models.sanitize_board_state": 1,
+        "models.selectable_cards": 2,
+        "models.selectable_ids": 1,
+        "models.visible_group_ids": 2,
+        "models.visible_links": 1,
+        "submission.diff_states": 1,
+        "submission.last_success_baseline": 1,
+        "submission.project_baseline": 1,
+        "submission.project_snapshot": 1
+       },
+       "consistency": {
+        "ok": true,
+        "seq_delta_ok": true,
+        "db_seq_ok": true,
+        "state_seq_ok": true,
+        "db_state_seq_ok": true,
+        "pending_written_ok": true,
+        "pending_baseline": null,
+        "pending_baseline_ok": true,
+        "live_cards": 1000,
+        "cards": 1000,
+        "groups": 200,
+        "links": 520,
+        "effect_ok": true,
+        "all_ok": true
+       },
+       "consistency_all_ok": true,
+       "digest": {
+        "content": "2c6ffd6913586e25303b1a28c4600f18d67683beec761e4eb6b43e50bac623f4",
+        "versions": "efc9d1446df26dcad79ccf9d00725097124371eee3d41074c5d7f6932ab03f02",
+        "pending": "c88acc3254407be83c39410fcb1e5b40cf00ae1199aea6310ace3f412ec278f7"
+       },
+       "digest_stable": false,
+       "result": {
+        "seq_delta": 1,
+        "pending_expressions": 1433,
+        "pending_baseline": null,
+        "material_impact": true
+       },
+       "peak_memory": {
+        "n": 2,
+        "median_bytes": 16116966,
+        "min_bytes": 16116915,
+        "max_bytes": 16117017,
+        "samples_bytes": [
+         16117017,
+         16116915
+        ]
+       },
+       "key_scenario": true,
+       "level": "api_handler (FastAPI route function, in-process; no HTTP/JSON encoding)"
+      }
+     }
+    }
+   }
+  }
+ },
+ "errors": [],
+ "method": {
+  "timer": "time.perf_counter_ns()",
+  "statistics": "median / P95 nearest-rank / min / max; raw samples kept",
+  "warmups": 2,
+  "repeats": 10,
+  "key_repeats": 20,
+  "memory": "tracemalloc peak in separate rounds, not mixed with timing",
+  "sql": "sqlite3 set_trace_callback around the measured call",
+  "fresh_clone_per_sample": "board cases; history arms use one clone per arm"
+ },
+ "limitations": [
+  "P95 with n<20 is effectively near the maximum; it is not a tail estimate.",
+  "Board fresh-clone samples include a cold SQLite page cache and only 1-2 snapshots; a long-lived board with 200 snapshots may differ.",
+  "Board API level calls the FastAPI route function in-process; JSON encoding and HTTP transport are excluded.",
+  "History/records fixtures are synthetic and deterministic; real databases may have different fragmentation and JSON payload shapes.",
+  "The query_adjust history arm is a probe-defined fragment-window query, not a production commit; it is validated only against the synthetic fixture.",
+  "Index-only / query-adjust arms are treatment arms for interpretation, not claims about the final implementation.",
+  "No model calls, no network, no frontend."
+ ]
+}

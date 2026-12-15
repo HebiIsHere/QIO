@@ -1,0 +1,129 @@
+{
+ "probe": "QIO_Phase2_Migration_Probe.py",
+ "method": "B schema-92 checkout prepares and seeds; T checkout opens the same file, measures apply_migrations(92->94), then builds the same index on a pre-upgrade clone for the pure build cost.",
+ "sizes": {
+  "1000": {
+   "messages": 1000,
+   "runs": 3,
+   "before_schema": 92,
+   "after_schema": 94,
+   "upgrade_ms_samples": [
+    35.252,
+    36.656,
+    38.045
+   ],
+   "upgrade_ms_median": 36.656,
+   "upgrade_ms_min": 35.252,
+   "upgrade_ms_max": 38.045,
+   "pure_index_build_ms_samples": [
+    1.725,
+    1.937,
+    1.408
+   ],
+   "pure_index_build_ms_median": 1.725,
+   "index_size_bytes": 57344,
+   "index_delta_bytes": 57344,
+   "db_before_bytes": 1933312,
+   "db_after_bytes": 1990656,
+   "data_digest_before": "852dbfc997ad457f2fcc0634e6b34c1ed21f8a19455a4fad4dbc1993db97de0d",
+   "data_digest_after": "852dbfc997ad457f2fcc0634e6b34c1ed21f8a19455a4fad4dbc1993db97de0d",
+   "data_digest_same": true,
+   "data_counts_same": true,
+   "integrity_ok": true,
+   "foreign_key_violations": 0,
+   "before_counts": {
+    "nodes": 1,
+    "fragments": 100,
+    "messages": 1000
+   },
+   "after_counts": {
+    "nodes": 1,
+    "fragments": 100,
+    "messages": 1000
+   },
+   "index_sql": "CREATE INDEX idx_messages_fragment_created_id ON messages(fragment_id, created_at DESC, id DESC)"
+  },
+  "10000": {
+   "messages": 10000,
+   "runs": 3,
+   "before_schema": 92,
+   "after_schema": 94,
+   "upgrade_ms_samples": [
+    39.958,
+    39.675,
+    37.808
+   ],
+   "upgrade_ms_median": 39.675,
+   "upgrade_ms_min": 37.808,
+   "upgrade_ms_max": 39.958,
+   "pure_index_build_ms_samples": [
+    11.825,
+    10.632,
+    16.938
+   ],
+   "pure_index_build_ms_median": 11.825,
+   "index_size_bytes": 540672,
+   "index_delta_bytes": 540672,
+   "db_before_bytes": 9150464,
+   "db_after_bytes": 9691136,
+   "data_digest_before": "8c83df65a067a80d507a5af3c62d07ef706ac7fa5daaee9be3c9e721c2f161bc",
+   "data_digest_after": "8c83df65a067a80d507a5af3c62d07ef706ac7fa5daaee9be3c9e721c2f161bc",
+   "data_digest_same": true,
+   "data_counts_same": true,
+   "integrity_ok": true,
+   "foreign_key_violations": 0,
+   "before_counts": {
+    "nodes": 1,
+    "fragments": 1000,
+    "messages": 10000
+   },
+   "after_counts": {
+    "nodes": 1,
+    "fragments": 1000,
+    "messages": 10000
+   },
+   "index_sql": "CREATE INDEX idx_messages_fragment_created_id ON messages(fragment_id, created_at DESC, id DESC)"
+  },
+  "50000": {
+   "messages": 50000,
+   "runs": 3,
+   "before_schema": 92,
+   "after_schema": 94,
+   "upgrade_ms_samples": [
+    87.161,
+    87.857,
+    77.173
+   ],
+   "upgrade_ms_median": 87.161,
+   "upgrade_ms_min": 77.173,
+   "upgrade_ms_max": 87.857,
+   "pure_index_build_ms_samples": [
+    54.884,
+    49.483,
+    59.802
+   ],
+   "pure_index_build_ms_median": 54.884,
+   "index_size_bytes": 2695168,
+   "index_delta_bytes": 2695168,
+   "db_before_bytes": 41308160,
+   "db_after_bytes": 44003328,
+   "data_digest_before": "2c89fd64aa151f59e3239791694a1286651e70c7c855a9d8e9438f60fd37215a",
+   "data_digest_after": "2c89fd64aa151f59e3239791694a1286651e70c7c855a9d8e9438f60fd37215a",
+   "data_digest_same": true,
+   "data_counts_same": true,
+   "integrity_ok": true,
+   "foreign_key_violations": 0,
+   "before_counts": {
+    "nodes": 1,
+    "fragments": 5000,
+    "messages": 50000
+   },
+   "after_counts": {
+    "nodes": 1,
+    "fragments": 5000,
+    "messages": 50000
+   },
+   "index_sql": "CREATE INDEX idx_messages_fragment_created_id ON messages(fragment_id, created_at DESC, id DESC)"
+  }
+ }
+}

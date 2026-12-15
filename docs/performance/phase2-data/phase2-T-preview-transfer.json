@@ -1,0 +1,12 @@
+{
+ "previews": 100,
+ "preview_chars": 40000,
+ "preview_bytes": 119000,
+ "output_chars_sum": 4000000,
+ "full_output_read_calls": 1,
+ "full_output_chars": 0,
+ "sample": {
+  "output_chars": 40000,
+  "preview_len": 400
+ }
+}
