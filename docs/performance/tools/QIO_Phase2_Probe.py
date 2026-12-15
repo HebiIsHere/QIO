@@ -22,6 +22,13 @@
 sqlite3 set_trace_callback（只统计操作执行期间）；签名调用次数来自对 board / models /
 submission 模块函数的计数包装（计时轮只包低频函数，热函数在单独一次计数轮统计）。
 
+工具预览（`previews` 场景）自 2026-12-15 收尾复测起采用**正式计时与统计完全分离**：
+正式计时轮只调用生产 `tool_records.previews_for_turns()`，计时区间内不包装
+`_preview` / `_preview_from_row`、不做 UTF-8 编码统计、不重新序列化或遍历结果、
+不挂 `set_trace_callback`、不开 tracemalloc、不算摘要、不做结果校验；传输量（连接级
+行/列数据）、SQL 次数、峰值内存、摘要与正确性校验全部在独立轮次完成。旧口径的偏差
+与修正原因见 docs/performance/phase2.md「收尾复测」。
+
 数据生成全部固定随机种子 / 固定 id / 固定时间戳；不需要模型、不联网。
 """
 
@@ -115,6 +122,14 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--warmups", type=int, default=2, help="预热轮数（默认 2）")
     parser.add_argument("--memory-repeats", type=int, default=2,
                         help="tracemalloc 峰值独立采样轮数（默认 2）")
+    parser.add_argument("--preview-warmups", type=int, default=3,
+                        help="工具预览热身轮数（默认 3；与 --warmups 取大）")
+    parser.add_argument("--preview-repeats-small", type=int, default=40,
+                        help="工具预览小规模（总字符 ≤ 50 万）正式轮数（默认 40）")
+    parser.add_argument("--preview-repeats-large", type=int, default=20,
+                        help="工具预览大规模正式轮数（默认 20）")
+    parser.add_argument("--preview-transfer-rounds", type=int, default=3,
+                        help="工具预览传输统计独立轮数（默认 3）")
     parser.add_argument("--json-out", type=Path, default=None,
                         help="把完整 JSON 写到该路径；省略则打印到 stdout")
     parser.add_argument("--compare", type=Path, default=None,
@@ -130,6 +145,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.repeats < 1 or args.warmups < 0 or args.memory_repeats < 1:
         parser.error("--repeats 至少 1，--warmups 不能为负，--memory-repeats 至少 1")
+    if (args.preview_warmups < 0 or args.preview_repeats_small < 1
+            or args.preview_repeats_large < 1 or args.preview_transfer_rounds < 1):
+        parser.error("预览轮数参数非法：preview-warmups ≥ 0，其余至少 1")
     return args
 
 
@@ -1528,6 +1546,18 @@ def _timed_sql(conn: sqlite3.Connection, fn: Callable[[], Any]) -> tuple[float, 
     return round(elapsed, 3), value, _sql_classify(queries)
 
 
+def measure_production_call(fn: Callable[[], Any]) -> tuple[float, Any]:
+    """正式计时：只包住被测生产函数本身，不做任何统计、包装、追踪或校验。
+
+    与 `_timed_sql` 的区别：不设 `set_trace_callback`、不遍历/编码返回值；返回
+    `(elapsed_ms, result)`，`result` 只在计时结束之后供摘要/正确性校验使用。
+    """
+    started = time.perf_counter_ns()
+    result = fn()
+    elapsed = (time.perf_counter_ns() - started) / 1e6
+    return round(elapsed, 3), result
+
+
 def _history_arm_call(arm: str, conn: sqlite3.Connection, topic: str,
                       cursor: tuple[str, str] | None) -> tuple[Callable[[], Any], Callable[[Any], dict]]:
     if arm == "implementation":
@@ -2380,6 +2410,323 @@ def run_records_scenario(template: Path) -> dict:
 # ---------------------------------------------------------------------------
 # 工具预览
 # ---------------------------------------------------------------------------
+#
+# 2026-12-15 收尾修正（见 docs/performance/phase2.md「收尾复测」）：
+#
+# * 正式计时轮（measure_production_call）只调用真实生产函数
+#   tool_records.previews_for_turns()；计时区间内不包装 _preview/_preview_from_row、
+#   不做 UTF-8 编码统计、不重新序列化/遍历结果、不开 tracemalloc、不挂 SQL trace
+#   callback、不算摘要、不做正确性校验。
+# * 传输量、SQL 次数、峰值内存、摘要与正确性校验在独立轮次完成（measure_* 函数）。
+# * 传输统计包装的是**连接**（execute/fetch* 实际交给 Python 的行列数据），不依赖
+#   任何一版的派生函数：B 的主查询返回 output 全文，S/T 的主查询返回
+#   substr/length/has_nul，两者都能得到非零且可比的值。
+# * 探针对 B 与 S/T 都只读：不修改生产代码，也不依赖 T 才有的私有函数。
+
+
+PREVIEW_FIELDS = (
+    "id", "turn_id", "call_id", "seq", "tool_name", "title", "status", "error",
+    "duration_ms", "truncated", "output_missing", "missing_reason", "output_chars",
+    "preview", "created_at", "code", "category", "recoverable", "result_status",
+)
+
+
+class _TransferStats:
+    """连接级传输统计：SQLite 实际交给 Python 的行/列数据（字符数与 UTF-8 字节数）。"""
+
+    def __init__(self) -> None:
+        self.sql_calls = 0
+        self.rows = 0
+        self.cells = 0
+        self.chars = 0
+        self.bytes = 0
+        self.int_cells = 0
+        self.blob_bytes = 0
+        self.full_output_chars = 0
+        self.full_output_bytes = 0
+        self.full_output_queries = 0
+        self.full_output_rows = 0
+        self.preview_chars = 0
+        self.preview_bytes = 0
+        self.queries: dict[str, dict] = {}
+
+    def query(self, sql: str) -> dict:
+        key = " ".join(str(sql or "").split())
+        entry = self.queries.get(key)
+        if entry is None:
+            entry = {
+                "sql": key[:240], "calls": 0, "rows": 0, "chars": 0, "bytes": 0,
+                "full_output_chars": 0, "full_output_queries": 0,
+            }
+            self.queries[key] = entry
+        entry["calls"] += 1
+        return entry
+
+    def summary(self) -> dict:
+        return {
+            "sql_calls": self.sql_calls,
+            "rows_to_python": self.rows,
+            "cells_to_python": self.cells,
+            "chars_to_python": self.chars,
+            "bytes_to_python": self.bytes,
+            "int_cells_to_python": self.int_cells,
+            "blob_bytes_to_python": self.blob_bytes,
+            "full_output_chars_to_python": self.full_output_chars,
+            "full_output_bytes_to_python": self.full_output_bytes,
+            "full_output_queries": self.full_output_queries,
+            "full_output_rows": self.full_output_rows,
+            "full_output_read_calls": self.full_output_queries,
+            "preview_chars_to_python": self.preview_chars,
+            "preview_bytes_to_python": self.preview_bytes,
+            "queries": [dict(entry) for entry in self.queries.values()],
+        }
+
+
+class _TransferCursor:
+    """包装 sqlite3.Cursor：在 fetch* 时累计返回给 Python 的数据量（仅供统计轮）。"""
+
+    def __init__(self, cursor: sqlite3.Cursor, stats: _TransferStats, sql: str) -> None:
+        self._cursor = cursor
+        self._stats = stats
+        self._query = stats.query(sql)
+        self._names = [str(column[0]).lower() for column in (cursor.description or [])]
+        if "output" in self._names:
+            stats.full_output_queries += 1
+            self._query["full_output_queries"] += 1
+
+    def _accumulate(self, rows: Sequence[Any]) -> None:
+        stats = self._stats
+        query = self._query
+        stats.rows += len(rows)
+        query["rows"] += len(rows)
+        for row in rows:
+            values = tuple(row)
+            stats.cells += len(values)
+            for name, value in zip(self._names, values):
+                if isinstance(value, str):
+                    chars = len(value)
+                    byte_len = len(value.encode("utf-8"))
+                    stats.chars += chars
+                    stats.bytes += byte_len
+                    query["chars"] += chars
+                    query["bytes"] += byte_len
+                    if name == "output":
+                        stats.full_output_chars += chars
+                        stats.full_output_bytes += byte_len
+                        stats.full_output_rows += 1
+                        query["full_output_chars"] += chars
+                    elif name == "preview":
+                        stats.preview_chars += chars
+                        stats.preview_bytes += byte_len
+                elif isinstance(value, int):
+                    stats.int_cells += 1
+                elif isinstance(value, (bytes, bytearray, memoryview)):
+                    stats.blob_bytes += len(bytes(value))
+
+    def fetchall(self) -> list[Any]:
+        rows = self._cursor.fetchall()
+        self._accumulate(rows)
+        return rows
+
+    def fetchone(self) -> Any:
+        row = self._cursor.fetchone()
+        if row is not None:
+            self._accumulate([row])
+        return row
+
+    def fetchmany(self, size: int | None = None) -> list[Any]:
+        rows = self._cursor.fetchmany(size) if size is not None else self._cursor.fetchmany()
+        self._accumulate(rows)
+        return rows
+
+    def __iter__(self):
+        for row in self._cursor:
+            self._accumulate([row])
+            yield row
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._cursor, name)
+
+
+class _TransferConnection:
+    """包装 sqlite3.Connection：只拦截 execute 统计返回数据，其余属性原样透传。"""
+
+    def __init__(self, conn: sqlite3.Connection, stats: _TransferStats) -> None:
+        self._conn = conn
+        self._stats = stats
+
+    def execute(self, sql: str, parameters: Any = ()) -> _TransferCursor:
+        self._stats.sql_calls += 1
+        return _TransferCursor(self._conn.execute(sql, parameters), self._stats, sql)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._conn, name)
+
+
+def _result_payload(previews: Sequence[Mapping[str, Any]]) -> dict:
+    """生产函数返回对象的大小（只在统计轮/计时之外调用）。"""
+    preview_chars = 0
+    preview_bytes = 0
+    output_chars_sum = 0
+    for item in previews:
+        text = "" if item.get("preview") is None else str(item.get("preview"))
+        preview_chars += len(text)
+        preview_bytes += len(text.encode("utf-8"))
+        output_chars_sum += int(item.get("output_chars") or 0)
+    payload = json.dumps(previews, ensure_ascii=False, sort_keys=True, default=str)
+    return {
+        "records": len(previews),
+        "preview_chars": preview_chars,
+        "preview_bytes": preview_bytes,
+        "output_chars_sum": output_chars_sum,
+        "payload_chars": len(payload),
+        "payload_bytes": len(payload.encode("utf-8")),
+    }
+
+
+def measure_transfer(
+    conn: sqlite3.Connection,
+    fn: Callable[[sqlite3.Connection], Any],
+    *,
+    rounds: int = 3,
+) -> dict:
+    """独立传输统计轮：调用生产函数，统计 SQLite 实际交给 Python 的行/列数据。"""
+    db_samples: list[dict] = []
+    result_samples: list[dict] = []
+    for _ in range(max(1, int(rounds))):
+        stats = _TransferStats()
+        previews = fn(_TransferConnection(conn, stats))
+        db_samples.append(stats.summary())
+        result_samples.append(_result_payload(previews))
+    return {
+        "rounds": len(db_samples),
+        "stable": len({json.dumps(item, sort_keys=True) for item in db_samples}) == 1,
+        "db_to_python": db_samples[0],
+        "result": result_samples[0],
+        "samples": db_samples,
+        "result_samples": result_samples,
+        "note": (
+            "db_to_python 为连接级实测：SELECT 结果实际交给 Python 的行/列数据"
+            "（chars 为 Unicode 字符数，bytes 为 UTF-8 字节数）；"
+            "full_output_read_calls 是投影里含 output 全文列的查询次数"
+            "（B 每次 1 次；S/T 常态 0 次，仅含 U+0000 时有 1 次批量回退）。"
+            "result 为生产函数返回对象的大小，在计时之外统计。"
+        ),
+    }
+
+
+def measure_sql_count(conn: sqlite3.Connection, fn: Callable[[], Any]) -> dict:
+    """独立 SQL 计数轮：set_trace_callback 只在这里开启，不用于计时。"""
+    queries: list[str] = []
+    conn.set_trace_callback(queries.append)
+    try:
+        fn()
+    finally:
+        conn.set_trace_callback(None)
+    normalized = [" ".join(str(item).split()) for item in queries if str(item or "").strip()]
+    return {
+        "statements": len(normalized),
+        "classified": _sql_classify(normalized),
+        "queries": [item[:240] for item in normalized],
+    }
+
+
+def measure_peak_memory(fn: Callable[[], Any]) -> int:
+    """独立 tracemalloc 峰值轮（不混入计时）。"""
+    return peak_bytes(fn)
+
+
+def measure_correctness(
+    conn: sqlite3.Connection,
+    turn_ids: Sequence[str],
+    previews: Sequence[Mapping[str, Any]],
+) -> dict:
+    """计时之外的预览正确性校验：字段/顺序、预览与 output_chars 对库内原文、详情完整。"""
+    ids = [str(t) for t in turn_ids if str(t or "")]
+    expected: dict[str, dict] = {}
+    ordered_ids: list[str] = []
+    if ids:
+        placeholders = ",".join("?" for _ in ids)
+        rows = conn.execute(
+            "SELECT id, length(output) AS output_len,"
+            " substr(COALESCE(output, ''), 1, ?) AS expected_preview,"
+            " instr(CAST(output AS BLOB), X'00') > 0 AS has_nul"
+            " FROM tool_records WHERE turn_id IN (" + placeholders + ")"
+            " ORDER BY created_at ASC, seq ASC",
+            (tool_records.PREVIEW_CHARS, *ids),
+        ).fetchall()
+        for row in rows:
+            record_id = str(row["id"])
+            ordered_ids.append(record_id)
+            if row["has_nul"]:
+                full_row = conn.execute(
+                    "SELECT output FROM tool_records WHERE id = ?", (record_id,)
+                ).fetchone()
+                raw = "" if full_row is None or full_row["output"] is None else str(full_row["output"])
+                expected[record_id] = {
+                    "output_len": len(raw),
+                    "expected_preview": raw[: tool_records.PREVIEW_CHARS],
+                }
+            else:
+                expected[record_id] = {
+                    "output_len": int(row["output_len"] or 0),
+                    "expected_preview": (
+                        "" if row["expected_preview"] is None else str(row["expected_preview"])
+                    ),
+                }
+    by_id = {str(item.get("id")): item for item in previews}
+    checks: dict[str, Any] = {
+        "record_count": len(previews),
+        "expected_record_count": len(expected),
+        "record_count_ok": len(previews) == len(expected),
+        "fields_ok": all(list(item.keys()) == list(PREVIEW_FIELDS) for item in previews),
+        "order_ok": [str(item.get("id")) for item in previews] == ordered_ids,
+        "preview_matches_db": all(
+            str(item.get("preview") or "") == expected[str(item.get("id"))]["expected_preview"]
+            for item in previews if str(item.get("id")) in expected
+        ),
+        "output_chars_matches_db": all(
+            int(item.get("output_chars") or 0) == expected[str(item.get("id"))]["output_len"]
+            for item in previews if str(item.get("id")) in expected
+        ),
+        "preview_len_ok": all(
+            len(str(item.get("preview") or "")) == min(tool_records.PREVIEW_CHARS,
+                                                           int(item.get("output_chars") or 0))
+            for item in previews
+        ),
+        "output_chars_non_negative": all(
+            int(item.get("output_chars") or 0) >= 0 for item in previews
+        ),
+    }
+    detail_id = (
+        max(previews, key=lambda item: int(item.get("output_chars") or 0))["id"]
+        if previews else None
+    )
+    detail = tool_records.get_record(conn, detail_id) if detail_id else None
+    raw = ""
+    if detail_id:
+        raw_row = conn.execute(
+            "SELECT output FROM tool_records WHERE id = ?", (detail_id,)
+        ).fetchone()
+        raw = "" if raw_row is None or raw_row["output"] is None else str(raw_row["output"])
+    detail_output = "" if detail is None else str(detail.get("output") or "")
+    checks["detail_id"] = detail_id
+    checks["detail_output_len"] = len(detail_output) if detail is not None else None
+    checks["detail_output_complete"] = detail is not None and detail_output == raw
+    checks["detail_output_chars_ok"] = (
+        detail is not None and int(detail.get("output_chars") or 0) == len(raw)
+    )
+    checks["detail_preview_ok"] = (
+        detail is not None and detail.get("preview") == raw[: tool_records.PREVIEW_CHARS]
+    )
+    flag_keys = (
+        "record_count_ok", "fields_ok", "order_ok", "preview_matches_db",
+        "output_chars_matches_db", "preview_len_ok", "output_chars_non_negative",
+        "detail_output_complete", "detail_output_chars_ok", "detail_preview_ok",
+    )
+    checks["all_ok"] = all(bool(checks[key]) for key in flag_keys)
+    checks["by_id_count"] = len(by_id)
+    return checks
 
 
 def preview_output(index: int, chars: int, *, edge: str = "normal") -> str:
@@ -2388,6 +2735,8 @@ def preview_output(index: int, chars: int, *, edge: str = "normal") -> str:
         return (text + "补" * chars)[:chars]
     if edge == "chinese_emoji":
         return ("中文工具输出😀🎯：" + "内容" * (chars // 2) + "补" * chars)[:chars]
+    if edge == "combining":
+        return ("e\u0301a\u0308o\u0308" * (chars // 3 + 2))[:chars]
     if edge == "nul":
         return ("abc\x00def" + "x" * chars)[:chars]
     if edge == "truncated":
@@ -2465,66 +2814,82 @@ def run_previews_case(base: Mapping[str, Any], *, repeats: int, warmups: int,
         turn_ids = list(base["page_turn_ids"])
         samples: list[float] = []
         history_samples: list[float] = []
-        chars_samples: list[int] = []
-        bytes_samples: list[int] = []
-        record_counts: list[int] = []
         digest_values: list[str] = []
         memory_samples: list[int] = []
-        original_preview = tool_records._preview
+        # 1) 正式计时：只调用生产 previews_for_turns；计时区间内无包装/追踪/统计。
         for round_index in range(warmups + repeats):
-            counters = {"chars": 0, "bytes": 0}
-
-            def wrapped_preview(row):
-                output = str(row.get("output") or "")
-                counters["chars"] += len(output)
-                counters["bytes"] += len(output.encode("utf-8"))
-                return original_preview(row)
-
-            tool_records._preview = wrapped_preview
-            try:
-                elapsed, previews, sql = _timed_sql(
-                    conn, lambda: tool_records.previews_for_turns(conn, turn_ids)
-                )
-            finally:
-                tool_records._preview = original_preview
-            history_elapsed, history_page, history_sql = _timed_sql(
-                conn, lambda: history_method_page(conn, PREVIEW_TOPIC, None, 200)
+            elapsed, previews = measure_production_call(
+                lambda: tool_records.previews_for_turns(conn, turn_ids)
             )
             if round_index >= warmups:
                 samples.append(elapsed)
-                history_samples.append(history_elapsed)
-                chars_samples.append(counters["chars"])
-                bytes_samples.append(counters["bytes"])
-                record_counts.append(len(previews))
+                # 摘要只在计时结束之后计算（不进入 elapsed）。
                 digest_values.append(digest(previews))
+        # 2) 历史页（真实 session_messages_page，内部含预览）单独循环、同样只计时生产调用。
+        for round_index in range(warmups + repeats):
+            elapsed, _page = measure_production_call(
+                lambda: history_method_page(conn, PREVIEW_TOPIC, None, 200)
+            )
+            if round_index >= warmups:
+                history_samples.append(elapsed)
+        # 3) 独立统计轮：传输量（连接级）/ SQL 次数 / tracemalloc 峰值。
+        transfer = measure_transfer(
+            conn, lambda c: tool_records.previews_for_turns(c, turn_ids),
+            rounds=ARGS.preview_transfer_rounds,
+        )
+        sql = measure_sql_count(
+            conn, lambda: tool_records.previews_for_turns(conn, turn_ids)
+        )
         for _ in range(ARGS.memory_repeats):
-            memory_samples.append(peak_bytes(
+            memory_samples.append(measure_peak_memory(
                 lambda: tool_records.previews_for_turns(conn, turn_ids)
             ))
+        # 4) 计时之外：摘要稳定性、正确性校验、详情读取。
         previews = tool_records.previews_for_turns(conn, turn_ids)
-        detail_id = max(previews, key=lambda item: int(item.get("output_chars") or 0))["id"] if previews else None
+        checks = measure_correctness(conn, turn_ids, previews)
+        detail_id = checks.get("detail_id")
         detail_times: list[float] = []
-        detail: dict | None = None
         if detail_id:
             for _ in range(5):
-                elapsed, detail, _sql = _timed_sql(conn, lambda: tool_records.get_record(conn, detail_id))
+                elapsed, _detail = measure_production_call(
+                    lambda: tool_records.get_record(conn, detail_id)
+                )
                 detail_times.append(elapsed)
-        checks = {
-            "preview_count": len(previews),
-            "preview_len_ok": all(
-                len(str(item.get("preview") or "")) == min(tool_records.PREVIEW_CHARS,
-                                                           int(item.get("output_chars") or 0))
-                for item in previews
-            ),
-            "output_chars_ok": all(int(item.get("output_chars") or 0) >= 0 for item in previews),
-            "detail_output_len": len(str((detail or {}).get("output") or "")) if detail else None,
-        }
         return {
             **summarize(samples),
+            "sampling": {
+                "warmups": warmups,
+                "repeats": repeats,
+                "key_scenario": bool(key),
+                "timer": "time.perf_counter_ns() around tool_records.previews_for_turns() only",
+                "timed_span_excludes": [
+                    "_preview/_preview_from_row wrapping",
+                    "utf-8 encode length statistics",
+                    "result re-serialisation",
+                    "result traversal",
+                    "tracemalloc",
+                    "sql statistics",
+                    "set_trace_callback",
+                    "digest",
+                    "correctness checks",
+                ],
+                "history_page_repeats": len(history_samples),
+                "transfer_rounds": transfer["rounds"],
+                "sql_count_rounds": 1,
+                "memory_repeats": ARGS.memory_repeats,
+                "detail_repeats": len(detail_times),
+            },
             "history_page_ms": summarize(history_samples),
-            "db_to_python_chars": summarize_bytes(chars_samples),
-            "db_to_python_bytes": summarize_bytes(bytes_samples),
-            "record_count": merge_counts([{"n": value} for value in record_counts]) if record_counts else {},
+            # 兼容旧字段名：现在是连接级独立统计轮实测（B 与 S/T 都非零、口径一致）。
+            "db_to_python_chars": summarize_bytes(
+                [item["chars_to_python"] for item in transfer["samples"]]
+            ),
+            "db_to_python_bytes": summarize_bytes(
+                [item["bytes_to_python"] for item in transfer["samples"]]
+            ),
+            "transfer": transfer,
+            "sql": sql,
+            "record_count": {"n": len(previews)},
             "preview_digest": digest_values[0] if digest_values else None,
             "digest_stable": len(set(digest_values)) <= 1,
             "peak_memory": summarize_bytes(memory_samples),
@@ -2532,7 +2897,12 @@ def run_previews_case(base: Mapping[str, Any], *, repeats: int, warmups: int,
                 "id": detail_id,
                 "median_ms": round(statistics.median(detail_times), 3) if detail_times else None,
                 "samples_ms": [round(value, 3) for value in detail_times],
-                "checks": checks,
+                "checks": {
+                    name: checks.get(name) for name in (
+                        "detail_output_len", "detail_output_complete",
+                        "detail_output_chars_ok", "detail_preview_ok",
+                    )
+                },
             },
             "checks": checks,
             "key_scenario": bool(key),
@@ -2543,15 +2913,39 @@ def run_previews_case(base: Mapping[str, Any], *, repeats: int, warmups: int,
         conn.close()
 
 
+#: 总字符数不超过该阈值（20×400、20×4,000、100×4,000）的小规模格点用更多正式样本降噪。
+PREVIEW_SMALL_VOLUME = 500_000
+
+
+def preview_warmups() -> int:
+    """工具预览热身轮数：至少 3 轮（--warmups 更大时取大）。"""
+    return max(int(ARGS.warmups), int(ARGS.preview_warmups))
+
+
+def preview_repeats(turns: int, chars: int) -> int:
+    """工具预览正式轮数：小规模 40、大规模 20（--repeats 更大时取大）。"""
+    volume = int(turns) * int(chars)
+    if volume <= PREVIEW_SMALL_VOLUME:
+        return max(int(ARGS.repeats), int(ARGS.preview_repeats_small))
+    return max(int(ARGS.repeats), int(ARGS.preview_repeats_large))
+
+
 def run_previews_scenario(template: Path) -> dict:
     specs = _preview_list(ARGS.preview_sizes)
+    warmups = preview_warmups()
     out: dict[str, Any] = {
         "parameters": {
             "specs": [f"{turns}x{chars}" for turns, chars in specs],
             "page_limit": 200,
             "preview_chars": tool_records.PREVIEW_CHARS,
-            "repeats": ARGS.repeats, "key_repeats": ARGS.key_repeats,
-            "warmups": ARGS.warmups,
+            "warmups": warmups,
+            "small_volume_threshold_chars": PREVIEW_SMALL_VOLUME,
+            "repeats_small": ARGS.preview_repeats_small,
+            "repeats_large": ARGS.preview_repeats_large,
+            "transfer_rounds": ARGS.preview_transfer_rounds,
+            "memory_repeats": ARGS.memory_repeats,
+            "timing": "生产函数调用本身（perf_counter_ns）；统计/摘要/校验在计时之外",
+            "statistics_rounds": "传输量、SQL 次数、tracemalloc 峰值、摘要、正确性各自独立轮次",
         },
         "cases": {},
     }
@@ -2563,8 +2957,8 @@ def run_previews_scenario(template: Path) -> dict:
         )
         key = turns >= 100 and chars >= 40000
         out["cases"][name] = run_previews_case(
-            base, repeats=max(ARGS.repeats, ARGS.key_repeats) if key else ARGS.repeats,
-            warmups=ARGS.warmups, key=key,
+            base, repeats=preview_repeats(turns, chars),
+            warmups=warmups, key=key,
         )
     if not ARGS.skip_extra:
         out["edges"] = make_preview_edges(template)
@@ -2572,7 +2966,7 @@ def run_previews_scenario(template: Path) -> dict:
 
 
 def make_preview_edges(template: Path) -> dict:
-    """清理 / 缺失 / 截断 / 中文 Emoji / U+0000 / 失败记录。"""
+    """清理 / 缺失 / 截断 / 中文 Emoji / 组合字符 / 嵌入 U+0000 / 失败记录 的正确性。"""
     conn = clone_db(template, new_workdir("previews-edge") / "edge.db")
     try:
         base_sec = 1767225600
@@ -2586,6 +2980,7 @@ def make_preview_edges(template: Path) -> dict:
             ("normal", "success", preview_output(0, 500), 0, 0, ""),
             ("truncated", "success", preview_output(1, 2000, edge="truncated"), 1, 0, ""),
             ("chinese_emoji", "success", preview_output(2, 500, edge="chinese_emoji"), 0, 0, ""),
+            ("combining", "success", preview_output(4, 500, edge="combining"), 0, 0, ""),
             ("nul", "success", preview_output(3, 500, edge="nul"), 0, 0, ""),
             ("failed", "failed", "", 0, 0, "permission_denied"),
             ("missing", "success", "", 0, 1, "setting"),
@@ -2613,41 +3008,98 @@ def make_preview_edges(template: Path) -> dict:
         insert_rows(conn, "messages", messages)
         insert_rows(conn, "tool_records", records)
         checkpoint(conn)
-        previews = tool_records.previews_for_turns(conn, [f"edge{index:02d}" for index in range(len(edges))])
+        turn_ids = [f"edge{index:02d}" for index in range(len(edges))]
+        raw_outputs = {
+            str(row["id"]): ("" if row["output"] is None else str(row["output"]))
+            for row in records
+        }
+        previews = tool_records.previews_for_turns(conn, turn_ids)
+        previews_second = tool_records.previews_for_turns(conn, turn_ids)
         details = {item["id"]: tool_records.get_record(conn, item["id"]) for item in previews}
+        detail_checks: dict[str, dict] = {}
+        for item in previews:
+            record_id = str(item["id"])
+            full = details.get(record_id) or {}
+            raw = raw_outputs.get(record_id, "")
+            detail_checks[record_id] = {
+                "output_complete": full.get("output") == raw,
+                "output_chars_ok": int(full.get("output_chars") or 0) == len(raw),
+                "preview_ok": full.get("preview") == raw[: tool_records.PREVIEW_CHARS],
+            }
+        # 清理：created_at 早于 cutoff 且 output_missing=0 的行会被 prune_outputs 处理
+        # （含 failed 行：它 output 空、output_missing=0，同样会被置为 missing/retention）。
+        expected_pruned = [
+            f"edge{index:02d}" for index, (name, status, output, truncated, missing, reason)
+            in enumerate(edges) if not missing
+        ]
         prune_conn = clone_db(Path(TMP_ROOT / "previews-edge" / "edge.db"),
                               new_workdir("previews-edge") / "prune.db")
         try:
             started = time.perf_counter_ns()
             pruned = tool_records.prune_outputs(prune_conn, 1, now=datetime(2026, 1, 2, tzinfo=timezone.utc))
             prune_ms = round((time.perf_counter_ns() - started) / 1e6, 3)
-            after = tool_records.previews_for_turns(prune_conn, [f"edge{index:02d}" for index in range(len(edges))])
+            after = tool_records.previews_for_turns(prune_conn, turn_ids)
             checkpoint(prune_conn)
         finally:
             prune_conn.close()
+        after_missing = [item["id"] for item in after if item["output_missing"]]
+        nul_index = next(index for index, edge in enumerate(edges) if edge[0] == "nul")
+        nul_id = f"edge{nul_index:02d}"
+        nul_preview = next((item for item in previews if item["id"] == nul_id), {})
+        checks: dict[str, Any] = {
+            "all_have_preview": all("preview" in item for item in previews),
+            "fields_ok": all(list(item.keys()) == list(PREVIEW_FIELDS) for item in previews),
+            "nul_preserved": any("\x00" in str(item.get("preview") or "") for item in previews),
+            "emoji_preserved": any("😀" in str(item.get("preview") or "") for item in previews),
+            "combining_preserved": any("e\u0301" in str(item.get("preview") or "") for item in previews),
+            "chinese_preserved": any("中文工具输出" in str(item.get("preview") or "") for item in previews),
+            "truncated_flag": any(item.get("truncated") for item in previews),
+            "failed_status": any(item.get("status") == "failed" for item in previews),
+            "missing_flag": any(item.get("output_missing") for item in previews),
+            "missing_reason_setting": any(item.get("missing_reason") == "setting" for item in previews),
+            "missing_reason_retention": any(item.get("missing_reason") == "retention" for item in previews),
+            "preview_matches_raw_slice": all(
+                str(item.get("preview") or "")
+                == raw_outputs.get(str(item["id"]), "")[: tool_records.PREVIEW_CHARS]
+                for item in previews
+            ),
+            "output_chars_matches_raw_len": all(
+                int(item.get("output_chars") or 0) == len(raw_outputs.get(str(item["id"]), ""))
+                for item in previews
+            ),
+            "nul_output_chars": int(nul_preview.get("output_chars") or 0),
+            "nul_preview_len": len(str(nul_preview.get("preview") or "")),
+            "details_complete": all(all(values.values()) for values in detail_checks.values()),
+            "repeat_digest_stable": digest(previews) == digest(previews_second),
+            "prune_cleared": pruned == len(expected_pruned),
+            "prune_after_missing_ids_ok": sorted(after_missing) == sorted(turn_ids),
+        }
+        checks["all_ok"] = all(
+            bool(value) for value in checks.values() if isinstance(value, bool)
+        )
         return {
             "records": len(records),
+            "turn_ids": turn_ids,
             "previews": previews,
+            "previews_digest": digest(previews),
             "details": {
                 key: {
                     "output_len": len(str((value or {}).get("output") or "")),
+                    "output_chars": int((value or {}).get("output_chars") or 0),
+                    "output_sha256": hashlib.sha256(
+                        str((value or {}).get("output") or "").encode("utf-8")
+                    ).hexdigest(),
                     "arguments": (value or {}).get("arguments"),
                 } for key, value in details.items()
             },
+            "detail_checks": detail_checks,
             "prune": {
                 "pruned": pruned,
+                "expected_pruned": expected_pruned,
                 "ms": prune_ms,
-                "after_missing": [item["id"] for item in after if item["output_missing"]],
+                "after_missing": after_missing,
             },
-            "checks": {
-                "all_have_preview": all("preview" in item for item in previews),
-                "nul_preserved": any("\x00" in str(item.get("preview") or "") for item in previews),
-                "emoji_preserved": any("😀" in str(item.get("preview") or "") for item in previews),
-                "truncated_flag": any(item.get("truncated") for item in previews),
-                "failed_status": any(item.get("status") == "failed" for item in previews),
-                "missing_flag": any(item.get("output_missing") for item in previews),
-                "prune_cleared": pruned >= 1,
-            },
+            "checks": checks,
         }
     finally:
         conn.close()
@@ -2977,6 +3429,10 @@ def _settings_snapshot() -> dict:
         "key_repeats": ARGS.key_repeats,
         "warmups": ARGS.warmups,
         "memory_repeats": ARGS.memory_repeats,
+        "preview_warmups": ARGS.preview_warmups,
+        "preview_repeats_small": ARGS.preview_repeats_small,
+        "preview_repeats_large": ARGS.preview_repeats_large,
+        "preview_transfer_rounds": ARGS.preview_transfer_rounds,
         "no_api": bool(ARGS.no_api),
         "skip_extra": bool(ARGS.skip_extra),
         "persistence": "sqlite file + WAL",
@@ -3034,9 +3490,26 @@ def build_report(template: Path, template_info: Mapping[str, Any],
             "memory": "tracemalloc peak in separate rounds, not mixed with timing",
             "sql": "sqlite3 set_trace_callback around the measured call",
             "fresh_clone_per_sample": "board cases; history arms use one clone per arm",
+            "previews_timing": (
+                "time.perf_counter_ns() around tool_records.previews_for_turns() only; "
+                "no _preview wrapper, no utf-8 statistics, no result re-serialisation, "
+                "no SQL trace callback, no tracemalloc, no digest/checks inside the timed span"
+            ),
+            "previews_statistics": (
+                "transfer (row/column data returned to Python, measured by wrapping the "
+                "connection), SQL count (trace callback), tracemalloc peak, digest and "
+                "correctness checks each run in their own untimed rounds"
+            ),
+            "previews_sampling": (
+                "warmups >= 3; repeats 40 for small grids (total chars <= 500,000), "
+                "20 for large grids; raw samples kept; B/S/T runs alternate at process level"
+            ),
         },
         "limitations": [
             "P95 with n<20 is effectively near the maximum; it is not a tail estimate.",
+            "previews: the timed span covers previews_for_turns() only; history page timing (which includes previews in production) is reported separately.",
+            "previews: db_to_python_chars/bytes are connection-level transfer measured in separate rounds; they are not comparable with the first full-matrix files (2026-12-14) whose values came from wrapping _preview.",
+            "previews: no model calls and no HTTP layer; the result is a Python list of preview dicts.",
             "Board fresh-clone samples include a cold SQLite page cache and only 1-2 snapshots; a long-lived board with 200 snapshots may differ.",
             "Board API level calls the FastAPI route function in-process; JSON encoding and HTTP transport are excluded.",
             "History/records fixtures are synthetic and deterministic; real databases may have different fragmentation and JSON payload shapes.",
