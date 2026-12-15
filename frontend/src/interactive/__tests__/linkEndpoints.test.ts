@@ -20,6 +20,7 @@ import {
   GROUP_PAD_X,
   GROUP_RESIZE_EDGES,
   buildDisplayLinks,
+  buildLinkGeometry,
   checkGroupEndpoint,
   edgeAnchor,
   endpointInVisibleRange,
@@ -570,5 +571,54 @@ describe("公开常量与构造器", () => {
     expect(GROUP_ENDPOINT_PREFIX).toBe("group:");
     expect(groupEndpoint("g1")).toMatchObject({ kind: "group", id: "g1", value: "group:g1" });
     expect(groupEndpoint("  ")).toBeNull();
+  });
+});
+
+describe("画布与两种锚点共用连线投影", () => {
+  it("删除项和重复 ID 不覆盖第一个存活对象，重复成员取首个已收起组", () => {
+    const input = {
+      cards: [mkCard("a", -100, 0, { deleted: true }), ...cards, mkCard("a", 900, 0)],
+      groups: [
+        mkGroup("gone", ["a"], { deleted: true }),
+        mkGroup("g", ["a", "b"]), mkGroup("g", ["a"], { x: 900 }),
+        mkGroup("other", ["a"]),
+      ],
+      foldedGroupIds: ["gone", "other", "g"],
+      links: [mkLink("l1", "a", "c"), mkLink("l2", "group:g", "c")],
+      includedCardIds: ["b", "c"],
+      activeLinkId: "l2",
+    };
+    const result = buildLinkGeometry(input);
+    expect(result.links[0]).toMatchObject({ displaySrcId: "group:g", aggregatedSrc: true, rangeVisible: false });
+    expect(result.links[1]).toMatchObject({ active: true, rangeVisible: true });
+    expect(result.groupAnchors).toHaveLength(1);
+    expect(result.groupAnchors[0].linkIds).toEqual(["l2"]);
+    expect(result.groupAnchors[0].x).toBeLessThan(900);
+    expect(result.cardAnchors).toEqual(cardEdgeAnchors(input));
+    expect(result.groupAnchors).toEqual(groupEdgeAnchors(input));
+    expect(buildLinkGeometry({ ...input, onlyInRange: true }).links).toEqual([result.links[1]]);
+    const unfolded = buildLinkGeometry({ ...input, foldedGroupIds: [] });
+    expect(unfolded.links[0].x1).toBeLessThan(300);
+  });
+
+  it("重新读取原地更新的坐标、组成员和参与范围，不沿用上一帧", () => {
+    const input = {
+      cards: [mkCard("a", 0, 0), mkCard("b", 500, 0)],
+      groups: [mkGroup("g", ["a"])],
+      links: [mkLink("l1", "a", "b"), mkLink("l2", "group:g", "b")],
+      includedCardIds: [] as string[],
+    };
+    const before = buildLinkGeometry(input);
+    expect(before.links.every((link) => !link.rangeVisible)).toBe(true);
+    input.cards[0].x += 80;
+    input.groups[0].members.length = 0;
+    input.includedCardIds.push("a", "b");
+    const after = buildLinkGeometry(input);
+    expect(after.links).toHaveLength(1);
+    expect(after.links[0].rangeVisible).toBe(true);
+    expect(after.links[0].x1 - before.links[0].x1).toBe(80);
+    expect(after.groupAnchors).toEqual([]);
+    expect(after.cardAnchors[0].x).toBe(after.links[0].x1);
+    expect(buildLinkGeometry({ ...input, links: [] })).toEqual({ links: [], groupAnchors: [], cardAnchors: [] });
   });
 });

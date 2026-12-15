@@ -128,9 +128,8 @@ import {
   GROUP_PAD_BOTTOM,
   GROUP_PAD_X,
   CARD_ANCHOR_GAP,
-  cardEdgeAnchors,
+  buildLinkGeometry,
   endpointCardName,
-  groupEdgeAnchors,
   parseEndpoint,
   type CardAnchor,
   type GroupAnchor,
@@ -941,6 +940,20 @@ const overlaySafeArea = computed(() => ({
   h: boardRegion.value.size.h,
 }));
 
+// displayCards 只替换矩形，顺序与 liveCards 相同。拖动不改变成员关系，复用位置索引。
+// 同一成员可被多个组引用；重复 ID 也要包含所有对应卡片，与原来的 filter 一致。
+const groupMemberPositions = computed(() => {
+  const positions = new Map<string, number[]>();
+  liveCards.value.forEach((card, i) => {
+    const indexes = positions.get(card.id);
+    if (indexes) indexes.push(i);
+    else positions.set(card.id, [i]);
+  });
+  return groups.value.map((group) =>
+    [...new Set(group.members)].flatMap((id) => positions.get(id) ?? []),
+  );
+});
+
 /**
  * 组框也走**显示坐标**：组框的存储外框来自成员**正式位置**（board.ts 的 reflowGroup 口径），
  * 卡片被拖动 / 预览尺寸之后必须跟着重算 —— 否则框不住成员，读起来像是「分组变了」。
@@ -952,10 +965,12 @@ const overlaySafeArea = computed(() => ({
 const displayGroups = computed<BoardGroup[]>(() => {
   const cards = displayCards.value;
   const officialCards = liveCards.value;
-  return groups.value.map((group) => {
-    const officialMembers = officialCards.filter((card) => group.members.includes(card.id));
-    const members = cards.filter((card) => group.members.includes(card.id));
-    if (!officialMembers.length || !members.length) return group;
+  const positions = groupMemberPositions.value;
+  return groups.value.map((group, index) => {
+    const indexes = positions[index];
+    if (!indexes.length) return group;
+    const officialMembers = indexes.map((i) => officialCards[i]);
+    const members = indexes.map((i) => cards[i]);
     const padLeft = Math.min(...officialMembers.map((card) => card.x)) - group.x;
     const padTop = Math.min(...officialMembers.map((card) => card.y)) - group.y;
     const padRight = group.x + group.w - Math.max(...officialMembers.map((card) => card.x + card.w));
@@ -978,37 +993,19 @@ const displayGroups = computed<BoardGroup[]>(() => {
   });
 });
 
-/**
- * 组端点锚点：只保留**真实组端点**用到的边缘位置（组收起时的成员汇聚不算）。
- * 几何直接复用 buildDisplayLinks 的输出，因此锚点与线端点逐字段一致；
- * 没有组端点关系时返回空数组 —— 组框上不会常驻四个端口。
- */
-const groupAnchors = computed<GroupAnchor[]>(() =>
-  groupEdgeAnchors({
+// 三个图层共用同一帧的连线几何。折叠汇聚只改变显示端点，锚点仍跟随真实端点。
+const linkGeometry = computed(() =>
+  buildLinkGeometry({
     links: links.value,
     cards: displayCards.value,
     groups: displayGroups.value,
     foldedGroupIds: foldedGroupIds.value,
     includedCardIds: includedCardIds.value,
-    onlyInRange: false,
+    activeLinkId: editingLinkId.value,
   }),
 );
-
-/**
- * 卡片端点锚点：只画真实卡片端点已使用的位置。
- * 选中卡片仍由 BoardResizeLayer 的短条端口承载，避免同一边出现两套端口；
- * 未选中卡片只显示已连接空心点，悬停时由锚点层变短条。
- */
-const cardAnchors = computed<CardAnchor[]>(() =>
-  cardEdgeAnchors({
-    links: links.value,
-    cards: displayCards.value,
-    groups: displayGroups.value,
-    foldedGroupIds: foldedGroupIds.value,
-    includedCardIds: includedCardIds.value,
-    onlyInRange: false,
-  }),
-);
+const groupAnchors = computed(() => linkGeometry.value.groupAnchors);
+const cardAnchors = computed(() => linkGeometry.value.cardAnchors);
 
 /** 选中或悬停的卡片补四个可拖端口；已连接侧仍复用真实锚点，避免重复。 */
 const hoverCardAnchors = computed<CardAnchor[]>(() => {
@@ -4225,6 +4222,7 @@ onBeforeUnmount(() => {
           />
 
           <BoardLinkLayer
+            :display-links="linkGeometry.links"
             :links="links"
             :cards="displayCards"
             :active-link-id="editingLinkId"

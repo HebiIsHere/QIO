@@ -10,7 +10,8 @@
  */
 import { onScopeDispose, ref, shallowRef } from "vue";
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { createSceneControls } from "../planet/sceneControls";
 import type { TopicPosition } from "../services/api";
 import type { TopicData } from "../planet/topicData";
 import { RING_FRAG, RING_VERT, makeRingUniforms } from "../planet/planetShader";
@@ -86,6 +87,7 @@ export function usePlanetScene(canvas: { value: HTMLCanvasElement | null }) {
   let scene: THREE.Scene | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
   let controls: OrbitControls | null = null;
+  let disposeControls: (() => void) | null = null;
   /**
    * 姿态组：管理过渡的旋转**只加在这一层**（见 setManageYaw）。
    *
@@ -368,7 +370,9 @@ function motionDuration(ms: number): number {
     camera = new THREE.PerspectiveCamera(45, canvas.value.clientWidth / canvas.value.clientHeight, 0.01, 100);
     camera.position.set(0, 0, 5.5);
 
-    controls = new OrbitControls(camera, canvas.value);
+    const orbit = createSceneControls(camera, canvas.value);
+    controls = orbit.controls;
+    disposeControls = orbit.dispose;
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.enablePan = false;
@@ -1462,11 +1466,13 @@ function motionDuration(ms: number): number {
     slotDirs = [];
     gridMats = [];
     gridBase = [];
+    disposeControls?.();
+    disposeControls = null;
+    controls = null;
     renderer?.dispose();
     renderer = null;
     scene = null;
     camera = null;
-    controls = null;
     poseGroup = null;
     planetGroup = null;
   }

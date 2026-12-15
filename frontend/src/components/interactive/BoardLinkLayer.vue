@@ -26,12 +26,15 @@ import {
   rectCenter,
   resolveEndpoint,
   type BoardRect,
+  type DisplayLink,
   type ResolvedEndpoint,
 } from "../../interactive/linkEndpoints";
 
 const props = withDefaults(
   defineProps<{
     links: BoardLink[];
+    /** 画布已为连线和锚点统一计算时直接复用。独立使用仍支持原始输入。 */
+    displayLinks?: DisplayLink[];
     cards: BoardCard[];
     activeLinkId: string | null;
     width: number;
@@ -398,7 +401,7 @@ const endpointContext = computed(() => ({ cards: props.cards, groups: props.grou
 
 /** 已画出的线：组收起汇聚 / 可见范围 / 非法端点跳过都在纯函数里决定。 */
 const drawn = computed(() =>
-  buildDisplayLinks({
+  props.displayLinks ?? buildDisplayLinks({
     links: props.links,
     cards: props.cards,
     groups: props.groups,

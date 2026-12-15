@@ -198,11 +198,27 @@ function includedSet(ctx: EndpointContext): Set<string> | null {
   return new Set(ctx.includedCardIds.filter((id): id is string => typeof id === "string"));
 }
 
-function liveCard(ctx: EndpointContext, cardId: string): BoardCard | null {
+// 批量解析只在当前计算中建索引，重复 ID 保留原来 find 命中的首个存活对象。
+function indexLive<T extends { id: string; deleted?: boolean }>(items: readonly T[]): Map<string, T> {
+  const byId = new Map<string, T>();
+  for (const item of items) {
+    if (item && !item.deleted && !byId.has(item.id)) byId.set(item.id, item);
+  }
+  return byId;
+}
+
+interface LinkContext extends EndpointContext {
+  cardIndex?: ReadonlyMap<string, BoardCard>;
+  groupIndex?: ReadonlyMap<string, BoardGroup>;
+}
+
+function liveCard(ctx: LinkContext, cardId: string): BoardCard | null {
+  if (ctx.cardIndex) return ctx.cardIndex.get(cardId) ?? null;
   return ctx.cards.find((card) => card.id === cardId && !card.deleted) ?? null;
 }
 
-function liveGroup(ctx: EndpointContext, groupId: string): BoardGroup | null {
+function liveGroup(ctx: LinkContext, groupId: string): BoardGroup | null {
+  if (ctx.groupIndex) return ctx.groupIndex.get(groupId) ?? null;
   return (ctx.groups ?? []).find((group) => group.id === groupId && !group.deleted) ?? null;
 }
 
@@ -470,7 +486,10 @@ function groupAnchorSideOf(rect: BoardRect, point: Point, other: Point): GroupAn
  * - 位置与 buildDisplayLinks 的输出完全一致，不另算一套几何。
  */
 export function groupEdgeAnchors(input: DisplayLinksInput): GroupAnchor[] {
-  const groups = input.groups ?? [];
+  return groupAnchorsFor(buildDisplayLinks(input).links, indexLive(input.groups ?? []));
+}
+
+function groupAnchorsFor(links: readonly DisplayLink[], groups: ReadonlyMap<string, BoardGroup>): GroupAnchor[] {
   const anchors = new Map<string, GroupAnchor>();
 
   const add = (link: DisplayLink, end: "src" | "dst"): void => {
@@ -479,7 +498,7 @@ export function groupEdgeAnchors(input: DisplayLinksInput): GroupAnchor[] {
     const aggregated = end === "src" ? link.aggregatedSrc : link.aggregatedDst;
     if (kind !== "group" || aggregated) return;
     const groupId = endpoint.slice(GROUP_ENDPOINT_PREFIX.length);
-    const group = groups.find((item) => item.id === groupId && !item.deleted);
+    const group = groups.get(groupId);
     if (!group) return;
     const point: Point = end === "src" ? { x: link.x1, y: link.y1 } : { x: link.x2, y: link.y2 };
     const other: Point = end === "src" ? { x: link.x2, y: link.y2 } : { x: link.x1, y: link.y1 };
@@ -501,8 +520,7 @@ export function groupEdgeAnchors(input: DisplayLinksInput): GroupAnchor[] {
     });
   };
 
-  const display = buildDisplayLinks(input);
-  for (const link of display.links) {
+  for (const link of links) {
     add(link, "src");
     add(link, "dst");
   }
@@ -514,14 +532,17 @@ export function groupEdgeAnchors(input: DisplayLinksInput): GroupAnchor[] {
  * 组收起时成员线的显示汇聚不是卡片端点，不产生锚点；同一位置多关系合并。
  */
 export function cardEdgeAnchors(input: DisplayLinksInput): CardAnchor[] {
-  const cards = input.cards ?? [];
+  return cardAnchorsFor(buildDisplayLinks(input).links, indexLive(input.cards ?? []));
+}
+
+function cardAnchorsFor(links: readonly DisplayLink[], cards: ReadonlyMap<string, BoardCard>): CardAnchor[] {
   const anchors = new Map<string, CardAnchor>();
   const add = (link: DisplayLink, end: "src" | "dst"): void => {
     const endpoint = end === "src" ? link.src : link.dst;
     const kind = end === "src" ? link.srcKind : link.dstKind;
     const aggregated = end === "src" ? link.aggregatedSrc : link.aggregatedDst;
     if (kind !== "card" || aggregated) return;
-    const card = cards.find((item) => item.id === endpoint && !item.deleted);
+    const card = cards.get(endpoint);
     if (!card) return;
     const point: Point = end === "src" ? { x: link.x1, y: link.y1 } : { x: link.x2, y: link.y2 };
     const other: Point = end === "src" ? { x: link.x2, y: link.y2 } : { x: link.x1, y: link.y1 };
@@ -541,7 +562,7 @@ export function cardEdgeAnchors(input: DisplayLinksInput): CardAnchor[] {
       linkIds: [link.id],
     });
   };
-  for (const link of buildDisplayLinks(input).links) {
+  for (const link of links) {
     add(link, "src");
     add(link, "dst");
   }
@@ -687,16 +708,16 @@ export interface DisplayLinksResult {
   skipped: Array<{ id: string; reason: SkippedLinkReason }>;
 }
 
-function foldedGroupOf(
-  cardId: string,
-  groups: readonly BoardGroup[],
-  folded: ReadonlySet<string>,
-): BoardGroup | null {
+function foldedGroupsByCard(groups: readonly BoardGroup[], folded: ReadonlySet<string>) {
+  const result = new Map<string, BoardGroup>();
+  if (!folded.size) return result;
   for (const group of groups) {
     if (group.deleted || !folded.has(group.id)) continue;
-    if (group.members.includes(cardId)) return group;
+    for (const id of group.members) {
+      if (!result.has(id)) result.set(id, group);
+    }
   }
-  return null;
+  return result;
 }
 
 /** 端点卡片名称的兜底类型名（只作类型线索，不冒充用户命名 / 文件名）。 */
@@ -783,14 +804,40 @@ function ariaLabelFor(
  * - given includedCardIds 时逐条计算 rangeVisible；onlyInRange=true 时范围外的线整条跳过。
  */
 export function buildDisplayLinks(input: DisplayLinksInput): DisplayLinksResult {
+  return projectLinks(input, indexLive(input.cards ?? []), indexLive(input.groups ?? []));
+}
+
+/** 画布与两类锚点使用相同的投影，拖动中只计算一次端点及显示坐标。 */
+export function buildLinkGeometry(input: DisplayLinksInput) {
+  if (!input.links?.length) return { links: [], cardAnchors: [], groupAnchors: [] };
+  const cards = indexLive(input.cards ?? []);
+  const groups = indexLive(input.groups ?? []);
+  const { links } = projectLinks(input, cards, groups);
+  return {
+    links,
+    cardAnchors: cardAnchorsFor(links, cards),
+    groupAnchors: groupAnchorsFor(links, groups),
+  };
+}
+
+function projectLinks(
+  input: DisplayLinksInput,
+  cardIndex: ReadonlyMap<string, BoardCard>,
+  groupIndex: ReadonlyMap<string, BoardGroup>,
+): DisplayLinksResult {
   const cards = input.cards ?? [];
   const groups = input.groups ?? [];
-  const folded = new Set(input.foldedGroupIds ?? []);
-  const baseCtx: EndpointContext = { cards, groups };
-  const hasIncludedFilter = Array.isArray(input.includedCardIds);
-  const rangeCtx: EndpointContext = hasIncludedFilter
-    ? { cards, groups, includedCardIds: input.includedCardIds }
-    : baseCtx;
+  const folded = foldedGroupsByCard(groups, new Set(input.foldedGroupIds ?? []));
+  const baseCtx: LinkContext = { cards, groups, cardIndex, groupIndex };
+  const included = includedSet(input);
+  // 基础端点已剔除失效成员。参与范围以真实端点为准，不能用收起后的组代替。
+  const inRange = (endpoint: ResolvedEndpoint) =>
+    !included || endpoint.memberIds.some((id) => included.has(id));
+  const resolved = new Map<string, ResolvedEndpoint | null>();
+  function resolve(value: string) {
+    if (!resolved.has(value)) resolved.set(value, resolveEndpoint(value, baseCtx));
+    return resolved.get(value) ?? null;
+  }
 
   /*
     #09：同名端点的区分线索 —— 先按板面顺序收集有名字的卡片；同一名字出现多次时，
@@ -831,8 +878,8 @@ export function buildDisplayLinks(input: DisplayLinksInput): DisplayLinksResult 
       skipped.push({ id: String(link.id), reason: "invalid-endpoint" });
       continue;
     }
-    const src = resolveEndpoint(parsedSrc.endpoint.value, baseCtx);
-    const dst = resolveEndpoint(parsedDst.endpoint.value, baseCtx);
+    const src = resolve(parsedSrc.endpoint.value);
+    const dst = resolve(parsedDst.endpoint.value);
     if (!src || !dst) {
       skipped.push({ id: String(link.id), reason: "missing-endpoint" });
       continue;
@@ -848,21 +895,19 @@ export function buildDisplayLinks(input: DisplayLinksInput): DisplayLinksResult 
     }
     seenPairs.add(pair);
 
-    const srcRange = endpointInVisibleRange(src.value, rangeCtx);
-    const dstRange = endpointInVisibleRange(dst.value, rangeCtx);
-    const rangeVisible = srcRange.ok && dstRange.ok;
+    const rangeVisible = inRange(src) && inRange(dst);
     if (input.onlyInRange && !rangeVisible) {
       skipped.push({ id: String(link.id), reason: "out-of-range" });
       continue;
     }
 
-    const srcFolded = src.kind === "card" ? foldedGroupOf(src.id, groups, folded) : null;
-    const dstFolded = dst.kind === "card" ? foldedGroupOf(dst.id, groups, folded) : null;
+    const srcFolded = src.kind === "card" ? folded.get(src.id) : null;
+    const dstFolded = dst.kind === "card" ? folded.get(dst.id) : null;
     const srcGroupDisplay = srcFolded
-      ? resolveEndpoint(GROUP_ENDPOINT_PREFIX + srcFolded.id, baseCtx)
+      ? resolve(GROUP_ENDPOINT_PREFIX + srcFolded.id)
       : null;
     const dstGroupDisplay = dstFolded
-      ? resolveEndpoint(GROUP_ENDPOINT_PREFIX + dstFolded.id, baseCtx)
+      ? resolve(GROUP_ENDPOINT_PREFIX + dstFolded.id)
       : null;
     const displaySrc = srcGroupDisplay ?? src;
     const displayDst = dstGroupDisplay ?? dst;
