@@ -17,26 +17,28 @@
 | 记号 | 含义 | 完整 SHA |
 |---|---|---|
 | B | 第二阶段起点（第一阶段验收尖端，已含 main `8cd1dd7`） | `064055085da229652839294975a14470ebe45408` |
-| T（首次全矩阵） | 首次全矩阵被测生产代码（§3–§7 的 B/T 数字对应它） | `aa3a6f6cada6706b5c442d01ce02778d9e590dd6` |
-| T（收尾复测） | 收尾复测被测提交（含 R1 记录补全、R2 版本缓存隔离、R3 pending 条件写入、R4 探针修正） | `91f04d0023d16474e788d68db420c78fad708dbf` |
+| T（首次全矩阵） | 第二阶段主体被测生产代码（§3–§7 的主矩阵数字对应它） | `aa3a6f6cada6706b5c442d01ce02778d9e590dd6` |
+| T（收尾修复生产代码） | R1—R4 收尾修复后的生产代码提交（§11 的预览复测与收尾定向回归在它的测试提交 `91f04d00` 上执行；生产代码与它逐字节相同） | `fa9a1163a6df18eca1e1e76af1691b6e5d4df5b4` |
 | H | 本报告/测试/数据所在的分支 HEAD（以 `git ls-remote origin refs/heads/perf/qio-038-phase2` 为准） | 推送后远端 SHA |
 
 - 交付分支：`perf/qio-038-phase2`（不合并 main、不发布、不改版本号）。
-- T 之后到 H 的提交只含测试与文档；**生产代码与 T 逐字节相同**，核对命令：
+- 收尾修复的生产代码提交为 `fa9a1163`；其后到 H 的提交只含测试与文档，**生产代码与 `fa9a1163` 逐字节相同**，核对命令：
 
   ```powershell
-  git diff --stat aa3a6f6cada6706b5c442d01ce02778d9e590dd6..HEAD -- backend/src   # 必须为空
+  git diff --stat fa9a1163a6df18eca1e1e76af1691b6e5d4df5b4..HEAD -- backend/src   # 必须为空
   ```
 
-  收尾复测（§11）在 T（`91f04d00`）上执行：与首次全矩阵 T 的差异仅在 `board.py` / `board_store.py` /
-  `board_tools.py` / `submission.py` / `records.py`（R1–R3 的收尾修复）；**工具预览生产路径所在的
-  `backend/src/agent/storage/tool_records.py` 逐字节相同**（`git -C T diff 14667531..HEAD -- backend/src/agent/storage/tool_records.py`
-  为空；blob `7496db81…`，与 S 相同）。因此 §11 的预览 B/T 对照测的是同一份预览生产代码，区别在 R1–R3
-  之后的整体集成提交；§11 的 B 侧仍是 `06405585`。
+  收尾修复（相对首次全矩阵 T `aa3a6f6c`）的差异只在 `board.py` / `board_store.py` / `board_tools.py` /
+  `submission.py` / `records.py`（R1–R3）；**工具预览生产路径所在的
+  `backend/src/agent/storage/tool_records.py` 与 S（`14667531`）和首次全矩阵 T 逐字节相同**
+  （`git -C T diff 14667531..fa9a1163 -- backend/src/agent/storage/tool_records.py` 为空；blob `7496db81…`）。
+  因此 §11 的预览 B/T 对照测的是同一份预览生产代码；§11 的 B 侧仍是 `06405585`。
 
-- 范围：只改 `backend/src/agent/interactive/{board,board_store,models,submission,records}.py`、
-  `backend/src/agent/services/app.py`、`backend/src/agent/storage/{db,migrate,schema,tool_records}.py`。
-  未改前端、模型提示词、话题判断规则、检索算法、流式协议、启动流程、工作流 CI 与依赖。
+- 范围：第二阶段主体改动 `backend/src/agent/interactive/{board,board_store,models,submission,records}.py`、
+  `backend/src/agent/services/app.py`、`backend/src/agent/storage/{db,migrate,schema,tool_records}.py`；
+  收尾修复只改 `backend/src/agent/interactive/{board,board_store,board_tools,submission,records}.py`（R1–R3 生产代码）与
+  `docs/performance/tools/QIO_Phase2_Probe.py`（R4 探针）以及测试/文档。
+  未改前端、模型提示词、话题判断规则、检索算法、流式协议、启动流程、工作流 CI、依赖、迁移 93/94 与数据库索引。
 - schema 只**追加**迁移 93（messages 分页复合索引）与 94（统一补偿入口）；不修改历史迁移、不重建表、不清库。
 - **T 的数据来源**：`phase2-T.json` 是合并文件——board 段取自 T 上两次独立 board-only 轮次
   `phase2-T-board2.json` / `phase2-T-board2b.json`（同一 T，`n=40` 关键格点、`n=20` 其余，交替去噪）；
@@ -612,9 +614,9 @@ B 的预览路径经过 `_preview(row)`，所以计时区间替 B 承担了 100 
 | 机器 | Windows-10-10.0.26200-SP0；Intel(R) Core(TM) Ultra 9 285H（16 逻辑核）；31.5 GiB |
 | Python / SQLite | 3.11.16（MSC v.1944 64 bit AMD64）/ 3.53.1（模块 2.6.0） |
 | B | `064055085da229652839294975a14470ebe45408` |
-| T | `91f04d0023d16474e788d68db420c78fad708dbf`（`perf/qio-038-phase2-closeout-t`） |
+| T | `91f04d0023d16474e788d68db420c78fad708dbf`（§11 采集时 `perf/qio-038-phase2-closeout-t` 的 HEAD；其 `backend/src` 与生产代码提交 `fa9a1163` 逐字节相同） |
 | 探针 | `QIO_Phase2_Probe.py`，SHA-256 `cdd80742…6dfbf`（D 分支 `06077bda`，与 T 中文件逐字节相同） |
-| 生产代码证明 | `git -C T diff 14667531..HEAD -- backend/src/agent/storage/tool_records.py` 为空；S 与 T 的 `tool_records.py` 逐字节相同（blob `7496db81…`） |
+| 生产代码证明 | `git -C T diff 14667531..fa9a1163 -- backend/src/agent/storage/tool_records.py` 为空；S、首次全矩阵 T 与收尾 T 的 `tool_records.py` 逐字节相同（blob `7496db81…`） |
 
 - **交替运行**：`B1 → T1 → B2 → T2` 进程级交替；每个格点单独进程、独立临时库（真实 SQLite 文件 + WAL）；
   同一探针脚本、参数与固定合成数据；每次运行记录仓库 SHA、命令、运行前后主机负载（`merge.per_run`）。
