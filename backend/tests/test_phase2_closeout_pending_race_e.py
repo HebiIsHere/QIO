@@ -415,6 +415,3 @@ def test_normal_save_never_rereads_the_whole_board(db_conn, monkeypatch):
     saved = board_store.save_board(db_conn, BOARD, state, reason="no_reread")
     assert saved["seq"] == 2
     assert len((saved.get("pending") or {}).get("expressions") or []) == 1
-
-
-

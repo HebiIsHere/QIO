@@ -508,5 +508,3 @@ def test_successful_tool_edit_versions_are_consistent_everywhere(db_conn):
     assert ledger is not None and ledger["status"] == "applied"
     ledger_result = json.loads(ledger["result"] or "{}")
     assert int((ledger_result.get("card") or {}).get("version") or 0) == db_version
-
-

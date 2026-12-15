@@ -367,6 +367,3 @@ def test_record_content_matches_baseline(db_conn, settings, tmp_path):
         _view(new_out)["attempts"],
         _view(base_out)["attempts"],
     )
-
-
-
