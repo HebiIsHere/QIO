@@ -1667,9 +1667,9 @@ def _measure_history_size(template: Path, target_msgs: int) -> dict:
                 if arm == "implementation":
                     turn_ids = sorted({str(item.get("turn_id") or "") for item in value.get("messages") or []} - {""})
                     if turn_ids:
-                        preview_elapsed, _previews, _sql = _timed_sql(
-                            connections[arm],
-                            lambda: tool_records.previews_for_turns(connections[arm], turn_ids),
+                        # 预览子指标只计时生产调用：计时区间内不挂 trace callback、不做统计。
+                        preview_elapsed, _previews = measure_production_call(
+                            lambda: tool_records.previews_for_turns(connections[arm], turn_ids)
                         )
                     else:
                         preview_elapsed = 0.0
@@ -1686,6 +1686,16 @@ def _measure_history_size(template: Path, target_msgs: int) -> dict:
                     expected_ids = expected[position_name]["ids"]
                     equivalent[key] = ids == expected_ids
                     signatures[key] = page_signature(value)
+    # 预览 SQL 次数：独立统计轮（trace callback 不进入任何计时区间）。
+    preview_sql_counts: dict[str, dict] = {}
+    for position_name, cursor in positions.items():
+        page = history_method_page(stock_conn, HISTORY_TOPIC, cursor, 200)
+        turn_ids = sorted({str(item.get("turn_id") or "") for item in page.get("messages") or []} - {""})
+        if turn_ids:
+            preview_sql_counts[position_name] = measure_sql_count(
+                stock_conn,
+                lambda ids=turn_ids: tool_records.previews_for_turns(stock_conn, ids),
+            )["classified"]
     # 内存轮：implementation 每个位置
     memory: dict[str, list[int]] = {}
     for position_name, cursor in positions.items():
@@ -1726,6 +1736,7 @@ def _measure_history_size(template: Path, target_msgs: int) -> dict:
     for position_name in positions:
         if position_name in preview_samples:
             implementation[position_name]["previews_ms"] = summarize(preview_samples[position_name])
+            implementation[position_name]["previews_sql"] = preview_sql_counts.get(position_name)
     out = {
         "target_msgs": target_msgs,
         "db_bytes": db_bytes,
@@ -1742,6 +1753,8 @@ def _measure_history_size(template: Path, target_msgs: int) -> dict:
             "key_scenario": target_msgs >= 50000,
             "memory_repeats": ARGS.memory_repeats,
             "arm_order_rotated": True,
+            "previews_timing": "measure_production_call (no trace/statistics inside the timed span)",
+            "previews_sql": "separate untimed SQL-count round",
         },
         "arms": arm_out,
         "final_available": final_available,
@@ -3201,17 +3214,19 @@ def run_history_composite(template: Path) -> dict:
         memory_samples: list[int] = []
         last_result: dict = {}
 
+        # 组合页正式计时：每一步都只计时生产调用（measure_production_call，计时区间无
+        # trace callback/统计）；SQL 次数在下面的独立统计轮里单独数。
         def composite_call(record_parts: bool) -> dict:
             started = time.perf_counter_ns()
-            method_elapsed, method_page, method_sql = _timed_sql(
-                conn, lambda: history_method_page(conn, RECORDS_TOPIC, None, 200)
+            method_elapsed, method_page = measure_production_call(
+                lambda: history_method_page(conn, RECORDS_TOPIC, None, 200)
             )
             page_messages = method_page["messages"]
-            preview_elapsed, previews, preview_sql = _timed_sql(
-                conn, lambda: tool_records.previews_for_turns(conn, turn_ids)
+            preview_elapsed, previews = measure_production_call(
+                lambda: tool_records.previews_for_turns(conn, turn_ids)
             )
-            attach_elapsed, attachment_map, attach_sql = _timed_sql(
-                conn, lambda: attachments.payloads_for_messages(page_messages)
+            attach_elapsed, attachment_map = measure_production_call(
+                lambda: attachments.payloads_for_messages(page_messages)
             )
             enriched = []
             for message in page_messages:
@@ -3222,17 +3237,16 @@ def run_history_composite(template: Path) -> dict:
                     enriched.append(updated)
                 else:
                     enriched.append(message)
-            decorate_elapsed, decorated, decorate_sql = _timed_sql(
-                conn,
+            decorate_elapsed, decorated = measure_production_call(
                 lambda: intent_records.decorate_messages(
                     conn, enriched, topic_id=RECORDS_TOPIC
-                ),
+                )
             )
-            media_elapsed, media_decorated, media_sql = _timed_sql(
-                conn, lambda: message_media_facts.decorate_messages(conn, decorated)
+            media_elapsed, media_decorated = measure_production_call(
+                lambda: message_media_facts.decorate_messages(conn, decorated)
             )
-            facts_elapsed, facts, facts_sql = _timed_sql(
-                conn, lambda: journal.facts(turn_ids)
+            facts_elapsed, facts = measure_production_call(
+                lambda: journal.facts(turn_ids)
             )
             total_elapsed = round((time.perf_counter_ns() - started) / 1e6, 3)
             if record_parts:
@@ -3250,11 +3264,7 @@ def run_history_composite(template: Path) -> dict:
                 "attachments": sum(len(items) for items in attachment_map.values()),
                 "previews": len(previews),
                 "turn_facts": len(facts),
-                "sql": {
-                    "method": method_sql, "previews": preview_sql,
-                    "attachments": attach_sql, "decorate": decorate_sql,
-                    "media_facts": media_sql, "turn_facts": facts_sql,
-                },
+                "sql": dict(composite_sql),
                 "digest": digest({
                     "ids": page_ids({"messages": media_decorated}),
                     "decorated": [
@@ -3269,6 +3279,27 @@ def run_history_composite(template: Path) -> dict:
                 }),
             }
 
+        # 独立 SQL 统计轮：各步分别测一次（trace callback 只在这个轮次里开启，不计时）。
+        composite_sql: dict[str, dict] = {
+            "method": measure_sql_count(
+                conn, lambda: history_method_page(conn, RECORDS_TOPIC, None, 200)
+            )["classified"],
+            "previews": measure_sql_count(
+                conn, lambda: tool_records.previews_for_turns(conn, turn_ids)
+            )["classified"],
+            "attachments": measure_sql_count(
+                conn, lambda: attachments.payloads_for_messages(messages)
+            )["classified"],
+            "decorate": measure_sql_count(
+                conn, lambda: intent_records.decorate_messages(conn, messages, topic_id=RECORDS_TOPIC)
+            )["classified"],
+            "media_facts": measure_sql_count(
+                conn, lambda: message_media_facts.decorate_messages(conn, messages)
+            )["classified"],
+            "turn_facts": measure_sql_count(
+                conn, lambda: journal.facts(turn_ids)
+            )["classified"],
+        }
         for round_index in range(ARGS.warmups + ARGS.repeats):
             result = composite_call(round_index >= ARGS.warmups)
             if round_index >= ARGS.warmups:
@@ -3287,6 +3318,8 @@ def run_history_composite(template: Path) -> dict:
             "db_bytes": base["db_bytes"],
             "total": summarize(samples),
             "parts": {key: summarize(values) for key, values in parts.items()},
+            "sql": composite_sql,
+            "sql_note": "独立统计轮（trace callback 只在该轮开启）；计时轮内无 trace/统计",
             "digest": digests[0] if digests else None,
             "digest_stable": len(set(digests)) <= 1,
             "peak_memory": summarize_bytes(memory_samples),
