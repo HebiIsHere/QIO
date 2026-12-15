@@ -935,6 +935,70 @@ def _decorate_once_strict(
 
 
 # ---------------------------------------------------------------------------
+# R1（收尾 P1）：缺一条 board_submission_turns 关联时，历史页仍必须是完整时间线
+# ---------------------------------------------------------------------------
+
+
+#: 已确认缺陷：D 组有 D1（失败）/ D2（取消）/ D3（成功）三条真实执行消息；删除其中
+#: 一条「提交—轮次」关联后，从不同页面（D1 / D2 / D3）进入历史都必须看到完整三条。
+#: 根因：旧完整性判断只看本页条目的最大 attempt，而 max_attempt 只来自本页
+#: （D1 页面只暴露 attempt=1），于是误判完整而跳过补读。
+@pytest.mark.parametrize(
+    "missing_turn,page_turn",
+    [
+        ("D2", "D1"),
+        ("D2", "D3"),
+        ("D3", "D1"),
+        ("D3", "D2"),
+        ("D1", "D3"),
+        (None, "D1"),
+    ],
+)
+def test_incomplete_binding_from_any_page_shows_complete_history(
+    db_conn, settings, tmp_path, missing_turn, page_turn
+):
+    scenario = _build_scenario(db_conn, tmp_path, 30)
+    if missing_turn is not None:
+        db_conn.execute(
+            "DELETE FROM board_submission_turns WHERE submission_id = ? AND turn_id = ?",
+            (scenario["submissions"]["D"], scenario["turns"][missing_turn]),
+        )
+        db_conn.commit()
+    target_id = scenario["message_ids"][page_turn]
+    page = [message for message in scenario["all_messages"] if message["id"] == target_id]
+    assert len(page) == 1
+
+    out = records.decorate_messages(db_conn, page, topic_id=scenario["topic"])
+    view = out[0]["intent_execution"]
+    assert [item["turn_id"] for item in view["attempts"]] == [
+        scenario["turns"]["D1"],
+        scenario["turns"]["D2"],
+        scenario["turns"]["D3"],
+    ], view["attempts"]
+    assert [item["attempt"] for item in view["attempts"]] == [1, 2, 3]
+    assert [item["status"] for item in view["attempts"]] == [
+        "failed",
+        "failed",
+        "completed",
+    ]
+    assert [item["source"] for item in view["attempts"]] == [
+        "confirm",
+        "retry",
+        "retry",
+    ]
+    assert view["status"] == "completed"
+    assert view["verified"] is True
+    assert view["intents"][0]["attempts"] == 3
+    assert view["record_head"] is True
+
+    # 与优化前实现（= B 基线的实现：按话题读取完整历史）逐条一致。
+    legacy_out, _legacy_counter = _decorate_once_strict(
+        db_conn, page, scenario, "legacy"
+    )
+    assert out == legacy_out
+
+
+# ---------------------------------------------------------------------------
 # 没有执行记录 → 一条历史查询都不发
 # ---------------------------------------------------------------------------
 

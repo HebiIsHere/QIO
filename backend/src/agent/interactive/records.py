@@ -156,6 +156,9 @@ _MAX_ATTEMPTS = 200
 #: 本页记录补读时按 raw 元数据做**精确**匹配的 JSON 路径（不用 LIKE 模糊匹配）。
 _RAW_SUBMISSION_PATH = "$." + RAW_KEY + ".submission_id"
 _RAW_RECORD_KEY_PATH = "$." + RAW_KEY + ".record_key"
+#: 续作第几次（整个提交内单调递增）：只用来发现「编号缺口 = 有执行轮次没被
+#: 提交绑定覆盖」，不单独作为完整性证明。
+_RAW_ATTEMPT_PATH = "$." + RAW_KEY + ".attempt"
 
 #: 批量 IN 查询的分片大小：一页最多 200 条消息，每条记录又可能有多轮，
 #: 分片避免 SQLite 的变量上限（旧实现按提交批查也有同样的风险，这里顺手收紧）。
@@ -389,8 +392,18 @@ class _RecordContext:
         self.page_submission_ids: list[str] = []
         self.page_turn_ids: list[str] = []
         self.page_message_ids: list[str] = []
+        self.page_intent_ids: list[str] = []
+        self.page_intent_submissions: dict[str, str] = {}
         self._page_entries: list[dict[str, Any]] = []
         self._collect_page_scope(messages, metas)
+        #: 本页意图的认领 / 重试系列（真实执行关系）：用于发现「消息确实存在、
+        #: 但提交绑定缺失」的执行轮次。只按**本页意图**批量查（走已有索引），
+        #: 不随话题里的历史执行量增长；同一批行下面派生时复用（不重复查库）。
+        self._candidate_claims: dict[str, sqlite3.Row] = {}
+        self._candidate_retries: dict[str, list[sqlite3.Row]] = {}
+        self._candidate_executions: dict[str, list[sqlite3.Row]] = {}
+        self._ledger_intent_ids: list[str] = []
+        self._load_page_ledger_hints()
         #: 兼容补读（提交绑定不完整 / 旧数据）是否真的用到；成本核对用。
         self.backfill_used = False
         self.groups = self._load_groups(messages, metas)
@@ -430,36 +443,42 @@ class _RecordContext:
             if intent_ids
             else {}
         )
-        self.claims = (
-            {
-                str(row["intent_id"]): row
+        # 本页意图的认领 / 重试系列已经在 _load_page_ledger_hints() 里批量取过
+        # （同一批行直接复用，不再按消息 / 机构重复查库）；补读带进来的其它记录
+        # 才补一次定向查询。
+        self.claims: dict[str, sqlite3.Row] = dict(self._candidate_claims)
+        self.retries: dict[str, list[sqlite3.Row]] = {
+            str(intent_id): list(rows)
+            for intent_id, rows in self._candidate_retries.items()
+        }
+        extra_intents = [item for item in intent_ids if item not in self._ledger_intent_ids]
+        if extra_intents:
+            for chunk in _chunks(extra_intents, _IN_CHUNK):
                 for row in _query(
                     conn,
                     "SELECT * FROM board_intent_turns WHERE intent_id IN ({})".format(
-                        _placeholders(intent_ids)
+                        _placeholders(chunk)
                     ),
-                    intent_ids,
-                )
-            }
-            if intent_ids
-            else {}
-        )
-        self.retries: dict[str, list[sqlite3.Row]] = {}
-        if intent_ids:
-            for row in _query(
-                conn,
-                "SELECT * FROM board_intent_retries WHERE intent_id IN ({})"
-                " ORDER BY created_at, rowid".format(_placeholders(intent_ids)),
-                intent_ids,
-            ):
-                self.retries.setdefault(str(row["intent_id"]), []).append(row)
-        self.executions: dict[str, list[sqlite3.Row]] = {}
-        if intent_ids:
+                    chunk,
+                ):
+                    self.claims[str(row["intent_id"])] = row
+                for row in _query(
+                    conn,
+                    "SELECT * FROM board_intent_retries WHERE intent_id IN ({})"
+                    " ORDER BY created_at, rowid".format(_placeholders(chunk)),
+                    chunk,
+                ):
+                    self.retries.setdefault(str(row["intent_id"]), []).append(row)
+        self.executions: dict[str, list[sqlite3.Row]] = {
+            str(intent_id): list(rows)
+            for intent_id, rows in self._candidate_executions.items()
+        }
+        if extra_intents:
             for row in _query(
                 conn,
                 "SELECT * FROM board_executions WHERE intent_id IN ({})"
-                " ORDER BY created_at, rowid".format(_placeholders(intent_ids)),
-                intent_ids,
+                " ORDER BY created_at, rowid".format(_placeholders(extra_intents)),
+                extra_intents,
             ):
                 self.executions.setdefault(str(row["intent_id"]), []).append(row)
         self.submissions = (
@@ -530,6 +549,8 @@ class _RecordContext:
         submissions: list[str] = []
         turn_ids: list[str] = []
         message_ids: list[str] = []
+        intent_ids: list[str] = []
+        intent_submissions: dict[str, str] = {}
         entries: list[dict[str, Any]] = []
         for message, meta in zip(messages, metas):
             if meta is None:
@@ -549,6 +570,12 @@ class _RecordContext:
                 value = str(candidate or "").strip()
                 if value and value not in turn_ids:
                     turn_ids.append(value)
+            for intent_id in meta.get("intent_ids") or []:
+                value = str(intent_id).strip()
+                if value and value not in intent_ids:
+                    intent_ids.append(value)
+                if value and submission_id:
+                    intent_submissions.setdefault(value, submission_id)
             entries.append(
                 {
                     "id": message_id,
@@ -562,6 +589,8 @@ class _RecordContext:
         self.page_submission_ids = submissions
         self.page_turn_ids = turn_ids
         self.page_message_ids = message_ids
+        self.page_intent_ids = intent_ids
+        self.page_intent_submissions = intent_submissions
         self._page_entries = entries
 
     # -- 记录分组 ---------------------------------------------------------
@@ -571,10 +600,17 @@ class _RecordContext:
     ) -> dict[str, list[dict]]:
         """把同 record_key 的消息归组（含该记录不在本页 / 不在本话题的完整历史）。
 
-        读取范围 = 本页消息 + 这些提交在 board_submission_turns 里登记的轮次 +
-        本页消息自己的轮次，与话题里无关的历史执行消息量脱钩。只有提交绑定
-        不完整（旧数据 / 绑定丢失）或尝试编号露出缺口时，才做一次**按本页记录**
-        的受限补读（_backfill_groups）；最后统一按 created_at, id 排序。
+        读取范围只由**本页记录的真实执行关系**决定（与话题里无关执行消息量脱钩）：
+
+        * 本页消息及其自己的轮次；
+        * 本页提交在 board_submission_turns 里登记的历次轮次；
+        * 本页意图在 board_intent_turns（认领）与 board_intent_retries（自动 /
+          手动重试）上真实指向的轮次 —— 即使某次执行的「提交—轮次」绑定缺失，
+          这两条真实执行关系仍能指向它，用于发现「消息存在但没被绑定覆盖」。
+
+        绑定齐全时这就是完整历史；只有完整性核查（_find_incomplete_record_keys）
+        无法证明「取全」时，才做一次按本页记录 / 尝试编号的受限补读
+        （_backfill_missing_records）。最后统一按 created_at, id 排序。
         """
         groups: dict[str, list[dict]] = {}
         seen: set[str] = set()
@@ -582,16 +618,57 @@ class _RecordContext:
         submission_turns: dict[str, set[str]] = {}
         if history_needed:
             submission_turns = self._submission_turn_index(self.page_submission_ids)
-            turn_ids = self._history_turn_ids(submission_turns)
+            turn_ids = self._candidate_execution_turn_ids(submission_turns)
             if turn_ids:
                 self._add_rows(groups, seen, self._message_rows_by_turns(turn_ids))
         # 本页消息本身就是事实：无论上面查没查到，都先归组（record_head / 页内顺序用）。
         self._add_page_entries(groups, seen)
-        if history_needed and self._needs_backfill(groups, submission_turns):
-            self._backfill_groups(groups, seen)
+        if history_needed:
+            self._backfill_missing_records(groups, seen, submission_turns)
+        self._sort_groups(groups)
+        return groups
+
+    def _load_page_ledger_hints(self) -> None:
+        """按**本页意图**批量取认领 / 重试系列（发现未绑定执行轮次的真实关系）。
+
+        三次批量查询（都走已有索引：board_intent_turns 主键 intent_id、
+        idx_board_intent_retries_intent、idx_board_executions_intent），行数只随本页
+        意图数增长；取到的行在派生阶段直接复用，不重复查库。
+        """
+        intent_ids = list(self.page_intent_ids)
+        if not intent_ids:
+            return
+        self._ledger_intent_ids = list(intent_ids)
+        for chunk in _chunks(intent_ids, _IN_CHUNK):
+            for row in _query(
+                self.conn,
+                "SELECT * FROM board_intent_turns WHERE intent_id IN ({})".format(
+                    _placeholders(chunk)
+                ),
+                chunk,
+            ):
+                self._candidate_claims[str(row["intent_id"])] = row
+            for row in _query(
+                self.conn,
+                "SELECT * FROM board_intent_retries WHERE intent_id IN ({})"
+                " ORDER BY created_at, rowid".format(_placeholders(chunk)),
+                chunk,
+            ):
+                self._candidate_retries.setdefault(str(row["intent_id"]), []).append(row)
+            for row in _query(
+                self.conn,
+                "SELECT * FROM board_executions WHERE intent_id IN ({})"
+                " ORDER BY created_at, rowid".format(_placeholders(chunk)),
+                chunk,
+            ):
+                self._candidate_executions.setdefault(
+                    str(row["intent_id"]), []
+                ).append(row)
+
+    @staticmethod
+    def _sort_groups(groups: dict[str, list[dict]]) -> None:
         for entries in groups.values():
             entries.sort(key=lambda entry: (entry["created_at"], entry["id"]))
-        return groups
 
     def _submission_turn_index(
         self, submission_ids: Sequence[str]
@@ -610,13 +687,49 @@ class _RecordContext:
                 )
         return index
 
-    def _history_turn_ids(
+    def _candidate_execution_turn_ids(
         self, submission_turns: Mapping[str, Iterable[str]]
     ) -> list[str]:
-        values = set(self.page_turn_ids)
+        """本页记录可能涉及的**真实执行轮次**（全部来自已登记关系，不做猜测）。
+
+        * 本页消息自己的 turn_id；
+        * 本页提交在 board_submission_turns 里登记的历次轮次；
+        * 本页意图在 board_intent_turns 上保存的认领轮次（每个意图一行，保存最近一次
+          真实认领；即使提交绑定缺失，它仍指向真实执行轮次）；
+        * 本页意图在 board_intent_retries 上保存的重试轮次（真实自动 / 手动重试尝试）。
+
+        只按本页意图 / 提交取，因此与话题里无关的历史执行量无关；按 turn_id 一次
+        批量读消息（messages.turn_id 索引），不做逐条查询。
+        """
+        values: list[str] = list(self.page_turn_ids)
         for turns in submission_turns.values():
-            values.update(turn for turn in turns if turn)
-        return sorted(value for value in values if value)
+            values.extend(turn for turn in turns if turn)
+        allowed_submissions = set(self.page_submission_ids)
+        for row in self._candidate_claims.values():
+            self._append_candidate_turn(values, row, allowed_submissions)
+        for rows in self._candidate_retries.values():
+            for row in rows:
+                self._append_candidate_turn(values, row, allowed_submissions)
+        return sorted({value for value in values if value})
+
+    @staticmethod
+    def _append_candidate_turn(
+        values: list[str],
+        row: Mapping[str, Any],
+        allowed_submissions: set[str],
+    ) -> None:
+        """收下一条候选轮次；属于**其它提交**的认领 / 重试不得拉进本页历史。"""
+        turn_id = str(row["turn_id"] or "").strip()
+        if not turn_id:
+            return
+        submission_id = str(row["submission_id"] or "").strip()
+        if (
+            allowed_submissions
+            and submission_id
+            and submission_id not in allowed_submissions
+        ):
+            return
+        values.append(turn_id)
 
     def _message_rows_by_turns(self, turn_ids: Sequence[str]) -> list[sqlite3.Row]:
         """按轮次读执行消息（走 messages.turn_id 索引；与话题里其它历史无关）。"""
@@ -673,47 +786,170 @@ class _RecordContext:
 
     # -- 补读：提交绑定不可信时才走 ---------------------------------------
 
-    def _needs_backfill(
+    def _collect_known_execution_facts(
+        self, groups: Mapping[str, Sequence[dict]]
+    ) -> dict[str, Any]:
+        """整理当前已取到的**真实执行事实**（只陈述事实，不做完整性推断）。
+
+        * attempts：每个提交已出现的「第几次续作」（来自消息 raw 的真实编号）；
+        * turn_ids：已取到的执行轮次；
+        * key_submissions：每个 record_key 的真实提交身份。
+        """
+        attempts: dict[str, set[int]] = {}
+        turn_ids: set[str] = set()
+        key_submissions: dict[str, str] = {}
+        for record_key, entries in groups.items():
+            submission_id = ""
+            for entry in entries:
+                meta = entry.get("meta") or {}
+                if not submission_id:
+                    submission_id = _submission_of(meta, record_key)
+                for candidate in (meta.get("turn_id"), entry.get("turn_id")):
+                    value = str(candidate or "").strip()
+                    if value:
+                        turn_ids.add(value)
+                attempt = _as_int(meta.get("attempt"))
+                if attempt > 0 and submission_id:
+                    attempts.setdefault(submission_id, set()).add(attempt)
+            if submission_id:
+                key_submissions[record_key] = submission_id
+        return {
+            "attempts": attempts,
+            "turn_ids": turn_ids,
+            "key_submissions": key_submissions,
+            "evidenced_attempts": {},
+            "unlocated_retries": set(),
+        }
+
+    def _apply_ledger_evidence(
+        self, facts: dict[str, Any], submission_turns: Mapping[str, set[str]]
+    ) -> None:
+        """把认领 / 重试台账里能证明「某次执行发生过」的真实事实并进完整性核查。
+
+        只用语义正确的字段，绝不把别的提交 / 别的任务拉进来：
+
+        * board_intent_turns.attempt 是**该意图最近一次真实认领的第几次续作**（与消息
+          raw 的 attempt 同一口径）—— 即使这次认领的轮次绑定和消息都缺失（例如
+          认领落定后消息还没写、或绑定丢了），它的编号仍能证明「第 N 次执行开始过」，
+          于是已取到的 [1,2] 连续编号也能露出 attempt=3 的缺口（见 _attempt_gaps）；
+        * board_intent_retries.attempts / manual_attempts 是**重试次数**（不是续作
+          编号），不能并进编号集合；但重试台账已有次数、turn_id 却为空，说明确实
+          开过重试轮而轮次身份没落库 —— 这属于「无法证明完整」，标记后做一次受限
+          补读（不编造尝试）；
+        * board_executions.attempt 是**单条意图自己的**执行尝试序号（与提交级续作
+          编号不同口径，且没有 turn_id），不并进编号集合；它不参与候选轮次定位。
+        """
+        allowed = set(self.page_submission_ids)
+        evidenced = facts.setdefault("evidenced_attempts", {})
+        unlocated: set[str] = facts.setdefault("unlocated_retries", set())
+
+        def _get(row: Mapping[str, Any], key: str, default: Any = "") -> Any:
+            try:
+                return row[key]
+            except (KeyError, IndexError):
+                return default
+
+        def _submission_for(intent_id: str, row: Mapping[str, Any]) -> str:
+            value = str(_get(row, "submission_id", "") or "").strip()
+            if value and allowed and value not in allowed:
+                return ""  # 属于别的提交：不属于本页记录
+            if value:
+                return value
+            return self.page_intent_submissions.get(intent_id, "")
+
+        for intent_id, row in self._candidate_claims.items():
+            submission_id = _submission_for(intent_id, row)
+            if not submission_id:
+                continue
+            attempt = _as_int(_get(row, "attempt", 0))
+            if attempt > 0:
+                evidenced.setdefault(submission_id, set()).add(attempt)
+        for rows in self._candidate_retries.values():
+            for row in rows:
+                intent_id = str(row["intent_id"] or "")
+                submission_id = _submission_for(intent_id, row)
+                if not submission_id:
+                    continue
+                turn_id = str(_get(row, "turn_id", "") or "").strip()
+                started = _as_int(_get(row, "attempts", 0)) + _as_int(
+                    _get(row, "manual_attempts", 0)
+                )
+                if started > 0 and not turn_id:
+                    # 重试台账证明开过重试轮，但没有轮次身份可定位：无法证明完整。
+                    unlocated.add(submission_id)
+
+    def _attempt_gaps(
+        self, facts: Mapping[str, Any], submission_id: str
+    ) -> list[int]:
+        """同一提交已证明「开始过」但还没取到消息的尝试编号（缺口）。
+
+        编号集合 = 已取到消息里的 attempt（covered）∪ 认领台账证明开始过的 attempt
+        （evidenced）；缺口 = min..max 之间不在 covered 里的编号。只从「已知编号的
+        最小值」开始算：提交的第一轮可能是普通聊天续作（没有执行记录消息），它本来
+        就该缺席，不能当成缺口反复补读。
+
+        这样即使已取到的消息编号是连续的 [1,2]，只要认领台账证明第 3 次续作开始过
+        （board_intent_turns.attempt=3 而对应绑定/消息没取到），仍会露出 3 这个缺口。
+        """
+        covered = set((facts.get("attempts") or {}).get(submission_id) or ())
+        evidenced = set(
+            (facts.get("evidenced_attempts") or {}).get(submission_id) or ()
+        )
+        known = covered | evidenced
+        if len(known) < 2:
+            return []
+        low, high = min(known), max(known)
+        gaps = [number for number in range(low, high + 1) if number not in covered]
+        return gaps[:_MAX_ATTEMPTS]
+
+    def _find_incomplete_record_keys(
         self,
         groups: Mapping[str, Sequence[dict]],
+        facts: Mapping[str, Any],
         submission_turns: Mapping[str, set[str]],
-    ) -> bool:
-        """轮次绑定 + 尝试编号能否证明本页记录的历史已经取全。
+    ) -> list[str]:
+        """本页哪些记录的历史**还没有被已取得的事实证明完整**。
 
-        触发条件（任一条，均为**兼容补读**而不是主路径）：
-        * 记录没有提交身份 / 提交在 board_submission_turns 里没有登记轮次
-          （旧数据、绑定丢失）；
-        * 本页消息自己的 turn_id 为空、或不在该提交的登记轮次里（消息被搬走又
-          没重绑）；
-        * 按尝试编号推算的历史条数比实际取到的多（中间轮次没被绑定）。
+        证明完整要同时满足（缺任何一条都算不完整，转入受限补读）：
 
-        补读范围仍只限本页记录（提交 / record_key 精确匹配），不是把整个话题的
-        执行消息读进来再过滤。
+        1. 记录有可核对的提交身份；
+        2. 该提交在 board_submission_turns 里登记过轮次，且本页条目的轮次都在
+           这些登记轮次里（消息被搬走又没重绑 = 绑定丢了）；
+        3. 同一提交已出现的尝试编号从最小值到最大值连续（中间没有真实执行轮次
+           缺失）；
+        4. 记录自身的尝试编号与已取到的消息条数对得上。
+
+        **不能**把「本页条目的最大 attempt」当完整性证明：从 D1 页面进入时本页只
+        暴露 attempt=1，而 D2 / D3 的真实执行消息仍然存在（本轮修复的根因）。
         """
-        if not self.topic_id:
-            return False
         covers_by_key: dict[str, list[dict]] = {}
         for entry in self._page_entries:
             covers_by_key.setdefault(entry["record_key"], []).append(entry)
         positions = self._submission_positions(groups)
+        incomplete: list[str] = []
         for record_key, covers in covers_by_key.items():
             if not _key_needs_history(record_key):
                 continue
-            submission_id = _submission_from_key(record_key)
+            submission_id = str(facts["key_submissions"].get(record_key) or "")
             if not submission_id:
                 for entry in covers:
-                    submission_id = str(
-                        (entry.get("meta") or {}).get("submission_id") or ""
-                    ).strip()
+                    submission_id = _submission_of(entry.get("meta") or {}, record_key)
                     if submission_id:
                         break
             if not submission_id:
-                return True
+                incomplete.append(record_key)
+                continue
             bound = submission_turns.get(submission_id) or set()
             if not bound:
-                return True
+                # 旧数据 / 绑定整体丢失：只能靠 raw 的提交身份补读。
+                incomplete.append(record_key)
+                continue
             entries = groups.get(record_key) or []
-            max_attempt = 0
+            record_attempts = [
+                _as_int((entry.get("meta") or {}).get("attempt")) for entry in entries
+            ]
+            record_attempts = [number for number in record_attempts if number > 0]
+            page_turn_missing = False
             for entry in covers:
                 turn_id = str(
                     (entry.get("meta") or {}).get("turn_id")
@@ -721,19 +957,34 @@ class _RecordContext:
                     or ""
                 ).strip()
                 if not turn_id or turn_id not in bound:
-                    return True
-                max_attempt = max(
-                    max_attempt, _as_int((entry.get("meta") or {}).get("attempt"))
-                )
-            if not entries or max_attempt <= 0:
+                    page_turn_missing = True
+            if page_turn_missing:
+                incomplete.append(record_key)
+                continue
+            if self._attempt_gaps(facts, submission_id):
+                incomplete.append(record_key)
+                continue
+            if submission_id in (facts.get("unlocated_retries") or ()):
+                incomplete.append(record_key)
+                continue
+            if not entries or not record_attempts:
+                continue
+            # 认领台账证明更晚的一次尝试「开始过」，但已取到的消息里没有它：
+            # 即使消息编号看起来连续，也不能证明完整（不能编造，也不能静默缺）。
+            evidenced = (facts.get("evidenced_attempts") or {}).get(
+                submission_id
+            ) or set()
+            record_max = max(record_attempts)
+            if evidenced and max(evidenced) > record_max:
+                incomplete.append(record_key)
                 continue
             # attempt 是**整个提交**的第几次续作；重新确认会产生新的授权版本记录，
             # 所以要用同提交更早的消息条数抵消，不能直接拿 attempt 与记录条数比。
             first = min((item["created_at"], item["id"]) for item in entries)
             prior = bisect.bisect_left(positions.get(submission_id) or [], first)
-            if max_attempt - prior > len(entries):
-                return True
-        return False
+            if record_max - prior > len(entries):
+                incomplete.append(record_key)
+        return incomplete
 
     def _submission_positions(
         self, groups: Mapping[str, Sequence[dict]]
@@ -752,15 +1003,116 @@ class _RecordContext:
             values.sort()
         return positions
 
-    def _backfill_groups(
-        self, groups: dict[str, list[dict]], seen: set[str]
+    def _backfill_missing_records(
+        self,
+        groups: dict[str, list[dict]],
+        seen: set[str],
+        submission_turns: Mapping[str, set[str]],
     ) -> None:
+        """只在完整性核查无法证明「取全」时，做一次按本页记录的受限补读。
+
+        两步，都是批量精确匹配（不是 LIKE、不是把话题执行消息读回 Python 过滤）：
+
+        1. **尝试编号缺口**：按 (record_key 或 submission_id) + 缺口编号补读 ——
+           中间某次真实执行的「提交—轮次」绑定丢失时，后面的 attempt 编号会露出
+           缺口，据此精确取回那一条；
+        2. 仍不完整：按提交 / record_key 的 raw 精确匹配补读（旧数据 / 绑定整体
+           丢失的既有兼容路径）。
+        """
+        facts = self._collect_known_execution_facts(groups)
+        self._apply_ledger_evidence(facts, submission_turns)
+        incomplete = self._find_incomplete_record_keys(groups, facts, submission_turns)
+        if not incomplete or not self.topic_id:
+            return
+        gap_rows = self._attempt_gap_rows(incomplete, facts)
+        if gap_rows:
+            self._add_rows(groups, seen, gap_rows)
+            self._sort_groups(groups)
+            facts = self._collect_known_execution_facts(groups)
+            self._apply_ledger_evidence(facts, submission_turns)
+            incomplete = self._find_incomplete_record_keys(
+                groups, facts, submission_turns
+            )
+        if not incomplete:
+            return
         self.backfill_used = True
-        record_keys = [
-            key for key in self.page_record_keys if _key_needs_history(key)
+        submission_ids = [
+            submission
+            for submission in (
+                str(facts["key_submissions"].get(key) or "") for key in incomplete
+            )
+            if submission
         ]
-        rows = self._compat_rows(record_keys, self.page_submission_ids)
-        self._add_rows(groups, seen, rows)
+        rows = self._compat_rows(incomplete, submission_ids)
+        if rows:
+            self._add_rows(groups, seen, rows)
+
+    def _attempt_gap_rows(
+        self, record_keys: Sequence[str], facts: Mapping[str, Any]
+    ) -> list[sqlite3.Row]:
+        """按「本页记录 + 缺口编号」补读缺掉的真实执行消息（一次一条精确查询）。
+
+        「缺口编号」= 认领台账证明开始过、但已取到消息里没有的尝试编号（含被认领
+        台账证明的连续编号之后的更晚编号，如已取到 [1,2] 而认领台账证明显式开始过
+        attempt=3）。先按 record_key 精确匹配（同一提交可能有多条不同授权版本的记录，
+        不能跨版本抓错）；raw 里没有 record_key 的老消息才退回按 submission_id + 编号
+        匹配。仍是批量精确查询（不是 LIKE，也不是把话题执行消息读回 Python 过滤）。
+        """
+        rows: list[sqlite3.Row] = []
+        for record_key in record_keys:
+            submission_id = str(facts["key_submissions"].get(record_key) or "")
+            gaps = (
+                self._attempt_gaps(facts, submission_id) if submission_id else []
+            )
+            if not gaps:
+                continue
+            found = self._attempt_rows(record_key, submission_id, gaps)
+            if found:
+                rows.extend(found)
+        return rows
+
+    def _attempt_rows(
+        self, record_key: str, submission_id: str, attempts: Sequence[int]
+    ) -> list[sqlite3.Row]:
+        placeholders = _placeholders(list(attempts))
+        rows = self._raw_execution_rows(
+            "(json_valid(raw) AND json_extract(raw, ?) = ?"
+            " AND json_extract(raw, ?) IN (" + placeholders + "))",
+            [_RAW_RECORD_KEY_PATH, record_key, _RAW_ATTEMPT_PATH, *attempts],
+        )
+        if rows or not submission_id:
+            return rows
+        # 老消息可能没有 record_key（读侧按提交 + 意图 + 授权版本推导）：退回按
+        # 提交身份 + 编号精确匹配，仍然只取回这一条真实执行消息。
+        return self._raw_execution_rows(
+            "(json_valid(raw) AND json_extract(raw, ?) = ?"
+            " AND json_extract(raw, ?) IN (" + placeholders + "))",
+            [_RAW_SUBMISSION_PATH, submission_id, _RAW_ATTEMPT_PATH, *attempts],
+        )
+
+    def _raw_execution_rows(
+        self, where_sql: str, params: Sequence[Any]
+    ) -> list[sqlite3.Row]:
+        """按 raw JSON 精确条件补读本话题的执行消息（JSON1 不可用时如实降级为空）。"""
+        if not self.topic_id:
+            return []
+        sql = (
+            "SELECT id, created_at, content_type, raw, turn_id FROM messages"
+            " WHERE content_type = ? AND fragment_id IN"
+            " (SELECT id FROM fragments WHERE topic_id = ?)"
+            " AND " + where_sql +
+            " ORDER BY created_at, id"
+        )
+        self.backfill_used = True
+        try:
+            return list(
+                self.conn.execute(
+                    sql, (CONTENT_TYPE, self.topic_id, *params)
+                ).fetchall()
+            )
+        except sqlite3.Error as exc:  # noqa: BLE001 - 老库没有 JSON1 时如实降级
+            logger.warning("intent execution raw lookup degraded: %s", exc)
+            return []
 
     def _compat_rows(
         self, record_keys: Sequence[str], submission_ids: Sequence[str]
