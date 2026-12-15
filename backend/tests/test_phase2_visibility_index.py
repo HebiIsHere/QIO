@@ -406,4 +406,3 @@ def test_single_object_entry_points_build_at_most_one_index(monkeypatch):
     calls["n"] = 0
     assert models.link_endpoint_visible(state, "c1") is True
     assert calls["n"] == 1
-
