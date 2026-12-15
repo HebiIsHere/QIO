@@ -308,6 +308,131 @@ def _prepare_payload(
     return payload, next_snapshot
 
 
+def _snapshot_versions(snapshot: Mapping[str, Any] | None) -> dict[str, dict[str, int]]:
+    """语义版本快照 → {cards: {id: version}, groups: ..., links: ...}（只取版本）。"""
+    out: dict[str, dict[str, int]] = {"cards": {}, "groups": {}, "links": {}}
+    if not isinstance(snapshot, Mapping):
+        return out
+    for key in ("cards", "groups", "links"):
+        known = snapshot.get(key)
+        if not isinstance(known, Mapping):
+            continue
+        for object_id, entry in known.items():
+            if not isinstance(entry, (tuple, list)) or not entry:
+                continue
+            try:
+                out[key][str(object_id)] = int(entry[0])
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+def _final_version_map(state: Mapping[str, Any]) -> dict[str, dict[str, int]]:
+    """一份**将要落库**的 payload 里每个对象的最终版本。"""
+    out: dict[str, dict[str, int]] = {"cards": {}, "groups": {}, "links": {}}
+    for key in ("cards", "groups", "links"):
+        for item in state.get(key) or []:
+            if not isinstance(item, Mapping) or item.get("id") is None:
+                continue
+            try:
+                out[key][str(item["id"])] = int(item.get("version", 1) or 1)
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+def _snapshot_category(node: Mapping[str, Any]) -> str:
+    """工具结果里的对象快照属于哪一类（按快照自身字段判断，不按 id 猜）。"""
+    if "members" in node or ("name" in node and "ordered" in node):
+        return "groups"
+    if "src" in node and "dst" in node:
+        return "links"
+    if "kind" in node or "content" in node:
+        return "cards"
+    return ""
+
+
+def _calibrate_snapshot_versions(
+    node: Any, final: Mapping[str, Mapping[str, int]]
+) -> None:
+    """把工具结果里嵌套对象快照的 version 校准成最终落库版本（原地改，不删字段）。"""
+    if isinstance(node, dict):
+        object_id = node.get("id")
+        if isinstance(object_id, str) and "version" in node:
+            category = _snapshot_category(node)
+            version = final.get(category, {}).get(object_id) if category else None
+            if version is not None:
+                node["version"] = int(version)
+        for value in node.values():
+            _calibrate_snapshot_versions(value, final)
+    elif isinstance(node, list):
+        for value in node:
+            _calibrate_snapshot_versions(value, final)
+
+
+def _calibrate_mutation_result(
+    result: Mapping[str, Any] | None,
+    state: Mapping[str, Any] | None,
+    previous_snapshot: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """用**真正写进数据库的** payload 校准工具结果里的版本（R2 / 方案二）。
+
+    mutate() 阶段的结果是在提交之前生成的（还可能经过文本迁移、G 系列归一化）。
+    最终版本由 _prepare_payload 基于数据库上一份已保存板面确定，所以这里统一以
+    payload 的权威版本覆盖 result / after / versions 里的版本，保证工具响应、DB、
+    缓存与操作账本说的是同一组版本；changed 也按同一口径重算（版本有没有变）。
+    """
+    payload = dict(result or {})
+    if not isinstance(state, Mapping):
+        return payload
+    final = _final_version_map(state)
+    versions = payload.get("versions")
+    if isinstance(versions, dict):
+        for key in ("cards", "groups", "links"):
+            entries = versions.get(key)
+            if not isinstance(entries, dict):
+                continue
+            for object_id in list(entries.keys()):
+                version = final.get(key, {}).get(str(object_id))
+                if version is not None:
+                    entries[object_id] = int(version)
+    for key in ("after", "result"):
+        _calibrate_snapshot_versions(payload.get(key), final)
+    previous = _snapshot_versions(previous_snapshot)
+    inner = payload.get("result")
+    if isinstance(inner, dict) and "changed" in inner:
+        card_id = str(inner.get("card_id") or "")
+        final_version = final.get("cards", {}).get(card_id)
+        previous_version = previous.get("cards", {}).get(card_id)
+        if final_version is not None and previous_version is not None:
+            inner["changed"] = int(final_version) != int(previous_version)
+    return payload
+
+
+def publish_committed_versions(saved: Mapping[str, Any]) -> None:
+    """把一次**已确认提交**的条件写入的最终版本发布到进程缓存（R2 / 方案三）。
+
+    write_board_cas 在外层事务里无法确认最终提交（deferred），只能把发布延后；
+    调用方（board_tools._run_write）在自己的事务真正提交之后调用这里。仍然遵守
+    「不比已知版本更旧」的既有规则，不会用旧状态覆盖别的更新。
+    """
+    if not isinstance(saved, Mapping) or not saved.get("ok"):
+        return
+    state = saved.get("state")
+    if not isinstance(state, dict):
+        return
+    snapshot = saved.get("versionSnapshot")
+    try:
+        seq = int(saved.get("seq") or 0)
+    except (TypeError, ValueError):
+        seq = 0
+    board.remember_committed_state(
+        state,
+        snapshot if isinstance(snapshot, Mapping) else None,
+        seq=seq,
+    )
+
+
 def save_board(
     conn: sqlite3.Connection, board_id: str, state: dict, *, reason: str = "op"
 ) -> dict:
@@ -742,6 +867,12 @@ def write_board_cas(
     mutate(state) -> (new_state, result)；它在事务内执行，异常会整体回滚。
     板面工具用它保证「查看 / 读取不是编辑许可」：只有显式 expected_versions
     与真实版本一致时才落地。
+
+    R2：mutate 走的是公开编辑函数（board.update_card 等），它们内部会进 normalize_state；
+    这里把 mutate 包在 board.isolated_version_context 里，把版本基线固定为数据库里
+    这一份已保存板面，并禁止在提交前（或回滚后）把未提交版本写进全局缓存。
+    返回的结果用**真正落库的 payload** 校准版本（result / after / versions / changed），
+    并带上 versionSnapshot 供确认提交后发布缓存（见 publish_committed_versions）。
     """
     from agent.storage.db import has_outer_transaction, transaction
 
@@ -772,28 +903,39 @@ def write_board_cas(
         # A7：mutate 可能原地改 state，**先**把旧基线的语义指纹算出来（快照不可变），
         # 否则「改了才发现和旧的一样」这种变化会被漏判。
         previous_snapshot = board._state_version_snapshot(state)
-        new_state, result = mutate(state)
-        seq = current_seq + 1
-        stamp = _now()
-        payload, next_snapshot = _prepare_payload(
-            new_state,
-            board_id=info["id"],
-            seq=seq,
-            stamp=stamp,
-            previous_snapshot=previous_snapshot,
-        )
-        label = _clip(reason or "board_tool", limit=64)
-        _write_state(conn, info["id"], payload, seq=seq, stamp=stamp, label=label)
+        # R2：编辑期间的版本推断用局部上下文（基线=库里的上一份），不碰全局缓存。
+        with board.isolated_version_context(
+            info["id"], previous_snapshot, seq=current_seq
+        ):
+            new_state, result = mutate(state)
+            seq = current_seq + 1
+            stamp = _now()
+            payload, next_snapshot = _prepare_payload(
+                new_state,
+                board_id=info["id"],
+                seq=seq,
+                stamp=stamp,
+                previous_snapshot=previous_snapshot,
+            )
+            label = _clip(reason or "board_tool", limit=64)
+            _write_state(conn, info["id"], payload, seq=seq, stamp=stamp, label=label)
     if not deferred:
         board.remember_committed_state(payload, next_snapshot, seq=seq)
-    pending = _refresh_pending(conn, info["id"], payload)
+    if deferred:
+        # 外层事务还没确认提交：重算的兜底路径可能重新读库（load_board 的观察者会
+        # 写缓存），这里用空基线的隔离上下文挡住「未提交期间发布缓存」。
+        with board.isolated_version_context(info["id"], {}, seq=seq):
+            pending = _refresh_pending(conn, info["id"], payload)
+    else:
+        pending = _refresh_pending(conn, info["id"], payload)
     return {
         "ok": True,
         "conflict": False,
         "seq": seq,
         "savedAt": stamp,
         "state": payload,
-        "result": result,
+        "result": _calibrate_mutation_result(result, payload, previous_snapshot),
+        "versionSnapshot": next_snapshot,
         "pending": pending,
     }
 

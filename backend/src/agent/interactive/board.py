@@ -26,6 +26,9 @@ from __future__ import annotations
 import copy
 import json
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Any, Iterable, Mapping
 
 from agent.interactive import models
@@ -333,6 +336,11 @@ def normalize_state(state: dict) -> dict:
     保存路径 / 工具条件写入**不走这里**：它们以数据库里上一份已保存板面为显式
     基线（_normalize_state_data + _apply_versions_from_snapshots），不再依赖进程
     缓存推断版本，也不会因为一次读取就顺带重算全量语义指纹。
+
+    工具编辑（board_tools 的写工具）调用的是下面这些公开编辑函数（board.update_card
+    等），它们内部仍然会进到这里。为了让「一次未提交 / 会回滚的编辑」不提前污染
+    全局版本缓存，工具条件写入会把 mutate 包在 isolated_version_context 里：此时
+    「推断基线」固定为数据库里已保存板面，且不再写全局缓存（R2）。
     """
     result = _normalize_state_data(state)
     # 服务端权威推进 card / group / link 版本（纯布局不改语义版本）。
@@ -427,6 +435,77 @@ _MAX_REMEMBERED_BOARDS = 32
 _BOARD_VERSIONS: dict[str, dict[str, Any]] = {}
 
 
+@dataclass
+class _VersionContext:
+    """一次工具条件写入期间的**局部**版本基线（R2）。
+
+    工具编辑走公开编辑函数（board.update_card 等），它们内部会反复调用
+    normalize_state()。读路径语义是「用进程缓存推断基线 + 更新进程缓存」，直接套用
+    到工具写入里就会在 write_board_cas 提交之前（甚至外层事务回滚之后）提前推进
+    全局 _BOARD_VERSIONS。这个上下文把基线固定成**数据库里已保存板面**的语义快照，
+    并把写缓存的副作用限制在本次调用内：退出（含异常退出）即丢弃。
+    """
+
+    board_id: str
+    baseline: dict[str, Any]
+    seq: int
+    released: bool = False
+
+
+_version_contexts: ContextVar[tuple[_VersionContext, ...]] = ContextVar(
+    "qio_board_version_contexts", default=()
+)
+
+
+def _copy_version_snapshot(snapshot: Mapping[str, Any] | None) -> dict[str, Any]:
+    """复制一份语义版本快照：每层容器都新建（元组不可变，可以共享）。"""
+    copied: dict[str, Any] = {"cards": {}, "groups": {}, "links": {}}
+    if not isinstance(snapshot, Mapping):
+        return copied
+    for key in ("cards", "groups", "links"):
+        known = snapshot.get(key)
+        if isinstance(known, Mapping):
+            copied[key] = dict(known)
+    return copied
+
+
+def _active_version_context(board_id: str) -> _VersionContext | None:
+    """当前调用正处在「同一块板面」的隔离上下文里吗；不是则返回 None。"""
+    if not board_id:
+        return None
+    for context in reversed(_version_contexts.get() or ()):
+        if not context.released and context.board_id == board_id:
+            return context
+    return None
+
+
+@contextmanager
+def isolated_version_context(
+    board_id: str, previous_snapshot: Mapping[str, Any] | None, *, seq: int = 0
+):
+    """在**本次工具条件写入**期间使用独立的版本计算上下文（R2 / 方案一）。
+
+    - 初始基线是数据库里已保存板面的语义快照（write_board_cas 已算好）；
+    - 上下文内多次内部 normalize_state 复用这份基线，不提前推进全局缓存；
+    - 只对当前 board_id 生效：别的板面的缓存写入照旧；
+    - 支持嵌套（内层退出后恢复外层），异常退出自动丢弃，退出后不泄漏局部状态。
+    """
+    context = _VersionContext(
+        board_id=str(board_id or ""),
+        baseline=_copy_version_snapshot(previous_snapshot),
+        seq=int(seq or 0),
+    )
+    current = _version_contexts.get()
+    token = _version_contexts.set(
+        tuple(item for item in (current or ()) if not item.released) + (context,)
+    )
+    try:
+        yield context
+    finally:
+        context.released = True
+        _version_contexts.reset(token)
+
+
 def _semantic_meta(meta: Any) -> Any:
     """材料语义只取 meta，但排除纯展示字段（图片比例不改变材料语义版本）。"""
     if not isinstance(meta, dict):
@@ -503,6 +582,9 @@ def _remember_snapshot(board_id: str, seq: int, snapshot: Mapping[str, Any]) -> 
     """
     if not board_id:
         return
+    if _active_version_context(board_id) is not None:
+        # 工具条件写入的隔离上下文里不发布：提交成功之后由调用方显式发布（R2）。
+        return
     if _is_stale_remember(board_id, seq):
         return
     if board_id not in _BOARD_VERSIONS and len(_BOARD_VERSIONS) >= _MAX_REMEMBERED_BOARDS:
@@ -522,6 +604,9 @@ def _remember_state(state: dict) -> None:
         return
     board_id = _as_text(state.get("boardId"))
     if not board_id:
+        return
+    if _active_version_context(board_id) is not None:
+        # 隔离上下文内不发布：提前返回，连语义指纹都不用算（不给工具编辑加签名成本）。
         return
     seq = int(_as_float(state.get("seq"), 0))
     if _is_stale_remember(board_id, seq):
@@ -558,7 +643,14 @@ def remember_committed_state(
 def _apply_authoritative_versions(state: dict) -> None:
     """进程内基线：没有显式上一版时（纯函数 / 工具读路径）的版本推进。"""
     board_id = _as_text(state.get("boardId"))
-    previous = _BOARD_VERSIONS.get(board_id) if board_id else None
+    if not board_id:
+        return
+    context = _active_version_context(board_id)
+    if context is not None:
+        # 隔离上下文内固定用数据库里的已保存快照做基线，且不推进全局缓存。
+        _apply_versions_from_snapshots(state, context.baseline)
+        return
+    previous = _BOARD_VERSIONS.get(board_id)
     if previous:
         _apply_versions(state, previous)
 

@@ -31,7 +31,7 @@ from agent.interactive import (
     tool_models,
 )
 from agent.prompts import TOOL_DESCRIPTIONS, argument_description
-from agent.storage.db import transaction
+from agent.storage.db import has_outer_transaction, transaction
 from agent.tools.base import TOOL_RESULT_PROTOCOL_VERSION, Tool, ToolResult, ToolStatus
 from agent.tools.contracts import validate_model
 
@@ -807,6 +807,9 @@ async def _run_write(
     board_states.seq 作为板面版本）。事件是旁路：发不出去也已经写进库，工具结果不变。
     """
     conn = _conn(tool)
+    # 调用方若已经开着一个外层事务，_run_write 自己的 transaction 只是复用、不会
+    # 真正 COMMIT：这时也不能发布缓存（由最外层事务提交者或后续读取恢复基线）。
+    deferred_outer = has_outer_transaction(conn)
     try:
         with transaction(conn):
             entered = intent_service.begin_operation(
@@ -873,6 +876,15 @@ async def _run_write(
                 result=payload.get("result") or {},
             )
             intent_view = intent_service.get_intent(conn, turn.board_id, str(args.intent_id)) or {}
+        # R2 / 方案三：板面写入**已确认提交**之后才发布对象版本缓存。内层 CAS 因为
+        # 外层事务无法确认最终提交而延后发布（见 write_board_cas 的 deferred）；这里
+        # 在 with transaction 正常退出（COMMIT 成功）后发布，失败 / 回滚不会走到。
+        # 发布只是缓存：失败了也不影响已提交的写入，后续读取会由库恢复基线。
+        if not deferred_outer:
+            try:
+                board_store.publish_committed_versions(saved)
+            except Exception:  # noqa: BLE001 - 缓存发布失败不影响已提交的结果
+                logger.warning("publish committed board versions failed", exc_info=True)
         # #2：成果卡等板面写入**已经提交**，立刻告诉前端这块板面的新版本；
         # 没有 SSE 总线时静默跳过（不影响写入结果）。
         await _publish_intents_changed(
