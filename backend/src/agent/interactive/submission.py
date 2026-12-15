@@ -731,18 +731,17 @@ def content_fingerprint(snapshot: dict) -> str:
 # --- 基准与未提交改动 ---------------------------------------------------
 
 
-def last_success_baseline(conn: sqlite3.Connection, board_id: str) -> dict | None:
-    """「上次成功提交」基准：只有 succeeded 的提交会更新它。
-
-    返回 {"submissionId", "seq", "submittedAt", "contentHash", "snapshot"}；
-    没有成功提交过时返回 None（首次提交会拿到空快照 + firstSubmission）。
-    """
+def _latest_succeeded_row(conn: sqlite3.Connection, board_id: str):
+    """最新一条 succeeded 提交行（基准与条件写入共用的**唯一**查询）。"""
     info = board_store.ensure_board(conn, board_id=board_id)
-    row = conn.execute(
+    return conn.execute(
         "SELECT id, seq, after_state, content_hash, created_at FROM board_submissions"
         " WHERE board_id = ? AND status = 'succeeded' ORDER BY seq DESC LIMIT 1",
         (info["id"],),
     ).fetchone()
+
+
+def _baseline_from_row(row) -> dict | None:
     if row is None:
         return None
     snapshot = models.loads(row["after_state"], None)
@@ -757,11 +756,108 @@ def last_success_baseline(conn: sqlite3.Connection, board_id: str) -> dict | Non
     }
 
 
+def last_success_baseline(conn: sqlite3.Connection, board_id: str) -> dict | None:
+    """「上次成功提交」基准：只有 succeeded 的提交会更新它。
+
+    返回 {"submissionId", "seq", "submittedAt", "contentHash", "snapshot"}；
+    没有成功提交过时返回 None（首次提交会拿到空快照 + firstSubmission）。
+    """
+    return _baseline_from_row(_latest_succeeded_row(conn, board_id))
+
+
+#: 未提交内容重算的最大尝试次数（含首次）：只有检测到状态过期才重读最新板面重算一次。
+#: 有限次上限保证「不会无限递归 / 无限重试」，也保证写锁只被单条语句短暂持有。
+PENDING_MAX_ATTEMPTS = 2
+
+#: 未提交内容的**条件写入**：版本有效性必须在真正更新 board_pending 的那一刻校验。
+#:
+#: 只做「计算前看一眼版本」是不够的：版本检查与最终写入之间仍然有窗口 —— 更高版本的
+#: 板面保存可以在窗口里把「板面 + 它自己的未提交内容」都写完，而旧的计算结果照样会
+#: 覆盖新结果（R3 的缺陷）。这里把两个依据放进**同一条** UPSERT 的 WHERE 里：
+#:
+#: 1. 候选板面版本：board_states.seq 仍等于这次计算所依据的版本
+#:    （注意 board_pending.baseline_seq 是**成功提交基准**的 submissions.seq，
+#:    与板面保存 seq 是两件不同的事，不能混用）；
+#: 2. 上次成功提交基准的身份：板面 seq 没变时，一次成功提交同样会让旧 diff 过期
+#:    （before 取自基准快照），所以「最新 succeeded 提交行」必须仍是计算时那一条；
+#:    还没有任何成功提交时，两边都必须是「不存在」（SQL 的 IS 同时覆盖 NULL 情况）。
+#:
+#: WHERE 不成立时 SELECT 一行都不产生 —— 首次插入与已有行更新**都不会发生**
+#: （SQLite 3.53.1 实测：真正写入 rowcount=1，条件不成立 rowcount=0，且不会触发
+#: ON CONFLICT 的 UPDATE），因此不需要额外的读取确认，也不占用长写锁。
+_PENDING_UPSERT = (
+    "INSERT INTO board_pending (board_id, baseline_seq, expressions, updated_at)"
+    " SELECT ?, ?, ?, ?"
+    " WHERE EXISTS (SELECT 1 FROM board_states WHERE board_id = ? AND seq = ?)"
+    " AND (SELECT id FROM board_submissions WHERE board_id = ? AND status = 'succeeded'"
+    " ORDER BY seq DESC LIMIT 1) IS ?"
+    " ON CONFLICT(board_id) DO UPDATE SET baseline_seq = excluded.baseline_seq,"
+    " expressions = excluded.expressions, updated_at = excluded.updated_at"
+)
+
+
+def _stored_pending(conn: sqlite3.Connection, board_id: str) -> dict:
+    """库里当前那份未提交清单（只读）：条件写入没能生效时如实兜底，并标记 stale。"""
+    row = conn.execute(
+        "SELECT baseline_seq, expressions, updated_at FROM board_pending WHERE board_id = ?",
+        (board_id,),
+    ).fetchone()
+    if row is None:
+        return {
+            "baselineSeq": None,
+            "expressions": [],
+            "updatedAt": models.now_iso(),
+            "stale": True,
+        }
+    return {
+        "baselineSeq": int(row["baseline_seq"]) if row["baseline_seq"] is not None else None,
+        "expressions": models.loads(row["expressions"], []),
+        "updatedAt": row["updated_at"],
+        "stale": True,
+    }
+
+
+def _compute_and_write_pending(
+    conn: sqlite3.Connection, board_id: str, state: dict
+) -> dict | None:
+    """求差 + 条件写入；写入生效返回 pending，状态已过期（条件不成立）返回 None。"""
+    # 基准与「最新 succeeded 行身份」来自**同一次查询**（与条件写入里的子查询同一口径）：
+    # 没有成功提交时两者都是 None，条件写入同样能区分「首次提交前一直无基准」与
+    # 「计算期间刚出现/换了一条成功提交」；带基准时身份就是那一条 submissionId。
+    baseline_row = _latest_succeeded_row(conn, board_id)
+    baseline = _baseline_from_row(baseline_row)
+    expected_baseline = str(baseline_row["id"]) if baseline_row is not None else None
+    expressions = diff_states(project_baseline(baseline, state), project_snapshot(state))
+    stamp = models.now_iso()
+    expected_seq = board_store.parse_state_seq(state)
+    cursor = conn.execute(
+        _PENDING_UPSERT,
+        (
+            board_id,
+            int(baseline["seq"]) if baseline else None,
+            models.dumps(expressions),
+            stamp,
+            board_id,
+            expected_seq,
+            board_id,
+            expected_baseline,
+        ),
+    )
+    if int(cursor.rowcount or 0) <= 0:
+        return None
+    return {
+        "baselineSeq": int(baseline["seq"]) if baseline else None,
+        "expressions": expressions,
+        "updatedAt": stamp,
+    }
+
+
 def refresh_pending(conn: sqlite3.Connection, board_id: str) -> dict:
     """重新读库重算「未提交的有效改动」（保存后调用；纯本地求差，不调用 QIO）。
 
     兼容入口：不知道刚保存的板面时用它。保存路径本身有那份 payload，走
     refresh_pending_from_state（省掉一次完整读取与二次解析）。
+    并发保护与落库语义见 _write_pending。
     """
     loaded = board_store.load_board(conn, board_id)
     return _write_pending(conn, loaded["board"]["id"], loaded["state"])
@@ -774,9 +870,13 @@ def refresh_pending_from_state(
 
     省掉 refresh_pending 里的 load_board（一次完整读取 + 二次解析 + 历史迁移）。
 
-    并发保护：只有当 state 的 seq 仍是数据库里**最新已保存版本**时才复用它；
-    否则（保存之后又有更高 seq 的写入）回退到重新读库的路径 —— 绝不用较旧的
-    payload 覆盖更新的未提交状态。
+    并发保护分两层：
+
+    - 这里先看 state 的 seq 是否仍是数据库里**最新已保存版本**（便宜的快路径：
+      明显过期就不用白算一次 diff）；
+    - **真正保证正确性的是 _write_pending 的条件写入**：版本检查与最终写入之间
+      仍然有窗口，只有在更新 board_pending 的那一刻校验候选板面版本与成功提交基准
+      身份，才能保证较旧的计算结果绝不会覆盖较新的结果。
 
     业务语义与 refresh_pending 完全一致：同样的 last_success_baseline /
     project_baseline / project_snapshot / diff_states，同样的 {baselineSeq,
@@ -792,27 +892,31 @@ def refresh_pending_from_state(
 
 
 def _write_pending(conn: sqlite3.Connection, board_id: str, state: dict) -> dict:
-    """求差 + 落库 board_pending（refresh_pending 两条路径共用的唯一实现）。"""
-    baseline = last_success_baseline(conn, board_id)
-    expressions = diff_states(project_baseline(baseline, state), project_snapshot(state))
-    stamp = models.now_iso()
-    conn.execute(
-        "INSERT INTO board_pending (board_id, baseline_seq, expressions, updated_at)"
-        " VALUES (?, ?, ?, ?) ON CONFLICT(board_id) DO UPDATE SET"
-        " baseline_seq = excluded.baseline_seq, expressions = excluded.expressions,"
-        " updated_at = excluded.updated_at",
-        (
-            board_id,
-            int(baseline["seq"]) if baseline else None,
-            models.dumps(expressions),
-            stamp,
-        ),
-    )
-    return {
-        "baselineSeq": int(baseline["seq"]) if baseline else None,
-        "expressions": expressions,
-        "updatedAt": stamp,
-    }
+    """求差 + 落库 board_pending（refresh_pending 两条路径共用的唯一实现）。
+
+    并发语义（R3：较早保存的未提交改动不得覆盖较新的结果）：
+
+    - **版本有效性在真正更新 board_pending 时校验**（单条条件 UPSERT）：候选板面
+      版本与上次成功提交基准身份都必须仍是计算时的那一个，否则这次写入不生效；
+    - 写入没生效时最多再重读一次最新板面重算（PENDING_MAX_ATTEMPTS 为上限），
+      只多读一次库、绝不无限重试；求差本身不持写锁（单条语句原子生效）；
+    - 仍然拿不到可验证的写入结果时，返回库里现有的未提交清单并标记 stale=True：
+      既不覆盖更新的结果，也不把明知过期的结果当成最新状态。
+    """
+    attempt = 0
+    while True:
+        attempt += 1
+        pending = _compute_and_write_pending(conn, board_id, state)
+        if pending is not None:
+            return pending
+        if attempt >= PENDING_MAX_ATTEMPTS:
+            logger.warning(
+                "未提交内容的条件写入连续过期（尝试 %s 次），返回库里现有结果并标记 stale",
+                attempt,
+            )
+            return _stored_pending(conn, board_id)
+        # 只有确有过期才恢复读取：正常保存路径仍然 0 次 load_board（A6 性能约束）。
+        state = board_store.load_board(conn, board_id)["state"]
 
 
 # --- 提交 ---------------------------------------------------------------
