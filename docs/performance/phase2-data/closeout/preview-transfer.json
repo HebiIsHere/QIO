@@ -1,0 +1,821 @@
+{
+ "generatedAt": "2026-12-15T04:30:20Z",
+ "scenario": "previews",
+ "method": "connection-level counting: rows/columns actually returned to Python by the production previews_for_turns() query; independent untimed rounds (3 rounds, stable)",
+ "collector": "QIO_Phase2_Probe.measure_transfer (_TransferConnection wraps execute/fetchall; does not wrap _preview or any production derivation)",
+ "b_sha": "064055085da229652839294975a14470ebe45408",
+ "t_sha": "91f04d0023d16474e788d68db420c78fad708dbf",
+ "cases": {
+  "20x400": {
+   "records": 20,
+   "B": {
+    "records": 20,
+    "db_to_python": {
+     "sql_calls": 1,
+     "rows_to_python": 20,
+     "cells_to_python": 340,
+     "chars_to_python": 9280,
+     "bytes_to_python": 25080,
+     "int_cells_to_python": 80,
+     "blob_bytes_to_python": 0,
+     "full_output_chars_to_python": 8000,
+     "full_output_bytes_to_python": 23800,
+     "full_output_queries": 1,
+     "full_output_rows": 20,
+     "full_output_read_calls": 1,
+     "preview_chars_to_python": 0,
+     "preview_bytes_to_python": 0,
+     "queries": [
+      {
+       "sql": "SELECT id, turn_id, call_id, seq, tool_name, output, status, error, duration_ms, truncated, output_missing, missing_reason, created_at, code, category, recoverable, result_status FROM tool_records WHERE turn_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?",
+       "calls": 1,
+       "rows": 20,
+       "chars": 9280,
+       "bytes": 25080,
+       "full_output_chars": 8000,
+       "full_output_queries": 1
+      }
+     ]
+    },
+    "result": {
+     "records": 20,
+     "preview_chars": 8000,
+     "preview_bytes": 23800,
+     "output_chars_sum": 8000,
+     "payload_chars": 15960,
+     "payload_bytes": 31760
+    },
+    "rounds": 3,
+    "stable": true,
+    "db_to_python_chars": {
+     "n": 3,
+     "median_bytes": 9280,
+     "min_bytes": 9280,
+     "max_bytes": 9280,
+     "samples_bytes": [
+      9280,
+      9280,
+      9280
+     ]
+    },
+    "db_to_python_bytes": {
+     "n": 3,
+     "median_bytes": 25080,
+     "min_bytes": 25080,
+     "max_bytes": 25080,
+     "samples_bytes": [
+      25080,
+      25080,
+      25080
+     ]
+    }
+   },
+   "T": {
+    "records": 20,
+    "db_to_python": {
+     "sql_calls": 1,
+     "rows_to_python": 20,
+     "cells_to_python": 380,
+     "chars_to_python": 9280,
+     "bytes_to_python": 25080,
+     "int_cells_to_python": 120,
+     "blob_bytes_to_python": 0,
+     "full_output_chars_to_python": 0,
+     "full_output_bytes_to_python": 0,
+     "full_output_queries": 0,
+     "full_output_rows": 0,
+     "full_output_read_calls": 0,
+     "preview_chars_to_python": 8000,
+     "preview_bytes_to_python": 23800,
+     "queries": [
+      {
+       "sql": "SELECT id, turn_id, call_id, seq, tool_name, substr(COALESCE(output, ''), 1, ?) AS preview, length(COALESCE(output, '')) AS output_chars, instr(CAST(output AS BLOB), X'00') > 0 AS has_nul, status, error, duration_ms, truncated, output_missi",
+       "calls": 1,
+       "rows": 20,
+       "chars": 9280,
+       "bytes": 25080,
+       "full_output_chars": 0,
+       "full_output_queries": 0
+      }
+     ]
+    },
+    "result": {
+     "records": 20,
+     "preview_chars": 8000,
+     "preview_bytes": 23800,
+     "output_chars_sum": 8000,
+     "payload_chars": 15960,
+     "payload_bytes": 31760
+    },
+    "rounds": 3,
+    "stable": true,
+    "db_to_python_chars": {
+     "n": 3,
+     "median_bytes": 9280,
+     "min_bytes": 9280,
+     "max_bytes": 9280,
+     "samples_bytes": [
+      9280,
+      9280,
+      9280
+     ]
+    },
+    "db_to_python_bytes": {
+     "n": 3,
+     "median_bytes": 25080,
+     "min_bytes": 25080,
+     "max_bytes": 25080,
+     "samples_bytes": [
+      25080,
+      25080,
+      25080
+     ]
+    }
+   },
+   "chars_reduction_pct": 0.0,
+   "bytes_reduction_pct": 0.0
+  },
+  "20x4000": {
+   "records": 20,
+   "B": {
+    "records": 20,
+    "db_to_python": {
+     "sql_calls": 1,
+     "rows_to_python": 20,
+     "cells_to_python": 340,
+     "chars_to_python": 81280,
+     "bytes_to_python": 241080,
+     "int_cells_to_python": 80,
+     "blob_bytes_to_python": 0,
+     "full_output_chars_to_python": 80000,
+     "full_output_bytes_to_python": 239800,
+     "full_output_queries": 1,
+     "full_output_rows": 20,
+     "full_output_read_calls": 1,
+     "preview_chars_to_python": 0,
+     "preview_bytes_to_python": 0,
+     "queries": [
+      {
+       "sql": "SELECT id, turn_id, call_id, seq, tool_name, output, status, error, duration_ms, truncated, output_missing, missing_reason, created_at, code, category, recoverable, result_status FROM tool_records WHERE turn_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?",
+       "calls": 1,
+       "rows": 20,
+       "chars": 81280,
+       "bytes": 241080,
+       "full_output_chars": 80000,
+       "full_output_queries": 1
+      }
+     ]
+    },
+    "result": {
+     "records": 20,
+     "preview_chars": 8000,
+     "preview_bytes": 23800,
+     "output_chars_sum": 80000,
+     "payload_chars": 15980,
+     "payload_bytes": 31780
+    },
+    "rounds": 3,
+    "stable": true,
+    "db_to_python_chars": {
+     "n": 3,
+     "median_bytes": 81280,
+     "min_bytes": 81280,
+     "max_bytes": 81280,
+     "samples_bytes": [
+      81280,
+      81280,
+      81280
+     ]
+    },
+    "db_to_python_bytes": {
+     "n": 3,
+     "median_bytes": 241080,
+     "min_bytes": 241080,
+     "max_bytes": 241080,
+     "samples_bytes": [
+      241080,
+      241080,
+      241080
+     ]
+    }
+   },
+   "T": {
+    "records": 20,
+    "db_to_python": {
+     "sql_calls": 1,
+     "rows_to_python": 20,
+     "cells_to_python": 380,
+     "chars_to_python": 9280,
+     "bytes_to_python": 25080,
+     "int_cells_to_python": 120,
+     "blob_bytes_to_python": 0,
+     "full_output_chars_to_python": 0,
+     "full_output_bytes_to_python": 0,
+     "full_output_queries": 0,
+     "full_output_rows": 0,
+     "full_output_read_calls": 0,
+     "preview_chars_to_python": 8000,
+     "preview_bytes_to_python": 23800,
+     "queries": [
+      {
+       "sql": "SELECT id, turn_id, call_id, seq, tool_name, substr(COALESCE(output, ''), 1, ?) AS preview, length(COALESCE(output, '')) AS output_chars, instr(CAST(output AS BLOB), X'00') > 0 AS has_nul, status, error, duration_ms, truncated, output_missi",
+       "calls": 1,
+       "rows": 20,
+       "chars": 9280,
+       "bytes": 25080,
+       "full_output_chars": 0,
+       "full_output_queries": 0
+      }
+     ]
+    },
+    "result": {
+     "records": 20,
+     "preview_chars": 8000,
+     "preview_bytes": 23800,
+     "output_chars_sum": 80000,
+     "payload_chars": 15980,
+     "payload_bytes": 31780
+    },
+    "rounds": 3,
+    "stable": true,
+    "db_to_python_chars": {
+     "n": 3,
+     "median_bytes": 9280,
+     "min_bytes": 9280,
+     "max_bytes": 9280,
+     "samples_bytes": [
+      9280,
+      9280,
+      9280
+     ]
+    },
+    "db_to_python_bytes": {
+     "n": 3,
+     "median_bytes": 25080,
+     "min_bytes": 25080,
+     "max_bytes": 25080,
+     "samples_bytes": [
+      25080,
+      25080,
+      25080
+     ]
+    }
+   },
+   "chars_reduction_pct": 88.58,
+   "bytes_reduction_pct": 89.6
+  },
+  "20x40000": {
+   "records": 20,
+   "B": {
+    "records": 20,
+    "db_to_python": {
+     "sql_calls": 1,
+     "rows_to_python": 20,
+     "cells_to_python": 340,
+     "chars_to_python": 801280,
+     "bytes_to_python": 2401080,
+     "int_cells_to_python": 80,
+     "blob_bytes_to_python": 0,
+     "full_output_chars_to_python": 800000,
+     "full_output_bytes_to_python": 2399800,
+     "full_output_queries": 1,
+     "full_output_rows": 20,
+     "full_output_read_calls": 1,
+     "preview_chars_to_python": 0,
+     "preview_bytes_to_python": 0,
+     "queries": [
+      {
+       "sql": "SELECT id, turn_id, call_id, seq, tool_name, output, status, error, duration_ms, truncated, output_missing, missing_reason, created_at, code, category, recoverable, result_status FROM tool_records WHERE turn_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?",
+       "calls": 1,
+       "rows": 20,
+       "chars": 801280,
+       "bytes": 2401080,
+       "full_output_chars": 800000,
+       "full_output_queries": 1
+      }
+     ]
+    },
+    "result": {
+     "records": 20,
+     "preview_chars": 8000,
+     "preview_bytes": 23800,
+     "output_chars_sum": 800000,
+     "payload_chars": 16000,
+     "payload_bytes": 31800
+    },
+    "rounds": 3,
+    "stable": true,
+    "db_to_python_chars": {
+     "n": 3,
+     "median_bytes": 801280,
+     "min_bytes": 801280,
+     "max_bytes": 801280,
+     "samples_bytes": [
+      801280,
+      801280,
+      801280
+     ]
+    },
+    "db_to_python_bytes": {
+     "n": 3,
+     "median_bytes": 2401080,
+     "min_bytes": 2401080,
+     "max_bytes": 2401080,
+     "samples_bytes": [
+      2401080,
+      2401080,
+      2401080
+     ]
+    }
+   },
+   "T": {
+    "records": 20,
+    "db_to_python": {
+     "sql_calls": 1,
+     "rows_to_python": 20,
+     "cells_to_python": 380,
+     "chars_to_python": 9280,
+     "bytes_to_python": 25080,
+     "int_cells_to_python": 120,
+     "blob_bytes_to_python": 0,
+     "full_output_chars_to_python": 0,
+     "full_output_bytes_to_python": 0,
+     "full_output_queries": 0,
+     "full_output_rows": 0,
+     "full_output_read_calls": 0,
+     "preview_chars_to_python": 8000,
+     "preview_bytes_to_python": 23800,
+     "queries": [
+      {
+       "sql": "SELECT id, turn_id, call_id, seq, tool_name, substr(COALESCE(output, ''), 1, ?) AS preview, length(COALESCE(output, '')) AS output_chars, instr(CAST(output AS BLOB), X'00') > 0 AS has_nul, status, error, duration_ms, truncated, output_missi",
+       "calls": 1,
+       "rows": 20,
+       "chars": 9280,
+       "bytes": 25080,
+       "full_output_chars": 0,
+       "full_output_queries": 0
+      }
+     ]
+    },
+    "result": {
+     "records": 20,
+     "preview_chars": 8000,
+     "preview_bytes": 23800,
+     "output_chars_sum": 800000,
+     "payload_chars": 16000,
+     "payload_bytes": 31800
+    },
+    "rounds": 3,
+    "stable": true,
+    "db_to_python_chars": {
+     "n": 3,
+     "median_bytes": 9280,
+     "min_bytes": 9280,
+     "max_bytes": 9280,
+     "samples_bytes": [
+      9280,
+      9280,
+      9280
+     ]
+    },
+    "db_to_python_bytes": {
+     "n": 3,
+     "median_bytes": 25080,
+     "min_bytes": 25080,
+     "max_bytes": 25080,
+     "samples_bytes": [
+      25080,
+      25080,
+      25080
+     ]
+    }
+   },
+   "chars_reduction_pct": 98.84,
+   "bytes_reduction_pct": 98.96
+  },
+  "100x4000": {
+   "records": 100,
+   "B": {
+    "records": 100,
+    "db_to_python": {
+     "sql_calls": 1,
+     "rows_to_python": 100,
+     "cells_to_python": 1700,
+     "chars_to_python": 406400,
+     "bytes_to_python": 1205400,
+     "int_cells_to_python": 400,
+     "blob_bytes_to_python": 0,
+     "full_output_chars_to_python": 400000,
+     "full_output_bytes_to_python": 1199000,
+     "full_output_queries": 1,
+     "full_output_rows": 100,
+     "full_output_read_calls": 1,
+     "preview_chars_to_python": 0,
+     "preview_bytes_to_python": 0,
+     "queries": [
+      {
+       "sql": "SELECT id, turn_id, call_id, seq, tool_name, output, status, error, duration_ms, truncated, output_missing, missing_reason, created_at, code, category, recoverable, result_status FROM tool_records WHERE turn_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?",
+       "calls": 1,
+       "rows": 100,
+       "chars": 406400,
+       "bytes": 1205400,
+       "full_output_chars": 400000,
+       "full_output_queries": 1
+      }
+     ]
+    },
+    "result": {
+     "records": 100,
+     "preview_chars": 40000,
+     "preview_bytes": 119000,
+     "output_chars_sum": 400000,
+     "payload_chars": 79980,
+     "payload_bytes": 158980
+    },
+    "rounds": 3,
+    "stable": true,
+    "db_to_python_chars": {
+     "n": 3,
+     "median_bytes": 406400,
+     "min_bytes": 406400,
+     "max_bytes": 406400,
+     "samples_bytes": [
+      406400,
+      406400,
+      406400
+     ]
+    },
+    "db_to_python_bytes": {
+     "n": 3,
+     "median_bytes": 1205400,
+     "min_bytes": 1205400,
+     "max_bytes": 1205400,
+     "samples_bytes": [
+      1205400,
+      1205400,
+      1205400
+     ]
+    }
+   },
+   "T": {
+    "records": 100,
+    "db_to_python": {
+     "sql_calls": 1,
+     "rows_to_python": 100,
+     "cells_to_python": 1900,
+     "chars_to_python": 46400,
+     "bytes_to_python": 125400,
+     "int_cells_to_python": 600,
+     "blob_bytes_to_python": 0,
+     "full_output_chars_to_python": 0,
+     "full_output_bytes_to_python": 0,
+     "full_output_queries": 0,
+     "full_output_rows": 0,
+     "full_output_read_calls": 0,
+     "preview_chars_to_python": 40000,
+     "preview_bytes_to_python": 119000,
+     "queries": [
+      {
+       "sql": "SELECT id, turn_id, call_id, seq, tool_name, substr(COALESCE(output, ''), 1, ?) AS preview, length(COALESCE(output, '')) AS output_chars, instr(CAST(output AS BLOB), X'00') > 0 AS has_nul, status, error, duration_ms, truncated, output_missi",
+       "calls": 1,
+       "rows": 100,
+       "chars": 46400,
+       "bytes": 125400,
+       "full_output_chars": 0,
+       "full_output_queries": 0
+      }
+     ]
+    },
+    "result": {
+     "records": 100,
+     "preview_chars": 40000,
+     "preview_bytes": 119000,
+     "output_chars_sum": 400000,
+     "payload_chars": 79980,
+     "payload_bytes": 158980
+    },
+    "rounds": 3,
+    "stable": true,
+    "db_to_python_chars": {
+     "n": 3,
+     "median_bytes": 46400,
+     "min_bytes": 46400,
+     "max_bytes": 46400,
+     "samples_bytes": [
+      46400,
+      46400,
+      46400
+     ]
+    },
+    "db_to_python_bytes": {
+     "n": 3,
+     "median_bytes": 125400,
+     "min_bytes": 125400,
+     "max_bytes": 125400,
+     "samples_bytes": [
+      125400,
+      125400,
+      125400
+     ]
+    }
+   },
+   "chars_reduction_pct": 88.58,
+   "bytes_reduction_pct": 89.6
+  },
+  "100x40000": {
+   "records": 100,
+   "B": {
+    "records": 100,
+    "db_to_python": {
+     "sql_calls": 1,
+     "rows_to_python": 100,
+     "cells_to_python": 1700,
+     "chars_to_python": 4006400,
+     "bytes_to_python": 12005400,
+     "int_cells_to_python": 400,
+     "blob_bytes_to_python": 0,
+     "full_output_chars_to_python": 4000000,
+     "full_output_bytes_to_python": 11999000,
+     "full_output_queries": 1,
+     "full_output_rows": 100,
+     "full_output_read_calls": 1,
+     "preview_chars_to_python": 0,
+     "preview_bytes_to_python": 0,
+     "queries": [
+      {
+       "sql": "SELECT id, turn_id, call_id, seq, tool_name, output, status, error, duration_ms, truncated, output_missing, missing_reason, created_at, code, category, recoverable, result_status FROM tool_records WHERE turn_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?",
+       "calls": 1,
+       "rows": 100,
+       "chars": 4006400,
+       "bytes": 12005400,
+       "full_output_chars": 4000000,
+       "full_output_queries": 1
+      }
+     ]
+    },
+    "result": {
+     "records": 100,
+     "preview_chars": 40000,
+     "preview_bytes": 119000,
+     "output_chars_sum": 4000000,
+     "payload_chars": 80080,
+     "payload_bytes": 159080
+    },
+    "rounds": 3,
+    "stable": true,
+    "db_to_python_chars": {
+     "n": 3,
+     "median_bytes": 4006400,
+     "min_bytes": 4006400,
+     "max_bytes": 4006400,
+     "samples_bytes": [
+      4006400,
+      4006400,
+      4006400
+     ]
+    },
+    "db_to_python_bytes": {
+     "n": 3,
+     "median_bytes": 12005400,
+     "min_bytes": 12005400,
+     "max_bytes": 12005400,
+     "samples_bytes": [
+      12005400,
+      12005400,
+      12005400
+     ]
+    }
+   },
+   "T": {
+    "records": 100,
+    "db_to_python": {
+     "sql_calls": 1,
+     "rows_to_python": 100,
+     "cells_to_python": 1900,
+     "chars_to_python": 46400,
+     "bytes_to_python": 125400,
+     "int_cells_to_python": 600,
+     "blob_bytes_to_python": 0,
+     "full_output_chars_to_python": 0,
+     "full_output_bytes_to_python": 0,
+     "full_output_queries": 0,
+     "full_output_rows": 0,
+     "full_output_read_calls": 0,
+     "preview_chars_to_python": 40000,
+     "preview_bytes_to_python": 119000,
+     "queries": [
+      {
+       "sql": "SELECT id, turn_id, call_id, seq, tool_name, substr(COALESCE(output, ''), 1, ?) AS preview, length(COALESCE(output, '')) AS output_chars, instr(CAST(output AS BLOB), X'00') > 0 AS has_nul, status, error, duration_ms, truncated, output_missi",
+       "calls": 1,
+       "rows": 100,
+       "chars": 46400,
+       "bytes": 125400,
+       "full_output_chars": 0,
+       "full_output_queries": 0
+      }
+     ]
+    },
+    "result": {
+     "records": 100,
+     "preview_chars": 40000,
+     "preview_bytes": 119000,
+     "output_chars_sum": 4000000,
+     "payload_chars": 80080,
+     "payload_bytes": 159080
+    },
+    "rounds": 3,
+    "stable": true,
+    "db_to_python_chars": {
+     "n": 3,
+     "median_bytes": 46400,
+     "min_bytes": 46400,
+     "max_bytes": 46400,
+     "samples_bytes": [
+      46400,
+      46400,
+      46400
+     ]
+    },
+    "db_to_python_bytes": {
+     "n": 3,
+     "median_bytes": 125400,
+     "min_bytes": 125400,
+     "max_bytes": 125400,
+     "samples_bytes": [
+      125400,
+      125400,
+      125400
+     ]
+    }
+   },
+   "chars_reduction_pct": 98.84,
+   "bytes_reduction_pct": 98.96
+  }
+ },
+ "headline_100x40000": {
+  "case": "100x40000",
+  "records": 100,
+  "B": {
+   "records": 100,
+   "db_to_python": {
+    "sql_calls": 1,
+    "rows_to_python": 100,
+    "cells_to_python": 1700,
+    "chars_to_python": 4006400,
+    "bytes_to_python": 12005400,
+    "int_cells_to_python": 400,
+    "blob_bytes_to_python": 0,
+    "full_output_chars_to_python": 4000000,
+    "full_output_bytes_to_python": 11999000,
+    "full_output_queries": 1,
+    "full_output_rows": 100,
+    "full_output_read_calls": 1,
+    "preview_chars_to_python": 0,
+    "preview_bytes_to_python": 0,
+    "queries": [
+     {
+      "sql": "SELECT id, turn_id, call_id, seq, tool_name, output, status, error, duration_ms, truncated, output_missing, missing_reason, created_at, code, category, recoverable, result_status FROM tool_records WHERE turn_id IN (?,?,?,?,?,?,?,?,?,?,?,?,?",
+      "calls": 1,
+      "rows": 100,
+      "chars": 4006400,
+      "bytes": 12005400,
+      "full_output_chars": 4000000,
+      "full_output_queries": 1
+     }
+    ]
+   },
+   "result": {
+    "records": 100,
+    "preview_chars": 40000,
+    "preview_bytes": 119000,
+    "output_chars_sum": 4000000,
+    "payload_chars": 80080,
+    "payload_bytes": 159080
+   },
+   "rounds": 3,
+   "stable": true,
+   "db_to_python_chars": {
+    "n": 3,
+    "median_bytes": 4006400,
+    "min_bytes": 4006400,
+    "max_bytes": 4006400,
+    "samples_bytes": [
+     4006400,
+     4006400,
+     4006400
+    ]
+   },
+   "db_to_python_bytes": {
+    "n": 3,
+    "median_bytes": 12005400,
+    "min_bytes": 12005400,
+    "max_bytes": 12005400,
+    "samples_bytes": [
+     12005400,
+     12005400,
+     12005400
+    ]
+   }
+  },
+  "T": {
+   "records": 100,
+   "db_to_python": {
+    "sql_calls": 1,
+    "rows_to_python": 100,
+    "cells_to_python": 1900,
+    "chars_to_python": 46400,
+    "bytes_to_python": 125400,
+    "int_cells_to_python": 600,
+    "blob_bytes_to_python": 0,
+    "full_output_chars_to_python": 0,
+    "full_output_bytes_to_python": 0,
+    "full_output_queries": 0,
+    "full_output_rows": 0,
+    "full_output_read_calls": 0,
+    "preview_chars_to_python": 40000,
+    "preview_bytes_to_python": 119000,
+    "queries": [
+     {
+      "sql": "SELECT id, turn_id, call_id, seq, tool_name, substr(COALESCE(output, ''), 1, ?) AS preview, length(COALESCE(output, '')) AS output_chars, instr(CAST(output AS BLOB), X'00') > 0 AS has_nul, status, error, duration_ms, truncated, output_missi",
+      "calls": 1,
+      "rows": 100,
+      "chars": 46400,
+      "bytes": 125400,
+      "full_output_chars": 0,
+      "full_output_queries": 0
+     }
+    ]
+   },
+   "result": {
+    "records": 100,
+    "preview_chars": 40000,
+    "preview_bytes": 119000,
+    "output_chars_sum": 4000000,
+    "payload_chars": 80080,
+    "payload_bytes": 159080
+   },
+   "rounds": 3,
+   "stable": true,
+   "db_to_python_chars": {
+    "n": 3,
+    "median_bytes": 46400,
+    "min_bytes": 46400,
+    "max_bytes": 46400,
+    "samples_bytes": [
+     46400,
+     46400,
+     46400
+    ]
+   },
+   "db_to_python_bytes": {
+    "n": 3,
+    "median_bytes": 125400,
+    "min_bytes": 125400,
+    "max_bytes": 125400,
+    "samples_bytes": [
+     125400,
+     125400,
+     125400
+    ]
+   }
+  },
+  "chars_reduction_pct": 98.84,
+  "bytes_reduction_pct": 98.96
+ },
+ "edges": {
+  "records": 8,
+  "B": {
+   "sql_statements": 1,
+   "sql_classified": {
+    "select": 1
+   },
+   "rows_to_python": 8,
+   "chars_to_python": 4569,
+   "bytes_to_python": 10807,
+   "full_output_read_calls": 1,
+   "full_output_chars_to_python": 4000
+  },
+  "T": {
+   "sql_statements": 2,
+   "sql_classified": {
+    "select": 2
+   },
+   "rows_to_python": 9,
+   "chars_to_python": 2678,
+   "bytes_to_python": 5266,
+   "full_output_read_calls": 1,
+   "full_output_chars_to_python": 500
+  },
+  "explanation": "边界库 8 条记录（normal/truncated 2000 字/chinese_emoji/combining/nul 五条有输出 + failed/missing/retention 三条空输出）。B 主查询返回全部 8 行 output 全文（1 条 SQL、4,000 全文列字符）；T 主查询只返回 preview/output_chars/has_nul，并对含 U+0000 的 1 行做 1 次批量回退（共 2 条 SQL、回退仅取该行 500 字全文），其余行不再搬全文。"
+ },
+ "digest_same": true,
+ "all_checks_ok": true,
+ "notes": [
+  "db_to_python.chars_to_python 为 SELECT 返回给 Python 的全部字符串字符数（含 id/turn_id/工具名等固定列）；",
+  "full_output_chars_to_python 单列统计投影中 output 全文列的字符数；full_output_read_calls 为投影含 output 全文列的查询次数；",
+  "preview_chars_to_python 为投影中 preview 列（T 的 substr 结果）的字符数；",
+  "result 为生产函数返回对象的大小（preview/output_chars 汇总与 JSON 序列化字节），与 DB→Python 传输分开报告；",
+  "传输为确定性值，独立轮次重复 3 次一致（transfer.stable=true）；",
+  "旧全矩阵文件 phase2-T.json 里预览的 db_to_python_chars/bytes 为 0，是因为旧脚本包装的是 B 才经过的 _preview(row)；本文件改用连接级统计，B/T 均为非零实测。"
+ ]
+}
