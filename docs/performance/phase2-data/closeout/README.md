@@ -51,12 +51,13 @@
 | `preview-compare-clean.json` | B → T 对比：每档中位/P95 降幅（正值=T 更快，负值=退化）、传输字符/字节降幅、全文读取次数与字符、峰值内存、digest、SQL、正确性、历史页；`edges` 边界组对比；`composite` 组合页对比；`verdicts` 与 `headline` |
 | `preview-transfer.json` | 数据库→Python 传输量独立证据（5 档 + 100×40,000 摘要 + 边界组）：连接级 `chars_to_python`/`bytes_to_python`/`full_output_chars_to_python`/`full_output_read_calls`/`preview_chars_to_python`，以及生产返回对象大小 `result` |
 | `preview-composite.json` | 组合页 `history.extra.composite`（附件 100 + 执行记录 5 + 工具记录 200 + 媒体事实 20 + 台账 200）B/T 干净复测：总时延、各步分项、SQL、内存、digest；用于替换 `phase2.md` §4.5 里来自旧口径的 `previews_for_turns 15.508→5.728ms` 引用 |
-| `preview-bias-repro.json` | 旧口径偏差复现（`100x40000`，同进程三臂轮换、n=30、预热 3、5s 稳态预热）：`old_style`（包装 `_preview` + `_timed_sql`）vs `clean_with_trace`（仅 trace）vs `clean`（修复后口径），含纯 UTF-8 编码成本与 `cpu_ref_ms` |
+| `preview-bias-repro.json` | 旧口径偏差复现（`100x40000`，同进程三臂轮换、5s 稳态预热）：每臂原始 33 条 = 3 条预热（`warmup_samples_ms`，不计入统计）+ 30 条正式（`samples_ms`，n=30）；`old_style`（包装 `_preview` + `_timed_sql`）vs `clean_with_trace`（仅 trace）vs `clean`（修复后口径），统计量在正式 30 条上按 nearest-rank 重算；含纯 UTF-8 编码成本（n=30）与 `cpu_ref_ms` |
 | `preview-cpu-state.json` | CPU 稳态诊断：基准循环连续 12s 的 4.1→6.3ms 阶跃、负载归零 5s 后不复原、固定核心的频率档差异、B/T 生产循环内的台阶（B 38.7→59.8ms、T 14.1→16.2ms）、5s 未计时稳态预热复核 |
 
 ## 字段说明
 
 - 计时：`n`、`median_ms`、`p95_ms`（nearest-rank）、`min_ms`、`max_ms`、`mean_ms`、`samples_ms`（逐轮原始值）、`p95_method`。
+  `preview-bias-repro.json` 的每个臂另有 `warmup_count` / `warmup_samples_ms`（前 3 条，不计入统计）/ `all_samples_ms`（全部 33 条，保留原始样本）/ `warmup_excluded_from_stats=true`；`samples_ms` 只含正式 30 条。
 - `sampling`：`warmups`（该次运行实际预热轮数，未计时）、`repeats`、`timer`、`timed_span_excludes`、`history_page_repeats`、`transfer_rounds`、`sql_count_rounds`、`memory_repeats`、`detail_repeats`。
 - `history_page_ms`：真实 `session_messages_page()`（生产路径内部也调用 `previews_for_turns`）单独循环的纯计时，n=80。
 - `transfer.db_to_python`：`sql_calls`、`rows_to_python`、`cells_to_python`、`chars_to_python`、`bytes_to_python`、`int_cells_to_python`、
@@ -98,3 +99,16 @@ $env:PYTHONIOENCODING='utf-8'
 
 证据目录（原始逐格运行 JSON、runlog、transcript、偏差复现脚本与输出、合并/渲染脚本）：
 `D:\qio-dev\_qio038-closeout2\D\`（其中 `bt-settled/` 为本目录数据的直接来源）。
+
+## 口径修正记录与边界说明
+
+- **偏差复现的预热拆分（2026-12-15，E 复核）**：`preview-bias-repro.json` 三臂原本各记录 33 条样本（前 3 条是预热轮、
+  后 30 条是正式样本），报告曾写作「n=30、预热 3」但统计误用了全部 33 条。现已拆为 `warmup_samples_ms`（3 条，不计入统计）
+  与 `samples_ms`（30 条，n=30），`all_samples_ms` 保留全部 33 条原始样本，所有统计量在正式 30 条上按 nearest-rank 重算：
+  B old_style 65.186 / clean_with_trace 59.749 / clean 59.300 ms（old−clean +5.886 ms，约 +9.9%）；
+  T old_style 23.927 / clean_with_trace 23.706 / clean 24.682 ms（old−clean −0.755 ms，噪声内）；
+  纯 UTF-8 编码成本 5.171（B）/ 5.029（T）ms。上一版 n=33 的数字（B 64.921/59.529、T 23.905/24.627）不再使用。
+  证据脚本 `repro_old_probe_bias.py` 已同步改为预热样本单独记录，重跑不会再出现混合。
+- **E 独立复核的既有语义边界（非本轮范围，未改代码）**：`complete_operation` 失败后以同一 `operation_key` 重试时，
+  账本按「已受理」记 `applied` 而非 `replayed`；同一操作只落一次、无重复副作用、无数据损坏，属既有账本语义，
+  R1/R2/R3 未改变该行为。详见 `phase2.md` §9。
