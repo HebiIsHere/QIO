@@ -19,6 +19,7 @@
 - `spatialIndex.ts`：二维网格（512 单元、最多 64 格/对象，超出进 oversized 集合），负坐标 floor、跨格、去重、插入顺序、update/remove/clear。
 - `renderPlan.ts` 与 `useBoardRenderPlan.ts`：按 boardId 隔离的滞回 tracker；full/lite 阈值 0.45/0.55，pins 始终 full；输出 visible/buffered/full/lightweight/pinned 卡片集合、visibleGroupIds、visibleLinkIds。
 - `BoardCanvas.vue` 只挂载 `fullCardIds` 对应的 BoardCard；组框按缓冲组集合挂载；连线按曲线/标签裁剪结果过滤；锚点/尺寸把手只对缓冲/固定卡挂载。
+- `BoardCanvas.vue` 维护增量网格索引：仅几何变化时 update 受影响对象，平移/缩放只查询 exit 区域；render plan 候选卡片来自索引查询结果加 pins，不再每次扫描全量卡片。
 
 ### 2.2 动态细节（LOD）与文字纹理
 

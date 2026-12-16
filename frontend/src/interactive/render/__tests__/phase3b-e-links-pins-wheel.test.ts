@@ -159,7 +159,7 @@ describe("E: linkCulling 保守包围与精确求交", () => {
     expect(b.visibleLinkIds.has("body-in")).toBe(true);
     expect(b.labelVisibleLinkIds.has("body-in")).toBe(false);
     // 含 active 字段但未传 activeLinkId：以显式 options 为准（契约签名只有 activeLinkId）。
-    const flagged = link({ id: "flagged", ...outside, active: true });
+    const flagged = link({ ...outside, id: "flagged", active: true });
     expect(cullLinksByViewport([flagged], view).visibleLinkIds.has("flagged")).toBe(false);
   });
 

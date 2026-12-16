@@ -143,6 +143,8 @@ import { createThumbnailProvider, type ThumbnailProvider } from "../../interacti
 import { createImageDisplayReceiptLedger, type ImageDisplayReceiptLedger } from "../../interactive/render/displayReceipt";
 import { createInteractionPins, pinCardIds, setInteractionPin, removeInteractionPinCard, clearInteractionPins } from "../../interactive/render/interactionPins";
 import { cullLinksByViewport } from "../../interactive/render/linkCulling";
+import { createSpatialIndex, rectsEqual } from "../../interactive/render/spatialIndex";
+import { inflateWorldRect, EXIT_BUFFER_PX } from "../../interactive/render/viewportCulling";
 import { createBoardViewStateStore } from "../../interactive/render/boardViewState";
 import { pickLiteCard } from "../../interactive/render/cardPainter";
 import { cardById as findBoardCard } from "../../interactive/board";
@@ -310,6 +312,11 @@ const currentBoardId = computed(() => String(store.boardId ?? ""));
 const boardViewState = createBoardViewStateStore(currentBoardId.value);
 const pins = createInteractionPins();
 const pinnedCardIdSet = shallowRef<ReadonlySet<string>>(new Set());
+const cardSpatialIndex = createSpatialIndex({ cellSize: 512, maxCellsPerObject: 64 });
+const indexedCardRects = new Map<string, WorldRect>();
+const indexedCardOrder = new Map<string, number>();
+let spatialIndexBoard = "";
+const spatialIndexEpoch = ref(0);
 function refreshPins(): void { pinnedCardIdSet.value = pinCardIds(pins); }
 let imageReceipts = createImageDisplayReceiptLedger(currentBoardId.value);
 const thumbnailProvider = shallowRef<ThumbnailProvider | null>(null);
@@ -1087,13 +1094,56 @@ const layoutViewportSize = computed<ViewSize>(() => {
   return { w: 1_000_000, h: 1_000_000 };
 });
 const linkViewWorld = computed<WorldRect>(() => visibleWorldRect(view.value, layoutViewportSize.value));
+function syncCardSpatialIndex(): void {
+  const boardId = currentBoardId.value;
+  const rects = renderCardRects.value;
+  if (spatialIndexBoard !== boardId) {
+    cardSpatialIndex.clear();
+    indexedCardRects.clear();
+    indexedCardOrder.clear();
+    spatialIndexBoard = boardId;
+  }
+  const seen = new Set<string>();
+  rects.forEach((item, index) => {
+    seen.add(item.id);
+    indexedCardOrder.set(item.id, index);
+    const previous = indexedCardRects.get(item.id);
+    if (previous && rectsEqual(previous, item.rect)) return;
+    if (previous) cardSpatialIndex.update(item.id, item.rect);
+    else cardSpatialIndex.insert(item.id, item.rect);
+    indexedCardRects.set(item.id, { ...item.rect });
+  });
+  for (const id of [...indexedCardRects.keys()]) {
+    if (seen.has(id)) continue;
+    cardSpatialIndex.remove(id);
+    indexedCardRects.delete(id);
+    indexedCardOrder.delete(id);
+  }
+  spatialIndexEpoch.value += 1;
+}
+watch([currentBoardId, renderCardRects], syncCardSpatialIndex, { immediate: true, flush: "sync" });
+const planCardCandidates = computed<{ id: string; rect: WorldRect }[]>(() => {
+  void spatialIndexEpoch.value;
+  const exitRect = inflateWorldRect(linkViewWorld.value, EXIT_BUFFER_PX, safeScale(view.value.scale));
+  const ids = new Set(cardSpatialIndex.query(exitRect));
+  for (const id of pinnedCardIdSet.value) ids.add(id);
+  const out: { id: string; rect: WorldRect }[] = [];
+  for (const id of ids) {
+    const rect = indexedCardRects.get(id);
+    if (rect) { out.push({ id, rect }); continue; }
+    const card = renderedCards.value.find((item) => item.id === id);
+    if (card) out.push({ id, rect: displayRect(card) });
+  }
+  out.sort((a, b) => (indexedCardOrder.get(a.id) ?? 0) - (indexedCardOrder.get(b.id) ?? 0));
+  return out;
+});
 const linkCulling = computed(() => cullLinksByViewport(linkGeometry.value.links, linkViewWorld.value, {
   activeLinkId: editingLinkId.value,
   pinnedLinkIds: liveLinkIds.value,
 }));
 const useRenderPlan = useBoardRenderPlan({
   boardId: () => currentBoardId.value,
-  cards: () => renderCardRects.value,
+  cards: () => planCardCandidates.value,
   groups: () => renderGroups.value,
   view: () => view.value,
   viewportSize: () => layoutViewportSize.value,
@@ -4252,6 +4302,10 @@ onBeforeUnmount(() => {
   clearInteractionPins(pins);
   boardViewState.clear();
   imageReceipts.clear();
+  cardSpatialIndex.clear();
+  indexedCardRects.clear();
+  indexedCardOrder.clear();
+  spatialIndexBoard = "";
   if (noticeTimer) {
     clearTimeout(noticeTimer);
     noticeTimer = null;
