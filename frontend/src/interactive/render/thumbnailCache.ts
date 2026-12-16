@@ -70,6 +70,14 @@ function validKey(key: ThumbnailCacheKey | null | undefined): key is ThumbnailCa
   return true;
 }
 
+function part(value: unknown): string {
+  return typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+}
+
+function encode(...parts: unknown[]): string {
+  return parts.map((value) => part(value).replace(/\\/g, "\\\\").replace(/\u001f/g, "\\u001f")).join("\u001f");
+}
+
 function keyFields(key: ThumbnailCacheKey): { boardId: string; attachmentId: string; attachmentVersion: string; resolutionTier: ThumbnailTier } {
   return {
     boardId: key.boardId.trim(),
@@ -79,12 +87,10 @@ function keyFields(key: ThumbnailCacheKey): { boardId: string; attachmentId: str
   };
 }
 
-/** 稳定键：四段字段分别转义并用 \u001f 分隔，不会因字段里含分隔字符而碰撞。 */
+/** 稳定键：四段字段分别转义后用 \u001f 分隔，不会因字段里含分隔字符而碰撞。 */
 export function thumbnailCacheKey(key: ThumbnailCacheKey): string {
   const k = keyFields(key);
-  return [k.boardId, k.attachmentId, k.attachmentVersion, String(k.resolutionTier)]
-    .map((part) => part.replace(/\\/g, "\\\\").replace(/\u001f/g, "\\u001f"))
-    .join("\u001f");
+  return encode(k.boardId, k.attachmentId, k.attachmentVersion, k.resolutionTier);
 }
 
 export interface ThumbnailResource {
@@ -302,6 +308,18 @@ export class ThumbnailCache {
     for (const [key, entry] of [...this.entries.entries()]) {
       if (entry.boardId !== target) continue;
       this.retire(entry, key);
+    }
+  }
+
+  /** 只清目标 board + attachment + version 的全部档位（卡删除 / 版本变化）。 */
+  invalidateAttachment(boardId: string, attachmentId: string, attachmentVersion: string): void {
+    const b = part(boardId);
+    const a = part(attachmentId);
+    const v = part(attachmentVersion);
+    if (!b || !a || !v) return;
+    const prefix = encode(b, a, v) + "\u001f";
+    for (const [key, entry] of [...this.entries.entries()]) {
+      if (key.startsWith(prefix)) this.retire(entry, key);
     }
   }
 

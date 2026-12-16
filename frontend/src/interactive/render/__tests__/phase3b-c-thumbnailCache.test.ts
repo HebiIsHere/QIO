@@ -323,6 +323,42 @@ describe("ThumbnailCache：有界 LRU + 引用计数 Lease", () => {
     expect(b1.closed).toBe(1);
   });
 
+  it("invalidateAttachment 只按 board+attachment+version 清掉全部档位，其它板和版本保留", () => {
+    const cache = new ThumbnailCache();
+    const v1lo = resource(100);
+    const v1hi = resource(100);
+    const v1other = resource(100);
+    const v2 = resource(100);
+    const otherBoard = resource(100);
+    const l1 = cache.put(key({ resolutionTier: 128, attachmentId: "a1", attachmentVersion: "v1" }), v1lo);
+    cache.put(key({ resolutionTier: 256, attachmentId: "a1", attachmentVersion: "v1" }), v1hi).release();
+    cache.put(key({ resolutionTier: 128, attachmentId: "a9", attachmentVersion: "v1" }), v1other).release();
+    cache.put(key({ resolutionTier: 128, attachmentId: "a1", attachmentVersion: "v2" }), v2).release();
+    cache.put(key({ boardId: "b2", resolutionTier: 128, attachmentId: "a1", attachmentVersion: "v1" }), otherBoard).release();
+    cache.invalidateAttachment("b1", "a1", "v1");
+    expect(cache.peek(key({ resolutionTier: 128 }))).toBeNull();
+    expect(cache.peek(key({ resolutionTier: 256 }))).toBeNull();
+    expect(v1lo.closed).toBe(0); // 仍被 l1 租约引用
+    expect(v1hi.closed).toBe(1);
+    l1.release();
+    expect(v1lo.closed).toBe(1); // 最后一个引用释放后恰好关闭一次
+    expect(cache.peek(key({ attachmentId: "a9" }))).toBe(v1other.source);
+    expect(cache.peek(key({ attachmentVersion: "v2" }))).toBe(v2.source);
+    expect(cache.peek(key({ boardId: "b2" }))).toBe(otherBoard.source);
+    expect(cache.stats().entries).toBe(3);
+    cache.invalidateAttachment("b1", "a1", "v1");
+    cache.invalidateAttachment("", "a1", "v1");
+    cache.invalidateAttachment("b1", "", "v1");
+    cache.invalidateAttachment("b1", "a1", "");
+    expect(cache.stats().entries).toBe(3);
+    l1.release();
+    expect(v1lo.closed).toBe(1);
+    cache.dispose();
+    expect(v1other.closed).toBe(1);
+    expect(v2.closed).toBe(1);
+    expect(otherBoard.closed).toBe(1);
+  });
+
   it("clear / dispose 幂等释放全部；dispose 后 acquire 为 null", () => {
     const cache = new ThumbnailCache();
     const a = resource(100);
