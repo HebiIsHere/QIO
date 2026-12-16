@@ -1,6 +1,6 @@
 # QIO 0.3.8 第三阶段 B：互动板视口裁剪、动态细节与大规模板面性能
 
-> 状态：最终 T 已构建；F 的最终 T mixed/桌面结果已回填；Lead 完成最终 T fixed-visible/density 复测与 3600s 耐久运行（dragCard 未覆盖，见 §4.5）。未完成项如实标注。
+> 状态：最终 T 已构建；F 的最终 T mixed/桌面结果已回填；Lead 完成最终 T fixed-visible/density 复测、desktop clean smoke 与 3600s 耐久运行（dragCard 未覆盖，见 §4.5）。未完成项如实标注。
 
 ## 1. 范围与基线
 
@@ -94,6 +94,12 @@
 - 堆 13.87/13.94/14.26/14.52/14.31/11.88 MB；DOM 849.5/848/848/980/1935/356；监听器 435/435/435/486/814/203。
 - 中位数：drag 936.65/1123.2/1267.8/1568.3 ms（d12/d20/d56/d90）；pan 605.35/727.5/872.85/874.4/1204.25 ms（d12..d255）；zoom 667.936/823.692/750.282/883.6915/846.491/845.2915 ms。
 - 摘要：`docs/performance/phase3b-data/optimized/f-density-T-final/summary.json`；raw 在本地 `D:/qio-dev/QIO_Phase3B_Acceptance/evidence/final-T-density/raw.json`。
+
+### 4.3d 最终 T d5cc6d19 desktop clean smoke（Lead 补跑）
+
+- 真实 Windows Tauri Release + WebView2，exe `f8928ddf…27eed`，独立 data/webview 目录，预置本地模型缓存，无外网。
+- 结果 ok=true：20 卡、expectedVisible 20、fullMounted 20、pageErrors 0；截图 SHA-256 `ed9251ac58be3ad251bb2b93652d77348c04ef04e34160561f017ae75df491de`（与 B/T 之前一致）。
+- 摘要：`docs/performance/phase3b-data/desktop/f-T-final-smoke/summary.json`；本地证据 `D:/qio-dev/QIO_Phase3B_Acceptance/evidence/final-T-desktop/out2/`。
 
 ### 4.4 独立视觉 E
 
