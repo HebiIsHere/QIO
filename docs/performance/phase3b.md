@@ -101,6 +101,13 @@
 - 结果 ok=true：20 卡、expectedVisible 20、fullMounted 20、pageErrors 0；截图 SHA-256 `ed9251ac58be3ad251bb2b93652d77348c04ef04e34160561f017ae75df491de`（与 B/T 之前一致）。
 - 摘要：`docs/performance/phase3b-data/desktop/f-T-final-smoke/summary.json`；本地证据 `D:/qio-dev/QIO_Phase3B_Acceptance/evidence/final-T-desktop/out2/`。
 
+### 4.3e B mixed baseline（Lead 补跑）与 T mixed 对照
+
+- B mixed 100/250/500：33 样本 0 errors，全部 valid、expectedVisible 20、fullMounted 100/250/500、missing/duplicate 0。
+- B 中位数：drag 1752.15/5140.15/13581.85 ms；pan 1057.6/2059.35/2718.05 ms；zoom 1270.4275/1554.0585/1786.433 ms；堆 16.81/36.07/83.82 MB；DOM 8001/19275/38188；监听器 2964/7028/13797。
+- T 6c017024 mixed 100/250/500：drag 986.3/670.8/949.0 ms；pan 648.6/635.0/627.8 ms；zoom 773.5/753.6/885.4 ms；堆 9.44/10.84/13.25 MB；DOM 948；监听器 449；fullMounted 20。
+- 摘要：`docs/performance/phase3b-data/baseline/f-mixed-B/summary.json`；raw 在本地 `D:/qio-dev/QIO_Phase3B_Acceptance/evidence/B-mixed/raw.json`。
+
 ### 4.4 独立视觉 E
 
 - 浏览器 T e5c42dc6（Edge headless，非 WebView2）：grid 100/75/50/40/25/15/10/viewall 的 expectedVisible 16/20/24/24/24/25/26/27，actualVisible 全部相等，missing/duplicate 0、dataLoss false、errors 0；fullMounted 16/22/24/0/0/0/0/0；lightweightPainted 0/0/0/24/23*/25/25*/26*（* 1px 卡 c0025 由像素证据支持可见，Canvas 调用归因保守少 1）。
@@ -120,7 +127,7 @@
 
 ## 5. 已知限制与未完成项
 
-- F 最终报告明确未测：B mixed baseline、缩放阈值往返、桌面 D0–D5 正式矩阵、严格 B→T→T→B 交替；最终 T fixed-visible/density 已由 Lead 在 d5cc6d19 补跑（§4.3b/§4.3c）；专用 memory/visual 摘要 partial。
+- F 最终报告明确未测：缩放阈值往返、桌面 D0–D5 正式矩阵、严格 B→T→T→B 交替；B mixed baseline 已由 Lead 补跑（§4.3e）；最终 T fixed-visible/density 已由 Lead 在 d5cc6d19 补跑（§4.3b/§4.3c）；专用 memory/visual 摘要 partial。
 - 60 分钟连续耐久：Lead 已执行 3600.12s/20650 操作（15488 成功、5162 dragCard 失败）；pan/zoom/viewAll 全部成功，dragCard 因 harness 在 viewAll 低倍后找不到完整 DOM 卡而未覆盖；harness complete 标志因同时要求 ops=30000 与 duration=3600 而为 false。详见 §4.5。
 - 完整 BoardCard 图片卡最终 T 恢复 legacy 路径，轻量层使用缩略图；首次原始附件传输未降低。
 - 生产当前每事件 flush wheel 队列，队列原语与 rAF 合并测试保留。
