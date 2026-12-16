@@ -20,6 +20,14 @@ B/T 核心矩阵 S4–S8 每场景每版本 10 个有效样本（预热 1，B,T,
 
 Windows Tauri Release B/T 使用真实 `cargo build --release --features custom-protocol`、对应前端生产构建、同一 Python sidecar、同一 WebView2 Runtime/GPU/1200×800 DPR2 与隔离数据。B/T 均完成真实桌面 UI 场景（发送消息、互动板建卡/缩放/平移、设置、星球展开/旋转/收起），0 错误。B/T 互动板截图逐像素一致；启动/回复/设置/星球差异仅来自时间戳/动态旋转。CUA `getApp` 在本会话对 Tauri 窗口超时，桌面操作使用 WebView2 CDP 与 Windows 屏幕捕获完成。
 
+## 3 分钟干净诊断
+
+T 上 3 分钟 `endurance_v2.py` 诊断（`raw/memory/T-endurance-3min.json`）：阶段中 CDP documents/nodes 会暂时升高（settings_end documents=10、nodes=31614），但最终强制 GC 后仅剩 3 个 detached native 节点，detached conversation=0、planet=0；说明阶段中的未回收 DOM 是尚未 GC 的临时对象，不是被保留的旧页面。
+
+## 60 分钟耐久（最终 T）
+
+最终 T 上 `endurance_v2.py` 实际持续 3603.6 秒，1352 个动作（对话 395、互动板 298、设置 467、星球 192），279 次页面快照、119 次进程采样；3 个测试驱动等待超时（2 次对话文本等待、1 次混合阶段星球画布等待），0 个 pageerror/运行错误。自然采样峰值 JS 堆 69.60 MiB、DOM 节点 154,666、监听器 6,735、浏览器 RSS 1,333.4 MiB、后端 RSS 198.1 MiB；最终强制 GC 后 JS 堆 21.34 MiB、DOM 节点 6,369、live 元素 2,723、监听器 371、documents 2。最终堆快照 `raw/endurance/T-60min.heapsnapshot`：detached native 节点 3 个，detached conversation=0、detached planet=0，仅当前 live 对话/星球。无随操作次数持续累积的旧页面或监听器。
+
 ## 证据位置
 
 完整报告、HTML 可视化报告、原始数据、脚本、截图、堆快照与 ZIP 位于 `D:\qio-dev\QIO_Phase3A_Closeout\`。仓库内只提交脚本/摘要/文档，不提交堆快照、构建产物、测试数据库或截图。

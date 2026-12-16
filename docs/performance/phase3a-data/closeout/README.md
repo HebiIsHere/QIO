@@ -4,6 +4,7 @@ Full raw data, heap snapshots, screenshots, recordings and ZIP are kept locally 
 
 - `matrix-BT-summary.json`: B/T core matrix S4-S8, 10 valid samples per version/scenario + 1 warmup, alternating B,T,T,B.
 - `matrix-ST-S1S5-summary.json`: S/T alternating retest for S1 and S5, 10 valid samples per version/scenario.
+- `T-60min-summary.json`: final T 60-minute endurance summary (3603.6s, 1352 actions, final GC clean).
 - `scripts/endurance_v2.py`: clean endurance harness (primitive-returning evaluate polling, coordinate input, no undisposed Playwright handles).
 - `scripts/matrix_compare.py`: alternating B/T matrix driver.
 - `scripts/leak_isolation.py`: fresh-context memory isolation driver.

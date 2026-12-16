@@ -73,6 +73,26 @@ with h.servers(), sync_playwright() as pw:
                 if a.snapshot_at and block==int(a.snapshot_at): snap('block%d'%block)
                 if a.seconds and time.time()-start_wall>=a.seconds: break
             idle(2000); stats('final_idle')
+        elif a.mode=='board_settings':
+            stats('initial')
+            def board_cycle(i):
+                click(chat,board); page.wait_for_timeout(600)
+                page.mouse.move(700,450)
+                for z in [-120,-120,120,120]: page.mouse.wheel(0,z); page.wait_for_timeout(30)
+                if i==0:
+                    page.mouse.dblclick(1000,650); page.wait_for_timeout(700); page.keyboard.press('Escape'); page.wait_for_timeout(200)
+                info=page.evaluate("() => [...document.querySelectorAll('[data-im=\"card\"]')].slice(0,1).map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,id:e.dataset.cardId}})")
+                if info:
+                    r=info[0]; x=r['x']+r['w']*0.5; y=r['y']+18
+                    page.mouse.move(x,y); page.mouse.down(); page.mouse.move(x+30,y+20,steps=4); page.mouse.up(); page.wait_for_timeout(300)
+                click(board,chat)
+            for i in range(a.warmup): board_cycle(i)
+            stats('after_board')
+            for i in range(a.cycles):
+                click(settings,back); page.wait_for_timeout(200); click(back,chat); page.wait_for_timeout(120)
+                if i%5==0: stats('settings_%d'%i)
+            stats('final')
+            if a.snapshot_at: snap('final')
         else: raise RuntimeError('unknown mode '+a.mode)
     except Exception as ex:
         res['errors'].append('driver: '+repr(ex)[:500]); persist(); print('ERR',repr(ex),flush=True)

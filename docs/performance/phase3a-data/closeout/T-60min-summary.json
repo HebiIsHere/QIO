@@ -1,0 +1,910 @@
+{
+  "started": "2026-12-16T15:39:51.991440",
+  "finished": "2026-12-16T16:39:55.584430",
+  "actualDurationSec": 3603.6,
+  "actions": 1352,
+  "errors": [
+    "chat: TimeoutError('wait_js timeout: t=>document.body.innerText.includes(t)')",
+    "chat: TimeoutError('wait_js timeout: t=>document.body.innerText.includes(t)')",
+    "mixed: TimeoutError(\"wait_js timeout: ()=>!!document.querySelector('.planet-view[data-planet-overlay] .planet-canvas')\")"
+  ],
+  "snapshots": 279,
+  "processSamples": 119,
+  "rows": [
+    {
+      "minute": 0,
+      "snapshot": {
+        "t": "2026-12-16T15:40:00.538773",
+        "label": "start",
+        "gc": false,
+        "heapUsed": 8533592,
+        "heapTotal": 16515072,
+        "dom": {
+          "documents": 5,
+          "nodes": 336,
+          "jsEventListeners": 231
+        },
+        "live": {
+          "all": 115,
+          "conv": 1,
+          "planet": 1,
+          "path": "/"
+        }
+      },
+      "process": {
+        "t": "2026-12-16T15:39:57.039446",
+        "elapsedSec": 5.1,
+        "phase": "",
+        "backend": [
+          {
+            "pid": 9748,
+            "ppid": 13280,
+            "name": "python.exe",
+            "rss": 4378624,
+            "private": 802816,
+            "cpu_seconds": 0.016,
+            "threads": 3,
+            "handles": 56
+          },
+          {
+            "pid": 22000,
+            "ppid": 9748,
+            "name": "python.exe",
+            "rss": 176975872,
+            "private": 667422720,
+            "cpu_seconds": 3.781,
+            "threads": 21,
+            "handles": 1329
+          }
+        ],
+        "browsers": [],
+        "other": [],
+        "backendRss": 181354496,
+        "backendPrivate": 668225536,
+        "browserRssSum": 0,
+        "browserPrivateSum": 0,
+        "browserCount": 0
+      }
+    },
+    {
+      "minute": 5,
+      "snapshot": {
+        "t": "2026-12-16T15:44:52.575907",
+        "label": "chat_cycle_170",
+        "gc": false,
+        "heapUsed": 16936696,
+        "heapTotal": 83099648,
+        "dom": {
+          "documents": 1,
+          "nodes": 11395,
+          "jsEventListeners": 1012
+        },
+        "live": {
+          "all": 2659,
+          "conv": 1,
+          "planet": 1,
+          "path": "/"
+        }
+      },
+      "process": {
+        "t": "2026-12-16T15:45:00.052560",
+        "elapsedSec": 308.4,
+        "phase": "0-10:chat",
+        "backend": [
+          {
+            "pid": 9748,
+            "ppid": 13280,
+            "name": "python.exe",
+            "rss": 4444160,
+            "private": 778240,
+            "cpu_seconds": 0.016,
+            "threads": 2,
+            "handles": 56
+          },
+          {
+            "pid": 22000,
+            "ppid": 9748,
+            "name": "python.exe",
+            "rss": 193789952,
+            "private": 683134976,
+            "cpu_seconds": 49.984,
+            "threads": 19,
+            "handles": 1347
+          }
+        ],
+        "browsers": [
+          {
+            "pid": 16796,
+            "ppid": 1968,
+            "name": "msedge.exe",
+            "rss": 197423104,
+            "private": 74575872,
+            "cpu_seconds": 13.297,
+            "threads": 79,
+            "handles": 1708
+          },
+          {
+            "pid": 15428,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 15360000,
+            "private": 3579904,
+            "cpu_seconds": 0.031,
+            "threads": 10,
+            "handles": 213
+          },
+          {
+            "pid": 35468,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 269799424,
+            "private": 236564480,
+            "cpu_seconds": 50.062,
+            "threads": 40,
+            "handles": 482
+          },
+          {
+            "pid": 6504,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 50425856,
+            "private": 17162240,
+            "cpu_seconds": 2.453,
+            "threads": 24,
+            "handles": 400
+          },
+          {
+            "pid": 34164,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 23121920,
+            "private": 9568256,
+            "cpu_seconds": 0.375,
+            "threads": 15,
+            "handles": 189
+          },
+          {
+            "pid": 33460,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 34222080,
+            "private": 17117184,
+            "cpu_seconds": 0.031,
+            "threads": 17,
+            "handles": 229
+          },
+          {
+            "pid": 3272,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 389046272,
+            "private": 322777088,
+            "cpu_seconds": 72.5,
+            "threads": 33,
+            "handles": 389
+          }
+        ],
+        "other": [
+          {
+            "pid": 1968,
+            "ppid": 13280,
+            "name": "node.exe",
+            "rss": 114663424,
+            "private": 124276736,
+            "cpu_seconds": 9.078,
+            "threads": 15,
+            "handles": 229
+          }
+        ],
+        "backendRss": 198234112,
+        "backendPrivate": 683913216,
+        "browserRssSum": 979398656,
+        "browserPrivateSum": 681345024,
+        "browserCount": 7
+      }
+    },
+    {
+      "minute": 10,
+      "snapshot": {
+        "t": "2026-12-16T15:49:52.491716",
+        "label": "chat_end",
+        "gc": false,
+        "heapUsed": 20178264,
+        "heapTotal": 24379392,
+        "dom": {
+          "documents": 5,
+          "nodes": 24978,
+          "jsEventListeners": 845
+        },
+        "live": {
+          "all": 4366,
+          "conv": 1,
+          "planet": 0,
+          "path": "/"
+        }
+      },
+      "process": {
+        "t": "2026-12-16T15:50:03.537352",
+        "elapsedSec": 611.9,
+        "phase": "10-20:board",
+        "backend": [
+          {
+            "pid": 9748,
+            "ppid": 13280,
+            "name": "python.exe",
+            "rss": 4440064,
+            "private": 774144,
+            "cpu_seconds": 0.016,
+            "threads": 2,
+            "handles": 56
+          },
+          {
+            "pid": 22000,
+            "ppid": 9748,
+            "name": "python.exe",
+            "rss": 197754880,
+            "private": 686993408,
+            "cpu_seconds": 97.219,
+            "threads": 20,
+            "handles": 1350
+          }
+        ],
+        "browsers": [
+          {
+            "pid": 16796,
+            "ppid": 1968,
+            "name": "msedge.exe",
+            "rss": 196243456,
+            "private": 72921088,
+            "cpu_seconds": 25.0,
+            "threads": 80,
+            "handles": 1705
+          },
+          {
+            "pid": 15428,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 15364096,
+            "private": 3575808,
+            "cpu_seconds": 0.031,
+            "threads": 10,
+            "handles": 213
+          },
+          {
+            "pid": 35468,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 273018880,
+            "private": 240402432,
+            "cpu_seconds": 100.812,
+            "threads": 39,
+            "handles": 489
+          },
+          {
+            "pid": 6504,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 49971200,
+            "private": 18817024,
+            "cpu_seconds": 4.766,
+            "threads": 24,
+            "handles": 413
+          },
+          {
+            "pid": 34164,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 23126016,
+            "private": 9490432,
+            "cpu_seconds": 0.922,
+            "threads": 14,
+            "handles": 189
+          },
+          {
+            "pid": 33460,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 34250752,
+            "private": 17088512,
+            "cpu_seconds": 0.047,
+            "threads": 16,
+            "handles": 229
+          },
+          {
+            "pid": 3272,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 406011904,
+            "private": 340193280,
+            "cpu_seconds": 150.188,
+            "threads": 33,
+            "handles": 408
+          }
+        ],
+        "other": [
+          {
+            "pid": 1968,
+            "ppid": 13280,
+            "name": "node.exe",
+            "rss": 120659968,
+            "private": 132608000,
+            "cpu_seconds": 17.5,
+            "threads": 15,
+            "handles": 227
+          }
+        ],
+        "backendRss": 202194944,
+        "backendPrivate": 687767552,
+        "browserRssSum": 997986304,
+        "browserPrivateSum": 702488576,
+        "browserCount": 7
+      }
+    },
+    {
+      "minute": 15,
+      "snapshot": {
+        "t": "2026-12-16T15:54:58.141349",
+        "label": "board_cycle_120",
+        "gc": false,
+        "heapUsed": 54112276,
+        "heapTotal": 102662144,
+        "dom": {
+          "documents": 9,
+          "nodes": 54480,
+          "jsEventListeners": 2587
+        },
+        "live": {
+          "all": 4389,
+          "conv": 1,
+          "planet": 1,
+          "path": "/"
+        }
+      },
+      "process": {
+        "t": "2026-12-16T15:54:37.452320",
+        "elapsedSec": 885.8,
+        "phase": "10-20:board",
+        "backend": [
+          {
+            "pid": 9748,
+            "ppid": 13280,
+            "name": "python.exe",
+            "rss": 4423680,
+            "private": 745472,
+            "cpu_seconds": 0.016,
+            "threads": 1,
+            "handles": 56
+          },
+          {
+            "pid": 22000,
+            "ppid": 9748,
+            "name": "python.exe",
+            "rss": 197758976,
+            "private": 686927872,
+            "cpu_seconds": 103.859,
+            "threads": 18,
+            "handles": 1349
+          }
+        ],
+        "browsers": [
+          {
+            "pid": 16796,
+            "ppid": 1968,
+            "name": "msedge.exe",
+            "rss": 200634368,
+            "private": 76300288,
+            "cpu_seconds": 57.406,
+            "threads": 78,
+            "handles": 1701
+          },
+          {
+            "pid": 15428,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 17485824,
+            "private": 3825664,
+            "cpu_seconds": 0.062,
+            "threads": 10,
+            "handles": 255
+          },
+          {
+            "pid": 35468,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 408748032,
+            "private": 376127488,
+            "cpu_seconds": 133.156,
+            "threads": 38,
+            "handles": 486
+          },
+          {
+            "pid": 6504,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 50429952,
+            "private": 19214336,
+            "cpu_seconds": 8.719,
+            "threads": 22,
+            "handles": 408
+          },
+          {
+            "pid": 34164,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 23007232,
+            "private": 9338880,
+            "cpu_seconds": 1.156,
+            "threads": 12,
+            "handles": 189
+          },
+          {
+            "pid": 33460,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 34189312,
+            "private": 16994304,
+            "cpu_seconds": 0.047,
+            "threads": 14,
+            "handles": 229
+          },
+          {
+            "pid": 3272,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 460431360,
+            "private": 395255808,
+            "cpu_seconds": 258.484,
+            "threads": 31,
+            "handles": 399
+          }
+        ],
+        "other": [
+          {
+            "pid": 1968,
+            "ppid": 13280,
+            "name": "node.exe",
+            "rss": 120971264,
+            "private": 132894720,
+            "cpu_seconds": 22.172,
+            "threads": 15,
+            "handles": 227
+          }
+        ],
+        "backendRss": 202182656,
+        "backendPrivate": 687673344,
+        "browserRssSum": 1194926080,
+        "browserPrivateSum": 897056768,
+        "browserCount": 7
+      }
+    },
+    {
+      "minute": 30,
+      "snapshot": {
+        "t": "2026-12-16T16:09:52.594284",
+        "label": "settings_cycle_405",
+        "gc": false,
+        "heapUsed": 58261120,
+        "heapTotal": 113414144,
+        "dom": {
+          "documents": 7,
+          "nodes": 42341,
+          "jsEventListeners": 1639
+        },
+        "live": {
+          "all": 4397,
+          "conv": 1,
+          "planet": 1,
+          "path": "/"
+        }
+      },
+      "process": {
+        "t": "2026-12-16T16:09:47.767444",
+        "elapsedSec": 1796.1,
+        "phase": "20-30:settings",
+        "backend": [
+          {
+            "pid": 9748,
+            "ppid": 13280,
+            "name": "python.exe",
+            "rss": 4423680,
+            "private": 745472,
+            "cpu_seconds": 0.016,
+            "threads": 1,
+            "handles": 56
+          },
+          {
+            "pid": 22000,
+            "ppid": 9748,
+            "name": "python.exe",
+            "rss": 197844992,
+            "private": 687017984,
+            "cpu_seconds": 125.875,
+            "threads": 18,
+            "handles": 1351
+          }
+        ],
+        "browsers": [
+          {
+            "pid": 16796,
+            "ppid": 1968,
+            "name": "msedge.exe",
+            "rss": 213868544,
+            "private": 83562496,
+            "cpu_seconds": 202.281,
+            "threads": 78,
+            "handles": 1688
+          },
+          {
+            "pid": 15428,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 17629184,
+            "private": 3833856,
+            "cpu_seconds": 0.078,
+            "threads": 10,
+            "handles": 255
+          },
+          {
+            "pid": 35468,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 426201088,
+            "private": 392241152,
+            "cpu_seconds": 276.125,
+            "threads": 38,
+            "handles": 508
+          },
+          {
+            "pid": 6504,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 51511296,
+            "private": 20369408,
+            "cpu_seconds": 22.891,
+            "threads": 22,
+            "handles": 414
+          },
+          {
+            "pid": 34164,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 22999040,
+            "private": 9330688,
+            "cpu_seconds": 1.641,
+            "threads": 12,
+            "handles": 189
+          },
+          {
+            "pid": 33460,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 34189312,
+            "private": 16994304,
+            "cpu_seconds": 0.047,
+            "threads": 14,
+            "handles": 229
+          },
+          {
+            "pid": 3272,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 599928832,
+            "private": 539901952,
+            "cpu_seconds": 688.922,
+            "threads": 31,
+            "handles": 437
+          }
+        ],
+        "other": [
+          {
+            "pid": 1968,
+            "ppid": 13280,
+            "name": "node.exe",
+            "rss": 121155584,
+            "private": 132718592,
+            "cpu_seconds": 35.406,
+            "threads": 15,
+            "handles": 227
+          }
+        ],
+        "backendRss": 202268672,
+        "backendPrivate": 687763456,
+        "browserRssSum": 1366327296,
+        "browserPrivateSum": 1066233856,
+        "browserCount": 7
+      }
+    },
+    {
+      "minute": 45,
+      "snapshot": {
+        "t": "2026-12-16T16:24:49.435074",
+        "label": "mixed_cycle_115",
+        "gc": false,
+        "heapUsed": 36259352,
+        "heapTotal": 106696704,
+        "dom": {
+          "documents": 14,
+          "nodes": 78294,
+          "jsEventListeners": 3764
+        },
+        "live": {
+          "all": 2669,
+          "conv": 1,
+          "planet": 1,
+          "path": "/"
+        }
+      },
+      "process": {
+        "t": "2026-12-16T16:24:44.268450",
+        "elapsedSec": 2692.5,
+        "phase": "40-50:mixed",
+        "backend": [
+          {
+            "pid": 9748,
+            "ppid": 13280,
+            "name": "python.exe",
+            "rss": 4423680,
+            "private": 745472,
+            "cpu_seconds": 0.016,
+            "threads": 1,
+            "handles": 56
+          },
+          {
+            "pid": 22000,
+            "ppid": 9748,
+            "name": "python.exe",
+            "rss": 202371072,
+            "private": 691609600,
+            "cpu_seconds": 138.766,
+            "threads": 18,
+            "handles": 1348
+          }
+        ],
+        "browsers": [
+          {
+            "pid": 16796,
+            "ppid": 1968,
+            "name": "msedge.exe",
+            "rss": 216301568,
+            "private": 84414464,
+            "cpu_seconds": 273.047,
+            "threads": 80,
+            "handles": 1699
+          },
+          {
+            "pid": 15428,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 17670144,
+            "private": 3870720,
+            "cpu_seconds": 0.156,
+            "threads": 10,
+            "handles": 255
+          },
+          {
+            "pid": 35468,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 466128896,
+            "private": 430428160,
+            "cpu_seconds": 385.266,
+            "threads": 38,
+            "handles": 524
+          },
+          {
+            "pid": 6504,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 52142080,
+            "private": 19947520,
+            "cpu_seconds": 26.25,
+            "threads": 26,
+            "handles": 422
+          },
+          {
+            "pid": 34164,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 23969792,
+            "private": 9617408,
+            "cpu_seconds": 1.766,
+            "threads": 13,
+            "handles": 195
+          },
+          {
+            "pid": 33460,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 35155968,
+            "private": 17297408,
+            "cpu_seconds": 0.062,
+            "threads": 15,
+            "handles": 235
+          },
+          {
+            "pid": 3272,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 499396608,
+            "private": 433217536,
+            "cpu_seconds": 918.234,
+            "threads": 31,
+            "handles": 421
+          }
+        ],
+        "other": [
+          {
+            "pid": 1968,
+            "ppid": 13280,
+            "name": "node.exe",
+            "rss": 121950208,
+            "private": 134094848,
+            "cpu_seconds": 43.125,
+            "threads": 15,
+            "handles": 227
+          }
+        ],
+        "backendRss": 206794752,
+        "backendPrivate": 692355072,
+        "browserRssSum": 1310765056,
+        "browserPrivateSum": 998793216,
+        "browserCount": 7
+      }
+    },
+    {
+      "minute": 60,
+      "snapshot": {
+        "t": "2026-12-16T16:39:52.023966",
+        "label": "idle_end",
+        "gc": false,
+        "heapUsed": 23259868,
+        "heapTotal": 30674944,
+        "dom": {
+          "documents": 2,
+          "nodes": 6371,
+          "jsEventListeners": 371
+        },
+        "live": {
+          "all": 2723,
+          "conv": 1,
+          "planet": 1,
+          "path": "/"
+        }
+      },
+      "process": {
+        "t": "2026-12-16T16:39:51.406934",
+        "elapsedSec": 3599.6,
+        "phase": "50-60:idle",
+        "backend": [
+          {
+            "pid": 9748,
+            "ppid": 13280,
+            "name": "python.exe",
+            "rss": 4358144,
+            "private": 745472,
+            "cpu_seconds": 0.016,
+            "threads": 1,
+            "handles": 56
+          },
+          {
+            "pid": 22000,
+            "ppid": 9748,
+            "name": "python.exe",
+            "rss": 191877120,
+            "private": 689901568,
+            "cpu_seconds": 150.719,
+            "threads": 18,
+            "handles": 1347
+          }
+        ],
+        "browsers": [
+          {
+            "pid": 16796,
+            "ppid": 1968,
+            "name": "msedge.exe",
+            "rss": 211402752,
+            "private": 80179200,
+            "cpu_seconds": 295.172,
+            "threads": 77,
+            "handles": 1685
+          },
+          {
+            "pid": 15428,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 17547264,
+            "private": 3866624,
+            "cpu_seconds": 0.188,
+            "threads": 10,
+            "handles": 255
+          },
+          {
+            "pid": 35468,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 295493632,
+            "private": 306593792,
+            "cpu_seconds": 461.266,
+            "threads": 39,
+            "handles": 515
+          },
+          {
+            "pid": 6504,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 49041408,
+            "private": 19664896,
+            "cpu_seconds": 28.719,
+            "threads": 25,
+            "handles": 418
+          },
+          {
+            "pid": 34164,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 23400448,
+            "private": 9478144,
+            "cpu_seconds": 1.844,
+            "threads": 13,
+            "handles": 195
+          },
+          {
+            "pid": 33460,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 34398208,
+            "private": 17297408,
+            "cpu_seconds": 0.062,
+            "threads": 15,
+            "handles": 235
+          },
+          {
+            "pid": 3272,
+            "ppid": 16796,
+            "name": "msedge.exe",
+            "rss": 335122432,
+            "private": 268636160,
+            "cpu_seconds": 1065.516,
+            "threads": 31,
+            "handles": 389
+          }
+        ],
+        "other": [
+          {
+            "pid": 1968,
+            "ppid": 13280,
+            "name": "node.exe",
+            "rss": 115884032,
+            "private": 133586944,
+            "cpu_seconds": 46.656,
+            "threads": 14,
+            "handles": 227
+          }
+        ],
+        "backendRss": 196235264,
+        "backendPrivate": 690647040,
+        "browserRssSum": 966406144,
+        "browserPrivateSum": 705716224,
+        "browserCount": 7
+      }
+    }
+  ],
+  "finalGC": {
+    "t": "2026-12-16T16:39:53.415731",
+    "label": "post_idle_gc_1s",
+    "gc": true,
+    "heapUsed": 22372576,
+    "heapTotal": 23597056,
+    "dom": {
+      "documents": 2,
+      "nodes": 6369,
+      "jsEventListeners": 371
+    },
+    "live": {
+      "all": 2723,
+      "conv": 1,
+      "planet": 1,
+      "path": "/"
+    }
+  }
+}

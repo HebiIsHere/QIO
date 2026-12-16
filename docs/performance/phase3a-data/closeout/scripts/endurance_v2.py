@@ -16,6 +16,7 @@ ap.add_argument("--interval-sec",type=int,default=30)
 ap.add_argument("--steps",action="store_true",help="only step smoke check (not endurance)")
 ap.add_argument("--cycles-per-step",type=int,default=1)
 ap.add_argument("--snapshot",action="store_true")
+ap.add_argument("--snapshot-phase",default="")
 a=ap.parse_args()
 
 def now(): return datetime.datetime.now().isoformat()
@@ -60,6 +61,11 @@ def fake_markdown_conf(n=9600, style="md", tag="耐久", delay=.004):
     h.conf.update(n=n,delay=delay,tag=tag,style=style)
 
 start_wall=time.time()
+try:
+    import ctypes
+    ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
+except Exception:
+    pass
 with h.servers() as proc:
     # remember the isolated temp dir path for diagnostics
     h.tmpname=h.tmp.name if hasattr(h,"tmp") else ""; res["backendPid"]=proc.pid; res["isolated"]=True
@@ -184,6 +190,14 @@ with h.servers() as proc:
                     if i%5==0: q_page_metrics(page,cdp,kind+"_cycle_%d"%i)
             try: q_page_metrics(page,cdp,kind+"_end")
             except Exception as ex: res["errors"].append("metric: "+str(ex)[:120])
+            if a.snapshot_phase==kind:
+                try:
+                    sf=a.out.with_suffix(".heapsnapshot")
+                    with open(sf,"w",encoding="utf8") as fh:
+                        cdp.on("HeapProfiler.addHeapSnapshotChunk",lambda d:fh.write(d["chunk"]))
+                        cdp.send("HeapProfiler.takeHeapSnapshot",dict(reportProgress=False,captureNumericValue=False))
+                    res["snapshot"]=str(sf); save()
+                except Exception as ex: res["errors"].append("snapshot: "+str(ex)[:120])
             res["fives"].append({"phase":name,"kind":kind,"t":now(),"completed":int(i) if kind!="idle" else None,"heap":res["cycle_snapshots"][-1]["heapUsed"] if res["cycle_snapshots"] else None}); save()
         stop_evt.set()
         # controlled post-run memory check
@@ -199,3 +213,8 @@ with h.servers() as proc:
             except Exception as ex: res["errors"].append("snapshot: "+str(ex)[:120])
         browser.close()
 res["finished"]=now(); res["actualDurationSec"]=round(time.time()-start_wall,1); save()
+try:
+    import ctypes
+    ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
+except Exception:
+    pass
