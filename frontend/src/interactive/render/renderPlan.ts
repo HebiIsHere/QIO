@@ -55,16 +55,23 @@ function copySet(source?: ReadonlySet<string>): Set<string> {
   return new Set<string>(source ?? []);
 }
 
+function readonlySet(source?: ReadonlySet<string>): ReadonlySet<string> {
+  const set = copySet(source);
+  const deny = (): never => { throw new TypeError("BoardRenderPlan sets are read-only"); };
+  Object.defineProperties(set, { add: { value: deny }, delete: { value: deny }, clear: { value: deny } });
+  return set;
+}
+
 /** Create a fresh standalone plan; every set is a new copy independent of inputs. */
 export function createBoardRenderPlan(overrides?: Partial<BoardRenderPlan>): BoardRenderPlan {
   return {
-    visibleCardIds: copySet(overrides?.visibleCardIds),
-    bufferedCardIds: copySet(overrides?.bufferedCardIds),
-    fullCardIds: copySet(overrides?.fullCardIds),
-    lightweightCardIds: copySet(overrides?.lightweightCardIds),
-    pinnedCardIds: copySet(overrides?.pinnedCardIds),
-    visibleGroupIds: copySet(overrides?.visibleGroupIds),
-    visibleLinkIds: copySet(overrides?.visibleLinkIds),
+    visibleCardIds: readonlySet(overrides?.visibleCardIds),
+    bufferedCardIds: readonlySet(overrides?.bufferedCardIds),
+    fullCardIds: readonlySet(overrides?.fullCardIds),
+    lightweightCardIds: readonlySet(overrides?.lightweightCardIds),
+    pinnedCardIds: readonlySet(overrides?.pinnedCardIds),
+    visibleGroupIds: readonlySet(overrides?.visibleGroupIds),
+    visibleLinkIds: readonlySet(overrides?.visibleLinkIds),
   };
 }
 
@@ -158,16 +165,16 @@ export class BoardRenderPlanTracker {
       exitBufferPx: this.options.exitBufferPx,
     });
     const visibleGroups = new Set<string>(groupResult.visible);
-    const visibleLinks = copySet(frame.visibleLinkIds);
+    const visibleLinks = readonlySet(frame.visibleLinkIds);
     this.buffered = buffered;
     this.modes = nextModes;
     return {
-      visibleCardIds: new Set<string>(visible),
-      bufferedCardIds: new Set<string>(buffered),
-      fullCardIds: new Set<string>(full),
-      lightweightCardIds: new Set<string>(lightweight),
-      pinnedCardIds: new Set<string>(pinned),
-      visibleGroupIds: visibleGroups,
+      visibleCardIds: readonlySet(visible),
+      bufferedCardIds: readonlySet(buffered),
+      fullCardIds: readonlySet(full),
+      lightweightCardIds: readonlySet(lightweight),
+      pinnedCardIds: readonlySet(pinned),
+      visibleGroupIds: readonlySet(visibleGroups),
       visibleLinkIds: visibleLinks,
     };
   }

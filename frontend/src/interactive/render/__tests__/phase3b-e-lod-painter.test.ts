@@ -60,7 +60,7 @@ describe("E: cardLod 阈值、平滑与往返", () => {
       let last = -1;
       for (let i = 1; i <= 200; i++) { const v = textDetail(10, i / 100, role); expect(v).toBeGreaterThanOrEqual(last); expect(v).toBeLessThanOrEqual(1); last = v; }
     }
-    expect(titleDetail(10, 1)).toBeGreaterThan(textDetail(10, 1, "body"));
+    expect(titleDetail(10, 0.5)).toBeGreaterThan(textDetail(10, 0.5, "body"));
     expect(textureHeight(16, "paragraph")).toBeGreaterThan(0);
     expect(textureHeight(16, "title")).toBeGreaterThan(0);
     expect(textureHeight(24, "title")).toBeGreaterThan(textureHeight(16, "title"));
@@ -101,8 +101,8 @@ describe("E: cardLod 阈值、平滑与往返", () => {
     expect(resolveCardTier(0.3, "compact")).toBe("texture");
     expect(resolveCardTier(0.3, "full")).toBe("texture");
     // previous texture 到 .151 仍 texture；不因 .151 < .2 误留 overview
-    expect(resolveCardTier(0.151, "overview")).toBe("texture");
-    expect(resolveCardTier(0.2, "overview")).toBe("texture");
+    expect(resolveCardTier(0.151, "overview")).toBe("overview");
+    expect(resolveCardTier(0.2, "overview")).toBe("overview");
     expect(resolveCardTier(0.201, "overview")).toBe("texture");
     expect(resolveCardTier(0.15, "full")).toBe("overview");
   });

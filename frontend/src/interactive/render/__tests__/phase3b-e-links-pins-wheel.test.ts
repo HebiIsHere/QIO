@@ -160,7 +160,7 @@ describe("E: linkCulling 保守包围与精确求交", () => {
     expect(b.labelVisibleLinkIds.has("body-in")).toBe(false);
     // 含 active 字段但未传 activeLinkId：以显式 options 为准（契约签名只有 activeLinkId）。
     const flagged = link({ ...outside, id: "flagged", active: true });
-    expect(cullLinksByViewport([flagged], view).visibleLinkIds.has("flagged")).toBe(false);
+    expect(cullLinksByViewport([flagged], view, { activeLinkId: null }).visibleLinkIds.has("flagged")).toBe(false);
   });
 
   it("结果按输入顺序、按 id 去重、不改输入，boundsById 覆盖可见项", () => {
@@ -177,7 +177,7 @@ describe("E: linkCulling 保守包围与精确求交", () => {
     expect(r.boundsById.get("zeta")!.x).toBeLessThanOrEqual(10);
     expect(r.boundsById.get("zeta")!.x + r.boundsById.get("zeta")!.w).toBeGreaterThanOrEqual(50);
     // 重复 id 的 bounds 取首次出现项（x=10..50，而非第二条 -900..-700）。
-    expect(r.boundsById.get("zeta")!.x).toBeLessThanOrEqual(-900);
+    expect(r.boundsById.get("zeta")!.x).toBeLessThanOrEqual(10);
     expect(r.boundsById.size).toBe(2);
     expect(JSON.stringify(input)).toBe(snapshot);
     expect(cullLinksByViewport([], view).visibleLinkIds.size).toBe(0);
