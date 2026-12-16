@@ -32,6 +32,11 @@ Interface deviations / notes:
 - drag/pan use pointerdown→pointerup eventMs; zoom has no pointerdown/up so uses driver wall time and rAF max gap. All are headless browser numbers, not desktop.
 - Screenshots for warmup/first valid samples saved under local evidence; formal timing did not include screenshot/heap/log/geometry calls.
 
+## Desktop B smoke — true Windows Tauri Release + WebView2
+- Fresh B exe copied to own ignored runtime; SHA-256 verified `7479be5cd8669da4fc45924c4570242db03ef5b56b1f44e904b49ccea845f12b`.
+- Clean isolated run (`desktop/f-B-smoke/summary.json`): absolute QIO_DATA_DIR; `WEBVIEW2_USER_DATA_FOLDER` verified via live `msedgewebview2.exe` cmdline -> own `.evidence/.../webview/EBWebView`; default WebView profile mtime unchanged; local model cache prepopulated with correct pack fingerprint -> qio.log model status ok, no download lines. 100 full cards, expectedVisible=20, actualVisible=20, fullMounted=100, lightweightPainted=0, buffered=80, missing=0, duplicate=0, pageErrors=0. Screenshot SHA-256 `ed9251ac58be3ad251bb2b93652d77348c04ef04e34160561f017ae75df491de`. Process categories: qio_main 1, webview2 6, backend 2, other 1. This is a smoke, not D0..D5 formal desktop matrix.
+- Incident disclosure: early desktop probes had relative QIO_DATA_DIR (wrote under Lead native-B/.evidence; moved to own evidence and removed from Lead dir), Release ignores QIO_WEBVIEW_DATA_DIR (default WebView cache touched), and missing bundled model caused one actual model-pack download (55MB) before guard. No real user DB touched. Final clean run above has none of these; browser formal B data unaffected (externalRequests=0).
+
 ## Remaining work / gaps (honest status at this commit)
-- B density (fixed 1000 varying visible), zoom threshold roundtrips, mixed 100/250/500 with attachments, desktop D0..D5 true Tauri Release, memory/visual dedicated summaries, T optimized and B→T→T→B alternating, 1500-op/60-min endurance: NOT yet measured in this report.
+- B density (fixed 1000 varying visible), zoom threshold roundtrips, mixed 100/250/500 with attachments, desktop D0..D5 formal matrix, memory/visual dedicated summaries, T optimized and B→T→T→B alternating, 1500-op/60-min endurance: NOT yet measured in this report.
 - T production SHA/dist/exe not yet provided; no optimized claims made.
