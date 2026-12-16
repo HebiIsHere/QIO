@@ -1070,7 +1070,9 @@ const liveLinkIds = computed(() => {
   const draft = linkDraft.value;
   return new Set<string>([draft?.fromId && draft.fromId.startsWith("group:") ? draft.fromId.slice(6) : "", ...(link ? [link] : []), ...(draft?.targetId?.startsWith("group:") ? [draft.targetId.slice(6)] : [])].filter(Boolean));
 });
-const linkCulling = computed(() => cullLinksByViewport(linkGeometry.value.links, visibleWorld.value, {
+// Avoid TDZ on the later `visibleWorld` const: the watcher in useBoardRenderPlan evaluates this synchronously during setup.
+const linkViewWorld = computed<WorldRect>(() => visibleWorldRect(view.value, viewportSize.value));
+const linkCulling = computed(() => cullLinksByViewport(linkGeometry.value.links, linkViewWorld.value, {
   activeLinkId: editingLinkId.value,
   pinnedLinkIds: liveLinkIds.value,
 }));
@@ -1370,6 +1372,7 @@ function onResizeHandleDown(cardId: string, handle: ResizeHandle, event: Pointer
   // 同一指针只驱动一种手势：开始调整尺寸就退出可能还在的拖动 / 平移 / 框选 / 拖线
   releaseGestures();
   if (!beginResize(cardId)) return;
+  updateInteractionPin("resizing", cardId, true);
   // 尺寸调整不是移动卡片：不预演落点、不判定成组目标，也就不会触发重叠成组
   notice.value = "";
   resizeGesture.onHandleDown(handle, event);
@@ -1377,6 +1380,7 @@ function onResizeHandleDown(cardId: string, handle: ResizeHandle, event: Pointer
 
 function onResizeNudge(cardId: string, axis: "w" | "h", direction: 1 | -1) {
   if (!beginResize(cardId)) return;
+  updateInteractionPin("resizing", cardId, true);
   resizeGesture.nudge(axis, direction);
 }
 
@@ -1420,6 +1424,7 @@ function constrainImageCardState(state: BoardState, cardId: string): BoardState 
 function commitCardSize(box: ResizeBox) {
   const current = boardState.value;
   const cardId = resizeTargetId;
+  if (cardId) updateInteractionPin("resizing", cardId, false);
   resizing.value = null;
   if (!current || !cardId) return;
   const card = cardById(current, cardId);
@@ -1495,6 +1500,7 @@ function releaseGestures(): void {
   panning.value = null;
   rectSelect.value = null;
   resizing.value = null;
+  for (const id of [...pins.resizing, ...pins.dragging, ...pins.composing]) updateInteractionPin(id && pins.resizing.has(id) ? "resizing" : pins.dragging.has(id) ? "dragging" : "composing", id, false);
   hoveredGroupId.value = null;
   releaseGroupGestures();
   // 尺寸手势自带 document / window 监听：必须走它自己的取消入口，不能只清显示
@@ -1504,6 +1510,7 @@ function releaseGestures(): void {
 
 /** 取消进行中的拖线：清临时状态、摘掉监听，并如实说明没有建立任何关系。 */
 function cancelLinkDraft(message: string): void {
+  if (linkDraft.value && !linkDraft.value.fromId.startsWith("group:")) updateInteractionPin("connecting", linkDraft.value.fromId, false);
   linkDraft.value = null;
   detachPointerListeners();
   notice.value = message;
@@ -2007,6 +2014,7 @@ function onPointerUp() {
  */
 function onDragCancel() {
   const hadDrag = Boolean(dragging.value);
+  for (const id of [...pins.connecting, ...pins.dragging, ...pins.resizing]) { updateInteractionPin(pins.connecting.has(id) ? "connecting" : pins.resizing.has(id) ? "resizing" : "dragging", id, false); }
   if (hadDrag && dragging.value) { updateInteractionPin("dragging", dragging.value.cardId, false); updateInteractionPin("pendingFocus", dragging.value.cardId, false); }
   const hadRect = Boolean(rectSelect.value);
   const hadPan = Boolean(panning.value);
@@ -2348,6 +2356,7 @@ function onSurfaceDoubleClick(event: MouseEvent) {
     画布只做「一次性目标 ID 交接」，真正的编辑入口与冲突 / 草稿恢复判断在 BoardCard 里。
   */
   focusCardAfterCreate(created.id);
+  updateInteractionPin("pendingFocus", created.id, true);
   showNotice("已新建一张文字卡：可以直接输入内容（板面会自动保存，不会调用 QIO）。", { tone: "success" });
   requestPlacement();
 }
@@ -2447,8 +2456,9 @@ const cardRefHandlers = new Map<string, (instance: unknown) => void>();
   - boardId 不匹配（切到别的板）一律不消费 —— 绝不把焦点交给上一块板或别的卡片；
   - 切板 / 卸载时作废请求，绝不在很久之后突然抢焦点。
 */
-watch(currentBoardId, () => {
+watch(currentBoardId, (boardId) => {
   clearSharedCardFocus(store);
+  resetBoardScopedRenderResources(boardId);
 });
 
 /** 建卡后请求聚焦：只交接「当前板面 + 新卡 id」，由卡片实例挂载时消费。 */
@@ -2488,7 +2498,7 @@ function registerCardHandle(cardId: string, instance: unknown): void {
      * 只调 BoardCard 的受控入口 openEditor —— 编辑 / 草稿恢复 / 冲突判断都在卡片里，
      * 这里不改任何板面状态。
      */
-    if (consumeSharedCardFocus(store, currentBoardId.value, cardId)) usable.openEditor?.();
+    if (consumeSharedCardFocus(store, currentBoardId.value, cardId)) { updateInteractionPin("pendingFocus", cardId, false); usable.openEditor?.(); }
   } else {
     cardHandles.delete(cardId);
     cardRefHandlers.delete(cardId);
@@ -2996,6 +3006,7 @@ function onCardRemove(cardId: string) {
   if (!current) return;
   commit(removeCard(current, cardId), "删除卡片（撤回这条材料或注释）");
   forgetCardDraft(cardId);
+  forgetCardRenderState(cardId);
 }
 
 function onCardDuplicate(cardId: string) {
@@ -3565,12 +3576,14 @@ function onConnectStart(fromId: string, event: PointerEvent) {
    */
   releaseGestures();
   linkDraft.value = { fromId, point: boardPointOf(event), targetId: null };
+  if (!fromId.startsWith("group:")) updateInteractionPin("connecting", fromId, true);
   notice.value = "";
   attachPointerListeners();
 }
 
 function finishLinkDraft(allowCreate: boolean) {
   const draft = linkDraft.value;
+  if (draft && !draft.fromId.startsWith("group:")) updateInteractionPin("connecting", draft.fromId, false);
   linkDraft.value = null;
   detachPointerListeners();
   const current = boardState.value;
@@ -4317,6 +4330,18 @@ onBeforeUnmount(() => {
         @pointerleave="onBoardHoverLeave"
         @dblclick="onSurfaceDoubleClick"
       >
+        <BoardLiteLayer
+          :board-id="currentBoardId"
+          :cards="displayCards"
+          :plan="plan"
+          :view="view"
+          :viewport-size="viewportSize"
+          :selected-ids="selection"
+          :hovered-id="hoveredCardId"
+          :highlight-id="highlightId"
+          :image-provider="thumbnailProvider ?? undefined"
+        />
+
         <div
           ref="surface"
           class="board-surface"
@@ -4398,17 +4423,6 @@ onBeforeUnmount(() => {
             @open-reference-message="onOpenReferenceMessage"
           />
 
-          <BoardLiteLayer
-            :board-id="currentBoardId"
-            :cards="displayCards"
-            :plan="plan"
-            :view="view"
-            :viewport-size="viewportSize"
-            :selected-ids="selection"
-            :hovered-id="hoveredCardId"
-            :highlight-id="highlightId"
-            :image-provider="thumbnailProvider ?? undefined"
-          />
 
           <BoardLinkLayer
             :display-links="visibleLinkList"

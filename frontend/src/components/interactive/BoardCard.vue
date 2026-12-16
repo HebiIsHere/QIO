@@ -1472,6 +1472,12 @@ onBeforeUnmount(() => {
   document.removeEventListener("pointerdown", onMorePointerDown, true);
   document.removeEventListener("keydown", onMoreKeydown);
 });
+// Phase 3B: the board-level pins follow the real UI state without writing board data.
+watch(editing, (active) => { emit("interaction", props.card.id, "editing", active); });
+watch(() => Boolean(moreOpen.value || referencesOpen.value), (active) => { emit("interaction", props.card.id, "menuOwners", active); });
+watch(imageDetailOpen, (active) => { emit("interaction", props.card.id, "activePreview", active); });
+watch(conflictPending, (active) => { emit("interaction", props.card.id, "conflict", active); }, { immediate: true });
+onBeforeUnmount(() => { emit("interaction", props.card.id, "editing", false); emit("interaction", props.card.id, "menuOwners", false); emit("interaction", props.card.id, "activePreview", false); emit("interaction", props.card.id, "conflict", false); });
 
 /**
  * 预览里的阅读位置（页码 / 幻灯片 / 行 / 缩放）—— 走预览服务落库，**不写板面状态**。
