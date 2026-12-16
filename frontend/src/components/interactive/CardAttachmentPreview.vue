@@ -28,12 +28,18 @@
 -->
 <script setup lang="ts">
 import { vQioTip } from "../../composables/useQioTip";
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { fetchAttachmentContent, isDesktopShell, openAttachment } from "../../services/attachments";
 import type { AttachmentOpenResult, AttachmentRef } from "../../services/attachments";
 import { createPreviewImageState, IMAGE_PREVIEW_MAX_BYTES } from "../../interactive/attachmentPreview";
 import { attachmentPreviewPlan } from "../../interactive/attachmentPreview";
-import type { CardKind } from "../../interactive/types";
+import type { CardKind, BoardCard } from "../../interactive/types";
+import type { LiteImageProvider, ThumbnailPriority, ThumbnailProvider } from "../../interactive/render/attachmentScheduler";
+import { createThumbnailProvider } from "../../interactive/render/attachmentScheduler";
+
+/** 可注入的共享缩略图提供方：最少 getForCard + subscribe；cancelCard/refresh/dispose 可选。 */
+type SharedImageProvider = Pick<LiteImageProvider, "getForCard" | "subscribe"> &
+  Partial<Pick<ThumbnailProvider, "cancelCard" | "refresh" | "dispose" | "setBoard">>;
 
 const props = withDefaults(
   defineProps<{
@@ -60,8 +66,21 @@ const props = withDefaults(
     variant?: "default" | "cover";
     /** 封面变体底部那一行补充说明（卡片正文；空串 = 没有真实说明，不渲染任何占位） */
     desc?: string;
+    /**
+     * Phase 3B opt-in：当前板 id。未传（空串）时完全走既有单测覆盖的字节预览路径；
+     * 传入非空值时图片卡改为共享缩略图 provider（不缓存完整原图，不占用旧 blob URL）。
+     */
+    boardId?: string;
+    /** 可选的共享缩略图 provider（Lead 每板创建）；不传时本组件按 boardId 自建并在卸载释放。 */
+    imageProvider?: SharedImageProvider;
+    /** 图片当前在屏幕上的显示宽度（CSS px，默认 260）——档位 = width × dpr。 */
+    displayWidthCss?: number;
+    /** 设备像素比（默认 1）。 */
+    dpr?: number;
+    /** opt-in 时显式附件版本（覆盖 meta.file.version），如时间戳；缺省用卡片自身版本。 */
+    attachmentVersion?: string | number;
   }>(),
-  { meta: null, cardId: "", open: undefined, compact: false, variant: "default", desc: "" },
+  { meta: null, cardId: "", open: undefined, compact: false, variant: "default", desc: "", boardId: "", imageProvider: undefined, displayWidthCss: 260, dpr: 1, attachmentVersion: undefined },
 );
 
 /** 「重新关联」：封面变体里的失败入口，交给卡片用既有 pickAttachment 处理（组件不自己选文件）。 */
@@ -96,6 +115,135 @@ function attachmentRef(): AttachmentRef {
 }
 
 // ---------------------------------------------------------------------------
+// Phase 3B opt-in：缩略图共享缓存路径（仅传 boardId 且是 file + 位图图片卡 + 有 cardId）
+// 无 boardId 的旧调用完全走下方 legacy 预览字节路径；不改变既有行为。
+// ---------------------------------------------------------------------------
+const boardKey = computed(() => String(props.boardId ?? "").trim());
+/** 图片是否是 kind=file 的位图附件（plan 已复用 attachmentCardState / meta.file 口径）。 */
+const sharedImageCard = computed(() =>
+  boardKey.value.length > 0 && Boolean(props.cardId) && linked.value && plan.value.imagePreviewable,
+);
+const sharedIdentityKey = computed(() => {
+  if (!sharedImageCard.value) return "";
+  const meta = (props.meta ?? {}) as Record<string, unknown>;
+  const file = meta.file && typeof meta.file === "object" && !Array.isArray(meta.file) ? (meta.file as Record<string, unknown>) : {};
+  const version = props.attachmentVersion !== undefined && props.attachmentVersion !== null && String(props.attachmentVersion).trim() !== ""
+    ? String(props.attachmentVersion)
+    : String(file.version ?? file.attachmentVersion ?? file.attachment_version ?? "");
+  return [boardKey.value, String(props.cardId), plan.value.attachmentId, version].join("\u001f");
+});
+
+let sharedProvider: SharedImageProvider | null = props.imageProvider ?? null;
+let ownsSharedProvider = false;
+let sharedUnsubscribe: (() => void) | null = null;
+let sharedListening = false;
+const sharedTick = ref(0);
+let sharedDrawnSource: CanvasImageSource | null = null;
+let sharedDrawnWidth = 0;
+let sharedDrawnHeight = 0;
+
+/** provider 回调只推进本组件的 revision，不持有已卸载组件（卸载前先 unsubscribe）。 */
+function onSharedProviderUpdate(): void {
+  sharedTick.value += 1;
+}
+function disposeOwnedSharedProvider(): void {
+  if (ownsSharedProvider && sharedProvider) {
+    try { sharedProvider.dispose?.(); } catch { /* 释放失败不打断卸载 */ }
+  }
+  if (ownsSharedProvider) sharedProvider = null;
+  ownsSharedProvider = false;
+}
+/** opt-in 图片才解析 / 创建 provider；非图片卡绝不为共享路径发请求。 */
+function resolveSharedProvider(): SharedImageProvider | null {
+  if (sharedProvider) return sharedProvider;
+  if (!sharedImageCard.value) return null;
+  const created = createThumbnailProvider({ boardId: boardKey.value });
+  sharedProvider = created;
+  ownsSharedProvider = true;
+  return sharedProvider;
+}
+function sharedCardForProvider(): BoardCard | null {
+  if (!sharedImageCard.value) return null;
+  const baseMeta = (props.meta && typeof props.meta === "object" ? props.meta : {}) as Record<string, unknown>;
+  let meta = baseMeta;
+  const explicit = props.attachmentVersion;
+  if (explicit !== undefined && explicit !== null && String(explicit).trim() !== "") {
+    const file = baseMeta.file && typeof baseMeta.file === "object" && !Array.isArray(baseMeta.file)
+      ? { ...(baseMeta.file as Record<string, unknown>) }
+      : {};
+    meta = { ...baseMeta, file: { ...file, version: explicit } };
+  }
+  return {
+    id: String(props.cardId),
+    kind: props.kind as BoardCard["kind"],
+    content: "",
+    meta,
+    x: 0, y: 0, w: 0, h: 0,
+    checked: false, hidden: false, folded: false, bookmarked: false, deleted: false,
+    createdAt: "", updatedAt: "",
+  };
+}
+function sourceBox(source: CanvasImageSource): { width: number; height: number } {
+  const raw = source as unknown as Record<string, unknown>;
+  const width = Number(raw.naturalWidth ?? raw.videoWidth ?? raw.displayWidth ?? raw.width);
+  const height = Number(raw.naturalHeight ?? raw.videoHeight ?? raw.displayHeight ?? raw.height);
+  return {
+    width: Number.isFinite(width) && width > 0 ? Math.max(1, Math.round(width)) : 1,
+    height: Number.isFinite(height) && height > 0 ? Math.max(1, Math.round(height)) : 1,
+  };
+}
+/** 取当前 resident source（同步）；未就绪返回 null 由 Lead 保持完整卡。 */
+const sharedImage = computed<{ source: CanvasImageSource; width: number; height: number } | null>(() => {
+  void sharedTick.value; // 订阅通知只推进 revision
+  const provider = resolveSharedProvider();
+  if (!provider) return null;
+  const card = sharedCardForProvider();
+  if (!card) return null;
+  let source: CanvasImageSource | null = null;
+  try {
+    const width = Number(props.displayWidthCss);
+    const ratio = Number(props.dpr);
+    const priority: ThumbnailPriority = "visible";
+    source = provider.getForCard({
+      boardId: boardKey.value,
+      card,
+      displayWidthCss: Number.isFinite(width) && width > 0 ? width : 260,
+      dpr: Number.isFinite(ratio) && ratio > 0 ? ratio : 1,
+      visible: true,
+      priority,
+    });
+  } catch {
+    return null;
+  }
+  if (!source) return null;
+  const box = sourceBox(source);
+  return { source, width: box.width, height: box.height };
+});
+const sharedSource = computed<CanvasImageSource | null>(() => sharedImage.value?.source ?? null);
+const sharedWidth = computed(() => sharedImage.value?.width ?? 0);
+const sharedHeight = computed(() => sharedImage.value?.height ?? 0);
+const sharedLoading = computed(() => sharedImageCard.value && !sharedSource.value);
+
+function ensureSharedSubscription(): void {
+  if (sharedUnsubscribe || !sharedImageCard.value) return;
+  const provider = resolveSharedProvider();
+  if (!provider) return;
+  sharedListening = true;
+  try {
+    sharedUnsubscribe = provider.subscribe(onSharedProviderUpdate);
+  } catch {
+    sharedUnsubscribe = null;
+    sharedListening = false;
+  }
+}
+function stopSharedSubscription(): void {
+  if (!sharedUnsubscribe) return;
+  const unsubscribe = sharedUnsubscribe;
+  sharedUnsubscribe = null;
+  try { unsubscribe(); } catch { /* 已卸载的订阅方 */ }
+}
+
+// ---------------------------------------------------------------------------
 // 缩略图 / 封面图：带认证 fetch + blob URL；卸载 / 换附件时 revoke（生命周期在纯模块里）
 // ---------------------------------------------------------------------------
 
@@ -126,7 +274,7 @@ const previewImage = createPreviewImageState({
 });
 
 /** 只认「关联了哪个附件 / 要不要缩略图」：同一张卡片的其它字段变了不该重取字节。 */
-const previewKey = computed(() => plan.value.attachmentId + "|" + (plan.value.imagePreviewable ? "1" : "0"));
+const previewKey = computed(() => plan.value.attachmentId + "|" + (plan.value.imagePreviewable ? "1" : "0") + "|" + (sharedImageCard.value ? "shared:" + boardKey.value : "legacy"));
 
 watch(
   previewKey,
@@ -139,6 +287,11 @@ watch(
 function schedulePreview(): void {
   // 每一代预览都从「没有解码失败」开始：换了附件 / 重试之后旧结论作废
   decodeFailed.value = false;
+  if (sharedImageCard.value) {
+    // opt-in：图片交给共享缩略图 provider；释放旧路径可能已持有的 blob URL。
+    if (previewImage.url() || previewImage.loading() || previewImage.error()) previewImage.release();
+    return;
+  }
   if (!plan.value.imagePreviewable || !plan.value.attachmentId) {
     // release 只在**确实持有东西**时才做（避免挂载时白通知一轮）
     if (previewImage.url() || previewImage.loading() || previewImage.error()) previewImage.release();
@@ -174,6 +327,7 @@ watch(
 
 /** 缩略图位置的两句说明：加载中 / 不可用（含失败与超限），都不留空白。 */
 const previewNote = computed(() => {
+  if (sharedImageCard.value) return sharedSource.value ? "" : "正在读取缩略图…";
   if (previewLoading.value) return "正在读取缩略图…";
   return previewError.value ?? plan.value.unavailableReason;
 });
@@ -189,20 +343,26 @@ const previewNote = computed(() => {
 /** 原图片区域里要显示的状态：解码失败 > 取字节失败 / 超限 / 不可用 > 加载中。 */
 const coverMessage = computed(() => {
   if (decodeFailed.value) return COVER_DECODE_FAILURE;
-  if (previewUrl.value) return "";
-  if (previewLoading.value) return "正在读取图片…";
+  if (previewUrl.value || sharedSource.value) return "";
+  if (previewLoading.value || sharedLoading.value) return "正在读取图片…";
   return previewError.value ?? plan.value.unavailableReason;
 });
 
 /** 失败（不是加载中）时给三个可用入口；没有真附件时不给「重试 / 查看原图」这类假入口。 */
 const coverFailed = computed(
-  () => decodeFailed.value || (!previewUrl.value && !previewLoading.value && Boolean(previewError.value)),
+  () => decodeFailed.value || (!previewUrl.value && !sharedSource.value && !previewLoading.value && !sharedLoading.value && Boolean(previewError.value)),
 );
 const coverActionsVisible = computed(() => coverFailed.value && (linked.value || decodeFailed.value));
 
 /** 重试：重走既有预览 blob 加载（在途请求由 attachmentPreview.ts 的 host 按附件 id 复用）。 */
 function retryPreview(): void {
   decodeFailed.value = false;
+  if (sharedImageCard.value) {
+    // 显式重试：provider.refresh() 清失败态并重新排请求；不把失败永久拉黑。
+    try { sharedProvider?.refresh?.(); } catch { /* 调度器已释放 */ }
+    sharedTick.value += 1;
+    return;
+  }
   schedulePreview();
 }
 
@@ -282,7 +442,97 @@ const usageNote = computed(() => {
   return current.openNote;
 });
 
+/** 把 resident 缩略图直接画进 canvas（CSS 负责 size/contain；绘制像素等于档位真实尺寸）。 */
+function drawSharedCanvasNow(): void {
+  const image = sharedImage.value;
+  if (!image) return;
+  const element = props.variant === "cover" ? coverCanvas.value : thumbCanvas.value;
+  if (!element) return;
+  if (sharedDrawnSource === image.source && sharedDrawnWidth === image.width && sharedDrawnHeight === image.height) return;
+  const ctx = element.getContext("2d");
+  if (!ctx) return;
+  try {
+    if (element.width !== image.width) element.width = image.width;
+    if (element.height !== image.height) element.height = image.height;
+    if (typeof (ctx as unknown as { clearRect?: unknown }).clearRect === "function") {
+      ctx.clearRect(0, 0, image.width, image.height);
+    }
+    ctx.drawImage(image.source, 0, 0, image.width, image.height);
+    sharedDrawnSource = image.source;
+    sharedDrawnWidth = image.width;
+    sharedDrawnHeight = image.height;
+  } catch { /* 图片失效 / 上下文丢失：不崩组件，下一通知重试 */ }
+}
+const thumbCanvas = ref<HTMLCanvasElement | null>(null);
+const coverCanvas = ref<HTMLCanvasElement | null>(null);
+
+watch(
+  sharedImage,
+  () => {
+    // post：v-if 的 canvas 元素在本轮 DOM 更新后才存在；同一 source 不重复绘制。
+    void nextTick(() => { drawSharedCanvasNow(); });
+  },
+  // immediate：provider 首帧已经 resident（同步命中缓存）时也必须在挂载后绘制一次。
+  { flush: "post", immediate: true },
+);
+watch(
+  () => props.variant,
+  () => { void nextTick(() => { drawSharedCanvasNow(); }); },
+  { flush: "post" },
+);
+watch(
+  sharedIdentityKey,
+  (next, previous) => {
+    if (!previous || next === previous) return;
+    // 换板 / 版本变化 / 换附件：取消本卡上一身份的租约与在途任务；新身份由计算属性重新取。
+    try { sharedProvider?.cancelCard?.(String(props.cardId)); } catch { /* 已释放 */ }
+    sharedTick.value += 1;
+  },
+);
+watch(
+  boardKey,
+  (next, previous) => {
+    if (next === previous) return;
+    if (ownsSharedProvider && sharedProvider) {
+      if (next) {
+        try { sharedProvider.setBoard?.(next); } catch { /* 已释放 */ }
+      } else {
+        stopSharedSubscription();
+        disposeOwnedSharedProvider();
+      }
+    }
+    sharedTick.value += 1;
+  },
+);
+watch(
+  sharedImageCard,
+  (active, wasActive) => {
+    if (active) { ensureSharedSubscription(); sharedTick.value += 1; return; }
+    if (wasActive) {
+      stopSharedSubscription();
+      try { sharedProvider?.cancelCard?.(String(props.cardId)); } catch { /* 已释放 */ }
+      sharedDrawnSource = null;
+      if (ownsSharedProvider) disposeOwnedSharedProvider();
+      sharedTick.value += 1;
+    }
+  },
+);
+
+onMounted(() => {
+  if (sharedImageCard.value) ensureSharedSubscription();
+  // 首帧已有 resident source 时：等 canvas 挂载后立刻绘制。
+  void nextTick(() => { drawSharedCanvasNow(); });
+});
+
 onBeforeUnmount(() => {
+  // opt-in：先退订、取消本卡租约，再释放自建 provider；只由 Lead 拥有的共享 cache 不在这里 dispose。
+  stopSharedSubscription();
+  if (sharedListening && sharedProvider) {
+    try { sharedProvider.cancelCard?.(String(props.cardId)); } catch { /* 已释放 */ }
+  }
+  sharedListening = false;
+  disposeOwnedSharedProvider();
+  sharedDrawnSource = null;
   // 卸载即释放：blob URL 不留给下一个页面（缩略图与「查看」用的是不同 URL，这里只管预览字节）
   previewImage.release();
 });
@@ -302,10 +552,20 @@ onBeforeUnmount(() => {
     :data-card-id="cardId"
     :data-state="linked ? 'linked' : 'unlinked'"
     :data-open-action="plan.action ?? 'none'"
-    :data-preview-state="decodeFailed ? 'decode-failed' : previewUrl ? 'ready' : previewLoading ? 'loading' : 'unavailable'"
+    :data-preview-state="decodeFailed ? 'decode-failed' : (previewUrl || sharedSource) ? 'ready' : (previewLoading || sharedLoading) ? 'loading' : 'unavailable'"
   >
+    <canvas
+      v-if="sharedSource && !decodeFailed"
+      ref="coverCanvas"
+      class="cover-img cover-img-shared"
+      aria-hidden="true"
+      :width="sharedWidth"
+      :height="sharedHeight"
+      :data-im="'card-cover-img'"
+      :data-card-id="cardId"
+    ></canvas>
     <img
-      v-if="previewUrl && !decodeFailed"
+      v-else-if="previewUrl && !decodeFailed"
       ref="coverImg"
       class="cover-img"
       alt=""
@@ -389,8 +649,19 @@ onBeforeUnmount(() => {
 
     <template v-if="linked">
       <div v-if="plan.imagePreviewable && !compact" class="thumb-box" :data-card-id="cardId">
+        <canvas
+          v-if="sharedSource"
+          ref="thumbCanvas"
+          class="thumb"
+          role="img"
+          :aria-label="'附件缩略图：' + plan.displayName"
+          :width="sharedWidth"
+          :height="sharedHeight"
+          :data-im="'card-attachment-thumb'"
+          :data-card-id="cardId"
+        ></canvas>
         <img
-          v-if="previewUrl"
+          v-else-if="previewUrl"
           ref="thumb"
           class="thumb"
           :alt="'附件缩略图：' + plan.displayName"
@@ -505,6 +776,17 @@ onBeforeUnmount(() => {
   pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
+}
+/* 共享缩略图 canvas：按真实档位像素绘制，用 CSS contain 居中且不拉伸（canvas 的 object-fit 不生效）。 */
+.cover-img-shared {
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
 }
 /*
   失败 / 解不开：原因与可用入口落在**原图片区域**中间。
