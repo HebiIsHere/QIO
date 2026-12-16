@@ -85,8 +85,8 @@
 - 浏览器 T e5c42dc6（Edge headless，非 WebView2）：grid 100/75/50/40/25/15/10/viewall 的 expectedVisible 16/20/24/24/24/25/26/27，actualVisible 全部相等，missing/duplicate 0、dataLoss false、errors 0；fullMounted 16/22/24/0/0/0/0/0；lightweightPainted 0/0/0/24/23*/25/25*/26*（* 1px 卡 c0025 由像素证据支持可见，Canvas 调用归因保守少 1）。
 - 其他浏览器场景：basic 100% 17/17、basic 30% 25/25、mixed 100% 7/7、mixed 30% 21/21、large-2000 3% 2000/2000，missing/duplicate 0、dataLoss false、errors 0。
 - 真实 Windows Tauri Release + WebView2（T e5c42dc6 exe `98becfa4…`，DPR 1.5）：grid 100% 16/16 full、25% 24/24（lite 23*）、viewall 27/27（lite 26*），missing/duplicate 0、dataLoss false、errors 0。
-- 视觉差异：E 发现 mixed 100% 图片卡 T 为 contain 留白、B 为 cover 满铺；Lead 已在最终 T 6c017024 撤销完整 BoardCard 缩略图 opt-in，恢复 legacy cover 路径。最终 T 未重新截图；E 的 WebView2 仅覆盖 grid 文本 fixture，未覆盖 mixed 图片/链接/组与 150% DPR。
-- mixed 组框差异：E 报告 T 组框为原始矩形、B 为成员拟合矩形；fixture 的 g1 原始矩形与成员位置不一致。该差异尚待最终确认，本文不宣称已解决。
+- 视觉差异：E 发现 mixed 100% 图片卡 T 为 contain 留白、B 为 cover 满铺；Lead 已在最终 T 6c017024 撤销完整 BoardCard 缩略图 opt-in，恢复 legacy cover 路径。当前 T 复跑 mixed 截图确认图片卡恢复 cover 满铺；E 的 WebView2 仅覆盖 grid 文本 fixture，未覆盖 mixed 图片/链接/组与 150% DPR。
+- mixed 组框差异：E 报告 T 组框为原始矩形、B 为成员拟合矩形；fixture 的 g1 原始矩形与成员位置不一致。当前 T 复跑 mixed 截图确认组框已拟合到成员（与 B 一致），该差异已解决。复跑截图：`docs/performance/phase3b-data/visual/e-mixed-recheck.png`。
 
 ## 5. 已知限制与未完成项
 
