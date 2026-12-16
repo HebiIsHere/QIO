@@ -1,6 +1,6 @@
 # QIO 0.3.8 第三阶段 B：互动板视口裁剪、动态细节与大规模板面性能
 
-> 状态：最终 T 已构建；F 的最终 T mixed/桌面结果已回填；Lead 完成 3600s 耐久运行（dragCard 未覆盖，见 §4.5）。未完成项如实标注。
+> 状态：最终 T 已构建；F 的最终 T mixed/桌面结果已回填；Lead 完成最终 T fixed-visible/density 复测与 3600s 耐久运行（dragCard 未覆盖，见 §4.5）。未完成项如实标注。
 
 ## 1. 范围与基线
 
@@ -80,6 +80,21 @@
 - 密度 T（1000 卡，可见 12/20/56/90/255/1000）：66 样本，64 干净、2 个因观察时序标为无效；fullMounted 16/25/81/121/0/0；lite 0/0/0/0/255/1000；buffered 4/5/25/31/0/0；missing/duplicate 0。
 - T 6c017024（最终 T d5cc6d19 新增空间索引接线与只读 Set 修复）mixed 100/250/500：33 样本 0 无效，10 有效 each，expectedVisible20、fullMounted20、lite0、missing/duplicate 0，7 个本地附件上传 0 失败；堆 9.44/10.84/13.25 MiB，DOM 948，监听器 449。桌面 clean smoke：B exe `7479be5c…` fullMounted100 expected20；T 6c017024 exe `e16217b3…` fullMounted20 expected20；both own WebView2 user-data-dir verified，default profile mtime unchanged，model status ok/no download，pageErrors0。 最终 T d5cc6d19 的 Tauri exe 为 `f8928ddf…27eed`（新增空间索引接线与只读 Set 修复），未重新做桌面 smoke。
 
+### 4.3b 最终 T d5cc6d19 fixed-visible 正式复测（Lead 补跑）
+
+- 55 样本（5 场景 × 1 预热+10 有效），0 errors；全部 valid、expectedVisible 20、fullMounted 20、lite 0、buffered 0、missing/duplicate 0。
+- 中位数：drag 534.35/625.15/818.55/760.2/1340.15 ms；pan 635.2/573.0/569.55/784.25/574.9 ms；zoom 697.104/695.499/683.3745/635.1365/878.497 ms（顺序 fv100/250/500/1000/2000）。
+- 堆 8.49/9.45/11.00/14.14/20.64 MB；DOM 716/716/719/717.5/717.5；JS 监听器恒 384。
+- 摘要：`docs/performance/phase3b-data/optimized/f-fixedvisible-T-final/summary.json`；raw 在本地 `D:/qio-dev/QIO_Phase3B_Acceptance/evidence/final-T-fixedvisible/raw.json`。
+
+### 4.3c 最终 T d5cc6d19 density 正式复测（Lead 补跑）
+
+- 66 样本（6 场景 × 1 预热+10 有效），0 errors；全部 valid、missing/duplicate 0。
+- expectedVisible 12/20/56/90/255/1000；fullMounted 16/25/81/121/0/0；lite 0/0/0/0/255/1000；buffered 4/5/25/31/0/0。
+- 堆 13.87/13.94/14.26/14.52/14.31/11.88 MB；DOM 849.5/848/848/980/1935/356；监听器 435/435/435/486/814/203。
+- 中位数：drag 936.65/1123.2/1267.8/1568.3 ms（d12/d20/d56/d90）；pan 605.35/727.5/872.85/874.4/1204.25 ms（d12..d255）；zoom 667.936/823.692/750.282/883.6915/846.491/845.2915 ms。
+- 摘要：`docs/performance/phase3b-data/optimized/f-density-T-final/summary.json`；raw 在本地 `D:/qio-dev/QIO_Phase3B_Acceptance/evidence/final-T-density/raw.json`。
+
 ### 4.4 独立视觉 E
 
 - 浏览器 T e5c42dc6（Edge headless，非 WebView2）：grid 100/75/50/40/25/15/10/viewall 的 expectedVisible 16/20/24/24/24/25/26/27，actualVisible 全部相等，missing/duplicate 0、dataLoss false、errors 0；fullMounted 16/22/24/0/0/0/0/0；lightweightPainted 0/0/0/24/23*/25/25*/26*（* 1px 卡 c0025 由像素证据支持可见，Canvas 调用归因保守少 1）。
@@ -99,7 +114,7 @@
 
 ## 5. 已知限制与未完成项
 
-- F 最终报告明确未测：B mixed baseline、缩放阈值往返、桌面 D0–D5 正式矩阵、严格 B→T→T→B 交替；最终 T fixed-visible/density 未重跑（e5c42dc6 候选参考）；专用 memory/visual 摘要 partial。
+- F 最终报告明确未测：B mixed baseline、缩放阈值往返、桌面 D0–D5 正式矩阵、严格 B→T→T→B 交替；最终 T fixed-visible/density 已由 Lead 在 d5cc6d19 补跑（§4.3b/§4.3c）；专用 memory/visual 摘要 partial。
 - 60 分钟连续耐久：Lead 已执行 3600.12s/20650 操作（15488 成功、5162 dragCard 失败）；pan/zoom/viewAll 全部成功，dragCard 因 harness 在 viewAll 低倍后找不到完整 DOM 卡而未覆盖；harness complete 标志因同时要求 ops=30000 与 duration=3600 而为 false。详见 §4.5。
 - 完整 BoardCard 图片卡最终 T 恢复 legacy 路径，轻量层使用缩略图；首次原始附件传输未降低。
 - 生产当前每事件 flush wheel 队列，队列原语与 rAF 合并测试保留。
