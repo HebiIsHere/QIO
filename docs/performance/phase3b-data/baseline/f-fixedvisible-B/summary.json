@@ -1,0 +1,1559 @@
+{
+  "label": "B 940f95fd headless production browser fixed-visible",
+  "kind": "headless-production-browser-formal",
+  "version": "B",
+  "generatedAt": "2026-12-17T02:04:57+08:00",
+  "meta": {
+    "startedAt": "2026-12-17T01:54:07.356+08:00",
+    "finishedAt": "2026-12-17T02:04:43.641+08:00",
+    "dist": "D:\\qio-dev\\QIO_Phase3B_Acceptance\\build\\dist-B",
+    "distTree": {
+      "count": 429,
+      "bytes": 20027490,
+      "sha256": "cf6109f3f97f033b04ca1a1c7813af73ec87649c7c3776d86497efddd04e98c1"
+    },
+    "backendSrc": "D:\\qio-dev\\worktrees\\qio-p3b-f\\backend\\src",
+    "rounds": 10,
+    "warmup": 1,
+    "scenarios": "fixedvisible",
+    "isTauriRelease": false,
+    "viewport": [
+      1600,
+      900
+    ],
+    "dpr": 1,
+    "activeBoardId": "tb_1b81c0436fda8099",
+    "health": {
+      "status": "ok",
+      "db": true
+    }
+  },
+  "rawErrors": [],
+  "scenarios": {
+    "fv100": {
+      "samples": 10,
+      "valid": 10,
+      "invalid": 0,
+      "accounting": {
+        "total": 100,
+        "expectedVisible": 20,
+        "actualVisible": 20,
+        "fullMounted": 100,
+        "lightweightPainted": 0,
+        "buffered": 80,
+        "missing": 0,
+        "duplicateCount": 0,
+        "coverageComplete": true,
+        "disjoint": true,
+        "postExpectedVisible": 6,
+        "postFullMounted": 100,
+        "postMissing": 0,
+        "allValidCoverageComplete": true
+      },
+      "timings": {
+        "dragCard": {
+          "valid": 10,
+          "eventMs": {
+            "n": 10,
+            "median": 591.85,
+            "min": 524.9,
+            "max": 983.4,
+            "mean": 630.52,
+            "stdev": 143.139418,
+            "p25": 528.975,
+            "p75": 668.9,
+            "p95": 855.33
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 874.8485,
+            "min": 739.372,
+            "max": 1221.514,
+            "mean": 865.6978,
+            "stdev": 144.274894,
+            "p25": 749.75825,
+            "p75": 889.88875,
+            "p95": 1085.03305
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 123.25,
+            "min": 29.4,
+            "max": 426.5,
+            "mean": 149.96,
+            "stdev": 134.333112,
+            "p25": 36.925,
+            "p75": 230.975,
+            "p95": 345.095
+          },
+          "over33": {
+            "n": 10,
+            "median": 1.0,
+            "min": 0.0,
+            "max": 3.0,
+            "mean": 1.4,
+            "stdev": 0.843274,
+            "p25": 1.0,
+            "p75": 2.0,
+            "p95": 2.55
+          },
+          "over50": {
+            "n": 10,
+            "median": 0.5,
+            "min": 0.0,
+            "max": 1.0,
+            "mean": 0.5,
+            "stdev": 0.527046,
+            "p25": 0.0,
+            "p75": 1.0,
+            "p95": 1.0
+          },
+          "frames": {
+            "n": 10,
+            "median": 75.5,
+            "min": 60.0,
+            "max": 79.0,
+            "mean": 74.3,
+            "stdev": 5.774465,
+            "p25": 74.0,
+            "p75": 78.5,
+            "p95": 79.0
+          }
+        },
+        "pan": {
+          "valid": 10,
+          "eventMs": {
+            "n": 10,
+            "median": 538.95,
+            "min": 445.2,
+            "max": 840.5,
+            "mean": 566.88,
+            "stdev": 113.277788,
+            "p25": 515.625,
+            "p75": 545.075,
+            "p95": 769.76
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 742.8845,
+            "min": 663.58,
+            "max": 1033.029,
+            "mean": 775.6635,
+            "stdev": 109.55279,
+            "p25": 716.23525,
+            "p75": 791.84325,
+            "p95": 966.7143
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 40.65,
+            "min": 31.9,
+            "max": 380.3,
+            "mean": 93.44,
+            "stdev": 110.524308,
+            "p25": 35.475,
+            "p75": 86.175,
+            "p95": 289.265
+          },
+          "over33": {
+            "n": 10,
+            "median": 1.0,
+            "min": 0.0,
+            "max": 4.0,
+            "mean": 1.5,
+            "stdev": 1.269296,
+            "p25": 1.0,
+            "p75": 2.0,
+            "p95": 3.55
+          },
+          "over50": {
+            "n": 10,
+            "median": 0.0,
+            "min": 0.0,
+            "max": 1.0,
+            "mean": 0.4,
+            "stdev": 0.516398,
+            "p25": 0.0,
+            "p75": 1.0,
+            "p95": 1.0
+          },
+          "frames": {
+            "n": 10,
+            "median": 67.0,
+            "min": 62.0,
+            "max": 71.0,
+            "mean": 66.8,
+            "stdev": 2.699794,
+            "p25": 65.25,
+            "p75": 68.0,
+            "p95": 70.55
+          }
+        },
+        "zoom": {
+          "valid": 10,
+          "eventMs": {
+            "n": 0,
+            "median": null,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "stdev": null
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 659.409,
+            "min": 621.253,
+            "max": 1040.832,
+            "mean": 760.6607,
+            "stdev": 175.055186,
+            "p25": 645.99525,
+            "p75": 889.7935,
+            "p95": 1039.64805
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 64.95,
+            "min": 33.3,
+            "max": 470.8,
+            "mean": 197.02,
+            "stdev": 199.24687,
+            "p25": 36.175,
+            "p75": 414.05,
+            "p95": 458.605
+          },
+          "over33": {
+            "n": 10,
+            "median": 2.0,
+            "min": 0.0,
+            "max": 2.0,
+            "mean": 1.5,
+            "stdev": 0.707107,
+            "p25": 1.0,
+            "p75": 2.0,
+            "p95": 2.0
+          },
+          "over50": {
+            "n": 10,
+            "median": 0.5,
+            "min": 0.0,
+            "max": 1.0,
+            "mean": 0.5,
+            "stdev": 0.527046,
+            "p25": 0.0,
+            "p75": 1.0,
+            "p95": 1.0
+          },
+          "frames": {
+            "n": 10,
+            "median": 60.0,
+            "min": 47.0,
+            "max": 65.0,
+            "mean": 59.4,
+            "stdev": 4.926121,
+            "p25": 59.25,
+            "p75": 61.0,
+            "p95": 64.55
+          }
+        }
+      },
+      "memory": {
+        "heapAfterGCUsedBytes": {
+          "n": 10,
+          "median": 12855618.0,
+          "min": 12835432.0,
+          "max": 13046456.0,
+          "mean": 12872865.2,
+          "stdev": 61359.3012,
+          "p25": 12854511.0,
+          "p75": 12857956.0,
+          "p95": 12961811.0
+        },
+        "domNodes": {
+          "n": 10,
+          "median": 4854.0,
+          "min": 4851.0,
+          "max": 4854.0,
+          "mean": 4853.7,
+          "stdev": 0.948683,
+          "p25": 4854.0,
+          "p75": 4854.0,
+          "p95": 4854.0
+        },
+        "jsEventListeners": {
+          "n": 10,
+          "median": 1977.0,
+          "min": 1977.0,
+          "max": 1977.0,
+          "mean": 1977.0,
+          "stdev": 0.0,
+          "p25": 1977.0,
+          "p75": 1977.0,
+          "p95": 1977.0
+        },
+        "cdpNodes": {
+          "n": 10,
+          "median": 4854.0,
+          "min": 4851.0,
+          "max": 4854.0,
+          "mean": 4853.7,
+          "stdev": 0.948683,
+          "p25": 4854.0,
+          "p75": 4854.0,
+          "p95": 4854.0
+        },
+        "cdpJSEventListeners": {
+          "n": 10,
+          "median": 1977.0,
+          "min": 1977.0,
+          "max": 1977.0,
+          "mean": 1977.0,
+          "stdev": 0.0,
+          "p25": 1977.0,
+          "p75": 1977.0,
+          "p95": 1977.0
+        }
+      },
+      "screenshots": [
+        {
+          "scenario": "fv100",
+          "round": 1,
+          "pre": "3e63387dac207e7cd55c9e5426e89e9d2c4b7e06c5b845e9df3dcc07cae0d850",
+          "post": "994a1371b9db14abb56ad73e3915bb721c0a7c81fbe34b3723fd2e071929e923"
+        }
+      ],
+      "openMs": {
+        "n": 10,
+        "median": 2176.5425,
+        "min": 2106.334,
+        "max": 2812.379,
+        "mean": 2269.2628,
+        "stdev": 218.497463,
+        "p25": 2131.878,
+        "p75": 2305.721,
+        "p95": 2643.68165
+      },
+      "pageErrors": 0,
+      "externalRequests": 0
+    },
+    "fv250": {
+      "samples": 10,
+      "valid": 10,
+      "invalid": 0,
+      "accounting": {
+        "total": 250,
+        "expectedVisible": 20,
+        "actualVisible": 20,
+        "fullMounted": 250,
+        "lightweightPainted": 0,
+        "buffered": 230,
+        "missing": 0,
+        "duplicateCount": 0,
+        "coverageComplete": true,
+        "disjoint": true,
+        "postExpectedVisible": 6,
+        "postFullMounted": 250,
+        "postMissing": 0,
+        "allValidCoverageComplete": true
+      },
+      "timings": {
+        "dragCard": {
+          "valid": 10,
+          "eventMs": {
+            "n": 10,
+            "median": 768.9,
+            "min": 682.0,
+            "max": 1244.5,
+            "mean": 847.81,
+            "stdev": 182.644399,
+            "p25": 737.225,
+            "p75": 951.075,
+            "p95": 1146.895
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 1035.6025,
+            "min": 970.225,
+            "max": 1501.939,
+            "mean": 1113.9159,
+            "stdev": 180.766324,
+            "p25": 990.1475,
+            "p75": 1223.695,
+            "p95": 1408.2517
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 83.4,
+            "min": 66.0,
+            "max": 510.8,
+            "mean": 177.02,
+            "stdev": 163.35646,
+            "p25": 77.725,
+            "p75": 280.125,
+            "p95": 443.615
+          },
+          "over33": {
+            "n": 10,
+            "median": 2.5,
+            "min": 2.0,
+            "max": 3.0,
+            "mean": 2.5,
+            "stdev": 0.527046,
+            "p25": 2.0,
+            "p75": 3.0,
+            "p95": 3.0
+          },
+          "over50": {
+            "n": 10,
+            "median": 2.0,
+            "min": 2.0,
+            "max": 3.0,
+            "mean": 2.2,
+            "stdev": 0.421637,
+            "p25": 2.0,
+            "p75": 2.0,
+            "p95": 3.0
+          },
+          "frames": {
+            "n": 10,
+            "median": 80.0,
+            "min": 62.0,
+            "max": 83.0,
+            "mean": 77.2,
+            "stdev": 6.477311,
+            "p25": 75.25,
+            "p75": 80.75,
+            "p95": 82.55
+          }
+        },
+        "pan": {
+          "valid": 10,
+          "eventMs": {
+            "n": 10,
+            "median": 958.3,
+            "min": 742.9,
+            "max": 1209.1,
+            "mean": 951.35,
+            "stdev": 151.903853,
+            "p25": 865.75,
+            "p75": 1001.5,
+            "p95": 1183.315
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 1171.7615,
+            "min": 957.012,
+            "max": 1456.092,
+            "mean": 1177.1039,
+            "stdev": 152.493057,
+            "p25": 1124.00875,
+            "p75": 1222.627,
+            "p95": 1408.2489
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 229.5,
+            "min": 65.9,
+            "max": 536.7,
+            "mean": 257.64,
+            "stdev": 159.340357,
+            "p25": 154.3,
+            "p75": 321.4,
+            "p95": 514.56
+          },
+          "over33": {
+            "n": 10,
+            "median": 9.0,
+            "min": 9.0,
+            "max": 10.0,
+            "mean": 9.3,
+            "stdev": 0.483046,
+            "p25": 9.0,
+            "p75": 9.75,
+            "p95": 10.0
+          },
+          "over50": {
+            "n": 10,
+            "median": 9.0,
+            "min": 9.0,
+            "max": 10.0,
+            "mean": 9.3,
+            "stdev": 0.483046,
+            "p25": 9.0,
+            "p75": 9.75,
+            "p95": 10.0
+          },
+          "frames": {
+            "n": 10,
+            "median": 67.0,
+            "min": 56.0,
+            "max": 70.0,
+            "mean": 65.1,
+            "stdev": 4.532598,
+            "p25": 62.25,
+            "p75": 67.75,
+            "p95": 69.55
+          }
+        },
+        "zoom": {
+          "valid": 10,
+          "eventMs": {
+            "n": 0,
+            "median": null,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "stdev": null
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 778.8455,
+            "min": 726.211,
+            "max": 1232.754,
+            "mean": 906.6322,
+            "stdev": 204.418731,
+            "p25": 755.886,
+            "p75": 1047.804,
+            "p95": 1222.8639
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 174.85,
+            "min": 55.4,
+            "max": 507.7,
+            "mean": 243.26,
+            "stdev": 205.355103,
+            "p25": 61.925,
+            "p75": 455.875,
+            "p95": 507.7
+          },
+          "over33": {
+            "n": 10,
+            "median": 6.5,
+            "min": 6.0,
+            "max": 7.0,
+            "mean": 6.5,
+            "stdev": 0.527046,
+            "p25": 6.0,
+            "p75": 7.0,
+            "p95": 7.0
+          },
+          "over50": {
+            "n": 10,
+            "median": 3.0,
+            "min": 1.0,
+            "max": 4.0,
+            "mean": 2.6,
+            "stdev": 0.843274,
+            "p25": 2.0,
+            "p75": 3.0,
+            "p95": 3.55
+          },
+          "frames": {
+            "n": 10,
+            "median": 54.0,
+            "min": 38.0,
+            "max": 60.0,
+            "mean": 53.2,
+            "stdev": 5.750362,
+            "p25": 53.0,
+            "p75": 55.75,
+            "p95": 58.2
+          }
+        }
+      },
+      "memory": {
+        "heapAfterGCUsedBytes": {
+          "n": 10,
+          "median": 21287912.0,
+          "min": 21259728.0,
+          "max": 21512000.0,
+          "mean": 21306788.4,
+          "stdev": 72650.477596,
+          "p25": 21284253.0,
+          "p75": 21289104.0,
+          "p95": 21411878.6
+        },
+        "domNodes": {
+          "n": 10,
+          "median": 11454.0,
+          "min": 11451.0,
+          "max": 11454.0,
+          "mean": 11453.7,
+          "stdev": 0.948683,
+          "p25": 11454.0,
+          "p75": 11454.0,
+          "p95": 11454.0
+        },
+        "jsEventListeners": {
+          "n": 10,
+          "median": 4527.0,
+          "min": 4527.0,
+          "max": 4527.0,
+          "mean": 4527.0,
+          "stdev": 0.0,
+          "p25": 4527.0,
+          "p75": 4527.0,
+          "p95": 4527.0
+        },
+        "cdpNodes": {
+          "n": 10,
+          "median": 11454.0,
+          "min": 11451.0,
+          "max": 11454.0,
+          "mean": 11453.7,
+          "stdev": 0.948683,
+          "p25": 11454.0,
+          "p75": 11454.0,
+          "p95": 11454.0
+        },
+        "cdpJSEventListeners": {
+          "n": 10,
+          "median": 4527.0,
+          "min": 4527.0,
+          "max": 4527.0,
+          "mean": 4527.0,
+          "stdev": 0.0,
+          "p25": 4527.0,
+          "p75": 4527.0,
+          "p95": 4527.0
+        }
+      },
+      "screenshots": [
+        {
+          "scenario": "fv250",
+          "round": 1,
+          "pre": "3e63387dac207e7cd55c9e5426e89e9d2c4b7e06c5b845e9df3dcc07cae0d850",
+          "post": "994a1371b9db14abb56ad73e3915bb721c0a7c81fbe34b3723fd2e071929e923"
+        }
+      ],
+      "openMs": {
+        "n": 10,
+        "median": 2534.144,
+        "min": 2139.698,
+        "max": 2885.282,
+        "mean": 2520.5087,
+        "stdev": 288.986195,
+        "p25": 2290.7615,
+        "p75": 2786.49125,
+        "p95": 2858.52365
+      },
+      "pageErrors": 0,
+      "externalRequests": 0
+    },
+    "fv500": {
+      "samples": 10,
+      "valid": 10,
+      "invalid": 0,
+      "accounting": {
+        "total": 500,
+        "expectedVisible": 20,
+        "actualVisible": 20,
+        "fullMounted": 500,
+        "lightweightPainted": 0,
+        "buffered": 480,
+        "missing": 0,
+        "duplicateCount": 0,
+        "coverageComplete": true,
+        "disjoint": true,
+        "postExpectedVisible": 6,
+        "postFullMounted": 500,
+        "postMissing": 0,
+        "allValidCoverageComplete": true
+      },
+      "timings": {
+        "dragCard": {
+          "valid": 10,
+          "eventMs": {
+            "n": 10,
+            "median": 1255.95,
+            "min": 1075.8,
+            "max": 1560.6,
+            "mean": 1279.24,
+            "stdev": 168.171917,
+            "p25": 1143.775,
+            "p75": 1373.575,
+            "p95": 1536.57
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 1645.7455,
+            "min": 1407.145,
+            "max": 1916.171,
+            "mean": 1650.5205,
+            "stdev": 179.756275,
+            "p25": 1496.96425,
+            "p75": 1792.725,
+            "p95": 1885.3928
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 222.6,
+            "min": 156.6,
+            "max": 449.0,
+            "mean": 274.17,
+            "stdev": 114.333664,
+            "p25": 185.85,
+            "p75": 387.475,
+            "p95": 432.71
+          },
+          "over33": {
+            "n": 10,
+            "median": 12.0,
+            "min": 11.0,
+            "max": 14.0,
+            "mean": 12.3,
+            "stdev": 0.823273,
+            "p25": 12.0,
+            "p75": 12.75,
+            "p95": 13.55
+          },
+          "over50": {
+            "n": 10,
+            "median": 3.0,
+            "min": 2.0,
+            "max": 5.0,
+            "mean": 3.4,
+            "stdev": 1.264911,
+            "p25": 2.25,
+            "p75": 4.75,
+            "p95": 5.0
+          },
+          "frames": {
+            "n": 10,
+            "median": 75.5,
+            "min": 68.0,
+            "max": 78.0,
+            "mean": 74.7,
+            "stdev": 3.267687,
+            "p25": 73.25,
+            "p75": 77.0,
+            "p95": 78.0
+          }
+        },
+        "pan": {
+          "valid": 10,
+          "eventMs": {
+            "n": 10,
+            "median": 1455.1,
+            "min": 1219.1,
+            "max": 1660.7,
+            "mean": 1436.66,
+            "stdev": 153.144624,
+            "p25": 1316.875,
+            "p75": 1542.675,
+            "p95": 1641.62
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 1688.7715,
+            "min": 1442.262,
+            "max": 1881.901,
+            "mean": 1673.7854,
+            "stdev": 150.37656,
+            "p25": 1573.2075,
+            "p75": 1767.46025,
+            "p95": 1868.07385
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 332.4,
+            "min": 120.2,
+            "max": 564.3,
+            "mean": 328.76,
+            "stdev": 151.958402,
+            "p25": 230.4,
+            "p75": 439.325,
+            "p95": 532.08
+          },
+          "over33": {
+            "n": 10,
+            "median": 11.0,
+            "min": 10.0,
+            "max": 11.0,
+            "mean": 10.8,
+            "stdev": 0.421637,
+            "p25": 11.0,
+            "p75": 11.0,
+            "p95": 11.0
+          },
+          "over50": {
+            "n": 10,
+            "median": 10.0,
+            "min": 9.0,
+            "max": 11.0,
+            "mean": 9.8,
+            "stdev": 0.788811,
+            "p25": 9.0,
+            "p75": 10.0,
+            "p95": 11.0
+          },
+          "frames": {
+            "n": 10,
+            "median": 64.0,
+            "min": 62.0,
+            "max": 71.0,
+            "mean": 65.4,
+            "stdev": 3.204164,
+            "p25": 63.0,
+            "p75": 67.5,
+            "p95": 70.55
+          }
+        },
+        "zoom": {
+          "valid": 10,
+          "eventMs": {
+            "n": 0,
+            "median": null,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "stdev": null
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 1243.0915,
+            "min": 928.095,
+            "max": 1429.715,
+            "mean": 1183.2254,
+            "stdev": 214.799157,
+            "p25": 950.50625,
+            "p75": 1380.57625,
+            "p95": 1408.79585
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 342.6,
+            "min": 97.5,
+            "max": 624.8,
+            "mean": 320.46,
+            "stdev": 204.303267,
+            "p25": 105.775,
+            "p75": 475.625,
+            "p95": 584.435
+          },
+          "over33": {
+            "n": 10,
+            "median": 7.0,
+            "min": 6.0,
+            "max": 9.0,
+            "mean": 7.1,
+            "stdev": 0.875595,
+            "p25": 7.0,
+            "p75": 7.0,
+            "p95": 8.55
+          },
+          "over50": {
+            "n": 10,
+            "median": 6.0,
+            "min": 6.0,
+            "max": 7.0,
+            "mean": 6.4,
+            "stdev": 0.516398,
+            "p25": 6.0,
+            "p75": 7.0,
+            "p95": 7.0
+          },
+          "frames": {
+            "n": 10,
+            "median": 48.0,
+            "min": 46.0,
+            "max": 52.0,
+            "mean": 48.0,
+            "stdev": 2.160247,
+            "p25": 46.0,
+            "p75": 48.75,
+            "p95": 51.55
+          }
+        }
+      },
+      "memory": {
+        "heapAfterGCUsedBytes": {
+          "n": 10,
+          "median": 35326352.0,
+          "min": 35297564.0,
+          "max": 35605700.0,
+          "mean": 35350055.6,
+          "stdev": 90328.603693,
+          "p25": 35321248.0,
+          "p75": 35328205.0,
+          "p95": 35481424.4
+        },
+        "domNodes": {
+          "n": 10,
+          "median": 22454.0,
+          "min": 22451.0,
+          "max": 22454.0,
+          "mean": 22453.7,
+          "stdev": 0.948683,
+          "p25": 22454.0,
+          "p75": 22454.0,
+          "p95": 22454.0
+        },
+        "jsEventListeners": {
+          "n": 10,
+          "median": 8777.0,
+          "min": 8777.0,
+          "max": 8777.0,
+          "mean": 8777.0,
+          "stdev": 0.0,
+          "p25": 8777.0,
+          "p75": 8777.0,
+          "p95": 8777.0
+        },
+        "cdpNodes": {
+          "n": 10,
+          "median": 22454.0,
+          "min": 22451.0,
+          "max": 22454.0,
+          "mean": 22453.7,
+          "stdev": 0.948683,
+          "p25": 22454.0,
+          "p75": 22454.0,
+          "p95": 22454.0
+        },
+        "cdpJSEventListeners": {
+          "n": 10,
+          "median": 8777.0,
+          "min": 8777.0,
+          "max": 8777.0,
+          "mean": 8777.0,
+          "stdev": 0.0,
+          "p25": 8777.0,
+          "p75": 8777.0,
+          "p95": 8777.0
+        }
+      },
+      "screenshots": [
+        {
+          "scenario": "fv500",
+          "round": 1,
+          "pre": "3e63387dac207e7cd55c9e5426e89e9d2c4b7e06c5b845e9df3dcc07cae0d850",
+          "post": "994a1371b9db14abb56ad73e3915bb721c0a7c81fbe34b3723fd2e071929e923"
+        }
+      ],
+      "openMs": {
+        "n": 10,
+        "median": 2484.595,
+        "min": 2384.208,
+        "max": 2985.046,
+        "mean": 2577.7526,
+        "stdev": 220.785508,
+        "p25": 2410.01575,
+        "p75": 2753.928,
+        "p95": 2920.3171
+      },
+      "pageErrors": 0,
+      "externalRequests": 0
+    },
+    "fv1000": {
+      "samples": 10,
+      "valid": 10,
+      "invalid": 0,
+      "accounting": {
+        "total": 1000,
+        "expectedVisible": 20,
+        "actualVisible": 20,
+        "fullMounted": 1000,
+        "lightweightPainted": 0,
+        "buffered": 980,
+        "missing": 0,
+        "duplicateCount": 0,
+        "coverageComplete": true,
+        "disjoint": true,
+        "postExpectedVisible": 6,
+        "postFullMounted": 1000,
+        "postMissing": 0,
+        "allValidCoverageComplete": true
+      },
+      "timings": {
+        "dragCard": {
+          "valid": 10,
+          "eventMs": {
+            "n": 10,
+            "median": 2224.45,
+            "min": 2019.4,
+            "max": 2560.1,
+            "mean": 2253.76,
+            "stdev": 197.332507,
+            "p25": 2099.975,
+            "p75": 2402.45,
+            "p95": 2538.095
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 2778.314,
+            "min": 2517.716,
+            "max": 3159.111,
+            "mean": 2797.9061,
+            "stdev": 222.988411,
+            "p25": 2627.01575,
+            "p75": 2971.85725,
+            "p95": 3116.0496
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 428.5,
+            "min": 323.5,
+            "max": 572.8,
+            "mean": 429.05,
+            "stdev": 88.066973,
+            "p25": 348.9,
+            "p75": 500.025,
+            "p95": 546.43
+          },
+          "over33": {
+            "n": 10,
+            "median": 23.0,
+            "min": 21.0,
+            "max": 24.0,
+            "mean": 22.7,
+            "stdev": 0.823273,
+            "p25": 22.25,
+            "p75": 23.0,
+            "p95": 23.55
+          },
+          "over50": {
+            "n": 10,
+            "median": 22.5,
+            "min": 21.0,
+            "max": 24.0,
+            "mean": 22.5,
+            "stdev": 0.849837,
+            "p25": 22.0,
+            "p75": 23.0,
+            "p95": 23.55
+          },
+          "frames": {
+            "n": 10,
+            "median": 72.5,
+            "min": 57.0,
+            "max": 83.0,
+            "mean": 69.7,
+            "stdev": 9.569047,
+            "p25": 60.5,
+            "p75": 76.75,
+            "p95": 81.2
+          }
+        },
+        "pan": {
+          "valid": 10,
+          "eventMs": {
+            "n": 10,
+            "median": 2367.1,
+            "min": 2161.7,
+            "max": 2798.2,
+            "mean": 2388.49,
+            "stdev": 214.994483,
+            "p25": 2221.125,
+            "p75": 2478.25,
+            "p95": 2740.15
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 2630.138,
+            "min": 2442.219,
+            "max": 3076.271,
+            "mean": 2666.1693,
+            "stdev": 213.647029,
+            "p25": 2502.0325,
+            "p75": 2757.95975,
+            "p95": 3018.26285
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 307.25,
+            "min": 244.7,
+            "max": 466.3,
+            "mean": 339.99,
+            "stdev": 97.668492,
+            "p25": 252.5,
+            "p75": 444.425,
+            "p95": 464.86
+          },
+          "over33": {
+            "n": 10,
+            "median": 11.0,
+            "min": 11.0,
+            "max": 12.0,
+            "mean": 11.3,
+            "stdev": 0.483046,
+            "p25": 11.0,
+            "p75": 11.75,
+            "p95": 12.0
+          },
+          "over50": {
+            "n": 10,
+            "median": 11.0,
+            "min": 11.0,
+            "max": 12.0,
+            "mean": 11.3,
+            "stdev": 0.483046,
+            "p25": 11.0,
+            "p75": 11.75,
+            "p95": 12.0
+          },
+          "frames": {
+            "n": 10,
+            "median": 71.0,
+            "min": 68.0,
+            "max": 76.0,
+            "mean": 71.0,
+            "stdev": 2.357023,
+            "p25": 70.0,
+            "p75": 71.75,
+            "p95": 74.65
+          }
+        },
+        "zoom": {
+          "valid": 10,
+          "eventMs": {
+            "n": 0,
+            "median": null,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "stdev": null
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 1707.1855,
+            "min": 1356.655,
+            "max": 2129.646,
+            "mean": 1759.3158,
+            "stdev": 255.443281,
+            "p25": 1590.358,
+            "p75": 1957.9825,
+            "p95": 2117.6094
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 317.75,
+            "min": 189.5,
+            "max": 584.2,
+            "mean": 371.04,
+            "stdev": 152.311181,
+            "p25": 263.5,
+            "p75": 512.35,
+            "p95": 578.26
+          },
+          "over33": {
+            "n": 10,
+            "median": 10.0,
+            "min": 9.0,
+            "max": 11.0,
+            "mean": 10.1,
+            "stdev": 0.567646,
+            "p25": 10.0,
+            "p75": 10.0,
+            "p95": 11.0
+          },
+          "over50": {
+            "n": 10,
+            "median": 10.0,
+            "min": 9.0,
+            "max": 11.0,
+            "mean": 10.1,
+            "stdev": 0.567646,
+            "p25": 10.0,
+            "p75": 10.0,
+            "p95": 11.0
+          },
+          "frames": {
+            "n": 10,
+            "median": 34.0,
+            "min": 18.0,
+            "max": 39.0,
+            "mean": 30.5,
+            "stdev": 8.154753,
+            "p25": 23.25,
+            "p75": 35.0,
+            "p95": 38.55
+          }
+        }
+      },
+      "memory": {
+        "heapAfterGCUsedBytes": {
+          "n": 10,
+          "median": 63102656.0,
+          "min": 63077136.0,
+          "max": 63507400.0,
+          "mean": 63141379.6,
+          "stdev": 130282.388222,
+          "p25": 63081921.0,
+          "p75": 63122558.0,
+          "p95": 63341098.0
+        },
+        "domNodes": {
+          "n": 10,
+          "median": 44454.0,
+          "min": 44454.0,
+          "max": 44454.0,
+          "mean": 44454.0,
+          "stdev": 0.0,
+          "p25": 44454.0,
+          "p75": 44454.0,
+          "p95": 44454.0
+        },
+        "jsEventListeners": {
+          "n": 10,
+          "median": 17277.0,
+          "min": 17277.0,
+          "max": 17277.0,
+          "mean": 17277.0,
+          "stdev": 0.0,
+          "p25": 17277.0,
+          "p75": 17277.0,
+          "p95": 17277.0
+        },
+        "cdpNodes": {
+          "n": 10,
+          "median": 44454.0,
+          "min": 44454.0,
+          "max": 44454.0,
+          "mean": 44454.0,
+          "stdev": 0.0,
+          "p25": 44454.0,
+          "p75": 44454.0,
+          "p95": 44454.0
+        },
+        "cdpJSEventListeners": {
+          "n": 10,
+          "median": 17277.0,
+          "min": 17277.0,
+          "max": 17277.0,
+          "mean": 17277.0,
+          "stdev": 0.0,
+          "p25": 17277.0,
+          "p75": 17277.0,
+          "p95": 17277.0
+        }
+      },
+      "screenshots": [
+        {
+          "scenario": "fv1000",
+          "round": 1,
+          "pre": "3e63387dac207e7cd55c9e5426e89e9d2c4b7e06c5b845e9df3dcc07cae0d850",
+          "post": "994a1371b9db14abb56ad73e3915bb721c0a7c81fbe34b3723fd2e071929e923"
+        }
+      ],
+      "openMs": {
+        "n": 10,
+        "median": 3063.5465,
+        "min": 2701.32,
+        "max": 4044.3,
+        "mean": 3180.0727,
+        "stdev": 462.69592,
+        "p25": 2772.41725,
+        "p75": 3419.41075,
+        "p95": 3913.4913
+      },
+      "pageErrors": 0,
+      "externalRequests": 0
+    },
+    "fv2000": {
+      "samples": 10,
+      "valid": 10,
+      "invalid": 0,
+      "accounting": {
+        "total": 2000,
+        "expectedVisible": 20,
+        "actualVisible": 20,
+        "fullMounted": 2000,
+        "lightweightPainted": 0,
+        "buffered": 1980,
+        "missing": 0,
+        "duplicateCount": 0,
+        "coverageComplete": true,
+        "disjoint": true,
+        "postExpectedVisible": 6,
+        "postFullMounted": 2000,
+        "postMissing": 0,
+        "allValidCoverageComplete": true
+      },
+      "timings": {
+        "dragCard": {
+          "valid": 10,
+          "eventMs": {
+            "n": 10,
+            "median": 4289.65,
+            "min": 3832.1,
+            "max": 4881.5,
+            "mean": 4356.12,
+            "stdev": 326.724664,
+            "p25": 4148.725,
+            "p75": 4566.35,
+            "p95": 4840.775
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 5243.0155,
+            "min": 4695.849,
+            "max": 5753.339,
+            "mean": 5256.0277,
+            "stdev": 341.191661,
+            "p25": 5008.459,
+            "p75": 5474.728,
+            "p95": 5722.11125
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 657.65,
+            "min": 629.9,
+            "max": 754.2,
+            "mean": 666.77,
+            "stdev": 36.300109,
+            "p25": 643.275,
+            "p75": 680.55,
+            "p95": 723.645
+          },
+          "over33": {
+            "n": 10,
+            "median": 24.0,
+            "min": 24.0,
+            "max": 25.0,
+            "mean": 24.1,
+            "stdev": 0.316228,
+            "p25": 24.0,
+            "p75": 24.0,
+            "p95": 24.55
+          },
+          "over50": {
+            "n": 10,
+            "median": 24.0,
+            "min": 24.0,
+            "max": 25.0,
+            "mean": 24.1,
+            "stdev": 0.316228,
+            "p25": 24.0,
+            "p75": 24.0,
+            "p95": 24.55
+          },
+          "frames": {
+            "n": 10,
+            "median": 64.5,
+            "min": 57.0,
+            "max": 73.0,
+            "mean": 65.1,
+            "stdev": 4.817791,
+            "p25": 64.0,
+            "p75": 68.25,
+            "p95": 71.65
+          }
+        },
+        "pan": {
+          "valid": 10,
+          "eventMs": {
+            "n": 10,
+            "median": 4113.5,
+            "min": 3896.2,
+            "max": 4801.2,
+            "mean": 4233.24,
+            "stdev": 320.473238,
+            "p25": 4021.125,
+            "p75": 4430.975,
+            "p95": 4754.76
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 4480.526,
+            "min": 4304.875,
+            "max": 5185.234,
+            "mean": 4609.6882,
+            "stdev": 317.805896,
+            "p25": 4384.738,
+            "p75": 4794.4935,
+            "p95": 5136.29605
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 494.0,
+            "min": 480.5,
+            "max": 1003.0,
+            "mean": 585.08,
+            "stdev": 189.047741,
+            "p25": 488.65,
+            "p75": 529.65,
+            "p95": 944.23
+          },
+          "over33": {
+            "n": 10,
+            "median": 11.0,
+            "min": 11.0,
+            "max": 13.0,
+            "mean": 11.4,
+            "stdev": 0.699206,
+            "p25": 11.0,
+            "p75": 11.75,
+            "p95": 12.55
+          },
+          "over50": {
+            "n": 10,
+            "median": 11.0,
+            "min": 11.0,
+            "max": 13.0,
+            "mean": 11.2,
+            "stdev": 0.632456,
+            "p25": 11.0,
+            "p75": 11.0,
+            "p95": 12.1
+          },
+          "frames": {
+            "n": 10,
+            "median": 63.5,
+            "min": 60.0,
+            "max": 71.0,
+            "mean": 64.5,
+            "stdev": 3.503966,
+            "p25": 62.0,
+            "p75": 66.5,
+            "p95": 70.1
+          }
+        },
+        "zoom": {
+          "valid": 10,
+          "eventMs": {
+            "n": 0,
+            "median": null,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "stdev": null
+          },
+          "driverWallMs": {
+            "n": 10,
+            "median": 2785.5795,
+            "min": 2474.231,
+            "max": 3445.663,
+            "mean": 2853.8652,
+            "stdev": 330.240886,
+            "p25": 2580.641,
+            "p75": 3055.32275,
+            "p95": 3356.8645
+          },
+          "maxFrameGapMs": {
+            "n": 10,
+            "median": 531.5,
+            "min": 368.0,
+            "max": 757.0,
+            "mean": 543.81,
+            "stdev": 135.113364,
+            "p25": 444.325,
+            "p75": 632.075,
+            "p95": 746.02
+          },
+          "over33": {
+            "n": 10,
+            "median": 10.0,
+            "min": 10.0,
+            "max": 11.0,
+            "mean": 10.1,
+            "stdev": 0.316228,
+            "p25": 10.0,
+            "p75": 10.0,
+            "p95": 10.55
+          },
+          "over50": {
+            "n": 10,
+            "median": 10.0,
+            "min": 10.0,
+            "max": 10.0,
+            "mean": 10.0,
+            "stdev": 0.0,
+            "p25": 10.0,
+            "p75": 10.0,
+            "p95": 10.0
+          },
+          "frames": {
+            "n": 10,
+            "median": 32.5,
+            "min": 25.0,
+            "max": 40.0,
+            "mean": 32.9,
+            "stdev": 3.813718,
+            "p25": 32.0,
+            "p75": 34.0,
+            "p95": 38.2
+          }
+        }
+      },
+      "memory": {
+        "heapAfterGCUsedBytes": {
+          "n": 10,
+          "median": 118495992.0,
+          "min": 118476368.0,
+          "max": 119137788.0,
+          "mean": 118558312.0,
+          "stdev": 204148.907092,
+          "p25": 118480458.0,
+          "p75": 118508065.0,
+          "p95": 118860748.2
+        },
+        "domNodes": {
+          "n": 10,
+          "median": 88454.0,
+          "min": 88454.0,
+          "max": 88454.0,
+          "mean": 88454.0,
+          "stdev": 0.0,
+          "p25": 88454.0,
+          "p75": 88454.0,
+          "p95": 88454.0
+        },
+        "jsEventListeners": {
+          "n": 10,
+          "median": 34277.0,
+          "min": 34277.0,
+          "max": 34277.0,
+          "mean": 34277.0,
+          "stdev": 0.0,
+          "p25": 34277.0,
+          "p75": 34277.0,
+          "p95": 34277.0
+        },
+        "cdpNodes": {
+          "n": 10,
+          "median": 88454.0,
+          "min": 88454.0,
+          "max": 88454.0,
+          "mean": 88454.0,
+          "stdev": 0.0,
+          "p25": 88454.0,
+          "p75": 88454.0,
+          "p95": 88454.0
+        },
+        "cdpJSEventListeners": {
+          "n": 10,
+          "median": 34277.0,
+          "min": 34277.0,
+          "max": 34277.0,
+          "mean": 34277.0,
+          "stdev": 0.0,
+          "p25": 34277.0,
+          "p75": 34277.0,
+          "p95": 34277.0
+        }
+      },
+      "screenshots": [
+        {
+          "scenario": "fv2000",
+          "round": 1,
+          "pre": "3e63387dac207e7cd55c9e5426e89e9d2c4b7e06c5b845e9df3dcc07cae0d850",
+          "post": "fbcbc4c50957a7b39046cdf5f4cd00e271597c689a9442fb78b9aba2277651c9"
+        }
+      ],
+      "openMs": {
+        "n": 10,
+        "median": 3892.8765,
+        "min": 3361.993,
+        "max": 4611.192,
+        "mean": 3950.315,
+        "stdev": 453.471677,
+        "p25": 3578.35125,
+        "p75": 4367.0175,
+        "p95": 4572.0861
+      },
+      "pageErrors": 0,
+      "externalRequests": 0
+    }
+  }
+}
