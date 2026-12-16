@@ -35,6 +35,15 @@ def open_sample(pw,dist,static_url,token,bid,view,viewport=(1656,1026)):
     B.wait_board(bp.page,30000)
     B.wait_until(lambda: topic_state_id(bp)==bid,timeout=12000)
     bp.page.wait_for_timeout(350)
+    # wait for render counts stable (DOM full cards + lite canvas debug count only for settling, never for accounting)
+    last=None; stable=0; deadline=time.time()+8
+    while time.time()<deadline:
+        st=bp.page.evaluate("()=>{const c=document.querySelector('canvas[data-im=\"board-lite-canvas\"]'); return {cards:document.querySelectorAll('[data-im=\"card\"][data-card-id]').length, lite:c?Number(c.dataset.liCardCount||0):0};}")
+        key=(st["cards"],st["lite"])
+        if key==last and (st["cards"]+st["lite"])>0: stable+=1
+        else: stable=0
+        if stable>=3: break
+        last=key; bp.page.wait_for_timeout(100)
     return bp
 
 def find_card_point(bp, expected_ids):
@@ -173,7 +182,8 @@ def main():
                         bp.page.wait_for_timeout(250)
                     post=observe(bp,ds,view,shot_path=(a.out/"shots"/(spec["name"]+"-r%02d-post.png"%rep)) if rep in (0,a.warmup) else None,do_heap=True)
                     rec["post"]=post
-                    rec["valid"]=bool(pre.get("ok") and post.get("ok") and not post.get("pageErrors") and not post.get("externalRequests") and all(v.get("valid") for v in rec["timings"].values()))
+                    pa=pre.get("accounting",{}); qa=post.get("accounting",{})
+                    rec["valid"]=bool(pre.get("ok") and post.get("ok") and pa.get("coverageComplete") and not pa.get("missing") and pa.get("duplicateCount")==0 and pa.get("disjoint") and qa.get("coverageComplete") and not qa.get("missing") and qa.get("duplicateCount")==0 and not post.get("pageErrors") and not post.get("externalRequests") and all(v.get("valid") for v in rec["timings"].values()))
                     rec["finishedAt"]=R.now_iso()
                 except Exception as ex:
                     rec["valid"]=False; rec["error"]=str(ex)[:500]; rec["trace"]=traceback.format_exc()[-1200:]; errors.append({"scenario":spec["name"],"round":rep,"error":str(ex)[:500]})
