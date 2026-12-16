@@ -46,6 +46,19 @@ Raw: `.evidence/phase3b-f/baseline/f-density-B/raw.json`; committed summary `bas
 
 All clean valid samples: coverageComplete=true, missing=0, duplicate=0, pageErrors=0, externalRequests=0. d1000_viewall setup click reached scale .142749 and independent expectedVisible=1000; timed actions only zoom (no drag/pan at all-visible density). d12 warmup + valid rounds 1-6 overlapped Lead focused tests 02:37–02:39 and are marked contaminated/excluded; clean d12 rerun pending. d20..d1000 started >=02:41 clean.
 
+## Optimized T — fixed visible 20, total cards 100..2000 (headless production browser)
+T provenance: source `e5c42dc6a5a7d6e4112f10777027c1e780ad2972`; dist `D:/qio-dev/QIO_Phase3B_Acceptance/build/dist-T`, 429 files, 20,093,598 bytes; Lead manifest SHA-256 `6561238fdd150d0f7550e67d9f179325bf59a5569e4dd241ca9aa69d7448a13c`; my independent tree digest `c460b04d7bb93252ed1146886ac10076ccf6c7c077f937343021bdf9a8aaaadd`; index.html SHA-256 `cd6850b0211b48ef82b993d7b2dcb2418033f17106cdce0968a69c1dd44d301d`. Raw `.evidence/phase3b-f/optimized/f-fixedvisible-T/raw.json`; committed summary `optimized/f-fixedvisible-T/summary.json`.
+
+| Scenario | expectedVisible | fullMounted | lightweightPainted | buffered | missing | duplicate | valid | drag eventMs | pan eventMs | zoom driverWallMs | heap MiB | DOM nodes | listeners |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| fv100 | 20 | 20 | 0 | 0 | 0 | 0 | 10 | 536.0 | 522.1 | 672.8 | 8.01 | 719 | 384 |
+| fv250 | 20 | 20 | 0 | 0 | 0 | 0 | 10 | 563.6 | 682.6 | 695.6 | 8.89 | 719 | 384 |
+| fv500 | 20 | 20 | 0 | 0 | 0 | 0 | 10 | 607.3 | 569.8 | 666.6 | 10.30 | 719 | 384 |
+| fv1000 | 20 | 20 | 0 | 0 | 0 | 0 | 10 | 1080.0 | 703.9 | 610.4 | 13.16 | 719 | 384 |
+| fv2000 | 20 | 20 | 0 | 0 | 0 | 0 | 10 | 1375.0 | 562.9 | 695.4 | 19.08 | 719 | 384 |
+
+All 50 valid samples: coverageComplete=true, missing=0, duplicate=0, pageErrors=0, externalRequests=0. T mounts only 20 full cards at scale 1 (full mode), no lightweight canvas paint (canvas nonzero pixels=0). Compared with B: drag/pan/zoom medians mostly lower; fv100 zoom ratio 1.02 within noise; heap and DOM/listeners dramatically lower and constant DOM/listeners. This is single-version T batch, not yet strict B→T→T→B alternating; alternating runner implemented but not run.
+
 ## Desktop B smoke — true Windows Tauri Release + WebView2
 - Fresh B exe copied to own ignored runtime; SHA-256 verified `7479be5cd8669da4fc45924c4570242db03ef5b56b1f44e904b49ccea845f12b`.
 - Clean isolated run (`desktop/f-B-smoke/summary.json`): absolute QIO_DATA_DIR; `WEBVIEW2_USER_DATA_FOLDER` verified via live `msedgewebview2.exe` cmdline -> own `.evidence/.../webview/EBWebView`; default WebView profile mtime unchanged; local model cache prepopulated with correct pack fingerprint -> qio.log model status ok, no download lines. 100 full cards, expectedVisible=20, actualVisible=20, fullMounted=100, lightweightPainted=0, buffered=80, missing=0, duplicate=0, pageErrors=0. Screenshot SHA-256 `ed9251ac58be3ad251bb2b93652d77348c04ef04e34160561f017ae75df491de`. Process categories: qio_main 1, webview2 6, backend 2, other 1. This is a smoke, not D0..D5 formal desktop matrix.
