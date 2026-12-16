@@ -73,11 +73,25 @@ Raw `.evidence/phase3b-f/optimized/f-density-T/raw.json`; committed summary `opt
 
 Lightweight painted counts are independent Canvas getImageData alpha pixel sampling (not internal counters); d255 lite255, d1000 lite1000. d1000_viewall setup click reached expectedVisible=1000. Final T 6c017024 dist manifest `91e7d373b7bc2c869a75f960434e9fe159e484779203e51cad347774c52275b8` (429 files, 20,092,944 bytes; my tree digest `e036f6c27692681b87fbae1d39b891765f81866cb3ab130aa29b59a40958e441`); final Tauri exe SHA-256 `e16217b345e6447f9c5f837e9e7671867bf6b4059e7204642d741a9234cde322` (24,991,744 bytes).
 
+## Final T 6c017024 — mixed 100/250/500 (headless production browser)
+Final T provenance: source `6c01702424a90ad622c7ac28022d5bb8daaf238c`; dist manifest `91e7d373b7bc2c869a75f960434e9fe159e484779203e51cad347774c52275b8` (429 files, 20,092,944 bytes); my tree digest `e036f6c27692681b87fbae1d39b891765f81866cb3ab130aa29b59a40958e441`. Raw `.evidence/phase3b-f/optimized/f-mixed-T/raw.json`; committed summary `optimized/f-mixed-T/summary.json`. 33 samples (1 warmup+10 valid each), 0 errors. Local synthetic attachments uploaded through real backend: 7 created (5 PNG incl tiny/square/wide/tall/extreme, PDF, TXT), 0 failed; missing-file cards intentionally reference absent IDs; no external API.
+
+| Scenario | expectedVisible | fullMounted | lightweightPainted | buffered | missing | duplicate | valid | openMs median | drag eventMs | pan eventMs | zoom driverWallMs | heap MiB | DOM nodes | listeners |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| mixed100 | 20 | 20 | 0 | 0 | 0 | 0 | 10 | 5605.2 | 986.3 | 648.6 | 773.5 | 9.44 | 948 | 449 |
+| mixed250 | 20 | 20 | 0 | 0 | 0 | 0 | 10 | 5976.8 | 670.8 | 635.0 | 753.6 | 10.84 | 948 | 449 |
+| mixed500 | 20 | 20 | 0 | 0 | 0 | 0 | 10 | 6277.7 | 949.0 | 627.8 | 885.4 | 13.25 | 948 | 449 |
+
+All 30 valid samples: coverageComplete=true, missing=0, duplicate=0, pageErrors=0, externalRequests=0. Final T fixed-visible/density were NOT rerun on 6c017024; the e5c42dc6 fixed-visible/density tables above are candidate reference only. Final T desktop smoke below confirms 6c017024 Release loads.
+
+## Desktop final T smoke — true Windows Tauri Release + WebView2
+Final T exe `D:/qio-dev/QIO_Phase3B_Acceptance/build/native-T/qio-T.exe` copied to own runtime; SHA-256 verified `e16217b345e6447f9c5f837e9e7671867bf6b4059e7204642d741a9234cde322` (24,991,744 bytes). Clean isolated run `desktop/f-T-smoke/summary.json`: own WebView2 user-data-dir verified via cmdline, default profile mtime unchanged, model pack status ok/no download. 100 total cards, expectedVisible=20, actualVisible=20, fullMounted=20, lightweightPainted=0, buffered=0, missing=0, duplicate=0, coverageComplete=true, pageErrors=0. Screenshot SHA-256 `ed9251ac58be3ad251bb2b93652d77348c04ef04e34160561f017ae75df491de` (same as B smoke at scale 1 full mode). Process categories qio_main 1, webview2 6, backend 2, other 1.
+
 ## Desktop B smoke — true Windows Tauri Release + WebView2
 - Fresh B exe copied to own ignored runtime; SHA-256 verified `7479be5cd8669da4fc45924c4570242db03ef5b56b1f44e904b49ccea845f12b`.
 - Clean isolated run (`desktop/f-B-smoke/summary.json`): absolute QIO_DATA_DIR; `WEBVIEW2_USER_DATA_FOLDER` verified via live `msedgewebview2.exe` cmdline -> own `.evidence/.../webview/EBWebView`; default WebView profile mtime unchanged; local model cache prepopulated with correct pack fingerprint -> qio.log model status ok, no download lines. 100 full cards, expectedVisible=20, actualVisible=20, fullMounted=100, lightweightPainted=0, buffered=80, missing=0, duplicate=0, pageErrors=0. Screenshot SHA-256 `ed9251ac58be3ad251bb2b93652d77348c04ef04e34160561f017ae75df491de`. Process categories: qio_main 1, webview2 6, backend 2, other 1. This is a smoke, not D0..D5 formal desktop matrix.
 - Incident disclosure: early desktop probes had relative QIO_DATA_DIR (wrote under Lead native-B/.evidence; moved to own evidence and removed from Lead dir), Release ignores QIO_WEBVIEW_DATA_DIR (default WebView cache touched), and missing bundled model caused one actual model-pack download (55MB) before guard. No real user DB touched. Final clean run above has none of these; browser formal B data unaffected (externalRequests=0).
 
 ## Remaining work / gaps (honest status at this commit)
-- B density (fixed 1000 varying visible), zoom threshold roundtrips, mixed 100/250/500 with attachments, desktop D0..D5 formal matrix, memory/visual dedicated summaries, T optimized and B→T→T→B alternating, 1500-op/60-min endurance: NOT yet measured in this report.
+- NOT TESTED / PARTIAL: B mixed 100/250/500 baseline not run; zoom threshold roundtrips (100→25→100 etc) not run; desktop D0..D5 formal matrix (>=10 valid per op) not run — only clean B/T desktop smokes; strict B→T→T→B alternating not run — single-version batches only; 1500-op/60-min endurance not run — harness implemented (`phase3b_f_endurance.py`, leak observer) but no valid endurance samples; dedicated memory/visual summaries partial (heap/DOM/listeners/screenshots captured in formal observation, no separate visual pixel-diff report). Final T fixed-visible/density not rerun on 6c017024; candidate e5c42dc6 reference only.
 - T production SHA/dist/exe not yet provided; no optimized claims made.
