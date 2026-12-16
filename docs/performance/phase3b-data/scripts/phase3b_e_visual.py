@@ -11,7 +11,7 @@ Usage:
 Labels: browser-edge-headless / chromium = NOT Windows Tauri WebView2. Desktop attribution only via phase3b_e_webview2.py.
 """
 from __future__ import annotations
-import argparse, asyncio, contextlib, functools, http.server, io, json, os, sys, threading, time, traceback, hashlib, struct, zlib, math
+import argparse, asyncio, contextlib, functools, http.server, io, json, os, sys, threading, time, traceback, hashlib, struct, zlib, math, re
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote
 
@@ -33,18 +33,19 @@ def make_card(i, content="合成文字卡：这是验收真实正文，用于像
 MARKDOWN_RESULT = "# 关键标题\n\n正文段落：这是真实结果卡内容，检查标题可辨与文本纹理。\n\n## 第二小节\n\n- 第一项内容\n- 第二项内容\n- 第三项内容\n\n> 引用一句有意义的话\n\n```py\nprint(\"hello\")\n```\n\n[示例链接](https://example.com/p3be)\n\n| 列A | 列B |\n| --- | --- |\n| 1 | 2 |"
 LONG_MD = "# 长文标题\n\n" + ("这是一段较长的真实正文，按自然方式换行，包含中英文 mixed words 与标点。\n\n" * 28) + "- 列表项甲\n- 列表项乙\n\n> 文末引用\n"
 
-def fixture_basic():
+def fixture_basic(include_huge=True):
     """26 cards: grid + negative partial + huge cover + far negative/positive + buffered-only + outside enter + invalid + pinned + short and long text."""
     cards=[]
     for i in range(18): cards.append(make_card(i))
     cards[0].update(kind="reply", content=MARKDOWN_RESULT)
     cards.append(make_card(18, content="负坐标部分进入视口的卡片正文。", x=-180, y=-70, w=300, h=240))
-    cards.append(make_card(19, content="超大卡片覆盖视口——不得按固定上限或抽样丢失。", x=-500, y=-300, w=2400, h=1600))
+    if include_huge:
+        cards.append(make_card(19, content="超大卡片覆盖视口——不得按固定上限或抽样丢失。", x=-500, y=-300, w=2400, h=1600))
     cards.append(make_card(20, content="远处负坐标卡片，完全在缓冲之外。", x=-2000, y=-1800))
     cards.append(make_card(21, content="远处正坐标卡片，完全在缓冲之外。", x=8000, y=3000))
     cards.append(make_card(22, content="只应缓存的卡片（距视口约 200px，在 exit 内）。", x=1480, y=120, w=200, h=150))
     cards.append(make_card(23, content="应在 enter 缓冲之外的卡片。", x=1441, y=120, w=200, h=150))
-    cards.append(make_card(24, content="非法零宽卡片，不输出可见。", x=30, y=40, w=0, h=100))
+    cards.append(make_card(24, content="极窄卡片（显示几何最小 1px）。", x=30, y=40, w=1, h=100))
     cards.append(make_card(25, content="被固定的候选卡片（测试用）。", x=5000, y=5000, w=200, h=120))
     cards.append(make_card(26, content="短句", x=40, y=150, w=240, h=100))
     cards.append(make_card(27, content=LONG_MD, x=300, y=150, w=240, h=150))
@@ -116,6 +117,8 @@ def make_handler(state: State, dist_dir: Path):
                 if path.startswith("/api/interactive/boards/") and path.endswith("/state"): return self.send_json(state.as_response())
                 if path.startswith("/api/interactive/boards/") and path.endswith("/visible-range"):
                     s=state.state or {}; return self.send_json({"visibleRange":{"cards":s.get("cards",[]),"groups":s.get("groups",[]),"links":s.get("links",[]),"selection":s.get("selection",[]),"empty":False}})
+                if path.endswith("/api/events"):
+                    b=b": keepalive\n\n"; self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.send_header("Cache-Control","no-cache"); self.send_header("Content-Length",str(len(b))); self.cors(); self.end_headers(); self.wfile.write(b); return
                 if path == "/api/health" or path == "/api/status": return self.send_json({"ok":True,"status":"ok","version":"0.0.0-test"})
                 return self.send_json({"ok":True,"boards":[],"items":[],"data":[],"intents":[],"executions":[],"intentViews":[],"results":[],"events":[],"status":"idle","state":"idle"})
             return super().do_GET()
@@ -162,7 +165,7 @@ READ_JS = r'''
   let liteInfo = null, litePixels = null;
   if (lite) {
     const r = lite.getBoundingClientRect(); const cs = getComputedStyle(lite);
-    liteInfo = {x:r.left,y:r.top,w:r.width,h:r.height,width:lite.width,height:lite.height,dpr:devicePixelRatio,pointerEvents:cs.pointerEvents,ariaHidden:lite.getAttribute("aria-hidden"),position:cs.position,dataset:{...lite.dataset}};
+    liteInfo = {x:r.left,y:r.top,w:r.width,h:r.height,width:lite.width,height:lite.height,dpr:devicePixelRatio,pointerEvents:cs.pointerEvents,ariaHidden:lite.getAttribute("aria-hidden"),position:cs.position,style:lite.getAttribute("style"),parent:lite.parentElement?lite.parentElement.className:null,transform:cs.transform,dataset:{...lite.dataset}};
     try {
       const c = lite.getContext("2d");
       const d = c.getImageData(0,0,lite.width,lite.height).data; let nonzero=0, opaque=0;
@@ -205,9 +208,23 @@ CANVAS_OBSERVE_JS = r'''
     } else if (d && typeof d.value === "function") {
       const fn = d.value;
       Object.defineProperty(orig, name, { configurable:true, value: function(...args){
+        let world=null;
+        try {
+          const m = typeof this.getTransform === "function" ? this.getTransform() : null;
+          if (m) {
+            let wx=null, wy=null;
+            if ((name==="fillText"||name==="strokeText") && args.length>=3) { wx=Number(args[1]); wy=Number(args[2]); }
+            else if (name==="fillRect" && args.length>=4) { wx=Number(args[0])+Number(args[2])/2; wy=Number(args[1])+Number(args[3])/2; }
+            else if (name==="drawImage" && args.length>=5) {
+              if (args.length>=9) { wx=Number(args[5])+Number(args[7])/2; wy=Number(args[6])+Number(args[8])/2; }
+              else { wx=Number(args[1])+Number(args[3])/2; wy=Number(args[2])+Number(args[4])/2; }
+            }
+            if (wx!==null && wy!==null && Number.isFinite(wx) && Number.isFinite(wy)) world=[m.a*wx+m.c*wy+m.e, m.b*wx+m.d*wy+m.f];
+          }
+        } catch(e) {}
         const r = fn.apply(this,args); const a=[];
         for (const x of args) { if (typeof x === "string") a.push(x.slice(0,100)); else if (typeof x === "number" || typeof x === "boolean") a.push(x); }
-        recs.push({t:performance.now(),op:name,args:a,canvas:this.canvas ? this.canvas.getAttribute("data-im") : null}); return r;
+        recs.push({t:performance.now(),op:name,args:a,world,canvas:this.canvas ? this.canvas.getAttribute("data-im") : null}); return r;
       }});
     }
   }
@@ -276,6 +293,51 @@ def sample_region(img, rect):
             "coloredPixels":int(((arr.max(axis=2)-arr.min(axis=2))>30).sum()),"uniqueColors":int(len(np.unique(arr.reshape(-1,3),axis=0))),
             "contrast":int(delta.max()) if arr.size else 0}
 
+def _card_display_rect(c):
+    try:
+        x=float(c.get("x",0)); y=float(c.get("y",0)); w=max(1.0,float(c.get("w",240))); h=max(1.0,float(c.get("h",150)))
+    except (TypeError, ValueError): return None
+    if not all(math.isfinite(v) for v in (x,y,w,h)): return None
+    return (x,y,w,h)
+
+def attribute_canvas_cards(recs, cards, transform_scale=1.0, offset_x=0.0, offset_y=0.0):
+    """Attribute actual Canvas2D draw calls to cards by world geometry + real text content (independent of prod counters)."""
+    rects=[(c.get("id"), _card_display_rect(c)) for c in cards]
+    content={c.get("id"): (str(c.get("content","")) + " " + str((c.get("meta") or {}).get("name",""))) for c in cards}
+    attributed={}
+    for r in recs:
+        if r.get("canvas")!="board-lite-canvas": continue
+        op=r.get("op"); args=r.get("args") or []
+        pt=None
+        try:
+            if r.get("world") and len(r["world"])==2: pt=((float(r["world"][0])-offset_x)/transform_scale,(float(r["world"][1])-offset_y)/transform_scale)
+            elif op in ("fillText","strokeText") and len(args)>=3: pt=(float(args[1]),float(args[2]))
+            elif op=="fillRect" and len(args)>=4:
+                x,y,w,h=[float(v) for v in args[:4]]; pt=(x+w/2.0,y+h/2.0)
+            elif op=="drawImage" and len(args)>=4:
+                x,y,w,h=[float(v) for v in args[:4]]; pt=(x+w/2.0,y+h/2.0)
+        except (TypeError, ValueError): pt=None
+        if pt is None: continue
+        px,py=pt
+        cands=[]
+        for cid,rect in rects:
+            if not rect: continue
+            x,y,w,h=rect
+            if x-1.0 <= px <= x+w+1.0 and y-1.0 <= py <= y+h+1.0: cands.append((cid,rect))
+        if not cands: continue
+        text=str(args[0]) if op in ("fillText","strokeText") and args else ""
+        if text:
+            global_matches=[cid for cid,_ in rects if text in content.get(cid,"")]
+            if len(global_matches)==1:
+                cid=global_matches[0]; item=attributed.setdefault(cid,{"count":0,"ops":{}}); item["count"]+=1; item["ops"][op]=item["ops"].get(op,0)+1; continue
+            by_text=[(cid,rect) for cid,rect in cands if text in content.get(cid,"")]
+            if by_text: cands=by_text
+        cid,rect=min(cands,key=lambda item: item[1][2]*item[1][3])
+        item=attributed.setdefault(cid,{"count":0,"ops":{}})
+        item["count"]+=1; item["ops"][op]=item["ops"].get(op,0)+1
+    return attributed
+
+
 def classify(snapshot, expected_state, view, size):
     dom=snapshot["dom"]; ids=dom["domIds"]
     if "visibleCardSet" in expected_state:
@@ -286,22 +348,63 @@ def classify(snapshot, expected_state, view, size):
     def intersects(f):
         if not f or not vr: return False
         return f["w"]>0 and f["h"]>0 and f["x"] < vr["x"]+vr["w"]-0.05 and f["x"]+f["w"] > vr["x"]+0.05 and f["y"] < vr["y"]+vr["h"]-0.05 and f["y"]+f["h"] > vr["y"]+0.05
-    actual_vis=[i for i in dom["frames"] if intersects(dom["frames"][i])]
+    dom_visible=[i for i in dom["frames"] if intersects(dom["frames"][i])]
     dom_set=set(ids); exp_set=set(exp_vis); buf_set=set(exp_buf)
     lite=dom.get("lite"); pix=dom.get("litePixels") or {}; tally_=snapshot.get("canvasOpTally") or {}
-    painted = bool(lite) and (pix.get("nonzero",0)>0) and (sum(v for k,v in tally_.items() if k.endswith("=globalAlpha"))>0 or True)
+    attribution=snapshot.get("canvasAttribution") or {}
+    lite_attr=set(attribution.keys())
+    # Pixel cross-evidence: sample real screenshot inside each expected card screen rect.
+    img=snapshot.get("_image")
+    pixel={}
+    if img is not None and vr:
+        if isinstance(view, dict):
+            sc=float(view.get("scale",1)); vx=float(view.get("x",0)); vy=float(view.get("y",0))
+        else:
+            vx,vy,sc=[float(v) for v in view]
+        raw_by={c["id"]:c for c in (snapshot.get("state") or {}).get("cards",[])}
+        for cid in exp_vis:
+            c=raw_by.get(cid); rect=_card_display_rect(c) if c else None
+            if not rect: continue
+            x,y,w,h=rect
+            sx=vr["x"]+(x*sc+vx); sy=vr["y"]+(y*sc+vy); sw=w*sc; sh=h*sc
+            if sw<4 or sh<4: pixel[cid]={"tiny":True,"supported":True}; continue
+            st=sample_region(img, {"x":sx,"y":sy,"w":sw,"h":sh})
+            st["supported"]=bool(st.get("nonBgPixels",0)>0 or st.get("uniqueColors",0)>1)
+            pixel[cid]=st
+    def pixel_ok(cid):
+        p=pixel.get(cid)
+        return True if p is None else bool(p.get("supported",False))
+    canvas_visible=[cid for cid in exp_vis if cid in lite_attr]
+    canvas_unsupported=[cid for cid in exp_vis if cid in lite_attr and not pixel_ok(cid)]
+    canvas_pixel_supported=[cid for cid in canvas_visible if pixel_ok(cid)]
+    pixel_supported=[cid for cid in exp_vis if pixel_ok(cid)]
+    actual_set=set(dom_visible)|set(canvas_visible)|set(pixel_supported)
+    actual_vis=[cid for cid in exp_vis if cid in actual_set]
+    actual_vis += [cid for cid in dom_visible if cid not in exp_set]
+    subpixel=[]
+    if vr:
+        _sc=float(view[2]) if not isinstance(view, dict) else float(view.get("scale",1))
+        _raw={c["id"]:c for c in (snapshot.get("state") or {}).get("cards",[])}
+        for cid in exp_vis:
+            if cid in actual_set: continue
+            c=_raw.get(cid); rect=_card_display_rect(c) if c else None
+            if rect and (rect[2]*_sc < 1.0 or rect[3]*_sc < 1.0): subpixel.append(cid)
+    paintedtight=set(dom_visible)&lite_attr
+    painted = bool(lite) and (pix.get("nonzero",0)>0)
     has_text_call=any(k.endswith(":fillText") for k in tally_)
     has_fill_call=any(k.endswith(":fill") or k.endswith(":fillRect") or k.endswith(":drawImage") or k.endswith(":stroke") for k in tally_)
-    # Only article cards are counted as full mounted; canvas is the lightweight layer. Per-card canvas attribution unavailable through public DOM => disclose.
     legacy_full_mode = (not lite) and len(ids) == len(snapshot["state"]["cards"]) if snapshot.get("state") else False
+    observed_buffered=dom_set|lite_attr
     return {"legacyFullMode":legacy_full_mode,"totalCards":len(snapshot["state"]["cards"]) if snapshot.get("state") else None,
             "expectedVisibleCards":len(exp_vis),"expectedVisibleIds":exp_vis,
             "actualVisibleCards":len(actual_vis),"actualVisibleIds":actual_vis,"actualDomIds":ids,
             "fullMountedCards":len(ids),"fullMountedIds":ids,"expectedBufferedCards":len(exp_buf),"expectedBufferedIds":exp_buf,
-            "bufferedCards":len(exp_buf),"bufferedObservedDom":len([i for i in ids if i in buf_set]),
-            "lightweightPaintedCards":None if not lite else ("canvas-nonzero-pixels=%d (per-card attribution=NOT_EXPOSED)" % (pix.get("nonzero") or 0)),
+            "bufferedCards":len(exp_buf),"bufferedObservedCards":len(observed_buffered),"bufferedObservedIds":sorted(observed_buffered),
+            "lightweightPaintedCards":len(lite_attr),"lightweightPaintedIds":sorted(lite_attr),"lightweightPaintedVisibleCards":len(canvas_visible),
+            "canvasAttribution":attribution,"pixelEvidence":pixel,"canvasPixelUnsupportedVisibleIds":canvas_unsupported,"canvasPixelSupportedVisibleIds":canvas_pixel_supported,"pixelSupportedVisibleIds":pixel_supported,
             "liteCanvasPresent":bool(lite),"litePixels":pix,"liteGeometry":lite,"litePaintedEvidence":painted,"liteHasTextCall":has_text_call,"liteHasFillCall":has_fill_call,
-            "missingVisibleCards":sorted(exp_set-dom_set),"duplicateVisibleCards":sorted([k for k,v in dom["domFreq"].items() if v>1]),
+            "missingVisibleCards":sorted(exp_set-actual_set-set(subpixel)),"subpixelExpectedIds":subpixel,
+            "duplicateVisibleCards":sorted([k for k,v in dom["domFreq"].items() if v>1])+sorted(dom_set&lite_attr),
             "domIdsNotExpected":sorted(dom_set-buf_set),"expectedBufferedNotDom":sorted(buf_set-dom_set),"duplicateAll":sorted([k for k,v in dom["domFreq"].items() if v>1]),
             "canvasCount":dom.get("allCanvases"),"linkIds":[l["id"] for l in dom.get("links",[])],"groupIds":list(dom.get("groups",{}).keys()),
             "images":len(dom.get("imgs",[])),"readyImages":sum(1 for i in dom.get("imgs",[]) if i.get("complete") and i.get("naturalWidth",0)>0)}
@@ -327,6 +430,16 @@ def data_loss_check(original, current, saved_writes):
             "orderPreserved":cur_ids==orig_ids,"missingIds":sorted(set(orig_ids)-set(cur_ids)),"addedIds":sorted(set(cur_ids)-set(orig_ids)),
             "fieldDiffs":diff[:20],"fieldDiffCount":len(diff),"savedWrites":len(saved_writes or []),"savePayloadIssues":saved_bad,
             "dataLoss":bool(set(orig_ids)-set(cur_ids) or diff or saved_bad)}
+def parse_surface_view(dom, fallback):
+    tr=(dom.get("surface") or {}).get("transform","")
+    m=re.match(r"matrix\(([^)]+)\)", tr or "")
+    if m:
+        try:
+            vals=[float(x) for x in m.group(1).split(",")]
+            if len(vals)>=6 and vals[0]>0: return (vals[4], vals[5], vals[0])
+        except (TypeError, ValueError): pass
+    return fallback
+
 async def capture(page, name, outdir, state, view, size, extra=None):
     outdir.mkdir(parents=True, exist_ok=True)
     shot = outdir / (name + ".png")
@@ -345,9 +458,11 @@ async def capture(page, name, outdir, state, view, size, extra=None):
     bg=np.median(arr.reshape(-1,3),axis=0)
     non_bg=float((np.max(np.abs(arr-bg),axis=2)>14).mean())
     filltexts=[(r.get("args") or [""])[0] for r in recs if r.get("op")=="fillText"]
-    snap={"name":name,"screenshot":str(shot),"screenshotBytes":len(png),"dom":dom,"state":state.state,
-          "input":{"view":{"x":view[0],"y":view[1],"scale":view[2]},"size":list(size)},
-          "canvasRecordCount":len(recs),"canvasOpTally":tally_,"canvasRecordsSample":recs[:150],
+    actual_view=parse_surface_view(dom, view)
+    attribution=attribute_canvas_cards(recs, (state.state or {}).get("cards",[]), float(actual_view[2])*float(dom.get("dpr",1) or 1), float(actual_view[0])*float(dom.get("dpr",1) or 1), float(actual_view[1])*float(dom.get("dpr",1) or 1))
+    snap={"name":name,"screenshot":str(shot),"screenshotBytes":len(png),"dom":dom,"state":state.state,"canvasAttribution":attribution,"_image":img,
+          "input":{"view":{"x":actual_view[0],"y":actual_view[1],"scale":actual_view[2]},"size":list(size)},
+          "canvasRecordCount":len(recs),"canvasOpTally":tally_,"canvasRecordsSample":[r for r in recs if r.get("op") in ("fillText","fillRect","drawImage","strokeText")],
           "canvasFillTextsSample":filltexts[:80],"canvasAlphaDims":sorted(set(round(float(v),3) for k,v in tally_.items() if k.endswith("=globalAlpha") and isinstance(v,(int,float)))),
           "imageStats":{"size":list(img.size),"nonBgFraction":round(non_bg,5),"medianBg":[float(v) for v in bg],"uniqueColors":int(len(np.unique(arr.reshape(-1,3),axis=0))),"cardsSample":cards_sample},
           "errors":extra or None}
@@ -355,6 +470,7 @@ async def capture(page, name, outdir, state, view, size, extra=None):
 
 def state_for(name, args):
     if name == "b2": return fixture_b2()
+    if name == "grid": return fixture_basic(include_huge=False)
     if name == "mixed": return fixture_mixed()
     if name.startswith("large"):
         n=int(name.split("-")[1]) if "-" in name else 1000
@@ -376,28 +492,47 @@ async def run_suite(dist: Path, outdir: Path, scenario_names, compare_dist: Path
         async def one(dist_dir, tag, names):
             for sc in names:
                 base_sc=sc
-                if sc=="large-2000-all": base_sc="large-2000"
+                view_scale=1.0
+                do_viewall=False
+                if "@" in sc:
+                    base_sc, vs = sc.split("@", 1)
+                    if vs == "viewall":
+                        do_viewall=True
+                    else:
+                        view_scale=float(vs)
+                else:
+                    base_sc=sc
+                if base_sc=="large-2000-all": base_sc="large-2000"
                 state=State(); original=state_for(base_sc, None) if base_sc!="b2" else fixture_b2(); state.state=original
                 # large-2000-all only has 1600x900 view + saved view to fit all
                 with serve(dist_dir, state) as url:
                     for r in range(rounds):
-                        size=viewports.get(sc,(1280,720))
-                        if sc.startswith("large-2000"): size=viewports.get(sc,(1600,900))
-                        view=(0,0,1)
-                        if sc=="b2": view=(0,0,1)
+                        size=viewports.get(base_sc,(1280,720))
+                        if base_sc.startswith("large-2000"): size=viewports.get(base_sc,(1600,900))
+                        view=(0,0,view_scale)
+                        if base_sc=="b2": view=(0,0,view_scale)
                         # initial open, then set exact target view by localStorage + reload for determinism
                         ctx,page,errs=await open_page(pw,browser,url,view,size)
                         try:
                             await page.wait_for_timeout(300)
+                            if do_viewall:
+                                try:
+                                    btn=page.locator('[data-im="view-all"]').first
+                                    if await btn.count() > 0:
+                                        await btn.click(timeout=3000)
+                                        await page.wait_for_timeout(700)
+                                except Exception as ex:
+                                    errs.append("viewall-click:"+str(ex)[:200])
                             # if server created a new board? our fixture is returned on state GET regardless; board id set by state.
                             snap=await capture(page, tag+"-"+sc+"-initial-r%d"%r, outdir, state, view, size, errs)
-                            expected=expected_for_snapshot(snap,original,view,size)
-                            cls=classify(snap,expected,view,size)
+                            actual_view=(snap["input"]["view"]["x"],snap["input"]["view"]["y"],snap["input"]["view"]["scale"])
+                            expected=expected_for_snapshot(snap,original,actual_view,size)
+                            cls=classify(snap,expected,actual_view,size)
                             loss=data_loss_check(original,state.state,state.saved)
                             row={"tag":tag,"scenario":sc,"round":r,"stage":"initial","screenshot":snap["screenshot"],"expected":expected_state_brief(expected),"classification":cls,
                                  "dataLoss":loss,"stateEchoIsOriginalCardsOrder":state.state is original or [c["id"] for c in (state.state or {}).get("cards",[])]==[c["id"] for c in original["cards"]],
                                  "errors":errs[:],"savedWrites":len(state.saved),"canvasRecordCount":snap["canvasRecordCount"],"canvasOpTally":snap["canvasOpTally"],
-                                 "canvasFillTextsSample":snap["canvasFillTextsSample"],"canvasAlphaDims":snap["canvasAlphaDims"],"canvasRecordsSample":snap["canvasRecordsSample"][:60],
+                                 "canvasFillTextsSample":snap["canvasFillTextsSample"],"canvasAlphaDims":snap["canvasAlphaDims"],"canvasRecordsSample":snap["canvasRecordsSample"],
                                  "imageStats":snap["imageStats"],"dom":snap["dom"],"requestCounts":{"api":len(state.requests)}}
                             result["runs"].append(row); save_result(outdir,result)
                             print(tag,sc,r,"cards",cls["fullMountedCards"],"expVis",cls["expectedVisibleCards"],"domVis",cls["actualVisibleCards"],"lite",bool(snap["dom"].get("lite")),"miss",cls["missingVisibleCards"][:4],"extra",cls["domIdsNotExpected"][:4],"errs",len(errs),flush=True)

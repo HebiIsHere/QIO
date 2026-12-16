@@ -1241,4 +1241,14 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
 - **兼容边界**：旧 `board_waiting` 只读兼容、不迁移；板上普通聊天不再自动续作 waiting
   提交；执行轮提问的 group.delivery 以 plan 记录并由活跃认领还原。
 
+## 互动板渲染层（第三阶段 B）
+
+- 业务集合 `liveCards / renderedCards / displayCards / displayGroups / linkGeometry / selection / includedCardIds` 保持完整语义；`BoardRenderPlan` 只决定挂载与绘制，不截断总数、不写回业务字段。
+- `frontend/src/interactive/render/viewportCulling.ts` 与 `spatialIndex.ts` 提供 160/260 CSS px 进入/离开预留、负坐标/超大对象/去重顺序的二维网格索引；`renderPlan.ts` 与 `useBoardRenderPlan.ts` 按 boardId 隔离 full/lite 滞回（0.45/0.55）与 pins。
+- `BoardCanvas.vue` 只挂载 `fullCardIds` 的 BoardCard；组框按缓冲组集合挂载；连线由 `linkCulling.ts` 的曲线/标签裁剪过滤；锚点/尺寸把手只对缓冲/固定卡挂载。
+- `cardLod.ts` 用屏幕字号连续计算文字细节；`cardVisualModel.ts`/`textTexture.ts` 从真实文字文档与成果卡 Markdown AST 生成排版纹理；`cardPainter.ts` 与 `BoardLiteLayer.vue` 用每板唯一共享 Canvas2D 绘制轻量卡的时间/位置/颜色/图片/选中态，不创建逐卡 Canvas/DOM。
+- `thumbnailCache.ts` 与 `attachmentScheduler.ts` 提供有界字节预算缓存、引用计数租约、inflight 合并、visible 优先、切板 abort/丢弃迟到结果与 WebView2 fallback；首次原始附件传输不降低。
+- `interactionPins.ts` 与 `boardViewState.ts` 保护编辑/输入法/拖拽/尺寸/菜单/预览/冲突/焦点等交互对象，并跨重挂载保留临时查看状态；不写正式板面、不排保存。
+- 详细实测、限制与未完成项见 `docs/performance/phase3b.md` 与 `docs/performance/phase3b-data/`。
+
 

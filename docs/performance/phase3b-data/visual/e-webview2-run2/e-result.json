@@ -1,0 +1,4950 @@
+{
+  "meta": {
+    "startedAt": "2026-12-17T03:11:01",
+    "evidenceLevel": "windows-tauri-release-webview2-cdp",
+    "exe": "D:\\qio-dev\\QIO_Phase3B_Acceptance\\build\\native-T\\qio-T.exe",
+    "exeSha256": "98becfa4120c114ce382f7caecb0f9673e0c36203fe92be4ceeff87b84d043fc",
+    "scenarios": "grid,grid@0.25,grid@viewall",
+    "health": {
+      "status": "ok",
+      "db": true
+    },
+    "onboarding": {
+      "done": true,
+      "has_credential": false,
+      "has_name": true,
+      "has_content": true,
+      "wizard_seen": true,
+      "welcome_version": "0.3.8",
+      "app_version": "0.3.8",
+      "show_wizard": false,
+      "hint_dismissed": true,
+      "required_setup_complete": true,
+      "can_skip_credential": true
+    },
+    "activeBoardId": "tb_6175d628cc996987"
+  },
+  "runs": [
+    {
+      "scenario": "grid",
+      "screenshot": "docs\\performance\\phase3b-data\\visual\\e-webview2-run2\\grid-webview2.png",
+      "classification": {
+        "legacyFullMode": false,
+        "totalCards": 27,
+        "expectedVisibleCards": 16,
+        "expectedVisibleIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "actualVisibleCards": 16,
+        "actualVisibleIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "actualDomIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "fullMountedCards": 16,
+        "fullMountedIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "expectedBufferedCards": 16,
+        "expectedBufferedIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "bufferedCards": 16,
+        "bufferedObservedCards": 16,
+        "bufferedObservedIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "lightweightPaintedCards": 0,
+        "lightweightPaintedIds": [],
+        "lightweightPaintedVisibleCards": 0,
+        "canvasAttribution": {},
+        "pixelEvidence": {},
+        "canvasPixelUnsupportedVisibleIds": [],
+        "canvasPixelSupportedVisibleIds": [],
+        "pixelSupportedVisibleIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "liteCanvasPresent": true,
+        "litePixels": {
+          "sampled": 63111,
+          "nonzero": 0,
+          "opaque": 0,
+          "samples": [],
+          "step": 7
+        },
+        "liteGeometry": {
+          "x": 28,
+          "y": 98,
+          "w": 1144,
+          "h": 674,
+          "width": 2288,
+          "height": 1348,
+          "dpr": 2,
+          "pointerEvents": "none",
+          "ariaHidden": "true",
+          "position": "absolute",
+          "style": "width: 1144px; height: 674px;",
+          "parent": "board-viewport qio-scroll-host",
+          "transform": "none",
+          "dataset": {
+            "v-7453fbd7": "",
+            "v-5b6ae1aa": "",
+            "im": "board-lite-canvas",
+            "liCardCount": "0"
+          }
+        },
+        "litePaintedEvidence": false,
+        "liteHasTextCall": false,
+        "liteHasFillCall": false,
+        "missingVisibleCards": [],
+        "subpixelExpectedIds": [],
+        "duplicateVisibleCards": [],
+        "domIdsNotExpected": [],
+        "expectedBufferedNotDom": [],
+        "duplicateAll": [],
+        "canvasCount": 1,
+        "linkIds": [],
+        "groupIds": [],
+        "images": 1,
+        "readyImages": 1
+      },
+      "expected": {
+        "visible": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "bufferedCardIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "fullCardIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "lightweightCardIds": [],
+        "visibleGroupIds": [],
+        "pinnedCardIds": [],
+        "bufferedGroupIds": [],
+        "worldView": {
+          "x": -0.0,
+          "y": -0.0,
+          "w": 1144.0,
+          "h": 674.0
+        }
+      },
+      "dataLoss": {
+        "originalCounts": {
+          "cards": 27,
+          "groups": 0,
+          "links": 0
+        },
+        "currentCounts": {
+          "cards": 27,
+          "groups": 0,
+          "links": 0
+        },
+        "orderPreserved": true,
+        "missingIds": [],
+        "addedIds": [],
+        "fieldDiffs": [],
+        "fieldDiffCount": 0,
+        "savedWrites": 0,
+        "savePayloadIssues": [],
+        "dataLoss": false
+      },
+      "dom": {
+        "hash": "#/interactive",
+        "href": "http://tauri.localhost/#/interactive",
+        "title": "QIO",
+        "inner": [
+          1200,
+          800
+        ],
+        "dpr": 2,
+        "vp": {
+          "x": 28,
+          "y": 98,
+          "w": 1144,
+          "h": 674
+        },
+        "surface": {
+          "x": 28,
+          "y": 98,
+          "w": 0,
+          "h": 0,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)"
+        },
+        "domIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "domFreq": {
+          "c0001": 1,
+          "c0002": 1,
+          "c0003": 1,
+          "c0004": 1,
+          "c0005": 1,
+          "c0009": 1,
+          "c0010": 1,
+          "c0011": 1,
+          "c0012": 1,
+          "c0013": 1,
+          "c0017": 1,
+          "c0018": 1,
+          "c0019": 1,
+          "c0025": 1,
+          "c0027": 1,
+          "c0028": 1
+        },
+        "frames": {
+          "c0001": {
+            "x": 68,
+            "y": 128,
+            "w": 240,
+            "h": 150,
+            "right": 308,
+            "bottom": 278,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0002": {
+            "x": 338,
+            "y": 128,
+            "w": 240,
+            "h": 150,
+            "right": 578,
+            "bottom": 278,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0003": {
+            "x": 608,
+            "y": 128,
+            "w": 240,
+            "h": 150,
+            "right": 848,
+            "bottom": 278,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0004": {
+            "x": 878,
+            "y": 128,
+            "w": 240,
+            "h": 150,
+            "right": 1118,
+            "bottom": 278,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0005": {
+            "x": 1148,
+            "y": 128,
+            "w": 240,
+            "h": 150,
+            "right": 1388,
+            "bottom": 278,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0009": {
+            "x": 68,
+            "y": 298,
+            "w": 240,
+            "h": 150,
+            "right": 308,
+            "bottom": 448,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0010": {
+            "x": 338,
+            "y": 298,
+            "w": 240,
+            "h": 150,
+            "right": 578,
+            "bottom": 448,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0011": {
+            "x": 608,
+            "y": 298,
+            "w": 240,
+            "h": 150,
+            "right": 848,
+            "bottom": 448,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0012": {
+            "x": 878,
+            "y": 298,
+            "w": 240,
+            "h": 150,
+            "right": 1118,
+            "bottom": 448,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0013": {
+            "x": 1148,
+            "y": 298,
+            "w": 240,
+            "h": 150,
+            "right": 1388,
+            "bottom": 448,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0017": {
+            "x": 68,
+            "y": 468,
+            "w": 240,
+            "h": 150,
+            "right": 308,
+            "bottom": 618,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0018": {
+            "x": 338,
+            "y": 468,
+            "w": 240,
+            "h": 150,
+            "right": 578,
+            "bottom": 618,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0019": {
+            "x": -152,
+            "y": 28,
+            "w": 300,
+            "h": 240,
+            "right": 148,
+            "bottom": 268,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0025": {
+            "x": 58,
+            "y": 138,
+            "w": 16,
+            "h": 100,
+            "right": 74,
+            "bottom": 238,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0027": {
+            "x": 68,
+            "y": 248,
+            "w": 240,
+            "h": 100,
+            "right": 308,
+            "bottom": 348,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          },
+          "c0028": {
+            "x": 328,
+            "y": 248,
+            "w": 240,
+            "h": 150,
+            "right": 568,
+            "bottom": 398,
+            "state": "normal",
+            "display": "flex",
+            "visibility": "visible"
+          }
+        },
+        "lite": {
+          "x": 28,
+          "y": 98,
+          "w": 1144,
+          "h": 674,
+          "width": 2288,
+          "height": 1348,
+          "dpr": 2,
+          "pointerEvents": "none",
+          "ariaHidden": "true",
+          "position": "absolute",
+          "style": "width: 1144px; height: 674px;",
+          "parent": "board-viewport qio-scroll-host",
+          "transform": "none",
+          "dataset": {
+            "v-7453fbd7": "",
+            "v-5b6ae1aa": "",
+            "im": "board-lite-canvas",
+            "liCardCount": "0"
+          }
+        },
+        "litePixels": {
+          "sampled": 63111,
+          "nonzero": 0,
+          "opaque": 0,
+          "samples": [],
+          "step": 7
+        },
+        "allCanvases": 1,
+        "links": [],
+        "groups": {},
+        "imgs": [
+          {
+            "src": "http://tauri.localhost/assets/qio-orbit-logo-DR0Cj6DL.png",
+            "complete": true,
+            "naturalWidth": 640,
+            "naturalHeight": 478,
+            "rect": {
+              "x": 55,
+              "y": 47,
+              "w": 40.1640625,
+              "h": 30
+            }
+          }
+        ],
+        "bodyText": "默认话题\n互动模式\n\n已保存\n\n受限模式\nQIO 结果\n✓\n纳入提交\n关键标题\n\n正文段落：这是真实结果卡内容，检查标题可辨与文本纹理。\n\n第二小节\n第一项内容\n第二项内容\n第三项内容\n\n引用一句有意义的话\n\n复制\nprint(\"hello\")\n\n示例链接\n\n表格，2 列 1 行\n列A\t列B\n1\t2\n文字注释\n✓\n纳入提交\n\n合成文字卡：这是验收真实正文，用于像素采样。\n\n文字注释\n✓\n纳入提交\n\n合成文字卡：这是验收真实正文，用于像素采样。\n\n文字注释\n✓\n纳入提交\n\n合成文字卡：这是验收真实正文，用于像素采样。\n\n文字注释\n✓\n纳入提交\n\n合成文字卡：这是验收真实正文，用于像素采样。\n\n文字注释\n✓\n纳入提交\n\n合成文字卡：这是验收真实正文，用于像素采样。\n\n文字注释\n✓\n纳入提交\n\n合成文字卡：这是验收真实正文，用于像素采样。\n\n文字注释\n✓\n纳入提交\n\n合成文字卡：这是验收真实正文，用于像素采样。\n\n文字注释\n✓\n纳入提交\n\n合成文字卡：这是验收真实正文，用于像素采样。\n\n文字注释\n✓\n纳入提交\n\n合成文字卡：这是验收真实正文，用于像素采样。\n\n文字注释\n✓\n纳入提交\n\n合成文字卡：这是验收真实正文，用于像素采样。\n\n文字注释\n✓\n纳入提交\n\n合成文字卡：这是验收真实正文，用于像素采样。\n\n文字注释\n✓\n纳入提交\n\n负坐标部分进入视口的卡片正文。\n\n✓\n纳入提交\n\n极窄卡片（显示几何最小 1px）。\n\n✓\n纳入提交\n\n短句\n\n文字注释\n长文标题\n✓\n纳入提交\n长文标题\n\n这是一段较长的真实正文，按自然方式换行，包含中英文 mixed words 与标点。\n\n这是一段较长的真实正文，按自然方式换行，包含中英文 mixed words 与标点。\n\n这是一段较长的真实正文，按自然方式换行，包含中英文 mixed words 与标点。\n\n这是一段较长的真实正文，按自然方式换",
+        "htmlNodes": 482
+      },
+      "canvasOpTally": {},
+      "canvasRecordsSample": [],
+      "canvasFillTextsSample": [],
+      "errors": []
+    },
+    {
+      "scenario": "grid@0.25",
+      "screenshot": "docs\\performance\\phase3b-data\\visual\\e-webview2-run2\\grid@0.25-webview2.png",
+      "classification": {
+        "legacyFullMode": false,
+        "totalCards": 27,
+        "expectedVisibleCards": 24,
+        "expectedVisibleIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "actualVisibleCards": 24,
+        "actualVisibleIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "actualDomIds": [],
+        "fullMountedCards": 0,
+        "fullMountedIds": [],
+        "expectedBufferedCards": 24,
+        "expectedBufferedIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "bufferedCards": 24,
+        "bufferedObservedCards": 23,
+        "bufferedObservedIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0023",
+          "c0024",
+          "c0027",
+          "c0028"
+        ],
+        "lightweightPaintedCards": 23,
+        "lightweightPaintedIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0023",
+          "c0024",
+          "c0027",
+          "c0028"
+        ],
+        "lightweightPaintedVisibleCards": 23,
+        "canvasAttribution": {
+          "c0001": {
+            "count": 9,
+            "ops": {
+              "fillText": 2,
+              "fillRect": 7
+            }
+          },
+          "c0027": {
+            "count": 5,
+            "ops": {
+              "fillRect": 5
+            }
+          },
+          "c0002": {
+            "count": 4,
+            "ops": {
+              "fillRect": 4
+            }
+          },
+          "c0003": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0004": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0005": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0006": {
+            "count": 2,
+            "ops": {
+              "fillRect": 2
+            }
+          },
+          "c0024": {
+            "count": 2,
+            "ops": {
+              "fillRect": 2
+            }
+          },
+          "c0007": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0008": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0009": {
+            "count": 1,
+            "ops": {
+              "fillRect": 1
+            }
+          },
+          "c0010": {
+            "count": 6,
+            "ops": {
+              "fillRect": 6
+            }
+          },
+          "c0011": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0012": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0013": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0023": {
+            "count": 7,
+            "ops": {
+              "fillRect": 7
+            }
+          },
+          "c0014": {
+            "count": 1,
+            "ops": {
+              "fillRect": 1
+            }
+          },
+          "c0015": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0016": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0017": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0018": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0019": {
+            "count": 2,
+            "ops": {
+              "fillRect": 2
+            }
+          },
+          "c0028": {
+            "count": 2,
+            "ops": {
+              "fillText": 1,
+              "fillRect": 1
+            }
+          }
+        },
+        "pixelEvidence": {},
+        "canvasPixelUnsupportedVisibleIds": [],
+        "canvasPixelSupportedVisibleIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0023",
+          "c0024",
+          "c0027",
+          "c0028"
+        ],
+        "pixelSupportedVisibleIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "liteCanvasPresent": true,
+        "litePixels": {
+          "sampled": 63111,
+          "nonzero": 3298,
+          "opaque": 3297,
+          "samples": [
+            [
+              0,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              7,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              14,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              21,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              28,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              35,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              42,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              49,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              56,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              0,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              7,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              14,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              21,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              28,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              35,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              42,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              49,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              56,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              0,
+              14,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              7,
+              14,
+              255,
+              255,
+              255,
+              255
+            ]
+          ],
+          "step": 7
+        },
+        "liteGeometry": {
+          "x": 28,
+          "y": 98,
+          "w": 1144,
+          "h": 674,
+          "width": 2288,
+          "height": 1348,
+          "dpr": 2,
+          "pointerEvents": "none",
+          "ariaHidden": "true",
+          "position": "absolute",
+          "style": "width: 1144px; height: 674px;",
+          "parent": "board-viewport qio-scroll-host",
+          "transform": "none",
+          "dataset": {
+            "v-7453fbd7": "",
+            "v-5b6ae1aa": "",
+            "im": "board-lite-canvas",
+            "liCardCount": "24"
+          }
+        },
+        "litePaintedEvidence": true,
+        "liteHasTextCall": true,
+        "liteHasFillCall": true,
+        "missingVisibleCards": [],
+        "subpixelExpectedIds": [],
+        "duplicateVisibleCards": [],
+        "domIdsNotExpected": [],
+        "expectedBufferedNotDom": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "duplicateAll": [],
+        "canvasCount": 1,
+        "linkIds": [],
+        "groupIds": [],
+        "images": 1,
+        "readyImages": 1
+      },
+      "expected": {
+        "visible": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "bufferedCardIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "fullCardIds": [],
+        "lightweightCardIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0027",
+          "c0028"
+        ],
+        "visibleGroupIds": [],
+        "pinnedCardIds": [],
+        "bufferedGroupIds": [],
+        "worldView": {
+          "x": -0.0,
+          "y": -0.0,
+          "w": 4576.0,
+          "h": 2696.0
+        }
+      },
+      "dataLoss": {
+        "originalCounts": {
+          "cards": 27,
+          "groups": 0,
+          "links": 0
+        },
+        "currentCounts": {
+          "cards": 27,
+          "groups": 0,
+          "links": 0
+        },
+        "orderPreserved": true,
+        "missingIds": [],
+        "addedIds": [],
+        "fieldDiffs": [],
+        "fieldDiffCount": 0,
+        "savedWrites": 0,
+        "savePayloadIssues": [],
+        "dataLoss": false
+      },
+      "dom": {
+        "hash": "#/interactive",
+        "href": "http://tauri.localhost/#/interactive",
+        "title": "QIO",
+        "inner": [
+          1200,
+          800
+        ],
+        "dpr": 2,
+        "vp": {
+          "x": 28,
+          "y": 98,
+          "w": 1144,
+          "h": 674
+        },
+        "surface": {
+          "x": 28,
+          "y": 98,
+          "w": 0,
+          "h": 0,
+          "transform": "matrix(0.25, 0, 0, 0.25, 0, 0)"
+        },
+        "domIds": [],
+        "domFreq": {},
+        "frames": {},
+        "lite": {
+          "x": 28,
+          "y": 98,
+          "w": 1144,
+          "h": 674,
+          "width": 2288,
+          "height": 1348,
+          "dpr": 2,
+          "pointerEvents": "none",
+          "ariaHidden": "true",
+          "position": "absolute",
+          "style": "width: 1144px; height: 674px;",
+          "parent": "board-viewport qio-scroll-host",
+          "transform": "none",
+          "dataset": {
+            "v-7453fbd7": "",
+            "v-5b6ae1aa": "",
+            "im": "board-lite-canvas",
+            "liCardCount": "24"
+          }
+        },
+        "litePixels": {
+          "sampled": 63111,
+          "nonzero": 3298,
+          "opaque": 3297,
+          "samples": [
+            [
+              0,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              7,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              14,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              21,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              28,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              35,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              42,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              49,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              56,
+              0,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              0,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              7,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              14,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              21,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              28,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              35,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              42,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              49,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              56,
+              7,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              0,
+              14,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              7,
+              14,
+              255,
+              255,
+              255,
+              255
+            ]
+          ],
+          "step": 7
+        },
+        "allCanvases": 1,
+        "links": [],
+        "groups": {},
+        "imgs": [
+          {
+            "src": "http://tauri.localhost/assets/qio-orbit-logo-DR0Cj6DL.png",
+            "complete": true,
+            "naturalWidth": 640,
+            "naturalHeight": 478,
+            "rect": {
+              "x": 55,
+              "y": 47,
+              "w": 40.1640625,
+              "h": 30
+            }
+          }
+        ],
+        "bodyText": "默认话题\n互动模式\n\n已保存\n\n受限模式\n＋\n添加\n提交给 QIO\nEnter 发送 · Shift+Enter 换行",
+        "htmlNodes": 174
+      },
+      "canvasOpTally": {
+        "board-lite-canvas:font=": 1865,
+        "board-lite-canvas:fillStyle=": 125,
+        "board-lite-canvas:fill": 48,
+        "board-lite-canvas:globalAlpha=": 77,
+        "board-lite-canvas:fillText": 3,
+        "board-lite-canvas:fillRect": 74
+      },
+      "canvasRecordsSample": [
+        {
+          "t": 1123.8999999985099,
+          "op": "fillText",
+          "args": [
+            "关键标题",
+            12,
+            12,
+            76
+          ],
+          "world": [
+            26,
+            21
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1123.8999999985099,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.65,
+            76,
+            9.5
+          ],
+          "world": [
+            45,
+            26.7
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1124,
+          "op": "fillRect",
+          "args": [
+            12,
+            43.885000000000005,
+            203,
+            4.93
+          ],
+          "world": [
+            76.75,
+            38.175000000000004
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1124,
+          "op": "fillRect",
+          "args": [
+            12,
+            68.535,
+            188.5,
+            4.93
+          ],
+          "world": [
+            73.125,
+            50.5
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1124.1000000014901,
+          "op": "fillText",
+          "args": [
+            "第二小节",
+            12,
+            86.95,
+            64
+          ],
+          "world": [
+            26,
+            58.475
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1124.1000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            92.55,
+            64,
+            8
+          ],
+          "world": [
+            42,
+            63.275
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1124.1000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            137.55078125,
+            5.75
+          ],
+          "world": [
+            60.3876953125,
+            79.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1126.3000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            211.75,
+            25.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1126.3000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            190,
+            37.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1126.3000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            191.5244140625,
+            79.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1126.7000000029802,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            346.75,
+            25.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1126.7000000029802,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            325,
+            37.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1126.7000000029802,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            326.5244140625,
+            79.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1127,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            481.75,
+            25.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1127,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            460,
+            37.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1127,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            461.5244140625,
+            79.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1127.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            616.75,
+            25.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1127.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            595,
+            37.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1127.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            596.5244140625,
+            79.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1127.7000000029802,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            751.75,
+            25.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1127.7000000029802,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            730,
+            37.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1127.7000000029802,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            731.5244140625,
+            79.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1129,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            886.75,
+            25.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1129,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            865,
+            37.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1129,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            866.5244140625,
+            79.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1129.3999999985099,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            1021.75,
+            25.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1129.3999999985099,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            1000,
+            37.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1129.3999999985099,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            1001.5244140625,
+            79.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1129.7000000029802,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            76.75,
+            110.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1129.7000000029802,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            55,
+            122.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1129.7000000029802,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            56.5244140625,
+            164.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1130,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            211.75,
+            110.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1130,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            190,
+            122.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1130.1000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            191.5244140625,
+            164.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1130.3999999985099,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            346.75,
+            110.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1130.3999999985099,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            325,
+            122.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1130.3999999985099,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            326.5244140625,
+            164.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1130.8999999985099,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            481.75,
+            110.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1130.8999999985099,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            460,
+            122.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1130.8999999985099,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            461.5244140625,
+            164.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1131.1000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            616.75,
+            110.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1131.1000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            595,
+            122.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1131.1000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            596.5244140625,
+            164.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1131.3000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            751.75,
+            110.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1131.3000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            730,
+            122.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1131.3000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            731.5244140625,
+            164.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1131.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            886.75,
+            110.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1131.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            865,
+            122.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1131.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            866.5244140625,
+            164.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1131.8000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            1021.75,
+            110.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1131.8000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            1000,
+            122.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1131.8000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            1001.5244140625,
+            164.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1132.1000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            76.75,
+            195.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1132.1000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            55,
+            207.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1132.1000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            56.5244140625,
+            249.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1132.3000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            211.75,
+            195.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1132.3999999985099,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            190,
+            207.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1132.3999999985099,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            191.5244140625,
+            249.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1133.6000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            217.5,
+            4.93
+          ],
+          "world": [
+            -29.625,
+            -24.65
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1133.6000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            216.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            -53.4755859375,
+            74.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1135.3000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            174,
+            4.93
+          ],
+          "world": [
+            789.5,
+            70.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1135.3000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            152.13671875,
+            4.93
+          ],
+          "world": [
+            784.0341796875,
+            82.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1135.3999999985099,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            776.5244140625,
+            124.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1136.2000000029802,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            73.78857421875,
+            4.93
+          ],
+          "world": [
+            744.9471435546875,
+            70.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1136.2000000029802,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            755.5,
+            82.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1136.2000000029802,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            757.0244140625,
+            124.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1137.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            1,
+            4.93
+          ],
+          "world": [
+            21.25,
+            30.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1137.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            1,
+            4.93
+          ],
+          "world": [
+            21.25,
+            42.675
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1137.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            76.5,
+            1,
+            5.75
+          ],
+          "world": [
+            21.25,
+            59.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1138.3000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            29,
+            4.93
+          ],
+          "world": [
+            33.25,
+            85.35
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1138.3000000044703,
+          "op": "fillRect",
+          "args": [
+            12,
+            76.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            56.5244140625,
+            114.6875
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1145.6000000014901,
+          "op": "fillText",
+          "args": [
+            "长文标题",
+            12,
+            12,
+            76
+          ],
+          "world": [
+            156,
+            81
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1145.6000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.65,
+            76,
+            9.5
+          ],
+          "world": [
+            175,
+            86.7
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1145.6000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            43.885000000000005,
+            203,
+            4.93
+          ],
+          "world": [
+            206.75,
+            98.17500000000001
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1145.6000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            68.535,
+            210.257080078125,
+            4.93
+          ],
+          "world": [
+            208.56427001953125,
+            110.5
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1145.6000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            93.185,
+            104.23291015625,
+            4.93
+          ],
+          "world": [
+            182.0582275390625,
+            122.825
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 1145.6000000014901,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            186.5244140625,
+            139.6875
+          ],
+          "canvas": "board-lite-canvas"
+        }
+      ],
+      "canvasFillTextsSample": [
+        "关键标题",
+        "第二小节",
+        "长文标题"
+      ],
+      "errors": []
+    },
+    {
+      "scenario": "grid@viewall",
+      "screenshot": "docs\\performance\\phase3b-data\\visual\\e-webview2-run2\\grid@viewall-webview2.png",
+      "classification": {
+        "legacyFullMode": false,
+        "totalCards": 27,
+        "expectedVisibleCards": 27,
+        "expectedVisibleIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0021",
+          "c0022",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0026",
+          "c0027",
+          "c0028"
+        ],
+        "actualVisibleCards": 27,
+        "actualVisibleIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0021",
+          "c0022",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0026",
+          "c0027",
+          "c0028"
+        ],
+        "actualDomIds": [],
+        "fullMountedCards": 0,
+        "fullMountedIds": [],
+        "expectedBufferedCards": 27,
+        "expectedBufferedIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0021",
+          "c0022",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0026",
+          "c0027",
+          "c0028"
+        ],
+        "bufferedCards": 27,
+        "bufferedObservedCards": 26,
+        "bufferedObservedIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0021",
+          "c0022",
+          "c0023",
+          "c0024",
+          "c0026",
+          "c0027",
+          "c0028"
+        ],
+        "lightweightPaintedCards": 26,
+        "lightweightPaintedIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0021",
+          "c0022",
+          "c0023",
+          "c0024",
+          "c0026",
+          "c0027",
+          "c0028"
+        ],
+        "lightweightPaintedVisibleCards": 26,
+        "canvasAttribution": {
+          "c0001": {
+            "count": 9,
+            "ops": {
+              "fillText": 2,
+              "fillRect": 7
+            }
+          },
+          "c0027": {
+            "count": 5,
+            "ops": {
+              "fillRect": 5
+            }
+          },
+          "c0002": {
+            "count": 4,
+            "ops": {
+              "fillRect": 4
+            }
+          },
+          "c0003": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0004": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0005": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0006": {
+            "count": 2,
+            "ops": {
+              "fillRect": 2
+            }
+          },
+          "c0024": {
+            "count": 2,
+            "ops": {
+              "fillRect": 2
+            }
+          },
+          "c0007": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0008": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0009": {
+            "count": 1,
+            "ops": {
+              "fillRect": 1
+            }
+          },
+          "c0010": {
+            "count": 6,
+            "ops": {
+              "fillRect": 6
+            }
+          },
+          "c0011": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0012": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0013": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0023": {
+            "count": 7,
+            "ops": {
+              "fillRect": 7
+            }
+          },
+          "c0014": {
+            "count": 1,
+            "ops": {
+              "fillRect": 1
+            }
+          },
+          "c0015": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0016": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0017": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0018": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0019": {
+            "count": 2,
+            "ops": {
+              "fillRect": 2
+            }
+          },
+          "c0021": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0022": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0026": {
+            "count": 3,
+            "ops": {
+              "fillRect": 3
+            }
+          },
+          "c0028": {
+            "count": 2,
+            "ops": {
+              "fillText": 1,
+              "fillRect": 1
+            }
+          }
+        },
+        "pixelEvidence": {},
+        "canvasPixelUnsupportedVisibleIds": [],
+        "canvasPixelSupportedVisibleIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0021",
+          "c0022",
+          "c0023",
+          "c0024",
+          "c0026",
+          "c0027",
+          "c0028"
+        ],
+        "pixelSupportedVisibleIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0021",
+          "c0022",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0026",
+          "c0027",
+          "c0028"
+        ],
+        "liteCanvasPresent": true,
+        "litePixels": {
+          "sampled": 63111,
+          "nonzero": 310,
+          "opaque": 267,
+          "samples": [
+            [
+              469,
+              98,
+              165,
+              165,
+              163,
+              255
+            ],
+            [
+              476,
+              98,
+              152,
+              152,
+              150,
+              255
+            ],
+            [
+              483,
+              98,
+              152,
+              152,
+              150,
+              255
+            ],
+            [
+              490,
+              98,
+              152,
+              152,
+              150,
+              255
+            ],
+            [
+              497,
+              98,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              469,
+              105,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              476,
+              105,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              483,
+              105,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              490,
+              105,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              497,
+              105,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              469,
+              112,
+              212,
+              211,
+              209,
+              255
+            ],
+            [
+              476,
+              112,
+              212,
+              211,
+              209,
+              255
+            ],
+            [
+              483,
+              112,
+              212,
+              211,
+              209,
+              255
+            ],
+            [
+              490,
+              112,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              497,
+              112,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              714,
+              329,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              721,
+              329,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              728,
+              329,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              735,
+              329,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              742,
+              329,
+              255,
+              255,
+              255,
+              255
+            ]
+          ],
+          "step": 7
+        },
+        "liteGeometry": {
+          "x": 28,
+          "y": 98,
+          "w": 1144,
+          "h": 674,
+          "width": 2288,
+          "height": 1348,
+          "dpr": 2,
+          "pointerEvents": "none",
+          "ariaHidden": "true",
+          "position": "absolute",
+          "style": "width: 1144px; height: 674px;",
+          "parent": "board-viewport qio-scroll-host",
+          "transform": "none",
+          "dataset": {
+            "v-7453fbd7": "",
+            "v-5b6ae1aa": "",
+            "im": "board-lite-canvas",
+            "liCardCount": "27"
+          }
+        },
+        "litePaintedEvidence": true,
+        "liteHasTextCall": true,
+        "liteHasFillCall": true,
+        "missingVisibleCards": [],
+        "subpixelExpectedIds": [],
+        "duplicateVisibleCards": [],
+        "domIdsNotExpected": [],
+        "expectedBufferedNotDom": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0021",
+          "c0022",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0026",
+          "c0027",
+          "c0028"
+        ],
+        "duplicateAll": [],
+        "canvasCount": 1,
+        "linkIds": [],
+        "groupIds": [],
+        "images": 1,
+        "readyImages": 1
+      },
+      "expected": {
+        "visible": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0021",
+          "c0022",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0026",
+          "c0027",
+          "c0028"
+        ],
+        "bufferedCardIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0021",
+          "c0022",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0026",
+          "c0027",
+          "c0028"
+        ],
+        "fullCardIds": [],
+        "lightweightCardIds": [
+          "c0001",
+          "c0002",
+          "c0003",
+          "c0004",
+          "c0005",
+          "c0006",
+          "c0007",
+          "c0008",
+          "c0009",
+          "c0010",
+          "c0011",
+          "c0012",
+          "c0013",
+          "c0014",
+          "c0015",
+          "c0016",
+          "c0017",
+          "c0018",
+          "c0019",
+          "c0021",
+          "c0022",
+          "c0023",
+          "c0024",
+          "c0025",
+          "c0026",
+          "c0027",
+          "c0028"
+        ],
+        "visibleGroupIds": [],
+        "pinnedCardIds": [],
+        "bufferedGroupIds": [],
+        "worldView": {
+          "x": -5541.357197477306,
+          "y": -2526.8282341896256,
+          "w": 17322.70349255381,
+          "h": 10205.858526207403
+        }
+      },
+      "dataLoss": {
+        "originalCounts": {
+          "cards": 27,
+          "groups": 0,
+          "links": 0
+        },
+        "currentCounts": {
+          "cards": 27,
+          "groups": 0,
+          "links": 0
+        },
+        "orderPreserved": true,
+        "missingIds": [],
+        "addedIds": [],
+        "fieldDiffs": [],
+        "fieldDiffCount": 0,
+        "savedWrites": 0,
+        "savePayloadIssues": [],
+        "dataLoss": false
+      },
+      "dom": {
+        "hash": "#/interactive",
+        "href": "http://tauri.localhost/#/interactive",
+        "title": "QIO",
+        "inner": [
+          1200,
+          800
+        ],
+        "dpr": 2,
+        "vp": {
+          "x": 28,
+          "y": 98,
+          "w": 1144,
+          "h": 674
+        },
+        "surface": {
+          "x": 393.9537658691406,
+          "y": 264.8728332519531,
+          "w": 0,
+          "h": 0,
+          "transform": "matrix(0.0660405, 0, 0, 0.0660405, 365.954, 166.873)"
+        },
+        "domIds": [],
+        "domFreq": {},
+        "frames": {},
+        "lite": {
+          "x": 28,
+          "y": 98,
+          "w": 1144,
+          "h": 674,
+          "width": 2288,
+          "height": 1348,
+          "dpr": 2,
+          "pointerEvents": "none",
+          "ariaHidden": "true",
+          "position": "absolute",
+          "style": "width: 1144px; height: 674px;",
+          "parent": "board-viewport qio-scroll-host",
+          "transform": "none",
+          "dataset": {
+            "v-7453fbd7": "",
+            "v-5b6ae1aa": "",
+            "im": "board-lite-canvas",
+            "liCardCount": "27"
+          }
+        },
+        "litePixels": {
+          "sampled": 63111,
+          "nonzero": 310,
+          "opaque": 267,
+          "samples": [
+            [
+              469,
+              98,
+              165,
+              165,
+              163,
+              255
+            ],
+            [
+              476,
+              98,
+              152,
+              152,
+              150,
+              255
+            ],
+            [
+              483,
+              98,
+              152,
+              152,
+              150,
+              255
+            ],
+            [
+              490,
+              98,
+              152,
+              152,
+              150,
+              255
+            ],
+            [
+              497,
+              98,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              469,
+              105,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              476,
+              105,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              483,
+              105,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              490,
+              105,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              497,
+              105,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              469,
+              112,
+              212,
+              211,
+              209,
+              255
+            ],
+            [
+              476,
+              112,
+              212,
+              211,
+              209,
+              255
+            ],
+            [
+              483,
+              112,
+              212,
+              211,
+              209,
+              255
+            ],
+            [
+              490,
+              112,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              497,
+              112,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              714,
+              329,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              721,
+              329,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              728,
+              329,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              735,
+              329,
+              255,
+              255,
+              255,
+              255
+            ],
+            [
+              742,
+              329,
+              255,
+              255,
+              255,
+              255
+            ]
+          ],
+          "step": 7
+        },
+        "allCanvases": 1,
+        "links": [],
+        "groups": {},
+        "imgs": [
+          {
+            "src": "http://tauri.localhost/assets/qio-orbit-logo-DR0Cj6DL.png",
+            "complete": true,
+            "naturalWidth": 640,
+            "naturalHeight": 478,
+            "rect": {
+              "x": 55,
+              "y": 47,
+              "w": 40.1640625,
+              "h": 30
+            }
+          }
+        ],
+        "bodyText": "默认话题\n互动模式\n\n已保存\n\n受限模式\n\n已把全部内容放进当前可用区域（只改查看位置，不改卡片）。\n关闭\n\n＋\n添加\n提交给 QIO\n查看全部：把板面上的内容放进当前可用区域",
+        "htmlNodes": 177
+      },
+      "canvasOpTally": {
+        "board-lite-canvas:font=": 1926,
+        "board-lite-canvas:fillStyle=": 140,
+        "board-lite-canvas:fill": 54,
+        "board-lite-canvas:globalAlpha=": 86,
+        "board-lite-canvas:fillText": 3,
+        "board-lite-canvas:fillRect": 83
+      },
+      "canvasRecordsSample": [
+        {
+          "t": 4523,
+          "op": "fillText",
+          "args": [
+            "关键标题",
+            12,
+            12,
+            76
+          ],
+          "world": [
+            738.775739967823,
+            339.29306545853615
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.65,
+            76,
+            9.5
+          ],
+          "world": [
+            743.7948152124882,
+            340.7987880319357
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523,
+          "op": "fillRect",
+          "args": [
+            12,
+            43.885000000000005,
+            203,
+            4.93
+          ],
+          "world": [
+            752.1819541081786,
+            343.83004531785843
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523,
+          "op": "fillRect",
+          "args": [
+            12,
+            68.535,
+            188.5,
+            4.93
+          ],
+          "world": [
+            751.2243673838675,
+            347.08584018051624
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523,
+          "op": "fillText",
+          "args": [
+            "第二小节",
+            12,
+            86.95,
+            64
+          ],
+          "world": [
+            738.775739967823,
+            349.1925309740007
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523,
+          "op": "fillRect",
+          "args": [
+            12,
+            92.55,
+            64,
+            8
+          ],
+          "world": [
+            743.002329647541,
+            350.4605078779161
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            137.55078125,
+            5.75
+          ],
+          "world": [
+            747.8596573501418,
+            354.79606432281435
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.39999999851,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            787.8438045307994,
+            340.4421695277095
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.39999999851,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            782.0982841849327,
+            343.69796439036725
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.39999999851,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            782.5009762314439,
+            354.79606432281435
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.5999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            823.5056549534202,
+            340.4421695277095
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.5999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            817.7601346075535,
+            343.69796439036725
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.5999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            818.1628266540647,
+            354.79606432281435
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.69999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            859.1675053760409,
+            340.4421695277095
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.69999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            853.4219850301743,
+            343.69796439036725
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.69999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            853.8246770766855,
+            354.79606432281435
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.79999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            894.8293557986617,
+            340.4421695277095
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.79999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            889.083835452795,
+            343.69796439036725
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.79999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            889.4865274993062,
+            354.79606432281435
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.89999999851,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            930.4912062212825,
+            340.4421695277095
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.89999999851,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            924.7456858754158,
+            343.69796439036725
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4523.89999999851,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            925.148377921927,
+            354.79606432281435
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            966.1530566439033,
+            340.4421695277095
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            960.4075362980366,
+            343.69796439036725
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            960.8102283445478,
+            354.79606432281435
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            1001.814907066524,
+            340.4421695277095
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            996.0693867206573,
+            343.69796439036725
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            996.4720787671686,
+            354.79606432281435
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.0999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            752.1819541081786,
+            362.89592720121146
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.0999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            746.4364337623119,
+            366.1517220638692
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.0999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            746.8391258088232,
+            377.2498219963163
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.19999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            787.8438045307994,
+            362.89592720121146
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.19999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            782.0982841849327,
+            366.1517220638692
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.19999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            782.5009762314439,
+            377.2498219963163
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.19999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            823.5056549534202,
+            362.89592720121146
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.19999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            817.7601346075535,
+            366.1517220638692
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.19999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            818.1628266540647,
+            377.2498219963163
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.29999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            859.1675053760409,
+            362.89592720121146
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.29999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            853.4219850301743,
+            366.1517220638692
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.29999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            853.8246770766855,
+            377.2498219963163
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            894.8293557986617,
+            362.89592720121146
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            889.083835452795,
+            366.1517220638692
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            889.4865274993062,
+            377.2498219963163
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            930.4912062212825,
+            362.89592720121146
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            924.7456858754158,
+            366.1517220638692
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.5,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            925.148377921927,
+            377.2498219963163
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.5999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            966.1530566439033,
+            362.89592720121146
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.5999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            960.4075362980366,
+            366.1517220638692
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.5999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            960.8102283445478,
+            377.2498219963163
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.69999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            1001.814907066524,
+            362.89592720121146
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.69999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            996.0693867206573,
+            366.1517220638692
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.69999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            996.4720787671686,
+            377.2498219963163
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.69999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            752.1819541081786,
+            385.34968487471343
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.69999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            746.4364337623119,
+            388.6054797373712
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.69999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            746.8391258088232,
+            399.7035796698183
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.79999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            787.8438045307994,
+            385.34968487471343
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.79999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            782.0982841849327,
+            388.6054797373712
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.79999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            782.5009762314439,
+            399.7035796698183
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.89999999851,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            217.5,
+            4.93
+          ],
+          "world": [
+            724.0817367844284,
+            327.2340767785907
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4524.89999999851,
+          "op": "fillRect",
+          "args": [
+            12,
+            216.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            717.7813217607618,
+            353.47525504790246
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4525.29999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            482.736862026155,
+            98.73407221883535
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4525.29999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            29,
+            4.93
+          ],
+          "world": [
+            471.24582133442163,
+            101.98986708149314
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4525.29999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            477.39403372679953,
+            113.08796701394022
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4525.39999999851,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            203,
+            4.93
+          ],
+          "world": [
+            1803.5461369380355,
+            732.722524176538
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4525.39999999851,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            29,
+            4.93
+          ],
+          "world": [
+            1792.0550962463021,
+            735.9783190391958
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4525.39999999851,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            1798.20330863868,
+            747.0764189716429
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4525.5999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            174,
+            4.93
+          ],
+          "world": [
+            940.4633162468672,
+            352.3294530019164
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4525.5999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            152.13671875,
+            4.93
+          ],
+          "world": [
+            939.0194550141168,
+            355.58524786457417
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4525.5999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            937.035661396134,
+            366.68334779702127
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4525.79999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            73.78857421875,
+            4.93
+          ],
+          "world": [
+            928.6941510435099,
+            352.3294530019164
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4525.79999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            116,
+            4.93
+          ],
+          "world": [
+            931.4818131774664,
+            355.58524786457417
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4525.79999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            931.8845052239776,
+            366.68334779702127
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4526,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            1,
+            4.93
+          ],
+          "world": [
+            737.5209711566567,
+            341.7629788026214
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4526,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            1,
+            4.93
+          ],
+          "world": [
+            737.5209711566567,
+            345.0187736652791
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4526,
+          "op": "fillRect",
+          "args": [
+            12,
+            76.5,
+            1,
+            5.75
+          ],
+          "world": [
+            737.5209711566567,
+            349.5128272231668
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4526.5999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            174,
+            4.93
+          ],
+          "world": [
+            1405.388181015849,
+            996.884379158914
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4526.5999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            42.885,
+            29,
+            4.93
+          ],
+          "world": [
+            1395.812313772738,
+            1000.1401740215719
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4526.5999999940395,
+          "op": "fillRect",
+          "args": [
+            12,
+            96.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            1401.9605261651159,
+            1007.2758461292833
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4526.69999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.235,
+            29,
+            4.93
+          ],
+          "world": [
+            740.6909134164453,
+            356.29188082665206
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4526.69999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            76.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            746.8391258088232,
+            364.0417292471975
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4529.19999999553,
+          "op": "fillText",
+          "args": [
+            "长文标题",
+            12,
+            12,
+            76
+          ],
+          "world": [
+            773.1167811155319,
+            355.1427767574787
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4529.19999999553,
+          "op": "fillRect",
+          "args": [
+            12,
+            18.65,
+            76,
+            9.5
+          ],
+          "world": [
+            778.1358563601971,
+            356.6484993308783
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4529.29999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            43.885000000000005,
+            203,
+            4.93
+          ],
+          "world": [
+            786.5229952558875,
+            359.679756616801
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4529.29999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            68.535,
+            210.257080078125,
+            4.93
+          ],
+          "world": [
+            787.0022561896858,
+            362.9355514794588
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4529.29999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            93.185,
+            104.23291015625,
+            4.93
+          ],
+          "world": [
+            780.0003708398035,
+            366.1913463421166
+          ],
+          "canvas": "board-lite-canvas"
+        },
+        {
+          "t": 4529.29999999702,
+          "op": "fillRect",
+          "args": [
+            12,
+            126.5,
+            122.09765625,
+            5.75
+          ],
+          "world": [
+            781.180166956532,
+            370.6457756217569
+          ],
+          "canvas": "board-lite-canvas"
+        }
+      ],
+      "canvasFillTextsSample": [
+        "关键标题",
+        "第二小节",
+        "长文标题"
+      ],
+      "errors": []
+    }
+  ],
+  "errors": []
+}
