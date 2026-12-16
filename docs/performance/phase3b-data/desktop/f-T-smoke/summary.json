@@ -1,0 +1,96 @@
+{
+  "kind": "windows-tauri-release-webview2",
+  "at": "2026-12-17T03:50:16.528+08:00",
+  "exe": {
+    "ok": true,
+    "path": ".evidence\\phase3b-f\\runtime\\native-T-copy\\qio-T.exe",
+    "bytes": 24991744,
+    "actualSha256": "e16217b345e6447f9c5f837e9e7671867bf6b4059e7204642d741a9234cde322",
+    "expectedSha256": "e16217b345e6447f9c5f837e9e7671867bf6b4059e7204642d741a9234cde322"
+  },
+  "isTauriRelease": true,
+  "backendInfo": {
+    "port": 59844,
+    "tokenPresent": true
+  },
+  "health": {
+    "status": "ok",
+    "db": true
+  },
+  "onboardingAfterSeed": {
+    "done": true,
+    "has_credential": false,
+    "has_name": true,
+    "has_content": true,
+    "wizard_seen": true,
+    "welcome_version": "0.3.8",
+    "app_version": "0.3.8",
+    "show_wizard": false,
+    "hint_dismissed": true,
+    "required_setup_complete": true,
+    "can_skip_credential": true
+  },
+  "webviewUserDataDir": "D:\\qio-dev\\worktrees\\qio-p3b-f\\.evidence\\phase3b-f\\desktop-T-smoke2\\webview\\EBWebView",
+  "webviewCmdline": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\159.0.4402.55\\msedgewebview2.exe --embedded-browser-webview=1 --webview-exe-name=qio-T.exe --webview-exe-version=0.3.8 --user-data-dir=D:\\qio-dev\\worktrees\\qio-p3b-f\\.evidence\\phase3b-f\\desktop-T-smoke2\\webview\\EBWebView --noerrdialogs --embedded-browser-webview-dpi-awareness=2 --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-allow-origins=* --remote-debugging-port=59843 --lang=zh-CN --mojo-named-platform-channel-pipe=25280.17812.4241417213806992743 /pfhostedapp:1a71b8152860a6a15aa580d02a2a2e4955a064d9",
+  "activeBoardId": "tb_9f6d301fbbd848d8",
+  "seeded": {
+    "sameSemantic": false,
+    "seqBefore": 0,
+    "seqAfter": 1
+  },
+  "accounting": {
+    "total": 100,
+    "expectedVisible": 20,
+    "actualVisible": 20,
+    "fullMounted": 20,
+    "lightweightPainted": 0,
+    "buffered": 0,
+    "missing": [],
+    "duplicateCount": 0,
+    "coverageComplete": true,
+    "disjoint": true
+  },
+  "screenshot": {
+    "path": ".evidence\\phase3b-f\\desktop-T-smoke2\\desktop-qio-T-smoke.png",
+    "bytes": 210173,
+    "sha256": "ed9251ac58be3ad251bb2b93652d77348c04ef04e34160561f017ae75df491de"
+  },
+  "pageErrors": [],
+  "heap": {
+    "usedSize": 13134112,
+    "totalSize": 28459008,
+    "embedderHeapUsedSize": 7845832,
+    "backingStorageSize": 2707243
+  },
+  "domCounters": {
+    "documents": 1,
+    "nodes": 1287,
+    "jsEventListeners": 630
+  },
+  "processCategories": {
+    "qio_main": {
+      "count": 1,
+      "rss": 47616000,
+      "private": 23465984
+    },
+    "webview2": {
+      "count": 6,
+      "rss": 678408192,
+      "private": 445464576
+    },
+    "backend": {
+      "count": 2,
+      "rss": 290820096,
+      "private": 760512512
+    },
+    "other": {
+      "count": 1,
+      "rss": 7565312,
+      "private": 1261568
+    }
+  },
+  "modelPackStatus": "ok (verified qio.log; no download lines)",
+  "isolationNotes": [
+    "own copied exe; absolute QIO_DATA_DIR; WEBVIEW2_USER_DATA_FOLDER verified cmdline own path; default profile mtime unchanged; local model cache prepopulated correct fingerprint; bundled models removed from copy"
+  ]
+}

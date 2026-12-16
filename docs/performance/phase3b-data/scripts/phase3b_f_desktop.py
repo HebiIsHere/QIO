@@ -126,7 +126,7 @@ class TauriSession:
             for p in psutil.Process(self.proc.pid).children(recursive=True):
                 if p.name().lower()=="msedgewebview2.exe":
                     cmd=" ".join(p.cmdline())
-                    if "--embedded-browser-webview=1" in cmd and "--webview-exe-name=qio-B.exe" in cmd: return cmd
+                    if "--embedded-browser-webview=1" in cmd and ("--webview-exe-name=%s"%self.exe.name) in cmd: return cmd
         except Exception: pass
         return None
     def snapshot(self): return self.page.evaluate((HERE/"phase3b_f_observer_snapshot.js").read_text(encoding="utf-8"))
@@ -183,9 +183,9 @@ def main():
         view=ds["initialView"]
         sess.page.evaluate("(a)=>{for(const k of a.keys)localStorage.setItem('qio-board-view:'+k,JSON.stringify(a.view));localStorage.setItem('qio-board-hint-seen','1');}",{"keys":[bid,"board_default"],"view":view})
         sess.page.reload(wait_until="load",timeout=30000); sess.page.wait_for_function("()=>!!document.querySelector('.board-surface')",timeout=30000); sess.page.wait_for_timeout(1200)
-        snap=sess.snapshot(); meta["snapshot"]=snap; meta["screenshot"]=sess.screenshot(a.out/"desktop-B-smoke.png"); meta["pageErrors"]=sess.page_errors; meta["metrics"]=sess.metrics(); meta["heap"]=sess.heap(); meta["domCounters"]=sess.dom(); meta["processes"]=process_snapshot(sess.proc.pid)
+        snap=sess.snapshot(); meta["snapshot"]=snap; meta["screenshot"]=sess.screenshot(a.out/("desktop-%s-smoke.png"%sess.exe.stem)); meta["pageErrors"]=sess.page_errors; meta["metrics"]=sess.metrics(); meta["heap"]=sess.heap(); meta["domCounters"]=sess.dom(); meta["processes"]=process_snapshot(sess.proc.pid)
         wv=CORE.world_view(snap["viewport"]["w"],snap["viewport"]["h"],snap["transform"]); acc=CORE.evaluate_render_accounting(ds["cards"],wv,[x["id"] for x in snap.get("fullCards",[])],[],[])
-        meta["accounting"]=acc; meta["ok"]=bool(snap.get("ok") and len(snap.get("fullCards",[]))==100 and acc["expectedVisible"]==20 and not acc["missing"] and not sess.page_errors)
+        meta["accounting"]=acc; meta["ok"]=bool(snap.get("ok") and acc["coverageComplete"] and acc["actualVisible"]==acc["expectedVisible"] and not acc["missing"] and acc["duplicateCount"]==0 and not sess.page_errors)
         (a.out/"desktop-B-smoke.json").write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding="utf-8")
         print(json.dumps({"ok":meta["ok"],"exe":ver["actualSha256"],"cards":len(snap.get("fullCards",[])),"expectedVisible":acc["expectedVisible"],"fullMounted":acc["fullMounted"],"transform":snap.get("transform"),"viewport":snap.get("viewport"),"screenshot":meta["screenshot"],"pageErrors":sess.page_errors,"processes":{k:v["count"] for k,v in meta["processes"]["categories"].items()}},ensure_ascii=False),flush=True)
     finally:
