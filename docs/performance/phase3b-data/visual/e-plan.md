@@ -41,3 +41,9 @@
 
 ## 状态
 - 2026-12-17：已写行为验收 tests 和本计划；等待 Lead 集成 T，再按其可用 SHA/制品运行并填报告。
+## 追加交付（2026-12-17）
+- `frontend/src/composables/__tests__/phase3b-e-composables.test.ts`：useBoardRenderPlan 同步响应/切板清 tier/bufferedGroupIds/清理；useBoardViewportSize 初次量、rAF 合并、visibility/DPR/element ref、滚轮不测量、dispose 清理。
+- `frontend/src/components/interactive/__tests__/phase3b-e-lite-layer.test.ts`：BoardLiteLayer 单 canvas/aria-hidden/pointer-events、只画 lightweight 不画 full、真实文字 Canvas 记录、rAF 合并、卸载退订与取消、绘制抛错不崩。
+- `scripts/phase3b_e_visual.py`：真实生产 dist 的 Edge/Chromium 浏览器验收（隔离 /api fixture、真实截图、PIL 像素统计、Canvas2D 调用记录、DOM 矩形、独立 expected、data-loss、B/T 像素 diff）；证据等级明确为 browser-edge-headless，不是 WebView2。
+- `scripts/phase3b_e_webview2.py`：真实 Tauri Release+WebView2 CDP 附着验收（需 Lead 提供运行中的 exe/CDP 端口；用 Tauri IPC backend_info 的临时 token 在内存中 seed 隔离板，截图/Canvas/DOM/后端回读数据丢失检查）。
+- 基线 B 冒烟（`visual/e-smoke-b`，仅校准 harness）：B 无 LiteLayer，legacyFullMode=true，28/28 全量挂载，Canvas 0；expectedVisible=16，DOM 可见 17（含部分进入/边界差异），missing=0，dataLoss=false。B 结果不作为 T 失败。
