@@ -97,12 +97,13 @@ def observe(bp,ds,view,shot_path=None,do_heap=True):
     wv=CORE.world_view(snap["viewport"]["w"],snap["viewport"]["h"],snap["transform"])
     full_ids=[x["id"] for x in snap.get("fullCards",[])]
     # Baseline B has no lightweight canvas. For T, pixel sampling is added separately; never trust internal counters.
-    lite_ids=[]
+    lite_ids=[]; lite_evidence=None
     if snap.get("lite"):
-        # placeholder until T observer calibration; record availability and raw pixels, do not claim painted IDs from counters.
-        lite_ids=[]
+        try:
+            tr=CORE.parse_transform(snap["transform"]); lite_evidence=bp.canvas_card_sample(ds["cards"],tr,snap["viewport"]); lite_ids=lite_evidence.get("paintedIds",[])
+        except Exception as ex: lite_evidence={"error":str(ex)[:300],"paintedIds":[]}
     acc=CORE.evaluate_render_accounting(ds["cards"],wv,full_ids,lite_ids,[])
-    out={"ok":True,"snapshot":snap,"worldView":wv,"accounting":acc,"canvasSample":px,"liteAvailable":bool(snap.get("lite"))}
+    out={"ok":True,"snapshot":snap,"worldView":wv,"accounting":acc,"canvasSample":px,"liteAvailable":bool(snap.get("lite")),"liteEvidence":lite_evidence}
     if shot_path: out["screenshot"]=bp.screenshot(shot_path)
     if do_heap:
         try: bp.cdp.send("HeapProfiler.collectGarbage"); bp.cdp.send("HeapProfiler.collectGarbage")

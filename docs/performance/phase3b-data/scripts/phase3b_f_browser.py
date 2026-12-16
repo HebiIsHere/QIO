@@ -63,6 +63,7 @@ class ServedProduction:
         except Exception as ex:return json.dumps({"error":str(ex)[:200]})
     def snapshot(self): return self.page.evaluate(_j("phase3b_f_observer_snapshot.js"))
     def canvas_sample(self): return self.page.evaluate(_j("phase3b_f_observer_sample.js"),{})
+    def canvas_card_sample(self,cards,transform,viewport): return self.page.evaluate(_j("phase3b_f_observer_cards.js"),{"cards":cards,"transform":transform,"viewport":viewport})
     def screenshot(self,path=None):
         if path is None:
             path=R.EVIDENCE/"runtime"/"shots"/(datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")+".png")
