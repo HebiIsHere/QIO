@@ -92,6 +92,11 @@ def make_fixedvisible(total, visible=20, attachments=None, group_count=0, link_c
     cards.sort(key=lambda c:c["id"]); groups.sort(key=lambda g:g["id"])
     return {"name":"f-fixedvisible-%d"%total,"cards":cards,"groups":groups,"links":links,"initialView":{"x":0,"y":0,"scale":1},"expectedDataCounts":{"cards":len(cards),"groups":len(groups),"links":len(links)}}
 
+def make_density(total=1000,cols=40):
+    """Continuous 40-col grid; with board viewport 1600x900 gives 12/20/56/90/255/1000 at scales 1.8/1.4/.75/.6/.36/.14."""
+    cards=[_card(i+1,80+(i%cols)*COL,100+(i//cols)*160) for i in range(total)]
+    return {"name":"f-density-%d"%total,"cards":cards,"groups":[],"links":[],"initialView":{"x":0,"y":0,"scale":1},"expectedDataCounts":{"cards":len(cards),"groups":0,"links":0}}
+
 def state_payload(ds,board_id,seq):
     return {"boardId":board_id,"seq":int(seq),"updatedAt":STAMP,"cards":copy.deepcopy(ds["cards"]),"groups":copy.deepcopy(ds["groups"]),"links":copy.deepcopy(ds["links"]),"selection":[],"participationVersion":1}
 

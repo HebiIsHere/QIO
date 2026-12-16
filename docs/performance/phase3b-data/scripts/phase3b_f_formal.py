@@ -30,8 +30,8 @@ def prepare_active_board(be,dist,static_url,pw):
         return bid
     finally: bp.close()
 
-def open_sample(pw,dist,static_url,token,bid,view):
-    bp=B.ServedProduction(pw,dist,static_url,token,view=view,board_id=bid)
+def open_sample(pw,dist,static_url,token,bid,view,viewport=(1656,1026)):
+    bp=B.ServedProduction(pw,dist,static_url,token,viewport=viewport,view=view,board_id=bid)
     B.wait_board(bp.page,30000)
     B.wait_until(lambda: topic_state_id(bp)==bid,timeout=12000)
     bp.page.wait_for_timeout(350)
@@ -41,7 +41,7 @@ def find_card_point(bp, expected_ids):
     return bp.page.evaluate("""(ids)=>{const vp=document.querySelector('.board-viewport').getBoundingClientRect(); for(const id of ids){const e=document.querySelector('[data-im="card"][data-card-id="'+id+'"]'); if(!e)continue; const r=e.getBoundingClientRect(); const x=r.x+r.width/2,y=r.y+r.height/2; if(x<vp.left+8||x>vp.right-8||y<vp.top+8||y>vp.bottom-8)continue; const hit=document.elementFromPoint(x,y); if(hit&&hit.closest('[data-im="card"][data-card-id="'+id+'"]'))return {id,x,y,rect:{x:r.x,y:r.y,w:r.width,h:r.height}};} return null;}""",expected_ids)
 
 def find_blank_point(bp):
-    return bp.page.evaluate("""()=>{const vp=document.querySelector('.board-viewport'); const r=vp.getBoundingClientRect(); for(let y=r.bottom-100;y>r.top+20;y-=14){for(let x=r.left+40;x<r.right-40;x+=14){const e=document.elementFromPoint(x,y); if(e===vp||(e&&e.classList&&(e.classList.contains('board-viewport')||e.classList.contains('board-surface'))))return {x,y};}} return {x:r.left+r.width/2,y:r.top+r.height/2,fallback:true};}""")
+    return bp.page.evaluate("""()=>{const vp=document.querySelector('.board-viewport'); const r=vp.getBoundingClientRect(); for(let y=r.top+4;y<r.bottom-4;y+=3){for(let x=r.left+4;x<r.right-4;x+=3){const e=document.elementFromPoint(x,y); if(e===vp||(e&&e.classList&&(e.classList.contains('board-viewport')||e.classList.contains('board-surface'))))return {x,y};}} return {x:r.left+r.width/2,y:r.top+r.height/2,fallback:true};}""")
 
 def install_action_watch(bp):
     bp.page.evaluate("""()=>{const w=window.__fAction={down:null,up:null,change:null,initial:getComputedStyle(document.querySelector('.board-surface')).transform,active:true}; const d=(e)=>{if(w.down===null)w.down=performance.now();}; const u=(e)=>{if(w.down!==null&&w.up===null)w.up=performance.now();}; document.addEventListener('pointerdown',d,true); document.addEventListener('pointerup',u,true); w.cleanup=()=>{document.removeEventListener('pointerdown',d,true);document.removeEventListener('pointerup',u,true);w.active=false;};}""")
@@ -68,6 +68,10 @@ def measure_action(bp,kind,expected_ids):
         bp.page.mouse.move(target["x"],target["y"]); bp.page.wait_for_timeout(40); bp.page.mouse.down(); bp.page.wait_for_timeout(20)
         for i in range(1,9): bp.page.mouse.move(target["x"]+11.25*i,target["y"]+6.875*i); bp.page.wait_for_timeout(16)
         bp.page.mouse.up(); bp.page.wait_for_timeout(120)
+    elif kind=="viewAll":
+        target=bp.page.evaluate("()=>{const e=document.querySelector('[data-im=\"view-all\"]'); if(!e)return null; const r=e.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2};}")
+        if not target: return {"kind":kind,"valid":False,"error":"view-all button missing"}
+        bp.page.mouse.click(target["x"],target["y"]); bp.page.wait_for_timeout(450)
     elif kind=="zoom":
         bp.page.mouse.move(target["x"],target["y"]); bp.page.wait_for_timeout(60)
         for i in range(6): bp.page.mouse.wheel(0,-120); bp.page.wait_for_timeout(30)
@@ -82,11 +86,11 @@ def measure_action(bp,kind,expected_ids):
         out["afterRect"]=after; out["moved"]=bool(after and (abs(after["x"]-target["rect"]["x"])>1 or abs(after["y"]-target["rect"]["y"])>1))
     elif kind=="pan":
         out["moved"]=bool(w.get("initial")!=w.get("final"))
-    elif kind=="zoom":
+    elif kind in ("zoom","viewAll"):
         try:
             s0=CORE.parse_transform(w["initial"])["scale"]; s1=CORE.parse_transform(w["final"])["scale"]; out["scaleBefore"]=s0; out["scaleAfter"]=s1; out["moved"]=abs(s1-s0)>0.005
         except Exception as ex: out["moved"]=False; out["parseError"]=str(ex)[:150]
-    if kind=="zoom": out["valid"]=bool(out.get("moved") and fr.get("frames",0)>0 and wall>0)
+    if kind in ("zoom","viewAll"): out["valid"]=bool(out.get("moved") and fr.get("frames",0)>0 and wall>0)
     else: out["valid"]=bool(out.get("eventMs") is not None and out.get("eventMs",0)>0 and out.get("moved") and fr.get("frames",0)>0)
     return out
 
@@ -113,30 +117,38 @@ def observe(bp,ds,view,shot_path=None,do_heap=True):
     out["failedRequests"]=[f for f in bp.failed if "ERR_ABORTED" not in f.get("error","")][:10]
     return out
 
-def scenario_specs(which):
+def scenario_specs(which,attachments=None):
     specs=[]
     if which in ("all","fixedvisible","pilot"):
         for n in ([100,250,500,1000,2000] if which!="pilot" else [100,1000]):
             specs.append({"name":"fv%d"%n,"dataset":lambda n=n: FX.make_fixedvisible(n),"view":{"x":0,"y":0,"scale":1},"actions":["dragCard","pan","zoom"]})
     if which in ("all","density"):
-        for label,scale in [("d12",1.8),("d20",1.4),("d56",.75),("d90",.6),("d255",.36),("d1000",.14)]:
-            specs.append({"name":"density1000_"+label,"dataset":lambda: FX.make_fixedvisible(1000),"view":{"x":0,"y":0,"scale":scale},"actions":["dragCard","pan","zoom"]})
+        for label,scale in [("d12",1.8),("d20",1.4),("d56",.75),("d90",.6),("d255",.36)]:
+            specs.append({"name":"density1000_"+label,"dataset":lambda: FX.make_density(1000),"view":{"x":0,"y":0,"scale":scale},"actions":["dragCard","pan","zoom"]})
+        specs.append({"name":"density1000_d1000_viewall","dataset":lambda: FX.make_density(1000),"view":{"x":0,"y":0,"scale":1},"viewAll":True,"actions":["zoom"]})
+    if which in ("all","mixed"):
+        for n in [100,250,500]:
+            specs.append({"name":"mixed%d"%n,"dataset":lambda n=n: FX.make_fixedvisible(n,mixed=True,attachments=attachments),"view":{"x":0,"y":0,"scale":1},"actions":["dragCard","pan","zoom"]})
     return specs
 
 def main():
-    ap=argparse.ArgumentParser(); ap.add_argument("--version",required=True); ap.add_argument("--dist",type=Path,required=True); ap.add_argument("--backend-src",type=Path,required=True); ap.add_argument("--out",type=Path,required=True); ap.add_argument("--rounds",type=int,default=10); ap.add_argument("--warmup",type=int,default=1); ap.add_argument("--scenarios",default="pilot"); ap.add_argument("--expected-exe-sha256",default=""); ap.add_argument("--clear-runtime",action="store_true"); a=ap.parse_args()
+    ap=argparse.ArgumentParser(); ap.add_argument("--viewport",default="1656x1026"); ap.add_argument("--version",required=True); ap.add_argument("--dist",type=Path,required=True); ap.add_argument("--backend-src",type=Path,required=True); ap.add_argument("--out",type=Path,required=True); ap.add_argument("--rounds",type=int,default=10); ap.add_argument("--warmup",type=int,default=1); ap.add_argument("--scenarios",default="pilot"); ap.add_argument("--expected-exe-sha256",default=""); ap.add_argument("--clear-runtime",action="store_true"); a=ap.parse_args()
     a.out.mkdir(parents=True,exist_ok=True); runtime=R.EVIDENCE/"runtime"; runtime.mkdir(parents=True,exist_ok=True)
     data=runtime/"formal-backend-data"
     if a.clear_runtime and data.exists() and data.resolve().is_relative_to(runtime.resolve()): shutil.rmtree(data)
     be=R.Backend(data_dir=data,port=8734); srv=R.start_fake_provider(); static=R.StaticServer(a.dist); pw=None
-    meta={"kind":"headless-production-browser-formal","version":a.version,"startedAt":R.now_iso(),"dist":str(a.dist.resolve()),"distTree":{k:CORE.tree_manifest(a.dist)[k] for k in ("count","bytes","sha256")},"backendSrc":str(a.backend_src.resolve()),"rounds":a.rounds,"warmup":a.warmup,"scenarios":a.scenarios,"isTauriRelease":False,"python":sys.version,"edge":R.EDGE,"viewport":[1600,900],"dpr":1,"timingSeparatedFromObservation":True}
+    meta={"kind":"headless-production-browser-formal","version":a.version,"startedAt":R.now_iso(),"dist":str(a.dist.resolve()),"distTree":{k:CORE.tree_manifest(a.dist)[k] for k in ("count","bytes","sha256")},"backendSrc":str(a.backend_src.resolve()),"rounds":a.rounds,"warmup":a.warmup,"scenarios":a.scenarios,"isTauriRelease":False,"python":sys.version,"edge":R.EDGE,"viewport":[int(a.viewport.split("x")[0]),int(a.viewport.split("x")[1])],"dpr":1,"timingSeparatedFromObservation":True}
     samples=[]; errors=[]
     def save():
         (a.out/"raw.json").write_text(json.dumps({"meta":meta,"samples":samples,"errors":errors},ensure_ascii=False,indent=2),encoding="utf-8")
     try:
         be.start(a.backend_src); be.seed_fake(srv.server_port); meta["health"]=be.health
+        attachments=None
+        if a.scenarios in ("all","mixed"):
+            import phase3b_f_attachments as ATT
+            attachments,upload_res=ATT.prepare(be); meta["attachments"]=attachments; meta["attachmentUpload"]={"created":len(upload_res.get("created",{})),"failed":upload_res.get("failed",{})}
         pw=sync_playwright().start(); bid=prepare_active_board(be,a.dist,static.url,pw); meta["activeBoardId"]=bid
-        specs=scenario_specs(a.scenarios)
+        specs=scenario_specs(a.scenarios,attachments)
         for spec in specs:
             ds=spec["dataset"](); view=spec["view"]
             for rep in range(a.warmup+a.rounds):
@@ -144,7 +156,10 @@ def main():
                 bp=None
                 try:
                     seeded=be.reset_board(ds,bid,view); rec["seed"]={"counts":seeded["digest"]["counts"],"sameSemantic":seeded.get("sameSemantic")}
-                    t_open=time.perf_counter(); bp=open_sample(pw,a.dist,static.url,be.token,bid,view); rec["openMs"]=round((time.perf_counter()-t_open)*1000,3)
+                    vp=tuple(int(x) for x in a.viewport.split("x"))
+                    t_open=time.perf_counter(); bp=open_sample(pw,a.dist,static.url,be.token,bid,view,viewport=vp); rec["openMs"]=round((time.perf_counter()-t_open)*1000,3)
+                    if spec.get("viewAll"):
+                        rec["setupViewAll"]=measure_action(bp,"viewAll",[]); bp.page.wait_for_timeout(250)
                     # observation before actions (separate from timing)
                     pre=observe(bp,ds,view,shot_path=(a.out/"shots"/(spec["name"]+"-r%02d-pre.png"%rep)) if rep in (0,a.warmup) else None,do_heap=False)
                     rec["pre"]=pre

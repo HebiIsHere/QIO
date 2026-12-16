@@ -132,7 +132,7 @@ class Backend:
 import urllib.parse
 
 class StaticServer:
-    def __init__(self,dist):
+    def __init__(self,dist,port=5199):
         self.dist=Path(dist).resolve()
         root=str(self.dist)
         class Handler(http.server.SimpleHTTPRequestHandler):
@@ -143,6 +143,6 @@ class StaticServer:
                 if self.path.startswith("/api/"): self.send_error(404,"not found in production static dist")
                 else: super().do_GET()
             def do_PUT(self): self.send_error(404,"not found in production static dist")
-        self.srv=http.server.ThreadingHTTPServer(("127.0.0.1",5199),Handler); self.url="http://127.0.0.1:5199"
+        self.srv=http.server.ThreadingHTTPServer(("127.0.0.1",port),Handler); self.url="http://127.0.0.1:%d"%self.srv.server_port
         self.thread=threading.Thread(target=self.srv.serve_forever,daemon=True); self.thread.start()
     def stop(self): self.srv.shutdown(); self.srv.server_close()

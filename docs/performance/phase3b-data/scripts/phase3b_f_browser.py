@@ -31,7 +31,7 @@ class ServedProduction:
         self.page.add_init_script(_j("phase3b_f_observer_init.js").replace('"__TOKEN__"',json.dumps(token)))
         if view is not None:
             for key_bid in dict.fromkeys([board_id, "board_default"]):
-                self.page.add_init_script("try { if (location.origin === 'http://127.0.0.1:5199') { localStorage.setItem('qio-board-view:' + %s, %s); localStorage.setItem('qio-board-hint-seen', '1'); } } catch(e) {}" % (json.dumps(key_bid), json.dumps(json.dumps(view))))
+                self.page.add_init_script("try { localStorage.setItem('qio-board-view:' + %s, %s); localStorage.setItem('qio-board-hint-seen', '1'); } catch(e) {}" % (json.dumps(key_bid), json.dumps(json.dumps(view))))
         self.url=url; self.page.goto(url+"/#/interactive",wait_until="load",timeout=30000)
         try:
             self.page.wait_for_function("()=>!!document.querySelector('[data-im=\"interactive-stage\"]') || !!document.querySelector('[role=\"dialog\"]')",timeout=30000)
