@@ -16,13 +16,13 @@ function fakeContext(extra: Record<string, unknown> = {}) {
   const state: Record<string, any> = { fillStyle: "", strokeStyle: "", font: "", globalAlpha: 1, textBaseline: "", canvas: { width: 800, height: 600 }, ...extra };
   const ctx: any = new Proxy(state, {
     get(target, prop) {
-      if (prop in target) return target[prop];
-      if (typeof prop === "string") return rec(prop);
+      if (prop in target) return (target as any)[prop];
+      if (typeof prop === "string") return rec(String(prop));
       return undefined;
     },
-    set(target, prop, value) { target[prop] = value; (calls["set:" + String(prop)] ??= []).push(value); return true; },
+    set(target, prop, value) { (target as any)[prop] = value; (calls["set:" + String(prop)] ??= []).push(value); return true; },
   });
-  return { ctx, calls, state };
+  return { ctx: ctx as any, calls, state };
 }
 
 const tokens = readRenderTokens();
@@ -113,13 +113,13 @@ describe("phase3b-b cardPainter", () => {
     const custom = { ...tokens, accent: "rgb(111, 1, 2)", borderSubtle: "rgb(5, 5, 5)", borderStrong: "rgb(6, 6, 6)" };
     const { ctx, calls } = fakeContext();
     paintLiteBoard({ context: ctx, viewportSize: size, view: { scale: 0.3, x: 0, y: 0 }, dpr: 1, tokens: custom, cards: [card()], lightweightIds: new Set(["c1"]), boardId: "b", selectedIds: new Set(["c1"]) });
-    expect((calls["set:fillStyle"] ?? []).at(-1)).toBe("rgb(111, 1, 2)");
+    expect((calls["set:fillStyle"] ?? []).slice(-1)[0]).toBe("rgb(111, 1, 2)");
     const hover = fakeContext();
     paintLiteBoard({ context: hover.ctx, viewportSize: size, view: { scale: 0.3, x: 0, y: 0 }, dpr: 1, tokens: custom, cards: [card()], lightweightIds: new Set(["c1"]), boardId: "b", hoveredId: "c1" });
-    expect((hover.calls["set:fillStyle"] ?? []).at(-1)).toBe("rgb(6, 6, 6)");
+    expect((hover.calls["set:fillStyle"] ?? []).slice(-1)[0]).toBe("rgb(6, 6, 6)");
     const hi = fakeContext();
     paintLiteBoard({ context: hi.ctx, viewportSize: size, view: { scale: 0.3, x: 0, y: 0 }, dpr: 1, tokens: custom, cards: [card()], lightweightIds: new Set(["c1"]), boardId: "b", highlightId: "c1" });
-    expect((hi.calls["set:fillStyle"] ?? []).at(-1)).toBe("rgb(111, 1, 2)");
+    expect((hi.calls["set:fillStyle"] ?? []).slice(-1)[0]).toBe("rgb(111, 1, 2)");
     expect(calls.fillText?.some((a) => String(a[0]).match(/编辑|删除|复制/))).toBe(false);
   });
   it("reuses cached snapshots by board+card+version+size and does not reuse stale on content edit", () => {
