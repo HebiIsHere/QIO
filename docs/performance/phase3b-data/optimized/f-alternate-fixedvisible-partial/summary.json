@@ -1,0 +1,41 @@
+{
+  "kind": "headless-alternating-B-T-T-B-partial",
+  "source": "d5cc6d19",
+  "scenarios": {
+    "B": {
+      "valid": 10,
+      "openMs": 8679.651000000002,
+      "dragMs": 768.15,
+      "panMs": 881.4,
+      "zoomMs": 739.1890000000001,
+      "heapMB": 12.25,
+      "domNodes": 4851.0,
+      "listeners": 1977.0,
+      "fullMounted": 100.0,
+      "missing": 0,
+      "duplicate": 0
+    },
+    "T": {
+      "valid": 10,
+      "openMs": 8811.328000000001,
+      "dragMs": 572.7,
+      "panMs": 720.8,
+      "zoomMs": 716.711,
+      "heapMB": 8.09,
+      "domNodes": 716.0,
+      "listeners": 384.0,
+      "fullMounted": 20.0,
+      "missing": 0,
+      "duplicate": 0
+    }
+  },
+  "fv250Partial": {
+    "B": 2,
+    "T": 2
+  },
+  "notTested": [
+    "fv500",
+    "fv1000",
+    "fv2000"
+  ]
+}

@@ -9,7 +9,7 @@
 ### P131 — 互动板视口裁剪、动态细节与大规模板面性能（2026-12-17）
 - **Status：** partial
 
-最后核对：2026-12-17（**0.3.8 第三阶段 B**：新增视口裁剪/空间索引、动态细节与真实文字纹理、共享 Canvas2D 轻量层、图片缩略图缓存与调度、连线/分组裁剪、交互 pins 与板级临时状态；最终 T 源码 `d5cc6d19`。定向回归、E 独立套件与 F 的最终 T mixed/桌面 smoke 通过；Lead 在最终 T d5cc6d19 补跑 fixed-visible 55 样本与 density 66 样本（0 errors、missing/duplicate 0）、desktop clean smoke（ok=true、20/20、pageErrors 0），并完成 3600s 耐久（pan/zoom/viewAll 成功，dragCard 因 harness 排序未覆盖）；B mixed baseline 已补跑并与 T mixed 对照；桌面 D0–D5 正式矩阵、阈值往返、严格交替仍未完成。详见[第三阶段 B 报告](performance/phase3b.md)与[验收数据](performance/phase3b-data/README.md)。）
+最后核对：2026-12-17（**0.3.8 第三阶段 B**：新增视口裁剪/空间索引、动态细节与真实文字纹理、共享 Canvas2D 轻量层、图片缩略图缓存与调度、连线/分组裁剪、交互 pins 与板级临时状态；最终 T 源码 `d5cc6d19`。定向回归、E 独立套件与 F 的最终 T mixed/桌面 smoke 通过；Lead 在最终 T d5cc6d19 补跑 fixed-visible 55 样本与 density 66 样本（0 errors、missing/duplicate 0）、desktop clean smoke（ok=true、20/20、pageErrors 0），并完成 3600s 耐久（pan/zoom/viewAll 成功，dragCard 因 harness 排序未覆盖）；B mixed baseline 已补跑并与 T mixed 对照；严格交替 fixed-visible 仅 fv100 完成、fv250 部分；桌面 D0–D5 正式矩阵、阈值往返仍未完成。详见[第三阶段 B 报告](performance/phase3b.md)与[验收数据](performance/phase3b-data/README.md)。）
 
 最后核对：2026-12-16（**0.3.8 第三阶段 A 最终补充验收**：完成 1,500 次后台加速重复操作（同一主文档、0 重载、0 重启、0 页面错误；H0–H3 GC 后旧对话页/星球画布/互动板/卡片残留均为 0），加速重复操作内存验收 PASS；完整 60 分钟连续耐久验收 DEFERRED，推迟至第三阶段 B 完成后执行。补齐真实 Tauri Release Windows D0–D3 矩阵（每版本每适用核心交互 10 个有效样本）、S1/S5 专项（每版本每场景 12 个有效样本）、S4 三前置条件缩放（每版本每条件 12 个有效样本；11.3% 退化未稳定复现）、资源采集与真实截图视觉验收；数据一致性独立复核通过。未修改生产代码，未运行全量测试，未触发 CI。详见[最终补充验收报告](performance/phase3a-final-acceptance.md)与[验收数据](performance/phase3a-data/final/README.md)。）
 
