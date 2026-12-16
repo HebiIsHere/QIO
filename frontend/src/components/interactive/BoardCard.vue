@@ -1836,11 +1836,6 @@ watch(
       :kind="card.kind"
       :meta="card.meta"
       :card-id="card.id"
-      :board-id="boardId"
-      :image-provider="imageProvider"
-      :display-width-css="displayWidthCss"
-      :dpr="dpr"
-      :attachment-version="attachmentVersion"
       @relink-attachment="pickAttachment"
     />
     <!--
@@ -2046,11 +2041,6 @@ watch(
           :kind="card.kind"
           :meta="card.meta"
           :card-id="card.id"
-          :board-id="boardId"
-          :image-provider="imageProvider"
-          :display-width-css="displayWidthCss"
-          :dpr="dpr"
-          :attachment-version="attachmentVersion"
         />
         <label v-if="card.kind === 'code'" class="field">
           <span>语言</span>
@@ -2244,11 +2234,6 @@ watch(
             :kind="card.kind"
             :meta="card.meta"
             :card-id="card.id"
-            :board-id="boardId"
-            :image-provider="imageProvider"
-            :display-width-css="displayWidthCss"
-            :dpr="dpr"
-            :attachment-version="attachmentVersion"
             :compact="displayState === 'reading'"
           />
 
