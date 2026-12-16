@@ -132,7 +132,7 @@ class LeaseImpl implements ThumbnailLease {
   constructor(
     private readonly cache: ThumbnailCache,
     readonly key: string,
-    private readonly entry: Entry,
+    readonly entry: Entry,
   ) {}
   get source(): CanvasImageSource {
     return this.entry.resource.source;
