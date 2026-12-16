@@ -110,6 +110,8 @@ import ReplyCardEditor from "../../interactive/ReplyCardEditor.vue";
 import MarkdownContent from "../MarkdownContent.vue";
 // 卡片正文是这张卡唯一的主要纵向视口：滚动能力保留，滚动条外观统一走 QIO 指示条。
 import { vQioScrollbar } from "../../composables/useQioScrollbars";
+import type { BoardViewStateEntry } from "../../interactive/render/boardViewState";
+import type { ThumbnailProvider } from "../../interactive/render/attachmentScheduler";
 
 const props = withDefaults(
   defineProps<{
@@ -145,8 +147,17 @@ const props = withDefaults(
      * 完全不相交时只在显示层隐藏（v-show，元素仍在 DOM 里，不必重新挂载 / 重新测量）。
      */
     toolbarVisible?: boolean;
+    /** 可选板面上下文：仅由 BoardCanvas 注入，独立挂载仍走原默认行为。 */
+    boardId?: string;
+    imageProvider?: ThumbnailProvider | undefined;
+    displayWidthCss?: number;
+    dpr?: number;
+    attachmentVersion?: string | number;
+    selectedIds?: readonly string[];
+    claimImageDisplay?: (cardId: string, attachmentId: string, attachmentVersion: string) => boolean;
+    boardViewState?: { get(cardId: string): BoardViewStateEntry | undefined; ensure(cardId: string): BoardViewStateEntry };
   }>(),
-  { toolbarHost: null, toolbarVisible: true, toolbarPositions: () => [] },
+  { toolbarHost: null, toolbarVisible: true, toolbarPositions: () => [], boardId: "", claimImageDisplay: undefined, boardViewState: undefined },
 );
 
 /** 生产工具栏逐按钮落位：位置由 BoardCanvas 按卡片实时宽高计算。 */
@@ -181,6 +192,7 @@ const emit = defineEmits<{
    * 卡片本身仍是摘要（名称 / 类型 / 状态），不因为预览而丢封面与既有详情。
    */
   (e: "material-preview", payload: { cardId: string; attachmentId: string | null }): void;
+  (e: "interaction", cardId: string, kind: "editing" | "composing" | "menuOwners" | "activePreview" | "conflict", active: boolean): void;
 }>();
 
 const store = useInteractiveStore();
@@ -584,7 +596,10 @@ const imageDisplay = computed(() =>
 );
 /** 详情态是否可用：只有「已关联的图片附件」才有；其它材料沿用既有阅读展开。 */
 const imageDetailAvailable = computed(() => attachmentIsImage.value);
-const imageDetailOpen = ref(false);
+const boardViewEntry = computed(() => props.boardViewState?.get(props.card.id));
+const imageDetailOpen = ref(boardViewEntry.value?.imageDetailOpen ?? false);
+watch(() => boardViewEntry.value?.imageDetailOpen, (value) => { if (value !== undefined && imageDetailOpen.value !== value) imageDetailOpen.value = value; });
+watch(imageDetailOpen, (value) => { if (props.boardViewState) props.boardViewState.ensure(props.card.id).imageDetailOpen = value; });
 const imageDetailVisible = computed(() => imageDetailOpen.value && imageDetailAvailable.value);
 const imageAspectRatio = computed<number | null>(() => {
   const display = imageDisplay.value;
@@ -595,27 +610,32 @@ const imageAspectRatio = computed<number | null>(() => {
  * 自动详细状态：只按卡片真实尺寸（和图片比例）判断，不读板面 scale。
  * previousDetailed 用上一次结果做迟滞，避免尺寸停在阈值附近时反复切换。
  */
-const autoDetailed = ref(false);
+const sharedViewEntry = computed(() => props.boardViewState?.get(props.card.id));
+const autoDetailed = ref(sharedViewEntry.value?.autoDetail ?? false);
 watch(
   () => [props.card.w, props.card.h, imageAspectRatio.value, imageDetailAvailable.value] as const,
   () => {
+    const previous = sharedViewEntry.value?.autoDetail ?? autoDetailed.value;
     autoDetailed.value = shouldAutoDetail({
       width: props.card.w,
       height: props.card.h,
       aspectRatio: imageDetailAvailable.value ? imageAspectRatio.value : null,
-      previousDetailed: autoDetailed.value,
+      previousDetailed: previous,
     });
+    if (props.boardViewState) props.boardViewState.ensure(props.card.id).autoDetail = autoDetailed.value;
   },
   { immediate: true },
 );
 /** 用户点了详细状态里的关闭：在尺寸再次变化前不再自动弹回，避免“关了又开”。 */
-const detailDismissed = ref(false);
+const detailDismissed = ref(sharedViewEntry.value?.detailDismissed ?? false);
+watch(() => sharedViewEntry.value?.detailDismissed, (value) => { if (value !== undefined && detailDismissed.value !== value) detailDismissed.value = value; });
 watch(
   () => [props.card.w, props.card.h] as const,
   ([width, height], [previousWidth, previousHeight]) => {
     if (width !== previousWidth || height !== previousHeight) detailDismissed.value = false;
   },
 );
+watch(detailDismissed, (value) => { if (props.boardViewState) props.boardViewState.ensure(props.card.id).detailDismissed = value; });
 const autoDetailVisible = computed(() => autoDetailed.value && !detailDismissed.value);
 function closeAutoDetail(): void {
   detailDismissed.value = true;
@@ -708,9 +728,13 @@ function captureCoverDisplay(): void {
   if (!display) return; // 还没解码完 / 解码失败：不写任何值
   const key = imageDisplayKey();
   if (writtenDisplayKeys.has(key)) return;
+  const attachmentId = cardAttachmentId(props.card.meta, props.card.kind);
+  const version = String((((props.card.meta ?? {}) as Record<string, unknown>).file as Record<string, unknown> | undefined)?.version ?? "");
+  if (props.claimImageDisplay && !props.claimImageDisplay(props.card.id, attachmentId, String(props.attachmentVersion ?? (version || props.card.version || "")))) return;
   const nextMeta = writeImageDisplay((props.card.meta ?? {}) as Record<string, unknown>, display);
   writtenDisplayKeys.add(key);
   emit("patch", props.card.id, { meta: nextMeta }, "记录图片显示比例");
+  emit("interaction", props.card.id, "activePreview", false);
 }
 
 /**
@@ -1806,6 +1830,11 @@ watch(
       :kind="card.kind"
       :meta="card.meta"
       :card-id="card.id"
+      :board-id="boardId"
+      :image-provider="imageProvider"
+      :display-width-css="displayWidthCss"
+      :dpr="dpr"
+      :attachment-version="attachmentVersion"
       @relink-attachment="pickAttachment"
     />
     <!--
@@ -2011,6 +2040,11 @@ watch(
           :kind="card.kind"
           :meta="card.meta"
           :card-id="card.id"
+          :board-id="boardId"
+          :image-provider="imageProvider"
+          :display-width-css="displayWidthCss"
+          :dpr="dpr"
+          :attachment-version="attachmentVersion"
         />
         <label v-if="card.kind === 'code'" class="field">
           <span>语言</span>
@@ -2204,6 +2238,11 @@ watch(
             :kind="card.kind"
             :meta="card.meta"
             :card-id="card.id"
+            :board-id="boardId"
+            :image-provider="imageProvider"
+            :display-width-css="displayWidthCss"
+            :dpr="dpr"
+            :attachment-version="attachmentVersion"
             :compact="displayState === 'reading'"
           />
 

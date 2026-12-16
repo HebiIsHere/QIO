@@ -20,7 +20,7 @@
      板内搜索也不再由独立的旧搜索面板承担（现由 v2/InteractiveChromeTools 的顶栏搜索负责）。
 -->
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useInteractiveStore } from "../../stores/interactive";
 import { cardDraftKey } from "../../interactive/drafts";
 import {
@@ -135,6 +135,17 @@ import {
   type GroupAnchor,
 } from "../../interactive/linkEndpoints";
 import { publishBoardScale } from "../../interactive/submission";
+import { useBoardViewportSize } from "../../composables/useBoardViewportSize";
+import { createWheelZoomQueue } from "../../interactive/render/wheelZoomQueue";
+import { useBoardRenderPlan } from "../../composables/useBoardRenderPlan";
+import { createThumbnailProvider, type ThumbnailProvider } from "../../interactive/render/attachmentScheduler";
+import { createImageDisplayReceiptLedger, type ImageDisplayReceiptLedger } from "../../interactive/render/displayReceipt";
+import { createInteractionPins, pinCardIds, setInteractionPin, removeInteractionPinCard, clearInteractionPins } from "../../interactive/render/interactionPins";
+import { cullLinksByViewport } from "../../interactive/render/linkCulling";
+import { createBoardViewStateStore } from "../../interactive/render/boardViewState";
+import { pickLiteCard } from "../../interactive/render/cardPainter";
+import { cardById as findBoardCard } from "../../interactive/board";
+import BoardLiteLayer from "./BoardLiteLayer.vue";
 import { useResizeGesture } from "../../composables/useResizeGesture";
 import { vQioScrollbar } from "../../composables/useQioScrollbars";
 import { chatObstacleFrame } from "../../interactive/chatFrameState";
@@ -219,6 +230,10 @@ const boardState = computed<BoardState | null>(() => store.board);
 const surface = ref<HTMLElement | null>(null);
 const viewportEl = ref<HTMLElement | null>(null);
 const shell = ref<HTMLElement | null>(null);
+const boardViewport = useBoardViewportSize(viewportEl);
+const viewportSize = boardViewport.size;
+const cachedViewportRect = boardViewport.rect;
+
 /**
  * 查看状态：**唯一**的视图事实来源。
  *
@@ -290,6 +305,41 @@ function writeCachedView(boardId: string, next: Viewport): void {
 
 /** 当前板面 id（视野缓存按它隔离）。 */
 const currentBoardId = computed(() => String(store.boardId ?? ""));
+/** Ephemeral display state & caches are board-scoped and released on unmount. */
+const boardViewState = createBoardViewStateStore(currentBoardId.value);
+const pins = createInteractionPins();
+const pinnedCardIdSet = shallowRef<ReadonlySet<string>>(new Set());
+function refreshPins(): void { pinnedCardIdSet.value = pinCardIds(pins); }
+let imageReceipts = createImageDisplayReceiptLedger(currentBoardId.value);
+const thumbnailProvider = shallowRef<ThumbnailProvider | null>(null);
+function resetBoardScopedRenderResources(boardId: string): void {
+  wheelZoomQueue.flush();
+  wheelZoomQueue.cancel();
+  const oldProvider = thumbnailProvider.value;
+  thumbnailProvider.value = null;
+  try { oldProvider?.dispose(); } catch { /* provider disposed best effort */ }
+  imageReceipts = createImageDisplayReceiptLedger(boardId);
+  pins.editing.clear(); pins.dragging.clear(); pins.resizing.clear(); pins.composing.clear();
+  pins.menuOwners.clear(); pins.pendingFocus.clear(); pins.activePreview.clear(); pins.connecting.clear(); pins.conflict.clear();
+  pinnedCardIdSet.value = new Set();
+  boardViewState.setBoard(boardId);
+  if (boardId) {
+    try { thumbnailProvider.value = createThumbnailProvider({ boardId }); } catch { thumbnailProvider.value = null; }
+  }
+}
+function updateInteractionPin(kind: Parameters<typeof setInteractionPin>[1], cardId: string, active: boolean): void {
+  setInteractionPin(pins, kind, cardId, active);
+  refreshPins();
+}
+function onCardInteraction(cardId: string, kind: Parameters<typeof setInteractionPin>[1], active: boolean): void {
+  updateInteractionPin(kind, cardId, active);
+}
+function forgetCardRenderState(cardId: string): void {
+  removeInteractionPinCard(pins, cardId); refreshPins();
+  imageReceipts.forgetCard(cardId);
+  boardViewState.forgetCard(cardId);
+  try { thumbnailProvider.value?.cancelCard(cardId); } catch { /* ignore */ }
+}
 
 const dragging = ref<DragState | null>(null);
 /**
@@ -497,7 +547,7 @@ const hiddenMemberIds = computed(() => {
   }
   return hidden;
 });
-/** 真正画在板面上的卡片：收起的组只留组框概览。 */
+/** 业务逻辑集合（非裁剪）：收起的组只留组框概览。 */
 const renderedCards = computed(() => liveCards.value.filter((card) => !hiddenMemberIds.value.has(card.id)));
 
 /** 当前可见（真正画在板面上）的选择：#43 删除快捷键与 #58 删除都只作用于它们。 */
@@ -656,6 +706,7 @@ const displayFrameIndex = computed<Record<string, V2Rect>>(() => {
 const stageTick = ref(0);
 function onWindowResize(): void {
   stageTick.value += 1;
+  boardViewport.refresh();
   // 窗口尺寸变化会改变可视区与宿主几何：重新测量一次
   requestPlacement();
 }
@@ -792,11 +843,9 @@ const boardRegion = computed<{ origin: { x: number; y: number }; size: { w: numb
 
 /** 画布视口在屏幕上的矩形（含滚动量）；量不到时 null。 */
 function viewportScreenBox(): ScreenBox | null {
-  const element = viewportEl.value;
-  if (!element || typeof element.getBoundingClientRect !== "function") return null;
-  const rect = element.getBoundingClientRect();
+  const rect = cachedViewportRect.value;
   if (!(rect.width > 0 && rect.height > 0)) return null;
-  return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+  return { left: rect.left, top: rect.top, right: rect.left + rect.width, bottom: rect.top + rect.height };
 }
 
 /**
@@ -850,6 +899,10 @@ function displayRect(card: BoardCardModel): LayoutRect {
   }
   return slot;
 }
+/** Real-time world rectangles for render plan/index, including display-only drag/resize previews. */
+const renderCardRects = computed(() => renderedCards.value.map((card) => ({ id: card.id, rect: displayRect(card) })));
+const renderGroups = computed(() => displayGroups.value.map((group) => ({ id: group.id, rect: { x: group.x, y: group.y, w: group.w, h: group.h } })));
+const pinnedIds = pinnedCardIdSet;
 
 /** 交给 BoardCard 的卡片对象：只把渲染坐标换成显示矩形，其余字段与正式状态一致 */
 function renderCard(card: BoardCardModel): BoardCardModel {
@@ -1006,6 +1059,88 @@ const linkGeometry = computed(() =>
 );
 const groupAnchors = computed(() => linkGeometry.value.groupAnchors);
 const cardAnchors = computed(() => linkGeometry.value.cardAnchors);
+const renderRectById = computed(() => {
+  const map = new Map<string, V2Rect>();
+  for (const item of renderCardRects.value) map.set(item.id, item.rect);
+  for (const item of renderGroups.value) map.set(item.id, item.rect);
+  return map;
+});
+const liveLinkIds = computed(() => {
+  const link = editingLinkId.value;
+  const draft = linkDraft.value;
+  return new Set<string>([draft?.fromId && draft.fromId.startsWith("group:") ? draft.fromId.slice(6) : "", ...(link ? [link] : []), ...(draft?.targetId?.startsWith("group:") ? [draft.targetId.slice(6)] : [])].filter(Boolean));
+});
+const linkCulling = computed(() => cullLinksByViewport(linkGeometry.value.links, visibleWorld.value, {
+  activeLinkId: editingLinkId.value,
+  pinnedLinkIds: liveLinkIds.value,
+}));
+const useRenderPlan = useBoardRenderPlan({
+  boardId: () => currentBoardId.value,
+  cards: () => renderCardRects.value,
+  groups: () => renderGroups.value,
+  view: () => view.value,
+  viewportSize: () => viewportSize.value,
+  pinnedCardIds: () => pinnedCardIdSet.value,
+  visibleLinkIds: () => linkCulling.value.visibleLinkIds,
+});
+const plan = useRenderPlan.plan;
+const bufferedGroupIds = useRenderPlan.bufferedGroupIds;
+const visibleLinkList = computed(() => linkGeometry.value.links.filter((item) => linkCulling.value.visibleLinkIds.has(item.id)));
+const visibleLabelLinkIds = computed(() => linkCulling.value.labelVisibleLinkIds);
+const renderedGroups = computed(() => displayGroups.value.filter((g) => bufferedGroupIds.value.has(g.id) || groupAnchorKeep.value.has(g.id)));
+const groupAnchorKeep = computed<ReadonlySet<string>>(() => new Set(groupAnchors.value.map((a) => a.groupId)));
+const renderedCardsForMount = computed(() => {
+  const full = plan.value.fullCardIds;
+  const cardsById = new Map(liveCards.value.map((card) => [card.id, card]));
+  return [...full].flatMap((id) => { const card = cardsById.get(id); return card && !hiddenMemberIds.value.has(id) ? [card] : []; });
+});
+const renderedLinkObjects = computed(() => {
+  const byId = new Map(links.value.map((l) => [l.id, l]));
+  return visibleLinkList.value.flatMap((d) => { const l = byId.get(d.id); return l ? [l] : []; });
+});
+function claimImageDisplay(cardId: string, attachmentId: string, attachmentVersion: string): boolean {
+  return imageReceipts.claim(cardId, attachmentId, attachmentVersion);
+}
+function currentDpr(): number {
+  const value = typeof window !== "undefined" ? Number(window.devicePixelRatio) : 1;
+  return Number.isFinite(value) && value > 0 ? value : 1;
+}
+function onCardFocusIn(cardId: string): void {
+  const pending = pendingCardFocus.value as unknown as { value?: { cardId?: string }; cardId?: string } | null;
+  const pendingId = pending ? (pending.cardId ?? pending.value?.cardId) : undefined;
+  if (pins.pendingFocus.has(cardId) || pendingId === cardId) updateInteractionPin("pendingFocus", cardId, true);
+}
+function onCardFocusOut(cardId: string): void {
+  if (!pins.editing.has(cardId) && !pins.composing.has(cardId)) updateInteractionPin("pendingFocus", cardId, false);
+}
+function onCardComposition(cardId: string, active: boolean): void { updateInteractionPin("composing", cardId, active); }
+function clearDraggingPin(cardId: string): void { if (dragging.value?.cardId !== cardId) updateInteractionPin("dragging", cardId, false); }
+/** Promote a lite=painted card to a real component before the original gesture consumes it. */
+function maybePromoteLiteCard(event: PointerEvent): void {
+  if (!event || !view.value) return;
+  const target = event.target as Element | null;
+  if (target && typeof target.closest === "function" && target.closest("[data-im='card'], button, input, textarea, select, a, label, [contenteditable='true'], [data-im='card-toolbar'], [data-im='link-draft'], [data-im='group'], [data-im='search'], [data-im='board-toolbar'], [data-im='resize-layer']")) return;
+  if (linkDraft.value || spaceDown.value) return;
+  const point = boardPointOf(event);
+  const cards = liveCards.value.flatMap((card) => hiddenMemberIds.value.has(card.id) ? [] : [displayRect(card)].map((r) => ({ id: card.id, x: r.x, y: r.y, w: r.w, h: r.h, folded: card.folded })));
+  const targetId = pickLiteCard(cards, point, plan.value.lightweightCardIds, new Set(selection.value));
+  if (!targetId) return;
+  updateInteractionPin("editing", targetId, true);
+  updateInteractionPin("pendingFocus", targetId, true);
+}
+const pendingCardFocus = computed(() => { const raw = (store as unknown as { pendingCardFocus?: unknown }).pendingCardFocus; const unwrapped = raw && typeof raw === "object" && "value" in raw ? (raw as { value: unknown }).value : raw; return unwrapped && typeof unwrapped === "object" ? unwrapped as { boardId?: string; cardId?: string } : null; });
+const renderedCardAnchorsForMount = computed(() => renderedCardAnchors.value.filter((a) => plan.value.bufferedCardIds.has(a.cardId) || pinnedCardIdSet.value.has(a.cardId)));
+const renderedResizeBoxes = computed<Record<string, LayoutRect>>(() => {
+  const out: Record<string, LayoutRect> = {};
+  for (const [id, box] of Object.entries(resizeBoxes.value)) if (plan.value.bufferedCardIds.has(id) || pinnedCardIdSet.value.has(id)) out[id] = box;
+  return out;
+});
+const renderedConnectBoxes = computed<Record<string, LayoutRect>>(() => {
+  const out: Record<string, LayoutRect> = {};
+  for (const [id, box] of Object.entries(connectBoxes.value)) if (plan.value.bufferedCardIds.has(id) || pinnedCardIdSet.value.has(id)) out[id] = box;
+  return out;
+});
+const renderedGroupAnchorsForMount = computed(() => groupAnchors.value.filter((a) => bufferedGroupIds.value.has(a.groupId)));
 
 /** 选中或悬停的卡片补四个可拖端口；已连接侧仍复用真实锚点，避免重复。 */
 const hoverCardAnchors = computed<CardAnchor[]>(() => {
@@ -1441,9 +1576,7 @@ function finiteNumber(value: unknown, fallback = 0): number {
  * 板面 → 屏幕走 toScreenPoint(view, point, rect)，两者严格互逆。
  */
 function viewportRect(): DOMRectLike {
-  const element = viewportEl.value;
-  if (!element || typeof element.getBoundingClientRect !== "function") return { left: 0, top: 0 };
-  const rect = element.getBoundingClientRect();
+  const rect = cachedViewportRect.value;
   return { left: finiteNumber(rect.left), top: finiteNumber(rect.top) };
 }
 
@@ -1459,16 +1592,22 @@ function boardPointOf(event: { clientX: number; clientY: number }): { x: number;
 
 /** 视口尺寸（CSS 像素）；量不到时退回 0（调用方据此回落到既有口径）。 */
 function containerSize(): { w: number; h: number } {
-  const element = viewportEl.value;
-  if (!element) return { w: 0, h: 0 };
-  return { w: Math.max(0, element.clientWidth || 0), h: Math.max(0, element.clientHeight || 0) };
+  const size = viewportSize.value;
+  return { w: Math.max(0, size.w), h: Math.max(0, size.h) };
 }
 
 /** 当前视口覆盖的板面矩形（世界坐标）。 */
 const visibleWorld = computed<WorldRect>(() => visibleWorldRect(view.value, containerSize()));
+const wheelZoomQueue = createWheelZoomQueue({
+  getView: () => view.value,
+  setView: (next) => { view.value = next; },
+  getRect: () => viewportRect(),
+  getMinScale: () => minScale.value,
+});
 
 /** 以指针附近为缩放中心：指针下的板面点保持在同一屏幕位置。 */
 function zoomAtPointer(factor: number, client: { x: number; y: number }) {
+  wheelZoomQueue.flush();
   view.value = zoomAt(view.value, factor, client, viewportRect(), minScale.value);
 }
 
@@ -1712,6 +1851,8 @@ function onDragStart(cardId: string, event: PointerEvent) {
   if (!card) return;
   const point = boardPointOf(event);
   const from = groupOfCard(current, cardId);
+  updateInteractionPin("dragging", cardId, true);
+  updateInteractionPin("pendingFocus", cardId, true);
   dragging.value = {
     cardId,
     offsetX: point.x - card.x,
@@ -1783,6 +1924,8 @@ function onPointerUp() {
   if (drag && current) {
     detachPointerListeners();
     dragging.value = null;
+    updateInteractionPin("dragging", drag.cardId, false);
+    updateInteractionPin("pendingFocus", drag.cardId, false);
     if (!drag.moved) {
       // 纯单击：只当作选中（选中逻辑在 pointerdown 里已经处理），板面**不产生任何改动**
       requestPlacement();
@@ -1864,6 +2007,7 @@ function onPointerUp() {
  */
 function onDragCancel() {
   const hadDrag = Boolean(dragging.value);
+  if (hadDrag && dragging.value) { updateInteractionPin("dragging", dragging.value.cardId, false); updateInteractionPin("pendingFocus", dragging.value.cardId, false); }
   const hadRect = Boolean(rectSelect.value);
   const hadPan = Boolean(panning.value);
   const hadLink = Boolean(linkDraft.value);
@@ -2072,6 +2216,7 @@ function insideScrollable(target: EventTarget | null): boolean {
 function onSurfacePointerDown(event: PointerEvent) {
   // 用户自己上手了：叠层请求的平滑平移立刻停下（手比动画优先）
   cancelPanAnim();
+  wheelZoomQueue.flush();
   if (event.button !== 0 && event.button !== 1) return;
   if (isBoardInteractive(event.target) || insideScrollable(event.target)) return;
   // 输入框 / 可编辑内容里按下不启动板面操作（空格正常输入）
@@ -2213,7 +2358,7 @@ function onWheel(event: WheelEvent) {
   event.preventDefault();
   const delta = wheelDeltaY(event);
   if (!delta) return;
-  zoomAtPointer(wheelZoomFactor(delta), { x: event.clientX, y: event.clientY });
+  wheelZoomQueue.enqueue(delta, { x: event.clientX, y: event.clientY });
   // 用户已经用上查看手势：这条一次性提示可以收起了（手势结束后再收，不在拖动中改高度）
   markBoardHintSeen();
 }
@@ -2390,6 +2535,7 @@ let anchorFromDom = false;
 let cardResizeObserver: ResizeObserver | null = null;
 let toolbarResizeObserver: ResizeObserver | null = null;
 let hostResizeObserver: ResizeObserver | null = null;
+let viewportResizeObserver: ResizeObserver | null = null;
 let observedToolbarEl: HTMLElement | null = null;
 /** 上一次实测到的工具栏宽度（收起时量不到，用它避免把可见性自锁在 false）。 */
 let lastToolbarWidth = 0;
@@ -4026,6 +4172,7 @@ function onPanViewRequest(event: Event): void {
 // --- 生命周期 -------------------------------------------------------------
 
 onMounted(() => {
+  resetBoardScopedRenderResources(currentBoardId.value);
   // 滚轮要 preventDefault（否则浏览器会把页面也滚走），所以显式用非被动监听
   viewportEl.value?.addEventListener("wheel", onWheel, { passive: false });
   window.addEventListener("keydown", onKeyDown);
@@ -4041,10 +4188,16 @@ onMounted(() => {
   // 「查看全部」：工具栏 / 更多菜单发事件，视野由画布自己算（它知道可用区与遮挡）
   window.addEventListener("qio:interactive:view-all", onViewAllEvent as EventListener);
   // 工具栏宿主自己的尺寸变化（窗口 / 布局变化）也要重新定位
+  boardViewport.refresh();
+  if (typeof ResizeObserver === "function" && viewportEl.value) {
+    viewportResizeObserver = new ResizeObserver(() => { boardViewport.scheduleMeasure(); requestPlacement(); });
+    viewportResizeObserver.observe(viewportEl.value);
+  }
   if (typeof ResizeObserver === "function" && toolbarHostEl.value) {
     hostResizeObserver = new ResizeObserver(() => requestPlacement());
     hostResizeObserver.observe(toolbarHostEl.value);
   }
+  boardViewport.scheduleMeasure();
   // 挂载后布局还没稳定（滚动位置 / 板面区域刚发布）：交给合并调度，下一帧做第一次测量
   requestPlacement();
 });
@@ -4055,6 +4208,13 @@ onMounted(() => {
 */
 
 onBeforeUnmount(() => {
+  wheelZoomQueue.dispose();
+  boardViewport.dispose();
+  const oldProvider = thumbnailProvider.value; thumbnailProvider.value = null;
+  try { oldProvider?.dispose(); } catch { /* ignore */ }
+  clearInteractionPins(pins);
+  boardViewState.clear();
+  imageReceipts.clear();
   if (noticeTimer) {
     clearTimeout(noticeTimer);
     noticeTimer = null;
@@ -4081,6 +4241,8 @@ onBeforeUnmount(() => {
     placementFrame = null;
   }
   placementDirty = false;
+  viewportResizeObserver?.disconnect();
+  viewportResizeObserver = null;
   hostResizeObserver?.disconnect();
   hostResizeObserver = null;
   unbindAnchor();
@@ -4162,7 +4324,7 @@ onBeforeUnmount(() => {
           :style="surfaceStyle"
         >
           <BoardGroupFrame
-            v-for="group in displayGroups"
+            v-for="group in renderedGroups"
             :key="group.id"
             :group="group"
             :cards="displayCards"
@@ -4191,7 +4353,7 @@ onBeforeUnmount(() => {
           />
 
           <BoardCard
-            v-for="card in renderedCards"
+            v-for="card in renderedCardsForMount"
             :key="card.id"
             :ref="cardRefFor(card.id)"
             :card="renderCard(card)"
@@ -4208,7 +4370,22 @@ onBeforeUnmount(() => {
             :toolbar-visible="overlay.visible && overlaySettled"
             :multi="selection.length > 1"
             :connecting="linkDraft !== null && linkDraft.fromId === card.id"
+            :board-id="currentBoardId"
+            :image-provider="thumbnailProvider ?? undefined"
+            :display-width-css="card.w * scaleSafe"
+            :dpr="currentDpr()"
+            :selected-ids="selection"
+            :claim-image-display="claimImageDisplay"
+            :board-view-state="boardViewState"
+            @interaction="onCardInteraction"
             @select="onSelect"
+            @pointerdown.capture="maybePromoteLiteCard"
+            @focusin.capture="onCardFocusIn(card.id)" 
+            @focusout.capture="onCardFocusOut(card.id)" 
+            @compositionstart.capture="onCardComposition(card.id, true)"
+            @compositionend.capture="onCardComposition(card.id, false)"
+            @pointerup.capture="clearDraggingPin(card.id)" 
+            @pointercancel.capture="clearDraggingPin(card.id)"
             @drag-start="onDragStart"
             @patch="onCardPatch"
             @toggle="onCardToggle"
@@ -4221,9 +4398,21 @@ onBeforeUnmount(() => {
             @open-reference-message="onOpenReferenceMessage"
           />
 
+          <BoardLiteLayer
+            :board-id="currentBoardId"
+            :cards="displayCards"
+            :plan="plan"
+            :view="view"
+            :viewport-size="viewportSize"
+            :selected-ids="selection"
+            :hovered-id="hoveredCardId"
+            :highlight-id="highlightId"
+            :image-provider="thumbnailProvider ?? undefined"
+          />
+
           <BoardLinkLayer
-            :display-links="linkGeometry.links"
-            :links="links"
+            :display-links="visibleLinkList"
+            :links="renderedLinkObjects"
             :cards="displayCards"
             :active-link-id="editingLinkId"
             :scale="scaleSafe"
@@ -4235,6 +4424,7 @@ onBeforeUnmount(() => {
             :groups="displayGroups"
             :folded-group-ids="foldedGroupIds"
             :included-card-ids="includedCardIds"
+            :visible-label-ids="visibleLabelLinkIds"
             @select-link="selectLink"
             @edit-link="openLinkEditor"
             @delete-link="onDeleteLink"
@@ -4272,7 +4462,7 @@ onBeforeUnmount(() => {
             组端点锚点层：只画已经被关系使用的组边缘锚点（不常驻四个端口）。
           -->
           <BoardGroupAnchorLayer
-            :anchors="groupAnchors"
+            :anchors="renderedGroupAnchorsForMount"
             :scale="scaleSafe"
             :offset="viewOffset"
             :selected-group-ids="selectedGroupIds"
@@ -4285,7 +4475,7 @@ onBeforeUnmount(() => {
             选中卡片的四向短条仍由 BoardResizeLayer 承载，避免同一边出现两套端口。
           -->
           <BoardCardAnchorLayer
-            :anchors="renderedCardAnchors"
+            :anchors="renderedCardAnchorsForMount"
             :scale="scaleSafe"
             :offset="viewOffset"
             :selected-card-ids="selection"
@@ -4298,12 +4488,12 @@ onBeforeUnmount(() => {
             连接点在同层更高 z-index 上：四边中点按下 = 拖线，其余边 / 角 = 尺寸调整。
           -->
           <BoardResizeLayer
-            :boxes="resizeBoxes"
+            :boxes="renderedResizeBoxes"
             :scale="scaleSafe"
             :offset="viewOffset"
             :labels="resizeLabels"
             :disabled="resizeDisabled"
-            :connect-boxes="connectBoxes"
+            :connect-boxes="renderedConnectBoxes"
             @handle-down="onResizeHandleDown"
             @nudge="onResizeNudge"
             @connect-start="onConnectStart"
