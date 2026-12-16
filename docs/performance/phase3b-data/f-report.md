@@ -59,6 +59,20 @@ T provenance: source `e5c42dc6a5a7d6e4112f10777027c1e780ad2972`; dist `D:/qio-de
 
 All 50 valid samples: coverageComplete=true, missing=0, duplicate=0, pageErrors=0, externalRequests=0. T mounts only 20 full cards at scale 1 (full mode), no lightweight canvas paint (canvas nonzero pixels=0). Compared with B: drag/pan/zoom medians mostly lower; fv100 zoom ratio 1.02 within noise; heap and DOM/listeners dramatically lower and constant DOM/listeners. This is single-version T batch, not yet strict B→T→T→B alternating; alternating runner implemented but not run.
 
+## Optimized T candidate e5c42dc6 — density fixed total 1000 (candidate reference only)
+Raw `.evidence/phase3b-f/optimized/f-density-T/raw.json`; committed summary `optimized/f-density-T/summary.json`. Candidate source e5c42dc6 was superseded by final T 6c017024; these numbers are candidate reference only, not final T acceptance. 66 samples, 0 errors; 2 samples (d12 round7, d90 round9) had pre-observation full0/lite0 before render settled and post-observation coverage true; marked invalid (harness timing issue, not counted). Clean valid counts: d12 9, d20 10, d56 10, d90 9, d255 10, d1000_viewall 10.
+
+| Scenario | expectedVisible | fullMounted | lightweightPainted | buffered | missing | duplicate | valid | drag eventMs | pan eventMs | zoom driverWallMs | heap MiB | DOM nodes | listeners |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| density1000_d12 | 12 | 16 | 0 | 4 | 0 | 0 | 9 | 1120.7 | 648.1 | 788.9 | 13.47 | 851 | 435 |
+| density1000_d20 | 20 | 25 | 0 | 5 | 0 | 0 | 10 | 969.2 | 739.7 | 759.3 | 13.53 | 851 | 435 |
+| density1000_d56 | 56 | 81 | 0 | 25 | 0 | 0 | 10 | 935.2 | 739.1 | 1006.3 | 13.85 | 851 | 435 |
+| density1000_d90 | 90 | 121 | 0 | 31 | 0 | 0 | 9 | 1366.2 | 758.4 | 650.9 | 14.08 | 981.5 | 486 |
+| density1000_d255 | 255 | 0 | 255 | 0 | 0 | 0 | 10 | N/A | 1061.8 | 807.7 | 13.90 | 1935 | 814 |
+| density1000_d1000_viewall | 1000 | 0 | 1000 | 0 | 0 | 0 | 10 | N/A | N/A | 797.1 | 11.49 | 356 | 203 |
+
+Lightweight painted counts are independent Canvas getImageData alpha pixel sampling (not internal counters); d255 lite255, d1000 lite1000. d1000_viewall setup click reached expectedVisible=1000. Final T 6c017024 dist manifest `91e7d373b7bc2c869a75f960434e9fe159e484779203e51cad347774c52275b8` (429 files, 20,092,944 bytes; my tree digest `e036f6c27692681b87fbae1d39b891765f81866cb3ab130aa29b59a40958e441`); final Tauri exe SHA-256 `e16217b345e6447f9c5f837e9e7671867bf6b4059e7204642d741a9234cde322` (24,991,744 bytes).
+
 ## Desktop B smoke — true Windows Tauri Release + WebView2
 - Fresh B exe copied to own ignored runtime; SHA-256 verified `7479be5cd8669da4fc45924c4570242db03ef5b56b1f44e904b49ccea845f12b`.
 - Clean isolated run (`desktop/f-B-smoke/summary.json`): absolute QIO_DATA_DIR; `WEBVIEW2_USER_DATA_FOLDER` verified via live `msedgewebview2.exe` cmdline -> own `.evidence/.../webview/EBWebView`; default WebView profile mtime unchanged; local model cache prepopulated with correct pack fingerprint -> qio.log model status ok, no download lines. 100 full cards, expectedVisible=20, actualVisible=20, fullMounted=100, lightweightPainted=0, buffered=80, missing=0, duplicate=0, pageErrors=0. Screenshot SHA-256 `ed9251ac58be3ad251bb2b93652d77348c04ef04e34160561f017ae75df491de`. Process categories: qio_main 1, webview2 6, backend 2, other 1. This is a smoke, not D0..D5 formal desktop matrix.
