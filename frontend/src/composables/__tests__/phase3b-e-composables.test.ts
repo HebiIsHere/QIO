@@ -144,7 +144,7 @@ describe("E: useBoardViewportSize 缓存、rAF 合并、清理", () => {
     // 改变尺寸并触发多个事件：同一帧只量一次
     (h.el as unknown as { clientWidth: number }).clientWidth = 900;
     (h.el as unknown as { clientHeight: number }).clientHeight = 600;
-    h.el.getBoundingClientRect = vi.fn(() => ({ left: 20, top: 40, width: 900, height: 600 }));
+    h.el.getBoundingClientRect = vi.fn(() => ({ left: 20, top: 40, width: 900, height: 600 })) as unknown as typeof h.el.getBoundingClientRect;
     ro.trigger();
     h.w.listeners.get("resize")!.forEach((fn) => fn());
     h.w.listeners.get("resize")!.forEach((fn) => fn());

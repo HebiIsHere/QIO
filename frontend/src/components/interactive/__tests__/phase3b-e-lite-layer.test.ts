@@ -19,17 +19,17 @@ function makeCtx() {
   const target: Record<string, unknown> = { calls, canvas: { width: 800, height: 500 } };
   const proxy = new Proxy(target, {
     get(t, prop) {
-      if (prop in t) return t[prop];
-      if (prop === "measureText") return (s: string) => ({ width: String(s).length * 8 });
+      const rec = t as Record<PropertyKey, unknown>;
+      if (prop in rec) return rec[prop];
       if (prop === "createLinearGradient" || prop === "createPattern") return () => ({ addColorStop() {} });
       if (prop === "getImageData") return () => ({ data: new Uint8ClampedArray(4) });
       if (typeof prop === "string") {
         const fn = (...args: unknown[]) => { calls.push({ op: prop, args }); };
-        t[prop] = fn; return fn;
+        rec[prop] = fn; return fn;
       }
       return undefined;
     },
-    set(t, prop, value) { calls.push({ op: String(prop) + "=", args: [value] }); t[prop] = value; return true; },
+    set(t, prop, value) { calls.push({ op: String(prop) + "=", args: [value] }); (t as Record<PropertyKey, unknown>)[prop] = value; return true; },
   });
   return proxy as unknown as CanvasRenderingContext2D & { calls: typeof calls };
 }

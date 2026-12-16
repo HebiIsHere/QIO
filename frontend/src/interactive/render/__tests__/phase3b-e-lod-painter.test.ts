@@ -271,7 +271,7 @@ describe("E: paintLiteBoard 独立绘制行为（记录 Canvas 调用）", () =>
   const liteB = card({ id: "liteB", content: "# 轻量标题", x: 10, y: 10 });
   const liteC = card({ id: "liteC", content: "另一个轻量段落", x: 10, y: 100, w: 200, h: 100 });
   const cache = new CardVisualCache(10);
-  const base = () => ({ context: mockContext(), viewportSize: { w: 800, h: 500 }, view: { scale: 0.35, x: 0, y: 0 }, dpr: 2, tokens, cards: [fullA, liteB, liteC], lightweightIds: new Set(["liteC", "liteB"]), boardId: "b1", cache, measure });
+  const base = () => ({ context: mockContext(), viewportSize: { w: 800, h: 500 }, view: { scale: 0.35, x: 0, y: 0 }, dpr: 2, tokens, cards: [fullA, liteB, liteC], lightweightIds: new Set(["liteC", "liteB"]), selectedIds: undefined as ReadonlySet<string> | undefined, boardId: "b1", cache, measure });
 
   it("null context 安全返回空 painted；只绘制 lightweightIds（不含 full），painted 与输入顺序一致，不改卡片", async () => {
     expect(paintLiteBoard({ ...base(), context: null as unknown as CanvasRenderingContext2D }).paintedCardIds).toEqual([]);
