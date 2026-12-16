@@ -1,5 +1,7 @@
 # 第三阶段 A 收尾：星球展开卸载泄漏与 Windows 复验
 
+> 2026-12-16 最终补充验收：本文件保留为收尾历史证据；最终补充验收（1,500 次加速内存 PASS、60 分钟耐久 DEFERRED、Windows D0–D3/S1/S5/S4/资源/视觉）见[最终补充验收报告](phase3a-final-acceptance.md)与[验收数据](phase3a-data/final/README.md)。
+
 日期：2026-12-16。基线 B=`4bc9d0e3107b07ac048137f733b5e3b7d21bd454`，第一轮交付 S=`fd75a29ecc1602e975c10221f653f140c101a439`，本轮最终受测生产代码 T=`c9cd5f842633fcc1dcca2fcf5b8bffbba009526c`。
 
 ## F-01 修复
