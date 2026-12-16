@@ -10,7 +10,7 @@ def main():
     d=json.loads(a.raw.read_text(encoding="utf-8")); samples=d.get("samples",[]); meta=d.get("meta",{})
     groups={}
     for s in samples:
-        if s.get("warmup"): continue
+        if s.get("warmup") or s.get("contaminated"): continue
         groups.setdefault(s["scenario"],[]).append(s)
     out={"label":a.label or meta.get("version",""),"kind":meta.get("kind"),"version":meta.get("version"),"generatedAt":datetime.datetime.now().astimezone().isoformat(timespec="seconds"),"meta":{k:meta.get(k) for k in ("startedAt","finishedAt","dist","distTree","backendSrc","rounds","warmup","scenarios","isTauriRelease","viewport","dpr","activeBoardId","health")},"rawErrors":d.get("errors",[]),"scenarios":{}}
     for name,rows in groups.items():
