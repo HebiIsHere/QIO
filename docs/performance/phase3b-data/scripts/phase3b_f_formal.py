@@ -124,7 +124,8 @@ def scenario_specs(which,attachments=None):
             specs.append({"name":"fv%d"%n,"dataset":lambda n=n: FX.make_fixedvisible(n),"view":{"x":0,"y":0,"scale":1},"actions":["dragCard","pan","zoom"]})
     if which in ("all","density"):
         for label,scale in [("d12",1.8),("d20",1.4),("d56",.75),("d90",.6),("d255",.36)]:
-            specs.append({"name":"density1000_"+label,"dataset":lambda: FX.make_density(1000),"view":{"x":0,"y":0,"scale":scale},"actions":["dragCard","pan","zoom"]})
+            acts=["dragCard","pan","zoom"] if scale>=.45 else ["pan","zoom"]
+            specs.append({"name":"density1000_"+label,"dataset":lambda: FX.make_density(1000),"view":{"x":0,"y":0,"scale":scale},"actions":acts})
         specs.append({"name":"density1000_d1000_viewall","dataset":lambda: FX.make_density(1000),"view":{"x":0,"y":0,"scale":1},"viewAll":True,"actions":["zoom"]})
     if which in ("all","mixed"):
         for n in [100,250,500]:
@@ -132,7 +133,7 @@ def scenario_specs(which,attachments=None):
     return specs
 
 def main():
-    ap=argparse.ArgumentParser(); ap.add_argument("--viewport",default="1656x1026"); ap.add_argument("--version",required=True); ap.add_argument("--dist",type=Path,required=True); ap.add_argument("--backend-src",type=Path,required=True); ap.add_argument("--out",type=Path,required=True); ap.add_argument("--rounds",type=int,default=10); ap.add_argument("--warmup",type=int,default=1); ap.add_argument("--scenarios",default="pilot"); ap.add_argument("--expected-exe-sha256",default=""); ap.add_argument("--clear-runtime",action="store_true"); a=ap.parse_args()
+    ap=argparse.ArgumentParser(); ap.add_argument("--viewport",default="1656x1026"); ap.add_argument("--version",required=True); ap.add_argument("--dist",type=Path,required=True); ap.add_argument("--backend-src",type=Path,required=True); ap.add_argument("--out",type=Path,required=True); ap.add_argument("--rounds",type=int,default=10); ap.add_argument("--warmup",type=int,default=1); ap.add_argument("--scenarios",default="pilot"); ap.add_argument("--only",default=""); ap.add_argument("--expected-exe-sha256",default=""); ap.add_argument("--clear-runtime",action="store_true"); a=ap.parse_args()
     a.out.mkdir(parents=True,exist_ok=True); runtime=R.EVIDENCE/"runtime"; runtime.mkdir(parents=True,exist_ok=True)
     data=runtime/"formal-backend-data"
     if a.clear_runtime and data.exists() and data.resolve().is_relative_to(runtime.resolve()): shutil.rmtree(data)
@@ -149,6 +150,7 @@ def main():
             attachments,upload_res=ATT.prepare(be); meta["attachments"]=attachments; meta["attachmentUpload"]={"created":len(upload_res.get("created",{})),"failed":upload_res.get("failed",{})}
         pw=sync_playwright().start(); bid=prepare_active_board(be,a.dist,static.url,pw); meta["activeBoardId"]=bid
         specs=scenario_specs(a.scenarios,attachments)
+        if a.only: specs=[sp for sp in specs if sp["name"] in a.only.split(",")]
         for spec in specs:
             ds=spec["dataset"](); view=spec["view"]
             for rep in range(a.warmup+a.rounds):

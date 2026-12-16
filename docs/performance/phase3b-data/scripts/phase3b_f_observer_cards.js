@@ -10,7 +10,7 @@
     const left = vp.x + tr.tx + card.x*s; const top = vp.y + tr.ty + card.y*s;
     const right = left + card.w*s; const bottom = top + card.h*s;
     const x0 = Math.max(left, vp.x, cr.x), y0 = Math.max(top, vp.y, cr.y);
-    const x1 = Math.min(right, vp.x+vp.w, cr.x+cr.w), y1 = Math.min(bottom, vp.y+vp.h, cr.y+cr.h);
+    const x1 = Math.min(right, vp.x+vp.w, cr.x+cr.width), y1 = Math.min(bottom, vp.y+vp.h, cr.y+cr.height);
     if (x1 <= x0 || y1 <= y0) continue;
     const px0 = Math.max(0, Math.floor((x0-cr.x)*sx)), px1 = Math.min(c.width, Math.ceil((x1-cr.x)*sx));
     const py0 = Math.max(0, Math.floor((y0-cr.y)*sy)), py1 = Math.min(c.height, Math.ceil((y1-cr.y)*sy));
