@@ -36,11 +36,19 @@ def connect_page(pw,port,timeout=35):
 
 class TauriSession:
     def __init__(self,exe,data_dir,webview_dir,port=None):
-        self.exe=Path(exe); self.data=Path(data_dir); self.webview=Path(webview_dir); self.port=port or R.free_port(); self.proc=None; self.pw=None; self.browser=None; self.page=None; self.cdp=None; self.api=None; self.page_errors=[]
+        self.exe=Path(exe).resolve(); self.data=Path(data_dir).resolve(); self.webview=Path(webview_dir).resolve(); self.port=port or R.free_port(); self.proc=None; self.pw=None; self.browser=None; self.page=None; self.cdp=None; self.api=None; self.page_errors=[]
     def start(self,timeout=75):
+        cache_dir=R.EVIDENCE/"runtime"/"model-cache"/"bge-small-zh-v1.5"
+        if not (cache_dir/"model.onnx").is_file(): raise RuntimeError("refusing Tauri launch: local model cache missing at %s; would trigger network download"%cache_dir)
+        if (self.exe.parent/"models").exists(): raise RuntimeError("refusing Tauri launch: exe copy still has bundled models dir (its old-format .ready overwrites pack fingerprint)")
         self.data.mkdir(parents=True,exist_ok=True); self.webview.mkdir(parents=True,exist_ok=True); (self.data/"logs").mkdir(exist_ok=True)
+        target_model=self.data/"models"/"bge-small-zh-v1.5"; target_model.mkdir(parents=True,exist_ok=True)
+        for f in cache_dir.iterdir():
+            if f.is_file() and f.name!=".ready" and not (target_model/f.name).exists(): shutil.copy2(f,target_model/f.name)
+        (target_model/".ready").write_text("bge-small-zh-v1.5:fp32:9e1a582d241c79940b15a36cfb0327057ec6b7f04880c183d4d2ea7d1768012f:5",encoding="ascii")
+        local_root=self.webview.parent/"localappdata"; appdata_root=self.data.parent/"appdata"; local_root.mkdir(parents=True,exist_ok=True); appdata_root.mkdir(parents=True,exist_ok=True)
         env={k:v for k,v in os.environ.items() if not k.startswith(("QIO_","WEBVIEW2_","VITE_")) and not k.lower().endswith("_proxy")}
-        env.update({"QIO_DATA_DIR":str(self.data),"QIO_WEBVIEW_DATA_DIR":str(self.webview),"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS":"--remote-debugging-port=%d --remote-allow-origins=*"%self.port,"QIO_LOG":"INFO","NO_PROXY":"127.0.0.1,localhost","HTTP_PROXY":"http://127.0.0.1:9","HTTPS_PROXY":"http://127.0.0.1:9","ALL_PROXY":"http://127.0.0.1:9"})
+        env.update({"QIO_DATA_DIR":str(self.data),"QIO_WEBVIEW_DATA_DIR":str(self.webview),"WEBVIEW2_USER_DATA_FOLDER":str(self.webview),"LOCALAPPDATA":str(local_root),"APPDATA":str(appdata_root),"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS":"--remote-debugging-port=%d --remote-allow-origins=* --user-data-dir=%s"%(self.port,self.webview),"QIO_LOG":"INFO","NO_PROXY":"127.0.0.1,localhost","HTTP_PROXY":"http://127.0.0.1:9","HTTPS_PROXY":"http://127.0.0.1:9","ALL_PROXY":"http://127.0.0.1:9"})
         self.out=open(self.data/"logs"/"stdout.log","wb"); self.err=open(self.data/"logs"/"stderr.log","wb")
         self.proc=subprocess.Popen([str(self.exe)],cwd=str(self.exe.parent),env=env,stdin=subprocess.DEVNULL,stdout=self.out,stderr=self.err,creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
         self.cdp_version=wait_cdp(self.port,timeout=timeout,proc=self.proc)
@@ -62,14 +70,30 @@ class TauriSession:
     def req(self,path,data=None,method=None):
         h={"Authorization":"Bearer "+self.api["token"],"Content-Type":"application/json"}
         req=urllib.request.Request("http://127.0.0.1:%d%s"%(self.api["port"],path),headers=h,data=None if data is None else json.dumps(data,ensure_ascii=False).encode("utf-8"),method=method or ("POST" if data is not None else "GET"))
-        with urllib.request.urlopen(req,timeout=45) as r: return json.loads(r.read() or b"{}")
+        try:
+            with urllib.request.urlopen(req,timeout=45) as r: return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as ex:
+            raise RuntimeError("desktop HTTP %s %s: %s"%(ex.code,path,ex.read().decode("utf-8","ignore")[:800]))
+    def wait_ready(self,timeout=60):
+        deadline=time.time()+timeout; last=None
+        while time.time()<deadline:
+            try:
+                h=self.req("/api/health")
+                if isinstance(h,dict) and h.get("status")=="ok": return h
+            except Exception as ex: last=str(ex)[:220]
+            time.sleep(.5)
+        raise RuntimeError("desktop backend not ready: "+str(last))
     def seed_fake(self,provider_port):
         cr=self.req("/api/credentials")
         if not cr.get("credentials"):
             self.req("/api/credentials",{"provider":"custom","kind":"openai","endpoint":"http://127.0.0.1:%d/v1"%provider_port,"secret":"sk-qio-synthetic-fake-local-provider","default_model":"fake-model","tags":["main-loop"]},method="POST")
         st=self.req("/api/onboarding/status")
         if not st.get("wizard_seen"): self.req("/api/onboarding/seen",{})
-        if not st.get("done"): self.req("/api/onboarding/complete",{})
+        if not st.get("done"):
+            try:
+                if not st.get("has_name"): self.req("/api/onboarding/profile",{"name":"F Synthetic","intro":"local synthetic fixture only","tags":[{"key":"focus","value":"performance"}],"style":"concise","goals":["measure"]},method="POST")
+                self.req("/api/onboarding/complete",{})
+            except Exception as ex: st["completeError"]=str(ex)[:300]
         if not st.get("hint_dismissed"): self.req("/api/onboarding/hint",{"dismissed":True})
         return self.req("/api/onboarding/status")
     def reset_board(self,ds,bid):
@@ -97,6 +121,14 @@ class TauriSession:
                     except Exception:pass
             except Exception:pass
         self.proc=None; self.browser=None; self.pw=None; self.page=None
+    def webview_cmdline(self):
+        try:
+            for p in psutil.Process(self.proc.pid).children(recursive=True):
+                if p.name().lower()=="msedgewebview2.exe":
+                    cmd=" ".join(p.cmdline())
+                    if "--embedded-browser-webview=1" in cmd and "--webview-exe-name=qio-B.exe" in cmd: return cmd
+        except Exception: pass
+        return None
     def snapshot(self): return self.page.evaluate((HERE/"phase3b_f_observer_snapshot.js").read_text(encoding="utf-8"))
     def metrics(self):
         ms=self.cdp.send("Performance.getMetrics")["metrics"]; return {x["name"]:x["value"] for x in ms}
@@ -129,8 +161,16 @@ def main():
     if not ver["ok"]: raise SystemExit("exe SHA mismatch: %r"%ver)
     srv=R.start_fake_provider(); sess=None
     try:
-        sess=TauriSession(a.exe,a.data_dir,a.webview_dir); sess.start(); sess.api=sess.backend_info(); meta["backendInfo"]={"port":sess.api["port"],"tokenPresent":bool(sess.api.get("token"))}; meta["cdpVersion"]=sess.cdp_version
+        sess=TauriSession(a.exe,a.data_dir,a.webview_dir); sess.start(); sess.api=sess.backend_info(); meta["backendInfo"]={"port":sess.api["port"],"tokenPresent":bool(sess.api.get("token"))}; meta["cdpVersion"]=sess.cdp_version; meta["health"]=sess.wait_ready(60)
         meta["onboardingAfterSeed"]=sess.seed_fake(srv.server_port)
+        wv_cmd=sess.webview_cmdline(); meta["webviewCmdline"]=wv_cmd
+        m=re.search(r"--user-data-dir=([^ ]+)",wv_cmd or ""); meta["webviewUserDataDir"]=m.group(1) if m else None
+        if not m or not Path(m.group(1)).resolve().is_relative_to(sess.webview.resolve()): raise RuntimeError("WebView2 user-data-dir is not isolated: %r"%meta["webviewUserDataDir"])
+        # reload after backend seed so onboarding store reads done=true
+        sess.page.reload(wait_until="load",timeout=30000); sess.page.wait_for_function("()=>document.body.innerText.length>0",timeout=30000); sess.page.wait_for_timeout(500)
+        # close onboarding wizard if still open (fresh desktop backend may reject complete without verified credential)
+        close_pt=sess.page.evaluate("()=>{const e=document.querySelector('[role=\"dialog\"][aria-label=\"首次引导\"] .onboarding-close'); if(!e)return null; const r=e.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2};}")
+        if close_pt: sess.page.mouse.click(close_pt["x"],close_pt["y"]); sess.page.wait_for_timeout(400); meta["closedOnboarding"]=True
         # click interactive mode via real pointer coordinates (no locator retention)
         pt=sess.page.evaluate("()=>{const e=document.querySelector('[data-target-mode=\"interactive\"]'); if(!e)return null; const r=e.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2};}")
         if not pt: raise RuntimeError("interactive mode switch not found")

@@ -1,0 +1,100 @@
+{
+  "kind": "windows-tauri-release-webview2",
+  "at": "2026-12-17T02:27:21.609+08:00",
+  "exe": {
+    "ok": true,
+    "path": ".evidence\\phase3b-f\\runtime\\native-B-copy\\qio-B.exe",
+    "bytes": 24975360,
+    "actualSha256": "7479be5cd8669da4fc45924c4570242db03ef5b56b1f44e904b49ccea845f12b",
+    "expectedSha256": "7479be5cd8669da4fc45924c4570242db03ef5b56b1f44e904b49ccea845f12b"
+  },
+  "isTauriRelease": true,
+  "backendInfo": {
+    "port": 57612,
+    "tokenPresent": true
+  },
+  "health": {
+    "status": "ok",
+    "db": true
+  },
+  "onboardingAfterSeed": {
+    "done": true,
+    "has_credential": false,
+    "has_name": true,
+    "has_content": true,
+    "wizard_seen": true,
+    "welcome_version": "0.3.8",
+    "app_version": "0.3.8",
+    "show_wizard": false,
+    "hint_dismissed": true,
+    "required_setup_complete": true,
+    "can_skip_credential": true
+  },
+  "webviewUserDataDir": "D:\\qio-dev\\worktrees\\qio-p3b-f\\.evidence\\phase3b-f\\desktop-B-smoke\\isolated4\\webview\\EBWebView",
+  "webviewCmdline": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\159.0.4402.55\\msedgewebview2.exe --embedded-browser-webview=1 --webview-exe-name=qio-B.exe --webview-exe-version=0.3.8 --user-data-dir=D:\\qio-dev\\worktrees\\qio-p3b-f\\.evidence\\phase3b-f\\desktop-B-smoke\\isolated4\\webview\\EBWebView --noerrdialogs --embedded-browser-webview-dpi-awareness=2 --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-allow-origins=* --remote-debugging-port=57611 --lang=zh-CN --mojo-named-platform-channel-pipe=22572.29360.11380931766349863138 /pfhostedapp:f337b31794c4617183bbad2619d3782fb1bf6605",
+  "activeBoardId": "tb_25cb71b6b2e54856",
+  "seeded": {
+    "sameSemantic": false,
+    "seqBefore": 0,
+    "seqAfter": 1
+  },
+  "accounting": {
+    "total": 100,
+    "expectedVisible": 20,
+    "actualVisible": 20,
+    "fullMounted": 100,
+    "lightweightPainted": 0,
+    "buffered": 80,
+    "missing": [],
+    "duplicateCount": 0,
+    "coverageComplete": true,
+    "disjoint": true
+  },
+  "screenshot": {
+    "path": ".evidence\\phase3b-f\\desktop-B-smoke\\isolated4\\desktop-B-smoke.png",
+    "bytes": 210173,
+    "sha256": "ed9251ac58be3ad251bb2b93652d77348c04ef04e34160561f017ae75df491de"
+  },
+  "pageErrors": [],
+  "heap": {
+    "usedSize": 27084436,
+    "totalSize": 38682624,
+    "embedderHeapUsedSize": 12916504,
+    "backingStorageSize": 2645620
+  },
+  "domCounters": {
+    "documents": 1,
+    "nodes": 4886,
+    "jsEventListeners": 1985
+  },
+  "processCategories": {
+    "qio_main": {
+      "count": 1,
+      "rss": 47841280,
+      "private": 24702976
+    },
+    "webview2": {
+      "count": 6,
+      "rss": 713052160,
+      "private": 481185792
+    },
+    "backend": {
+      "count": 2,
+      "rss": 290738176,
+      "private": 760676352
+    },
+    "other": {
+      "count": 1,
+      "rss": 7581696,
+      "private": 1245184
+    }
+  },
+  "modelPackStatus": "ok (verified qio.log isolated4; no download lines)",
+  "isolationNotes": [
+    "exe copied to own .evidence runtime; original Lead artifact untouched by final run",
+    "WEBVIEW2_USER_DATA_FOLDER + cmdline verified own path",
+    "QIO_DATA_DIR absolute own path",
+    "local model cache prepopulated with correct pack fingerprint; bundled models removed from copy to avoid old-format marker overwrite",
+    "earlier probe incident: relative QIO_DATA_DIR wrote under native-B/.evidence (moved out); Release ignored QIO_WEBVIEW_DATA_DIR and default WebView cache touched; model_pack downloaded 55MB once before guard. Browser formal unaffected."
+  ]
+}
