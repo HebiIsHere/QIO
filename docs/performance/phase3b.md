@@ -6,7 +6,7 @@
 
 - 基线 B：`940f95fd2779a7eab06fac6c712c61b68ed4c18a`（`origin/perf/qio-038-phase3a`，第三阶段 A 最终 HEAD；产品源码与 A 受测 `c9cd5f84` 无差异）。
 - 目标分支：`perf/qio-038-phase3b`。
-- 最终 T 源码：`6c01702424a90ad622c7ac28022d5bb8daaf238c`。
+- 最终 T 源码：`3ef39fc5a10dff1cf839a0d3a3199401cd1cb4ba`（在 `6c017024` 基础上仅新增空间索引接入；F 的正式数据测于 `6c017024`，作为最终 T 的候选参考）。
 - 只改前端渲染层；未改后端业务代码、数据库结构、保存协议、模型提示词、意图识别、板面提交、话题切换、记忆规则、全局设计令牌、依赖锁文件或 CI。
 - 未运行全量测试、未运行完整 CI、未手动触发 workflow、未合并 main、未发布版本。
 
@@ -78,7 +78,7 @@
 
 - 固定可见 20、总卡 100/250/500/1000/2000：55 样本 0 无效；fullMounted 恒 20、lite 0、buffered 0、missing/duplicate 0；DOM 节点恒 719（B 4,854–88,454）；JS 监听器恒 384（B 1,977–34,277）；JS 堆 8.0/8.9/10.3/13.2/19.1 MiB（B 12.3/20.3/33.7/60.2/113.0）；拖 536/564/607/1080/1375 ms（B 592/769/1256/2224/4290）；平移 522/683/570/704/563 ms（B 539/958/1455/2367/4114）；缩放 wall 673/696/667/610/695 ms（B 659/779/1243/1707/2786）。
 - 密度 T（1000 卡，可见 12/20/56/90/255/1000）：66 样本，64 干净、2 个因观察时序标为无效；fullMounted 16/25/81/121/0/0；lite 0/0/0/0/255/1000；buffered 4/5/25/31/0/0；missing/duplicate 0。
-- 最终 T 6c017024 mixed 100/250/500：33 样本 0 无效，10 有效 each，expectedVisible20、fullMounted20、lite0、missing/duplicate 0，7 个本地附件上传 0 失败；堆 9.44/10.84/13.25 MiB，DOM 948，监听器 449。桌面 clean smoke：B exe `7479be5c…` fullMounted100 expected20；最终 T exe `e16217b3…` fullMounted20 expected20；both own WebView2 user-data-dir verified，default profile mtime unchanged，model status ok/no download，pageErrors0。
+- T 6c017024（最终 T 3ef39fc5 仅新增空间索引接线）mixed 100/250/500：33 样本 0 无效，10 有效 each，expectedVisible20、fullMounted20、lite0、missing/duplicate 0，7 个本地附件上传 0 失败；堆 9.44/10.84/13.25 MiB，DOM 948，监听器 449。桌面 clean smoke：B exe `7479be5c…` fullMounted100 expected20；T 6c017024 exe `e16217b3…` fullMounted20 expected20；both own WebView2 user-data-dir verified，default profile mtime unchanged，model status ok/no download，pageErrors0。 最终 T 3ef39fc5 的 Tauri exe 为 `5408cef5…3f3b5`（仅新增空间索引接线），未重新做桌面 smoke。
 
 ### 4.4 独立视觉 E
 
