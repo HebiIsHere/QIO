@@ -136,11 +136,12 @@ describe("cullLinksByViewport", () => {
     expect(result.boundsById.get("b")).toEqual(linkCurveBounds(a));
     expect([...pinnedInput]).toEqual(["b"]);
     expect(a.labelW).toBe(5);
-    result.visibleLinkIds.add("zz");
-    result.labelVisibleLinkIds.add("zz");
+    // 调用方刻意强改只读 Set：内部/下一次输出不受影响。
+    (result.visibleLinkIds as unknown as Set<string>).add("zz");
+    (result.labelVisibleLinkIds as unknown as Set<string>).add("zz");
     const again = cullLinksByViewport(input, { x: 0, y: 0, w: 10, h: 10 }, options);
     expect(again.visibleLinkIds.has("zz")).toBe(false);
-    expect(result.labelVisibleLinkIds.has("zz")).toBe(true);
+    expect(again.labelVisibleLinkIds.has("zz")).toBe(false);
   });
 
   it("returns nothing when the view is empty or degenerate unless active/pinned", () => {

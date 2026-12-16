@@ -29,7 +29,7 @@ describe("interactionPins", () => {
     setInteractionPin(pins, "editing", "a", true);
     const union = pinCardIds(pins);
     expect(union.size).toBe(1);
-    union.add("fake");
+    (union as unknown as Set<string>).add("fake");
     expect(pinCardIds(pins).has("fake")).toBe(false);
     expect(pins.editing.has("fake")).toBe(false);
     setInteractionPin(pins, "dragging", "b", true);
