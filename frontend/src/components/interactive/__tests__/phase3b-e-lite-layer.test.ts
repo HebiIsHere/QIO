@@ -115,18 +115,20 @@ describe("E: BoardLiteLayer 单 canvas 与绘制范围", () => {
   });
 
   it("rAF 合并：同一帧多次 props 变化只重绘一次；卸载取消 rAF、退订 provider、之后不再绘制", async () => {
-    const { wrapper, provider } = mountLayer();
+    const mounted = mountLayer();
+    const w = mounted.wrapper;
+    const provider = mounted.provider;
     await nextTick(); await flushRaf();
     const clearsBefore = ctx.calls.filter((c) => c.op === "clearRect").length;
-    await wrapper.setProps({ view: { scale: 0.4, x: 0, y: 0 } });
-    await wrapper.setProps({ view: { scale: 0.45, x: 0, y: 0 } });
-    await wrapper.setProps({ selectedIds: ["lite1"] });
+    await w.setProps({ view: { scale: 0.4, x: 0, y: 0 } });
+    await w.setProps({ view: { scale: 0.45, x: 0, y: 0 } });
+    await w.setProps({ selectedIds: ["lite1"] });
     await flushRaf();
     const clearsAfter = ctx.calls.filter((c) => c.op === "clearRect").length;
     expect(clearsAfter - clearsBefore).toBe(1);
     expect(provider.subscribe).toHaveBeenCalledTimes(1);
     const unsub = provider.subscribe.mock.results[0].value as ReturnType<typeof vi.fn>;
-    wrapper.unmount(); wrapper = null;
+    w.unmount(); wrapper = null;
     expect(unsub).toHaveBeenCalledTimes(1);
     const clearsAtUnmount = ctx.calls.filter((c) => c.op === "clearRect").length;
     await flushRaf();

@@ -308,8 +308,8 @@ describe("E: paintLiteBoard 独立绘制行为（记录 Canvas 调用）", () =>
     const opts = base();
     paintLiteBoard(opts);
     const sets = opts.context.calls.filter((c) => c.op === "setTransform");
-    // B 当前实现：applyWorldTransform 未被 paintLiteBoard 调用（仅 setTransform 重置）；记录实际调用供报告。
-    expect(sets.length).toBeGreaterThan(0);
+    // 世界 transform = view 平移/scale × dpr（B 已修复 applyWorldTransform 调用）
+    expect(sets.some((c) => Math.abs(Number(c.args[0]) - 0.7) < 1e-9 && Math.abs(Number(c.args[3]) - 0.7) < 1e-9)).toBe(true);
     expect(opts.context.calls.some((c) => c.op === "clearRect")).toBe(true);
     expect(opts.context.calls.some((c) => c.op === "clip")).toBe(true);
     expect(opts.context.calls.some((c) => c.op === "fillText" || c.op === "strokeText")).toBe(true);
@@ -330,8 +330,9 @@ describe("E: paintLiteBoard 独立绘制行为（记录 Canvas 调用）", () =>
     paintLiteBoard(overview);
     const overviewTexts = overview.context.calls.filter((c) => c.op === "fillText").length;
     const overviewBars = overview.context.calls.filter((c) => c.op === "fillRect").length;
-    expect(overviewTexts).toBe(0); // overview detail=0 → 文字淡出，仅纹理条
+    expect(overviewTexts).toBeLessThanOrEqual(1); // overview 正文退纹理条，标题仍保留真实文字
     expect(overviewBars).toBeGreaterThan(0);
+    expect(overview.context.calls.filter((c) => c.op === "fillText").map((c) => String(c.args[0])).join("|")).toContain("轻量标题");
     expect(overview.context.calls.length).toBeGreaterThan(5);
     expect(selected.context.calls.filter((c) => c.op === "fillText").length).toBeGreaterThan(0);
     // 1× 选中卡有真实文字 fillText；overview 仅纹理条（已断言）
