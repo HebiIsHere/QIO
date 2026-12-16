@@ -1,4 +1,4 @@
-# QIO Phase 3B — Agent F independent performance report (in progress)
+# QIO Phase 3B — Agent F independent performance report (final, with honest gaps)
 
 Branch: `perf/qio-038-phase3b-f` (own worktree only; no production functionality edited).
 
@@ -46,8 +46,8 @@ Raw: `.evidence/phase3b-f/baseline/f-density-B/raw.json`; committed summary `bas
 
 All clean valid samples: coverageComplete=true, missing=0, duplicate=0, pageErrors=0, externalRequests=0. d1000_viewall setup click reached scale .142749 and independent expectedVisible=1000; timed actions only zoom (no drag/pan at all-visible density). d12 warmup + valid rounds 1-6 overlapped Lead focused tests 02:37–02:39 and are marked contaminated/excluded; clean d12 rerun pending. d20..d1000 started >=02:41 clean.
 
-## Optimized T — fixed visible 20, total cards 100..2000 (headless production browser)
-T provenance: source `e5c42dc6a5a7d6e4112f10777027c1e780ad2972`; dist `D:/qio-dev/QIO_Phase3B_Acceptance/build/dist-T`, 429 files, 20,093,598 bytes; Lead manifest SHA-256 `6561238fdd150d0f7550e67d9f179325bf59a5569e4dd241ca9aa69d7448a13c`; my independent tree digest `c460b04d7bb93252ed1146886ac10076ccf6c7c077f937343021bdf9a8aaaadd`; index.html SHA-256 `cd6850b0211b48ef82b993d7b2dcb2418033f17106cdce0968a69c1dd44d301d`. Raw `.evidence/phase3b-f/optimized/f-fixedvisible-T/raw.json`; committed summary `optimized/f-fixedvisible-T/summary.json`.
+## Optimized T candidate e5c42dc6 — fixed visible 20, total cards 100..2000 (candidate reference only; superseded by final 6c017024)
+Candidate T provenance: source `e5c42dc6a5a7d6e4112f10777027c1e780ad2972` (superseded by final T 6c017024; final T fixed-visible not rerun); dist `D:/qio-dev/QIO_Phase3B_Acceptance/build/dist-T`, 429 files, 20,093,598 bytes; Lead manifest SHA-256 `6561238fdd150d0f7550e67d9f179325bf59a5569e4dd241ca9aa69d7448a13c`; my independent tree digest `c460b04d7bb93252ed1146886ac10076ccf6c7c077f937343021bdf9a8aaaadd`; index.html SHA-256 `cd6850b0211b48ef82b993d7b2dcb2418033f17106cdce0968a69c1dd44d301d`. Raw `.evidence/phase3b-f/optimized/f-fixedvisible-T/raw.json`; committed summary `optimized/f-fixedvisible-T/summary.json`.
 
 | Scenario | expectedVisible | fullMounted | lightweightPainted | buffered | missing | duplicate | valid | drag eventMs | pan eventMs | zoom driverWallMs | heap MiB | DOM nodes | listeners |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
