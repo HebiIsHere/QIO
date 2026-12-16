@@ -88,6 +88,10 @@ export function usePlanetScene(canvas: { value: HTMLCanvasElement | null }) {
   let camera: THREE.PerspectiveCamera | null = null;
   let controls: OrbitControls | null = null;
   let disposeControls: (() => void) | null = null;
+  /** 注册监听时实际使用的画布；卸载时模板 ref 可能已清空，不能再用 canvas.value 解绑。 */
+  let boundCanvas: HTMLCanvasElement | null = null;
+  /** 组件作用域永久释放后禁止再次 init；手动 dispose 仍允许重新 init。 */
+  let retired = false;
   /**
    * 姿态组：管理过渡的旋转**只加在这一层**（见 setManageYaw）。
    *
@@ -307,8 +311,10 @@ function motionDuration(ms: number): number {
   }
 
   function init() {
-    if (renderer) return; // 幂等：已初始化则直接跳过
+    if (renderer || retired) return; // 幂等：已初始化或永久释放则直接跳过
     if (!canvas.value) return;
+    const canvasEl = canvas.value;
+    boundCanvas = canvasEl;
     /**
      * 手动 dispose 之后允许再次 init（R29-D 每次转场临时挂同一个场景）。
      * 上一场景的对象池 / 网格 / 补间引用已经随 renderer 一起丢弃，这里清掉引用，
@@ -347,7 +353,7 @@ function motionDuration(ms: number): number {
        * 有一点差异就看得出来）。所以「虚空」一律交给星球页的铺底（`--planet-void`），
        * 画布只负责球体本体 —— 这样「同一个对象长大」在任何尺度上都成立。
        */
-      renderer = new THREE.WebGLRenderer({ canvas: canvas.value, antialias: true, alpha: true });
+      renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, alpha: true });
     } catch {
       webglOK.value = false;
       return;
@@ -362,15 +368,15 @@ function motionDuration(ms: number): number {
      * 画布还是 1439px，因为内联 style 是 1439px）。尺寸统一交给 CSS 控制，
      * 渲染器只负责读 clientWidth/clientHeight 并设置绘图缓冲。
      */
-    renderer.setSize(canvas.value.clientWidth, canvas.value.clientHeight, false);
+    renderer.setSize(canvasEl.clientWidth, canvasEl.clientHeight, false);
     renderer.setClearAlpha(0);
 
     scene = new THREE.Scene();
     // 不设 scene.background：背景由星球页铺底提供（见上面 alpha 的说明）
-    camera = new THREE.PerspectiveCamera(45, canvas.value.clientWidth / canvas.value.clientHeight, 0.01, 100);
+    camera = new THREE.PerspectiveCamera(45, canvasEl.clientWidth / canvasEl.clientHeight, 0.01, 100);
     camera.position.set(0, 0, 5.5);
 
-    const orbit = createSceneControls(camera, canvas.value);
+    const orbit = createSceneControls(camera, canvasEl);
     controls = orbit.controls;
     disposeControls = orbit.dispose;
     controls.enableDamping = true;
@@ -485,11 +491,11 @@ function motionDuration(ms: number): number {
     };
     const onPointerLeave = () => clearHover();
     pointerHandlers = { down: onPointerDown, up: onPointerUp, cancel: onPointerCancel, move: onPointerMove, leave: onPointerLeave };
-    canvas.value.addEventListener("pointerdown", onPointerDown);
-    canvas.value.addEventListener("pointerup", onPointerUp);
-    canvas.value.addEventListener("pointercancel", onPointerCancel);
-    canvas.value.addEventListener("pointermove", onPointerMove);
-    canvas.value.addEventListener("pointerleave", onPointerLeave);
+    canvasEl.addEventListener("pointerdown", onPointerDown);
+    canvasEl.addEventListener("pointerup", onPointerUp);
+    canvasEl.addEventListener("pointercancel", onPointerCancel);
+    canvasEl.addEventListener("pointermove", onPointerMove);
+    canvasEl.addEventListener("pointerleave", onPointerLeave);
 
     document.addEventListener("visibilitychange", onVisibilityChange);
     startLoop();
@@ -501,7 +507,7 @@ function motionDuration(ms: number): number {
    * 恢复时重置时间基准，避免把暂停期间的时长当成一帧 dt 造成跳变。
    */
   function startLoop() {
-    if (loopActive || paused) return;
+    if (loopActive || paused || disposed || retired) return;
     loopActive = true;
     loopIdleStopped = false;
     idleFrames = 0;
@@ -516,6 +522,7 @@ function motionDuration(ms: number): number {
    * 停帧之后再交互必须能立刻恢复 —— 这是「停帧不等于冻住」的保证。
    */
   function requestFrame(frames = 1) {
+    if (disposed || retired) return;
     dirtyFrames = Math.max(dirtyFrames, Math.max(1, frames));
     if (!loopActive && !paused) startLoop();
   }
@@ -1046,7 +1053,8 @@ function motionDuration(ms: number): number {
   }
 
   function animate() {
-    if (paused) {
+    raf = 0;
+    if (disposed || retired || paused) {
       loopActive = false;
       return;
     }
@@ -1308,6 +1316,7 @@ function motionDuration(ms: number): number {
    * 只影响话题点/网格/选中环/标签的呈现密度，**不改变**球体结构、融合环参数与聚焦距离。
    */
   function setReveal(t: number) {
+    if (disposed || retired) return;
     reveal = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 1));
     // 暂停时（离屏）也补一帧，避免再次显示时停在旧密度上
     if (paused && renderer && scene && camera) {
@@ -1429,9 +1438,13 @@ function motionDuration(ms: number): number {
    * 之后可以再次 init（init 会把 disposed 复位并清掉旧引用）。
    * 既有生命周期不变：组件卸载时 onScopeDispose 仍走这里。
    */
-  function dispose(): void {
-    if (disposed) return;
+  function dispose(permanent = false): void {
+    if (disposed) {
+      if (permanent) retired = true;
+      return;
+    }
     disposed = true;
+    if (permanent) retired = true;
     if (aimTween) {
       const done = aimTween;
       aimTween = null;
@@ -1447,17 +1460,42 @@ function motionDuration(ms: number): number {
       if (w.__qioPlanetScene === devHook) delete w.__qioPlanetScene;
     }
     document.removeEventListener("visibilitychange", onVisibilityChange);
-    if (pointerHandlers && canvas.value) {
-      canvas.value.removeEventListener("pointerdown", pointerHandlers.down);
-      canvas.value.removeEventListener("pointerup", pointerHandlers.up);
-      canvas.value.removeEventListener("pointercancel", pointerHandlers.cancel);
-      canvas.value.removeEventListener("pointermove", pointerHandlers.move);
-      canvas.value.removeEventListener("pointerleave", pointerHandlers.leave);
+    if (pointerHandlers && boundCanvas) {
+      boundCanvas.removeEventListener("pointerdown", pointerHandlers.down);
+      boundCanvas.removeEventListener("pointerup", pointerHandlers.up);
+      boundCanvas.removeEventListener("pointercancel", pointerHandlers.cancel);
+      boundCanvas.removeEventListener("pointermove", pointerHandlers.move);
+      boundCanvas.removeEventListener("pointerleave", pointerHandlers.leave);
     }
     pointerHandlers = null;
-    selRing?.geometry.dispose();
-    (selRing?.material as THREE.Material | undefined)?.dispose();
+    boundCanvas = null;
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+    scene?.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.geometry) geometries.add(mesh.geometry);
+      const material = mesh.material;
+      const list = Array.isArray(material) ? material : material ? [material] : [];
+      for (const item of list) {
+        if (item === DOT_FALLBACK_MATERIAL) continue;
+        materials.add(item);
+        for (const value of Object.values(item)) {
+          if (value && (value as THREE.Texture).isTexture) textures.add(value as THREE.Texture);
+        }
+      }
+    });
+    if (dotMat && dotMat !== DOT_FALLBACK_MATERIAL) materials.add(dotMat);
+    const safe = (fn: () => void) => { try { fn(); } catch { /* 单个资源释放失败不能跳过其余清理 */ } };
+    for (const texture of textures) safe(() => texture.dispose());
+    for (const material of materials) safe(() => material.dispose());
+    for (const geometry of geometries) safe(() => geometry.dispose());
     selRing = null;
+    dotMat = null;
+    ringMat = null;
+    ringUniforms = null;
+    fillMat = null;
+    contour = null;
     dotPool = null;
     dotMeshes = [];
     browseSession = null;
@@ -1466,17 +1504,17 @@ function motionDuration(ms: number): number {
     slotDirs = [];
     gridMats = [];
     gridBase = [];
-    disposeControls?.();
+    safe(() => disposeControls?.());
     disposeControls = null;
     controls = null;
-    renderer?.dispose();
+    safe(() => renderer?.dispose());
     renderer = null;
     scene = null;
     camera = null;
     poseGroup = null;
     planetGroup = null;
   }
-  onScopeDispose(dispose);
+  onScopeDispose(() => dispose(true));
 
   return {
     webglOK, fps, cameraState, selectedTopicId, markers, hoverTopicId, hoverLabel, selectedLabel,

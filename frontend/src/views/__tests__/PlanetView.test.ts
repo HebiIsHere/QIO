@@ -985,6 +985,22 @@ describe("PlanetView 连续体编排（第四阶段）", () => {
     expect(planetContinuum.ballLive).toBe(false);
     vi.useRealTimers();
   });
+
+  it("展开动画尚未完成时卸载：取消后续帧，不再驱动已卸载星球", async () => {
+    vi.useFakeTimers();
+    const w = mountView(newPinia());
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(260);
+    await flushPromises();
+    expect(planetContinuum.phase).toBe("expanding");
+    mocks.setRevealMock.mockClear();
+    w.unmount();
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    expect(mocks.setRevealMock).not.toHaveBeenCalled();
+    expect(planetContinuum.phase).toBe("idle");
+    vi.useRealTimers();
+  });
 });
 
 /**

@@ -17,7 +17,7 @@
  *    本页不自己再造一套，也不通过调相机参数制造位移；
  * 3. 顶部全局栏（WindowChrome）不动：管理区只能在它下面展开。
  */
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from "vue";
 import { usePlanetScene } from "../composables/usePlanetScene";
 import { api, type PlanetTopicSummary, type TopicFingerprint } from "../services/api";
 import { PlanetBrowseSession, VISIBLE_CAPACITY } from "../planet/browseSession";
@@ -48,6 +48,7 @@ import {
 } from "../composables/planetContinuum";
 import { ballLayoutReady, readBallSize } from "../planet/entryLayout";
 import { vQioScrollbar } from "../composables/useQioScrollbars";
+import { createAnimationScope } from "../planet/planetAnimationScope";
 
 /**
  * 展开/收起的时间线（演示版，比任务02 的表格更慢一点，用户反馈原时长"过快"）：
@@ -65,6 +66,10 @@ import { vQioScrollbar } from "../composables/useQioScrollbars";
  * 脚本用 `tokenMs()` 读同一批令牌 —— 两边一起放大，慢放出来的先后关系才和真实速度一致。
  * （踩过的坑：只用 CDP 放慢 CSS、脚本照跑，截图里量到的是两条完全不同的时间线。）
  */
+const animationScope = createAnimationScope();
+function isAlive(epoch: number): boolean {
+  return !animationScope.disposed && isCurrent(epoch);
+}
 const demoRaw = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("planetdemo") : null;
 const slowDemo = demoRaw !== null;
 const SPEED = demoRaw === null
@@ -179,8 +184,8 @@ function tokenMs(name: string, fallback: number): number {
   }
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, Math.max(0, ms)));
+function sleep(ms: number): Promise<boolean> {
+  return animationScope.sleep(Math.max(0, ms));
 }
 
 /**
@@ -198,8 +203,8 @@ async function waitForSmoothFrames(minFrames = 3, maxWaitMs = 1500): Promise<voi
   let good = 0;
   let last = performance.now();
   while (performance.now() - started < maxWaitMs) {
-    await new Promise<void>((r) => requestAnimationFrame(() => r()));
-    const now = performance.now();
+    const now = await animationScope.waitFrame();
+    if (now === null) return;
     const dt = now - last;
     last = now;
     good = dt <= 120 ? good + 1 : 0;
@@ -302,23 +307,20 @@ function layoutOrigin(el: HTMLElement | null): { left: number; top: number } {
 }
 
 /** 信息密度补间：0 = 抽象态，1 = 完整 Planet。用 rAF 而不是 CSS —— 密度是场景参数 */
-function revealRamp(from: number, to: number, ms: number): Promise<void> {
+function revealRamp(from: number, to: number, ms: number): Promise<"completed" | "cancelled"> {
+  if (animationScope.disposed) return Promise.resolve("cancelled");
   if (prefersReducedMotion() || ms <= 0) {
     planet.setReveal(to);
-    return Promise.resolve();
+    return Promise.resolve("completed");
   }
   const started = performance.now();
-  return new Promise((resolve) => {
-    const step = (now: number) => {
-      const t = Math.min(1, (now - started) / ms);
-      // 起步不僵硬、结尾柔和收束：与低频曲线同族（不是线性）
-      const eased = 1 - Math.pow(1 - t, 3);
-      planet.setReveal(from + (to - from) * eased);
-      if (t < 1) requestAnimationFrame(step);
-      else resolve();
-    };
-    requestAnimationFrame(step);
-  });
+  return animationScope.animate((now) => {
+    const t = Math.min(1, (now - started) / ms);
+    // 起步不僵硬、结尾柔和收束：与低频曲线同族（不是线性）
+    const eased = 1 - Math.pow(1 - t, 3);
+    planet.setReveal(from + (to - from) * eased);
+    return t < 1;
+  }).finished;
 }
 
 /**
@@ -515,13 +517,13 @@ function syncBall() {
  * 上限几帧（正常情况一帧内就切好），不会无限等。
  */
 function syncBallWhenLaidOut(attempt = 0): void {
-  if (!ballMode.value) return;
+  if (animationScope.disposed || !ballMode.value) return;
   const canvas = canvasRef.value;
   const ballSize = readBallSize(rootRef.value);
   const laidOut = !canvas || ballLayoutReady(canvas.offsetWidth, ballSize);
   if (!laidOut && attempt < 30) {
     // 上限放宽到约半秒：宁可晚一点对齐，也不要用过渡帧的几何把球写死在错误的小尺度上
-    requestAnimationFrame(() => syncBallWhenLaidOut(attempt + 1));
+    animationScope.requestFrame(() => syncBallWhenLaidOut(attempt + 1));
     return;
   }
   if (!laidOut) return; // 仍然没到位：交给画布尺寸观察者，等它真的变成球尺寸再对齐
@@ -558,20 +560,18 @@ function applyRingWidth() {
   planet.setRingScreenWidth(ringTargetWidthFor(diameter));
 }
 
-/** 转场期间跟踪缩放（环宽要跟着变，否则长大过程中环会突然变细/变粗） */
 function trackRingWidth(ms: number) {
+  if (animationScope.disposed) return;
   if (prefersReducedMotion()) {
     applyRingWidth();
     return;
   }
   const started = performance.now();
-  const step = (now: number) => {
+  animationScope.animate((now) => {
     applyRingWidth();
-    if (now - started < ms) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+    return now - started < ms;
+  });
 }
-
 /**
  * 球态的数据。
  *
@@ -587,12 +587,14 @@ async function loadBallData(force = false) {
   ballDataLoaded = true;
   try {
     const [t, overview] = await Promise.all([api.listTopics(), api.planetOverview()]);
+    if (animationScope.disposed) return;
     topics.value = t.topics;
     const page = await api.planetBrowse({
       direction: "forward",
       count: VISIBLE_CAPACITY,
       current_topic_id: session.currentTopicId ?? null,
     });
+    if (animationScope.disposed) return;
     nextCursor = page.next_cursor;
     sessionSeed = page.seed;
     browse.setSequence(page.items);
@@ -613,6 +615,7 @@ async function loadBallData(force = false) {
     // 数据到位后重新对齐一次：环的形状变了，但位置/尺度不变
     syncBall();
   } catch (e) {
+    if (animationScope.disposed) return;
     // 失败就让下次进入球态时再试；小球继续用轮廓顶着（不假装有内容）
     ballDataLoaded = false;
     ballDataAt = 0;
@@ -645,18 +648,19 @@ function startEntryWatch() {
 
 /** 贴边补间进行中：每帧把球态对齐到入口当前位置，直到 `fw-snapping` 被摘掉 */
 function followSnap() {
-  if (snapFollowRaf) return;
+  if (snapFollowRaf || animationScope.disposed) return;
   const step = () => {
+    snapFollowRaf = 0;
+    if (animationScope.disposed) return;
     syncBall();
     const el = entryEl();
     if (ballMode.value && el?.classList.contains("fw-snapping")) {
-      snapFollowRaf = requestAnimationFrame(step);
+      snapFollowRaf = animationScope.requestFrame(step);
     } else {
-      snapFollowRaf = 0;
       syncBall(); // 收尾再对齐一次，避免停在过渡的中间值上
     }
   };
-  snapFollowRaf = requestAnimationFrame(step);
+  snapFollowRaf = animationScope.requestFrame(step);
 }
 
 function stopEntryWatch() {
@@ -664,7 +668,7 @@ function stopEntryWatch() {
   entryObserver = null;
   entryResizeObserver?.disconnect();
   entryResizeObserver = null;
-  if (snapFollowRaf) cancelAnimationFrame(snapFollowRaf);
+  if (snapFollowRaf) animationScope.cancelFrame(snapFollowRaf);
   snapFollowRaf = 0;
   window.removeEventListener("resize", syncBall);
 }
@@ -713,6 +717,7 @@ watch(
       // 等 `ball` 类落到 DOM：画布尺寸要变成球的大小，之后测出来的球体半径才是小球的
       // 真实半径（否则会拿全屏尺寸去算尺度，球会被画得很小）
       await nextTick();
+      if (animationScope.disposed) return;
       // 再确认一次布局真的落到球尺寸：被打断的收起留下的全屏几何绝不能用来写尺度
       // （否则球会被乘成几个像素的点，用户看到的是「星球消失了」）
       syncBallWhenLaidOut();
@@ -848,6 +853,7 @@ function onManageState(state: {
 function preMountManagement() {
   if (managementMounted.value) return;
   const mount = () => {
+    if (animationScope.disposed) return;
     managementMounted.value = true;
   };
   // 减少动态效果 / 没有 rAF：没有动画要保护，直接挂（同步，降级环境与测试里都确定）
@@ -855,7 +861,7 @@ function preMountManagement() {
     mount();
     return;
   }
-  requestAnimationFrame(mount);
+  animationScope.requestFrame(mount);
 }
 
 // 进场完成后预挂载（immediate 时 layersIn 还是 false，不会提前挂）
@@ -920,6 +926,7 @@ watch(managingActive, async (active) => {
   focusTopicListAfterExpand = false;
   if (!managementOpen.value) return;
   await nextTick();
+  if (animationScope.disposed) return;
   if (!managementOpen.value || !managingActive.value) return;
   managementRef.value?.focusTopicList?.();
 });
@@ -1103,6 +1110,7 @@ async function reopen() {
   planet.setPaused(false);
   planet.primeCamera("planet"); // 回到接近最终构图，避免从上一帧残留位置开始
   await nextTick();
+  if (animationScope.disposed) return;
   planet.resize(true); // 隐藏期间绘图缓冲可能被丢弃：强制重建一次
   await enterWithData();
 }
@@ -1112,6 +1120,7 @@ async function reopen() {
  * 三者由同一份阶段状态与同一批时长令牌驱动 —— 不是三个各自计时的动画在赛跑。
  */
 async function runEnter(dataReady?: Promise<unknown>) {
+  if (animationScope.disposed) return;
   const epoch = beginOpen();
   continuumEpoch = epoch;
   /**
@@ -1136,6 +1145,7 @@ async function runEnter(dataReady?: Promise<unknown>) {
   // **再**量尺度。反过来的话会拿球大小的画布去算全屏构图，球会被算得很小。
   tailMode.value = false;
   await nextTick();
+  if (!isAlive(epoch)) return;
   planet.resize(true);
   // 起点：把星球层摆到入口小球的位置与尺度 —— 此刻它看起来就是那枚小球
   alignStageToEntry(planetContinuum.origin);
@@ -1148,13 +1158,15 @@ async function runEnter(dataReady?: Promise<unknown>) {
    */
   if (!ballDataLoaded && !prefersReducedMotion() && dataReady) {
     await Promise.race([dataReady.catch(() => {}), sleep(2500)]);
-    if (!isCurrent(epoch)) return;
+    if (!isAlive(epoch)) return;
     focusInitialTopic(expandMs);
   }
   // 等第一帧真正把「入口尺度」画出来，再打开过渡（见 stageArmed 的说明）
-  await new Promise<void>((r) => requestAnimationFrame(() => r()));
+  const firstFrame = await animationScope.waitFrame();
+  if (firstFrame === null || !isAlive(epoch)) return;
   stageArmed.value = true;
   await nextTick();
+  if (!isAlive(epoch)) return;
   // 强制一次样式结算，把「过渡已经生效」固定在一次真实的 style resolution 上。
   // 不这样做的时候：WebGL 冷启动会阻塞主线程，浏览器可能把「类变化（过渡生效）」与
   // 「变量变化（scale 0.13 → 1）」合并成同一次结算 —— 过渡被跳过，星球直接跳到位。
@@ -1169,7 +1181,7 @@ async function runEnter(dataReady?: Promise<unknown>) {
     // 主线程还在冷启动里的话，先等它缓过来（否则这一整段动画一帧都画不出来）
     if (!prefersReducedMotion()) {
       await waitForSmoothFrames(2, 400);
-      if (!isCurrent(epoch)) return;
+      if (!isAlive(epoch)) return;
     }
     // B 体量展开：同一个对象连续长大到全屏构图，信息密度 0 → 1
     advanceTo(epoch, "expanding");
@@ -1177,12 +1189,15 @@ async function runEnter(dataReady?: Promise<unknown>) {
   curtainOn.value = true;
   stageStyle.value = { "--stage-tx": "0px", "--stage-ty": "0px", "--stage-k": "1" };
   trackRingWidth(expandMs);
-  await revealRamp(0, 1, expandMs);
-  if (!isCurrent(epoch)) return;
+  const revealOutcome = await revealRamp(0, 1, expandMs);
+  if (revealOutcome === "cancelled" || !isAlive(epoch)) return;
   // C 场景接管：玻璃浮层进入，话题进入可交互密度
   advanceTo(epoch, "ready");
   layersIn.value = true;
 }
+onBeforeUnmount(() => {
+  animationScope.dispose();
+});
 onUnmounted(() => {
   window.removeEventListener("keydown", onKeydown);
   if (import.meta.env.DEV) {
@@ -1319,15 +1334,15 @@ async function loadData() {
   try {
     // 侧栏列表仍然走准确导航（List/Search 的职责），星球本体只取轻量概览 + 第一批窗口。
     const [t, overview] = await Promise.all([api.listTopics(), api.planetOverview()]);
-    // 等待期间用户已发起关闭：不再推进相机/加载详情，避免打断拉回 tween
-    if (isClosing.value) return;
+    // 等待期间用户已发起关闭或页面已卸载：不再推进相机/加载详情
+    if (isClosing.value || animationScope.disposed) return;
     topics.value = t.topics;
     const page = await api.planetBrowse({
       direction: "forward",
       count: VISIBLE_CAPACITY,
       current_topic_id: session.currentTopicId ?? null,
     });
-    if (isClosing.value) return;
+    if (isClosing.value || animationScope.disposed) return;
     nextCursor = page.next_cursor;
     sessionSeed = page.seed;
     browse.setSequence(page.items);
@@ -1351,11 +1366,11 @@ async function loadData() {
     // 落点不在这里聚焦：展开路径要「长大 + 转到话题」同时进行（见 runEnter 的 B 阶段），
     // 在这里再聚焦一次会变成两段。重试路径自己补一次（见 retryLoad）。
   } catch (e) {
-    if (isClosing.value) return;
+    if (isClosing.value || animationScope.disposed) return;
     loadError.value = "星球数据加载失败";
     loadErrorDetail.value = (e as Error).message;
   } finally {
-    dataLoading.value = false;
+    if (!animationScope.disposed) dataLoading.value = false;
   }
 }
 
@@ -1387,9 +1402,11 @@ async function prefetchMore() {
       exclude: browse.windowSlots().filter(Boolean).map((item) => item!.topic_id),
       seed: sessionSeed,
     });
+    if (animationScope.disposed) return;
     nextCursor = page.next_cursor;
     browse.appendSequence(page.items);
   } catch (e) {
+    if (animationScope.disposed) return;
     // 预取失败不影响已经看到的窗口：下一次滚动会再试
     console.warn("[planet] 预取下一批话题失败：", e);
   } finally {
@@ -1436,6 +1453,7 @@ function focusInitialTopic(duration = OPEN_MS) {
 async function retryLoad() {
   loadError.value = "";
   await loadData();
+  if (animationScope.disposed) return;
   if (!loadError.value) focusInitialTopic();
 }
 
@@ -1519,16 +1537,19 @@ async function continueFrom(payload: { topicId: string; fragmentId: string | nul
       fragmentId,
       historic: payload.historic,
     });
+    if (animationScope.disposed) return;
     if (!result.ok) {
       anchorError.value = result.error ?? "切换失败，未切换话题";
       anchorBusy.value = false;
       return;
     }
   } catch (e) {
+    if (animationScope.disposed) return;
     anchorError.value = `切换失败，未切换话题：${(e as Error).message}`;
     anchorBusy.value = false;
     return;
   }
+  if (animationScope.disposed) return;
   anchorBusy.value = false;
   await close();
 }
@@ -1588,8 +1609,8 @@ async function runCollapseMotion(epoch: number, continuum: number): Promise<bool
   if (!target || !full || !Number.isFinite(full.radius) || full.radius <= 0) {
     // 量不到球体几何（WebGL 不可用 / 场景未就绪）：退化成整层淡出，不假装连续
     trackRingWidth(collapseMs);
-    await sleep(collapseMs);
-    return epoch === closeEpoch && isCurrent(continuum);
+    const completed = await sleep(collapseMs);
+    return completed && !animationScope.disposed && epoch === closeEpoch && isCurrent(continuum);
   }
 
   const startCx = full.cx;
@@ -1599,12 +1620,12 @@ async function runCollapseMotion(epoch: number, continuum: number): Promise<bool
   let switched = false;
   let ball: { cx: number; cy: number; radius: number } | null = null;
 
-  const aborted = () => epoch !== closeEpoch || !isCurrent(continuum);
-  const nextFrame = () => new Promise<number>((r) => requestAnimationFrame((now) => r(now)));
+  const aborted = () => animationScope.disposed || epoch !== closeEpoch || !isCurrent(continuum);
+  const nextFrame = () => animationScope.waitFrame();
 
   for (;;) {
     const now = await nextFrame();
-    if (aborted()) return false;
+    if (now === null || aborted()) return false;
     // 过渡是在这一帧的样式结算里开始的：用第一帧当起点，尾段的曲线相位就与它对齐
     if (t0 === 0) t0 = now;
     const x = easeMs > 0 ? (now - t0) / easeMs : 1;
@@ -1668,7 +1689,7 @@ async function runCollapseMotion(epoch: number, continuum: number): Promise<bool
  * 减少动画时不走这三段，直接交还（但仍保留状态语义与焦点回收）。
  */
 async function close() {
-  if (!props.open || closing.value || settling.value) return;
+  if (animationScope.disposed || !props.open || closing.value || settling.value) return;
   // 捕获「这次关闭属于哪一次打开」：实例常驻后 props.seq 会被下一次打开改写，
   // 若不捕获，迟到的收尾回调会带上新序号、把刚打开的新层关掉。
   const seqAtClose = props.seq;
@@ -1710,8 +1731,9 @@ async function close() {
    * 探针量化过：收势期间球体屏幕半径漂移 16.7%，拆掉后为 0。
    * 收势阶段该发生的只有：玻璃浮层退场、信息密度回到抽象态、对话页开始渐显。
    */
-  await sleep(prepareMs);
-  // 收势期间用户又打开了：放弃这次收尾，否则会把刚打开的层重新变成「收起中」
+  const prepared = await sleep(prepareMs);
+  // 收势期间用户又打开了或页面已卸载：放弃这次收尾
+  if (!prepared || animationScope.disposed) return;
   if (epoch !== closeEpoch) return;
   if (!isCurrent(continuum)) return;
   // 体量收缩：终点是入口**此刻**的几何
@@ -1719,10 +1741,11 @@ async function close() {
   // 同样先等渲染缓过来：收缩被主线程阻塞吞掉的话，用户看到的是「星球直接消失」
   // 收起路径的上限刻意短（250ms）：退出是用户主动动作，宁可少一点动画也不能让它变慢。
   await waitForSmoothFrames(2, 250);
+  if (animationScope.disposed || epoch !== closeEpoch || !isCurrent(continuum)) return;
   // 对话页与收拢同时开始重新显出来（同一刻、同一时长）
   curtainOn.value = false;
   const settled = await runCollapseMotion(epoch, continuum);
-  if (!settled) return;
+  if (!settled || animationScope.disposed) return;
   // 尾段结束时管理收起的曲线可能还差最后一两帧：归零，保证小球落在入口正中。
   manage.applyProgress(0);
   closing.value = true;
