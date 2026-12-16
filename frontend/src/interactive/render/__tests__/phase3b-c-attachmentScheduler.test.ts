@@ -790,7 +790,7 @@ describe("默认依赖：懒动态 import services/attachments.fetchAttachmentBy
       expect(opts.signal).toBeInstanceOf(AbortSignal);
       return new TextEncoder().encode("fake-image-bytes").buffer;
     });
-    const decodeBitmap = vi.fn(async () => resource());
+    const decodeBitmap = vi.fn(async (_blob: Blob, _width: number, _height: number) => resource());
     const cache = new ThumbnailCache();
     const provider = createThumbnailProvider({ decodeBitmap, cache });
     const c = card("c1");
@@ -798,7 +798,7 @@ describe("默认依赖：懒动态 import services/attachments.fetchAttachmentBy
     await flush(50);
     expect(serviceMocks.fetchAttachmentBytes).toHaveBeenCalledTimes(1);
     expect(decodeBitmap).toHaveBeenCalledTimes(1);
-    const blob = decodeBitmap.mock.calls[0][0] as unknown as Blob;
+    const [blob] = (decodeBitmap.mock.calls as unknown as [Blob, number, number][] )[0];
     expect(blob).toBeInstanceOf(Blob);
     expect(blob.size).toBe(16);
     expect(provider.getForCard(request(c))).not.toBeNull();
