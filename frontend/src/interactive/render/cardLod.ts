@@ -2,7 +2,7 @@
  * 轻量层的层级与文字细节（Phase 3B B）。纯函数，无 DOM / store。
  * 缩放只决定渲染层级，不写回卡片业务字段。
  */
-import type { TextTextureRole } from "./textTexture";
+export { textureHeight } from "./textTexture";
 
 export type CardRenderTier = "full" | "compact" | "texture" | "overview";
 
@@ -32,14 +32,6 @@ export function textDetail(fontSize: number, scale: number, role: "body" | "titl
 export function titleDetail(fontSize: number, scale: number): number {
   return textDetail(fontSize, scale, "title");
 }
-
-/** 真实排版纹理条的高度（world 像素）：标题约 50%，正文约 34%。 */
-export function textureHeight(fontSize: number, role: TextTextureRole): number {
-  if (!Number.isFinite(fontSize) || fontSize <= 0) return 0;
-  const ratio = role === "title" || role === "meta" ? 0.5 : 0.34;
-  return Math.round(fontSize * ratio * 100) / 100;
-}
-
 /**
  * 缩放 → 渲染层级。与 Agent A 的 full/lite 判定同源；full 时无视前态。
  * lite 内 compact(>.45) / texture(.15<scale<=.45) / overview(<=.15，滞回至 >.20 才离开)。
