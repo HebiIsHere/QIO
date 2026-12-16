@@ -161,12 +161,13 @@ describe("cullCardsByViewport · visibility, buffers, pins", () => {
     expect(result.visible.has("offscreen")).toBe(false);
     expect(result.visible.has("inf-w")).toBe(false);
     expect([...result.pinned]).toEqual([...pins]);
+    expect([...result.buffered]).toEqual(["normal", ...pins]);
     for (const id of pins) expect(result.buffered.has(id)).toBe(true);
     expect(result.buffered.has("inf-w")).toBe(false);
     expect(result.buffered.has("normal")).toBe(true);
     // Result sets are copies: mutating them never edits the caller's options.
-    result.pinned.clear();
-    result.buffered.clear();
+    (result.pinned as Set<string>).clear();
+    (result.buffered as Set<string>).clear();
     expect([...pins]).toEqual(["offscreen", "nan-x", "inf-y", "negative-w", "zero-h", "zero-w", "absent"]);
   });
 

@@ -51,7 +51,7 @@ interface CullOptions {
   exitBufferPx?: number;
 }
 
-function readRetained(options: CullOptions | undefined): { has(id: string): boolean; size?: never } {
+function readRetained(options: CullOptions | undefined): { has(id: string): boolean } {
   return options?.retained && typeof options.retained.has === "function" ? options.retained : EMPTY_SET;
 }
 
@@ -89,19 +89,19 @@ export function cullCardsByViewport(
   options?: { pins?: ReadonlySet<string>; retained?: ReadonlySet<string>; enterBufferPx?: number; exitBufferPx?: number },
 ): { visible: ReadonlySet<string>; buffered: ReadonlySet<string>; pinned: ReadonlySet<string> } {
   const visible = new Set<string>();
-  const buffered = new Set<string>();
+  let buffered = new Set<string>();
   const pinned = new Set<string>();
   const pins = options?.pins;
   const retained = readRetained(options);
   if (pins && typeof pins.forEach === "function") {
     pins.forEach((id) => {
-      if (typeof id === "string") {
-        pinned.add(id);
-        buffered.add(id);
-      }
+      if (typeof id === "string") pinned.add(id);
     });
   }
-  if (!validRect(viewWorld)) return { visible, buffered, pinned };
+  if (!validRect(viewWorld)) {
+    buffered = new Set([...pinned]);
+    return { visible, buffered, pinned };
+  }
   const { enter, exit } = computeEnterAndExit(viewWorld, scale, options);
   for (const item of items) {
     if (!item || typeof item.id !== "string" || item.id.length === 0) continue;
@@ -115,6 +115,9 @@ export function cullCardsByViewport(
       buffered.add(item.id);
     }
   }
+  // Pins that were not already emitted in input order follow at the end so they
+  // never disturb the array-order sequence for ordinary visible/buffered cards.
+  pinned.forEach((id) => buffered.add(id));
   return { visible, buffered, pinned };
 }
 
