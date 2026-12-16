@@ -1,6 +1,6 @@
 # QIO 0.3.8 第三阶段 B：互动板视口裁剪、动态细节与大规模板面性能
 
-> 状态：最终 T 已构建；F 的最终 T mixed/桌面/耐久结果尚待回填。未完成项如实标注。
+> 状态：最终 T 已构建；F 的最终 T mixed/桌面结果已回填；Lead 完成 3600s 耐久运行（dragCard 未覆盖，见 §4.5）。未完成项如实标注。
 
 ## 1. 范围与基线
 
@@ -88,10 +88,19 @@
 - 视觉差异：E 发现 mixed 100% 图片卡 T 为 contain 留白、B 为 cover 满铺；Lead 已在最终 T 6c017024 撤销完整 BoardCard 缩略图 opt-in，恢复 legacy cover 路径。当前 T 复跑 mixed 截图确认图片卡恢复 cover 满铺；E 的 WebView2 仅覆盖 grid 文本 fixture，未覆盖 mixed 图片/链接/组与 150% DPR。
 - mixed 组框差异：E 报告 T 组框为原始矩形、B 为成员拟合矩形；fixture 的 g1 原始矩形与成员位置不一致。当前 T 复跑 mixed 截图确认组框已拟合到成员（与 B 一致），该差异已解决。复跑截图：`docs/performance/phase3b-data/visual/e-mixed-recheck.png`。
 
+
+### 4.5 Lead 60 分钟耐久（最终 T d5cc6d19）
+
+- 命令：`phase3b_f_endurance.py --version T --dist build/dist-T --backend-src backend/src --out evidence/endurance-60min-final --duration 3600 --ops 30000 --clear-runtime`。
+- 实际持续 3600.12s，20650 操作；15488 成功（pan/zoom/viewAll），5162 失败全部为 dragCard 的 `no visible DOM card`（harness 每 4 步先 viewAll 降低缩放，随后找不到完整 DOM 卡）。
+- 快照：H0→E JS 堆 9,797,812→10,250,784 bytes（约 +4.6%；M→E +128,328 bytes）；DOM 节点 1234→354（M/E 稳定）；JS 监听器 529→189（M/E 稳定）；observers 创建 71/断开 60；pageErrors 0、external 0。
+- `complete=false` 是 harness 逻辑：循环在 ops 或 duration 任一满足时退出，complete 却要求两者同时满足；实际 elapsed≥3600 且 ops≥1500。
+- 摘要：`docs/performance/phase3b-data/memory/endurance-60min-summary.json`；原始 raw 在本地 `D:/qio-dev/QIO_Phase3B_Acceptance/evidence/endurance-60min-final/raw.json`。
+
 ## 5. 已知限制与未完成项
 
-- F 最终报告明确未测：B mixed baseline、缩放阈值往返、桌面 D0–D5 正式矩阵、严格 B→T→T→B 交替、1500 次/60 分钟耐久（仅 harness）；最终 T fixed-visible/density 未重跑（e5c42dc6 候选参考）；专用 memory/visual 摘要 partial。
-- 60 分钟连续耐久：NOT TESTED（仅 harness 实现）。
+- F 最终报告明确未测：B mixed baseline、缩放阈值往返、桌面 D0–D5 正式矩阵、严格 B→T→T→B 交替；最终 T fixed-visible/density 未重跑（e5c42dc6 候选参考）；专用 memory/visual 摘要 partial。
+- 60 分钟连续耐久：Lead 已执行 3600.12s/20650 操作（15488 成功、5162 dragCard 失败）；pan/zoom/viewAll 全部成功，dragCard 因 harness 在 viewAll 低倍后找不到完整 DOM 卡而未覆盖；harness complete 标志因同时要求 ops=30000 与 duration=3600 而为 false。详见 §4.5。
 - 完整 BoardCard 图片卡最终 T 恢复 legacy 路径，轻量层使用缩略图；首次原始附件传输未降低。
 - 生产当前每事件 flush wheel 队列，队列原语与 rAF 合并测试保留。
 

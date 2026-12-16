@@ -1,0 +1,48 @@
+{
+  "kind": "headless-endurance",
+  "version": "T",
+  "source": "d5cc6d190e27d30683f9b7a8c01caa1b9aef605b",
+  "distManifestSha256": "a385fb1b9abebcf8f729301e746683a46d041edd5b2c321a10c042ee5b0ee3ac",
+  "durationTargetSec": 3600,
+  "opsTarget": 30000,
+  "elapsedSec": 3600.12,
+  "operations": 20650,
+  "successes": 15488,
+  "failures": 5162,
+  "completeFlag": false,
+  "completeFlagNote": "harness loop exits when either ops target or duration is reached; complete requires both, so flag is false even though elapsed>=3600 and ops>=1500",
+  "failureKinds": {
+    "dragCard": 5162
+  },
+  "failureDetail": "no visible DOM card after viewAll lowered scale; pan/zoom/viewAll all succeeded",
+  "snapshots": {
+    "H0": {
+      "heapUsedBytes": 9797812,
+      "domNodes": 1234,
+      "jsEventListeners": 529,
+      "observersCreated": 71,
+      "observersDisconnected": 0,
+      "pageErrors": 0,
+      "external": 0
+    },
+    "M": {
+      "heapUsedBytes": 10122456,
+      "domNodes": 354,
+      "jsEventListeners": 189,
+      "observersCreated": 71,
+      "observersDisconnected": 60,
+      "pageErrors": 0,
+      "external": 0
+    },
+    "E": {
+      "heapUsedBytes": 10250784,
+      "domNodes": 354,
+      "jsEventListeners": 189,
+      "observersCreated": 71,
+      "observersDisconnected": 60,
+      "pageErrors": 0,
+      "external": 0
+    }
+  },
+  "rawPath": "D:/qio-dev/QIO_Phase3B_Acceptance/evidence/endurance-60min-final/raw.json"
+}
