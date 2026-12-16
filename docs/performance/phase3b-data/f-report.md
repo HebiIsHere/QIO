@@ -32,6 +32,20 @@ Interface deviations / notes:
 - drag/pan use pointerdown→pointerup eventMs; zoom has no pointerdown/up so uses driver wall time and rAF max gap. All are headless browser numbers, not desktop.
 - Screenshots for warmup/first valid samples saved under local evidence; formal timing did not include screenshot/heap/log/geometry calls.
 
+## Baseline B — density fixed total 1000, varying visible (headless production browser)
+Raw: `.evidence/phase3b-f/baseline/f-density-B/raw.json`; committed summary `baseline/f-density-B/summary.json`. Board viewport 1600×900 (page 1656×1026), DPR 1, Edge headless. Continuous 40-col grid; independent expectedVisible exact 12/20/56/90/255/1000 at scales 1.8/1.4/.75/.6/.36 and viewAll.
+
+| Scenario | expectedVisible | fullMounted | missing | duplicate | valid | openMs median | drag eventMs median | pan eventMs median | zoom driverWallMs median | heap MiB | DOM nodes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| density1000_d12 | 12 | 1000 | 0 | 0 | 4 (6 contaminated excluded) | 3289.8 | 2525.9 | 2341.5 | 1511.5 | 60.46 | 44454 |
+| density1000_d20 | 20 | 1000 | 0 | 0 | 10 | 3423.1 | 2360.7 | 2256.2 | 1448.4 | 60.47 | 44454 |
+| density1000_d56 | 56 | 1000 | 0 | 0 | 10 | 3632.7 | 2449.0 | 2625.3 | 1697.4 | 60.43 | 44454 |
+| density1000_d90 | 90 | 1000 | 0 | 0 | 10 | 3569.8 | 2520.7 | 2439.6 | 1776.4 | 60.45 | 44454 |
+| density1000_d255 | 255 | 1000 | 0 | 0 | 10 | 4018.5 | 2859.5 | 2404.4 | 1754.4 | 60.49 | 44454 |
+| density1000_d1000_viewall | 1000 | 1000 | 0 | 0 | 10 | 4340.2 | N/A | N/A | 3433.9 | 58.01 | 44353 |
+
+All clean valid samples: coverageComplete=true, missing=0, duplicate=0, pageErrors=0, externalRequests=0. d1000_viewall setup click reached scale .142749 and independent expectedVisible=1000; timed actions only zoom (no drag/pan at all-visible density). d12 warmup + valid rounds 1-6 overlapped Lead focused tests 02:37–02:39 and are marked contaminated/excluded; clean d12 rerun pending. d20..d1000 started >=02:41 clean.
+
 ## Desktop B smoke — true Windows Tauri Release + WebView2
 - Fresh B exe copied to own ignored runtime; SHA-256 verified `7479be5cd8669da4fc45924c4570242db03ef5b56b1f44e904b49ccea845f12b`.
 - Clean isolated run (`desktop/f-B-smoke/summary.json`): absolute QIO_DATA_DIR; `WEBVIEW2_USER_DATA_FOLDER` verified via live `msedgewebview2.exe` cmdline -> own `.evidence/.../webview/EBWebView`; default WebView profile mtime unchanged; local model cache prepopulated with correct pack fingerprint -> qio.log model status ok, no download lines. 100 full cards, expectedVisible=20, actualVisible=20, fullMounted=100, lightweightPainted=0, buffered=80, missing=0, duplicate=0, pageErrors=0. Screenshot SHA-256 `ed9251ac58be3ad251bb2b93652d77348c04ef04e34160561f017ae75df491de`. Process categories: qio_main 1, webview2 6, backend 2, other 1. This is a smoke, not D0..D5 formal desktop matrix.
