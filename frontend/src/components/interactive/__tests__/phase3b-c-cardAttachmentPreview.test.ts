@@ -145,7 +145,8 @@ describe("opt-in 生命周期与回退", () => {
     await wrapper.setProps({ meta: imageMeta("v2") });
     await nextTick(); await flushPromises();
     expect(provider.cancelCard).toHaveBeenCalledWith("c1");
-    const last = provider.getForCard.mock.calls.at(-1)![0] as any;
+    const versionCalls = provider.getForCard.mock.calls;
+    const last = versionCalls[versionCalls.length - 1][0] as any;
     expect(last.card.meta.file.version).toBe("v2");
     wrapper.unmount();
   });
@@ -172,7 +173,8 @@ describe("opt-in 生命周期与回退", () => {
     await wrapper.setProps({ boardId: "b2" });
     await nextTick(); await flushPromises();
     expect(provider.cancelCard).toHaveBeenCalledWith("c1");
-    expect((provider.getForCard.mock.calls.at(-1)![0] as any).boardId).toBe("b2");
+    const boardCalls = provider.getForCard.mock.calls;
+    expect((boardCalls[boardCalls.length - 1][0] as any).boardId).toBe("b2");
     expect(provider.subscribe).toHaveBeenCalledTimes(1);
     wrapper.unmount();
     expect(provider.listeners.size).toBe(0);
