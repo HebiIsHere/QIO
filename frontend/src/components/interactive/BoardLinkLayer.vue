@@ -61,15 +61,22 @@ const props = withDefaults(
     includedCardIds?: string[] | null;
     /** true = 只画可交给 QIO 的线（组端点需至少一名获准成员）。 */
     onlyInRange?: boolean;
+    /** Phase 3B optional label culling: when supplied only ids in this set render their labels (lines remain). */
+    visibleLabelIds?: ReadonlySet<string> | null;
   }>(),
   {
     groups: () => [],
     foldedGroupIds: () => [],
     includedCardIds: null,
     onlyInRange: false,
+    visibleLabelIds: null,
     scale: 1,
   },
 );
+
+function labelVisible(item: DisplayLink): boolean {
+  return props.visibleLabelIds == null || props.visibleLabelIds.has(item.id);
+}
 
 const emit = defineEmits<{
   (e: "select-link", linkId: string, clientX?: number, clientY?: number): void;
@@ -541,6 +548,7 @@ const targetBadge = computed(() => {
         r="3.5"
       />
       <g
+        v-if="labelVisible(item)"
         class="link-label"
         :class="{ active: item.active, dragging: dragging?.linkId === item.id, 'is-empty': item.meaningEmpty }"
         :data-link-label="item.id"

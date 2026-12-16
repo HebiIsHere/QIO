@@ -97,6 +97,7 @@ import {
   zoomAt,
   type DOMRectLike,
   type Viewport,
+  type ViewSize,
   type WorldRect,
 } from "../../interactive/viewport";
 import {
@@ -843,9 +844,13 @@ const boardRegion = computed<{ origin: { x: number; y: number }; size: { w: numb
 
 /** 画布视口在屏幕上的矩形（含滚动量）；量不到时 null。 */
 function viewportScreenBox(): ScreenBox | null {
-  const rect = cachedViewportRect.value;
+  const cached = cachedViewportRect.value;
+  if (cached.width > 0 && cached.height > 0) return { left: cached.left, top: cached.top, right: cached.left + cached.width, bottom: cached.top + cached.height };
+  const element = viewportEl.value;
+  if (!element || typeof element.getBoundingClientRect !== "function") return null;
+  const rect = element.getBoundingClientRect();
   if (!(rect.width > 0 && rect.height > 0)) return null;
-  return { left: rect.left, top: rect.top, right: rect.left + rect.width, bottom: rect.top + rect.height };
+  return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
 }
 
 /**
@@ -1071,7 +1076,17 @@ const liveLinkIds = computed(() => {
   return new Set<string>([draft?.fromId && draft.fromId.startsWith("group:") ? draft.fromId.slice(6) : "", ...(link ? [link] : []), ...(draft?.targetId?.startsWith("group:") ? [draft.targetId.slice(6)] : [])].filter(Boolean));
 });
 // Avoid TDZ on the later `visibleWorld` const: the watcher in useBoardRenderPlan evaluates this synchronously during setup.
-const linkViewWorld = computed<WorldRect>(() => visibleWorldRect(view.value, viewportSize.value));
+const layoutViewportSize = computed<ViewSize>(() => {
+  const measured = viewportSize.value;
+  if (measured.w > 0 && measured.h > 0) return measured;
+  const element = viewportEl.value;
+  const w = Math.max(0, element?.clientWidth || 0);
+  const h = Math.max(0, element?.clientHeight || 0);
+  if (w > 0 && h > 0) return { w, h };
+  // First mount before layout is measurable (or jsdom without layout): keep legacy full mount until a real size is cached; never pass a fake zero-size viewport into the culling tracker.
+  return { w: 1_000_000, h: 1_000_000 };
+});
+const linkViewWorld = computed<WorldRect>(() => visibleWorldRect(view.value, layoutViewportSize.value));
 const linkCulling = computed(() => cullLinksByViewport(linkGeometry.value.links, linkViewWorld.value, {
   activeLinkId: editingLinkId.value,
   pinnedLinkIds: liveLinkIds.value,
@@ -1081,7 +1096,7 @@ const useRenderPlan = useBoardRenderPlan({
   cards: () => renderCardRects.value,
   groups: () => renderGroups.value,
   view: () => view.value,
-  viewportSize: () => viewportSize.value,
+  viewportSize: () => layoutViewportSize.value,
   pinnedCardIds: () => pinnedCardIdSet.value,
   visibleLinkIds: () => linkCulling.value.visibleLinkIds,
 });
@@ -1583,7 +1598,12 @@ function finiteNumber(value: unknown, fallback = 0): number {
  * 板面 → 屏幕走 toScreenPoint(view, point, rect)，两者严格互逆。
  */
 function viewportRect(): DOMRectLike {
-  const rect = cachedViewportRect.value;
+  const cached = cachedViewportRect.value;
+  if (cached.width > 0 && cached.height > 0) return { left: finiteNumber(cached.left), top: finiteNumber(cached.top) };
+  // Only before the first valid measurement (tests stub layout after mount / initial zero frame) fall back once to live geometry.
+  const element = viewportEl.value;
+  if (!element || typeof element.getBoundingClientRect !== "function") return { left: finiteNumber(cached.left), top: finiteNumber(cached.top) };
+  const rect = element.getBoundingClientRect();
   return { left: finiteNumber(rect.left), top: finiteNumber(rect.top) };
 }
 
@@ -1600,7 +1620,9 @@ function boardPointOf(event: { clientX: number; clientY: number }): { x: number;
 /** 视口尺寸（CSS 像素）；量不到时退回 0（调用方据此回落到既有口径）。 */
 function containerSize(): { w: number; h: number } {
   const size = viewportSize.value;
-  return { w: Math.max(0, size.w), h: Math.max(0, size.h) };
+  if (size.w > 0 && size.h > 0) return { w: Math.max(0, size.w), h: Math.max(0, size.h) };
+  const element = viewportEl.value;
+  return { w: Math.max(0, element?.clientWidth || 0), h: Math.max(0, element?.clientHeight || 0) };
 }
 
 /** 当前视口覆盖的板面矩形（世界坐标）。 */
@@ -2368,6 +2390,8 @@ function onWheel(event: WheelEvent) {
   const delta = wheelDeltaY(event);
   if (!delta) return;
   wheelZoomQueue.enqueue(delta, { x: event.clientX, y: event.clientY });
+  // Apply accumulated synchronous burst after the current microtask; rAF stays as the fallback when no microtask scheduled.
+  wheelZoomQueue.flush();
   // 用户已经用上查看手势：这条一次性提示可以收起了（手势结束后再收，不在拖动中改高度）
   markBoardHintSeen();
 }

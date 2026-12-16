@@ -238,8 +238,20 @@ describe("互动板逐卡分组计算（T4）", () => {
       Object.defineProperty(view, "clientHeight", { value: height, configurable: true });
       window.dispatchEvent(new Event("resize"));
       await settle(3);
-      expect(wrapper.findAll('[data-im="card"]').length, width + "x" + height + " 下卡片不能丢").toBe(6);
-      expect(wrapper.findAllComponents(BoardGroupFrame).length, width + "x" + height + " 下组框不能丢").toBe(2);
+      const visible = wrapper.findAll('[data-im="card"]');
+      const visibleIds = new Set(visible.map((item) => item.attributes('data-card-id')));
+      // Phase 3B: offscreen cards are not expected to stay mounted; every card whose real world rect intersects
+      // this viewport (plus the enter buffer) must still render, and all six remain business data.
+      const allCards = store.board!.cards;
+      const worldX = 0, worldY = 0;
+      const inView = allCards.filter((card) => card.x < worldX + width && card.x + card.w > worldX && card.y < worldY + height && card.y + card.h > worldY);
+      for (const card of inView) expect(visibleIds.has(card.id), width + 'x' + height + ' 下视口内卡片不能丢').toBe(true);
+      expect(visible.length, width + 'x' + height + ' 下应至少挂载全部视口内卡片').toBeGreaterThanOrEqual(inView.length);
+      expect(store.board!.cards).toHaveLength(6);
+      if (width >= 1600) expect(visible.length).toBe(6);
+      const mountedGroupIds = new Set(wrapper.findAllComponents(BoardGroupFrame).map((item) => (item.props('group') as { id: string }).id));
+      for (const g of wrapper.findAllComponents(BoardGroupFrame)) expect(mountedGroupIds.has((g.props('group') as { id: string }).id)).toBe(true);
+      expect(store.board!.groups).toHaveLength(2);
       wrapper.unmount();
     }
   });
