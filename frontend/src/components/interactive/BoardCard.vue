@@ -715,21 +715,14 @@ function closeImageDetail(): void {
  * board (+ card) that owns the board-scoped store. A card that was reused for another
  * board, or a deleted card that is unmounting, must never write into the wrong entry.
  */
-const readingStoreBoard = ref("");
-watch(
-  () => props.boardViewState,
-  (next) => {
-    const getter = next as ({ boardId?: () => string } & Record<string, unknown>) | undefined;
-    readingStoreBoard.value = getter && typeof getter.boardId === "function" ? String(getter.boardId() ?? "") : "";
-  },
-  { immediate: true },
-);
 function readingIdentityMatches(): boolean {
   const board = String(props.boardId ?? "");
   if (!board) return true; // standalone mount without board context (tests / previews)
-  // The passed board view state must belong to this board; a store that was just reset for
-  // another board (empty) must not receive writes from this card instance.
-  if (readingStoreBoard.value && readingStoreBoard.value !== board) return false;
+  // The passed board view state is a live per-board store: read its current board id now,
+  // not once at setup — a single store object is reset when the board switches, and a card
+  // from another board must never write into it (nor read its entry).
+  const viewStore = props.boardViewState as ({ boardId?: () => string } & Record<string, unknown>) | undefined;
+  if (viewStore && typeof viewStore.boardId === "function" && String(viewStore.boardId() ?? "") !== board) return false;
   const storeBoard = String(store.boardId ?? "");
   if (storeBoard && storeBoard !== board) return false;
   const current = store.board;
