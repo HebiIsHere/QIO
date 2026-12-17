@@ -15,7 +15,7 @@ import argparse, asyncio, contextlib, functools, http.server, io, json, os, sys,
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote
 
-from phase3b_e_expected import ExpectedTracker, expected_view_set, world_view, safe_scale
+from phase3b_e_expected import ExpectedTracker, expected_view_set, world_view, safe_scale, verify_viewall_result, card_client_point
 
 ROOT = Path(__file__).resolve().parent
 BOARD_ID = "p3be_b1"
@@ -515,12 +515,22 @@ async def run_suite(dist: Path, outdir: Path, scenario_names, compare_dist: Path
                         ctx,page,errs=await open_page(pw,browser,url,view,size)
                         try:
                             await page.wait_for_timeout(300)
+                            viewall_check=None
                             if do_viewall:
                                 try:
-                                    btn=page.locator('[data-im="view-all"]').first
-                                    if await btn.count() > 0:
-                                        await btn.click(timeout=3000)
-                                        await page.wait_for_timeout(700)
+                                    # R6：真实 page.mouse.click 视口按钮；不保留 locator/ElementHandle，不调用生产 store/pick。
+                                    btn_pt=await page.evaluate("()=>{const e=document.querySelector('[data-im=\"view-all\"]'); if(!e)return null; const r=e.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2};}")
+                                    if btn_pt:
+                                        view_before=parse_surface_view(await page.evaluate(READ_JS), view)
+                                        await page.mouse.move(btn_pt["x"],btn_pt["y"]); await page.mouse.click(btn_pt["x"],btn_pt["y"])
+                                        # 真实等待：rAF 连续两帧同一 transform 且 view 已改变（无固定 700ms sleep）
+                                        await page.wait_for_function("()=>{const s=document.querySelector('.board-surface'); if(!s)return false; window.__p3beVA=(window.__p3beVA||{last:null,same:0}); const t=getComputedStyle(s).transform; if(t==='none'||t===window.__p3beVA.last){window.__p3beVA.same++;}else{window.__p3beVA.same=0;window.__p3beVA.last=t;} return window.__p3beVA.same>=2;}",timeout=5000,polling="raf")
+                                        dom_after=await page.evaluate(READ_JS)
+                                        view_after=parse_surface_view(dom_after, view)
+                                        vp_rect=dom_after.get("vp") or {"w":size[0],"h":size[1]}
+                                        viewall_check=verify_viewall_result(original.cards, view_before, view_after, (vp_rect["w"],vp_rect["h"]))
+                                        if not viewall_check["ok"]: errs.append("viewall-verify:"+str(viewall_check["reasons"])[:180])
+                                    else: errs.append("viewall-button-missing")
                                 except Exception as ex:
                                     errs.append("viewall-click:"+str(ex)[:200])
                             # if server created a new board? our fixture is returned on state GET regardless; board id set by state.
@@ -531,7 +541,7 @@ async def run_suite(dist: Path, outdir: Path, scenario_names, compare_dist: Path
                             loss=data_loss_check(original,state.state,state.saved)
                             row={"tag":tag,"scenario":sc,"round":r,"stage":"initial","screenshot":snap["screenshot"],"expected":expected_state_brief(expected),"classification":cls,
                                  "dataLoss":loss,"stateEchoIsOriginalCardsOrder":state.state is original or [c["id"] for c in (state.state or {}).get("cards",[])]==[c["id"] for c in original["cards"]],
-                                 "errors":errs[:],"savedWrites":len(state.saved),"canvasRecordCount":snap["canvasRecordCount"],"canvasOpTally":snap["canvasOpTally"],
+                                 "errors":errs[:],"viewAllCheck":viewall_check,"savedWrites":len(state.saved),"canvasRecordCount":snap["canvasRecordCount"],"canvasOpTally":snap["canvasOpTally"],
                                  "canvasFillTextsSample":snap["canvasFillTextsSample"],"canvasAlphaDims":snap["canvasAlphaDims"],"canvasRecordsSample":snap["canvasRecordsSample"],
                                  "imageStats":snap["imageStats"],"dom":snap["dom"],"requestCounts":{"api":len(state.requests)}}
                             result["runs"].append(row); save_result(outdir,result)

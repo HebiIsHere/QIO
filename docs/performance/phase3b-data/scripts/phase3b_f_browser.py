@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Agent F browser client for unmodified production + real backend.
 Separate geometry, timing, heap, logs, and screenshots. Read-only observer JS lives beside this file.
+R6 split input/render timing, lite-card client coordinates, mount split and drag business verification are in phase3b_f_contract.py / phase3b_f_measure.py (Agent D). Legacy openMs is not the board mount metric.
 Headless Edge is not Windows Tauri Release; keep those separate.
 """
 from __future__ import annotations
@@ -16,7 +17,8 @@ HERE=Path(__file__).resolve().parent
 def _j(name): return (HERE/name).read_text(encoding="utf-8")
 
 class ServedProduction:
-    def __init__(self,pw,dist,url,token,viewport=(1600,900),dpr=1,headless=True,view=None,board_id="board_default"):
+    def __init__(self,pw,dist,url,token,viewport=(1600,900),dpr=1,headless=True,view=None,board_id="board_default",backend_port=None):
+        self.backend_port=int(backend_port) if backend_port is not None else R.backend_port()
         self.browser=pw.chromium.launch(executable_path=R.EDGE,headless=headless,args=["--disable-dev-shm-usage","--no-first-run"])
         self.context=self.browser.new_context(viewport={"width":viewport[0],"height":viewport[1]},device_scale_factor=dpr,service_workers="block")
         self.external=[]
@@ -28,6 +30,9 @@ class ServedProduction:
         self.page.on("console",lambda m:self.console.append({"type":m.type,"text":m.text[:350]}) if m.type=="error" else None)
         self.page.on("requestfailed",lambda r:self.failed.append({"url":r.url[:280],"error":str(r.failure)[:180]}))
         self.page.on("request",lambda r:self.requests.append({"url":r.url[:280],"method":r.method,"resource":r.resource_type}))
+        self.page.add_init_script("window.__fConfig = { backendPort: %s };" % json.dumps(str(self.backend_port)))
+        # Production dist defaults loopback API to 127.0.0.1:8734; redirect only that default to this agent's exclusive test backend port.
+        self.page.add_init_script("""(() => { const cfg=window.__fConfig||{}; const port=String(cfg.backendPort||"8738"); const isDefault=(u)=> (u.hostname==="127.0.0.1"||u.hostname==="localhost") && u.port==="8734"; const orig=window.fetch.bind(window); window.fetch=async function(input,opts){ let u; try{u=new URL(typeof input==="string"?input:(input&&input.url)||String(input),location.href);}catch(e){return orig(input,opts);} if(isDefault(u)){ return orig("http://127.0.0.1:"+port+u.pathname+u.search, opts && Object.assign({},opts,{mode:"cors"})); } return orig(input,opts); }; const OrigES=window.EventSource; if(OrigES){ window.EventSource=class extends OrigES { constructor(url,o){ try{ const u=new URL(String(url),location.href); if(isDefault(u)) url="http://127.0.0.1:"+port+u.pathname+u.search; }catch(e){} super(url,o); } }; } })();""")
         self.page.add_init_script(_j("phase3b_f_observer_init.js").replace('"__TOKEN__"',json.dumps(token)))
         if view is not None:
             for key_bid in dict.fromkeys([board_id, "board_default"]):
@@ -72,7 +77,7 @@ class ServedProduction:
         return self.page.evaluate("""()=>{const t=[]; window.__fFrames={t,active:true}; window.__fFrames.raf=()=>{if(!window.__fFrames.active)return;t.push(performance.now());requestAnimationFrame(window.__fFrames.raf)}; window.__fFrames.first=performance.now(); requestAnimationFrame(window.__fFrames.raf); return window.__fFrames.first;}""")
     def frames_end(self,settle_ms=40):
         self.page.wait_for_timeout(settle_ms)
-        return self.page.evaluate("""()=>{window.__fFrames.active=false; const t=window.__fFrames.t.slice(); const d=[]; for(let i=1;i<t.length;i++) d.push(t[i]-t[i-1]); return {start:window.__fFrames.first, timeline:t, intervals:d, maxGap:d.length?Math.max(...d):null, over33:d.filter(x=>x>100/3).length, over50:d.filter(x=>x>50).length, frames:d.length};}""")
+        return self.page.evaluate("""()=>{window.__fFrames.active=false; const t=window.__fFrames.t.slice(); const d=[]; for(let i=1;i<t.length;i++) d.push(t[i]-t[i-1]); const sd=d.slice().sort((a,b)=>a-b); const pct=(p)=>sd.length?sd[Math.min(sd.length-1,Math.floor((sd.length-1)*p))]:null; return {start:window.__fFrames.first, timeline:t, intervals:d, maxGap:d.length?Math.max(...d):null, over33:d.filter(x=>x>100/3).length, over50:d.filter(x=>x>50).length, over100:d.filter(x=>x>100).length, p50:pct(.5), p95:pct(.95), frames:d.length};}""")
     def canvas_capture(self,mode):
         return self.page.evaluate("""(mode)=>{const c=window.__fCanvas; if(mode==='reset'){c.operations=[];c.clears=0;c.paintSeq=0;c.active=true;} else if(mode==='stop'){c.active=false;} return {active:c.active, ops:c.operations.length, clears:c.clears};}""",mode)
     def canvas_take(self):

@@ -4,7 +4,7 @@
 World visibility uses the raw dataset + independently derived visible world box. All mojibake-free ASCII UI.
 """
 from __future__ import annotations
-import hashlib, math, re, statistics, sys
+import hashlib, json, math, re, statistics, sys
 from pathlib import Path
 
 REQUIRED_VALID = 10
@@ -164,3 +164,123 @@ def verify_artifact(path, expected_sha256):
     p = Path(path); actual = hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None
     return {"ok": actual is not None and actual == str(expected_sha256).lower(), "path": str(p), "bytes": p.stat().st_size if p.is_file() else None,
             "actualSha256": actual, "expectedSha256": str(expected_sha256).lower()}
+
+def verify_artifact(path, expected_sha256):
+    p = Path(path); actual = hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None
+    return {"ok": actual is not None and actual == str(expected_sha256).lower(), "path": str(p), "bytes": p.stat().st_size if p.is_file() else None,
+            "actualSha256": actual, "expectedSha256": str(expected_sha256).lower()}
+
+# ---------------------------------------------------------------------------
+# R6 build identity / hashing contract (Agent D, public pure helpers, no QIO imports).
+# ---------------------------------------------------------------------------
+IDENTITY_FIELDS = (
+    "sourceCommit", "frontendTree", "distTreeSha256", "manifestFileSha256",
+    "tauriExeSha256", "sidecarSha256", "harnessSha256", "datasetSha256",
+    "runtimeVersion", "generatedAt",
+)
+
+def sha256_file(path):
+    """SHA-256 of the exact file bytes (chunked, no text decoding). Missing path -> None."""
+    p = Path(path)
+    if not p.is_file():
+        return None
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def legacy_manifest_formula(files):
+    """Old QIO artifact_manifest.py formula: sha256 of rows "hex  path" joined by newline.
+
+    Row order is the manifest's own `files` order (from old `sorted(root.rglob('*'))` Windows
+    Path ordering, case-insensitive), NOT a re-sort by POSIX path string. That is a *manifest
+    content* digest, NOT a digest of the manifest file on disk and NOT the path+NUL+hex tree
+    formula in tree_manifest(). Kept only for traceability."""
+    text = "\n".join(x["sha256"] + "  " + x["path"] for x in files)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+def legacy_dist_tree_checksum(root):
+    """Legacy tree digest helper: root directory count/bytes/sha256 using the manifest content formula."""
+    root = Path(root); files = []
+    for p in sorted(root.rglob("*")):
+        if p.is_file():
+            files.append({"path": p.relative_to(root).as_posix(), "bytes": p.stat().st_size, "sha256": sha256_file(p)})
+    return {"root": str(root), "count": len(files), "bytes": sum(x["bytes"] for x in files), "sha256": legacy_manifest_formula(files), "files": files}
+
+def dist_tree_sha256(root):
+    """Unified dist tree hash used by R6: path + NUL + hex + newline (tree_manifest)."""
+    return tree_manifest(root)["sha256"]
+
+def build_identity(sourceCommit="", frontendTree="", dist="", manifestFile="", tauriExe="", sidecar="", harness="", dataset="", runtimeVersion="", generatedAt=""):
+    """Build the unified, self-describing R6 build identity record.
+
+    Paths are hashed as files; dist accepts either a directory (unified path+NUL+hex tree
+    digest) or a manifest JSON file (reads its `files` + `root` and re-verifies against the
+    on-disk tree, never trusts a supplied digest). manifestFileSha256 is always the SHA-256
+    of the manifest file bytes, distinct from distTreeSha256. Legacy candidates are never
+    promoted to final T automatically: callers must pass an explicitly frozen T sourceCommit."""
+    out = {k: (v if v is not None else "") for k, v in dict(sourceCommit=sourceCommit, frontendTree=frontendTree, distTreeSha256="", manifestFileSha256="", tauriExeSha256="", sidecarSha256="", harnessSha256="", datasetSha256="", runtimeVersion=runtimeVersion, generatedAt=generatedAt).items()}
+    out["sourceCommit"] = str(sourceCommit or "")
+    out["frontendTree"] = str(frontendTree or "")
+    if manifestFile:
+        out["manifestFileSha256"] = sha256_file(manifestFile) or ""
+    if dist:
+        dp = Path(dist)
+        if dp.is_file():
+            try:
+                m = json.loads(dp.read_text(encoding="utf-8"))
+                if out["manifestFileSha256"] == "": out["manifestFileSha256"] = sha256_file(dp) or ""
+                if "files" in m and "root" in m:
+                    tree = tree_manifest(m["root"])
+                    same = {f["path"]: f["sha256"] for f in m.get("files", [])} == tree["files"]
+                    out["distTreeSha256"] = tree["sha256"]
+                    out["distManifestVerified"] = bool(same)
+                elif "sha256" in m:
+                    out["distTreeSha256"] = str(m["sha256"])
+            except Exception as ex:
+                out["distTreeError"] = str(ex)[:200]
+        elif dp.is_dir():
+            out["distTreeSha256"] = tree_manifest(dp)["sha256"]
+    out["tauriExeSha256"] = (sha256_file(tauriExe) or "") if tauriExe else ""
+    out["sidecarSha256"] = (sha256_file(sidecar) or "") if sidecar else ""
+    out["harnessSha256"] = (sha256_file(harness) or "") if harness else ""
+    if dataset:
+        dp = Path(dataset)
+        out["datasetSha256"] = (sha256_file(dp) or "") if dp.is_file() else (tree_manifest(dp)["sha256"] if dp.is_dir() else "")
+    out["runtimeVersion"] = str(runtimeVersion or "")
+    out["generatedAt"] = str(generatedAt or "")
+    return out
+
+def audit_legacy_hashes(reported_manifest_or_tree_sha, manifest_file=None, dist_root=None):
+    """Trace the two historical Phase 3B hashes to algorithms and recompute where possible.
+
+    Returns the reported value plus, if paths are supplied, the actual legacy manifest-content
+    digest, the unified path+NUL+hex tree digest and the SHA-256 of the manifest file bytes.
+    All three are distinct algorithms and must be recorded separately in reports."""
+    out = {"reported": str(reported_manifest_or_tree_sha or "").lower(), "algorithms": {
+        "manifestContentDigest": "sha256(join(paths sorted, sha256hex + two spaces + path, newline)) [old artifact_manifest.py; manifest content, not file]",
+        "manifestFileSha256": "sha256(exact manifest file bytes on disk)",
+        "distTreeSha256": "sha256(join(paths sorted, path + NUL + fileHex + newline)) [phase3b_f_core.tree_manifest]",
+    }}
+    if manifest_file:
+        out["manifestFile"] = str(manifest_file)
+        out["manifestFileSha256"] = sha256_file(manifest_file)
+        try:
+            m = json.loads(Path(manifest_file).read_text(encoding="utf-8"))
+            if "files" in m: out["manifestContentDigest"] = legacy_manifest_formula(m["files"])
+            if "root" in m and dist_root is None: dist_root = m["root"]
+        except Exception as ex: out["manifestParseError"] = str(ex)[:200]
+    if dist_root:
+        out["distRoot"] = str(dist_root)
+        try:
+            tm = tree_manifest(dist_root); out["distTreeSha256"] = tm["sha256"]; out["distTreeCount"] = tm["count"]; out["distTreeBytes"] = tm["bytes"]
+            out["legacyDistTreeSha256Recomputed"] = legacy_dist_tree_checksum(dist_root)["sha256"]
+        except Exception as ex: out["distError"] = str(ex)[:200]
+    matches = {k: out.get(k) for k in ("manifestFileSha256", "manifestContentDigest", "distTreeSha256", "legacyDistTreeSha256Recomputed") if out.get(k) and out.get(k) == out["reported"]}
+    out["matchesReported"] = matches
+    out["explainsReportedAs"] = next(iter(matches), None) or "unknown"
+    return out
+
+def manifest_file_sha256(path):
+    return sha256_file(path)

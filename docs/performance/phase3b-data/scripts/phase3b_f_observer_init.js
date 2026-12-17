@@ -6,7 +6,10 @@
   window.fetch = async function(input, opts) {
     const url = typeof input === 'string' ? input : (input && input.url) || String(input);
     let u; try { u = new URL(url, location.href); } catch(e) { return orig(input, opts); }
-    const same = u.hostname === '127.0.0.1' && u.port === '8734';
+    // R6 port isolation: the isolated backend may run on an agent-specific loopback port (8738/8746/...).
+    // Any loopback fetch is the test backend (same-origin is the static production server); never hardcode 8734.
+    const port = String((window.__fConfig && window.__fConfig.backendPort) || '__BACKEND_PORT__' || '8738');
+    const same = u.hostname === '127.0.0.1' && u.port === port;
     if (same) {
       const o = Object.assign({}, opts || {});
       const h = new Headers(o.headers || {});

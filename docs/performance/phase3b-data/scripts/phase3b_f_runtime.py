@@ -14,12 +14,19 @@ import phase3b_f_core as CORE
 import phase3b_f_fixtures as FX
 
 ROOT=Path(__file__).resolve().parents[4]
-EVIDENCE=ROOT/".evidence/phase3b-f"
+EVIDENCE=Path(os.environ.get("QIO_F_EVIDENCE_DIR", str(ROOT/".evidence/phase3b-f")))
+DEFAULT_BACKEND_PORT=int(os.environ.get("QIO_F_BACKEND_PORT", os.environ.get("QIO_R6_BACKEND_PORT", "8738")))
+def backend_port(default=None):
+    """Port isolation (Lead coordination): never default to shared 8734; each agent uses its own port.
+    Priority: explicit arg > QIO_F_BACKEND_PORT > QIO_R6_BACKEND_PORT > supplied default > 8738. Set 0 to pick a free port."""
+    if default is not None: return int(default)
+    return DEFAULT_BACKEND_PORT
 BACKEND_PY=Path(os.environ.get("QIO_F_BACKEND_PY",r"D:/qio-dev/qio/backend/.venv/Scripts/python.exe"))
 EDGE=r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 DESKTOP_DIR=Path(os.environ.get("QIO_F_DESKTOP_DIR",r"D:/qio-dev/QIO_Phase3B_Acceptance/build/native-B"))
 TOKEN_DIR=EVIDENCE/"tokens"
 TOKEN_DIR.mkdir(parents=True,exist_ok=True)
+_STATIC_ORIGINS=[]  # populated by StaticServer so Backend CORS allows the exact ephemeral static origin
 
 def now_iso(): return datetime.datetime.now().astimezone().isoformat(timespec="milliseconds")
 def free_port():
@@ -56,16 +63,32 @@ def _filtered_env(extra):
 
 class Backend:
     """Real uvicorn backend from fixed logical source; per-run SQLite in own ignored evidence dir."""
-    def __init__(self, data_dir=None, port=None):
+    def __init__(self, data_dir=None, port=None, allowed_origins=None):
         self.data=Path(data_dir) if data_dir is not None else EVIDENCE/"runtime"/"backend-data"; self.data.mkdir(parents=True,exist_ok=True)
-        self.port=int(port) if port is not None else free_port(); tok="f-local-"+hashlib.sha256(str(self.data).encode()).hexdigest()[:30]
+        # Explicit port wins; None/0 => pick a free port (never silently share another agent's 8734 backend).
+        requested=int(port) if port is not None else (DEFAULT_BACKEND_PORT or 0)
+        if requested == 0 and port is None: requested=free_port()
+        self.port=requested if requested>0 else free_port()
+        self.requested_port=port
+        env_origins=os.environ.get("QIO_R6_ALLOWED_ORIGINS") or os.environ.get("QIO_F_ALLOWED_ORIGINS") or ""
+        parts=[x.strip() for x in (str(allowed_origins) if allowed_origins else env_origins).split(",") if x.strip()]
+        defaults=list(dict.fromkeys(["http://127.0.0.1:5199"] + list(_STATIC_ORIGINS)))
+        self.allowed_origins=",".join(list(dict.fromkeys(parts + defaults)))
+        tok="f-local-"+hashlib.sha256(str(self.data).encode()).hexdigest()[:30]
         tp=TOKEN_DIR/"browser-token.txt"; tp.write_text(tok,encoding="utf-8"); self.token=tok
         self.proc=None; self.health=None
     def start(self,logical_backend_src,inspect_only=False):
         if self.proc is not None: raise RuntimeError("backend already running")
+        # Port exclusivity preflight: refuse to reuse a port already LISTENing (e.g. another agent's backend).
+        psock=socket.socket(); psock.settimeout(0.4)
+        try:
+            if psock.connect_ex(("127.0.0.1", int(self.port))) == 0:
+                raise RuntimeError("port %s already LISTENing on 127.0.0.1; refusing to share/cross-talk (choose a free --port via QIO_R6_BACKEND_PORT/QIO_F_BACKEND_PORT)" % self.port)
+        finally:
+            psock.close()
         src=Path(logical_backend_src).resolve()
         if not (src/"agent"/"main.py").is_file(): raise RuntimeError("backend src not found "+str(src))
-        env=_filtered_env({"QIO_DATA_DIR":str(self.data),"PYTHONPATH":str(src),"QIO_PORT":str(self.port),"QIO_LOG":"WARNING","NO_PROXY":"127.0.0.1,localhost","PYTHONIOENCODING":"utf-8","QIO_ALLOWED_ORIGINS":"http://127.0.0.1:5199","QIO_DEV_INSECURE":"1"})
+        env=_filtered_env({"QIO_DATA_DIR":str(self.data),"PYTHONPATH":str(src),"QIO_PORT":str(self.port),"QIO_LOG":"WARNING","NO_PROXY":"127.0.0.1,localhost","PYTHONIOENCODING":"utf-8","QIO_ALLOWED_ORIGINS":self.allowed_origins,"QIO_DEV_INSECURE":"1"})
         self.log=open(EVIDENCE/"runtime"/"backend.log","wb"); self.started=now_iso()
         self.proc=subprocess.Popen([str(BACKEND_PY),"-m","uvicorn","agent.main:create_app","--factory","--host","127.0.0.1","--port",str(self.port),"--log-level","warning"],cwd=str(src),env=env,stdin=subprocess.DEVNULL,stdout=self.log,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
         deadline=time.time()+55
@@ -132,7 +155,10 @@ class Backend:
 import urllib.parse
 
 class StaticServer:
-    def __init__(self,dist,port=5199):
+    def __init__(self,dist,port=None):
+        # R6 isolation: default to an ephemeral loopback port (or QIO_R6_STATIC_PORT); never share fixed 5199 by default.
+        if port is None:
+            envp=int(os.environ.get("QIO_R6_STATIC_PORT", "0") or "0"); port=envp if envp>0 else 0
         self.dist=Path(dist).resolve()
         root=str(self.dist)
         class Handler(http.server.SimpleHTTPRequestHandler):
@@ -143,6 +169,7 @@ class StaticServer:
                 if self.path.startswith("/api/"): self.send_error(404,"not found in production static dist")
                 else: super().do_GET()
             def do_PUT(self): self.send_error(404,"not found in production static dist")
-        self.srv=http.server.ThreadingHTTPServer(("127.0.0.1",port),Handler); self.url="http://127.0.0.1:%d"%self.srv.server_port
+        self.srv=http.server.ThreadingHTTPServer(("127.0.0.1",int(port)),Handler); self.url="http://127.0.0.1:%d"%self.srv.server_port
+        if self.url not in _STATIC_ORIGINS: _STATIC_ORIGINS.append(self.url)
         self.thread=threading.Thread(target=self.srv.serve_forever,daemon=True); self.thread.start()
     def stop(self): self.srv.shutdown(); self.srv.server_close()
