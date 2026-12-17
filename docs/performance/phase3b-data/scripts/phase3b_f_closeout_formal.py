@@ -200,7 +200,7 @@ def main():
         raise SystemExit('BUSY: isolated backend port %s already in use after %.1fs wait; refusing to collide. Stop other browser runs or change --port.' % (a.port, waited))
     versions = [v.strip() for v in a.versions.split(',') if v.strip()]
     if versions not in (['B', 'T'], ['S', 'T'], ['B', 'T', 'T', 'B']): raise SystemExit('expected --versions B,T (strict B->T->T->B) or S,T')
-    base_cycle = ['B', 'T'] if versions == ['S', 'T'] else ['B', 'T']; cycle = list(base_cycle) * 1
+    base_cycle = ['S', 'T'] if versions == ['S', 'T'] else ['B', 'T']; cycle = ['B', 'T', 'T', 'B'] if base_cycle == ['B', 'T'] else ['S', 'T', 'T', 'S']
     dists = {}
     if a.dist_b: dists['B'] = a.dist_b
     if a.dist_s: dists['S'] = a.dist_s
