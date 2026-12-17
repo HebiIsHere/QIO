@@ -20,6 +20,13 @@ class ServedProduction:
     def __init__(self,pw,dist,url,token,viewport=(1600,900),dpr=1,headless=True,view=None,board_id="board_default",backend_port=None):
         self.backend_port=int(backend_port) if backend_port is not None else R.backend_port()
         self.browser=pw.chromium.launch(executable_path=R.EDGE,headless=headless,args=["--disable-dev-shm-usage","--no-first-run"])
+        try:
+            self._init_after_launch(url, token, viewport, dpr, view, board_id)
+        except Exception:
+            self.close()
+            raise
+
+    def _init_after_launch(self, url, token, viewport, dpr, view, board_id):
         self.context=self.browser.new_context(viewport={"width":viewport[0],"height":viewport[1]},device_scale_factor=dpr,service_workers="block")
         self.external=[]
         def block(route):
@@ -31,9 +38,14 @@ class ServedProduction:
         self.page.on("requestfailed",lambda r:self.failed.append({"url":r.url[:280],"error":str(r.failure)[:180]}))
         self.page.on("request",lambda r:self.requests.append({"url":r.url[:280],"method":r.method,"resource":r.resource_type}))
         self.page.add_init_script("window.__fConfig = { backendPort: %s };" % json.dumps(str(self.backend_port)))
-        # Production dist defaults loopback API to 127.0.0.1:8734; redirect only that default to this agent's exclusive test backend port.
-        self.page.add_init_script("""(() => { const cfg=window.__fConfig||{}; const port=String(cfg.backendPort||"8738"); const isDefault=(u)=> (u.hostname==="127.0.0.1"||u.hostname==="localhost") && u.port==="8734"; const orig=window.fetch.bind(window); window.fetch=async function(input,opts){ let u; try{u=new URL(typeof input==="string"?input:(input&&input.url)||String(input),location.href);}catch(e){return orig(input,opts);} if(isDefault(u)){ return orig("http://127.0.0.1:"+port+u.pathname+u.search, opts && Object.assign({},opts,{mode:"cors"})); } return orig(input,opts); }; const OrigES=window.EventSource; if(OrigES){ window.EventSource=class extends OrigES { constructor(url,o){ try{ const u=new URL(String(url),location.href); if(isDefault(u)) url="http://127.0.0.1:"+port+u.pathname+u.search; }catch(e){} super(url,o); } }; } })();""")
+        # Init scripts execute in registration order. Observer auth wrapper MUST be installed first so it
+        # wraps the original fetch. The port-redirect wrapper registered next becomes the outer fetch and
+        # rewrites the dist's default 127.0.0.1:8734 boot/API calls to the exclusive backend; the observer
+        # then sees that loopback request (its own port) and adds the bearer token. Registering these two
+        # in the reverse order made observer reject the still-8734 boot /api/health as external (smoke stuck).
         self.page.add_init_script(_j("phase3b_f_observer_init.js").replace('"__TOKEN__"',json.dumps(token)))
+        # Production dist defaults loopback API to 127.0.0.1:8734; redirect only that default to this run's exclusive backend port.
+        self.page.add_init_script("""(() => { const cfg=window.__fConfig||{}; const port=String(cfg.backendPort||"8738"); const isDefault=(u)=> (u.hostname==="127.0.0.1"||u.hostname==="localhost") && u.port==="8734"; const orig=window.fetch.bind(window); window.fetch=async function(input,opts){ let u; try{u=new URL(typeof input==="string"?input:(input&&input.url)||String(input),location.href);}catch(e){return orig(input,opts);} if(isDefault(u)){ return orig("http://127.0.0.1:"+port+u.pathname+u.search, opts && Object.assign({},opts,{mode:"cors"})); } return orig(input,opts); }; const OrigES=window.EventSource; if(OrigES){ window.EventSource=class extends OrigES { constructor(url,o){ try{ const u=new URL(String(url),location.href); if(isDefault(u)) url="http://127.0.0.1:"+port+u.pathname+u.search; }catch(e){} super(url,o); } }; } })();""")
         if view is not None:
             for key_bid in dict.fromkeys([board_id, "board_default"]):
                 self.page.add_init_script("try { localStorage.setItem('qio-board-view:' + %s, %s); localStorage.setItem('qio-board-hint-seen', '1'); } catch(e) {}" % (json.dumps(key_bid), json.dumps(json.dumps(view))))
@@ -44,6 +56,7 @@ class ServedProduction:
             dbg={"url":self.page.url,"text":self.page.inner_text("body")[:1000],"errors":self.page_errors,"console":self.console[-20:],"failed":self.failed,"external":self.external,"requests":self.requests[-15:]}
             try: self.page.screenshot(path=str(R.EVIDENCE/"runtime"/"browser-load-failed.png"))
             except Exception: pass
+            self.close()
             raise RuntimeError("browser stage wait: "+json.dumps(dbg,ensure_ascii=False)[:2600])
         try:
             self.page.wait_for_function("()=>window.__fTransport !== undefined && window.__fCanvas !== undefined",timeout=4000)
