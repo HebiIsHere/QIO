@@ -2774,14 +2774,9 @@ function onSurfaceDoubleClick(event: MouseEvent) {
   // 只认同一板面、同一卡片、同一指针、没有发生拖动且满足双击时间 / 距离条件的连续激活。
   const directHit = liteHitAtEvent(event);
   const recentHit = matchRecentCardActivation(event, directHit?.cardId);
-  // 兜底：若浏览器把 dblclick 目标落在画布，而指针下的卡已经因工具栏 / 编辑 / 选择升级为完整组件
-  // （lightweightIds 里已没有它），仍按同一张卡的原有双击语义处理，绝不当成空白新增。
-  let mountedCardId: string | null = null;
-  if (!directHit && !recentHit) {
-    const worldPoint = boardPointOf(event);
-    if (Number.isFinite(worldPoint.x) && Number.isFinite(worldPoint.y)) mountedCardId = hitCardAt(worldPoint, null);
-  }
-  const doubleClickCardId = directHit?.cardId ?? recentHit?.cardId ?? mountedCardId;
+  // 完整卡片的双击由它自己的 BoardCard.onCardDoubleClick 处理（事件目标在 article 内，上面已提前返回）；
+  // 画布这里只补位「轻量卡命中」与「同一卡连续激活但浏览器目标变化」两种情形，绝不在空白新增前漏判。
+  const doubleClickCardId = directHit?.cardId ?? recentHit?.cardId ?? null;
   if (doubleClickCardId) {
     const targetCard = renderedCardIndex.value.get(doubleClickCardId);
     // 文字卡 / 未折叠成果卡：进入同一个受控编辑入口；文件、图片、折叠、遗留卡保持原语义（不新增、不编辑）。
