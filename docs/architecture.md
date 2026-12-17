@@ -1250,5 +1250,6 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
 - `thumbnailCache.ts` 与 `attachmentScheduler.ts` 提供有界字节预算缓存、引用计数租约、inflight 合并、visible 优先、切板 abort/丢弃迟到结果与 WebView2 fallback；首次原始附件传输不降低。
 - `interactionPins.ts` 与 `boardViewState.ts` 保护编辑/输入法/拖拽/尺寸/菜单/预览/冲突/焦点等交互对象，并跨重挂载保留临时查看状态；不写正式板面、不排保存。
 - 详细实测、限制与未完成项见 `docs/performance/phase3b.md` 与 `docs/performance/phase3b-data/`。
+- 收尾修复（R1–R5）：`liteHitTest.ts` 以空间索引候选 + `pickLiteCard` 统一轻量卡命中；BoardCanvas 统一 pointerdown/dblclick 入口、`activation` 短期 pin、`RecentCardActivation` 与工具栏 owner 完整挂载；折叠卡命中按 60px 折叠行。`boardViewState` 分桶 + `useReadingScrollPosition` 恢复正文/阅读展开/预览内层滚动位置，跨板身份隔离。`cardVisualModel`/`cardPainter` 以 header/body/footer 分区成对 save/restore 绘制，修复标题裁剪。`stableCardIndex`/`transientGeometry` 分离稳定几何与手势覆盖，`liveCardById` 等稳定索引替代逐帧全板 Map，`visualCache` 有界按成本 LRU。详见 `docs/performance/phase3b-closeout.md`。
 
 

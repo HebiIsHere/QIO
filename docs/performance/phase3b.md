@@ -1,6 +1,6 @@
 # QIO 0.3.8 第三阶段 B：互动板视口裁剪、动态细节与大规模板面性能
 
-> 状态：最终 T 已构建；F 的最终 T mixed/桌面结果已回填；Lead 完成最终 T fixed-visible/density 复测、desktop clean smoke 与 3600s 耐久运行（dragCard 未覆盖，见 §4.5）。未完成项如实标注。
+> 状态：第三阶段 B 首轮报告保留为历史记录（其中 T 指首轮候选 d5cc6d19，不是本轮最终 T）。本轮收尾修复与最终 T=584a4f87 的结论见 [phase3b-closeout.md](phase3b-closeout.md)；R7 Windows D0–D5 正式矩阵、R8 最终 T 60 分钟耐久与最终 T 正式性能矩阵未完成，未完成项如实标注。
 
 ## 1. 范围与基线
 

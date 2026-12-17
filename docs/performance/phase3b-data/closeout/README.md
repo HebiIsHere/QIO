@@ -30,3 +30,10 @@ py -3.12 phase3b_e_bizdata.py --dist ... --out ... --tag T
 ```
 
 说明：`phase3b_e_probe4.py` 是 R1 的 B/S/T 差分矩阵（每档独立新浏览器上下文，真实 `page.mouse.*`）；`phase3b_e_r1r2.py` 是 B 的合并版（S/T 因 S 的缓存视图恢复时序，改用每档新上下文）。
+
+## 最终 T 收尾摘要（Lead）
+
+- T = 584a4f87ba860f410a5408b56c5c2339fa465bdd；frontend/src tree 065a813a…；dist manifest b8dde186…；exe fdc1582c…。
+- 定向回归：35 files / 376 tests（phase3b-*）与 25 files / 376 tests（既有定向）全绿；vue-tsc exit 0；Vite 与 Tauri Release 构建成功。
+- R1–R5 生产修复与 R4/R6 工具修复已集成；R7 Windows D0–D5 正式矩阵、R8 最终 T 60 分钟耐久、最终 T 正式性能矩阵未完成，标 NOT TESTED/PARTIAL。
+- 完整报告：docs/performance/phase3b-closeout.md。
