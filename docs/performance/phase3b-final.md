@@ -155,4 +155,6 @@
     cd ../../../frontend && npx vitest run <16 个明确文件> --maxWorkers=2
     python scripts/check_docs.py && git diff --check
 
+16 个真实 vitest 文件路径与完整命令、退出码、通过/失败/跳过统计保存在 regression-summary.json 的 commands[0].files / command。
+
 最终证据索引：[final README](phase3b-data/final/README.md)；独立复核：[independent-review.md](phase3b-data/final/independent-review.md)。历史报告 [phase3b.md](phase3b.md) / [phase3b-closeout.md](phase3b-closeout.md) 保留不改写。

@@ -3,14 +3,35 @@
   "commands": [
     {
       "name": "frontend targeted 16 files",
-      "command": "npx vitest run <16 explicit files> --maxWorkers=2",
+      "command": "npx vitest run src/components/interactive/__tests__/irl-verify-panzoom-draft.test.ts src/interactive/__tests__/infinite-canvas-save-reopen.test.ts src/components/interactive/__tests__/fix025-connect-resize.test.ts src/components/interactive/__tests__/phase3b-final-card-interactions.test.ts src/interactive/render/__tests__/phase3b-closeout-liteHitTest.test.ts src/interactive/render/__tests__/phase3b-a-renderPlan.test.ts src/interactive/render/__tests__/phase3b-a-spatialIndex.test.ts src/interactive/render/__tests__/phase3b-d2-interactionPins.test.ts src/components/interactive/__tests__/phase3b-closeout-lite-pointer.test.ts src/components/interactive/__tests__/phase3b-closeout-lite-double-click.test.ts src/components/interactive/__tests__/phase3b-closeout-pin-release.test.ts src/components/interactive/__tests__/phase3b-closeout-render-transition.test.ts src/components/interactive/__tests__/phase3b-closeout-reading-card.test.ts src/composables/__tests__/phase3b-closeout-reading-position.test.ts src/composables/__tests__/phase3b-a-useBoardRenderPlan.test.ts src/interactive/render/__tests__/phase3b-closeout-viewport-lifecycle.test.ts --maxWorkers=2",
       "cwd": "frontend",
       "exitCode": 0,
       "testFiles": 16,
       "testsPassed": 158,
       "testsFailed": 0,
       "testsSkipped": 0,
-      "log": "D:/qio-dev/QIO_Phase3B_Closeout/raw/final-frontend-targeted.log"
+      "log": "D:/qio-dev/QIO_Phase3B_Closeout/raw/final-frontend-targeted.log",
+      "files": [
+        "src/components/interactive/__tests__/irl-verify-panzoom-draft.test.ts",
+        "src/interactive/__tests__/infinite-canvas-save-reopen.test.ts",
+        "src/components/interactive/__tests__/fix025-connect-resize.test.ts",
+        "src/components/interactive/__tests__/phase3b-final-card-interactions.test.ts",
+        "src/interactive/render/__tests__/phase3b-closeout-liteHitTest.test.ts",
+        "src/interactive/render/__tests__/phase3b-a-renderPlan.test.ts",
+        "src/interactive/render/__tests__/phase3b-a-spatialIndex.test.ts",
+        "src/interactive/render/__tests__/phase3b-d2-interactionPins.test.ts",
+        "src/components/interactive/__tests__/phase3b-closeout-lite-pointer.test.ts",
+        "src/components/interactive/__tests__/phase3b-closeout-lite-double-click.test.ts",
+        "src/components/interactive/__tests__/phase3b-closeout-pin-release.test.ts",
+        "src/components/interactive/__tests__/phase3b-closeout-render-transition.test.ts",
+        "src/components/interactive/__tests__/phase3b-closeout-reading-card.test.ts",
+        "src/composables/__tests__/phase3b-closeout-reading-position.test.ts",
+        "src/composables/__tests__/phase3b-a-useBoardRenderPlan.test.ts",
+        "src/interactive/render/__tests__/phase3b-closeout-viewport-lifecycle.test.ts"
+      ],
+      "workingDirectory": "D:/qio-dev/worktrees/qio-p3b-lead/frontend",
+      "summaryLine": "Test Files  16 passed (16) / Tests  158 passed (158) / Duration 64.63s",
+      "note": "0 failed, 0 skipped; includes three historical files 31, new I01-I14 10, plus 12 related targeted files."
     },
     {
       "name": "three historical files",
