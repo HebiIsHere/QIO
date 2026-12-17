@@ -76,7 +76,14 @@ async def capture_scale(browser, dist: Path, outdir: Path, scale: float, target_
         try:
             await page.add_init_script(OBSERVE_JS)
             await page.reload(wait_until="domcontentloaded")
-            await page.wait_for_timeout(1900)
+            # Wait for the real app to finish booting and mount the board cards (the loading
+            # screen "正在启动 QIO" must never end up in an evidence screenshot).
+            for _ in range(80):
+                ready = await page.evaluate("() => document.querySelectorAll('article[data-im=\"card\"]').length")
+                if ready and ready > 0:
+                    break
+                await page.wait_for_timeout(150)
+            await page.wait_for_timeout(1200)
             if use_viewall:
                 clicked = False
                 for sel in ['[data-im="view-all"]', '[data-testid="view-all"]', 'button:has-text("查看全部")']:
@@ -94,7 +101,7 @@ async def capture_scale(browser, dist: Path, outdir: Path, scale: float, target_
             if extra_js:
                 await page.evaluate(extra_js)
                 await page.wait_for_timeout(600)
-            await page.wait_for_timeout(250)
+            await page.wait_for_timeout(350)
             shot = outdir / (tag + ".png")
             png = await page.screenshot(path=str(shot))
             dom = await page.evaluate(base.R2_JS)
@@ -164,26 +171,38 @@ async def run(dist: Path, outdir: Path, label: str, s_dist: Path | None):
     outdir.mkdir(parents=True, exist_ok=True)
     shots = outdir / "shots"; shots.mkdir(exist_ok=True)
     result = {"meta": {"startedAt": time.strftime("%Y-%m-%dT%H:%M:%S"), "dist": str(dist.resolve()), "label": label, "engine": "edge/chromium headless (NOT Tauri WebView2)", "fixture": "isolated in-memory API fixture", "size": list(SIZE)}, "scales": [], "handoff": [], "continuous": []}
+    import os as _os
+    quick = bool(_os.environ.get("P3BB_QUICK"))
+    cont_only = bool(_os.environ.get("P3BB_CONTINUOUS_ONLY"))
+    keyframes = bool(_os.environ.get("P3BB_KEYFRAMES"))
+    scales = [1.5, 1.0, 0.55, 0.45, 0.4, 0.25, 0.15, 0.1] if quick else SCALES
+    if keyframes:
+        scales = [0.44, 0.25, 0.15]
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(executable_path=base.find_edge(), headless=True, args=["--no-first-run", "--disable-dev-shm-usage"])
         try:
             # 1) exact acceptance scales on the whole fixture and on the key cards
-            for scale in SCALES:
+            for scale in ([] if cont_only else scales):
                 pct = int(round(scale * 100))
-                for target, tag in [(None, "board-%03d" % pct), ("b01", "headed-%03d" % pct), ("b06", "image-%03d" % pct)]:
+                if keyframes:
+                    targets = [(None, "board-%03d" % pct)] + ([("b01", "headed-%03d" % pct)] if pct == 40 else []) + ([("b06", "image-%03d" % pct)] if pct == 25 else [])
+                else:
+                    targets = [(None, "board-%03d" % pct)] if quick else [(None, "board-%03d" % pct), ("b01", "headed-%03d" % pct), ("b06", "image-%03d" % pct)]
+                for target, tag in targets:
                     if scale < 0.25 and target is not None:
                         continue
                     row = await capture_scale(browser, dist, shots, scale, target, "%s-%s" % (label, tag), label)
                     result["scales"].append(row)
                     print(label, tag, "scale", row["view"], "lite", (row["liteCount"] or {}).get("painted"), "texts", row["canvasTextCount"], "errs", len(row["errors"]), flush=True)
             # 2) 查看全部 via the real toolbar entry
-            row = await capture_scale(browser, dist, shots, 1.0, "all", "%s-viewall" % label, label, use_viewall=True)
-            row["tag"] = "viewall"
-            result["scales"].append(row)
-            print(label, "viewall", row["view"], "lite", (row["liteCount"] or {}).get("painted"), "errs", len(row["errors"]), flush=True)
+            if not cont_only:
+                row = await capture_scale(browser, dist, shots, 1.0, "all", "%s-viewall" % label, label, use_viewall=True)
+                row["tag"] = "viewall"
+                result["scales"].append(row)
+                print(label, "viewall", row["view"], "lite", (row["liteCount"] or {}).get("painted"), "errs", len(row["errors"]), flush=True)
             # 3) threshold handoff pairs: persisted views before/after each boundary
-            pairs = [(0.55, 0.45), (0.45, 0.55), (0.40, 0.25), (0.25, 0.40), (0.20, 0.15), (0.15, 0.20), (0.60, 0.44), (0.44, 0.60)]
-            for a_s, b_s in pairs:
+            pairs = [(0.45, 0.44), (0.40, 0.25), (0.20, 0.15)] if (quick or keyframes) else [(0.55, 0.45), (0.45, 0.55), (0.40, 0.25), (0.25, 0.40), (0.20, 0.15), (0.15, 0.20), (0.60, 0.44), (0.44, 0.60)]
+            for a_s, b_s in ([] if cont_only else pairs):
                 for scale in (a_s, b_s):
                     row = await capture_scale(browser, dist, shots, scale, None, "%s-handoff-%03d" % (label, int(round(scale * 100))), label)
                     row["pair"] = "%d->%d" % (int(round(a_s * 100)), int(round(b_s * 100)))
@@ -193,10 +212,19 @@ async def run(dist: Path, outdir: Path, label: str, s_dist: Path | None):
             with base.serve(dist, state) as url:
                 ctx, page, errs = await base.open_page(browser, url, view_for_scale(1.0, None), SIZE)
                 try:
-                    await page.add_init_script(OBSERVE_JS); await page.reload(wait_until="domcontentloaded"); await page.wait_for_timeout(1800)
+                    await page.add_init_script(OBSERVE_JS); await page.reload(wait_until="domcontentloaded")
+                    for _ in range(80):
+                        ready = await page.evaluate("() => document.querySelectorAll('article[data-im=\"card\"]').length")
+                        if ready and ready > 0:
+                            break
+                        await page.wait_for_timeout(150)
+                    await page.wait_for_timeout(1200)
                     step = 0
+                    # Wheel over the EMPTY top-left corner of the board viewport so the wheel zooms
+                    # the board (over a card body it would scroll that card instead).
+                    _vp = await page.evaluate("() => { const r=document.querySelector('.board-viewport').getBoundingClientRect(); return {x:r.left,y:r.top}; }")
                     for _ in range(44):
-                        await page.mouse.move(1300, 240)
+                        await page.mouse.move(_vp["x"] + 14, _vp["y"] + 14)
                         await page.mouse.wheel(0, 90)
                         await page.wait_for_timeout(90)
                         d = await page.evaluate(base.R2_JS)
@@ -218,7 +246,7 @@ async def run(dist: Path, outdir: Path, label: str, s_dist: Path | None):
         ("sheet-board", [("%d%%" % int(round(r["scale"] * 100)), Path(r["screenshot"])) for r in result["scales"] if r["tag"].startswith(label + "-board-")]),
         ("sheet-headed", [("%d%%" % int(round(r["scale"] * 100)), Path(r["screenshot"])) for r in result["scales"] if r["tag"].startswith(label + "-headed-")]),
         ("sheet-image", [("%d%%" % int(round(r["scale"] * 100)), Path(r["screenshot"])) for r in result["scales"] if r["tag"].startswith(label + "-image-")]),
-        ("sheet-continuous", [(c["view"]["scale"] and "%.1f%%" % (c["view"]["scale"] * 100), Path(c["screenshot"])) for c in result["continuous"]]),
+        ("sheet-continuous", [(("%.1f%%" % (c["view"]["scale"] * 100)) if (c.get("view") or {}).get("scale") else "?", Path(c["screenshot"])) for c in result["continuous"]]),
     ]:
         if files:
             make_sheet(files, outdir / (name + "-" + label + ".png"))

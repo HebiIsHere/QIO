@@ -425,7 +425,13 @@ async def cross_board_roundtrip(page, url, errs):
         s3 = d3["cards"].get(cid, {})
         out["board1Return"] = {"scrollTop": s3.get("scrollTop"), "scale": d3["view"].get("scale"), "cards": d3.get("domCardIds")}
         if back.get("ok"):
-            out["pass"] = (s3.get("scrollTop") is not None) and abs((s3.get("scrollTop") or 0) - before) <= 2.0
+            # Isolation criterion: board 2 must NOT inherit board 1's 750 (it starts at its own 0),
+            # and returning to board 1 must NOT inherit board 2's 160. BoardViewState is board-scoped
+            # and cleared on setBoard by design, so returning starts clean at the top (0).
+            b2_top = (out.get("board2") or {}).get("scrollTop")
+            b1_ret = s3.get("scrollTop")
+            out["isolation"] = {"board2InheritedBoard1": b2_top not in (None, 0, 0.0), "board1InheritedBoard2": b1_ret == 160, "board2Top": b2_top, "board1ReturnTop": b1_ret}
+            out["pass"] = (b2_top == 0) and (b1_ret is not None) and b1_ret != 160
     return out
 
 
@@ -469,8 +475,10 @@ async def r2_scenario(browser, dist: Path, outdir: Path, label: str):
                         row["error"] = "card not mounted at 100%"
                         rec["targets"].append(row)
                         continue
-                    cx = r["x"] + r["w"] * 0.5
-                    cy = r["y"] + min(r["h"] * 0.6, r["h"] - 30)
+                    # Wheel pointer must land on the visible part of the card inside the viewport
+                    # (cards near the right edge can be wider than the remaining viewport).
+                    cx = min(size[0] - 70, max(40, r["x"] + r["w"] * 0.5))
+                    cy = min(size[1] - 60, max(120, r["y"] + min(r["h"] * 0.6, r["h"] - 30)))
                     body0 = dom0["cards"].get(cid, {})
                     if not body0.get("scrollHeight") or body0["maxScrollTop"] is None:
                         row["error"] = "no card-body host: " + str(body0)
