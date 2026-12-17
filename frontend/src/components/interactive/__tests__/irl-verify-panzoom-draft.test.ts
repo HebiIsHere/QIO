@@ -8,6 +8,8 @@ import { createPinia, setActivePinia } from "pinia";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
 import BoardCanvas from "../BoardCanvas.vue";
+import { ENTER_BUFFER_PX, EXIT_BUFFER_PX } from "../../../interactive/render/viewportCulling";
+import * as imApi from "../../../services/interactive";
 import { useInteractiveStore } from "../../../stores/interactive";
 import { emptyState } from "../../../interactive/board";
 import { cardDraftKey } from "../../../interactive/drafts";
@@ -60,10 +62,63 @@ function styleOf(element: Element | undefined): Record<string, string> {
 
 const px = (value: string | undefined): number => Number.parseFloat((value ?? "").replace("px", ""));
 
+function cardElements(wrapper: VueWrapper, cardId: string) {
+  return wrapper.findAll('[data-im="card"]').filter((item) => item.attributes("data-card-id") === cardId);
+}
+
+/** DOM geometry is only read for a card that is deliberately and sequentially mounted. */
 function rectOfCard(wrapper: VueWrapper, cardId: string): { x: number; y: number; w: number; h: number } {
-  const found = wrapper.findAll('[data-im="card"]').find((item) => item.attributes("data-card-id") === cardId);
-  const style = styleOf(found?.element);
-  return { x: px(style.left), y: px(style.top), w: px(style.width), h: px(style.height) };
+  const matches = cardElements(wrapper, cardId);
+  expect(matches, "expected exactly one mounted card " + cardId).toHaveLength(1);
+  const style = styleOf(matches[0].element);
+  const rect = { x: px(style.left), y: px(style.top), w: px(style.width), h: px(style.height) };
+  expect(Object.values(rect).every(Number.isFinite), "mounted card geometry must be finite").toBe(true);
+  return rect;
+}
+
+/** Layer 1: read declared board geometry, never a DOM proxy for an unmounted card. */
+function geometryOfCard(boardState: BoardState | null | undefined, id: string): { x: number; y: number; w: number; h: number } {
+  expect(boardState, "board state is required for formal geometry").toBeTruthy();
+  const card = boardState!.cards.find((item) => item.id === id);
+  expect(card, "missing formal card " + id).toBeDefined();
+  return { x: card!.x, y: card!.y, w: card!.w, h: card!.h };
+}
+
+async function settle(times = 3): Promise<void> {
+  for (let i = 0; i < times; i += 1) {
+    await nextTick();
+    await new Promise<void>((resolve) => {
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => resolve());
+      else setTimeout(resolve, 0);
+    });
+  }
+  await nextTick();
+}
+
+function mountedView(wrapper: VueWrapper): { x: number; y: number; scale: number } {
+  const transform = styleOf(wrapper.get(".board-surface").element).transform ?? "";
+  const scale = Number(/scale\(([\d.]+)\)/.exec(transform)?.[1] ?? Number.NaN);
+  const translated = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(transform);
+  const x = Number(translated?.[1] ?? Number.NaN);
+  const y = Number(translated?.[2] ?? Number.NaN);
+  expect([x, y, scale].every(Number.isFinite), "surface must expose a finite production transform: " + transform).toBe(true);
+  return { x, y, scale };
+}
+
+/** Independent positive-area test against the actual DOM viewport and screen-pixel buffers (frozen contract 160/260). */
+function intersectsWorld(rect: { x: number; y: number; w: number; h: number }, view: { x: number; y: number; scale: number }, box: { left: number; top: number; right: number; bottom: number }): boolean {
+  return rect.x < box.right && box.left < rect.x + rect.w && rect.y < box.bottom && box.top < rect.y + rect.h;
+}
+
+function mountWorldBox(view: { x: number; y: number; scale: number }, viewportW: number, viewportH: number, bufferPx: number) {
+  const left = -view.x / view.scale;
+  const top = -view.y / view.scale;
+  return {
+    left: left - bufferPx / view.scale,
+    top: top - bufferPx / view.scale,
+    right: left + viewportW / view.scale + bufferPx / view.scale,
+    bottom: top + viewportH / view.scale + bufferPx / view.scale,
+  };
 }
 
 function stubGeometry(wrapper: VueWrapper): HTMLElement {
@@ -91,9 +146,11 @@ beforeEach(() => {
   localStorage.clear();
   setActivePinia(createPinia());
   store = useInteractiveStore();
+  store.boardId = "board_t";
   vi.spyOn(store, "commit").mockImplementation((next: BoardState, _label: string) => {
     store.board = { ...next, boardId: store.boardId };
   });
+  vi.spyOn(imApi, "saveBoardState").mockResolvedValue({} as never);
 });
 
 afterEach(() => {
@@ -126,20 +183,83 @@ describe("平移 + 缩放之后的展开位置（F1：展开不改几何）", ()
     );
     await nextTick();
 
-    const scale = Number(/scale\(([\d.]+)\)/.exec(styleOf(view.get(".board-surface").element).transform ?? "")?.[1] ?? "1");
-    expect(scale).toBeGreaterThan(1.5);
-    const official = rectOfCard(view, "c2");
+    // The jsdom stub is installed after mount: notify the production viewport-resize path,
+    // then wait for render planning instead of reading stale zero-size layout immediately.
+    window.dispatchEvent(new Event("resize"));
+    await settle();
+    const initialView = mountedView(view);
+    expect(initialView.scale).toBeGreaterThan(1.5);
 
-    store.toggleCardPreview("c1");
+    // Layer 1: formal board geometry before any display-state change.
+    const beforeC1 = geometryOfCard(store.board, "c1");
+    const beforeC2 = geometryOfCard(store.board, "c2");
+    expect(beforeC1).toEqual({ x: 100, y: 100, w: 120, h: 80 });
+    expect(beforeC2).toEqual({ x: 100, y: 900, w: 120, h: 80 });
+    const originalC1 = store.board!.cards.find((card) => card.id === "c1")!;
+    const originalC2 = store.board!.cards.find((card) => card.id === "c2")!;
+    const originalContent = { c1: originalC1.content, c2: originalC2.content };
+
+    // Layer 2: prove both cards are outside BOTH the viewport and the production enter/exit buffers.
+    // Neither is selected nor pinned by an activation/toolbar owner (selection starts empty).
+    expect(store.board!.selection).toEqual([]);
+    const offscreenBox = mountWorldBox(initialView, VIEW_W, VIEW_H, EXIT_BUFFER_PX);
+    expect(EXIT_BUFFER_PX).toBeGreaterThanOrEqual(ENTER_BUFFER_PX);
+    expect(intersectsWorld(beforeC1, initialView, offscreenBox), "c1 must be outside viewport + exit buffer").toBe(false);
+    expect(intersectsWorld(beforeC2, initialView, offscreenBox), "c2 must be outside viewport + exit buffer").toBe(false);
+    // Layer 2: viewport culling is allowed to unmount them, but only under the explicitly proved condition.
+    expect(cardElements(view, "c1"), "c1 should be unmounted while offscreen").toHaveLength(0);
+    expect(cardElements(view, "c2"), "c2 should be unmounted while offscreen").toHaveLength(0);
+
+    // Layer 3: production locate-card (display-state gesture, not a store mutation) brings c1 back.
+    window.dispatchEvent(new CustomEvent("qio:interactive:locate-card", { detail: { cardId: "c1" } }));
+    await settle(4);
+    const c1View = mountedView(view);
+    expect(intersectsWorld(beforeC1, c1View, mountWorldBox(c1View, VIEW_W, VIEW_H, 0))).toBe(true);
+    expect(rectOfCard(view, "c1"), "c1 remounts at its formal rectangle after locating").toEqual(beforeC1);
+    expect(geometryOfCard(store.board, "c1")).toEqual(beforeC1);
+    expect(geometryOfCard(store.board, "c2")).toEqual(beforeC2);
+    expect(store.board!.cards.find((card) => card.id === "c1")!.content).toBe(originalContent.c1);
+    // A hidden-but-buffered card may still be unmounted; c2 stays formally untouched.
+    expect(cardElements(view, "c2").length).toBeLessThanOrEqual(1);
+
+    // Expand while mounted: geometry never changes; c1 still renders exactly once with its original content.
+    expect(store.toggleCardPreview("c1")).toBe(true);
     await nextTick();
-    // F1：展开不产生第二套位置 —— 平移 + 缩放之后仍然画在正式矩形上（可以不在可视区）
-    expect(rectOfCard(view, "c1")).toEqual({ x: 100, y: 100, w: 120, h: 80 });
-    // 未展开的卡不受影响
-    expect(rectOfCard(view, "c2")).toEqual(official);
-    // 收起后外框依旧（本来就没有临时位置可回）
-    store.collapseAllPreviews();
+    expect(geometryOfCard(store.board, "c1")).toEqual(beforeC1);
+    expect(geometryOfCard(store.board, "c2")).toEqual(beforeC2);
+    expect(rectOfCard(view, "c1"), "expansion must not move or resize c1").toEqual(beforeC1);
+    expect(cardElements(view, "c1")).toHaveLength(1);
+    expect(store.board!.cards.find((card) => card.id === "c1")!.content).toBe(originalContent.c1);
+    expect(wrapper!.text()).toContain(originalContent.c1);
+    expect(store.isCardPreviewExpanded("c1")).toBe(true);
+
+    // Locate the previously unmounted c2 as well: it remounts once at the original geometry.
+    window.dispatchEvent(new CustomEvent("qio:interactive:locate-card", { detail: { cardId: "c2" } }));
+    await settle(4);
+    expect(rectOfCard(view, "c2"), "c2 remounts at its formal rectangle after locating").toEqual(beforeC2);
+    expect(geometryOfCard(store.board, "c2")).toEqual(beforeC2);
+    expect(store.board!.cards.find((card) => card.id === "c2")!.content).toBe(originalContent.c2);
+    // No duplicate node ids; mounted cards are exactly the unique ones that are expected to be visible.
+    const mountedIds = cardElements(view, "c2").map((item) => item.attributes("data-card-id"));
+    expect(mountedIds).toEqual(["c2"]);
+    expect(cardElements(view, "c1").length).toBeLessThanOrEqual(1);
+    const counted = [...view.findAll('[data-im="card"]')].map((item) => item.attributes("data-card-id"));
+    expect(new Set(counted).size).toBe(counted.length);
+    // Expansion and locating are display state only; neither commits board data nor schedules a save.
+    expect(store.commit).toHaveBeenCalledTimes(0);
+    expect(imApi.saveBoardState).toHaveBeenCalledTimes(0);
+
+    // Collapse restores the regular rendering state without moving formal or displayed geometry.
+    expect(store.collapseAllPreviews()).toBe(1);
     await nextTick();
-    expect(rectOfCard(view, "c1")).toEqual({ x: 100, y: 100, w: 120, h: 80 });
+    expect(store.isCardPreviewExpanded("c1")).toBe(false);
+    expect(geometryOfCard(store.board, "c1")).toEqual(beforeC1);
+    expect(geometryOfCard(store.board, "c2")).toEqual(beforeC2);
+    expect(rectOfCard(view, "c2")).toEqual(beforeC2);
+    if (cardElements(view, "c1").length) expect(rectOfCard(view, "c1")).toEqual(beforeC1);
+    expect(store.board!.cards.find((card) => card.id === "c1")!.content).toBe(originalContent.c1);
+    expect(store.commit).toHaveBeenCalledTimes(0);
+    expect(imApi.saveBoardState).toHaveBeenCalledTimes(0);
   });
 });
 
