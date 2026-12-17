@@ -136,7 +136,8 @@ describe('R1 轻量卡双击：文件/图片/折叠/遗留沿用原语义', () =
     store.board = board([{ ...cardModel }]);
     mountCanvas();
     await flush();
-    const p = screenOf(120 + 150, 130 + 110);
+    // 折叠卡只显示 60px 高的标题行；点击必须落在真实可见的折叠区域内（不是折叠前的整卡中心）。
+    const p = screenOf(120 + 150, 130 + (cardModel.folded ? 30 : 110));
     await realDoubleClick(p.x, p.y);
     expect(cards().map((card) => card.id)).toEqual([cardModel.id]);
     expect(labels).not.toContain('双击空白处新建文字卡');

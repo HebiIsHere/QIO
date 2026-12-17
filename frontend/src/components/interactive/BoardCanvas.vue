@@ -987,6 +987,16 @@ function displayRect(card: BoardCardModel): LayoutRect {
   return transientCardRects.value.get(card.id) ?? slotOf(card);
 }
 /**
+ * 命中测试用的显示矩形：折叠卡只画一条标题行（高 60，与 overlayCardFrames / BoardCard 折叠外观一致），
+ * 不能拿折叠前的整卡高度当可点击区域，否则折叠卡下方的空白会被误判为卡片。
+ */
+function hitRectOf(card: BoardCardModel): LayoutRect {
+  const rect = displayRect(card);
+  if (!card.folded) return rect;
+  const h = Math.min(60, rect.h);
+  return h === rect.h ? rect : { ...rect, h };
+}
+/**
  * 稳定正式几何（R5 §10.3）：只随正式板面状态（卡片 / 成员显隐）变化，拖动 / 尺寸预览不触发重算，
  * 是空间索引的唯一同步来源。手势中的显示矩形由 planCardCandidates 用 transient 覆盖补齐。
  */
@@ -1330,7 +1340,7 @@ function liteHitAtEvent(event: { clientX: number; clientY: number }): LiteCardHi
     cardAt: (cardId) => {
       const card = renderedCardIndex.value.get(cardId);
       if (!card || card.deleted || hiddenMemberIds.value.has(cardId)) return null;
-      const rect = displayRect(card);
+      const rect = hitRectOf(card);
       return { id: card.id, x: rect.x, y: rect.y, w: rect.w, h: rect.h, kind: card.kind, folded: card.folded, meta: card.meta };
     },
     orderOf: (cardId) => liveCardOrder.value.get(cardId) ?? Number.MAX_SAFE_INTEGER,
@@ -3970,7 +3980,7 @@ function hitCardAt(point: { x: number; y: number }, excludeId: string | null): s
     if (id === excludeId) continue;
     const card = index.get(id);
     if (!card || card.deleted || hiddenMemberIds.value.has(id)) continue;
-    const rect = displayRect(card);
+    const rect = hitRectOf(card);
     if (!pointInRect(point.x, point.y, rect)) continue; // board.ts 的签名是 (x, y, rect)
     const area = rect.w * rect.h;
     if (!best || area < best.area) best = { id, area };
@@ -4046,7 +4056,7 @@ function hoveredCardAt(point: { x: number; y: number }): string | null {
     const card = index.get(id);
     if (!card || card.deleted || hiddenMemberIds.value.has(id)) continue;
     // 悬停读取与绘制同一份显示帧（拖动中的实时坐标与尺寸预览同样跟随）。
-    const rect = displayRect(card);
+    const rect = hitRectOf(card);
     const dx = point.x < rect.x ? rect.x - point.x : point.x > rect.x + rect.w ? point.x - rect.x - rect.w : 0;
     const dy = point.y < rect.y ? rect.y - point.y : point.y > rect.y + rect.h ? point.y - rect.y - rect.h : 0;
     const distance = Math.hypot(dx, dy);
