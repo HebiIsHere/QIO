@@ -1,0 +1,89 @@
+{
+  "kind": "r6-legacy-hash-audit",
+  "generatedAt": "2026-12-17T09:35:04+08:00",
+  "manifestFile": "D:\\qio-dev\\QIO_Phase3B_Acceptance\\build\\dist-T.manifest.json",
+  "manifestFileSha256": "5e4677f32236288edb850dff18d91a4a93ed432d6b11bc3f9a4c0d296e12067b",
+  "distRoot": "D:\\qio-dev\\QIO_Phase3B_Acceptance\\build\\dist-T",
+  "distExists": true,
+  "oldReported": {
+    "manifestContentDigest": "a385fb1b9abebcf8f729301e746683a46d041edd5b2c321a10c042ee5b0ee3ac",
+    "distTreeSha256": "414f5592fc2ebd5743fef9fbdd17e0c3872a378def9f58655bef808fa3f80681"
+  },
+  "audit": {
+    "oldManifestContent": {
+      "reported": "a385fb1b9abebcf8f729301e746683a46d041edd5b2c321a10c042ee5b0ee3ac",
+      "algorithms": {
+        "manifestContentDigest": "sha256(join(paths sorted, sha256hex + two spaces + path, newline)) [old artifact_manifest.py; manifest content, not file]",
+        "manifestFileSha256": "sha256(exact manifest file bytes on disk)",
+        "distTreeSha256": "sha256(join(paths sorted, path + NUL + fileHex + newline)) [phase3b_f_core.tree_manifest]"
+      },
+      "manifestFile": "D:\\qio-dev\\QIO_Phase3B_Acceptance\\build\\dist-T.manifest.json",
+      "manifestFileSha256": "5e4677f32236288edb850dff18d91a4a93ed432d6b11bc3f9a4c0d296e12067b",
+      "manifestContentDigest": "a385fb1b9abebcf8f729301e746683a46d041edd5b2c321a10c042ee5b0ee3ac",
+      "distRoot": "D:\\qio-dev\\QIO_Phase3B_Acceptance\\build\\dist-T",
+      "distTreeSha256": "414f5592fc2ebd5743fef9fbdd17e0c3872a378def9f58655bef808fa3f80681",
+      "distTreeCount": 429,
+      "distTreeBytes": 20095876,
+      "legacyDistTreeSha256Recomputed": "a385fb1b9abebcf8f729301e746683a46d041edd5b2c321a10c042ee5b0ee3ac",
+      "matchesReported": {
+        "manifestContentDigest": "a385fb1b9abebcf8f729301e746683a46d041edd5b2c321a10c042ee5b0ee3ac",
+        "legacyDistTreeSha256Recomputed": "a385fb1b9abebcf8f729301e746683a46d041edd5b2c321a10c042ee5b0ee3ac"
+      },
+      "explainsReportedAs": "manifestContentDigest"
+    },
+    "oldTree": {
+      "reported": "414f5592fc2ebd5743fef9fbdd17e0c3872a378def9f58655bef808fa3f80681",
+      "algorithms": {
+        "manifestContentDigest": "sha256(join(paths sorted, sha256hex + two spaces + path, newline)) [old artifact_manifest.py; manifest content, not file]",
+        "manifestFileSha256": "sha256(exact manifest file bytes on disk)",
+        "distTreeSha256": "sha256(join(paths sorted, path + NUL + fileHex + newline)) [phase3b_f_core.tree_manifest]"
+      },
+      "manifestFile": "D:\\qio-dev\\QIO_Phase3B_Acceptance\\build\\dist-T.manifest.json",
+      "manifestFileSha256": "5e4677f32236288edb850dff18d91a4a93ed432d6b11bc3f9a4c0d296e12067b",
+      "manifestContentDigest": "a385fb1b9abebcf8f729301e746683a46d041edd5b2c321a10c042ee5b0ee3ac",
+      "distRoot": "D:\\qio-dev\\QIO_Phase3B_Acceptance\\build\\dist-T",
+      "distTreeSha256": "414f5592fc2ebd5743fef9fbdd17e0c3872a378def9f58655bef808fa3f80681",
+      "distTreeCount": 429,
+      "distTreeBytes": 20095876,
+      "legacyDistTreeSha256Recomputed": "a385fb1b9abebcf8f729301e746683a46d041edd5b2c321a10c042ee5b0ee3ac",
+      "matchesReported": {
+        "distTreeSha256": "414f5592fc2ebd5743fef9fbdd17e0c3872a378def9f58655bef808fa3f80681"
+      },
+      "explainsReportedAs": "distTreeSha256"
+    }
+  },
+  "manifestDeclared": {
+    "count": 429,
+    "bytes": 20095876,
+    "sha256": "a385fb1b9abebcf8f729301e746683a46d041edd5b2c321a10c042ee5b0ee3ac",
+    "root": "D:\\qio-dev\\QIO_Phase3B_Acceptance\\build\\dist-T",
+    "filesMatchOnDiskTree": true
+  },
+  "recomputed": {
+    "manifestContentDigest": "a385fb1b9abebcf8f729301e746683a46d041edd5b2c321a10c042ee5b0ee3ac",
+    "manifestFileSha256": "5e4677f32236288edb850dff18d91a4a93ed432d6b11bc3f9a4c0d296e12067b",
+    "distTreeSha256": "414f5592fc2ebd5743fef9fbdd17e0c3872a378def9f58655bef808fa3f80681",
+    "legacyUnsortedManifestMatchesOld": true,
+    "treeMatchesOld": true
+  },
+  "conclusion": {
+    "algorithmDistinction": [
+      "manifestContentDigest = sha256 over manifest files rows in manifest order (hex + two spaces + path, newline) -- old artifact_manifest.py; content digest, not file digest",
+      "distTreeSha256 = sha256 over sorted paths path + NUL + filehex + newline -- current phase3b_f_core.tree_manifest unified formula",
+      "manifestFileSha256 = sha256 of manifest file bytes on disk"
+    ],
+    "candidateWarning": "Old dist-T manifest/tree audit corresponds to an older candidate build; it must NOT be recorded as new final T. Final T identity must be computed by build_identity after Lead freezes the actual final source commit, dist, exe, sidecar, harness, dataset.",
+    "buildIdentityFields": [
+      "sourceCommit",
+      "frontendTree",
+      "distTreeSha256",
+      "manifestFileSha256",
+      "tauriExeSha256",
+      "sidecarSha256",
+      "harnessSha256",
+      "datasetSha256",
+      "runtimeVersion",
+      "generatedAt"
+    ]
+  }
+}
