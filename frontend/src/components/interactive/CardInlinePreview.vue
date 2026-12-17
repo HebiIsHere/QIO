@@ -52,6 +52,8 @@ import { vQioScrollbar } from "../../composables/useQioScrollbars";
 import { checkHorizontalFit, type HorizontalFitReport } from "./horizontalFit";
 // 图片比例（Phase 2-C 冻结字段 meta.display）：只读取，不在渲染路径里猜比例
 import { readImageDisplay } from "../../interactive/renderers/imageDisplay";
+import { useReadingScrollPosition, type ReadingScrollMemory } from "../../composables/useReadingScrollPosition";
+import { previewReadingHost } from "../../interactive/render/boardViewState";
 
 /**
  * 渲染上下文（**显式属性**，不靠 DOM 结构或祖先类名猜测）：
@@ -79,6 +81,19 @@ const props = withDefaults(
      *   它与契约 §5.2 的「详细状态」对应；普通文件卡不传，行为一字不变。
      */
     mode?: "reading" | "image-detail";
+    /**
+     * R2: optional ephemeral reading-position sink supplied by the card that hosts this
+     * preview. Positions of the inner real scrolling viewport (markdown body / code line
+     * box / spreadsheet grid / PDF canvas box) are remembered per card + renderer, in
+     * memory only. They never touch the attachment preview positions (page / zoom / sheet
+     * / slide) that `@position` reports through savePreviewPosition().
+     *
+     * Even host keys: passing an empty scope still works, positions are scoped to one
+     * preview instance — only the ordering below is used.
+     */
+    readingSink?: ReadingScrollMemory;
+    /** Stable scope for the sink (e.g. `inline` inside BoardCard, `host` in the side preview). */
+    readingScope?: string;
   }>(),
   { mode: "reading" },
 );
@@ -259,6 +274,19 @@ const zoomPercent = computed(() => Math.round(zoom.value * 100) + "%");
  * - material：外层不许溢出；查看区允许二维浏览，但「溢出又动不了」= 内容被裁掉，同样不通过。
  */
 const rootRef = ref<HTMLElement | null>(null);
+/** R2: real inner scrolling viewport of the currently rendered preview body (when it scrolls itself). */
+const previewScrollEl = ref<HTMLElement | null>(null);
+const previewBodyEl = ref<HTMLElement | null>(null);
+const previewReading = useReadingScrollPosition({
+  // `viewer` renderers (pdf / xlsx / code) scroll in their own inner box; `self` renderers
+  // (markdown / docx / pptx / external) scroll in `.cip-body` itself.
+  host: () => (bodyViewport.value === "viewer" ? previewScrollEl.value : previewBodyEl.value),
+  hostKey: () => previewReadingHost(String(props.readingScope || "inline"), String(plan.value.renderer || "none")),
+  memory: () => props.readingSink ?? null,
+  // Only independent material reading creates an inner scroll viewport; chat previews hand
+  // scrolling to the conversation surface and must never restore an inner scrollTop.
+  active: () => !!props.readingSink && props.active && props.context === "material" && bodyViewport.value !== "content",
+});
 const horizontalFit = ref<HorizontalFitReport | null>(null);
 const horizontalFitState = computed<"unknown" | "ok" | "overflow" | "clipped">(() => {
   const report = horizontalFit.value;
@@ -578,13 +606,51 @@ function onWindowResize(): void {
 onMounted(() => {
   verifyHorizontalFit();
   window.addEventListener("resize", onWindowResize);
+  // R2: after the real preview body mounts, restore the inner reading position if this
+  // preview ever recorded one for this card+renderer.
+  void nextTick(() => previewReading.restore());
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("resize", onWindowResize);
+  // Persist inner reading position before the preview DOM is destroyed.
+  previewReading.dispose();
   stop();
   releaseImageDetail();
 });
+
+/* R2: switching renderer / attachment swaps the real inner scrolling host. Capture the old
+ * host under the old renderer key first, then restore the new host's own position. */
+watch(
+  () => [plan.value.renderer, inlineReady.value, attachmentId.value] as const,
+  (next, previous) => {
+    if (!previous) return;
+    const [renderer, ready] = next;
+    const [prevRenderer, , prevAttachment] = previous;
+    if (prevRenderer !== renderer || prevAttachment !== attachmentId.value) {
+      previewReading.beforeHostChange(previewReadingHost(String(props.readingScope || "inline"), String(prevRenderer || "none")));
+    }
+    if (ready && props.active) void nextTick(() => previewReading.restore());
+  },
+  { flush: "pre" },
+);
+watch(
+  () => props.active,
+  (active) => {
+    if (!active) { previewReading.beforeHostChange(); previewReading.cancelPending(); return; }
+    void nextTick(() => previewReading.restore());
+  },
+);
+watch(
+  () => props.card.id,
+  (_next, previous) => {
+    if (!previous) return;
+    previewReading.beforeHostChange();
+    previewReading.cancelPending();
+    if (props.active) void nextTick(() => previewReading.restore());
+  },
+  { flush: "pre" },
+);
 
 /** 详情态下卡片被换附件 / 改名 / 换版本：重新取图（旧请求由身份核对丢弃）。 */
 watch(
@@ -687,6 +753,7 @@ defineExpose({
     <!-- 内嵌渲染：纵向滚动责任由 data-qio-viewport 明确（见 bodyViewport 的注释） -->
     <div
       v-if="inlineReady"
+      ref="previewBodyEl"
       class="cip-body"
       :class="'cip-body-' + plan.renderer"
       :data-qio-viewport="bodyViewport"
@@ -731,6 +798,7 @@ defineExpose({
           </template>
         </div>
         <div
+          ref="previewScrollEl"
           class="cip-canvas-box"
           v-qio-scrollbar="{ policy: 'auto', axis: 'both' }"
           :data-qio-pan="materialContext ? 'both' : 'none'"
@@ -767,6 +835,7 @@ defineExpose({
           {{ codeView.languageLabel }} · 共 {{ codeView.totalLines }} 行 · 编码 {{ codeView.encoding }}
         </p>
         <pre
+          ref="previewScrollEl"
           class="cip-pre"
           data-testid="cip-pre"
           tabindex="0"
@@ -834,6 +903,7 @@ defineExpose({
         -->
         <div
           v-if="currentSheet"
+          ref="previewScrollEl"
           class="cip-grid-box"
           v-qio-scrollbar="{ policy: 'auto', axis: 'both' }"
           :data-qio-pan="materialContext ? 'both' : 'none'"

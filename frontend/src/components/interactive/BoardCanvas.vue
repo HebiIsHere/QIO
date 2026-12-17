@@ -3144,7 +3144,11 @@ function deleteSelected() {
   for (const cardId of removed) next = removeCard(next, cardId);
   commit(next, "删除所选卡片（撤回材料或注释）");
   // 被删卡片上的编辑草稿同样要同步清除（§11.2）
-  for (const cardId of removed) forgetCardDraft(cardId);
+  for (const cardId of removed) {
+    forgetCardDraft(cardId);
+    // R2: a deleted card must not leave its reading position / ephemeral entry behind.
+    forgetCardRenderState(cardId);
+  }
 }
 
 // --- 分组与顺序 -----------------------------------------------------------

@@ -111,6 +111,13 @@ import MarkdownContent from "../MarkdownContent.vue";
 // 卡片正文是这张卡唯一的主要纵向视口：滚动能力保留，滚动条外观统一走 QIO 指示条。
 import { vQioScrollbar } from "../../composables/useQioScrollbars";
 import type { BoardViewStateEntry } from "../../interactive/render/boardViewState";
+import {
+  READING_HOST_BODY,
+  READING_HOST_BODY_READING,
+  readReadingScrollTopOptional,
+  writeReadingScrollTop,
+} from "../../interactive/render/boardViewState";
+import { useReadingScrollPosition, type ReadingScrollMemory } from "../../composables/useReadingScrollPosition";
 import type { ThumbnailProvider } from "../../interactive/render/attachmentScheduler";
 
 const props = withDefaults(
@@ -197,6 +204,8 @@ const emit = defineEmits<{
 
 const store = useInteractiveStore();
 const editing = ref(false);
+/** Stable ref for the real scrolling host (.card-body). R2 reading-position memory hooks here. */
+const cardBodyEl = ref<HTMLElement | null>(null);
 const draft = ref("");
 /** 这一版编辑态是否已经按恢复规则重建过（空草稿与「没有草稿」必须能区分） */
 const draftLoaded = ref(false);
@@ -691,6 +700,53 @@ function closeImageDetail(): void {
   imageDetailOpen.value = false;
 }
 
+/* ------------------------------------------------------------------------
+ * R2: ephemeral reading scroll position for the real scrolling host.
+ *
+ * `.card-body` is the card's single vertical reading viewport (normal text card,
+ * Markdown result card, reading expanded state and inline file preview all live in it).
+ * The position belongs to the board-scoped in-memory entry (boardViewState); it is never
+ * sent to the server and never touches the attachment preview positions owned by
+ * savePreviewPosition(). The expanded reading structure gets its own host key so the
+ * normal reading position is preserved when the structure switches.
+ * ---------------------------------------------------------------------- */
+/**
+ * Identity guard: the entry is only usable while the component still renders the same
+ * board (+ card) that owns the board-scoped store. A card that was reused for another
+ * board, or a deleted card that is unmounting, must never write into the wrong entry.
+ */
+function readingIdentityMatches(): boolean {
+  const board = String(props.boardId ?? "");
+  if (!board) return true; // standalone mount without board context (tests / previews)
+  const storeBoard = String(store.boardId ?? "");
+  if (storeBoard && storeBoard !== board) return false;
+  const state = props.boardViewState as ({ boardId?: () => string } & Record<string, unknown>) | undefined;
+  if (state && typeof state.boardId === "function" && state.boardId() !== board) return false;
+  const current = store.board;
+  if (current && Array.isArray(current.cards)) {
+    return current.cards.some((item) => item.id === props.card.id && !item.deleted);
+  }
+  return true;
+}
+const readingMemory: ReadingScrollMemory = {
+  read(host) {
+    if (!readingIdentityMatches()) return undefined;
+    return readReadingScrollTopOptional(props.boardViewState?.get(props.card.id), host);
+  },
+  write(host, top) {
+    if (!props.boardViewState || !readingIdentityMatches()) return;
+    writeReadingScrollTop(props.boardViewState.ensure(props.card.id), host, top);
+  },
+};
+const readingScroll = useReadingScrollPosition({
+  host: () => cardBodyEl.value,
+  hostKey: () => (displayState.value === "reading" ? READING_HOST_BODY_READING : READING_HOST_BODY),
+  memory: () => readingMemory,
+  // The real editor owns the surface while editing: never read or write then, so a draft /
+  // caret is never overwritten by scroll restoration.
+  active: () => !editing.value && displayState.value !== "folded" && displayState.value !== "image-detail",
+});
+
 /**
  * 本次会话里已经写过 meta.display 的身份（卡片 + 附件 id + 附件版本）。
  * 用途：解码结果回来之前卡片可能重渲染多次，同一身份只发一次 patch ——
@@ -763,6 +819,9 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   cardEl.value?.removeEventListener("load", onCoverImgLoad, true);
+  // Persist the current reading position before the card DOM goes away (handoff to lite,
+  // pan out of the mount buffer, board exit), then release every host reference.
+  readingScroll.dispose();
 });
 
 watch(
@@ -1272,6 +1331,10 @@ function observeFrame(): void {
 }
 
 onMounted(observeFrame);
+onMounted(() => {
+  // First real layout is only available after mount; retry across frames until ready.
+  void nextTick(() => readingScroll.restore());
+});
 onBeforeUnmount(() => {
   frameResizeObserver?.disconnect();
   frameResizeObserver = null;
@@ -1283,6 +1346,33 @@ watch(
   () => {
     void nextTick(measureFrame);
   },
+);
+
+/**
+ * R2: remember before a structural switch / host reuse, restore after the new host mounts.
+ * `flush: "pre"` runs before Vue patches the DOM, so the old host is still laid out and its
+ * real scrollTop can be captured; folded / image-detail / editing hosts do not restore.
+ */
+watch(
+  () => [props.card.id, props.boardId, displayState.value] as const,
+  (next, previous) => {
+    const [cardId, boardId, state] = next;
+    const [prevCardId, prevBoardId, prevState] = previous ?? [];
+    if (prevCardId !== undefined && (cardId !== prevCardId || boardId !== prevBoardId)) {
+      // The component is being reused for another card / board: capture the old host under
+      // its own key (still the old DOM) before the new card takes over.
+      readingScroll.beforeHostChange(prevState === "reading" ? READING_HOST_BODY_READING : READING_HOST_BODY);
+    }
+    if (prevState !== undefined && prevState !== state) {
+      // Reading structure switching (normal <-> reading <-> editing): capture the old host
+      // under the PREVIOUS structure key before the DOM changes, then restore the position
+      // that belongs to the new structure.
+      readingScroll.beforeHostChange(prevState === "reading" ? READING_HOST_BODY_READING : READING_HOST_BODY);
+    }
+    if (state === "editing" || state === "folded" || state === "image-detail") return;
+    void nextTick(() => readingScroll.restore());
+  },
+  { flush: "pre" },
 );
 /** 「更多」面板元素：打开后量一次真实高度，供菜单方向判断 */
 const morePanel = ref<HTMLElement | null>(null);
@@ -1855,6 +1945,8 @@ watch(
         :on-close="closeImageDetail"
         context="material"
         mode="image-detail"
+        :reading-sink="readingMemory"
+        reading-scope="card-image-detail"
         @position="onPreviewPosition"
       />
     </div>
@@ -1940,10 +2032,12 @@ watch(
     -->
     <div
       v-if="displayState !== 'folded' && displayState !== 'image-detail'"
+      ref="cardBodyEl"
       class="card-body"
       :class="{ 'card-body-editing-text': displayState === 'editing' && (isTextCard || isReplyCard) }"
       data-im="card-body"
       data-qio-fit
+      :data-reading-host="displayState === 'reading' ? 'body-reading' : 'body'"
       v-qio-scrollbar="{ policy: 'auto', axis: 'y' }"
     >
       <!-- 编辑：整张卡只有这一个连续编辑区（任务书 §6.2） -->
@@ -2276,6 +2370,8 @@ watch(
               :active="true"
               :on-close="closeAutoDetail"
               context="material"
+              :reading-sink="readingMemory"
+              reading-scope="card"
               @position="onPreviewPosition"
             />
           </div>
