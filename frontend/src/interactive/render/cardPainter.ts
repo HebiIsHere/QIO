@@ -8,10 +8,10 @@ import type { ViewSize, Viewport } from "../viewport";
 import type { RenderTokens } from "./renderTokens";
 import { colorForToken, fontFamilyFor } from "./renderTokens";
 import { CardVisualCache } from "./visualCache";
-import { buildCardVisualSnapshot, cardVisualVersion, snapshotKey, type CardVisualSnapshot, type VisualBuildOptions } from "./cardVisualModel";
+import { buildCardVisualSnapshot, cardVisualVersion, snapshotKey, type CardVisualSnapshot, type CardVisualRegions, type VisualBuildOptions } from "./cardVisualModel";
 import { cardFramePath } from "./cardFrameGeometry";
 import { textDetail, textureHeight, type CardRenderTier } from "./cardLod";
-import type { TextTextureLine } from "./textTexture";
+import type { CardVisualRegion, TextTextureLine } from "./textTexture";
 
 export interface LiteImageProvider {
   getForCard(input: { boardId: string; card: BoardCard; displayWidthCss: number; dpr: number; visible: boolean; priority?: "visible" | "buffer" }): CanvasImageSource | null;
@@ -233,6 +233,51 @@ export function paintLiteBoard(options: PaintLiteOptions): PaintLiteResult {
   return { paintedCardIds, snapshotCount };
 }
 
+/** Save/restore helpers: every clip layer below is strictly paired, even on a partial ctx. */
+function saveCtx(ctx: CanvasRenderingContext2D): boolean {
+  if (typeof ctx.save === "function") { ctx.save(); return true; }
+  return false;
+}
+function restoreCtx(ctx: CanvasRenderingContext2D, saved: boolean): void {
+  if (saved && typeof ctx.restore === "function") { try { ctx.restore(); } catch { /* already popped */ } }
+}
+
+/**
+ * Regions for a snapshot. Built snapshots always carry explicit `regions`; hand-written
+ * legacy snapshots fall back to bodyTop / footer geometry without relying on role alone.
+ */
+export function resolveVisualRegions(snapshot: CardVisualSnapshot): CardVisualRegions {
+  if (snapshot.regions) return snapshot.regions;
+  const w = Math.max(1, finiteOr(snapshot.width, 1));
+  const h = Math.max(1, finiteOr(snapshot.height, 1));
+  const bodyTop = Math.max(0, Math.min(h, finiteOr(snapshot.bodyTop ?? 0, 0)));
+  const footerY = Math.max(bodyTop, Math.min(h, (snapshot.footer?.y ?? h) - 2));
+  return {
+    card: { x: 0, y: 0, w, h, radius: finiteOr(snapshot.radius ?? 14, 14) },
+    header: { y: 0, h: bodyTop, bottom: bodyTop },
+    body: { y: bodyTop, h: Math.max(0, footerY - bodyTop), bottom: footerY },
+    footer: { y: footerY, h: Math.max(0, h - footerY), bottom: h },
+    padding: 12,
+  };
+}
+
+/** Explicit region of a line: prefer the model field, fall back to position, never role alone. */
+function regionOfLine(line: TextTextureLine, regions: CardVisualRegions): CardVisualRegion {
+  if (line.region === "header" || line.region === "body" || line.region === "footer") return line.region;
+  if (line.source === "card-title" || line.source === "file-name") return "header";
+  if (line.source === "footer-status") return "footer";
+  if (line.source) return "body";
+  // Legacy hand-authored line without region/source: place by its real y geometry.
+  if (line.y < regions.header.bottom - 0.5) return "header";
+  if (line.y >= regions.footer.y) return "footer";
+  return "body";
+}
+
+/**
+ * R3 layered paint order: background → image (contain) → header → save/clipBody → body →
+ * restore → footer → frame. Header titles are no longer clipped away by the body clip,
+ * body content can neither hide the header nor cover the footer, and the frame is last.
+ */
 function drawCard(
   ctx: CanvasRenderingContext2D, card: BoardCard, snapshot: CardVisualSnapshot,
   options: PaintLiteOptions, tokens: RenderTokens, dpr: number, scale: number, tier: CardRenderTier,
@@ -245,23 +290,42 @@ function drawCard(
   const selectedCard = Boolean(options.selectedIds?.has(card.id));
   const hovered = options.hoveredId === card.id;
   const highlighted = options.highlightId === card.id;
+  const hidden = Boolean(snapshot.hidden || card.hidden);
   const image = options.images && snapshot.image
     ? safeImageFor(options.images, { boardId: options.boardId, card, displayWidthCss: w * scale, dpr, visible: true })
     : null;
-  if (typeof ctx.save === "function") ctx.save();
+  const regions = resolveVisualRegions(snapshot);
+  const lines = snapshot.lines ?? [];
+  const headerLines: TextTextureLine[] = [];
+  const bodyLines: TextTextureLine[] = [];
+  const footerLines: TextTextureLine[] = [];
+  for (const line of lines) {
+    const region = regionOfLine(line, regions);
+    if (region === "header") headerLines.push(line);
+    else if (region === "footer") footerLines.push(line);
+    else bodyLines.push(line);
+  }
+  if (snapshot.footer && !footerLines.includes(snapshot.footer) && regionOfLine(snapshot.footer, regions) === "footer") {
+    footerLines.push(snapshot.footer);
+  }
+  const outer = saveCtx(ctx);
   try {
     // 世界变换：先 translate 到卡片原点；所有几何 / 文字以世界像素画。
     if (typeof ctx.translate === "function") ctx.translate(x, y);
-    // 卡片背景：surface（selected 用 accent-soft / accent 边），透明画布不画页面底色。
+    // One rounded outline clip for everything inside the card (outer frame is drawn last, on top).
+    roundedRect(ctx, 0, 0, w, h, radius);
+    if (typeof ctx.clip === "function") ctx.clip();
+    // 1) background — surface token; transparent canvas never paints a page backdrop.
     roundedRect(ctx, 0, 0, w, h, radius);
     if (typeof ctx.fill === "function") {
       ctx.fillStyle = colorForToken(tokens, snapshot.surfaceToken ?? "surface");
       ctx.fill();
     }
-    // 背景图：provider 真 source contain，完整等比保留留白方向；仅图片文件卡（有 snapshot.image 才查）。
+    // 2) image — real provider source only, contain (whole picture, equal ratio, centred).
+    //    Text is always painted AFTER the image, so the picture can never cover the title/body.
     if (image) {
+      const imgSaved = saveCtx(ctx);
       try {
-        if (typeof ctx.save === "function") ctx.save();
         roundedRect(ctx, 0, 0, w, h, radius);
         if (typeof ctx.clip === "function") ctx.clip();
         const iw = finiteOr((image as any).width, w);
@@ -271,39 +335,64 @@ function drawCard(
         const dw = rawW * fit; const dh = rawH * fit;
         const dx = (w - dw) / 2; const dy = (h - dh) / 2;
         if (typeof ctx.drawImage === "function" && rawW > 0 && rawH > 0) ctx.drawImage(image as CanvasImageSource, dx, dy, dw, dh);
-        if (typeof ctx.restore === "function") ctx.restore();
-      } catch {
-        try { if (typeof ctx.restore === "function") ctx.restore(); } catch { /* ignore */ }
-      }
+      } finally { restoreCtx(ctx, imgSaved); }
     }
-    // 正文 / 头部：按真实行绘制。透明文字用 fillText，detail 决定字数透明强度；1-detail 同位置纹理条。
-    const lines = snapshot.lines ?? [];
-    const bodyClip = snapshot.folded ? false : true;
-    if (typeof ctx.save === "function") ctx.save();
-    try {
-      roundedRect(ctx, 0, 0, w, h, radius);
-      if (typeof ctx.clip === "function") ctx.clip();
-      // 正文区域单独 clip，防任何行内容溢出卡片（标题也在卡内）。
-      if (bodyClip) {
-        const bodyTop = Math.max(0, Math.min(h, finiteOr(snapshot.bodyTop ?? 0, 0)));
+    // 3) header — clipped to the header band only; the title is never cut by the body clip.
+    if (headerLines.length) {
+      const hSaved = saveCtx(ctx);
+      try {
         if (typeof ctx.beginPath === "function" && typeof ctx.rect === "function") {
           ctx.beginPath();
-          ctx.rect(0, bodyTop, w, Math.max(0, h - bodyTop));
+          ctx.rect(0, Math.max(0, regions.header.y), w, Math.max(0, Math.min(h, regions.header.bottom) - Math.max(0, regions.header.y)));
           if (typeof ctx.clip === "function") ctx.clip();
         }
-      }
-      for (const line of lines) drawLine(ctx, line, tokens, scale, tier);
-    } finally {
-      if (typeof ctx.restore === "function") ctx.restore();
+        for (const line of headerLines) drawLine(ctx, line, tokens, scale, tier);
+      } finally { restoreCtx(ctx, hSaved); }
     }
-    // 边框：could be accent for selected/hover/highlight; otherwise border token（reply 用 link）。
+    // 4) body — its own save → clipBody → drawBody → restore pair.
+    if (bodyLines.length && !snapshot.folded) {
+      const bSaved = saveCtx(ctx);
+      try {
+        const bodyY = Math.max(0, Math.min(h, regions.body.y));
+        const bodyBottom = Math.max(bodyY, Math.min(h, regions.body.bottom));
+        if (typeof ctx.beginPath === "function" && typeof ctx.rect === "function") {
+          ctx.beginPath();
+          ctx.rect(0, bodyY, w, Math.max(0, bodyBottom - bodyY));
+          if (typeof ctx.clip === "function") ctx.clip();
+        }
+        for (const line of bodyLines) drawLine(ctx, line, tokens, scale, tier);
+      } finally { restoreCtx(ctx, bSaved); }
+    }
+    // 5) footer — outside the body clip, inside the rounded card outline; body can never paint over it.
+    if (footerLines.length) {
+      const fSaved = saveCtx(ctx);
+      try {
+        if (typeof ctx.beginPath === "function" && typeof ctx.rect === "function") {
+          ctx.beginPath();
+          ctx.rect(0, Math.max(0, regions.footer.y), w, Math.max(0, h - Math.max(0, regions.footer.y)));
+          if (typeof ctx.clip === "function") ctx.clip();
+        }
+        for (const line of footerLines) drawLine(ctx, line, tokens, scale, tier);
+      } finally { restoreCtx(ctx, fSaved); }
+    }
+    // 6) frame — right-bottom progressively thicker evenodd ring; accent when selected, border token otherwise;
+    //    reply cards use the link token; hidden cards fade the frame (same as the Vue card).
     const borderColor = selectedCard || highlighted || hovered
       ? colorForToken(tokens, highlighted ? "accent" : hovered ? "borderStrong" : "accent")
       : colorForToken(tokens, snapshot.borderToken ?? "borderSubtle");
-    fillStrokePath(ctx, w, h, borderColor);
+    const fSaved = saveCtx(ctx);
+    try {
+      if (hidden) withAlpha(ctx, 0.55);
+      else withAlpha(ctx, 1);
+      fillStrokePath(ctx, w, h, borderColor);
+    } finally {
+      restoreCtx(ctx, fSaved);
+      // Never leak the hidden-card frame alpha to the next card / layer.
+      withAlpha(ctx, 1);
+    }
     // 高亮 / 选中以外不画任何假按钮 / 操作控件。
   } finally {
-    if (typeof ctx.restore === "function") ctx.restore();
+    restoreCtx(ctx, outer);
   }
 }
 
@@ -311,11 +400,16 @@ function drawLine(ctx: CanvasRenderingContext2D, line: TextTextureLine, tokens: 
   const fontSize = finiteOr(line.fontSize ?? 14, 14);
   const color = colorForToken(tokens, line.colorToken);
   const role = line.role;
-  const detailRole = role === "title" ? "title" : role === "meta" ? "meta" : "body";
+  // Detail tiers keep their original direction (title 3.4–6.6, body 3.6–7.6, meta 4.0–7.8).
+  // Header titles are always treated as the title voice, even when their role is not "title"
+  // (e.g. a future header kind label); markdown headings in the body stay title-styled.
+  const isHeaderTitle = line.region === "header" || line.source === "card-title" || line.source === "file-name";
+  const isTitleVoice = role === "title" || isHeaderTitle;
+  const detailRole = isTitleVoice ? "title" : role === "meta" ? "meta" : "body";
   let detail = textDetail(fontSize, scale, detailRole);
-  // overview 时正文 / 元信息退成纹理条，但标题仍保留可辨认的真实文字（晚于正文、维持标题层级）。
-  if (tier === "overview" && role !== "title") detail = 0;
-  if (tier === "overview" && role === "title") detail = Math.max(detail, 0.42);
+  // overview 时正文 / 元信息退成纹理条，但标题（含 Markdown 正文标题）仍保留可辨认的真实文字（晚于正文、维持标题层级）。
+  if (tier === "overview" && role !== "title" && !isHeaderTitle) detail = 0;
+  if (tier === "overview" && (role === "title" || isHeaderTitle)) detail = Math.max(detail, 0.42);
   const barAlpha = 1 - detail;
   const lineHeight = Math.max(line.height, fontSize * 1.2);
   // 代码底 / 引用强调线先画（真实结构，无文字也保留）。

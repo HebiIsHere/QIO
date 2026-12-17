@@ -9,9 +9,10 @@ import { docFromCard, inlinePlain, type TextDoc } from "../textCard";
 import { parseMarkdownTree } from "../../utils/markdownTree";
 import { cardAttachmentName, cardAttachmentId } from "../materials";
 import { CARD_FRAME_RADIUS } from "./cardFrameGeometry";
-import { textureHeight, type TextTextureRole } from "./textTexture";
+import { textureHeight, type CardVisualRegion, type TextTextureRole, type TextTextureSource } from "./textTexture";
+// (CardVisualRegion is used by buildLine below.)
 
-export type { TextTextureRole, TextTextureLine } from "./textTexture";
+export type { TextTextureRole, TextTextureLine, CardVisualRegion, TextTextureSource } from "./textTexture";
 import type { TextTextureLine } from "./textTexture";
 import { estimateTextWidth, wrapTextureText } from "./textTexture";
 
@@ -43,9 +44,27 @@ export interface CardVisualSnapshot {
   image?: { attachmentId: string; version: string } | null;
   folded?: boolean;
   hidden?: boolean;
-  /** 正文区域顶部 world 像素（头部标题占位下方）；供 painter 的 body clip。 */
+  /** 正文区域顶部 world 像素（头部标题占位下方）；保留兼容，等同于 regions.body.y。 */
   bodyTop?: number;
+  /** Explicit non-overlapping layout regions (world px, relative to card top-left). */
+  regions?: CardVisualRegions;
+  /** Optional real footer status line (e.g. 已隐藏 / 已折叠 / 书签), only when facts exist. */
+  footer?: TextTextureLine | null;
   radius?: number;
+}
+
+export interface CardVisualRegionBox { y: number; h: number; bottom: number; }
+export interface CardVisualRegions {
+  /** Whole card outline incl. the 14px rounded corners. */
+  card: { x: number; y: number; w: number; h: number; radius: number };
+  /** Card header title band; never clipped by the body clip. */
+  header: CardVisualRegionBox;
+  /** Markdown / text body band; clipped only to itself so it can neither hide the header nor paint over the footer. */
+  body: CardVisualRegionBox;
+  /** Bottom status band; outside the body clip so body content never covers it. */
+  footer: CardVisualRegionBox;
+  /** First body line baseline area for tests / debug. */
+  padding: number;
 }
 
 export interface VisualBuildOptions {
@@ -125,7 +144,7 @@ function attachmentBlock(meta: Record<string, unknown>): Record<string, unknown>
   return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
 }
 
-interface RawLine { text: string; role: TextTextureRole; fontSize: number; fontFamily: "sans" | "serif" | "mono"; fontWeight?: number; colorToken: string; lineHeight: number; xOffset?: number; backgroundToken?: string; accentToken?: string; rowHeight?: number; }
+interface RawLine { text: string; role: TextTextureRole; source: TextTextureSource; headingLevel?: number; fontSize: number; fontFamily: "sans" | "serif" | "mono"; fontWeight?: number; colorToken: string; lineHeight: number; xOffset?: number; backgroundToken?: string; accentToken?: string; rowHeight?: number; }
 
 const ROLE_TOKEN: Record<TextTextureRole, string> = {
   title: "text-strong",
@@ -137,8 +156,18 @@ const ROLE_TOKEN: Record<TextTextureRole, string> = {
   meta: "text-muted",
 };
 
+const ROLE_SOURCE: Record<TextTextureRole, TextTextureSource> = {
+  title: "heading",
+  paragraph: "paragraph",
+  list: "list",
+  quote: "quote",
+  code: "code",
+  link: "link",
+  meta: "footer-status",
+};
+
 function rawLine(text: string, role: TextTextureRole, fontSize: number, fontFamily: RawLine["fontFamily"], lineHeight: number, extra: Partial<RawLine> = {}): RawLine {
-  const line: RawLine = { text, role, fontSize, fontFamily, lineHeight, colorToken: ROLE_TOKEN[role], ...extra };
+  const line: RawLine = { text, role, source: ROLE_SOURCE[role], fontSize, fontFamily, lineHeight, colorToken: ROLE_TOKEN[role], ...extra };
   return line;
 }
 
@@ -322,7 +351,10 @@ export function buildCardVisualSnapshot(card: BoardCard, options: VisualBuildOpt
   // ---- 头部：标题 + 类型标签（标题单行省略，保留真实文字；折叠只保留标题） ----
   if (title.trim()) {
     const family: RawLine["fontFamily"] = "serif";
-    raw.push(rawLine(title.replace(/\s+/g, " ").trim(), "title", TITLE_FONT, family, TITLE_FONT * TITLE_LINE_HEIGHT, { fontWeight: 400 }));
+    // Semantic split: a file name is the card's header title (never replaced by an attachment
+    // placeholder); a text / result title is only present when the card really has one.
+    const headerSource: TextTextureSource = isFile ? "file-name" : "card-title";
+    raw.push(rawLine(title.replace(/\s+/g, " ").trim(), "title", TITLE_FONT, family, TITLE_FONT * TITLE_LINE_HEIGHT, { fontWeight: 400, source: headerSource }));
   }
   const headerRows = raw.length;
   const contentStartY = CARD_PAD + (headerRows ? TITLE_FONT * TITLE_LINE_HEIGHT + CARD_GAP : 0);
@@ -334,7 +366,9 @@ export function buildCardVisualSnapshot(card: BoardCard, options: VisualBuildOpt
         const level = Math.max(1, Math.min(3, block.level ?? 1));
         const size = HEADING_FONT[level as 1 | 2 | 3] ?? BODY_FONT;
         const lines = wrapTextureText(block.text, bodyWidth, size, wireMeasure);
-        for (const line of lines) raw.push(rawLine(line, "title", size, "serif", size * 1.35, { fontWeight: 600 }));
+        // Markdown h1/h2 inside the card body: role "title" (serif) but region "body" + source "heading".
+        const headingSource: TextTextureSource = "heading";
+        for (const line of lines) raw.push(rawLine(line, "title", size, "serif", size * 1.35, { fontWeight: 600, source: headingSource, headingLevel: level }));
       } else if (block.kind === "paragraph") {
         const lines = wrapTextureText(block.text, bodyWidth, BODY_FONT, wireMeasure);
         for (const line of lines) {
@@ -354,7 +388,7 @@ export function buildCardVisualSnapshot(card: BoardCard, options: VisualBuildOpt
         for (const line of lines) raw.push(rawLine(line, "quote", BODY_FONT, "serif", BODY_FONT * BODY_LINE_HEIGHT, { fontWeight: 400, xOffset: 12, accentToken: "border-strong" }));
       } else if (block.kind === "code") {
         const language = block.language || "代码";
-        raw.push(rawLine(language, "meta", META_FONT, "mono", META_FONT * 1.6, { fontWeight: 400, backgroundToken: "bg-inset", colorToken: "text-muted", xOffset: 8, rowHeight: META_FONT * 1.6 }));
+        raw.push(rawLine(language, "meta", META_FONT, "mono", META_FONT * 1.6, { fontWeight: 400, backgroundToken: "bg-inset", colorToken: "text-muted", xOffset: 8, rowHeight: META_FONT * 1.6, source: "code-language" }));
         const text = String(block.text ?? "").replace(/\r/g, "");
         const lines = wrapTextureText(text, bodyWidth - 16, CODE_FONT, wireMeasure);
         for (const line of lines) raw.push(rawLine(line, "code", CODE_FONT, "mono", CODE_FONT * CODE_LINE_HEIGHT, { fontWeight: 400, xOffset: 8, backgroundToken: "bg-inset" }));
@@ -375,72 +409,119 @@ export function buildCardVisualSnapshot(card: BoardCard, options: VisualBuildOpt
       }
     }
     // 空卡 / 空内容：中性真实提示，不造假内容；文件卡保持留白。
+    // A file card shows ONLY its real file name in the header; no invented note / status is
+    // added (the full Vue card likewise renders no placeholder body text for file cards).
     if (!raw.slice(headerRows).length) {
-      if (isText || isReply) raw.push(rawLine("（还没有内容）", "meta", META_FONT, "sans", META_FONT * 1.6, { fontWeight: 400 }));
-      else if (isFile) {
-        const block = attachmentBlock(meta);
-        if (!cardAttachmentId(meta, kind)) raw.push(rawLine("未关联附件", "meta", META_FONT, "sans", META_FONT * 1.6, { fontWeight: 400 }));
-      } else if (!isUrl && !isCode) raw.push(rawLine("（还没有内容）", "meta", META_FONT, "sans", META_FONT * 1.6, { fontWeight: 400 }));
+      if (isText || isReply) raw.push(rawLine("（还没有内容）", "meta", META_FONT, "sans", META_FONT * 1.6, { fontWeight: 400, source: "empty-hint", colorToken: "text-muted" }));
+      else if (!isFile && !isUrl && !isCode) raw.push(rawLine("（还没有内容）", "meta", META_FONT, "sans", META_FONT * 1.6, { fontWeight: 400, source: "empty-hint", colorToken: "text-muted" }));
     }
   }
 
-  // ---- 位置：头部固定，正文从 header 下方起；超过 maxLines 后停止（其余被 card-body clip 裁掉）。 ----
+  // ---- 位置：显式 header / body / footer 三区；正文超过 maxLines 后停止（其余被 body clip 裁掉）。 ----
+  // Header title used to be at y=CARD_PAD..contentStartY while the painter clipped every
+  // line to y>=bodyTop, which cut the whole title out. Now each line carries its region and
+  // the painter clips header / body / footer independently; body content can neither hide
+  // the header nor paint over the footer.
   const lines: TextTextureLine[] = [];
-  let cursorY = CARD_PAD;
   const footerHeight = META_FONT * META_LINE_HEIGHT;
-  const footerTop = Math.max(0, height - CARD_PAD - footerHeight);
-  const limitY = Math.min(height, footerTop - 2);
-  let emitted = 0;
-  for (let index = 0; index < raw.length && emitted < maxLines; index += 1) {
-    const line = raw[index];
-    if (!line) continue;
-    const isHeader = index < headerRows;
-    const lineHeight = line.rowHeight ?? line.lineHeight;
-    if (!isHeader && cursorY + lineHeight > limitY + 0.01) break;
-    const x = CARD_PAD + (line.xOffset ?? 0);
+  const footerH = Math.min(height, Math.max(1, footerHeight));
+  const footerTop = Math.max(0, height - CARD_PAD - footerH);
+  // The body region ends 2px above the footer band, so body lines never touch the status.
+  const bodyClipBottom = Math.max(CARD_PAD, footerTop - 2);
+  // Real header title band: exactly the title row (or nothing when the card has no title).
+  const headerRowsHeight = headerRows ? TITLE_FONT * TITLE_LINE_HEIGHT + CARD_GAP : 0;
+  const headerH = headerRows ? Math.min(height, headerRowsHeight) : 0;
+  // 正文 / Markdown 标题判定只看 [0, headerRows) 这个语义索引——绝不看 role === "title"。
+  const headerRaw = raw.slice(0, headerRows);
+  const bodyRaw = raw.slice(headerRows);
+  const buildLine = (line: RawLine, region: CardVisualRegion, y: number, xOffsetDefault = 0): TextTextureLine => {
+    const x = CARD_PAD + (line.xOffset ?? xOffsetDefault);
     const maxTextWidth = Math.max(1, width - CARD_PAD - x);
     let measured = measureText(line.text, line.fontSize, line.fontWeight ?? 400, line.fontFamily);
     if (!Number.isFinite(measured) || measured < 0) measured = estimateTextWidth(line.text, line.fontSize);
+    // A long header title is truncated by the Vue card (single-line ellipsis). The lite layer
+    // keeps the real text but caps the drawn width to the inner width; clip functions below
+    // keep it inside the header band so it can never overlap body content.
     const textWidth = Math.min(maxTextWidth, Math.max(line.fontSize, measured));
     const barHeight = textureHeight(line.fontSize, line.role);
     const entry: TextTextureLine = {
-      x, y: cursorY,
-      width: textWidth, height: Math.min(lineHeight, Math.max(barHeight, 1)),
-      role: line.role, colorToken: line.colorToken, text: line.text,
+      x, y,
+      width: textWidth, height: Math.min(line.lineHeight, Math.max(barHeight, 1)),
+      role: line.role, region, source: line.source, colorToken: line.colorToken, text: line.text,
       fontSize: line.fontSize, fontFamily: line.fontFamily, fontWeight: line.fontWeight ?? 400,
     };
+    if (line.headingLevel !== undefined) entry.headingLevel = line.headingLevel;
     if (line.backgroundToken) entry.backgroundToken = line.backgroundToken;
     if (line.accentToken) entry.accentToken = line.accentToken;
-    lines.push(entry);
-    emitted += 1;
-    cursorY += lineHeight;
-    if (!isHeader && index + 1 < raw.length && raw[index + 1] && raw[index + 1].backgroundToken !== raw[index].backgroundToken) {
-      cursorY += 4;
+    return entry;
+  };
+  // Header lines: fixed at the top padding, clipped to the header band.
+  for (const line of headerRaw) {
+    if (!line) continue;
+    const lineHeight = line.rowHeight ?? line.lineHeight;
+    if (CARD_PAD + lineHeight > height + 0.01) break;
+    lines.push(buildLine(line, "header", CARD_PAD));
+  }
+  // Body lines: start below the header band; stop at the footer boundary or maxLines.
+  let cursorY = contentStartY;
+  let emitted = 0;
+  const bodyLines: TextTextureLine[] = [];
+  if (!folded) {
+    for (let index = 0; index < bodyRaw.length && emitted < maxLines; index += 1) {
+      const line = bodyRaw[index];
+      if (!line) continue;
+      const lineHeight = line.rowHeight ?? line.lineHeight;
+      if (cursorY + lineHeight > bodyClipBottom + 0.01) break;
+      bodyLines.push(buildLine(line, "body", cursorY));
+      emitted += 1;
+      cursorY += lineHeight;
+      if (index + 1 < bodyRaw.length && bodyRaw[index + 1] && bodyRaw[index + 1].backgroundToken !== bodyRaw[index].backgroundToken) {
+        cursorY += 4;
+      }
     }
   }
-  // 列表 / 引用的强调线以独立 accent 线表达（仍绑定真实块，不是固定灰条）。
-  // 已通过 role 与 accentToken 标识；painter 在行左侧绘制 3px 竖线。
-  if (!folded && lines.length && footerTop > CARD_PAD + 4) {
-    // meta 元信息：真实的更新时间 / kind（不造假数据）。
-    const stamp = String(card.updatedAt ?? "").slice(0, 10);
-    const metaText = [kindLabelFor(kind, meta), stamp].filter(Boolean).join(" · ");
-    if (metaText && footerTop >= cursorY - 0.5) {
-      rawLine(metaText, "meta", META_FONT, "mono", footerHeight, { fontWeight: 400 });
-      lines.push({
-        x: CARD_PAD, y: footerTop, width: Math.min(innerWidth, measureText(metaText, META_FONT, 400, "mono")),
-        height: Math.min(footerHeight, Math.max(textureHeight(META_FONT, "meta"), 1)),
-        role: "meta", colorToken: "text-muted", text: metaText, fontSize: META_FONT, fontFamily: "mono", fontWeight: 400,
-      });
-    }
+  lines.push(...bodyLines);
+  const bodyContentBottom = Math.min(bodyClipBottom, bodyLines.length ? cursorY : contentStartY);
+  // Footer: only real status facts the full Vue card also shows (hidden / folded / bookmarked).
+  // The old dead `rawLine(metaText...)` (never pushed, fabricated kind+date stamp) is removed:
+  // the live Vue footer shows only `statusText`, never kind / date.
+  const footerParts: string[] = [];
+  if (card.hidden) footerParts.push("已隐藏：退出讨论范围");
+  if (card.folded) footerParts.push("已折叠：只改变显示");
+  if (card.bookmarked) footerParts.push("书签：查找优先");
+  let footerLine: TextTextureLine | null = null;
+  if (footerParts.length) {
+    const footerText = footerParts.join(" · ");
+    const measured = measureText(footerText, META_FONT, 400, "sans");
+    const widthMeasured = Number.isFinite(measured) && measured >= 0 ? measured : estimateTextWidth(footerText, META_FONT);
+    footerLine = {
+      x: CARD_PAD, y: footerTop, width: Math.min(innerWidth, Math.max(META_FONT, widthMeasured)),
+      height: Math.min(footerH, Math.max(textureHeight(META_FONT, "meta"), 1)),
+      role: "meta", region: "footer", source: "footer-status", colorToken: "text-muted", text: footerText,
+      fontSize: META_FONT, fontFamily: "sans", fontWeight: 400,
+    };
+    lines.push(footerLine);
   }
 
   const attachmentBlockRaw = attachmentBlock(meta);
   const attachmentId = isFile ? (cardAttachmentId(meta, kind) || (typeof attachmentBlockRaw?.attachmentId === "string" ? attachmentBlockRaw.attachmentId : "")) : "";
   const image = attachmentId ? { attachmentId, version: attachmentVersionFromMeta(meta) || "0" } : null;
+  const rounded = (value: number) => Math.round(value * 100) / 100;
+  const regions: CardVisualRegions = {
+    card: { x: 0, y: 0, w: width, h: height, radius: CARD_FRAME_RADIUS },
+    header: { y: 0, h: rounded(Math.min(height, headerH)), bottom: rounded(Math.min(height, headerH)) },
+    body: { y: rounded(contentStartY), h: rounded(Math.max(0, bodyClipBottom - contentStartY)), bottom: rounded(bodyClipBottom) },
+    // Full bottom band (including the bottom padding) so a footer status never gets clipped
+    // by the card outline and is never overlapped by body content.
+    footer: { y: rounded(Math.max(0, footerTop - 2)), h: rounded(Math.max(0, height - Math.max(0, footerTop - 2))), bottom: rounded(height) },
+    padding: CARD_PAD,
+  };
+  void bodyContentBottom;
   return {
     boardId, cardId: card.id, version: cardVisualVersion(card), width, height, lines,
     kind, title, canvasToken: "canvas", surfaceToken: "surface", borderToken: kind === "reply" ? "link" : "borderSubtle",
     image, folded, hidden: Boolean(card.hidden), bodyTop: contentStartY, radius: CARD_FRAME_RADIUS,
+    regions, footer: footerLine,
   };
 }
 
@@ -449,13 +530,4 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
   if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MB";
   return (bytes / (1024 * 1024 * 1024)).toFixed(1) + " GB";
-}
-
-function kindLabelFor(kind: string, meta: Record<string, unknown>): string {
-  if (kind === "text") return "文字卡";
-  if (kind === "reply") return "QIO 结果";
-  if (kind === "file") return safeMetaString(meta, "mediaKind") || "文件";
-  if (kind === "code") return "代码";
-  if (kind === "url") return "网址";
-  return kind;
 }

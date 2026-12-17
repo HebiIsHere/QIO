@@ -5,6 +5,30 @@
 
 export type TextTextureRole = "title" | "paragraph" | "list" | "quote" | "code" | "link" | "meta";
 
+/** Explicit layout region of a text line in the card frame. Header / body / footer never share a clip. */
+export type CardVisualRegion = "header" | "body" | "footer";
+
+/**
+ * Semantic origin of a line — distinct from `role`. A Markdown h1/h2 inside the body has
+ * role "title" but source "heading" + region "body"; the card header title is region
+ * "header" + source "card-title"; a file card header is region "header" + source "file-name";
+ * a footer status is region "footer" + source "footer-status". Painter logic must key on
+ * `region` / `source`, never on `role === "title"` alone.
+ */
+export type TextTextureSource =
+  | "card-title"
+  | "file-name"
+  | "heading"
+  | "paragraph"
+  | "list"
+  | "quote"
+  | "code"
+  | "code-language"
+  | "link"
+  | "table"
+  | "empty-hint"
+  | "footer-status";
+
 export interface TextTextureLine {
   /** 相对卡片左上角的世界像素坐标。 */
   x: number;
@@ -12,6 +36,16 @@ export interface TextTextureLine {
   width: number;
   height: number;
   role: TextTextureRole;
+  /**
+   * Explicit region this line belongs to. Always populated by buildCardVisualSnapshot;
+   * optional only so hand-written fixtures from earlier phase-3B suites stay source-compatible
+   * (the painter resolves a missing region from position + role, never from role alone).
+   */
+  region?: CardVisualRegion;
+  /** Semantic origin (card title / file name / markdown heading / footer status …). */
+  source?: TextTextureSource;
+  /** Markdown heading level (1..3) for body headings; absent elsewhere. */
+  headingLevel?: number;
   /** 设计令牌名（text-primary / accent / link …），不允许裸色值。 */
   colorToken: string;
   /** 真实要绘制的文字（transparent alpha crossfade 用）；换行的每一行分别是该行文本。 */
