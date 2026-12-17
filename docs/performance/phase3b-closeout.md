@@ -51,6 +51,8 @@
 
 ## 5. 未完成/未验证边界
 
+- **Lead 正式采集尝试（未产生数据）**：已集成 F 的 closeout 脚本（f67d4486）并把 formal runner 的交替循环修正为严格 B→T→T→B（2618e992）。在最终 T 上尝试 fv100 B/T 各 1 样本 smoke 两次：第一次旧 backend data dir 触发数据库身份不一致；第二次 --clear-runtime 后 backend 启动/连接 WinError 10053，runner 输出 DONE 0 errors 1。未产生任何有效正式样本，不写入性能表；F runner 仍需修复 backend 启动/连接与 D measure 接线。
+
 - R7：最终 T 的 Windows Tauri Release + WebView2 D0–D5 正式矩阵（每场景 1 预热 + 10 有效 B/T 严格交替、多操作、CPU/GPU/内存/截图）未执行；仅完成最终 T Release 构建与哈希记录，以及一次最终 T clean smoke（ok=true、20/20、pageErrors 0、截图 SHA ed9251ac…）。
 - R8：最终 T 的 3–5 分钟耐久自检与 60 分钟后台连续耐久未执行；历史 S 3600s 数据因 dragCard 失败不能作为通过证据。
 - R5/R6：最终 T 的 fixed-visible 100/250/500/1000/2000、density、mixed、threshold 往返、S/T 重点复测未完成；只有 C 的诊断探针与历史 S/B 数据。
