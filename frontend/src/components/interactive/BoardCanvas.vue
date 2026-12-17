@@ -147,7 +147,7 @@ import { resolveLayoutViewportSize } from "../../interactive/render/layoutViewpo
 import { resolveTransientCardRects } from "../../interactive/render/transientGeometry";
 import { inflateWorldRect, EXIT_BUFFER_PX } from "../../interactive/render/viewportCulling";
 import { createBoardViewStateStore } from "../../interactive/render/boardViewState";
-import { pickLiteCard } from "../../interactive/render/cardPainter";
+import { hitTestLiteCard, type LiteCardHit } from "../../interactive/render/liteHitTest";
 import { cardById as findBoardCard } from "../../interactive/board";
 import BoardLiteLayer from "./BoardLiteLayer.vue";
 import { useResizeGesture } from "../../composables/useResizeGesture";
@@ -320,8 +320,33 @@ const pinnedCardIdSet = shallowRef<ReadonlySet<string>>(new Set());
  */
 const stableCardIndex = createStableCardIndex({ cellSize: 512, maxCellsPerObject: 64 });
 const indexedCardRects = stableCardIndex.entries;
+/** 当前显示真实工具栏的卡片（选中列表最后一项）：允许保持完整交互组件，随所有者变化释放。 */
+const toolbarMountIds = shallowRef<ReadonlySet<string>>(new Set());
+/** R1：最近一次有效卡片按下记录，用于处理轻量卡升级后浏览器双击目标变化。 */
+interface RecentCardActivation {
+  boardId: string;
+  cardId: string;
+  pointerId: number;
+  clientX: number;
+  clientY: number;
+  timestamp: number;
+  /** 本次按下之后是否发生过真实拖动（超过移动阈值即不再承认双击）。 */
+  moved: boolean;
+}
+const RECENT_CARD_ACTIVATION_MS = 800;
+const RECENT_CARD_ACTIVATION_DISTANCE_PX = 6;
+const ACTIVATION_POINTER_SAFETY_MS = 1200;
+const ACTIVATION_EDIT_HANDOFF_MS = 1600;
+let recentActivation: RecentCardActivation | null = null;
+let activationTimer: ReturnType<typeof setTimeout> | null = null;
+/** 双击升级后正在通过既有焦点握手等待组件挂载的真正编辑目标（不是编辑态本身）。 */
+let activationPendingEdit: string | null = null;
 const spatialIndexEpoch = ref(0);
-function refreshPins(): void { pinnedCardIdSet.value = pinCardIds(pins); }
+function refreshPins(): void {
+  const next = new Set(pinCardIds(pins));
+  for (const id of toolbarMountIds.value) next.add(id);
+  pinnedCardIdSet.value = next;
+}
 let imageReceipts = createImageDisplayReceiptLedger(currentBoardId.value);
 const thumbnailProvider = shallowRef<ThumbnailProvider | null>(null);
 function resetBoardScopedRenderResources(boardId: string): void {
@@ -331,9 +356,13 @@ function resetBoardScopedRenderResources(boardId: string): void {
   thumbnailProvider.value = null;
   try { oldProvider?.dispose(); } catch { /* provider disposed best effort */ }
   imageReceipts = createImageDisplayReceiptLedger(boardId);
-  pins.editing.clear(); pins.dragging.clear(); pins.resizing.clear(); pins.composing.clear();
+  if (activationTimer) { clearTimeout(activationTimer); activationTimer = null; }
+  recentActivation = null;
+  activationPendingEdit = null;
+  pins.activation.clear(); pins.editing.clear(); pins.dragging.clear(); pins.resizing.clear(); pins.composing.clear();
   pins.menuOwners.clear(); pins.pendingFocus.clear(); pins.activePreview.clear(); pins.connecting.clear(); pins.conflict.clear();
-  pinnedCardIdSet.value = new Set();
+  toolbarMountIds.value = toolbarOwnerId.value ? new Set([toolbarOwnerId.value]) : new Set();
+  pinnedCardIdSet.value = new Set(toolbarMountIds.value);
   boardViewState.setBoard(boardId);
   if (boardId) {
     try { thumbnailProvider.value = createThumbnailProvider({ boardId }); } catch { thumbnailProvider.value = null; }
@@ -345,8 +374,27 @@ function updateInteractionPin(kind: Parameters<typeof setInteractionPin>[1], car
 }
 function onCardInteraction(cardId: string, kind: Parameters<typeof setInteractionPin>[1], active: boolean): void {
   updateInteractionPin(kind, cardId, active);
+  if (kind === "editing") {
+    // 真实编辑开始：短期激活保护交给 editing pin；真实编辑结束 / 取消：清掉可能残留的焦点等待。
+    if (active) releaseActivation(cardId);
+    else if (pins.pendingFocus.has(cardId)) updateInteractionPin("pendingFocus", cardId, false);
+  }
 }
 function forgetCardRenderState(cardId: string): void {
+  if (recentActivation?.cardId === cardId) recentActivation = null;
+  if (activationPendingEdit === cardId) {
+    activationPendingEdit = null;
+    clearSharedCardFocus(store);
+  }
+  if (pins.activation.has(cardId)) {
+    clearActivationTimer();
+    setInteractionPin(pins, "activation", cardId, false);
+  }
+  if (toolbarMountIds.value.has(cardId)) {
+    const next = new Set(toolbarMountIds.value);
+    next.delete(cardId);
+    toolbarMountIds.value = next;
+  }
   removeInteractionPinCard(pins, cardId); refreshPins();
   imageReceipts.forgetCard(cardId);
   boardViewState.forgetCard(cardId);
@@ -583,6 +631,8 @@ const hiddenMemberIds = computed(() => {
 });
 /** 业务逻辑集合（非裁剪）：收起的组只留组框概览。 */
 const renderedCards = computed(() => liveCards.value.filter((card) => !hiddenMemberIds.value.has(card.id)));
+/** O(1) 候选解析：只在卡片集合变化时重建，pointermove 不扫描整板。 */
+const renderedCardIndex = computed(() => new Map(renderedCards.value.map((card) => [card.id, card] as const)));
 
 /** 当前可见（真正画在板面上）的选择：#43 删除快捷键与 #58 删除都只作用于它们。 */
 const visibleSelectedIds = computed(() => {
@@ -1253,19 +1303,197 @@ function onCardFocusOut(cardId: string): void {
 }
 function onCardComposition(cardId: string, active: boolean): void { updateInteractionPin("composing", cardId, active); }
 function clearDraggingPin(cardId: string): void { if (dragging.value?.cardId !== cardId) updateInteractionPin("dragging", cardId, false); }
-/** Promote a lite=painted card to a real component before the original gesture consumes it. */
-function maybePromoteLiteCard(event: PointerEvent): void {
-  if (!event || !view.value) return;
-  const target = event.target as Element | null;
-  if (target && typeof target.closest === "function" && target.closest("[data-im='card'], button, input, textarea, select, a, label, [contenteditable='true'], [data-im='card-toolbar'], [data-im='link-draft'], [data-im='group'], [data-im='search'], [data-im='board-toolbar'], [data-im='resize-layer']")) return;
-  if (linkDraft.value || spaceDown.value) return;
-  const point = boardPointOf(event);
-  const cards = liveCards.value.flatMap((card) => hiddenMemberIds.value.has(card.id) ? [] : [displayRect(card)].map((r) => ({ id: card.id, x: r.x, y: r.y, w: r.w, h: r.h, folded: card.folded })));
-  const targetId = pickLiteCard(cards, point, plan.value.lightweightCardIds, new Set(selection.value));
-  if (!targetId) return;
-  updateInteractionPin("editing", targetId, true);
-  updateInteractionPin("pendingFocus", targetId, true);
+/* ==== R1：轻量卡片命中 / 激活保护 / 双击交接（统一入口） ==================== */
+
+/**
+ * 统一轻量卡片命中：只向 cardSpatialIndex 查询指针附近的小世界矩形，
+ * 候选经 displayRect（当前显示帧）解析后交给 liteHitTest（内部复用 pickLiteCard）。
+ * 绝不遍历整板；pointermove / 双击 / 按下共用这一条。
+ */
+function liteHitAtEvent(event: { clientX: number; clientY: number }): LiteCardHit | null {
+  const lightweightIds = plan.value.lightweightCardIds;
+  if (!lightweightIds || lightweightIds.size === 0) return null;
+  const currentBoard = currentBoardId.value;
+  if (!currentBoard) return null;
+  return hitTestLiteCard({
+    point: { x: event.clientX, y: event.clientY },
+    view: view.value,
+    viewportRect: viewportRect(),
+    lightweightIds,
+    selectedIds: new Set(selection.value),
+    queryCandidates: (worldRect) => stableCardIndex.query(worldRect, { overrides: transientCardRects.value, pinnedIds: pinnedCardIdSet.value, fallbackRect: (id) => { const card = liveCardById.value.get(id); return card ? displayRect(card) : null; } }).map((row) => row.id),
+    cardAt: (cardId) => {
+      const card = renderedCardIndex.value.get(cardId);
+      if (!card || card.deleted || hiddenMemberIds.value.has(cardId)) return null;
+      const rect = displayRect(card);
+      return { id: card.id, x: rect.x, y: rect.y, w: rect.w, h: rect.h, kind: card.kind, folded: card.folded, meta: card.meta };
+    },
+    orderOf: (cardId) => liveCardOrder.value.get(cardId) ?? Number.MAX_SAFE_INTEGER,
+  });
 }
+
+function clearActivationTimer(): void {
+  if (activationTimer !== null) {
+    clearTimeout(activationTimer);
+    activationTimer = null;
+  }
+}
+
+/** 激活保护到点：只撤短期激活；真实手势 / 编辑各自的 pin 继续负责保留挂载。 */
+function onActivationTimerExpired(): void {
+  activationTimer = null;
+  const pendingEdit = activationPendingEdit;
+  if (pendingEdit && pins.activation.has(pendingEdit) && !pins.editing.has(pendingEdit)) {
+    // 焦点握手在窗口内没有等来真实编辑：作废请求与保护，不留下半截 activation。
+    activationPendingEdit = null;
+    clearSharedCardFocus(store);
+    setInteractionPin(pins, "activation", pendingEdit, false);
+    if (pins.pendingFocus.has(pendingEdit)) setInteractionPin(pins, "pendingFocus", pendingEdit, false);
+  }
+  let changed = false;
+  for (const id of [...pins.activation]) {
+    if (pins.editing.has(id)) {
+      // 真实编辑已经开始：mount 保护由 editing pin 接管，activation 到此释放。
+      setInteractionPin(pins, "activation", id, false);
+      changed = true;
+      continue;
+    }
+    if (activationPendingEdit === id) continue;
+    // 手势中的卡由 dragging / resizing / connecting 各自保护；activation 只保留到其安全时限。
+    setInteractionPin(pins, "activation", id, false);
+    changed = true;
+  }
+  if (changed) refreshPins();
+}
+
+function scheduleActivationTimer(ms: number): void {
+  clearActivationTimer();
+  activationTimer = setTimeout(onActivationTimerExpired, ms);
+}
+
+/** 轻量卡短期激活：目标卡在交互 / 双击交接期间保持完整挂载；不是 editing，也不持久。 */
+function pinActivation(cardId: string, ms: number = ACTIVATION_POINTER_SAFETY_MS): void {
+  if (!cardId) return;
+  setInteractionPin(pins, "activation", cardId, true);
+  refreshPins();
+  scheduleActivationTimer(ms);
+}
+
+/**
+ * 释放短期激活（可选只释放指定卡）。不触碰真实编辑 / 拖动 / 尺寸 / 连线各自的 pin；
+ * 工具栏当前卡的完整挂载由 toolbarMountIds 独立管理。
+ */
+function releaseActivation(cardId?: string): void {
+  if (cardId === undefined || activationPendingEdit === cardId) {
+    activationPendingEdit = null;
+    clearSharedCardFocus(store);
+  }
+  const targets = cardId === undefined ? [...pins.activation] : (pins.activation.has(cardId) ? [cardId] : []);
+  if (!targets.length) {
+    if (cardId === undefined) clearActivationTimer();
+    return;
+  }
+  for (const id of targets) setInteractionPin(pins, "activation", id, false);
+  if (!pins.activation.size) clearActivationTimer();
+  refreshPins();
+}
+
+/** 记录最近一次有效卡片按下；之后若发生真实拖动或换指针 / 换板 / 点空白即不再承认连续激活。 */
+function recordRecentActivation(cardId: string, event: { clientX: number; clientY: number; pointerId?: number }): void {
+  const pointerId = typeof event.pointerId === "number" && Number.isFinite(event.pointerId) ? event.pointerId : 0;
+  recentActivation = {
+    boardId: currentBoardId.value,
+    cardId,
+    pointerId,
+    clientX: finiteNumber(event.clientX),
+    clientY: finiteNumber(event.clientY),
+    timestamp: Date.now(),
+    moved: false,
+  };
+}
+
+function clearRecentActivation(): void { recentActivation = null; }
+
+function markRecentActivationMoved(cardId: string): void {
+  if (recentActivation && recentActivation.cardId === cardId) recentActivation.moved = true;
+}
+
+/**
+ * 最近一次有效卡片按下是否构成「同一板面、同一卡片、同一指针、未拖动、满足双击窗口」的连续激活。
+ * 只在画布层需要补位处理浏览器目标变化时使用；正常命中完整卡片仍由 BoardCard 自己处理。
+ */
+function matchRecentCardActivation(event: MouseEvent, cardId?: string): RecentCardActivation | null {
+  const recent = recentActivation;
+  if (!recent || recent.moved) return null;
+  if (recent.boardId !== currentBoardId.value) return null;
+  if (cardId && recent.cardId !== cardId) return null;
+  if (Date.now() - recent.timestamp > RECENT_CARD_ACTIVATION_MS) return null;
+  if (Math.abs(finiteNumber(event.clientX) - recent.clientX) > RECENT_CARD_ACTIVATION_DISTANCE_PX) return null;
+  if (Math.abs(finiteNumber(event.clientY) - recent.clientY) > RECENT_CARD_ACTIVATION_DISTANCE_PX) return null;
+  const eventPointerId = typeof (event as unknown as { pointerId?: unknown }).pointerId === "number"
+    ? (event as unknown as { pointerId: number }).pointerId
+    : null;
+  if (eventPointerId !== null && recent.pointerId !== 0 && eventPointerId !== recent.pointerId) return null;
+  const card = renderedCardIndex.value.get(recent.cardId);
+  if (!card || card.deleted) return null;
+  return recent;
+}
+
+/** 双击目标是否沿用 BoardCard.onCardDoubleClick 的原语义：只有未折叠的文字卡 / 成果卡进入编辑。 */
+function cardOpensEditorOnDoubleClick(card: BoardCardModel | undefined): boolean {
+  if (!card || card.deleted || card.folded) return false;
+  return card.kind === "text" || card.kind === "reply";
+}
+
+/**
+ * 双击轻量卡 / 最近激活卡的统一受控编辑入口。
+ * 已挂载 → 只调用 cardHandles 里的 openEditor；尚未挂载 → 短期 activation 保护 + 既有焦点握手，
+ * 由 registerCardHandle 在目标卡真实挂载时消费一次并调用同一个 openEditor。绝不直接开始第二套编辑。
+ */
+function requestLiteCardEdit(cardId: string): void {
+  const card = renderedCardIndex.value.get(cardId);
+  if (!cardOpensEditorOnDoubleClick(card)) return;
+  const existing = cardHandles.get(cardId);
+  releaseActivation(cardId === activationPendingEdit ? cardId : undefined);
+  pinActivation(cardId, ACTIVATION_EDIT_HANDOFF_MS);
+  activationPendingEdit = cardId;
+  if (existing && typeof existing.openEditor === "function") {
+    // 已挂载：走原受控入口；随后 editing 事件到达即释放 activation。
+    existing.openEditor();
+    return;
+  }
+  // 尚未挂载：先请求既有焦点握手；目标卡挂载（registerCardHandle）时消费并调用 openEditor。
+  requestCardFocus(store, currentBoardId.value, cardId);
+  updateInteractionPin("pendingFocus", cardId, true);
+}
+
+/**
+ * 轻量卡片真实指针按下（只由画布统一入口调用一次）：
+ * 1. 短期激活（不是编辑）；2. 原有选择语义（含 Ctrl / Shift / Meta）；3. 原有拖动入口（阈值判断不变）。
+ * 坐标 / 按钮 / 修饰键 / pointerId 原样来自本次真实输入，不构造第二次事件、不等待 nextTick 才消费。
+ */
+function handleLiteCardPointerDown(event: PointerEvent, hit: LiteCardHit): void {
+  const cardId = hit.cardId;
+  const current = boardState.value;
+  if (!current || !renderedCardIndex.value.has(cardId)) return;
+  const additive = event.shiftKey || event.ctrlKey || event.metaKey;
+  pinActivation(cardId);
+  recordRecentActivation(cardId, event);
+  if (!pins.editing.has(cardId)) updateInteractionPin("pendingFocus", cardId, false);
+  onSelect(cardId, additive);
+  onDragStart(cardId, event);
+}
+
+/** 轻量卡在画布统一入口上被 Ctrl / Shift 取消选择后回落到轻量层。 */
+function releaseActivationOutsideToolbar(cardId: string): void {
+  if (toolbarOwnerId.value === cardId || pins.editing.has(cardId)) return;
+  if (pins.activation.has(cardId)) {
+    setInteractionPin(pins, "activation", cardId, false);
+    if (!pins.activation.size) clearActivationTimer();
+    refreshPins();
+  }
+}
+
 const pendingCardFocus = computed(() => { const raw = (store as unknown as { pendingCardFocus?: unknown }).pendingCardFocus; const unwrapped = raw && typeof raw === "object" && "value" in raw ? (raw as { value: unknown }).value : raw; return unwrapped && typeof unwrapped === "object" ? unwrapped as { boardId?: string; cardId?: string } : null; });
 const renderedCardAnchorsForMount = computed(() => renderedCardAnchors.value.filter((a) => plan.value.bufferedCardIds.has(a.cardId) || pinnedCardIdSet.value.has(a.cardId)));
 const renderedResizeBoxes = computed<Record<string, LayoutRect>>(() => {
@@ -2018,6 +2246,13 @@ function onDragStart(cardId: string, event: PointerEvent) {
   if (!card) return;
   const point = boardPointOf(event);
   const from = groupOfCard(current, cardId);
+  // R1：记录最近一次有效卡片按下（完整卡由 BoardCard 发出、轻量卡由统一入口发出）；
+  // 这份记录只用于判断连续双击，不构成任何编辑 / 持久 pin。
+  recordRecentActivation(cardId, event);
+  if (pins.activation.has(cardId)) {
+    // 首次轻量按下已升级为完整组件：第二次按下落在真实卡片上时，延续短期激活到双击窗口结束。
+    scheduleActivationTimer(ACTIVATION_POINTER_SAFETY_MS);
+  }
   updateInteractionPin("dragging", cardId, true);
   updateInteractionPin("pendingFocus", cardId, true);
   dragging.value = {
@@ -2055,6 +2290,9 @@ function onPointerMove(event: PointerEvent) {
     // 与平移/框选一致：超过 3px 才算拖动；在此之前不移动卡片、不预演落点
     if (!drag.moved && (Math.abs(event.clientX - drag.startClient.x) > 3 || Math.abs(event.clientY - drag.startClient.y) > 3)) {
       drag.moved = true;
+      // 真实拖动开始：最近激活不再承认双击（拖动结束后的 dblclick 也不得变成编辑 / 新增）。
+      markRecentActivationMoved(drag.cardId);
+      releaseActivation(drag.cardId);
     }
     if (!drag.moved) return;
     const point = boardPointOf(event);
@@ -2094,10 +2332,15 @@ function onPointerUp() {
     updateInteractionPin("dragging", drag.cardId, false);
     updateInteractionPin("pendingFocus", drag.cardId, false);
     if (!drag.moved) {
-      // 纯单击：只当作选中（选中逻辑在 pointerdown 里已经处理），板面**不产生任何改动**
+      // 纯单击：只当作选中（选中逻辑在 pointerdown 里已经处理），板面**不产生任何改动**。
+      // R1：点击不是编辑，也不长期占用 activation；当前工具栏所有者的完整挂载由 toolbarMountIds 负责。
+      releaseActivation(drag.cardId);
       requestPlacement();
       return;
     }
+    // 拖动结束：激活保护与连续双击资格都到此结束。
+    markRecentActivationMoved(drag.cardId);
+    releaseActivation(drag.cardId);
     const result = dropCard(current, drag.cardId, drag.x, drag.y, drag.pointer);
     const formed = !drag.fromGroupId && Boolean(result.groupId);
     const label = dragLabel(drag, result.groupId, result.merged, formed);
@@ -2179,6 +2422,9 @@ function onDragCancel() {
   const hadRect = Boolean(rectSelect.value);
   const hadPan = Boolean(panning.value);
   const hadLink = Boolean(linkDraft.value);
+  // R1：指针取消 / Esc / 失焦 / visibilitychange 等统一取消出口：短期激活、连续双击资格一并释放。
+  if (recentActivation) markRecentActivationMoved(recentActivation.cardId);
+  releaseActivation();
   releaseGestures();
   if (hadLink) {
     notice.value = "已取消建立关系：没有保存半条链接。";
@@ -2318,6 +2564,9 @@ const mergeHintStyle = computed(() => {
  */
 function resetTransientGesture() {
   spaceDown.value = false;
+  // R1：临时激活只属于正在进行的指针交互；Esc / 失焦 / 页面隐藏 / 卸载都必须释放。
+  if (recentActivation) markRecentActivationMoved(recentActivation.cardId);
+  releaseActivation();
   /**
    * 拖线也必须在这一条出口里被清掉：原来只判拖动 / 框选 / 平移，
    * 于是「拖线途中切窗口再回来」会留下一条半截的草稿 —— 尺寸把手一直被禁用（resizeDisabled），
@@ -2411,6 +2660,9 @@ function onSurfacePointerDown(event: PointerEvent) {
   // 框选只由空格决定：没有常驻模式，同一个手势在任何时刻含义都一样
   const wantsRect = spaceDown.value;
   if (wantsRect) {
+    // 空格 + 拖动空白处仍是框选：轻量卡不在这里被选中 / 拖动。
+    releaseActivation();
+    recentActivation = null;
     rectSelect.value = {
       startClient: { x: event.clientX, y: event.clientY },
       currentClient: { x: event.clientX, y: event.clientY },
@@ -2420,6 +2672,18 @@ function onSurfacePointerDown(event: PointerEvent) {
     attachPointerListeners();
     return;
   }
+  // R1：左键（未按空格、未在连线草稿中）先走轻量卡片统一命中；中键仍是平移。
+  // 命中后立即用本次真实 PointerEvent 完成选择 + 拖动入口，不等待 nextTick、不构造第二套事件。
+  if (event.button === 0 && !spaceDown.value && !linkDraft.value) {
+    const hit = liteHitAtEvent(event);
+    if (hit) {
+      handleLiteCardPointerDown(event, hit);
+      return;
+    }
+  }
+  // 没有命中轻量卡：这是空白处（或中键）的平移起手，旧的短期 activation / 连续激活记录到此结束。
+  releaseActivation();
+  recentActivation = null;
   panning.value = {
     startClient: { x: event.clientX, y: event.clientY },
     // 按下时的视图快照：平移量从它算起（不累加，避免逐帧误差）
@@ -2488,6 +2752,20 @@ function onSurfaceDoubleClick(event: MouseEvent) {
   if (!current) return;
   if (store.boardEditBlockedReason) {
     showNotice("板面当前不可编辑：" + store.boardEditBlockedReason, { tone: "error" });
+    return;
+  }
+  // R1：空白新增之前先判轻量卡命中。连续激活记录处理「第一次按下把 Canvas 卡升级为
+  // Vue 卡后浏览器 dblclick 目标变化 / 卡片暂时不在 lightweightIds」的情形：
+  // 只认同一板面、同一卡片、同一指针、没有发生拖动且满足双击时间 / 距离条件的连续激活。
+  const directHit = liteHitAtEvent(event);
+  const recentHit = matchRecentCardActivation(event, directHit?.cardId);
+  const doubleClickCardId = directHit?.cardId ?? recentHit?.cardId ?? null;
+  if (doubleClickCardId) {
+    const targetCard = renderedCardIndex.value.get(doubleClickCardId);
+    // 文字卡 / 未折叠成果卡：进入同一个受控编辑入口；文件、图片、折叠、遗留卡保持原语义（不新增、不编辑）。
+    // 若完整 BoardCard 已由它自己的 dblclick 打开编辑，editing pin 已置位，这里幂等返回，绝不重复进入。
+    if (!pins.editing.has(doubleClickCardId)) requestLiteCardEdit(doubleClickCardId);
+    if (!cardOpensEditorOnDoubleClick(targetCard)) clearRecentActivation();
     return;
   }
   event.preventDefault();
@@ -2581,6 +2859,8 @@ function onSelect(cardId: string, additive: boolean) {
     ids = [cardId];
   }
   commit(setSelection(current, ids), additive ? "加选 / 减选卡片" : "选择卡片");
+  // R1：Ctrl/Shift 把刚激活的卡取消选择时，不再让它停留在完整挂载；当前工具栏所有者由 toolbarMountIds 管理。
+  if (additive && !ids.includes(cardId)) releaseActivationOutsideToolbar(cardId);
 }
 
 // --- 卡片局部工具栏：独立宿主 + 真实 DOM 锚点 + 单帧合并调度 ----------------
@@ -2647,8 +2927,37 @@ const toolbarOwnerId = computed<string | null>(() => {
   const ids = boardState.value?.selection ?? [];
   const last = ids.length ? ids[ids.length - 1] : null;
   if (!last) return null;
-  return liveCardById.value.has(last) ? last : null;
+  return renderedCardIndex.value.has(last) ? last : null;
 });
+/**
+ * R1：当前工具栏所有者的真实完整挂载（支持显示真实工具栏），不是点击产生的临时 pin。
+ * 仅「选中列表最后一项且确实渲染」这一张保持完整；换所有者 / 取消选择 / 删除 / 切板 / 卸载时释放，
+ * 所以依次点击 500 张卡片最多只有当前所有者一张完整挂载，其余回到轻量层。
+ */
+watch(
+  toolbarOwnerId,
+  (owner) => {
+    const previousOwner = toolbarMountIds.value;
+    const next = owner && renderedCardIndex.value.has(owner) && !hiddenMemberIds.value.has(owner) ? new Set([owner]) : new Set<string>();
+    toolbarMountIds.value = next;
+    for (const id of pins.activation) {
+      if (!next.has(id) && !pins.editing.has(id) && !pins.dragging.has(id) && !pins.resizing.has(id) && !pins.connecting.has(id) && activationPendingEdit !== id) {
+        setInteractionPin(pins, "activation", id, false);
+      }
+    }
+    if (!pins.activation.size) clearActivationTimer();
+    if (recentActivation && !next.has(recentActivation.cardId) && !pins.activation.has(recentActivation.cardId)) {
+      // 选中的工具栏所有者换人：旧的连续激活资格不再有效（同一卡片的新按下会重新记录）。
+      if (recentActivation.cardId !== owner) recentActivation = null;
+    }
+    if (previousOwner.size === next.size && [...next].every((id) => previousOwner.has(id))) {
+      // 所有者集合没变时不重复刷新 pinnedCardIdSet；pin 变化已由对应 updateInteractionPin 刷新。
+      return;
+    }
+    refreshPins();
+  },
+  { immediate: true },
+);
 
 function cardRefFor(cardId: string): (instance: unknown) => void {
   let handler = cardRefHandlers.get(cardId);
@@ -2671,7 +2980,13 @@ function registerCardHandle(cardId: string, instance: unknown): void {
      * 只调 BoardCard 的受控入口 openEditor —— 编辑 / 草稿恢复 / 冲突判断都在卡片里，
      * 这里不改任何板面状态。
      */
-    if (consumeSharedCardFocus(store, currentBoardId.value, cardId)) { updateInteractionPin("pendingFocus", cardId, false); usable.openEditor?.(); }
+    if (consumeSharedCardFocus(store, currentBoardId.value, cardId)) {
+      updateInteractionPin("pendingFocus", cardId, false);
+      if (activationPendingEdit === cardId) activationPendingEdit = null;
+      usable.openEditor?.();
+      // 若这是 R1 双击交接：真正的 editing 事件会接管挂载保护；这里只结束"待交接"标记。
+      if (pins.activation.has(cardId) && pins.editing.has(cardId)) releaseActivation(cardId);
+    }
   } else {
     cardHandles.delete(cardId);
     cardRefHandlers.delete(cardId);
@@ -3627,15 +3942,26 @@ function commitGroupResize(groupId: string, preview: GroupResizePreview): void {
 function hitCardAt(point: { x: number; y: number }, excludeId: string | null): string | null {
   const current = boardState.value;
   if (!current) return null;
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+  // R1：只向稳定索引查询指针附近的小矩形（不是每次 pointermove 遍历整板）。
+  // 索引由 stableCardRects 同步；手势覆盖（transientCardRects）在查询时校正，精确判定仍走 pointInRect。
+  const epsilon = Math.max(0.01, 0.75 / scaleSafe.value);
+  const candidates = stableCardIndex.query(
+    { x: point.x - epsilon, y: point.y - epsilon, w: epsilon * 2, h: epsilon * 2 },
+    { overrides: transientCardRects.value },
+  );
+  const candidatesCount = candidates.length;
+  const index = renderedCardIndex.value;
   let best: { id: string; area: number } | null = null;
-  for (const card of current.cards) {
-    if (card.deleted || card.id === excludeId) continue;
-    // 收起的组只画组框：成员卡片不在画布上，也就不能被指针命中（端点身份仍然是它们自己）
-    if (hiddenMemberIds.value.has(card.id)) continue;
+  for (let candidateIndex = 0; candidateIndex < candidatesCount; candidateIndex += 1) {
+    const { id } = candidates[candidateIndex];
+    if (id === excludeId) continue;
+    const card = index.get(id);
+    if (!card || card.deleted || hiddenMemberIds.value.has(id)) continue;
     const rect = displayRect(card);
     if (!pointInRect(point.x, point.y, rect)) continue; // board.ts 的签名是 (x, y, rect)
     const area = rect.w * rect.h;
-    if (!best || area < best.area) best = { id: card.id, area };
+    if (!best || area < best.area) best = { id, area };
   }
   return best ? best.id : null;
 }
@@ -3689,19 +4015,32 @@ function hitEndpointAt(point: { x: number; y: number }, fromId: string | null): 
  * 端点会在到达前消失。缓冲区按屏幕像素换算回板面单位，缩小时不会变窄。
  */
 function hoveredCardAt(point: { x: number; y: number }): string | null {
+  // R1：精确命中与外侧缓冲区都只查稳定索引候选（候选数 = 指针附近少量卡），不再扫描 displayCards。
   const exact = hitCardAt(point, null);
   if (exact) return exact;
+  if (!renderedCardIndex.value.size) return null;
   const margin = 32 / scaleSafe.value;
+  const queryMargin = margin + Math.max(0.01, 0.75 / scaleSafe.value);
+  const candidates = stableCardIndex.query(
+    { x: point.x - queryMargin, y: point.y - queryMargin, w: queryMargin * 2, h: queryMargin * 2 },
+    { overrides: transientCardRects.value },
+  );
+  const candidatesCount = candidates.length;
   let bestId: string | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
-  for (const card of displayCards.value) {
-    if (card.deleted) continue;
-    const dx = point.x < card.x ? card.x - point.x : point.x > card.x + card.w ? point.x - card.x - card.w : 0;
-    const dy = point.y < card.y ? card.y - point.y : point.y > card.y + card.h ? point.y - card.y - card.h : 0;
+  const index = renderedCardIndex.value;
+  for (let candidateIndex = 0; candidateIndex < candidatesCount; candidateIndex += 1) {
+    const { id } = candidates[candidateIndex];
+    const card = index.get(id);
+    if (!card || card.deleted || hiddenMemberIds.value.has(id)) continue;
+    // 悬停读取与绘制同一份显示帧（拖动中的实时坐标与尺寸预览同样跟随）。
+    const rect = displayRect(card);
+    const dx = point.x < rect.x ? rect.x - point.x : point.x > rect.x + rect.w ? point.x - rect.x - rect.w : 0;
+    const dy = point.y < rect.y ? rect.y - point.y : point.y > rect.y + rect.h ? point.y - rect.y - rect.h : 0;
     const distance = Math.hypot(dx, dy);
     if (distance <= margin && distance < bestDistance) {
       bestDistance = distance;
-      bestId = card.id;
+      bestId = id;
     }
   }
   return bestId;
@@ -4246,6 +4585,10 @@ function onKeyDown(event: KeyboardEvent) {
       resetTransientGesture();
       return;
     }
+    // R1：Escape 结束时释放短期 activation / 连续双击资格 / 尚未消费的焦点交接；
+    // 工具栏当前卡的完整挂载仍由 toolbarMountIds 明确持有（选中还在 → 工具栏还在）。
+    if (recentActivation) markRecentActivationMoved(recentActivation.cardId);
+    releaseActivation();
     // Escape 也复位临时按键：取消手势之后不该继续停在框选模式（20）
     spaceDown.value = false;
     if (linkDraft.value) {
@@ -4404,6 +4747,11 @@ onBeforeUnmount(() => {
     try { cancelAnimationFrame(layoutFallbackFrame); } catch { /* ignore */ }
   }
   layoutFallbackFrame = null;
+  // R1：卸载时取消激活 / 连续双击 / 待交接焦点，避免定时器或晚到回调触碰已卸载实例。
+  clearActivationTimer();
+  recentActivation = null;
+  activationPendingEdit = null;
+  toolbarMountIds.value = new Set();
   wheelZoomQueue.dispose();
   boardViewport.dispose();
   const oldProvider = thumbnailProvider.value; thumbnailProvider.value = null;
@@ -4589,7 +4937,6 @@ onBeforeUnmount(() => {
             :board-view-state="boardViewState"
             @interaction="onCardInteraction"
             @select="onSelect"
-            @pointerdown.capture="maybePromoteLiteCard"
             @focusin.capture="onCardFocusIn(card.id)" 
             @focusout.capture="onCardFocusOut(card.id)" 
             @compositionstart.capture="onCardComposition(card.id, true)"

@@ -186,9 +186,9 @@ describe("E: linkCulling 保守包围与精确求交", () => {
 });
 
 describe("E: interactionPins", () => {
-  it("9 类 pin、空/非法 id 忽略、pinCardIds 为去重并集、clear/remove 干净、改 Set 不串类", () => {
+  it("10 类 pin、空/非法 id 忽略、pinCardIds 为去重并集、clear/remove 干净、改 Set 不串类", () => {
     const pins = createInteractionPins();
-    const kinds = ["editing", "dragging", "resizing", "composing", "menuOwners", "pendingFocus", "activePreview", "connecting", "conflict"] as const;
+    const kinds = ["activation", "editing", "dragging", "resizing", "composing", "menuOwners", "pendingFocus", "activePreview", "connecting", "conflict"] as const;
     for (const k of kinds) {
       setInteractionPin(pins, k, "c-" + k, true);
       setInteractionPin(pins, k, "", true);
@@ -196,12 +196,12 @@ describe("E: interactionPins", () => {
     }
     setInteractionPin(pins, "editing", "c-editing", true); // 重复不膨胀
     const ids = pinCardIds(pins);
-    expect(ids.size).toBe(9);
+    expect(ids.size).toBe(10);
     for (const k of kinds) expect(ids.has("c-" + k)).toBe(true);
     expect(ids.has("")).toBe(false);
     setInteractionPin(pins, "editing", "c-editing", false);
     expect(pinCardIds(pins).has("c-editing")).toBe(false);
-    expect(pinCardIds(pins).size).toBe(8);
+    expect(pinCardIds(pins).size).toBe(9);
     removeInteractionPinCard(pins, "c-dragging");
     expect(pinCardIds(pins).has("c-dragging")).toBe(false);
     expect(pins.dragging.size).toBe(0);

@@ -4,7 +4,7 @@ import { INTERACTION_PIN_KINDS, clearInteractionPins, createInteractionPins, isI
 describe("interactionPins", () => {
   it("creates nine independent sets and pins each kind", () => {
     const pins: InteractionPins = createInteractionPins();
-    expect(INTERACTION_PIN_KINDS).toEqual(["editing", "dragging", "resizing", "composing", "menuOwners", "pendingFocus", "activePreview", "connecting", "conflict"]);
+    expect(INTERACTION_PIN_KINDS).toEqual(["activation", "editing", "dragging", "resizing", "composing", "menuOwners", "pendingFocus", "activePreview", "connecting", "conflict"]);
     expect(Object.keys(pins)).toEqual([...INTERACTION_PIN_KINDS]);
     for (const kind of INTERACTION_PIN_KINDS) {
       expect(pins[kind]).toBeInstanceOf(Set);
@@ -14,12 +14,12 @@ describe("interactionPins", () => {
     }
     expect(pins.conflict.has("card-conflict")).toBe(true);
     expect(pins.connecting.has("card-connecting")).toBe(true);
-    expect(pinCardIds(pins).size).toBe(9);
+    expect(pinCardIds(pins).size).toBe(10);
     // 同一张卡多个种类，并集去重。
     setInteractionPin(pins, "editing", "shared", true);
     setInteractionPin(pins, "conflict", "shared", true);
     const all = pinCardIds(pins);
-    expect(all.size).toBe(10);
+    expect(all.size).toBe(11);
     expect(all.has("shared")).toBe(true);
     expect(isInteractionPinCard(pins, "shared")).toBe(true);
   });

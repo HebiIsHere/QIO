@@ -5,6 +5,8 @@
  */
 
 export interface InteractionPins {
+  /** 轻量卡短期激活保护：指针按下 / 双击编辑交接期间临时保留完整挂载；不是编辑态。 */
+  activation: Set<string>;
   editing: Set<string>;
   dragging: Set<string>;
   resizing: Set<string>;
@@ -19,13 +21,14 @@ export interface InteractionPins {
 export type InteractionPinKind = keyof InteractionPins;
 
 export const INTERACTION_PIN_KINDS: readonly InteractionPinKind[] = [
-  "editing", "dragging", "resizing", "composing", "menuOwners",
+  "activation", "editing", "dragging", "resizing", "composing", "menuOwners",
   "pendingFocus", "activePreview", "connecting", "conflict",
 ];
 
 /** 每一类都是独立 Set，无共享引用。 */
 export function createInteractionPins(): InteractionPins {
   return {
+    activation: new Set<string>(),
     editing: new Set<string>(),
     dragging: new Set<string>(),
     resizing: new Set<string>(),

@@ -1498,6 +1498,8 @@ function onCardDoubleClick(event: MouseEvent): void {
   if (editing.value) return;
   // 文字卡与结果卡都把双击正文当作编辑入口；文件卡的正文不是文本编辑器。
   if (!isTextCard.value && !isReplyCard.value) return;
+  // R1：折叠卡沿用折叠态语义（只有标题；双击不得进入看不见的编辑态 / 留下 editing pin）。
+  if (props.card.folded) return;
   const target = event.target as HTMLElement | null;
   // 编辑面 / 链接行 / 格式入口是正文自己的双击：不能当成“进入编辑”的第二次入口。
   if (
@@ -1509,6 +1511,7 @@ function onCardDoubleClick(event: MouseEvent): void {
   }
   event.preventDefault();
   event.stopPropagation();
+  lastDoubleClickEditAt = Date.now();
   startEdit();
 }
 
@@ -1532,6 +1535,8 @@ defineExpose({
       void focusEditorAt(0);
       return;
     }
+    // R1：卡片自己的双击已处理时（例如事件又冒泡到画布补位），同一会话内不重复进入。
+    if (Date.now() - lastDoubleClickEditAt < DOUBLE_CLICK_EDIT_DEDUPE_MS) return;
     startEdit();
   },
 });
@@ -1673,6 +1678,10 @@ async function focusEditorAt(line: number): Promise<void> {
       : null);
   fallback?.focus();
 }
+
+/** R1：同一会话里同一张卡上一次由双击开启编辑的时间；画布层与卡片层若都到达只认一次。 */
+let lastDoubleClickEditAt = 0;
+const DOUBLE_CLICK_EDIT_DEDUPE_MS = 500;
 
 function startEdit() {
   editing.value = true;
