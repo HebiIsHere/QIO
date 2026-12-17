@@ -56,7 +56,7 @@ function editable(): HTMLElement | null { return wrapper!.find('[data-im="card-e
 async function realDoubleClick(x: number, y: number): Promise<void> {
   const targetOf = (): EventTarget => document.elementFromPoint?.(x, y) ?? viewport();
   for (let i = 0; i < 2; i += 1) {
-    const downTarget = (i === 0 ? viewport() : (wrapper!.find('article[data-im="card"]').exists && pointInCardElement(x, y) ? wrapper!.get('article[data-im="card"]').element : viewport()));
+    const downTarget = (i === 0 ? viewport() : (wrapper!.findAll('article[data-im="card"]').length > 0 && pointInCardElement(x, y) ? wrapper!.get('article[data-im="card"]').element : viewport()));
     downTarget.dispatchEvent(pointer('pointerdown', x, y));
     await nextTick();
     const upTarget = pointInCardElement(x, y) ? wrapper!.get('article[data-im="card"]').element : viewport();
@@ -168,7 +168,7 @@ describe('R1 轻量卡双击：空白新增保持，连续激活目标变化只�
     expect(cards()[1].kind).toBe('text');
     expect(store.board!.selection).toEqual([cards()[1].id]);
     expect(labels).toContain('双击空白处新建文字卡');
-    expect(wrapper!.get('[data-im="card-editor"]').exists()).toBe(true);
+    expect(wrapper!.find('[data-im="card-editor"]').exists()).toBe(true);
   });
 
   it('第一次按下升级后浏览器 dblclick 目标变成画布：RecentCardActivation 仍把双击交给原卡编辑，不误新增', async () => {
