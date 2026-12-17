@@ -82,7 +82,7 @@ async def wait_board_ready(page, timeout_ms=15000):
     deadline = time.time() + timeout_ms / 1000.0
     while time.time() < deadline:
         try:
-            ready = await page.evaluate("() => !!(document.querySelector('.board-viewport') && document.querySelector('canvas[data-im=\"board-lite-canvas\"]') && document.querySelector('.board-surface'))")
+            ready = await page.evaluate("() => { const vp=document.querySelector('.board-viewport'); const surf=document.querySelector('.board-surface'); const lite=document.querySelector('canvas[data-im=\"board-lite-canvas\"]'); const cards=document.querySelectorAll('article[data-im=\"card\"]').length; const painted=lite ? Number(lite.getAttribute('data-li-card-count') || 0) : 0; return !!(vp && surf && lite && (cards > 0 || painted > 0)); }")
             if ready:
                 return True
         except Exception:
@@ -102,7 +102,7 @@ async def scenario(pw, browser, dist: Path, outdir: Path, tag: str, name: str, s
                "startedAt": time.strftime("%Y-%m-%dT%H:%M:%S")}
         try:
             row["ready"] = await wait_board_ready(page)
-            await page.wait_for_timeout(700)
+            await page.wait_for_timeout(1600)
             if viewall:
                 await page.locator('[data-im="view-all"]').first.click(timeout=3000)
                 await page.wait_for_timeout(800)
