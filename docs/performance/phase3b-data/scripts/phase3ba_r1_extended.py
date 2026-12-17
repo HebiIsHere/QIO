@@ -32,7 +32,7 @@ def fixture(kind):
     if kind == 'link':
         cards = [base_card('c0001', 'text', 250, 350, 300, 180, 'link source'), base_card('c0002', 'text', 250, 50, 300, 180, 'link target')]
     if kind == 'cards500':
-        cards = [base_card('c%04d' % (i + 1), 'text', 20 + (i % 25) * 130, 20 + (i // 25) * 110, 100, 70, 'card %d' % (i + 1)) for i in range(500)]
+        cards = [base_card('c%04d' % (i + 1), 'text', 20 + (i % 25) * 120, 20 + (i // 25) * 80, 80, 50, 'card %d' % (i + 1)) for i in range(500)]
     return {'boardId': BOARD_ID, 'seq': 3, 'updatedAt': STAMP, 'cards': cards, 'groups': groups, 'links': links, 'selection': [], 'participationVersion': 1}
 
 async def run_one(pw, browser, dist, outdir, tag, name, scale):
@@ -56,9 +56,9 @@ async def run_one(pw, browser, dist, outdir, tag, name, scale):
                 p1 = screen(90 + 150, 120 + 110); p2 = screen(90 + 150, 120 + 110)
                 await page.mouse.click(p1[0], p1[1]); await page.wait_for_timeout(500)
                 row['afterClick'] = await page.evaluate(READ_JS)
-                # drag c0001 from its body by +80,+40 screen (world +320,+160 at 0.25) -> reorder in group
+                # drag c0001 from its body by +10,+10 screen (world +40,+40 at 0.25) -> stays in group, reorder
                 await page.mouse.move(p1[0], p1[1]); await page.mouse.down()
-                for i in range(1, 11): await page.mouse.move(p1[0] + i * 8, p1[1] + i * 4); await page.wait_for_timeout(16)
+                for i in range(1, 11): await page.mouse.move(p1[0] + i * 1, p1[1] + i * 1); await page.wait_for_timeout(16)
                 await page.mouse.up(); await page.wait_for_timeout(700)
             elif kind == 'resize':
                 p1 = screen(120 + 150, 130 + 110); await page.mouse.click(p1[0], p1[1]); await page.wait_for_timeout(600)
@@ -101,16 +101,19 @@ async def run_one(pw, browser, dist, outdir, tag, name, scale):
                 await page.keyboard.press('Escape'); await page.wait_for_timeout(200)
                 await page.mouse.up(); await page.wait_for_timeout(600)
             elif kind == 'scroll':
-                p1 = screen(120 + 150, 130 + 110); await page.mouse.move(p1[0], p1[1])
-                await page.mouse.wheel(0, 120); await page.wait_for_timeout(700)
+                p1 = screen(120 + 150, 130 + 110); await page.mouse.click(p1[0], p1[1]); await page.wait_for_timeout(500)
+                row['afterClick'] = await page.evaluate(READ_JS)
+                await page.mouse.move(p1[0], p1[1])
+                await page.mouse.wheel(0, 300); await page.wait_for_timeout(900)
                 row['afterWheelOut'] = await page.evaluate(READ_JS)
-                await page.mouse.wheel(0, -120); await page.wait_for_timeout(700)
+                await page.mouse.wheel(0, -300); await page.wait_for_timeout(900)
                 row['afterWheelIn'] = await page.evaluate(READ_JS)
             elif kind == 'cards500':
                 clicks = []; counts = []
                 for i in range(500):
-                    c = st.state['cards'][i]; sx, sy = screen(c['x'] + 50, c['y'] + 35)
+                    c = st.state['cards'][i]; sx, sy = screen(c['x'] + 40, c['y'] + 25)
                     await page.mouse.click(sx, sy)
+                    await page.wait_for_timeout(4)
                     if i in (0, 1, 2, 100, 250, 499):
                         await page.wait_for_timeout(160)
                         d = await page.evaluate(READ_JS)

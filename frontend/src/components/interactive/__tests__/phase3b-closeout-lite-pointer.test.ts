@@ -263,6 +263,80 @@ describe('R1 轻量卡片：25% 真实指针入口', () => {
     expect(surfaceTransform()).toContain('translate(200px, 110px) scale(0.25)');
   });
 
+  it('25% 点击文件卡 / 折叠卡：选中并显示真实工具栏，不进入编辑', async () => {
+    for (const card of [
+      mkCard('f0001', 120, 130, { kind: 'file', content: '', meta: { file: { name: '报告.pdf', attachmentId: 'att-pdf', size: 100 } } }),
+      mkCard('t0001', 120, 130, { folded: true, content: '折叠标题' }),
+    ]) {
+      wrapper?.unmount(); wrapper = null; document.body.innerHTML = ''; localStorage.clear();
+      setView(VIEW);
+      store.board = board([card]);
+      mountCanvas();
+      await flush();
+      const p = bodyPoint(card);
+      viewport().dispatchEvent(pointer('pointerdown', p.x, p.y));
+      window.dispatchEvent(pointer('pointerup', p.x, p.y));
+      await flush();
+      expect(store.board!.selection).toEqual([card.id]);
+      expect(domCardIds()).toEqual([card.id]);
+      expect(wrapper!.find('[data-im="card-toolbar"]').exists()).toBe(true);
+      expect(wrapper!.find('[data-im="card-editor"]').exists()).toBe(false);
+      expect(wrapper!.get('article[data-im="card"]').attributes('data-card-state')).not.toBe('editing');
+    }
+  });
+
+  it('25% 选中轻量卡后：真实工具栏 / 尺寸把手 / 连接点可用；拖 SE 把手提交一次尺寸', async () => {
+    const c1 = mkCard('c0001', 120, 130); const c2 = mkCard('c0002', 520, 130);
+    setView(VIEW);
+    store.board = board([c1, c2]);
+    mountCanvas();
+    await flush();
+    const p = bodyPoint(c1);
+    viewport().dispatchEvent(pointer('pointerdown', p.x, p.y));
+    window.dispatchEvent(pointer('pointerup', p.x, p.y));
+    await flush();
+    expect(wrapper!.find('[data-im="card-toolbar"]').exists()).toBe(true);
+    expect(wrapper!.findAll('[data-im="connect-point"]').length).toBe(4);
+    const handle = wrapper!.get('[data-resize-card-id="c0001"] [data-resize-handle="se"]');
+    const corner = screenOf(VIEW, 120 + 300, 130 + 200);
+    handle.element.dispatchEvent(pointer('pointerdown', corner.x, corner.y));
+    await nextTick();
+    document.dispatchEvent(pointer('pointermove', corner.x + 20, corner.y + 10));
+    await nextTick();
+    document.dispatchEvent(pointer('pointerup', corner.x + 20, corner.y + 10));
+    await flush();
+    const resized = store.board!.cards.find((card) => card.id === 'c0001')!;
+    expect(resized.w).toBeGreaterThan(300);
+    expect(resized.h).toBeGreaterThan(200);
+    expect(labels).toContain('调整卡片尺寸');
+    expect(store.board!.cards.find((card) => card.id === 'c0002')).toMatchObject({ x: 520, y: 130 });
+  });
+
+  it('25% 从选中轻量卡的连接点拖到另一张轻量卡：建立 1 条关系并打开关系编辑', async () => {
+    const c1 = mkCard('c0001', 120, 130); const c2 = mkCard('c0002', 520, 130);
+    setView(VIEW);
+    store.board = board([c1, c2]);
+    mountCanvas();
+    await flush();
+    const p = bodyPoint(c1);
+    viewport().dispatchEvent(pointer('pointerdown', p.x, p.y));
+    window.dispatchEvent(pointer('pointerup', p.x, p.y));
+    await flush();
+    const top = wrapper!.findAll('[data-im="connect-point"]').find((el) => el.attributes('data-side') === 'top')!;
+    const start = screenOf(VIEW, 120 + 150, 130);
+    const target = screenOf(VIEW, 520 + 150, 130 + 100);
+    top.element.dispatchEvent(pointer('pointerdown', start.x, start.y));
+    await nextTick();
+    window.dispatchEvent(pointer('pointermove', target.x, target.y));
+    await nextTick();
+    window.dispatchEvent(pointer('pointerup', target.x, target.y));
+    await flush();
+    expect(store.board!.links).toHaveLength(1);
+    expect(labels.some((label) => label.includes('新建关系'))).toBe(true);
+    expect(wrapper!.find('[data-im="link-meaning"]').exists()).toBe(true);
+    expect(store.board!.cards.map((card) => [card.id, card.x, card.y])).toEqual([['c0001', 120, 130], ['c0002', 520, 130]]);
+  });
+
   it('40% 与查看全部(<25%) 同样由轻量层命中：单击选中、拖动改卡不改画布', async () => {
     for (const view of [{ x: 200, y: 110, scale: 0.4 }, { x: 60, y: 90, scale: 0.16 }]) {
       wrapper?.unmount(); wrapper = null; document.body.innerHTML = ''; localStorage.clear();
