@@ -2685,15 +2685,6 @@ function onSurfacePointerDown(event: PointerEvent) {
       handleLiteCardPointerDown(event, hit);
       return;
     }
-    // 兜底：极少数事件排序下，画布收到的是完整卡所在一处的按下（正常浏览器应由 article /
-    // 卡片内交互控件直接接收并在那里提前返回）。同一坐标若命中已渲染卡片，则仍走同一条
-    // 选择 + 拖动入口，不能把它误当空白去平移 / 清空选择。不新增第二次事件，也不重复分发。
-    const worldPoint = boardPointOf(event);
-    const mountedId = Number.isFinite(worldPoint.x) && Number.isFinite(worldPoint.y) ? hitCardAt(worldPoint, null) : null;
-    if (mountedId) {
-      handleLiteCardPointerDown(event, { cardId: mountedId, region: "body", localX: 0, localY: 0 });
-      return;
-    }
   }
   // 没有命中轻量卡：这是空白处（或中键）的平移起手，旧的短期 activation / 连续激活记录到此结束。
   releaseActivation();

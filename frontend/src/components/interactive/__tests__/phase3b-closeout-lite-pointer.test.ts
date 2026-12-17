@@ -61,6 +61,18 @@ async function flush(times = 3): Promise<void> {
 }
 
 function viewport(): HTMLElement { return wrapper!.get('.board-viewport').element as HTMLElement; }
+/** 真实浏览器里完整卡片的 DOM 在画布之上：指针落在它上面时事件目标是 article，不是 viewport。 */
+function pointerTargetAt(x: number, y: number): HTMLElement {
+  const hit = wrapper!.findAll('article[data-im="card"]').find((el) => {
+    const html = el.element as HTMLElement;
+    const left = Number.parseFloat(html.style.left || 'NaN'); const top = Number.parseFloat(html.style.top || 'NaN');
+    const w = Number.parseFloat(html.style.width || 'NaN'); const h = Number.parseFloat(html.style.height || 'NaN');
+    if (![left, top, w, h].every(Number.isFinite)) return false;
+    const sx = VIEW.x + left * VIEW.scale; const sy = VIEW.y + top * VIEW.scale;
+    return x >= sx && x <= sx + w * VIEW.scale && y >= sy && y <= sy + h * VIEW.scale;
+  });
+  return (hit?.element as HTMLElement | undefined) ?? viewport();
+}
 function domCardIds(): string[] { return wrapper!.findAll('[data-im="card"]').map((el) => String(el.attributes('data-card-id'))); }
 function editableCount(): number { return wrapper!.findAll('[data-im="card-editor"], textarea').length; }
 function surfaceTransform(): string { return (wrapper!.get('.board-surface').element as HTMLElement).style.transform; }
@@ -163,8 +175,8 @@ describe('R1 轻量卡片：25% 真实指针入口', () => {
     await flush();
     expect(store.board!.selection).toEqual(['c0001', 'c0002']);
     expect(domCardIds(), '只有最后选中的工具栏所有者保持完整挂载').toEqual(['c0002']);
-    // Ctrl 再点 c0002 取消选择：所有者回到 c0001，c0002 回落轻量
-    viewport().dispatchEvent(pointer('pointerdown', p2.x, p2.y, { ctrlKey: true }));
+    // Ctrl 再点 c0002 取消选择：所有者回到 c0001，c0002 回落轻量（此时 c0002 是完整卡，事件目标是 article）
+    pointerTargetAt(p2.x, p2.y).dispatchEvent(pointer('pointerdown', p2.x, p2.y, { ctrlKey: true }));
     window.dispatchEvent(pointer('pointerup', p2.x, p2.y));
     await flush();
     expect(store.board!.selection).toEqual(['c0001']);

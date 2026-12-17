@@ -55,7 +55,9 @@ function viewport(): HTMLElement { return wrapper!.get('.board-viewport').elemen
 function mountedIds(): string[] { return wrapper!.findAll('[data-im="card"]').map((el) => String(el.attributes('data-card-id'))); }
 function clickCard(card: BoardCard, modifiers: Partial<MouseEventInit> = {}): void {
   const p = screenOf(card.x + card.w * 0.5, card.y + card.h * 0.55);
-  viewport().dispatchEvent(pointer('pointerdown', p.x, p.y, modifiers));
+  // 真实浏览器：完整卡 DOM 在画布之上，事件目标是 article；轻量卡才落到 viewport。
+  const article = wrapper!.findAll('article[data-im="card"]').find((el) => el.attributes('data-card-id') === card.id);
+  (article ? (article.element as HTMLElement) : viewport()).dispatchEvent(pointer('pointerdown', p.x, p.y, modifiers));
   window.dispatchEvent(pointer('pointerup', p.x, p.y, modifiers));
 }
 
@@ -134,8 +136,7 @@ describe('R1 pin 释放：普通点击不是编辑，不永久占据完整挂载
     expect(store.board!.selection).toEqual(['c0002', 'c0001']);
     expect(mountedIds()).toEqual(['c0001']);
     // 再次 Ctrl 点 c1 取消：c0001 不是工具栏所有者 → 立即释放其短期激活，回轻量层
-    viewport().dispatchEvent(pointer('pointerdown', p1.x, p1.y, { ctrlKey: true }));
-    window.dispatchEvent(pointer('pointerup', p1.x, p1.y, { ctrlKey: true }));
+    clickCard(c1, { ctrlKey: true });
     await flush(1);
     expect(store.board!.selection).toEqual(['c0002']);
     expect(mountedIds()).toEqual(['c0002']);
