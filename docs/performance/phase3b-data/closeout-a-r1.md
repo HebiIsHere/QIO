@@ -37,7 +37,7 @@
 - `T-lead/T-r1-browser.json` + `T-lead/screenshots/*.png`（36 张）+ `T-lead-r1-browser.log`：T 核心 12 场景 PASS。
 - `S2/S2-r1-browser.json` + `S2/screenshots/*.png` + `S2-r1-browser.log`：S 基线 12 场景红（25%/40% 单击/ctrl 无选中、拖动只平移、双击新增卡 3 张 + 2 PUT；100% 正常）。
 - `T-extended/T-r1-extended.json` + `T-extended/screenshots/*.png` + `T-extended.log`：扩展首轮（旧脚本）：resize 成功（364×264，1 PUT）、groups 成员拖动成功（移出组）、space 框选成功（800×270）、middle 平移成功（+32,+16）、escape 取消成功（无提交）、scroll 缩放成功；link 因脚本查 display:none 旧 connect-point 层未触发、cards500 因网格底部被输入栏遮挡最后 50 张未点到（脚本问题，已修，重跑待锁）。
-- `T-extended2/`：修正脚本后的扩展重跑（排队等锁，结果未出）。
+- `T-extended2/`：修正脚本后的扩展重跑未在锁窗口内执行（Agent E 自 11:50 持锁至 12:50；为避免干扰 T 冻结/性能采集，Agent A 已取消排队任务）。脚本已修正并提交，可在锁空闲时重跑：`py -3.12 docs/performance/phase3b-data/scripts/phase3ba_r1_extended.py --dist <T dist> --out <dir> --tag T --scenarios groups,resize,link,space,middle,escape,scroll,cards500`。
 
 ## 保护状态释放覆盖（实现 + 定向测试）
 
@@ -52,5 +52,5 @@
 ## 未验证 / 限制
 
 - 最新提交 `157b67c3` 尚未重新构建真实浏览器 dist；T-lead 证据对应 `a092bc65`（差异仅合成目标 fallback 与测试，真实浏览器路径不变）。
-- 扩展真实浏览器矩阵修正版（link 用 `data-im=card-anchor`、cards500 网格在可用区、scroll 0.4↔0.25、组内小位移）待锁重跑；未出结果前不标 PASS。
+- 扩展真实浏览器矩阵修正版（link 用 `data-im=card-anchor`、cards500 网格在可用区、scroll 0.4↔0.25、组内小位移）因 E 持锁未重跑；首轮部分结果与 jsdom 定向覆盖已记录，未出结果前不标 PASS。
 - B 基线、Tauri WebView2/Windows 桌面、正式性能采集、60 分钟耐久不在 Agent A 本轮执行范围。
