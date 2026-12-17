@@ -1,19 +1,19 @@
 {
-  "sourceCommit": "584a4f87ba860f410a5408b56c5c2339fa465bdd",
-  "frontendTree": "065a813a24567885da4fab925e6ac6598eb5154e",
-  "distTreeSha256": "b8dde18683d520684278ee0f6162055e403ec305a34e27b67b587e197659ebd7",
+  "sourceCommit": "89f66129c08367a5ff62e3e0a226d54547c47ce5",
+  "frontendTree": "0d2f81890af797ef21c1007e60d28a2f93e89b58",
+  "distTreeSha256": "e742af87c590f602b8a9fad49102b66f64fb8da5c8104077eb4715b87087d81d",
   "distTreeSha256Algorithm": "artifact_manifest.py: sha256 over sorted files of file_sha256 + two spaces + relative path joined by newline (same as historical a385fb1b for old candidate)",
-  "distTreeUnifiedSha256": "f5da7c5db1d04cefbd5d57199cdd956e26441d69830b5fbb10d8b5aeb18b4cd2",
+  "distTreeUnifiedSha256": "efec55a3abf4613f101763b81352b91d625c123a3bfc43bfcfa57bea04b25c9c",
   "distTreeUnifiedAlgorithm": "phase3b_f_core.tree_manifest: sha256 over sorted path + NUL + file sha256 + newline (same as historical 414f5592 for old candidate)",
-  "manifestFileSha256": "f75295f9e1b6d3453535d8bbbe3e0813d560bc676e09af1e1060bb9ddf5b0c15",
-  "tauriExeSha256": "fdc1582c9c39727829e567b43c529d1f7c0e4d24108498c318f0f07f8e44cfa2",
+  "manifestFileSha256": "60c80163e8ab3dc11c40da283cc77a0cf49614c0cdb4bcbb30af4d6c41974945",
+  "tauriExeSha256": "4b29ad436c17441ad868255693e2a08fcdce586f7620d5dcdac569e11e9ec4d5",
   "sidecarSha256": "d3bbe07ce6b0d23633cd5d43b31119f624b8ea236f5b712eb9014197f6298df5",
   "harnessSha256": "3e7fe7cda116b7d77eb753805da43f7dd5225fc4",
   "harnessSha256Note": "git tree object id of docs/performance/phase3b-data/scripts at T",
   "datasetSha256": "08e930d31781614e3282695a093eb93aa4d76f210c88f4aaf5467095ffa425c1",
   "datasetNote": "shared synthetic fixtures tree (tiny/square/wide/tall/large_photo png, sample.pdf, notes.txt)",
   "runtimeVersion": "QIO 0.3.8; Tauri Release; WebView2 159.0.4402.55; Python 3.11 runtime (sidecar); Edge 159.0.4402.55 for browser checks",
-  "generatedAt": "2026-12-17T12:19:31.980937+08:00",
+  "generatedAt": "2026-12-17T12:55:52.182707+08:00",
   "distFileCount": 429,
   "distBytes": 20114318,
   "tauriExeBytes": 24893952,
@@ -24,5 +24,7 @@
     "exeSha256": "f8928ddf3b069267e6382f259b2ad33e17970e17e19ccd76afc0ebfe8f427eed",
     "distTreeSha256": "a385fb1b9abebcf8f729301e746683a46d041edd5b2c321a10c042ee5b0ee3ac",
     "note": "first-round candidate, NOT final T"
-  }
+  },
+  "evidenceOnCommit": "584a4f87ba860f410a5408b56c5c2339fa465bdd",
+  "evidenceNote": "E T acceptance / A T-lead evidence collected on 584a4f87 or a092bc65; final T 89f66129 differs from 584a4f87 only by trailing-whitespace cleanup in BoardCanvas template attributes, README EOF blank line and E script trailing space; dist/exe rebuilt and desktop smoke re-run on final T."
 }

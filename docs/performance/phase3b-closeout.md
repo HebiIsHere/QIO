@@ -4,24 +4,26 @@
 
 ## 1. 版本与构建身份
 
+> 证据版本说明：E 的 T 验收与 A 的 T-lead 证据采集于 584a4f87 / a092bc65；最终 T 89f66129 相对 584a4f87 仅清理 BoardCanvas 模板属性行尾空格、README 末尾空行与 E 脚本行尾空格（无逻辑变化），dist/exe 已重建并在最终 T 上重跑桌面 clean smoke。E 的 T 列证据按 584a4f87 记录，未在 89f66129 上重跑全量 E 验收。
+
 | 标识 | 含义 | commit |
 | --- | --- | --- |
 | B | 第三阶段 B 开发前基线 | `940f95fd2779a7eab06fac6c712c61b68ed4c18a` |
 | S | 第三阶段 B 收尾修复前 | `50278e5b69d0ca56e035ae296d02fbb998797732` |
-| T | 本轮最终生产代码（冻结） | `584a4f87ba860f410a5408b56c5c2339fa465bdd` |
+| T | 本轮最终生产代码（冻结） | `89f66129c08367a5ff62e3e0a226d54547c47ce5` |
 
-- T 的 `frontend/src` tree：`065a813a24567885da4fab925e6ac6598eb5154e`。
-- T 的最终 HEAD（含后续文档提交）见交付报告；`git diff --stat 584a4f87 HEAD -- frontend/src backend/src` 必须为空。
+- T 的 `frontend/src` tree：`0d2f81890af797ef21c1007e60d28a2f93e89b58`。
+- T 的最终 HEAD（含后续文档提交）见交付报告；`git diff --stat 89f66129 HEAD -- frontend/src backend/src` 必须为空。
 - 构建身份完整字段见 `D:/qio-dev/QIO_Phase3B_Closeout/manifest/versions.json`（本地保留，仓库内摘要见 `docs/performance/phase3b-data/closeout/manifest/versions.json`）。
-- 最终 T dist：`D:/qio-dev/QIO_Phase3B_Closeout/build/T`，429 files / 20,114,318 bytes；`distTreeSha256`（artifact_manifest 公式）= `b8dde18683d520684278ee0f6162055e403ec305a34e27b67b587e197659ebd7`；统一树哈希（phase3b_f_core.tree_manifest 公式）= `f5da7c5db1d04cefbd5d57199cdd956e26441d69830b5fbb10d8b5aeb18b4cd2`；manifest 文件 SHA-256 = `f75295f9e1b6d3453535d8bbbe3e0813d560bc676e09af1e1060bb9ddf5b0c15`；index.html SHA-256 = `db260d66fa8c8c92ce998730b0fb0c5c9dbc44bf98c3a9636de732ab004d79d5`。
-- 最终 T Tauri Release exe：`D:/qio-dev/QIO_Phase3B_Closeout/build/native-T/qio-T.exe`，24,893,952 bytes，SHA-256 `fdc1582c9c39727829e567b43c529d1f7c0e4d24108498c318f0f07f8e44cfa2`；sidecar `qio-backend.exe` SHA-256 `d3bbe07ce6b0d23633cd5d43b31119f624b8ea236f5b712eb9014197f6298df5`（与历史运行时一致）。
+- 最终 T dist：`D:/qio-dev/QIO_Phase3B_Closeout/build/T`，429 files / 20,114,318 bytes；`distTreeSha256`（artifact_manifest 公式）= `e742af87c590f602b8a9fad49102b66f64fb8da5c8104077eb4715b87087d81d`；统一树哈希（phase3b_f_core.tree_manifest 公式）= `efec55a3abf4613f101763b81352b91d625c123a3bfc43bfcfa57bea04b25c9c`；manifest 文件 SHA-256 = `60c80163e8ab3dc11c40da283cc77a0cf49614c0cdb4bcbb30af4d6c41974945`；index.html SHA-256 = `9f84997ec8055263f8533ae412436bb0facf66ab3fdb953e249df1ee31f534b6`。
+- 最终 T Tauri Release exe：`D:/qio-dev/QIO_Phase3B_Closeout/build/native-T/qio-T.exe`，24,893,952 bytes，SHA-256 `4b29ad436c17441ad868255693e2a08fcdce586f7620d5dcdac569e11e9ec4d5`；sidecar `qio-backend.exe` SHA-256 `d3bbe07ce6b0d23633cd5d43b31119f624b8ea236f5b712eb9014197f6298df5`（与历史运行时一致）。
 - 历史候选 `d5cc6d19` 的 dist/exe（`a385fb1b…` / `f8928ddf…`）**不是**本轮最终 T；旧报告中的 `a385fb1b…` 是旧 manifest 内容摘要，`414f5592…` 是旧统一树哈希，二者算法不同，详见 `docs/performance/phase3b-data/closeout/regression/r6-evidence-summary.md`。
 
 ## 2. R1–R8 处理结果
 
 | 问题 | 修复前复现 | 实际修复 | 独立/实测复验 | 最终结论 |
 | --- | --- | --- | --- | --- |
-| R1 轻量交互 | S 真实浏览器：25%/40% 单击不选中、拖动变平移、双击新增卡并 2 次 PUT | `liteHitTest.ts` 索引候选命中；BoardCanvas 统一 pointerdown/dblclick 入口；`activation` 短期 pin；`RecentCardActivation`；工具栏 owner 保持完整；折叠卡命中按 60px 折叠行；移除会破坏既有 panTo/newcard 的合成目标 fallback | A T-lead 12/12（a092bc65）；最终 T 584a4f87 的 E T5 R1 10 档：click selDOM c0001、drag c1→(112,72) viewPanned=false saved 1/2 移动卡片、dblclick 原卡 editing 不新增（E probe 的 moved 布尔因期望 delta 口径为 false，实际坐标/保存已证明移动）；定向 16 files 191 tests 全绿 | PASS（核心矩阵）；扩展矩阵见边界 |
+| R1 轻量交互 | S 真实浏览器：25%/40% 单击不选中、拖动变平移、双击新增卡并 2 次 PUT | `liteHitTest.ts` 索引候选命中；BoardCanvas 统一 pointerdown/dblclick 入口；`activation` 短期 pin；`RecentCardActivation`；工具栏 owner 保持完整；折叠卡命中按 60px 折叠行；移除会破坏既有 panTo/newcard 的合成目标 fallback | A T-lead 12/12（a092bc65）；最终 T 89f66129 的 E T5 R1 10 档：click selDOM c0001、drag c1→(112,72) viewPanned=false saved 1/2 移动卡片、dblclick 原卡 editing 不新增（E probe 的 moved 布尔因期望 delta 口径为 false，实际坐标/保存已证明移动）；定向 16 files 191 tests 全绿 | PASS（核心矩阵）；扩展矩阵见边界 |
 | R2 阅读恢复 | S：350→0、100→0、mid→0、bottom→0；B 全部 0 误差 | `boardViewState` 分桶 + `useReadingScrollPosition`；BoardCard 稳定 `cardBodyEl`；CardInlinePreview 内层宿主；跨板身份守卫/清零复用宿主；不碰 `savePreviewPosition` | B 真实浏览器 T 15/15 pass（0/100/350/375/750、viewAll、crossBoard）；S 红证据；E 最终 T R2：0/100/350/1376/2752、pan、cross30、viewall 全部 delta=0（raw/e-r2/T-r2-results.json） | PASS（浏览器 Edge headless；Tauri 桌面未复测） |
 | R3 视觉裁剪 | S ≤44% 文件卡标题空白/仅纹理条；正文裁剪头部标题 | `CardVisualRegion` header/body/footer；`cardVisualModel` 分区与真实 footer；`cardPainter` 成对 save/restore 分层绘制；保留 14px 圆角/右下渐粗边框/选中/字体/图片 contain | B T 63 张真实截图 + 16 交接 + 4 连续帧；S 红对照；实际 read_image 读图；E 最终 T R3 16 帧 0 errors；titleprobe 0.25 文件卡真实 fillText 文件名；最终 T keyframes 见 `b-closeout-report.md` | PASS（Edge headless；25%/20% 标题为强纹理条，15%/10% 恢复真实标题文字） |
 | R4 测试失败 | S：renderPlan 2 failed/17 passed；e-composables worker OOM | 只读 Set 断言改显式 TypeError；gb 视口契约按 scale 0.6 世界宽 1500 修正为 size.w=540；dispose 清空契约；真实 div RO 目标；DPR 监听器每查询独立 + 快照分发 | 5 files 67 passed；e-composables 连续 3 次 8/8 无 OOM；详见 `closeout/regression/r4-test-modification-table.md` | PASS |
@@ -36,7 +38,7 @@
 - 全部 `phase3b-*.test.ts`：35 files / 376 tests passed（0 failed / 0 skipped / 无 worker 异常）。
 - 任务书 §18 既有定向文件：25 files / 376 tests passed。
 - Vite 生产构建：exit 0（`build/T`，429 files）。
-- Tauri Release 构建：`cargo build --release --features custom-protocol` exit 0，269.4s（日志 `build/tauri-T-closeout-build.log`）。
+- Tauri Release 构建：`cargo build --release --features custom-protocol` exit 0，162s（第二次增量重建；首次 269.4s）（日志 `build/tauri-T-closeout-build.log`）。
 - 未运行全量 Vitest/pytest、完整 CI、未手动触发 workflow、未改 `.github/workflows/`、未改后端业务/数据库/迁移/提示词/模型调用/记忆/话题/意图规则、未改依赖锁文件。
 - 已知 S 基线同样失败（非本轮引入）：`infinite-canvas-save-reopen.test.ts` 负坐标挂载 1 项、`irl-verify-panzoom-draft` 1 项、`fix025-connect-resize` 1 项 jsdom 用例；本轮最终定向文件清单中未包含这些失败项（见各 agent 报告边界）。
 

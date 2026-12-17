@@ -9,7 +9,7 @@
 ### P131 — 互动板视口裁剪、动态细节与大规模板面性能（2026-12-17）
 - **Status：** partial
 
-最后核对：2026-12-17（**0.3.8 第三阶段 B 收尾**：R1 轻量卡命中/拖动/双击/activation pin、R2 阅读位置恢复与跨板隔离、R3 标题分区绘制与轻量视觉连续性、R5 稳定索引/手势覆盖/有界缓存已集成；R4 只读集合/DPO 模拟监听器/生命周期测试与 R6 采集工具已修复。最终生产代码 T = 584a4f87ba860f410a5408b56c5c2339fa465bdd；定向回归 35 files / 376 tests 与既有 25 files / 376 tests 全绿，vue-tsc exit 0，Vite 与 Tauri Release 构建成功（exe SHA-256 fdc1582c…）。R7 Windows D0–D5 正式矩阵、R8 最终 T 60 分钟耐久、最终 T 正式性能矩阵未完成，如实标 NOT TESTED/PARTIAL；详见[收尾报告](performance/phase3b-closeout.md)。）
+最后核对：2026-12-17（**0.3.8 第三阶段 B 收尾**：R1 轻量卡命中/拖动/双击/activation pin、R2 阅读位置恢复与跨板隔离、R3 标题分区绘制与轻量视觉连续性、R5 稳定索引/手势覆盖/有界缓存已集成；R4 只读集合/DPO 模拟监听器/生命周期测试与 R6 采集工具已修复。最终生产代码 T = 89f66129c08367a5ff62e3e0a226d54547c47ce5；定向回归 35 files / 376 tests 与既有 25 files / 376 tests 全绿，vue-tsc exit 0，Vite 与 Tauri Release 构建成功（exe SHA-256 4b29ad43…）。R7 Windows D0–D5 正式矩阵、R8 最终 T 60 分钟耐久、最终 T 正式性能矩阵未完成，如实标 NOT TESTED/PARTIAL；详见[收尾报告](performance/phase3b-closeout.md)。）
 
 最后核对：2026-12-16（**0.3.8 第三阶段 A 最终补充验收**：完成 1,500 次后台加速重复操作（同一主文档、0 重载、0 重启、0 页面错误；H0–H3 GC 后旧对话页/星球画布/互动板/卡片残留均为 0），加速重复操作内存验收 PASS；完整 60 分钟连续耐久验收 DEFERRED，推迟至第三阶段 B 完成后执行。补齐真实 Tauri Release Windows D0–D3 矩阵（每版本每适用核心交互 10 个有效样本）、S1/S5 专项（每版本每场景 12 个有效样本）、S4 三前置条件缩放（每版本每条件 12 个有效样本；11.3% 退化未稳定复现）、资源采集与真实截图视觉验收；数据一致性独立复核通过。未修改生产代码，未运行全量测试，未触发 CI。详见[最终补充验收报告](performance/phase3a-final-acceptance.md)与[验收数据](performance/phase3a-data/final/README.md)。）
 
