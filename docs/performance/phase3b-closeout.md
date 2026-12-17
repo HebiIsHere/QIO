@@ -54,7 +54,7 @@
 - R7：最终 T 的 Windows Tauri Release + WebView2 D0–D5 正式矩阵（每场景 1 预热 + 10 有效 B/T 严格交替、多操作、CPU/GPU/内存/截图）未执行；仅完成最终 T Release 构建与哈希记录，以及一次最终 T clean smoke（ok=true、20/20、pageErrors 0、截图 SHA ed9251ac…）。
 - R8：最终 T 的 3–5 分钟耐久自检与 60 分钟后台连续耐久未执行；历史 S 3600s 数据因 dragCard 失败不能作为通过证据。
 - R5/R6：最终 T 的 fixed-visible 100/250/500/1000/2000、density、mixed、threshold 往返、S/T 重点复测未完成；只有 C 的诊断探针与历史 S/B 数据。
-- E 独立验收：B/S 红绿证据已落盘；最终 T 的 E R1 T5 10 档、R2（全部 delta=0）、R3（16 帧 0 errors + titleprobe）已落盘；随机差分 200 组与业务数据保护在收尾时仍在运行/部分完成，未把未完成项写成 PASS；E 报告中的 T 列以实际落盘为准。
+- E 独立验收：B/S 红绿证据已落盘；最终 T（584a4f87）的 E R1 T5 10 档、R2（全部 delta=0）、R3（16 帧 0 errors + titleprobe）、R4（4 files/47 tests）、§17.2 模块级独立差分 240/240 一致（浏览器版 8 组 smoke clean；浏览器版 200 组未完成）、§17.3 业务数据保护（8 步仅一次合法图片比例 PUT，其余无变化）已落盘；T 扩展操作矩阵仅部分（Ctrl/Shift 部分、文件/折叠/工具栏通过；组内拖动/尺寸/连线探针落点未命中未判定；空格框选/中键/Esc 等未跑）。E 报告中的 T 列以实际落盘为准，未完成项不写成 PASS。
 - A 扩展真实浏览器矩阵（组/工具栏/尺寸/连线/空格/中框/Esc/滚轮/500 卡）修正版因互斥锁窗口未重跑；jsdom 已覆盖文件/折叠卡点击、resize 把手、连接点建链；首轮旧脚本部分结果见 A 报告。
 - R3 边界：25%/20% 标题按原 `textDetail` 方向为强纹理条（非可读字形），15%/10% overview 恢复真实标题文字；连续帧为 4 帧采样非逐帧录屏；仅 Edge/Chromium headless，非 Tauri WebView2。
 - R2 边界：切回原板从顶部开始（Lead `setBoard` 清空临时状态设计），已验证不向另一板泄漏；未做 Tauri 桌面复测。
