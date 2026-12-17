@@ -61,6 +61,8 @@ export interface ReadingScrollController {
   beforeHostChange(previousHostKey?: string): void;
   /** Mark that a user gesture took over the host: pending restores must not run again. */
   userTookOver(): void;
+  /** Stop observing the current host (board switch / component reuse); forget dedupe state. */
+  resetHost(): void;
   /** Persist, detach every listener/observer and drop DOM references. */
   dispose(): void;
   /** Test/debug view of the current restore state. */
@@ -286,7 +288,16 @@ export function useReadingScrollPosition(options: UseReadingScrollPositionOption
     if (mounted) bindHost(mounted);
     const key = options.hostKey();
     const saved = memory.read(key);
-    if (saved === undefined) { restoring = false; return; }
+    if (saved === undefined) {
+      restoring = false;
+      // No saved position for this host/card/board yet: a fresh host is already at the top.
+      // If the DOM was reused from another card/board (same element, old scrollTop), reset it
+      // so one card's reading position can never leak into another.
+      if (mounted && finiteTop(mounted.scrollTop) > 0.5) {
+        try { mounted.scrollTop = 0; } catch { /* ignore */ }
+      }
+      return;
+    }
     expected = finiteTop(saved);
     applied = -1;
     restoring = true;
@@ -316,6 +327,15 @@ export function useReadingScrollPosition(options: UseReadingScrollPositionOption
     finishRestore();
   }
 
+  /** Drop the observed host (board switch / reuse): old DOM must not write into the new memory. */
+  function resetHost(): void {
+    finishRestore();
+    detachHost();
+    userOwned = false;
+    lastWriteTop = -1;
+    lastWriteKey = "";
+  }
+
   function dispose(): void {
     if (disposed) return;
     remember();
@@ -333,6 +353,7 @@ export function useReadingScrollPosition(options: UseReadingScrollPositionOption
     restore,
     cancelPending,
     beforeHostChange,
+    resetHost,
     userTookOver,
     dispose,
     state: () => ({ restoring, expected, applied, userOwned }),

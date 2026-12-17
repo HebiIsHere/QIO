@@ -182,6 +182,31 @@ describe("R2: BoardCard reading position wiring", () => {
     expect(state.get("card_read")?.readingScrollTop).toBe(350);
   });
 
+  it("switching to another board with the same card id never leaks the old reading position", async () => {
+    state.ensure("card_read").readingScrollTop = 100;
+    wrapper = mountCard();
+    await wrapper.vm.$nextTick();
+    const body = wrapper.get('[data-im="card-body"]');
+    const live = installMetrics(body.element as HTMLElement, { scrollHeight: 2400, clientHeight: 400 });
+    await settle(120);
+    expect(live.scrollTop).toBe(100);
+    // Real board switch: the same BoardCard instance is reused for the same card id, the
+    // board-scoped store resets for the other board, and the old .card-body DOM (scrollTop=100)
+    // is still the one mounted at the moment of the change.
+    const other = createBoardViewStateStore("board_other");
+    other.setBoard("board_other");
+    // Simulate the component reuse: props change before/with the store switch.
+    store.board = { ...emptyState("board_other"), cards: [textCard("card_read")] } as typeof store.board;
+    await wrapper.setProps({ boardId: "board_other", boardViewState: other });
+    await wrapper.vm.$nextTick();
+    await settle(140);
+    // The other board starts clean: no reading position inherited from the previous board.
+    expect(other.get("card_read")?.readingScrollTop ?? 0).toBe(0);
+    expect(live.scrollTop).toBe(0);
+    // The previous board store is untouched (its own 100 stays for when the user returns).
+    expect(state.get("card_read")?.readingScrollTop).toBe(100);
+  });
+
   it("reusing the component for another card keeps each card's own saved position", async () => {
     store.board = { ...store.board!, cards: [textCard("card_a"), textCard("card_b")] } as typeof store.board;
     state.ensure("card_a").readingScrollTop = 100;

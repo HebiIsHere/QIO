@@ -715,13 +715,23 @@ function closeImageDetail(): void {
  * board (+ card) that owns the board-scoped store. A card that was reused for another
  * board, or a deleted card that is unmounting, must never write into the wrong entry.
  */
+const readingStoreBoard = ref("");
+watch(
+  () => props.boardViewState,
+  (next) => {
+    const getter = next as ({ boardId?: () => string } & Record<string, unknown>) | undefined;
+    readingStoreBoard.value = getter && typeof getter.boardId === "function" ? String(getter.boardId() ?? "") : "";
+  },
+  { immediate: true },
+);
 function readingIdentityMatches(): boolean {
   const board = String(props.boardId ?? "");
   if (!board) return true; // standalone mount without board context (tests / previews)
+  // The passed board view state must belong to this board; a store that was just reset for
+  // another board (empty) must not receive writes from this card instance.
+  if (readingStoreBoard.value && readingStoreBoard.value !== board) return false;
   const storeBoard = String(store.boardId ?? "");
   if (storeBoard && storeBoard !== board) return false;
-  const state = props.boardViewState as ({ boardId?: () => string } & Record<string, unknown>) | undefined;
-  if (state && typeof state.boardId === "function" && state.boardId() !== board) return false;
   const current = store.board;
   if (current && Array.isArray(current.cards)) {
     return current.cards.some((item) => item.id === props.card.id && !item.deleted);
@@ -1358,16 +1368,25 @@ watch(
   (next, previous) => {
     const [cardId, boardId, state] = next;
     const [prevCardId, prevBoardId, prevState] = previous ?? [];
-    if (prevCardId !== undefined && (cardId !== prevCardId || boardId !== prevBoardId)) {
-      // The component is being reused for another card / board: capture the old host under
+    const previousKey = prevState === "reading" ? READING_HOST_BODY_READING : READING_HOST_BODY;
+    const boardChanged = prevBoardId !== undefined && boardId !== prevBoardId;
+    const cardChanged = prevCardId !== undefined && cardId !== prevCardId;
+    if (boardChanged) {
+      // Board isolation: the board-scoped store was reset for the new board. The OLD DOM host
+      // belongs to the previous board only — never capture it into the new board's entry for a
+      // card that happens to share the same id. Cancel the old restore and stop observing until
+      // the next board's card mounts and calls restore() again.
+      readingScroll.resetHost();
+    } else if (cardChanged) {
+      // Same board, component instance reused for another card: capture the old host under
       // its own key (still the old DOM) before the new card takes over.
-      readingScroll.beforeHostChange(prevState === "reading" ? READING_HOST_BODY_READING : READING_HOST_BODY);
+      readingScroll.beforeHostChange(previousKey);
     }
-    if (prevState !== undefined && prevState !== state) {
+    if (prevState !== undefined && prevState !== state && !boardChanged) {
       // Reading structure switching (normal <-> reading <-> editing): capture the old host
       // under the PREVIOUS structure key before the DOM changes, then restore the position
       // that belongs to the new structure.
-      readingScroll.beforeHostChange(prevState === "reading" ? READING_HOST_BODY_READING : READING_HOST_BODY);
+      readingScroll.beforeHostChange(previousKey);
     }
     if (state === "editing" || state === "folded" || state === "image-detail") return;
     void nextTick(() => readingScroll.restore());
