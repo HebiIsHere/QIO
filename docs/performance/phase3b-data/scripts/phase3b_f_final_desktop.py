@@ -396,7 +396,7 @@ def wait_view_ready(sess, expect_low=False):
 def discover_board_id(sess):
     page = sess.page
     entries = page.evaluate("() => performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/api/interactive/boards/')&&n.endsWith('/state'))")
-    ids = []; 
+    ids = [];
     for u in entries:
         m = re.search(r"/api/interactive/boards/([^/]+)/state", u)
         if m and m.group(1) not in ids: ids.append(m.group(1))
@@ -664,7 +664,7 @@ def run_w2_core(sess, bid, out, res):
     steps["enterBoard"] = {"view": v0, "domCards": ui_ready.get("domCards"), "lite": ui_ready.get("litePainted"), "stateCount": len(st_ready.get("cards", [])), "resetToFirstReadableMs": round((time.monotonic() - tm0) * 1000.0, 1), "settleAfterMountMs": 1500, "pageTiming": load_info, "note": "reset-to-board-ready includes deliberate outside-test settling (>=1.5s) and must not be called production mount; use separate timing deltas only"}
     assert ui_ready.get("boardVisible") and len(st_ready["cards"]) == 500, "W2 board or 500-card state missing"
     # Check real content kinds and rendered structures.
-    kinds = {}; 
+    kinds = {};
     for c in st_ready["cards"]: k = str(c.get("kind") or "text"); kinds[k] = kinds.get(k, 0) + 1
     markdown_cards = sum(1 for c in st_ready["cards"] if str(c.get("kind")) == "reply" and ("#" in str(c.get("content", "")) or "|" in str(c.get("content", "")) or ">" in str(c.get("content", ""))))
     images = page.evaluate(r"""() => {const imgs=[...document.querySelectorAll('article[data-im="card"] img[data-im="card-cover-img"]')]; const cs=[...document.querySelectorAll('[data-im="card-cover"][data-preview-state]')]; const isVisible=(el)=>{const r=el.getBoundingClientRect(); return r.width>1&&r.height>1&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth;}; return {coverImages:imgs.length, coversComplete:imgs.filter(i=>i.complete&&i.naturalWidth>0).length, coverDimensions:imgs.map(i=>({naturalWidth:i.naturalWidth,naturalHeight:i.naturalHeight,w:i.getBoundingClientRect().width,h:i.getBoundingClientRect().height})), readyCovers:cs.filter(e=>e.getAttribute('data-preview-state')==='ready'&&isVisible(e)).length, allPreviews:cs.map(e=>e.getAttribute('data-preview-state'))};}""")
