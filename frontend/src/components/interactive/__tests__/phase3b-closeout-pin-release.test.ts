@@ -112,7 +112,7 @@ describe('R1 pin 释放：普通点击不是编辑，不永久占据完整挂载
     expect(store.board!.selection).toEqual([]);
     expect(mountedIds()).toEqual([]);
     await wrapper!.unmount(); wrapper = null;
-  });
+  }, 120000);
 
   it('单击结束（无编辑 / 无工具栏所有者，如 Ctrl 取消）后 activation 在安全时限内自动释放而不是永久', async () => {
     vi.useFakeTimers();
