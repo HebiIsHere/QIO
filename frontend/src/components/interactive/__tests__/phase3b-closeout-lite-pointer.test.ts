@@ -273,7 +273,8 @@ describe('R1 轻量卡片：25% 真实指针入口', () => {
       store.board = board([card]);
       mountCanvas();
       await flush();
-      const p = bodyPoint(card);
+      // 折叠卡只显示 60px 高的标题行：点击真实可见的折叠区域，而不是折叠前的整卡中心。
+      const p = card.folded ? screenOf(VIEW, card.x + card.w * 0.5, card.y + 30) : bodyPoint(card);
       viewport().dispatchEvent(pointer('pointerdown', p.x, p.y));
       window.dispatchEvent(pointer('pointerup', p.x, p.y));
       await flush();
