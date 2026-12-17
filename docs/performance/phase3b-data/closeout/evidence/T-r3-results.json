@@ -1,0 +1,1341 @@
+{
+ "titles": {
+  "1.0": [
+   {
+    "id": "c0004",
+    "text": "年度独立验收报告-附件名称需要完整保留不被裁剪.pdf",
+    "x": 146.90625,
+    "y": 410.203125,
+    "w": 173.09375,
+    "h": 21.59375,
+    "scrollWidth": 389,
+    "clientWidth": 173,
+    "overflow": "hidden",
+    "textOverflow": "ellipsis",
+    "whiteSpace": "nowrap",
+    "state": "normal"
+   },
+   {
+    "id": "c0005",
+    "text": "2026_QIO_交互验收_截图文件名_非常长_abcdefghijklmnopqrstuvwxyz_0123456789.png",
+    "x": 533.46875,
+    "y": 590.203125,
+    "w": 162.53125,
+    "h": 21.59375,
+    "scrollWidth": 664,
+    "clientWidth": 163,
+    "overflow": "hidden",
+    "textOverflow": "ellipsis",
+    "whiteSpace": "nowrap",
+    "state": "normal"
+   }
+  ],
+  "0.6": [
+   {
+    "id": "c0004",
+    "text": "年度独立验收报告-附件名称需要完整保留不被裁剪.pdf",
+    "x": 99.34375,
+    "y": 285.3218994140625,
+    "w": 103.85626220703125,
+    "h": 12.95623779296875,
+    "scrollWidth": 389,
+    "clientWidth": 173,
+    "overflow": "hidden",
+    "textOverflow": "ellipsis",
+    "whiteSpace": "nowrap",
+    "state": "normal"
+   },
+   {
+    "id": "c0005",
+    "text": "2026_QIO_交互验收_截图文件名_非常长_abcdefghijklmnopqrstuvwxyz_0123456789.png",
+    "x": 331.28125,
+    "y": 393.3218994140625,
+    "w": 97.51876831054688,
+    "h": 12.95623779296875,
+    "scrollWidth": 664,
+    "clientWidth": 163,
+    "overflow": "hidden",
+    "textOverflow": "ellipsis",
+    "whiteSpace": "nowrap",
+    "state": "normal"
+   }
+  ],
+  "0.55": [
+   {
+    "id": "c0004",
+    "text": "年度独立验收报告-附件名称需要完整保留不被裁剪.pdf",
+    "x": 93.3984375,
+    "y": 269.71173095703125,
+    "w": 95.20156860351562,
+    "h": 11.876556396484375,
+    "scrollWidth": 389,
+    "clientWidth": 173,
+    "overflow": "hidden",
+    "textOverflow": "ellipsis",
+    "whiteSpace": "nowrap",
+    "state": "normal"
+   },
+   {
+    "id": "c0005",
+    "text": "2026_QIO_交互验收_截图文件名_非常长_abcdefghijklmnopqrstuvwxyz_0123456789.png",
+    "x": 306.0078125,
+    "y": 368.71173095703125,
+    "w": 89.39218139648438,
+    "h": 11.876556396484375,
+    "scrollWidth": 664,
+    "clientWidth": 163,
+    "overflow": "hidden",
+    "textOverflow": "ellipsis",
+    "whiteSpace": "nowrap",
+    "state": "normal"
+   }
+  ],
+  "0.5": [
+   {
+    "id": "c0004",
+    "text": "年度独立验收报告-附件名称需要完整保留不被裁剪.pdf",
+    "x": 87.453125,
+    "y": 254.1015625,
+    "w": 86.546875,
+    "h": 10.796875,
+    "scrollWidth": 389,
+    "clientWidth": 173,
+    "overflow": "hidden",
+    "textOverflow": "ellipsis",
+    "whiteSpace": "nowrap",
+    "state": "normal"
+   },
+   {
+    "id": "c0005",
+    "text": "2026_QIO_交互验收_截图文件名_非常长_abcdefghijklmnopqrstuvwxyz_0123456789.png",
+    "x": 280.734375,
+    "y": 344.1015625,
+    "w": 81.265625,
+    "h": 10.796875,
+    "scrollWidth": 664,
+    "clientWidth": 163,
+    "overflow": "hidden",
+    "textOverflow": "ellipsis",
+    "whiteSpace": "nowrap",
+    "state": "normal"
+   }
+  ],
+  "0.44": [],
+  "0.4": [],
+  "0.3": [],
+  "0.25": []
+ },
+ "frames": [
+  {
+   "spec": "1.5",
+   "measuredScale": 1.5,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.5
+   },
+   "domIds": [
+    "c0101",
+    "c0102",
+    "c0103",
+    "c0105",
+    "c0106",
+    "c0107",
+    "c0109",
+    "c0110",
+    "c0111",
+    "c0112"
+   ],
+   "lite": {
+    "nonzero": 0,
+    "opaque": 0,
+    "step": 4
+   },
+   "titles": {
+    "c0102": {
+     "text": "含标题文字卡",
+     "x": 650.3828125,
+     "y": 176.3046875,
+     "w": 190.6171875,
+     "h": 32.390625,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0105": {
+     "text": "列表与引用",
+     "x": 215.3828125,
+     "y": 476.3046875,
+     "w": 190.6171875,
+     "h": 32.390625,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0107": {
+     "text": "已关联图片卡-验收_图片完整文件名.png",
+     "x": 1221.203125,
+     "y": 491.3046875,
+     "w": 213.796875,
+     "h": 32.390625,
+     "scrollWidth": 290,
+     "clientWidth": 143,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0109": {
+     "text": "缺失文件卡-本地文件已经不存在.pdf",
+     "x": 161.359375,
+     "y": 866.3046875,
+     "w": 229.640625,
+     "h": 32.390625,
+     "scrollWidth": 261,
+     "clientWidth": 153,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    }
+   },
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-1p5.png",
+   "errors": []
+  },
+  {
+   "spec": "1.0",
+   "measuredScale": 1.0,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "domIds": [
+    "c0101",
+    "c0102",
+    "c0103",
+    "c0104",
+    "c0105",
+    "c0106",
+    "c0107",
+    "c0108",
+    "c0109",
+    "c0110",
+    "c0111",
+    "c0112",
+    "c0113"
+   ],
+   "lite": {
+    "nonzero": 0,
+    "opaque": 0,
+    "step": 4
+   },
+   "titles": {
+    "c0102": {
+     "text": "含标题文字卡",
+     "x": 442.921875,
+     "y": 150.203125,
+     "w": 127.078125,
+     "h": 21.59375,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0104": {
+     "text": "代码",
+     "x": 1099.46875,
+     "y": 150.203125,
+     "w": 100.53125,
+     "h": 21.59375,
+     "scrollWidth": 101,
+     "clientWidth": 101,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0105": {
+     "text": "列表与引用",
+     "x": 152.921875,
+     "y": 350.203125,
+     "w": 127.078125,
+     "h": 21.59375,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0107": {
+     "text": "已关联图片卡-验收_图片完整文件名.png",
+     "x": 823.46875,
+     "y": 360.203125,
+     "w": 142.53125,
+     "h": 21.59375,
+     "scrollWidth": 290,
+     "clientWidth": 143,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0108": {
+     "text": "未关联文件卡-长文件名用于检查.txt",
+     "x": 1076,
+     "y": 336.203125,
+     "w": 112,
+     "h": 21.59375,
+     "scrollWidth": 256,
+     "clientWidth": 112,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0109": {
+     "text": "缺失文件卡-本地文件已经不存在.pdf",
+     "x": 116.90625,
+     "y": 610.203125,
+     "w": 153.09375,
+     "h": 21.59375,
+     "scrollWidth": 261,
+     "clientWidth": 153,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    }
+   },
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-1p0.png",
+   "errors": []
+  },
+  {
+   "spec": "0.75",
+   "measuredScale": 0.75,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.75
+   },
+   "domIds": [
+    "c0101",
+    "c0102",
+    "c0103",
+    "c0104",
+    "c0105",
+    "c0106",
+    "c0107",
+    "c0108",
+    "c0109",
+    "c0110",
+    "c0111",
+    "c0112",
+    "c0113"
+   ],
+   "lite": {
+    "nonzero": 0,
+    "opaque": 0,
+    "step": 4
+   },
+   "titles": {
+    "c0102": {
+     "text": "含标题文字卡",
+     "x": 339.19140625,
+     "y": 137.15234375,
+     "w": 95.30859375,
+     "h": 16.1953125,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0104": {
+     "text": "代码",
+     "x": 831.6015625,
+     "y": 137.15234375,
+     "w": 75.3984375,
+     "h": 16.1953125,
+     "scrollWidth": 101,
+     "clientWidth": 101,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0105": {
+     "text": "列表与引用",
+     "x": 121.69140625,
+     "y": 287.15234375,
+     "w": 95.30859375,
+     "h": 16.1953125,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0107": {
+     "text": "已关联图片卡-验收_图片完整文件名.png",
+     "x": 624.6015625,
+     "y": 294.65234375,
+     "w": 106.8984375,
+     "h": 16.1953125,
+     "scrollWidth": 290,
+     "clientWidth": 143,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0108": {
+     "text": "未关联文件卡-长文件名用于检查.txt",
+     "x": 814,
+     "y": 276.65234375,
+     "w": 84,
+     "h": 16.1953125,
+     "scrollWidth": 256,
+     "clientWidth": 112,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0109": {
+     "text": "缺失文件卡-本地文件已经不存在.pdf",
+     "x": 94.6796875,
+     "y": 482.15234375,
+     "w": 114.8203125,
+     "h": 16.1953125,
+     "scrollWidth": 261,
+     "clientWidth": 153,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    }
+   },
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-0p75.png",
+   "errors": []
+  },
+  {
+   "spec": "0.6",
+   "measuredScale": 0.6,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.6
+   },
+   "domIds": [
+    "c0101",
+    "c0102",
+    "c0103",
+    "c0104",
+    "c0105",
+    "c0106",
+    "c0107",
+    "c0108",
+    "c0109",
+    "c0110",
+    "c0111",
+    "c0112",
+    "c0113"
+   ],
+   "lite": {
+    "nonzero": 0,
+    "opaque": 0,
+    "step": 4
+   },
+   "titles": {
+    "c0102": {
+     "text": "含标题文字卡",
+     "x": 276.953125,
+     "y": 129.32186889648438,
+     "w": 76.24688720703125,
+     "h": 12.956253051757812,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0104": {
+     "text": "代码",
+     "x": 670.8812866210938,
+     "y": 129.32186889648438,
+     "w": 60.3187255859375,
+     "h": 12.956253051757812,
+     "scrollWidth": 101,
+     "clientWidth": 101,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0105": {
+     "text": "列表与引用",
+     "x": 102.953125,
+     "y": 249.32188415527344,
+     "w": 76.24688720703125,
+     "h": 12.956253051757812,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0107": {
+     "text": "已关联图片卡-验收_图片完整文件名.png",
+     "x": 505.2812805175781,
+     "y": 255.32188415527344,
+     "w": 85.51876831054688,
+     "h": 12.956253051757812,
+     "scrollWidth": 290,
+     "clientWidth": 143,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0108": {
+     "text": "未关联文件卡-长文件名用于检查.txt",
+     "x": 656.800048828125,
+     "y": 240.921875,
+     "w": 67.199951171875,
+     "h": 12.956253051757812,
+     "scrollWidth": 256,
+     "clientWidth": 112,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0109": {
+     "text": "缺失文件卡-本地文件已经不存在.pdf",
+     "x": 81.34375,
+     "y": 405.3218994140625,
+     "w": 91.85626220703125,
+     "h": 12.95623779296875,
+     "scrollWidth": 261,
+     "clientWidth": 153,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    }
+   },
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-0p6.png",
+   "errors": []
+  },
+  {
+   "spec": "0.55",
+   "measuredScale": 0.55,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.55
+   },
+   "domIds": [
+    "c0101",
+    "c0102",
+    "c0103",
+    "c0104",
+    "c0105",
+    "c0106",
+    "c0107",
+    "c0108",
+    "c0109",
+    "c0110",
+    "c0111",
+    "c0112",
+    "c0113"
+   ],
+   "lite": {
+    "nonzero": 0,
+    "opaque": 0,
+    "step": 4
+   },
+   "titles": {
+    "c0102": {
+     "text": "含标题文字卡",
+     "x": 256.20703125,
+     "y": 126.71171569824219,
+     "w": 69.89297485351562,
+     "h": 11.876571655273438,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0104": {
+     "text": "代码",
+     "x": 617.3078002929688,
+     "y": 126.71171569824219,
+     "w": 55.292236328125,
+     "h": 11.876571655273438,
+     "scrollWidth": 101,
+     "clientWidth": 101,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0105": {
+     "text": "列表与引用",
+     "x": 96.70703125,
+     "y": 236.7117156982422,
+     "w": 69.89297485351562,
+     "h": 11.876571655273438,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0107": {
+     "text": "已关联图片卡-验收_图片完整文件名.png",
+     "x": 465.5078125,
+     "y": 242.2117156982422,
+     "w": 78.3922119140625,
+     "h": 11.876571655273438,
+     "scrollWidth": 290,
+     "clientWidth": 143,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0108": {
+     "text": "未关联文件卡-长文件名用于检查.txt",
+     "x": 604.4000244140625,
+     "y": 229.01171875,
+     "w": 61.5999755859375,
+     "h": 11.876571655273438,
+     "scrollWidth": 256,
+     "clientWidth": 112,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0109": {
+     "text": "缺失文件卡-本地文件已经不存在.pdf",
+     "x": 76.8984375,
+     "y": 379.71173095703125,
+     "w": 84.20156860351562,
+     "h": 11.876556396484375,
+     "scrollWidth": 261,
+     "clientWidth": 153,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    }
+   },
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-0p55.png",
+   "errors": []
+  },
+  {
+   "spec": "0.5",
+   "measuredScale": 0.5,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.5
+   },
+   "domIds": [
+    "c0101",
+    "c0102",
+    "c0103",
+    "c0104",
+    "c0105",
+    "c0106",
+    "c0107",
+    "c0108",
+    "c0109",
+    "c0110",
+    "c0111",
+    "c0112",
+    "c0113"
+   ],
+   "lite": {
+    "nonzero": 0,
+    "opaque": 0,
+    "step": 4
+   },
+   "titles": {
+    "c0102": {
+     "text": "含标题文字卡",
+     "x": 235.4609375,
+     "y": 124.1015625,
+     "w": 63.5390625,
+     "h": 10.796875,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0104": {
+     "text": "代码",
+     "x": 563.734375,
+     "y": 124.1015625,
+     "w": 50.265625,
+     "h": 10.796875,
+     "scrollWidth": 101,
+     "clientWidth": 101,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0105": {
+     "text": "列表与引用",
+     "x": 90.4609375,
+     "y": 224.1015625,
+     "w": 63.5390625,
+     "h": 10.796875,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0107": {
+     "text": "已关联图片卡-验收_图片完整文件名.png",
+     "x": 425.734375,
+     "y": 229.1015625,
+     "w": 71.265625,
+     "h": 10.796875,
+     "scrollWidth": 290,
+     "clientWidth": 143,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0108": {
+     "text": "未关联文件卡-长文件名用于检查.txt",
+     "x": 552,
+     "y": 217.1015625,
+     "w": 56,
+     "h": 10.796875,
+     "scrollWidth": 256,
+     "clientWidth": 112,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0109": {
+     "text": "缺失文件卡-本地文件已经不存在.pdf",
+     "x": 72.453125,
+     "y": 354.1015625,
+     "w": 76.546875,
+     "h": 10.796875,
+     "scrollWidth": 261,
+     "clientWidth": 153,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    }
+   },
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-0p5.png",
+   "errors": []
+  },
+  {
+   "spec": "0.45",
+   "measuredScale": 0.45,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.45
+   },
+   "domIds": [
+    "c0101",
+    "c0102",
+    "c0103",
+    "c0104",
+    "c0105",
+    "c0106",
+    "c0107",
+    "c0108",
+    "c0109",
+    "c0110",
+    "c0111",
+    "c0112",
+    "c0113"
+   ],
+   "lite": {
+    "nonzero": 0,
+    "opaque": 0,
+    "step": 4
+   },
+   "titles": {
+    "c0102": {
+     "text": "含标题文字卡",
+     "x": 214.71484375,
+     "y": 121.49140930175781,
+     "w": 57.185150146484375,
+     "h": 9.717178344726562,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0104": {
+     "text": "代码",
+     "x": 510.1609191894531,
+     "y": 121.49140930175781,
+     "w": 45.239044189453125,
+     "h": 9.717178344726562,
+     "scrollWidth": 101,
+     "clientWidth": 101,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0105": {
+     "text": "列表与引用",
+     "x": 84.21484375,
+     "y": 211.49139404296875,
+     "w": 57.185150146484375,
+     "h": 9.717193603515625,
+     "scrollWidth": 127,
+     "clientWidth": 127,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0107": {
+     "text": "已关联图片卡-验收_图片完整文件名.png",
+     "x": 385.9609375,
+     "y": 215.99139404296875,
+     "w": 64.1390380859375,
+     "h": 9.717193603515625,
+     "scrollWidth": 290,
+     "clientWidth": 143,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0108": {
+     "text": "未关联文件卡-长文件名用于检查.txt",
+     "x": 499.5999755859375,
+     "y": 205.19140625,
+     "w": 50.4000244140625,
+     "h": 9.717193603515625,
+     "scrollWidth": 256,
+     "clientWidth": 112,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "c0109": {
+     "text": "缺失文件卡-本地文件已经不存在.pdf",
+     "x": 68.0078125,
+     "y": 328.49139404296875,
+     "w": 68.89218139648438,
+     "h": 9.717193603515625,
+     "scrollWidth": 261,
+     "clientWidth": 153,
+     "overflow": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    }
+   },
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-0p45.png",
+   "errors": []
+  },
+  {
+   "spec": "0.44",
+   "measuredScale": 0.44,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.44
+   },
+   "domIds": [
+    "c0111"
+   ],
+   "lite": {
+    "nonzero": 6930,
+    "opaque": 6789,
+    "step": 4
+   },
+   "titles": {},
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-0p44.png",
+   "errors": []
+  },
+  {
+   "spec": "0.4",
+   "measuredScale": 0.4,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.4
+   },
+   "domIds": [
+    "c0111"
+   ],
+   "lite": {
+    "nonzero": 5739,
+    "opaque": 5691,
+    "step": 4
+   },
+   "titles": {},
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-0p4.png",
+   "errors": []
+  },
+  {
+   "spec": "0.35",
+   "measuredScale": 0.35,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.35
+   },
+   "domIds": [
+    "c0111"
+   ],
+   "lite": {
+    "nonzero": 4486,
+    "opaque": 4394,
+    "step": 4
+   },
+   "titles": {},
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-0p35.png",
+   "errors": []
+  },
+  {
+   "spec": "0.3",
+   "measuredScale": 0.3,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.3
+   },
+   "domIds": [
+    "c0111"
+   ],
+   "lite": {
+    "nonzero": 3317,
+    "opaque": 3283,
+    "step": 4
+   },
+   "titles": {},
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-0p3.png",
+   "errors": []
+  },
+  {
+   "spec": "0.25",
+   "measuredScale": 0.25,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.25
+   },
+   "domIds": [
+    "c0111"
+   ],
+   "lite": {
+    "nonzero": 2302,
+    "opaque": 2199,
+    "step": 4
+   },
+   "titles": {},
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-0p25.png",
+   "errors": []
+  },
+  {
+   "spec": "0.2",
+   "measuredScale": 0.2,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.2
+   },
+   "domIds": [
+    "c0111"
+   ],
+   "lite": {
+    "nonzero": 1451,
+    "opaque": 1435,
+    "step": 4
+   },
+   "titles": {},
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-0p2.png",
+   "errors": []
+  },
+  {
+   "spec": "0.15",
+   "measuredScale": 0.15,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.15
+   },
+   "domIds": [
+    "c0111"
+   ],
+   "lite": {
+    "nonzero": 835,
+    "opaque": 801,
+    "step": 4
+   },
+   "titles": {},
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-0p15.png",
+   "errors": []
+  },
+  {
+   "spec": "0.1",
+   "measuredScale": 0.1,
+   "view": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.1
+   },
+   "domIds": [
+    "c0111"
+   ],
+   "lite": {
+    "nonzero": 373,
+    "opaque": 366,
+    "step": 4
+   },
+   "titles": {},
+   "groups": [
+    "vg1"
+   ],
+   "links": [
+    "vl1",
+    "vl2"
+   ],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-0p1.png",
+   "errors": []
+  },
+  {
+   "spec": "viewall",
+   "measuredScale": 0.17461,
+   "view": {
+    "x": 130.062,
+    "y": 37.5231,
+    "scale": 0.174615
+   },
+   "domIds": [],
+   "lite": {
+    "nonzero": 937,
+    "opaque": 855,
+    "step": 4
+   },
+   "titles": {},
+   "groups": [],
+   "links": [],
+   "shot": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\e-r3\\T-vis-viewall.png",
+   "errors": []
+  }
+ ],
+ "cards100": [
+  {
+   "id": "c0101",
+   "state": "normal",
+   "rect": [
+    68,
+    138,
+    260,
+    160
+   ],
+   "title": null,
+   "titleBox": null,
+   "img": null,
+   "text": "文字注释\n✓\n纳入提交\n\n普通文字卡：没有显式标题，直接显示正文内容，用于连续缩放观察。"
+  },
+  {
+   "id": "c0102",
+   "state": "normal",
+   "rect": [
+    358,
+    138,
+    300,
+    170
+   ],
+   "title": "含标题文字卡",
+   "titleBox": [
+    127.078125,
+    127,
+    127
+   ],
+   "img": null,
+   "text": "文字注释\n含标题文字卡\n✓\n纳入提交\n含标题文字卡\n\n这是含标题文字卡的正文，用于检查标题层级与裁剪。"
+  },
+  {
+   "id": "c0103",
+   "state": "normal",
+   "rect": [
+    688,
+    138,
+    320,
+    190
+   ],
+   "title": null,
+   "titleBox": null,
+   "img": null,
+   "text": "文字注释\n✓\n纳入提交\n\n长正文：这是一段很长的正文内容，用于检查阅读态与正文滚动。这是一段很长的正文内容，用于检查阅读态与正文滚动。这是一段很长的正文内容，用于检查阅读态与正文滚动。这是一段很长的正文内容，用于检查阅读态与正文滚动。这是一段很长的正文内容，用于检查阅读态与正文滚"
+  },
+  {
+   "id": "c0104",
+   "state": "normal",
+   "rect": [
+    1038,
+    138,
+    250,
+    170
+   ],
+   "title": "代码",
+   "titleBox": [
+    100.53125,
+    101,
+    101
+   ],
+   "img": null,
+   "text": "代码\n代码\n纳入提交\n\n旧卡片，尚未迁移：代码卡将在下次加载板面时并入统一文字卡；现在不进入提交载荷。\n\nfunction greet(name) {\n  return `hello ${name}`;\n}\nconsole.log(greet(\"qio\"));"
+  },
+  {
+   "id": "c0105",
+   "state": "normal",
+   "rect": [
+    68,
+    338,
+    300,
+    210
+   ],
+   "title": "列表与引用",
+   "titleBox": [
+    127.078125,
+    127,
+    127
+   ],
+   "img": null,
+   "text": "文字注释\n列表与引用\n✓\n纳入提交\n列表与引用\n\n普通段落：用于检查标题、正文、加粗与布局。\n\n二级标题\n•\n列表项甲\n•\n列表项乙\n引用一句话：信息必须完整。\n•\n列表项甲\n•\n列表项乙\n引用一句话：信息必须完整。"
+  },
+  {
+   "id": "c0106",
+   "state": "normal",
+   "rect": [
+    398,
+    338,
+    330,
+    260
+   ],
+   "title": null,
+   "titleBox": null,
+   "img": null,
+   "text": "QIO 结果\n✓\n纳入提交\n验收主标题\n\n普通段落：用于检查标题、正文、加粗与布局。\n\n二级标题\n列表项甲\n列表项乙\n\n引用一句话：信息必须完整。\n\n复制\ndef greet(name):\n    return f\"hello {name}\"\n\n示例链接"
+  },
+  {
+   "id": "c0107",
+   "state": "normal",
+   "rect": [
+    758,
+    348,
+    300,
+    225
+   ],
+   "title": "已关联图片卡-验收_图片完整文件名.png",
+   "titleBox": [
+    142.53125,
+    290,
+    143
+   ],
+   "img": {
+    "complete": true,
+    "nw": 160,
+    "nh": 120,
+    "rect": [
+     758,
+     348,
+     300,
+     225
+    ]
+   },
+   "text": "查看原图\n图片\n已关联图片卡-验收_图片完整文件名.png\n✓\n纳入提交"
+  },
+  {
+   "id": "c0108",
+   "state": "normal",
+   "rect": [
+    1068,
+    328,
+    200,
+    190
+   ],
+   "title": "未关联文件卡-长文件名用于检查.txt",
+   "titleBox": [
+    112,
+    256,
+    112
+   ],
+   "img": null,
+   "text": "未关联文件卡-长文件名用于检查.txt\n✓\n纳入提交\n\n文本\n未关联文件卡-长文件名用于检查.txt\n\n工作区材料\n预览\n材料详情（路径 / 来源 / 引用）\n\n服务端事实暂时取不到（上方信息来自卡片记录，不是最新核对结果）\n\n读取附件情况失败：Cannot read prope"
+  },
+  {
+   "id": "c0109",
+   "state": "normal",
+   "rect": [
+    58,
+    598,
+    300,
+    170
+   ],
+   "title": "缺失文件卡-本地文件已经不存在.pdf",
+   "titleBox": [
+    153.09375,
+    261,
+    153
+   ],
+   "img": null,
+   "text": "PDF\n缺失文件卡-本地文件已经不存在.pdf\n✓\n纳入提交\n\nPDF\n缺失文件卡-本地文件已经不存在.pdf\n\n工作区材料\n预览\n材料详情（路径 / 来源 / 引用）\n\n服务端事实暂时取不到（上方信息来自卡片记录，不是最新核对结果）\n\n读取附件情况失败：Cannot read "
+  },
+  {
+   "id": "c0110",
+   "state": "normal",
+   "rect": [
+    388,
+    628,
+    260,
+    140
+   ],
+   "title": null,
+   "titleBox": null,
+   "img": null,
+   "text": "文字注释\n✓\n纳入提交\n\n折叠卡片的标题行正文——应只显示折叠行。"
+  },
+  {
+   "id": "c0111",
+   "state": "normal",
+   "rect": [
+    678,
+    628,
+    260,
+    150
+   ],
+   "title": null,
+   "titleBox": null,
+   "img": null,
+   "text": "文字注释\n✓\n纳入提交\n\n已选中的卡片正文：检查 accent 高亮与边框。"
+  },
+  {
+   "id": "c0112",
+   "state": "normal",
+   "rect": [
+    988,
+    618,
+    200,
+    120
+   ],
+   "title": null,
+   "titleBox": null,
+   "img": null,
+   "text": "✓\n纳入提交\n\n有序组内第一张。"
+  },
+  {
+   "id": "c0113",
+   "state": "normal",
+   "rect": [
+    988,
+    758,
+    200,
+    120
+   ],
+   "title": null,
+   "titleBox": null,
+   "img": null,
+   "text": "✓\n纳入提交\n\n有序组内第二张。"
+  }
+ ],
+ "errors": []
+}

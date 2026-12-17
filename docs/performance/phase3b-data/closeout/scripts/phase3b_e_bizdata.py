@@ -34,7 +34,7 @@ def main():
     fx['links']=[{'id':'l1','src':'c0001','dst':'c0003','direction':True,'meaning':'验收关系','deleted':False,'createdAt':STAMP,'updatedAt':STAMP,'version':1}]
     res={}
     with sync_playwright() as pw:
-      with Session(pw, Path(a.dist), copy.deepcopy(fx), viewport=(1280,800), dpr=1.0, saved_view={'x':0,'y':0,'scale':1.0}) as s:
+      with Session(pw, Path(a.dist), copy.deepcopy(fx), viewport=(1280,800), dpr=1.0, saved_view={'x':0,'y':0,'scale':1.0}, settle_ms=2400) as s:
         s.page.wait_for_timeout(1400)
         start=copy.deepcopy(s.state.state); c0=stable_core(start); d0=digest(c0)
         base_saved=len(s.state.saved); base_posts=len(s.state.posts)

@@ -230,13 +230,14 @@ def expected_frame(raw_cards, view, vp, dpr=1.0, selected=None, hidden_cards=Non
 
 # ---------------- Playwright session ----------------
 class Session:
-    def __init__(self, pw, dist, fixture, viewport=(1280, 800), dpr=1.0, saved_view=None, board_id=None, settle_ms=900):
+    def __init__(self, pw, dist, fixture, viewport=(1280, 800), dpr=1.0, saved_view=None, board_id=None, settle_ms=900, extra_init=""):
         self.pw = pw
         self.dist = Path(dist); self.fixture = fixture
         self.viewport = viewport; self.dpr = dpr
         self.saved_view = saved_view
         self.board_id = board_id or fixture.get("boardId", BOARD_ID)
         self.settle_ms = settle_ms
+        self.extra_init = extra_init
         self.errors = []; self.console = []
     def __enter__(self):
         self.browser = self.pw.chromium.launch(executable_path=EDGE, headless=True, args=["--no-first-run", "--disable-dev-shm-usage"])
@@ -247,6 +248,8 @@ class Session:
         self.page.on("console", lambda m: self.console.append("console:" + m.text[:300]) if m.type == "error" else None)
         # Route all API origins to isolated fixture server (same origin); deterministic local only
         self.page.add_init_script(self._init_js())
+        if self.extra_init:
+            self.page.add_init_script(self.extra_init)
         self.page.goto(self.server.url + "/#/interactive", wait_until="domcontentloaded", timeout=30000)
         self.page.wait_for_function("() => !!document.querySelector('.board-viewport')", timeout=20000)
         # Wait until the board is actually loaded: full DOM cards mounted OR lite canvas painted (low scale).

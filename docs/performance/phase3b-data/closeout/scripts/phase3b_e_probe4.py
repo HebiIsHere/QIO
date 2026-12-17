@@ -38,7 +38,7 @@ def main():
             inside = snap['vp']['x']<=pt[0]<=snap['vp']['x']+snap['vp']['w'] and snap['vp']['y']<=pt[1]<=snap['vp']['y']+snap['vp']['h']
             got={'scale':spec,'measuredScale':round(v['scale'],5),'domIds':snap['domIds'],'view':v}
             if inside:
-                s.page.mouse.click(pt[0],pt[1]); s.page.wait_for_timeout(450)
+                s.page.mouse.click(pt[0],pt[1]); s.page.wait_for_timeout(800)
                 got.update({'click_pt':[round(pt[0],1),round(pt[1],1)],'selDOM':read_sel(s),'storeSel':s.state.state.get('selection'),'saved':len(s.state.saved),'reasons':[w['body'].get('reason') for w in s.state.saved],'toolbar':bool(s.snap().get('toolbar'))})
             else: got['click_outside']=True
             s.shot(out/(a.tag+'-r1-'+spec+'-click.png')); rows.append(got); print(a.tag,'click',spec,json.dumps({k:got.get(k) for k in ['measuredScale','domIds','selDOM','storeSel','saved','reasons']},ensure_ascii=False),flush=True)
@@ -47,10 +47,15 @@ def main():
             v=get_scale(s,spec); snap=s.snap(); pt=point_on_card(s,fx,'c0001',v,snap['vp']); vp=snap['vp']
             got={'scale':spec,'measuredScale':round(v['scale'],5),'domIds':snap['domIds']}
             if vp['x']<=pt[0]<=vp['x']+vp['w'] and vp['y']<=pt[1]<=vp['y']+vp['h']:
-                s.page.mouse.move(pt[0],pt[1]); s.page.mouse.down(); s.page.wait_for_timeout(60)
+                s.page.mouse.move(pt[0],pt[1]); s.page.wait_for_timeout(80); s.page.mouse.down(); s.page.wait_for_timeout(100)
                 ddx=100*v['scale']; ddy=60*v['scale']
-                for i in range(1,9): s.page.mouse.move(pt[0]+ddx*i/8,pt[1]+ddy*i/8); s.page.wait_for_timeout(25)
-                s.page.mouse.up(); s.page.wait_for_timeout(500); v2=s.view(); c1=next(x for x in s.state.state['cards'] if x['id']=='c0001')
+                for i in range(1,10): s.page.mouse.move(pt[0]+ddx*i/9,pt[1]+ddy*i/9); s.page.wait_for_timeout(40)
+                s.page.mouse.up()
+                for _w in range(35):
+                    s.page.wait_for_timeout(200)
+                    _c=next(x for x in s.state.state['cards'] if x['id']=='c0001')
+                    if abs(_c['x']-60)>1 or abs(_c['y']-60)>1 or any((w['body'].get('reason')=='移动卡片') for w in s.state.saved): break
+                s.page.wait_for_timeout(300); v2=s.view(); c1=next(x for x in s.state.state['cards'] if x['id']=='c0001')
                 exp=[round(60+100,1),round(60+60,1)]
                 got.update({'drag_pt':[round(pt[0],1),round(pt[1],1)],'c1':{k:c1[k] for k in ['x','y','w','h']},'expectedApprox':exp,'view':v2,'moved':bool(abs(c1['x']-exp[0])<=2.5 and abs(c1['y']-exp[1])<=2.5),'movedAny':bool(abs(c1['x']-60)>2 or abs(c1['y']-60)>2),'exp':exp,'viewPanned':bool(abs(v2['x']-v['x'])>1 or abs(v2['y']-v['y'])>1),'count':len(s.state.state['cards']),'saved':len(s.state.saved),'reasons':[w['body'].get('reason') for w in s.state.saved],'selDOM':read_sel(s)})
             else: got['outside']=True

@@ -1,0 +1,283 @@
+{
+ "0.4": {
+  "spec": "0.4",
+  "scale": 0.4,
+  "domIds": [],
+  "litePixels": {
+   "nonzero": 4310,
+   "opaque": 4286,
+   "step": 4
+  },
+  "domTitles": [],
+  "fillTextCount": 23,
+  "titleHits": [
+   {
+    "text": "长正文验收段落：用于检查阅读展开后内部滚动位置在轻量/完整切",
+    "x": 12,
+    "y": 12,
+    "maxWidth": 426.695068359375,
+    "alpha": 0.5747500000000003,
+    "font": "14.5px system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", sans-serif",
+    "transform": {
+     "a": 0.4000000059604645,
+     "b": 0,
+     "c": 0,
+     "d": 0.4000000059604645,
+     "e": 152.0000022649765,
+     "f": 24.00000035762787
+    },
+    "canvas": "board-lite-canvas"
+   },
+   {
+    "text": "第 01 段。验收文字验收文字验收文字验收文字验收文字验收文字验",
+    "x": 12,
+    "y": 61.3,
+    "maxWidth": 431.58740234375,
+    "alpha": 0.5747500000000003,
+    "font": "14.5px system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", sans-serif",
+    "transform": {
+     "a": 0.4000000059604645,
+     "b": 0,
+     "c": 0,
+     "d": 0.4000000059604645,
+     "e": 152.0000022649765,
+     "f": 24.00000035762787
+    },
+    "canvas": "board-lite-canvas"
+   },
+   {
+    "text": "收文字验收文字验收文字验收文字验收文字验收文字 QIO ",
+    "x": 12,
+    "y": 85.94999999999999,
+    "maxWidth": 369.9765625,
+    "alpha": 0.5747500000000003,
+    "font": "14.5px system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", sans-serif",
+    "transform": {
+     "a": 0.4000000059604645,
+     "b": 0,
+     "c": 0,
+     "d": 0.4000000059604645,
+     "e": 152.0000022649765,
+     "f": 24.00000035762787
+    },
+    "canvas": "board-lite-canvas"
+   },
+   {
+    "text": "互动板阅读位置验收：正文长度必须超过展开区高度，才能产生真实",
+    "x": 12,
+    "y": 110.6,
+    "maxWidth": 435,
+    "alpha": 0.5747500000000003,
+    "font": "14.5px system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", sans-serif",
+    "transform": {
+     "a": 0.4000000059604645,
+     "b": 0,
+     "c": 0,
+     "d": 0.4000000059604645,
+     "e": 152.0000022649765,
+     "f": 24.00000035762787
+    },
+    "canvas": "board-lite-canvas"
+   },
+   {
+    "text": "第 02 段。验收文字验收文字验收文字验收文字验收文字验收文字验",
+    "x": 12,
+    "y": 159.9,
+    "maxWidth": 431.58740234375,
+    "alpha": 0.5747500000000003,
+    "font": "14.5px system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", sans-serif",
+    "transform": {
+     "a": 0.4000000059604645,
+     "b": 0,
+     "c": 0,
+     "d": 0.4000000059604645,
+     "e": 152.0000022649765,
+     "f": 24.00000035762787
+    },
+    "canvas": "board-lite-canvas"
+   },
+   {
+    "text": "收文字验收文字验收文字验收文字验收文字验收文字验收文字 QIO ",
+    "x": 12,
+    "y": 184.55,
+    "maxWidth": 427.9765625,
+    "alpha": 0.5747500000000003,
+    "font": "14.5px system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", sans-serif",
+    "transform": {
+     "a": 0.4000000059604645,
+     "b": 0,
+     "c": 0,
+     "d": 0.4000000059604645,
+     "e": 152.0000022649765,
+     "f": 24.00000035762787
+    },
+    "canvas": "board-lite-canvas"
+   },
+   {
+    "text": "互动板阅读位置验收：正文长度必须超过展开区高度，才能产生真实",
+    "x": 12,
+    "y": 209.20000000000002,
+    "maxWidth": 435,
+    "alpha": 0.5747500000000003,
+    "font": "14.5px system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", sans-serif",
+    "transform": {
+     "a": 0.4000000059604645,
+     "b": 0,
+     "c": 0,
+     "d": 0.4000000059604645,
+     "e": 152.0000022649765,
+     "f": 24.00000035762787
+    },
+    "canvas": "board-lite-canvas"
+   },
+   {
+    "text": "第 03 段。验收文字验收文字验收文字验收文字验收文字验收文字验",
+    "x": 12,
+    "y": 258.5,
+    "maxWidth": 431.58740234375,
+    "alpha": 0.5747500000000003,
+    "font": "14.5px system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", sans-serif",
+    "transform": {
+     "a": 0.4000000059604645,
+     "b": 0,
+     "c": 0,
+     "d": 0.4000000059604645,
+     "e": 152.0000022649765,
+     "f": 24.00000035762787
+    },
+    "canvas": "board-lite-canvas"
+   },
+   {
+    "text": "收文字验收文字验收文字验收文字验收文字验收文字验收文字验收文",
+    "x": 12,
+    "y": 283.15,
+    "maxWidth": 435,
+    "alpha": 0.5747500000000003,
+    "font": "14.5px system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", sans-serif",
+    "transform": {
+     "a": 0.4000000059604645,
+     "b": 0,
+     "c": 0,
+     "d": 0.4000000059604645,
+     "e": 152.0000022649765,
+     "f": 24.00000035762787
+    },
+    "canvas": "board-lite-canvas"
+   },
+   {
+    "text": "年度独立验收报告-附件名称需要完整保留不被裁剪.pdf",
+    "x": 12,
+    "y": 12,
+    "maxWidth": 296,
+    "alpha": 0.9887695312500001,
+    "font": "16px \"Noto Serif SC\", \"Source Han Serif SC\", \"Noto Serif CJK SC\", \"Songti SC\", STSong, Georgia, \"Times New Roman\", serif",
+    "transform": {
+     "a": 0.4000000059604645,
+     "b": 0,
+     "c": 0,
+     "d": 0.4000000059604645,
+     "e": 24.00000035762787,
+     "f": 120.00000178813934
+    },
+    "canvas": "board-lite-canvas"
+   },
+   {
+    "text": "2026_QIO_交互验收_截图文件名_非常长_abcdefghijklmnopqrstuvwxyz_0123456789.png",
+    "x": 12,
+    "y": 12,
+    "maxWidth": 296,
+    "alpha": 0.9887695312500001,
+    "font": "16px \"Noto Serif SC\", \"Source Han Serif SC\", \"Noto Serif CJK SC\", \"Songti SC\", STSong, Georgia, \"Times New Roman\", serif",
+    "transform": {
+     "a": 0.4000000059604645,
+     "b": 0,
+     "c": 0,
+     "d": 0.4000000059604645,
+     "e": 176.00000262260437,
+     "f": 192.00000286102295
+    },
+    "canvas": "board-lite-canvas"
+   }
+  ],
+  "allTextsSample": [
+   "短文字卡：用于检查单击、拖动与双",
+   "击编辑。",
+   "长正文验收段落：用于检查阅读展开后内部滚动位置在轻量/完整切",
+   "换之间是否保留。",
+   "第 01 段。验收文字验收文字验收文字验收文字验收文字验收文字验",
+   "收文字验收文字验收文字验收文字验收文字验收文字 QIO ",
+   "互动板阅读位置验收：正文长度必须超过展开区高度，才能产生真实",
+   "内部滚动。",
+   "第 02 段。验收文字验收文字验收文字验收文字验收文字验收文字验",
+   "收文字验收文字验收文字验收文字验收文字验收文字验收文字 QIO ",
+   "互动板阅读位置验收：正文长度必须超过展开区高度，才能产生真实",
+   "内部滚动。",
+   "第 03 段。验收文字验收文字验收文字验收文字验收文字验收文字验",
+   "收文字验收文字验收文字验收文字验收文字验收文字验收文字验收文",
+   "成果卡标题",
+   "成果正文段落，用来验证双击成果卡进入编",
+   "辑而不新增卡片。",
+   "年度独立验收报告-附件名称需要完整保留不被裁剪.pdf",
+   "2.1 KB",
+   "2026_QIO_交互验收_截图文件名_非常长_abcdefghijklmnopqrstuvwxyz_012345678",
+   "3.7 KB",
+   "折叠卡片正文，验证折叠态仍可点击",
+   "与展开。"
+  ],
+  "errors": []
+ },
+ "0.25": {
+  "spec": "0.25",
+  "scale": 0.25,
+  "domIds": [],
+  "litePixels": {
+   "nonzero": 1725,
+   "opaque": 1718,
+   "step": 4
+  },
+  "domTitles": [],
+  "fillTextCount": 3,
+  "titleHits": [
+   {
+    "text": "年度独立验收报告-附件名称需要完整保留不被裁剪.pdf",
+    "x": 12,
+    "y": 12,
+    "maxWidth": 296,
+    "alpha": 0.09228515625000006,
+    "font": "16px \"Noto Serif SC\", \"Source Han Serif SC\", \"Noto Serif CJK SC\", \"Songti SC\", STSong, Georgia, \"Times New Roman\", serif",
+    "transform": {
+     "a": 0.25,
+     "b": 0,
+     "c": 0,
+     "d": 0.25,
+     "e": 15,
+     "f": 75
+    },
+    "canvas": "board-lite-canvas"
+   },
+   {
+    "text": "2026_QIO_交互验收_截图文件名_非常长_abcdefghijklmnopqrstuvwxyz_0123456789.png",
+    "x": 12,
+    "y": 12,
+    "maxWidth": 296,
+    "alpha": 0.09228515625000006,
+    "font": "16px \"Noto Serif SC\", \"Source Han Serif SC\", \"Noto Serif CJK SC\", \"Songti SC\", STSong, Georgia, \"Times New Roman\", serif",
+    "transform": {
+     "a": 0.25,
+     "b": 0,
+     "c": 0,
+     "d": 0.25,
+     "e": 110,
+     "f": 120
+    },
+    "canvas": "board-lite-canvas"
+   }
+  ],
+  "allTextsSample": [
+   "成果卡标题",
+   "年度独立验收报告-附件名称需要完整保留不被裁剪.pdf",
+   "2026_QIO_交互验收_截图文件名_非常长_abcdefghijklmnopqrstuvwxyz_012345678"
+  ],
+  "errors": []
+ }
+}

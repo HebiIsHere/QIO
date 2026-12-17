@@ -1,0 +1,1924 @@
+{
+ "r1": [
+  {
+   "op": "click",
+   "scale": "100",
+   "measuredScale": 1.0,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "liteCanvas": false,
+   "sel": [
+    "c0001"
+   ],
+   "stateSel": [],
+   "saved": 1,
+   "savedReasons": [
+    "记录图片显示比例"
+   ]
+  },
+  {
+   "op": "drag",
+   "scale": "100",
+   "measuredScale": 1.0,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "c1": {
+    "x": 112,
+    "y": 72,
+    "w": 260,
+    "h": 160
+   },
+   "expected": [
+    112.0,
+    72.0
+   ],
+   "movedToExpected": true,
+   "viewPanned": false,
+   "viewBefore": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "viewAfter": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "count": 6,
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    "移动卡片"
+   ],
+   "sel": [
+    "c0001"
+   ]
+  },
+  {
+   "op": "dblclick_text",
+   "scale": "100",
+   "measuredScale": 1.0,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "editing"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "normal"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "editor"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ],
+   "savedOps": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "dblclick_reply",
+   "scale": "100",
+   "measuredScale": 1.0,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "normal"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "editing"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "reply-editor-surface"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "click",
+   "scale": "60",
+   "measuredScale": 0.6,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "liteCanvas": false,
+   "sel": [
+    "c0001"
+   ],
+   "stateSel": [],
+   "saved": 1,
+   "savedReasons": [
+    "记录图片显示比例"
+   ]
+  },
+  {
+   "op": "drag",
+   "scale": "60",
+   "measuredScale": 0.6,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "c1": {
+    "x": 112,
+    "y": 72,
+    "w": 260,
+    "h": 160
+   },
+   "expected": [
+    112.0,
+    72.0
+   ],
+   "movedToExpected": true,
+   "viewPanned": false,
+   "viewBefore": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.6
+   },
+   "viewAfter": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.6
+   },
+   "count": 6,
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    "移动卡片"
+   ],
+   "sel": [
+    "c0001"
+   ]
+  },
+  {
+   "op": "dblclick_text",
+   "scale": "60",
+   "measuredScale": 0.6,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "editing"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "normal"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "editor"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ],
+   "savedOps": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "dblclick_reply",
+   "scale": "60",
+   "measuredScale": 0.6,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "normal"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "editing"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "reply-editor-surface"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "click",
+   "scale": "50",
+   "measuredScale": 0.5,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "liteCanvas": false,
+   "sel": [
+    "c0001"
+   ],
+   "stateSel": [],
+   "saved": 1,
+   "savedReasons": [
+    "记录图片显示比例"
+   ]
+  },
+  {
+   "op": "drag",
+   "scale": "50",
+   "measuredScale": 0.5,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "c1": {
+    "x": 112,
+    "y": 72,
+    "w": 260,
+    "h": 160
+   },
+   "expected": [
+    112.0,
+    72.0
+   ],
+   "movedToExpected": true,
+   "viewPanned": false,
+   "viewBefore": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.5
+   },
+   "viewAfter": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.5
+   },
+   "count": 6,
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    "移动卡片"
+   ],
+   "sel": [
+    "c0001"
+   ]
+  },
+  {
+   "op": "dblclick_text",
+   "scale": "50",
+   "measuredScale": 0.5,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "editing"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "normal"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "editor"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ],
+   "savedOps": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "dblclick_reply",
+   "scale": "50",
+   "measuredScale": 0.5,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "normal"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "editing"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "reply-editor-surface"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "click",
+   "scale": "44",
+   "measuredScale": 0.44,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "liteCanvas": false,
+   "sel": [
+    "c0001"
+   ],
+   "stateSel": [],
+   "saved": 1,
+   "savedReasons": [
+    "记录图片显示比例"
+   ]
+  },
+  {
+   "op": "drag",
+   "scale": "44",
+   "measuredScale": 0.44,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "c1": {
+    "x": 112.00001733953303,
+    "y": 71.99998612837359,
+    "w": 260,
+    "h": 160
+   },
+   "expected": [
+    112.0,
+    72.0
+   ],
+   "movedToExpected": true,
+   "viewPanned": false,
+   "viewBefore": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.44
+   },
+   "viewAfter": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.44
+   },
+   "count": 6,
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    "移动卡片"
+   ],
+   "sel": [
+    "c0001"
+   ]
+  },
+  {
+   "op": "dblclick_text",
+   "scale": "44",
+   "measuredScale": 0.44,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "editing"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "normal"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "editor"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ],
+   "savedOps": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "dblclick_reply",
+   "scale": "44",
+   "measuredScale": 0.44,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "normal"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "editing"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "reply-editor-surface"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "click",
+   "scale": "40",
+   "measuredScale": 0.4,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "liteCanvas": false,
+   "sel": [
+    "c0001"
+   ],
+   "stateSel": [],
+   "saved": 1,
+   "savedReasons": [
+    "记录图片显示比例"
+   ]
+  },
+  {
+   "op": "drag",
+   "scale": "40",
+   "measuredScale": 0.4,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "c1": {
+    "x": 112,
+    "y": 72,
+    "w": 260,
+    "h": 160
+   },
+   "expected": [
+    112.0,
+    72.0
+   ],
+   "movedToExpected": true,
+   "viewPanned": false,
+   "viewBefore": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.4
+   },
+   "viewAfter": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.4
+   },
+   "count": 6,
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    "移动卡片"
+   ],
+   "sel": [
+    "c0001"
+   ]
+  },
+  {
+   "op": "dblclick_text",
+   "scale": "40",
+   "measuredScale": 0.4,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "editing"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "normal"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "editor"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ],
+   "savedOps": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "dblclick_reply",
+   "scale": "40",
+   "measuredScale": 0.4,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "normal"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "editing"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "reply-editor-surface"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "click",
+   "scale": "30",
+   "measuredScale": 0.3,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "liteCanvas": false,
+   "sel": [
+    "c0001"
+   ],
+   "stateSel": [],
+   "saved": 1,
+   "savedReasons": [
+    "记录图片显示比例"
+   ]
+  },
+  {
+   "op": "drag",
+   "scale": "30",
+   "measuredScale": 0.3,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "c1": {
+    "x": 112,
+    "y": 72,
+    "w": 260,
+    "h": 160
+   },
+   "expected": [
+    112.0,
+    72.0
+   ],
+   "movedToExpected": true,
+   "viewPanned": false,
+   "viewBefore": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.3
+   },
+   "viewAfter": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.3
+   },
+   "count": 6,
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    "移动卡片"
+   ],
+   "sel": [
+    "c0001"
+   ]
+  },
+  {
+   "op": "dblclick_text",
+   "scale": "30",
+   "measuredScale": 0.3,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "editing"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "normal"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "editor"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ],
+   "savedOps": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "dblclick_reply",
+   "scale": "30",
+   "measuredScale": 0.3,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "normal"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "editing"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "reply-editor-surface"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "click",
+   "scale": "25",
+   "measuredScale": 0.25,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "liteCanvas": false,
+   "sel": [
+    "c0001"
+   ],
+   "stateSel": [],
+   "saved": 1,
+   "savedReasons": [
+    "记录图片显示比例"
+   ]
+  },
+  {
+   "op": "drag",
+   "scale": "25",
+   "measuredScale": 0.25,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "c1": {
+    "x": 112,
+    "y": 72,
+    "w": 260,
+    "h": 160
+   },
+   "expected": [
+    112.0,
+    72.0
+   ],
+   "movedToExpected": true,
+   "viewPanned": false,
+   "viewBefore": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.25
+   },
+   "viewAfter": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.25
+   },
+   "count": 6,
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    "移动卡片"
+   ],
+   "sel": [
+    "c0001"
+   ]
+  },
+  {
+   "op": "dblclick_text",
+   "scale": "25",
+   "measuredScale": 0.25,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "editing"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "normal"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "editor"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ],
+   "savedOps": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "dblclick_reply",
+   "scale": "25",
+   "measuredScale": 0.25,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "normal"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "editing"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "reply-editor-surface"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "click",
+   "scale": "15",
+   "measuredScale": 0.15,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "liteCanvas": false,
+   "sel": [
+    "c0001"
+   ],
+   "stateSel": [],
+   "saved": 1,
+   "savedReasons": [
+    "记录图片显示比例"
+   ]
+  },
+  {
+   "op": "drag",
+   "scale": "15",
+   "measuredScale": 0.15,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "c1": {
+    "x": 112,
+    "y": 72,
+    "w": 260,
+    "h": 160
+   },
+   "expected": [
+    112.0,
+    72.0
+   ],
+   "movedToExpected": true,
+   "viewPanned": false,
+   "viewBefore": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.15
+   },
+   "viewAfter": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.15
+   },
+   "count": 6,
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    "移动卡片"
+   ],
+   "sel": [
+    "c0001"
+   ]
+  },
+  {
+   "op": "dblclick_text",
+   "scale": "15",
+   "measuredScale": 0.15,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "normal"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "normal"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": false,
+   "active": {
+    "tag": "ARTICLE",
+    "im": "card",
+    "ce": null,
+    "cls": "card selected"
+   },
+   "saved": 1,
+   "savedReasons": [
+    "记录图片显示比例"
+   ],
+   "savedOps": [
+    "记录图片显示比例"
+   ]
+  },
+  {
+   "op": "dblclick_reply",
+   "scale": "15",
+   "measuredScale": 0.15,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "normal"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "editing"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "reply-editor-surface"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "click",
+   "scale": "10",
+   "measuredScale": 0.1,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "liteCanvas": false,
+   "sel": [
+    "c0001"
+   ],
+   "stateSel": [],
+   "saved": 1,
+   "savedReasons": [
+    "记录图片显示比例"
+   ]
+  },
+  {
+   "op": "drag",
+   "scale": "10",
+   "measuredScale": 0.1,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "c1": {
+    "x": 112,
+    "y": 72,
+    "w": 260,
+    "h": 160
+   },
+   "expected": [
+    112.0,
+    72.0
+   ],
+   "movedToExpected": true,
+   "viewPanned": false,
+   "viewBefore": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.1
+   },
+   "viewAfter": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 0.1
+   },
+   "count": 6,
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    "移动卡片"
+   ],
+   "sel": [
+    "c0001"
+   ]
+  },
+  {
+   "op": "dblclick_text",
+   "scale": "10",
+   "measuredScale": 0.1,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "normal"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "normal"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": false,
+   "active": {
+    "tag": "ARTICLE",
+    "im": "card",
+    "ce": null,
+    "cls": "card selected"
+   },
+   "saved": 1,
+   "savedReasons": [
+    "记录图片显示比例"
+   ],
+   "savedOps": [
+    "记录图片显示比例"
+   ]
+  },
+  {
+   "op": "dblclick_reply",
+   "scale": "10",
+   "measuredScale": 0.1,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "normal"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "normal"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": false,
+   "active": {
+    "tag": "ARTICLE",
+    "im": "card",
+    "ce": null,
+    "cls": "card selected reply"
+   },
+   "saved": 1,
+   "savedReasons": [
+    "记录图片显示比例"
+   ]
+  },
+  {
+   "op": "click",
+   "scale": "viewall",
+   "measuredScale": 0.69242,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "liteCanvas": false,
+   "sel": [
+    "c0001"
+   ],
+   "stateSel": [],
+   "saved": 1,
+   "savedReasons": [
+    "记录图片显示比例"
+   ]
+  },
+  {
+   "op": "drag",
+   "scale": "viewall",
+   "measuredScale": 0.69242,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "c1": {
+    "x": 111.99996661096486,
+    "y": 71.9999799665789,
+    "w": 260,
+    "h": 160
+   },
+   "expected": [
+    112.0,
+    72.0
+   ],
+   "movedToExpected": true,
+   "viewPanned": false,
+   "viewBefore": {
+    "x": 175.773,
+    "y": 6.45455,
+    "scale": 0.692424
+   },
+   "viewAfter": {
+    "x": 175.773,
+    "y": 6.45455,
+    "scale": 0.692424
+   },
+   "count": 6,
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    "移动卡片"
+   ],
+   "sel": [
+    "c0001"
+   ]
+  },
+  {
+   "op": "dblclick_text",
+   "scale": "viewall",
+   "measuredScale": 0.69242,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "editing"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "normal"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "editor"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ],
+   "savedOps": [
+    "记录图片显示比例",
+    null
+   ]
+  },
+  {
+   "op": "dblclick_reply",
+   "scale": "viewall",
+   "measuredScale": 0.69242,
+   "domIds": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006"
+   ],
+   "count": 6,
+   "newIds": [],
+   "states": [
+    {
+     "id": "c0001",
+     "st": "normal"
+    },
+    {
+     "id": "c0002",
+     "st": "reading"
+    },
+    {
+     "id": "c0003",
+     "st": "editing"
+    },
+    {
+     "id": "c0004",
+     "st": "normal"
+    },
+    {
+     "id": "c0005",
+     "st": "normal"
+    },
+    {
+     "id": "c0006",
+     "st": "normal"
+    }
+   ],
+   "editedOriginal": true,
+   "active": {
+    "tag": "DIV",
+    "im": "card-editor",
+    "ce": "true",
+    "cls": "reply-editor-surface"
+   },
+   "saved": 2,
+   "savedReasons": [
+    "记录图片显示比例",
+    null
+   ]
+  }
+ ],
+ "r2": {
+  "zoom_0": {
+   "target": 0,
+   "asked": 0,
+   "before": 0,
+   "after": 0,
+   "delta": 0,
+   "lowScale": 0.25,
+   "lowMounted": true,
+   "restoredScale": 1.0,
+   "afterState": "reading",
+   "saved": 1
+  },
+  "zoom_100": {
+   "target": 100,
+   "asked": 100,
+   "before": 100,
+   "after": 100,
+   "delta": 0,
+   "lowScale": 0.25,
+   "lowMounted": true,
+   "restoredScale": 1.0,
+   "afterState": "reading",
+   "saved": 1
+  },
+  "zoom_350": {
+   "target": 350,
+   "asked": 350,
+   "before": 350,
+   "after": 350,
+   "delta": 0,
+   "lowScale": 0.25,
+   "lowMounted": true,
+   "restoredScale": 1.0,
+   "afterState": "reading",
+   "saved": 1
+  },
+  "zoom_mid": {
+   "target": "mid",
+   "asked": 1376,
+   "before": 1376,
+   "after": 1376,
+   "delta": 0,
+   "lowScale": 0.25,
+   "lowMounted": true,
+   "restoredScale": 1.0,
+   "afterState": "reading",
+   "saved": 1
+  },
+  "zoom_bottom": {
+   "target": "bottom",
+   "asked": 2752,
+   "before": 2752,
+   "after": 2752,
+   "delta": 0,
+   "lowScale": 0.25,
+   "lowMounted": true,
+   "restoredScale": 1.0,
+   "afterState": "reading",
+   "saved": 1
+  },
+  "pan": {
+   "before": 350,
+   "midMounted": true,
+   "midView": {
+    "x": -1100.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "backView": {
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "after": 350,
+   "delta": 0,
+   "afterState": "reading",
+   "saved": 1
+  },
+  "cross30": {
+   "before": 350,
+   "after": 350,
+   "delta": 0,
+   "restoredScale": 1.0,
+   "traceFirst": [
+    {
+     "i": 0,
+     "scale": 0.4,
+     "mounted": true,
+     "top": 350
+    },
+    {
+     "i": 1,
+     "scale": 0.6,
+     "mounted": true,
+     "top": 350
+    },
+    {
+     "i": 2,
+     "scale": 0.4,
+     "mounted": true,
+     "top": 350
+    },
+    {
+     "i": 3,
+     "scale": 0.6,
+     "mounted": true,
+     "top": 350
+    },
+    {
+     "i": 4,
+     "scale": 0.4,
+     "mounted": true,
+     "top": 350
+    },
+    {
+     "i": 5,
+     "scale": 0.6,
+     "mounted": true,
+     "top": 350
+    }
+   ],
+   "traceLast": [
+    {
+     "i": 27,
+     "scale": 0.6,
+     "mounted": true,
+     "top": 350
+    },
+    {
+     "i": 28,
+     "scale": 0.4,
+     "mounted": true,
+     "top": 350
+    },
+    {
+     "i": 29,
+     "scale": 0.6,
+     "mounted": true,
+     "top": 350
+    }
+   ],
+   "unmountedSteps": 0,
+   "saved": 1
+  },
+  "viewall": {
+   "viewAllScale": 0.17577,
+   "lowMounted": true,
+   "lowDom": [
+    "c0001",
+    "c0002",
+    "c0003",
+    "c0004",
+    "c0005",
+    "c0006",
+    "c0021"
+   ],
+   "before": 350,
+   "after": 0,
+   "delta": -350,
+   "restoredScale": 0.1758,
+   "saved": 1
+  }
+ },
+ "errors": []
+}

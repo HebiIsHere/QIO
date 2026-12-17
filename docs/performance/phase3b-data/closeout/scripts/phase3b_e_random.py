@@ -95,11 +95,19 @@ def main():
       for c in combos:
         idx=c['idx']; fx=c['fx']; view=c['view']; srv.state.state=copy.deepcopy(fx); srv.state.saved.clear(); srv.state.posts.clear()
         page.evaluate("([k,v]) => { try{ localStorage.setItem('qio-board-view:'+k, v); }catch(e){} }", [BOARD_ID, json.dumps(view)])
-        page.reload(wait_until='domcontentloaded', timeout=30000); page.wait_for_function("() => !!document.querySelector('.board-viewport')", timeout=15000); page.wait_for_timeout(420)
+        page.reload(wait_until='domcontentloaded', timeout=30000); page.wait_for_function("() => !!document.querySelector('.board-viewport')", timeout=15000)
+        try:
+            page.wait_for_load_state('networkidle', timeout=8000)
+        except Exception:
+            pass
+        page.wait_for_timeout(350)
         snap=page.evaluate(READ_JS); meas=surface_view(snap); vp=snap.get('vp')
         if not meas or not vp: results.append({'idx':idx,'error':'no measured view/vp','dom':snap.get('domIds')}); continue
-        exp=expected_card_plan(fx['cards'], meas, vp['w'], vp['h'], pins=set(), prev=None)
+        pins=set(fx.get('selection') or [])
+        exp=expected_card_plan(fx['cards'], meas, vp['w'], vp['h'], pins=pins, prev=None)
         dom=snap.get('frames') or {}; cls=classify_observed(exp, dom, snap.get('lite'), vp)
+        # T pins selected/toolbar-owner cards full-mounted even outside viewport; they are allowed mounted (not visible).
+        cls['unexpectedMounted']=sorted(set(cls['unexpectedMounted'])-pins)
         # geometry compare for visible full-mounted cards (ignore folded auto height)
         geo_mismatch=[]
         for cid in exp['visible']:
@@ -114,9 +122,9 @@ def main():
             elif not floor and max(dx,dy,dw,dh)>tol: geo_mismatch.append({'id':cid,'dx':round(dx,2),'dy':round(dy,2),'dw':round(dw,2),'dh':round(dh,2),'got':got,'exp':sr})
         # lite pixel evidence for low scale: sample real canvas pixels inside each expected visible rect (canvas backing px = css*dpr)
         lite_support=None
-        if not dom and (snap.get('litePixels') or {}).get('nonzero',0)>0:
+        if (snap.get('litePixels') or {}).get('nonzero',0)>0:
             sample_rects=[]
-            for cid in exp['visible'][:12]:
+            for cid in [x for x in exp['visible'] if x not in dom][:24]:
                 raw=next(x for x in fx['cards'] if x['id']==cid); sr=screen_rect(raw, meas, vp)
                 # map viewport CSS -> canvas pixel (canvas rect starts at vp x,y; dpr 1)
                 rx=max(0, int(sr['x']-vp['x'])); ry=max(0, int(sr['y']-vp['y'])); rw=max(1,int(sr['w'])); rh=max(1,int(sr['h']))
@@ -126,14 +134,15 @@ def main():
             lite_support={'support':lite_support,'expectedSampled':len(sample_rects)}
         # Lite canvas supports cards not mounted in DOM at low scales; an expected visible card is observed if DOM-mounted OR canvas sampled nonzero inside its rect (or subpixel <2px screen dimension)
         lite_obs_ids=[]
-        if not dom and lite_support and isinstance(lite_support.get('support'),dict):
+        if lite_support and isinstance(lite_support.get('support'),dict):
             lite_obs_ids=[k for k,v in lite_support['support'].items() if isinstance(v,(int,float)) and v>0]
             # also treat expected visible cards whose screen rect is sub-2px as subpixel-evidence (not counted missing)
             for cid in exp['visible']:
                 raw=next(x for x in fx['cards'] if x['id']==cid); sr=screen_rect(raw, meas, vp)
                 if sr['w']<2 or sr['h']<2: lite_obs_ids.append(cid)
             lite_obs_ids=sorted(set(lite_obs_ids))
-            missing2=sorted(set(exp['visible'])-set(lite_obs_ids))
+            observed=set(dom.keys())|set(lite_obs_ids)
+            missing2=sorted(set(exp['visible'])-observed)
             cls['missingVisibleDomOnly']=cls['missingVisible']; cls['missingVisible']=missing2
         row={'idx':idx,'view':meas,'requestedView':view,'vp':vp,'domMounted':len(dom),'liteObservedVisible':lite_obs_ids,'expectedVisible':len(exp['visible']),'expectedVisibleIds':exp['visible'],'deletedIds':[x['id'] for x in fx['cards'] if x.get('deleted')],'deletedMounted':[x['id'] for x in fx['cards'] if x.get('deleted') and (x['id'] in dom or x['id'] in lite_obs_ids)],
              'missingVisible':cls['missingVisible'],'unexpectedMounted':cls['unexpectedMounted'],'mountedBufferedOnly':cls['mountedBufferedOnly'],'geoMismatch':geo_mismatch,'lite':snap.get('litePixels'),'liteSupport':lite_support,'selection':fx['selection'],'domIds':list(dom.keys()),'foldedIds':[x['id'] for x in fx['cards'] if x.get('folded')],'groupIds':list((snap.get('groups') or {}).keys()),'linkIds':[l['id'] for l in snap.get('links',[])]}

@@ -1,0 +1,290 @@
+{
+  "start": {
+    "digest": {
+      "cards": "8a645b257cf6db50",
+      "groups": "ea5ba24eb7ee2c35",
+      "links": "569339e9c375d1e0",
+      "content": "7e87012f67b09c5c",
+      "meta": "4f4629ee6aa041f1",
+      "version": "9155232846558689",
+      "participation": "a74f9bf9dd9a9154",
+      "hidden": "0f02140d9841ee2c",
+      "bookmarked": "0f02140d9841ee2c",
+      "folded": "0f02140d9841ee2c",
+      "geometry": "64c5e9ea7ff6348f",
+      "selection": "4f53cda18c2baa0c"
+    },
+    "saved": 1
+  },
+  "steps": [
+    {
+      "label": "pan_once",
+      "diff": [],
+      "changed": false,
+      "savedWrites": 0,
+      "newPosts": 0,
+      "digest": {
+        "cards": "8a645b257cf6db50",
+        "groups": "ea5ba24eb7ee2c35",
+        "links": "569339e9c375d1e0",
+        "content": "7e87012f67b09c5c",
+        "meta": "4f4629ee6aa041f1",
+        "version": "9155232846558689",
+        "participation": "a74f9bf9dd9a9154",
+        "hidden": "0f02140d9841ee2c",
+        "bookmarked": "0f02140d9841ee2c",
+        "folded": "0f02140d9841ee2c",
+        "geometry": "64c5e9ea7ff6348f",
+        "selection": "4f53cda18c2baa0c"
+      }
+    },
+    {
+      "label": "pan_again",
+      "diff": [],
+      "changed": false,
+      "savedWrites": 0,
+      "newPosts": 0,
+      "digest": {
+        "cards": "8a645b257cf6db50",
+        "groups": "ea5ba24eb7ee2c35",
+        "links": "569339e9c375d1e0",
+        "content": "7e87012f67b09c5c",
+        "meta": "4f4629ee6aa041f1",
+        "version": "9155232846558689",
+        "participation": "a74f9bf9dd9a9154",
+        "hidden": "0f02140d9841ee2c",
+        "bookmarked": "0f02140d9841ee2c",
+        "folded": "0f02140d9841ee2c",
+        "geometry": "64c5e9ea7ff6348f",
+        "selection": "4f53cda18c2baa0c"
+      }
+    },
+    {
+      "label": "wheel_in",
+      "diff": [],
+      "changed": false,
+      "savedWrites": 0,
+      "newPosts": 0,
+      "digest": {
+        "cards": "8a645b257cf6db50",
+        "groups": "ea5ba24eb7ee2c35",
+        "links": "569339e9c375d1e0",
+        "content": "7e87012f67b09c5c",
+        "meta": "4f4629ee6aa041f1",
+        "version": "9155232846558689",
+        "participation": "a74f9bf9dd9a9154",
+        "hidden": "0f02140d9841ee2c",
+        "bookmarked": "0f02140d9841ee2c",
+        "folded": "0f02140d9841ee2c",
+        "geometry": "64c5e9ea7ff6348f",
+        "selection": "4f53cda18c2baa0c"
+      }
+    },
+    {
+      "label": "wheel_out",
+      "diff": [],
+      "changed": false,
+      "savedWrites": 0,
+      "newPosts": 0,
+      "digest": {
+        "cards": "8a645b257cf6db50",
+        "groups": "ea5ba24eb7ee2c35",
+        "links": "569339e9c375d1e0",
+        "content": "7e87012f67b09c5c",
+        "meta": "4f4629ee6aa041f1",
+        "version": "9155232846558689",
+        "participation": "a74f9bf9dd9a9154",
+        "hidden": "0f02140d9841ee2c",
+        "bookmarked": "0f02140d9841ee2c",
+        "folded": "0f02140d9841ee2c",
+        "geometry": "64c5e9ea7ff6348f",
+        "selection": "4f53cda18c2baa0c"
+      }
+    },
+    {
+      "label": "wheel_out_far",
+      "diff": [],
+      "changed": false,
+      "savedWrites": 0,
+      "newPosts": 0,
+      "digest": {
+        "cards": "8a645b257cf6db50",
+        "groups": "ea5ba24eb7ee2c35",
+        "links": "569339e9c375d1e0",
+        "content": "7e87012f67b09c5c",
+        "meta": "4f4629ee6aa041f1",
+        "version": "9155232846558689",
+        "participation": "a74f9bf9dd9a9154",
+        "hidden": "0f02140d9841ee2c",
+        "bookmarked": "0f02140d9841ee2c",
+        "folded": "0f02140d9841ee2c",
+        "geometry": "64c5e9ea7ff6348f",
+        "selection": "4f53cda18c2baa0c"
+      }
+    },
+    {
+      "label": "view_all",
+      "diff": [],
+      "changed": false,
+      "savedWrites": 0,
+      "newPosts": 0,
+      "digest": {
+        "cards": "8a645b257cf6db50",
+        "groups": "ea5ba24eb7ee2c35",
+        "links": "569339e9c375d1e0",
+        "content": "7e87012f67b09c5c",
+        "meta": "4f4629ee6aa041f1",
+        "version": "9155232846558689",
+        "participation": "a74f9bf9dd9a9154",
+        "hidden": "0f02140d9841ee2c",
+        "bookmarked": "0f02140d9841ee2c",
+        "folded": "0f02140d9841ee2c",
+        "geometry": "64c5e9ea7ff6348f",
+        "selection": "4f53cda18c2baa0c"
+      }
+    },
+    {
+      "label": "at_040_lite",
+      "diff": [],
+      "changed": false,
+      "savedWrites": 0,
+      "newPosts": 0,
+      "digest": {
+        "cards": "8a645b257cf6db50",
+        "groups": "ea5ba24eb7ee2c35",
+        "links": "569339e9c375d1e0",
+        "content": "7e87012f67b09c5c",
+        "meta": "4f4629ee6aa041f1",
+        "version": "9155232846558689",
+        "participation": "a74f9bf9dd9a9154",
+        "hidden": "0f02140d9841ee2c",
+        "bookmarked": "0f02140d9841ee2c",
+        "folded": "0f02140d9841ee2c",
+        "geometry": "64c5e9ea7ff6348f",
+        "selection": "4f53cda18c2baa0c"
+      }
+    },
+    {
+      "label": "back_100",
+      "diff": [],
+      "changed": false,
+      "savedWrites": 0,
+      "newPosts": 0,
+      "digest": {
+        "cards": "8a645b257cf6db50",
+        "groups": "ea5ba24eb7ee2c35",
+        "links": "569339e9c375d1e0",
+        "content": "7e87012f67b09c5c",
+        "meta": "4f4629ee6aa041f1",
+        "version": "9155232846558689",
+        "participation": "a74f9bf9dd9a9154",
+        "hidden": "0f02140d9841ee2c",
+        "bookmarked": "0f02140d9841ee2c",
+        "folded": "0f02140d9841ee2c",
+        "geometry": "64c5e9ea7ff6348f",
+        "selection": "4f53cda18c2baa0c"
+      }
+    }
+  ],
+  "afterViewAll": {
+    "x": 216.103,
+    "y": 46.727,
+    "scale": 0.63649
+  },
+  "boardUI": {
+    "buttons": []
+  },
+  "finalDiff": [],
+  "imagesStart": [
+    [
+      "c0001",
+      null
+    ],
+    [
+      "c0002",
+      null
+    ],
+    [
+      "c0003",
+      null
+    ],
+    [
+      "c0004",
+      null
+    ],
+    [
+      "c0005",
+      {
+        "width": 160,
+        "height": 120,
+        "aspectRatio": 1.333333
+      }
+    ],
+    [
+      "c0006",
+      null
+    ]
+  ],
+  "imagesEnd": [
+    [
+      "c0001",
+      null
+    ],
+    [
+      "c0002",
+      null
+    ],
+    [
+      "c0003",
+      null
+    ],
+    [
+      "c0004",
+      null
+    ],
+    [
+      "c0005",
+      {
+        "width": 160,
+        "height": 120,
+        "aspectRatio": 1.333333
+      }
+    ],
+    [
+      "c0006",
+      null
+    ]
+  ],
+  "savedOps": [
+    {
+      "method": "PUT",
+      "path": "/api/interactive/boards/e_board1/state",
+      "reason": "记录图片显示比例"
+    }
+  ],
+  "latedom": {
+    "lowDom": [],
+    "restoredDom": [
+      "c0001",
+      "c0002",
+      "c0003",
+      "c0004",
+      "c0005",
+      "c0006"
+    ],
+    "lowLitePixels": {
+      "nonzero": 4443,
+      "opaque": 4429,
+      "step": 4
+    },
+    "lowCanvas": [
+      {
+        "im": "board-lite-canvas",
+        "w": 1224,
+        "h": 674,
+        "x": 28,
+        "y": 98
+      }
+    ]
+  }
+}
