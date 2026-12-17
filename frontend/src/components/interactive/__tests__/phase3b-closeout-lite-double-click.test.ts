@@ -74,7 +74,10 @@ function pointInCardElement(x: number, y: number): boolean {
   return els.some((el) => {
     const html = el.element as HTMLElement;
     const left = Number.parseFloat(html.style.left || 'NaN'); const top = Number.parseFloat(html.style.top || 'NaN');
-    const w = Number.parseFloat(html.style.width || 'NaN'); const h = Number.parseFloat(html.style.height || 'NaN');
+    const w = Number.parseFloat(html.style.width || 'NaN');
+    // 折叠卡的真实高度由 CSS 折叠外观决定（style.height 为 auto，jsdom 无布局）；按 60px 标题行判断命中。
+    const rawH = Number.parseFloat(html.style.height || 'NaN');
+    const h = Number.isFinite(rawH) ? rawH : (html.getAttribute('data-card-state') === 'folded' ? 60 : Number.NaN);
     if (![left, top, w, h].every(Number.isFinite)) return false;
     const sx = VIEW.x + left * VIEW.scale; const sy = VIEW.y + top * VIEW.scale;
     return x >= sx && x <= sx + w * VIEW.scale && y >= sy && y <= sy + h * VIEW.scale;
@@ -139,6 +142,7 @@ describe('R1 轻量卡双击：文件/图片/折叠/遗留沿用原语义', () =
     // 折叠卡只显示 60px 高的标题行；点击必须落在真实可见的折叠区域内（不是折叠前的整卡中心）。
     const p = screenOf(120 + 150, 130 + (cardModel.folded ? 30 : 110));
     await realDoubleClick(p.x, p.y);
+    console.log('DBG', _name, 'sel', JSON.stringify(store.board?.selection), 'articles', wrapper!.findAll('article[data-im="card"]').length, 'toolbarOwner', wrapper!.find('[data-im="card-toolbar-host"]').attributes('data-owner-card-id'), 'liteCount', wrapper!.find('[data-im="board-lite-canvas"]').attributes('data-li-card-count'));
     expect(cards().map((card) => card.id)).toEqual([cardModel.id]);
     expect(labels).not.toContain('双击空白处新建文字卡');
     expect(wrapper!.find('[data-im="card-editor"]').exists()).toBe(false);
