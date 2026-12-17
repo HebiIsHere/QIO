@@ -244,6 +244,9 @@ function drawNow(): void {
     const measurer = createCardTextMeasurerFromContext(ctx, tokens);
     const highlightId = props.highlightId ?? null;
     const selectedIds = props.selectedIds ? new Set(props.selectedIds) : undefined;
+    // R5 §10.6：本帧轻量卡数量决定快照缓存的工作集上限（有界：ensureCapacity 内部封顶张数与成本预算）。
+    // 不这样做时 1,000–2,000 张全可见会在 256 容量上每帧循环淘汰、每帧重解析全部 Markdown。
+    cache.ensureCapacity(lightweightIds.size);
     const result = paintLiteBoard({
       context: ctx,
       viewportSize: size,

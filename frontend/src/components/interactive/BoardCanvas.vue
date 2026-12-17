@@ -33,6 +33,7 @@ import {
   bestMergeTarget,
   cardById,
   cardRect,
+  rectOverlapRatio,
   CARD_KIND_LABELS,
   createGroup,
   dissolveGroup,
@@ -114,8 +115,6 @@ import {
   avoidOverlaps,
   groupResizeFrameChanges,
   planGroupResize,
-  resolveDisplayFrames,
-  type FrameObject,
   type V2Rect,
 } from "../../interactive/v2/geometry";
 import {
@@ -143,7 +142,8 @@ import { createThumbnailProvider, type ThumbnailProvider } from "../../interacti
 import { createImageDisplayReceiptLedger, type ImageDisplayReceiptLedger } from "../../interactive/render/displayReceipt";
 import { createInteractionPins, pinCardIds, setInteractionPin, removeInteractionPinCard, clearInteractionPins } from "../../interactive/render/interactionPins";
 import { cullLinksByViewport } from "../../interactive/render/linkCulling";
-import { createSpatialIndex, rectsEqual } from "../../interactive/render/spatialIndex";
+import { createStableCardIndex } from "../../interactive/render/stableCardIndex";
+import { resolveLayoutViewportSize } from "../../interactive/render/layoutViewport";
 import { inflateWorldRect, EXIT_BUFFER_PX } from "../../interactive/render/viewportCulling";
 import { createBoardViewStateStore } from "../../interactive/render/boardViewState";
 import { pickLiteCard } from "../../interactive/render/cardPainter";
@@ -154,7 +154,8 @@ import { vQioScrollbar } from "../../composables/useQioScrollbars";
 import { chatObstacleFrame } from "../../interactive/chatFrameState";
 import type { ResizeBox, ResizeHandle, SizeLimits } from "../../interactive/resize";
 import { titlebarHeight } from "../../utils/titlebar";
-import type { BoardCard as BoardCardModel, BoardGroup, BoardState, CardKind, Intent } from "../../interactive/types";
+import type { BoardCard as BoardCardModel, BoardGroup, BoardLink, BoardState, CardKind, Intent } from "../../interactive/types";
+type BoardLinkModel = BoardLink;
 import BoardCard from "./BoardCard.vue";
 import BoardGroupFrame from "./BoardGroupFrame.vue";
 import BoardCardAnchorLayer from "./BoardCardAnchorLayer.vue";
@@ -312,10 +313,12 @@ const currentBoardId = computed(() => String(store.boardId ?? ""));
 const boardViewState = createBoardViewStateStore(currentBoardId.value);
 const pins = createInteractionPins();
 const pinnedCardIdSet = shallowRef<ReadonlySet<string>>(new Set());
-const cardSpatialIndex = createSpatialIndex({ cellSize: 512, maxCellsPerObject: 64 });
-const indexedCardRects = new Map<string, WorldRect>();
-const indexedCardOrder = new Map<string, number>();
-let spatialIndexBoard = "";
+/**
+ * R5 §10.3 稳定正式几何索引 + 手势 transient 覆盖：纯数据结构在 render/stableCardIndex.ts。
+ * 正式几何只在板面状态变化时同步；拖动 / 尺寸预览 / 组缩放不触发整板同步，查询时按覆盖表校正。
+ */
+const stableCardIndex = createStableCardIndex({ cellSize: 512, maxCellsPerObject: 64 });
+const indexedCardRects = stableCardIndex.entries;
 const spatialIndexEpoch = ref(0);
 function refreshPins(): void { pinnedCardIdSet.value = pinCardIds(pins); }
 let imageReceipts = createImageDisplayReceiptLedger(currentBoardId.value);
@@ -540,6 +543,28 @@ const liveCards = computed(() => (boardState.value?.cards ?? []).filter((card) =
 const groups = computed(() => boardState.value?.groups ?? []);
 const links = computed(() => boardState.value?.links ?? []);
 const selection = computed(() => boardState.value?.selection ?? []);
+/**
+ * 稳定对象索引（R5 §10.4）：liveCards 只在正式板面状态变化时重建；平移 / 缩放 / 拖动 / 悬停
+ * 只读取本索引，不再每帧 new Map(liveCards.map(...))。BoardCard 对象在提交前不会改变
+ * （拖动只改 transient 显示覆盖表），所以这张表就是「正式几何」对应的对象表。
+ */
+const liveCardById = computed(() => {
+  const index = new Map<string, BoardCardModel>();
+  for (const card of liveCards.value) index.set(card.id, card);
+  return index;
+});
+const liveLinkById = computed(() => {
+  const index = new Map<string, BoardLinkModel>();
+  for (const link of links.value) index.set(link.id, link);
+  return index;
+});
+/** 正式卡片在 liveCards 里的顺序（稳定；只有板面状态变化才重建）。 */
+const liveCardOrder = computed(() => {
+  const order = new Map<string, number>();
+  let index = 0;
+  for (const card of liveCards.value) order.set(card.id, index++);
+  return order;
+});
 
 // --- Phase 2 集成状态（全部是显示态 / 临时手势，不写板面、不进材料范围） -----
 
@@ -661,19 +686,6 @@ function releaseGroupGestures(): void {
 // 拖动卡片 / 整组时，卡片、组框、连线、命中测试读**同一份**显示帧（契约 §11.10）：
 // 拖动中线与组框实时跟随，松手前板面状态一个字段都不改。
 
-/** 当前有效的临时位移（卡片或整组）；没有拖动时为 null。 */
-const liveDragDelta = computed<{ id: string; deltaX: number; deltaY: number } | null>(() => {
-  if (groupDrag.value) {
-    return { id: groupDrag.value.groupId, deltaX: groupDrag.value.delta.x, deltaY: groupDrag.value.delta.y };
-  }
-  const drag = dragging.value;
-  if (!drag || !drag.moved) return null;
-  const current = boardState.value;
-  const card = current ? cardById(current, drag.cardId) : null;
-  if (!card) return null;
-  return { id: drag.cardId, deltaX: drag.x - card.x, deltaY: drag.y - card.y };
-});
-
 /**
  * 卡片 → 所属组 id 的映射（卡片模板、端点与几何共用这一份）。
  *
@@ -693,19 +705,53 @@ const groupIdByCard = computed(() => {
   return map;
 });
 
-/** 每个卡片 / 组的这一帧显示矩形（板面坐标；拖动组时组框与成员同位移）。 */
-const displayFrameIndex = computed<Record<string, V2Rect>>(() => {
-  const current = boardState.value;
-  if (!current) return {};
-  const groupOf = groupIdByCard.value;
-  const objects: FrameObject[] = [];
-  for (const card of liveCards.value) {
-    objects.push({ id: card.id, kind: "card", frame: cardRect(card), groupId: groupOf.get(card.id) ?? null });
+/**
+ * 手势临时几何覆盖表（R5 §10.3 静态/手势分离）：只有「这一帧真的被手势移动 / 缩放」的对象才写进本表，
+ * 其余卡片一律读正式几何。没有手势时返回同一个空表，不分配对象。
+ *
+ * 覆盖语义与原先整板 resolveDisplayFrames 逐项一致，只是从 O(全部卡片 × 每帧) 缩到 O(受影响卡片 × 每帧)：
+ * - 单卡拖动：只覆盖被拖的那一张；整组拖动：只覆盖该组实际成员（组框仍由 displayGroups 从成员派生）；
+ * - 组缩放预览：只覆盖 preview.slots 里的成员槽位；
+ * - 单卡尺寸预览：只覆盖 resizing.cardId，且优先级最高（size > group slot > drag）。
+ */
+const EMPTY_TRANSIENT_RECTS: ReadonlyMap<string, LayoutRect> = new Map();
+const transientCardRects = computed<ReadonlyMap<string, LayoutRect>>(() => {
+  const drag = dragging.value;
+  const moved = drag && drag.moved ? drag : null;
+  const size = resizing.value;
+  const groupDragState = groupDrag.value && groupDrag.value.moved ? groupDrag.value : null;
+  const groupSlots = groupResize.value?.preview?.slots;
+  if (!moved && !size && !groupDragState && !groupSlots) return EMPTY_TRANSIENT_RECTS;
+  const overrides = new Map<string, LayoutRect>();
+  if (moved) {
+    const card = liveCardById.value.get(moved.cardId);
+    if (card) {
+      overrides.set(card.id, { x: finiteNumber(moved.x, card.x), y: finiteNumber(moved.y, card.y), w: card.w, h: card.h });
+    }
+  } else if (groupDragState) {
+    const dx = finiteNumber(groupDragState.delta.x, 0);
+    const dy = finiteNumber(groupDragState.delta.y, 0);
+    if (dx !== 0 || dy !== 0) {
+      // 只遍历该组声明的成员（O(成员数)），并用 groupIdByCard 复核「首个有效组」口径，与 groupOfCard 一致。
+      const group = groups.value.find((item) => item.id === groupDragState.groupId && !item.deleted);
+      const groupOf = groupIdByCard.value;
+      const byId = liveCardById.value;
+      for (const memberId of group?.members ?? []) {
+        if (groupOf.get(memberId) !== groupDragState.groupId) continue;
+        const card = byId.get(memberId);
+        if (!card) continue;
+        overrides.set(card.id, { x: card.x + dx, y: card.y + dy, w: card.w, h: card.h });
+      }
+    }
   }
-  for (const group of groups.value) {
-    objects.push({ id: group.id, kind: "group", frame: groupRect(group), groupId: null });
+  if (groupSlots) {
+    for (const id in groupSlots) {
+      const rect = groupSlots[id];
+      if (rect) overrides.set(id, rect);
+    }
   }
-  return resolveDisplayFrames({ objects, drag: liveDragDelta.value }).frames;
+  if (size) overrides.set(size.cardId, size.box);
+  return overrides.size ? overrides : EMPTY_TRANSIENT_RECTS;
 });
 
 // --- 显示几何：正式矩形是唯一权威（F1；展开不再产生临时槽位） ---------------
@@ -897,22 +943,14 @@ function slotOf(card: BoardCardModel): LayoutRect {
  * 这里**没有**第三套位置：展开不产生任何临时外框（F1）。
  */
 function displayRect(card: BoardCardModel): LayoutRect {
-  const slot = slotOf(card);
-  // 单卡尺寸预览（未被图片比例约束后的最终帧）
-  const size = resizing.value;
-  if (size && size.cardId === card.id) return size.box;
-  // 组缩放预览：成员槽位是这一帧的显示矩形（图片比例已在 planGroupResize 里约束）
-  const groupSlot = groupResize.value?.preview?.slots?.[card.id];
-  if (groupSlot) return groupSlot;
-  // 拖动（卡片 / 整组）：统一读 A 的显示帧，连线与命中用同一份坐标
-  const frame = displayFrameIndex.value[card.id];
-  if (frame && (frame.x !== slot.x || frame.y !== slot.y || frame.w !== slot.w || frame.h !== slot.h)) {
-    return frame;
-  }
-  return slot;
+  // 手势覆盖（单卡尺寸预览 > 组缩放预览 > 拖动）命中时直接返回；否则复用正式矩形对象，零分配。
+  return transientCardRects.value.get(card.id) ?? slotOf(card);
 }
-/** Real-time world rectangles for render plan/index, including display-only drag/resize previews. */
-const renderCardRects = computed(() => renderedCards.value.map((card) => ({ id: card.id, rect: displayRect(card) })));
+/**
+ * 稳定正式几何（R5 §10.3）：只随正式板面状态（卡片 / 成员显隐）变化，拖动 / 尺寸预览不触发重算，
+ * 是空间索引的唯一同步来源。手势中的显示矩形由 planCardCandidates 用 transient 覆盖补齐。
+ */
+const stableCardRects = computed(() => renderedCards.value.map((card) => ({ id: card.id, rect: cardRect(card) })));
 const renderGroups = computed(() => displayGroups.value.map((group) => ({ id: group.id, rect: { x: group.x, y: group.y, w: group.w, h: group.h } })));
 const pinnedIds = pinnedCardIdSet;
 
@@ -963,20 +1001,22 @@ function displayY(card: BoardCardModel): number {
  * 这两个图层是纯显示、不参与落点判定，所以给它们这一份实时坐标即可。
  */
 const displayCards = computed<BoardCardModel[]>(() => {
-  const drag = dragging.value;
-  const moved = drag && drag.moved ? drag : null;
-  const size = resizing.value;
   /**
    * 没有任何进行中的手势（单卡拖动 / 单卡尺寸预览 / 整组拖动 / 组框缩放预览）时原样返回，
-   * 避免无谓的对象重建；有手势时逐张走 displayRect，连线层与组框读同一份临时坐标。
+   * 避免无谓的对象重建；有手势时只替换 transient 覆盖表里的那几张，其余卡片保留原对象引用
+   * （连线层与组框读的仍是同一份显示坐标，但不再对整板逐张调用 displayRect）。
    */
-  const gestureActive = Boolean(moved || size || groupDrag.value || groupResize.value?.preview);
-  if (!gestureActive) return liveCards.value;
-  return liveCards.value.map((card) => {
-    const rect = displayRect(card);
+  const overrides = transientCardRects.value;
+  if (!overrides.size) return liveCards.value;
+  let copies = 0;
+  const out = liveCards.value.map((card) => {
+    const rect = overrides.get(card.id);
+    if (!rect) return card;
     if (rect.x === card.x && rect.y === card.y && rect.w === card.w && rect.h === card.h) return card;
+    copies += 1;
     return { ...card, x: rect.x, y: rect.y, w: rect.w, h: rect.h };
   });
+  return copies ? out : liveCards.value;
 });
 
 /**
@@ -987,10 +1027,14 @@ const displayCards = computed<BoardCardModel[]>(() => {
  * 只发布显示态，不进板面状态、不参与任何写回。
  */
 const overlayCardFrames = computed<Array<{ id: string; x: number; y: number; w: number; h: number }>>(() =>
-  displayCards.value.map((card) => {
-    const rect = displayRect(card);
-    return { id: card.id, x: rect.x, y: rect.y, w: rect.w, h: card.folded ? Math.min(60, rect.h) : rect.h };
-  }),
+  // displayCards 已是这一帧的显示矩形（x/y/w/h），直接读取，不再逐张 displayRect（O(全部卡片) → 只做一次轻量映射）。
+  displayCards.value.map((card) => ({
+    id: card.id,
+    x: card.x,
+    y: card.y,
+    w: card.w,
+    h: card.folded ? Math.min(60, card.h) : card.h,
+  })),
 );
 
 /**
@@ -1073,8 +1117,8 @@ const groupAnchors = computed(() => linkGeometry.value.groupAnchors);
 const cardAnchors = computed(() => linkGeometry.value.cardAnchors);
 const renderRectById = computed(() => {
   const map = new Map<string, V2Rect>();
-  for (const item of renderCardRects.value) map.set(item.id, item.rect);
-  for (const item of renderGroups.value) map.set(item.id, item.rect);
+  for (const card of renderedCards.value) map.set(card.id, cardRect(card));
+  for (const group of displayGroups.value) map.set(group.id, groupRect(group));
   return map;
 });
 const liveLinkIds = computed(() => {
@@ -1083,59 +1127,73 @@ const liveLinkIds = computed(() => {
   return new Set<string>([draft?.fromId && draft.fromId.startsWith("group:") ? draft.fromId.slice(6) : "", ...(link ? [link] : []), ...(draft?.targetId?.startsWith("group:") ? [draft.targetId.slice(6)] : [])].filter(Boolean));
 });
 // Avoid TDZ on the later `visibleWorld` const: the watcher in useBoardRenderPlan evaluates this synchronously during setup.
+/**
+ * 首次布局前的过渡状态（R5 §10.7）：
+ * - 真实浏览器（有 ResizeObserver）：第一次渲染发生在视口 ref 尚未挂载、尺寸不可测时。此时给裁剪器
+ *   0×0 的有效空视口 → 渲染计划为空 → 首帧不挂载任何卡片 / 轻量绘制；元素 ref 一挂载，
+ *   useBoardViewportSize 的同步测量立即给出真实尺寸，再按真实视口建立第一个计划。
+ *   这样不会出现「先按 1e6 兜底全量挂载、下一帧再卸载」的峰值。
+ * - 兼容：已有有效尺寸后即使容器瞬时量到 0（隐藏 / 最小化）也沿用上一次有效尺寸，不退回全量兜底；
+ *   从未量到有效尺寸的真实零尺寸容器，在两帧后（或 jsdom 等无布局测试环境立即）仍走 1e6 旧兜底。
+ */
+let lastValidViewportSize: ViewSize | null = null;
+const layoutFallbackReady = ref(false);
+let layoutFallbackFrame: number | null = null;
+function scheduleLayoutFallback(): void {
+  if (layoutFallbackReady.value || layoutFallbackFrame !== null) return;
+  const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : null;
+  if (!raf) { layoutFallbackReady.value = true; return; }
+  let frames = 0;
+  const tick = (): void => {
+    frames += 1;
+    if (layoutFallbackReady.value) { layoutFallbackFrame = null; return; }
+    if (frames >= 2) { layoutFallbackFrame = null; layoutFallbackReady.value = true; return; }
+    try { layoutFallbackFrame = raf(tick); } catch { layoutFallbackFrame = null; layoutFallbackReady.value = true; }
+  };
+  try { layoutFallbackFrame = raf(tick); } catch { layoutFallbackFrame = null; layoutFallbackReady.value = true; }
+}
+const canMeasureLayout = computed(() => typeof ResizeObserver === "function");
 const layoutViewportSize = computed<ViewSize>(() => {
-  const measured = viewportSize.value;
-  if (measured.w > 0 && measured.h > 0) return measured;
   const element = viewportEl.value;
-  const w = Math.max(0, element?.clientWidth || 0);
-  const h = Math.max(0, element?.clientHeight || 0);
-  if (w > 0 && h > 0) return { w, h };
-  // First mount before layout is measurable (or jsdom without layout): keep legacy full mount until a real size is cached; never pass a fake zero-size viewport into the culling tracker.
-  return { w: 1_000_000, h: 1_000_000 };
+  const decision = resolveLayoutViewportSize({
+    measured: viewportSize.value,
+    clientWidth: element?.clientWidth || 0,
+    clientHeight: element?.clientHeight || 0,
+    lastValid: lastValidViewportSize,
+    canMeasure: canMeasureLayout.value,
+    fallbackReady: layoutFallbackReady.value,
+  });
+  if (decision.lastValid) lastValidViewportSize = decision.lastValid;
+  return decision.size;
 });
 const linkViewWorld = computed<WorldRect>(() => visibleWorldRect(view.value, layoutViewportSize.value));
+/**
+ * 稳定空间索引同步（R5 §10.2–10.3）：只在正式几何（stableCardRects）变化时运行 ——
+ * 板面提交 / 撤销重做 / 外部更新 / 切板 / 收起展开，而不再随每个拖动 pointermove 重算。
+ * 增量同步与删除扫描都收敛在 render/stableCardIndex.ts；这里只负责把结果通知给渲染计划。
+ */
 function syncCardSpatialIndex(): void {
-  const boardId = currentBoardId.value;
-  const rects = renderCardRects.value;
-  if (spatialIndexBoard !== boardId) {
-    cardSpatialIndex.clear();
-    indexedCardRects.clear();
-    indexedCardOrder.clear();
-    spatialIndexBoard = boardId;
-  }
-  const seen = new Set<string>();
-  rects.forEach((item, index) => {
-    seen.add(item.id);
-    indexedCardOrder.set(item.id, index);
-    const previous = indexedCardRects.get(item.id);
-    if (previous && rectsEqual(previous, item.rect)) return;
-    if (previous) cardSpatialIndex.update(item.id, item.rect);
-    else cardSpatialIndex.insert(item.id, item.rect);
-    indexedCardRects.set(item.id, { ...item.rect });
-  });
-  for (const id of [...indexedCardRects.keys()]) {
-    if (seen.has(id)) continue;
-    cardSpatialIndex.remove(id);
-    indexedCardRects.delete(id);
-    indexedCardOrder.delete(id);
-  }
+  stableCardIndex.sync(currentBoardId.value, stableCardRects.value);
   spatialIndexEpoch.value += 1;
 }
-watch([currentBoardId, renderCardRects], syncCardSpatialIndex, { immediate: true, flush: "sync" });
+// Deliberately keyed on the stable formal geometry (not display frames): dragging updates only the transient override table.
+watch([currentBoardId, stableCardRects], syncCardSpatialIndex, { immediate: true, flush: "sync" });
+/**
+ * 渲染计划的候选输入：稳定索引按「正式几何 ∩ 退出缓冲」给出候选（小集合），
+ * 手势覆盖表（transientCardRects，只含被拖动 / 缩放的卡片）再按真实显示几何校正 ——
+ * 被拖走的旧位置剔除、拖入查询框的新位置补上，其余卡片零工作。业务落点 / 预览仍走 board.ts，不受影响。
+ */
 const planCardCandidates = computed<{ id: string; rect: WorldRect }[]>(() => {
   void spatialIndexEpoch.value;
   const exitRect = inflateWorldRect(linkViewWorld.value, EXIT_BUFFER_PX, safeScale(view.value.scale));
-  const ids = new Set(cardSpatialIndex.query(exitRect));
-  for (const id of pinnedCardIdSet.value) ids.add(id);
-  const out: { id: string; rect: WorldRect }[] = [];
-  for (const id of ids) {
-    const rect = indexedCardRects.get(id);
-    if (rect) { out.push({ id, rect }); continue; }
-    const card = renderedCards.value.find((item) => item.id === id);
-    if (card) out.push({ id, rect: displayRect(card) });
-  }
-  out.sort((a, b) => (indexedCardOrder.get(a.id) ?? 0) - (indexedCardOrder.get(b.id) ?? 0));
-  return out;
+  return stableCardIndex.query(exitRect, {
+    overrides: transientCardRects.value,
+    pinnedIds: pinnedCardIdSet.value,
+    fallbackRect: (id) => {
+      const card = liveCardById.value.get(id);
+      return card ? displayRect(card) : null;
+    },
+  });
 });
 const linkCulling = computed(() => cullLinksByViewport(linkGeometry.value.links, linkViewWorld.value, {
   activeLinkId: editingLinkId.value,
@@ -1154,16 +1212,44 @@ const plan = useRenderPlan.plan;
 const bufferedGroupIds = useRenderPlan.bufferedGroupIds;
 const visibleLinkList = computed(() => linkGeometry.value.links.filter((item) => linkCulling.value.visibleLinkIds.has(item.id)));
 const visibleLabelLinkIds = computed(() => linkCulling.value.labelVisibleLinkIds);
-const renderedGroups = computed(() => displayGroups.value.filter((g) => bufferedGroupIds.value.has(g.id) || groupAnchorKeep.value.has(g.id)));
-const groupAnchorKeep = computed<ReadonlySet<string>>(() => new Set(groupAnchors.value.map((a) => a.groupId)));
+/**
+ * 正在交互、因此即使暂时移出缓冲也要保留挂载 / 锚点的对象（R5 §10.5）：
+ * 被拖动 / 缩放的组与选中的组。原 groupAnchorKeep 把「有锚点的组」全部强制挂载，
+ * 屏幕外只要有关系端点的组就永远常驻 DOM；现在组锚点几何不再等同组框挂载。
+ * 组端点锚点层仍只挂 bufferedGroupIds（外加交互中 / 选中的组），真实端点与连接关系不变。
+ */
+const activeGroupIds = computed<ReadonlySet<string>>(() => {
+  const ids = new Set<string>();
+  for (const id of selectedGroupIds.value) ids.add(id);
+  if (groupDrag.value) ids.add(groupDrag.value.groupId);
+  if (groupResize.value) ids.add(groupResize.value.groupId);
+  if (hoveredGroupId.value) ids.add(hoveredGroupId.value);
+  return ids;
+});
+const renderedGroups = computed(() => {
+  const buffered = bufferedGroupIds.value;
+  const active = activeGroupIds.value;
+  return displayGroups.value.filter((g) => buffered.has(g.id) || active.has(g.id));
+});
 const renderedCardsForMount = computed(() => {
   const full = plan.value.fullCardIds;
-  const cardsById = new Map(liveCards.value.map((card) => [card.id, card]));
-  return [...full].flatMap((id) => { const card = cardsById.get(id); return card && !hiddenMemberIds.value.has(id) ? [card] : []; });
+  const cardsById = liveCardById.value;
+  const hidden = hiddenMemberIds.value;
+  const out: BoardCardModel[] = [];
+  for (const id of full) {
+    const card = cardsById.get(id);
+    if (card && !hidden.has(id)) out.push(card);
+  }
+  return out;
 });
 const renderedLinkObjects = computed(() => {
-  const byId = new Map(links.value.map((l) => [l.id, l]));
-  return visibleLinkList.value.flatMap((d) => { const l = byId.get(d.id); return l ? [l] : []; });
+  const byId = liveLinkById.value;
+  const out: BoardLinkModel[] = [];
+  for (const item of visibleLinkList.value) {
+    const link = byId.get(item.id);
+    if (link) out.push(link);
+  }
+  return out;
 });
 function claimImageDisplay(cardId: string, attachmentId: string, attachmentVersion: string): boolean {
   return imageReceipts.claim(cardId, attachmentId, attachmentVersion);
@@ -1207,22 +1293,38 @@ const renderedConnectBoxes = computed<Record<string, LayoutRect>>(() => {
   for (const [id, box] of Object.entries(connectBoxes.value)) if (plan.value.bufferedCardIds.has(id) || pinnedCardIdSet.value.has(id)) out[id] = box;
   return out;
 });
-const renderedGroupAnchorsForMount = computed(() => groupAnchors.value.filter((a) => bufferedGroupIds.value.has(a.groupId)));
+const renderedGroupAnchorsForMount = computed(() => {
+  const buffered = bufferedGroupIds.value;
+  const active = activeGroupIds.value;
+  return groupAnchors.value.filter((a) => buffered.has(a.groupId) || active.has(a.groupId));
+});
 
 /** 选中或悬停的卡片补四个可拖端口；已连接侧仍复用真实锚点，避免重复。 */
 const hoverCardAnchors = computed<CardAnchor[]>(() => {
   const ids = new Set<string>(selection.value);
   if (hoveredCardId.value) ids.add(hoveredCardId.value);
   if (!ids.size) return [];
+  // 只查选中的 / 悬停的那几张（O(选中数)），不再为每次悬停扫描整板 displayCards。
+  const byId = liveCardById.value;
+  const order = liveCardOrder.value;
+  const overrides = transientCardRects.value;
+  const targets: Array<{ card: BoardCardModel; rect: LayoutRect }> = [];
+  for (const id of ids) {
+    const card = byId.get(id);
+    if (!card || card.deleted) continue;
+    const rect = overrides.get(id) ?? cardRect(card);
+    targets.push({ card, rect });
+  }
+  if (!targets.length) return [];
+  targets.sort((a, b) => (order.get(a.card.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.card.id) ?? Number.MAX_SAFE_INTEGER));
   const out: CardAnchor[] = [];
-  for (const card of displayCards.value) {
-    if (!ids.has(card.id) || card.deleted) continue;
-    const left = card.x;
-    const top = card.y;
-    const right = card.x + card.w;
-    const bottom = card.y + card.h;
-    const midX = left + card.w / 2;
-    const midY = top + card.h / 2;
+  for (const { card, rect } of targets) {
+    const left = rect.x;
+    const top = rect.y;
+    const right = rect.x + rect.w;
+    const bottom = rect.y + rect.h;
+    const midX = left + rect.w / 2;
+    const midY = top + rect.h / 2;
     const endpoint = card.id;
     const make = (side: CardAnchor["side"], x: number, y: number): CardAnchor => ({
       cardId: card.id,
@@ -1524,8 +1626,9 @@ const resizeBoxes = computed<Record<string, LayoutRect>>(() => {
   if (resizeDisabled.value) return out;
   const current = boardState.value;
   if (!current) return out;
+  const byId = liveCardById.value;
   for (const cardId of current.selection) {
-    const card = current.cards.find((item) => item.id === cardId);
+    const card = byId.get(cardId);
     if (!card || card.deleted) continue;
     /**
      * 折叠的卡片高度是 auto（只有一条标题），真实外框与板面尺寸不同：
@@ -2171,8 +2274,19 @@ const mergeTarget = computed(() => {
   // 已经会落入某个组（含两组相撞合并）时，用组框上的提示，不再叠一条「合并成组」
   if (drag.preview.groupId) return null;
   if (drag.fromGroupId) return null;
-  // 与 previewDrop 的 mergesWith 用同一个判定：达到阈值才算「明确重叠」
-  return bestMergeTarget(current, drag.cardId, drag.x, drag.y);
+  /*
+   * 与 previewDrop 的 mergesWith 用同一个业务判定（resolveDrop → bestMergeTarget）：
+   * onPointerMove 已同步把当前落点的预演结果写进 drag.preview（唯一业务口径来源），
+   * 这里直接读同一次预演的 mergesWith，只补一个覆盖比例给提示文案 —— 不再在同一帧
+   * 对整板重复一次 normalizeState + bestMergeTarget（R5；提示是显示态，落点仍由 dropCard 判定）。
+   */
+  const targetId = drag.preview.mergesWith;
+  if (!targetId) return null;
+  const target = liveCardById.value.get(targetId);
+  const self = liveCardById.value.get(drag.cardId);
+  if (!target || !self) return null;
+  const dragged = { x: finiteNumber(drag.x, self.x), y: finiteNumber(drag.y, self.y), w: Math.max(1, finiteNumber(self.w, 1)), h: Math.max(1, finiteNumber(self.h, 1)) };
+  return { cardId: targetId, ratio: rectOverlapRatio(dragged, cardRect(target)) };
 });
 
 const mergeHintText = computed(() => {
@@ -2548,7 +2662,7 @@ const toolbarOwnerId = computed<string | null>(() => {
   const ids = boardState.value?.selection ?? [];
   const last = ids.length ? ids[ids.length - 1] : null;
   if (!last) return null;
-  return liveCards.value.some((card) => card.id === last) ? last : null;
+  return liveCardById.value.has(last) ? last : null;
 });
 
 function cardRefFor(cardId: string): (instance: unknown) => void {
@@ -2963,7 +3077,7 @@ const connectBoxes = computed<Record<string, LayoutRect>>(() => {
   const current = boardState.value;
   const cardId = primarySelectedId.value;
   if (!current || !cardId) return out;
-  const card = current.cards.find((item) => item.id === cardId);
+  const card = liveCardById.value.get(cardId);
   if (!card || card.deleted || card.folded || hiddenMemberIds.value.has(cardId)) return out;
   out[cardId] = displayRect(card);
   return out;
@@ -4289,6 +4403,8 @@ onMounted(() => {
     hostResizeObserver.observe(toolbarHostEl.value);
   }
   boardViewport.scheduleMeasure();
+  // 若真实容器在挂载后仍量不到有效尺寸（如真实零尺寸容器），两帧后允许退回旧 1e6 兜底；已有有效尺寸则永不回退。
+  scheduleLayoutFallback();
   // 挂载后布局还没稳定（滚动位置 / 板面区域刚发布）：交给合并调度，下一帧做第一次测量
   requestPlacement();
 });
@@ -4299,6 +4415,10 @@ onMounted(() => {
 */
 
 onBeforeUnmount(() => {
+  if (layoutFallbackFrame !== null && typeof cancelAnimationFrame === "function") {
+    try { cancelAnimationFrame(layoutFallbackFrame); } catch { /* ignore */ }
+  }
+  layoutFallbackFrame = null;
   wheelZoomQueue.dispose();
   boardViewport.dispose();
   const oldProvider = thumbnailProvider.value; thumbnailProvider.value = null;
@@ -4306,10 +4426,8 @@ onBeforeUnmount(() => {
   clearInteractionPins(pins);
   boardViewState.clear();
   imageReceipts.clear();
-  cardSpatialIndex.clear();
-  indexedCardRects.clear();
-  indexedCardOrder.clear();
-  spatialIndexBoard = "";
+  stableCardIndex.clear();
+  spatialIndexEpoch.value = 0;
   if (noticeTimer) {
     clearTimeout(noticeTimer);
     noticeTimer = null;
