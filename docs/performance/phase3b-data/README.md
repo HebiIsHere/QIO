@@ -10,4 +10,3 @@
 - scripts/：本轮独立验收脚本。
 
 外部制品与原始大文件位于本地 D:/qio-dev/QIO_Phase3B_Acceptance，不跟踪到 Git。最终数量与结论见 docs/performance/phase3b.md。
-

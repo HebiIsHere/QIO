@@ -42,7 +42,7 @@ def classify_observed(expected, dom_frames, lite=None, vp=None):
     vw=expected['worldView']; s=expected['scale']
     allowed=set()
     for cid,r in exp.items():
-        if r.get('deleted') or not r.get('valid'): 
+        if r.get('deleted') or not r.get('valid'):
             if r.get('pin'): allowed.add(cid)
             continue
         rect=r['rect']; ext=EXIT/s
