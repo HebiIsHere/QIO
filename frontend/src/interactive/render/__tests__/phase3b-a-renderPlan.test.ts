@@ -49,22 +49,40 @@ describe("renderPlan · frozen constants and fresh plans", () => {
     expect(FULL_ENTER_SCALE).toBeGreaterThan(FULL_EXIT_SCALE);
   });
 
-  it("createBoardRenderPlan creates independent empty sets with overrides", () => {
+  it("createBoardRenderPlan creates independent empty read-only sets with copied overrides", () => {
     const a = createBoardRenderPlan();
     const b = createBoardRenderPlan();
-    for (const set of [a.visibleCardIds, a.bufferedCardIds, a.fullCardIds, a.lightweightCardIds, a.pinnedCardIds, a.visibleGroupIds, a.visibleLinkIds]) {
+    const setsA = [a.visibleCardIds, a.bufferedCardIds, a.fullCardIds, a.lightweightCardIds, a.pinnedCardIds, a.visibleGroupIds, a.visibleLinkIds];
+    for (const set of setsA) {
       expect(set.size).toBe(0);
+      // R4-1：BoardRenderPlan 集合是运行时只读 Set（instanceof Set 但 add/delete/clear 抛 TypeError），
+      // 冻结契约要求调用方不得篡改返回集合；原测试期望调用成功属于旧契约/测试错误，不得移除生产只读保护。
+      expect(set).toBeInstanceOf(Set);
+      expect(() => { (set as Set<string>).add("x"); }).toThrow(TypeError);
+      expect(() => { (set as Set<string>).delete("x"); }).toThrow(TypeError);
+      expect(() => { (set as Set<string>).clear(); }).toThrow(TypeError);
     }
-    (a.visibleCardIds as Set<string>).add("x");
+    // 篡改尝试既抛错也不改变内容；两个计划之间不共享任何 Set 对象。
+    expect(a.visibleCardIds.size).toBe(0);
     expect(b.visibleCardIds.size).toBe(0);
-    expect(a.visibleCardIds.has("x")).toBe(true);
+    expect(new Set(setsA).size).toBe(7);
+    expect(a.visibleCardIds).not.toBe(b.visibleCardIds);
+    expect(a.fullCardIds).not.toBe(b.fullCardIds);
     const input = new Set(["only-full"]);
     const custom = createBoardRenderPlan({ fullCardIds: input, visibleLinkIds: new Set(["l1"]) });
     expect(ids(custom.fullCardIds)).toEqual(["only-full"]);
     expect(ids(custom.visibleLinkIds)).toEqual(["l1"]);
     expect(custom.visibleCardIds.size).toBe(0);
+    expect(custom.fullCardIds).not.toBe(input);
+    // 外部输入被修改后，旧计划不受影响；调用方对旧计划集合的篡改尝试也传不到输入。
     input.add("late");
     expect(custom.fullCardIds.has("late")).toBe(false);
+    expect(ids(custom.fullCardIds)).toEqual(["only-full"]);
+    expect(() => { (custom.fullCardIds as Set<string>).add("mutated"); }).toThrow(TypeError);
+    expect(() => { (custom.fullCardIds as Set<string>).delete("only-full"); }).toThrow(TypeError);
+    expect(input.has("mutated")).toBe(false);
+    expect(input.has("only-full")).toBe(true);
+    expect(ids(custom.fullCardIds)).toEqual(["only-full"]);
   });
 });
 
@@ -429,7 +447,7 @@ describe("BoardRenderPlanTracker · board isolation, copying, reset, dispose", (
     expect(tracker.update(frame({ cards })).visibleCardIds.size).toBe(0);
   });
 
-  it("returns independent Sets: caller mutations and caller inputs never change tracked state", () => {
+  it("returns independent read-only Sets: caller inputs and mutation attempts never change tracked state", () => {
     const tracker = new BoardRenderPlanTracker();
     const cards = [card("a", 0, 0, 200, 200)];
     const linkIds = new Set(["l1", "l2"]);
@@ -437,11 +455,21 @@ describe("BoardRenderPlanTracker · board isolation, copying, reset, dispose", (
     const first = tracker.update(frame({ cards, pinnedCardIds: pinned, visibleLinkIds: linkIds }));
     expect(ids(first.visibleLinkIds)).toEqual(["l1", "l2"]);
     expect(ids(first.pinnedCardIds)).toEqual(["pin"]);
-    // Returned sets are ordinary copies: mutating them must be allowed but must not reach the tracker.
-    for (const set of [first.visibleCardIds, first.bufferedCardIds, first.fullCardIds, first.lightweightCardIds, first.pinnedCardIds, first.visibleGroupIds, first.visibleLinkIds]) {
+    // R4-1：生产契约已冻结 BoardRenderPlan 集合为运行时只读；原测试期望返回普通可变副本（mutating allowed）
+    // 与冻结契约不一致，属测试契约错误。生产只读保护不得移除；此处验证每个集合都拒绝 add/delete/clear 且状态不变。
+    const firstSets = [first.visibleCardIds, first.bufferedCardIds, first.fullCardIds, first.lightweightCardIds, first.pinnedCardIds, first.visibleGroupIds, first.visibleLinkIds];
+    const firstSnapshots = firstSets.map((set) => ids(set));
+    for (const set of firstSets) {
       expect(set).toBeInstanceOf(Set);
-      expect((set as Set<string>).add("hacker")).toBe(set);
+      expect(() => { (set as Set<string>).add("hacker"); }).toThrow(TypeError);
+      expect(() => { (set as Set<string>).delete("a"); }).toThrow(TypeError);
+      expect(() => { (set as Set<string>).clear(); }).toThrow(TypeError);
     }
+    // 不同集合、不同计划之间都不共享可变状态；篡改尝试后旧计划保持原内容。
+    expect(new Set(firstSets).size).toBe(7);
+    expect(firstSets.map((set) => ids(set))).toEqual(firstSnapshots);
+    expect(first.visibleCardIds.has("hacker")).toBe(false);
+    expect(first.fullCardIds.has("a")).toBe(true);
     const b = card("b", 100, 100, 200, 100);
     const second = tracker.update(frame({ cards: [b], pinnedCardIds: pinned, visibleLinkIds: linkIds }));
     expect(ids(second.visibleCardIds)).toEqual(["b"]);
@@ -450,13 +478,24 @@ describe("BoardRenderPlanTracker · board isolation, copying, reset, dispose", (
     expect(second.lightweightCardIds.size).toBe(0);
     expect(ids(second.visibleLinkIds)).toEqual(["l1", "l2"]);
     expect(second.bufferedCardIds.has("hacker")).toBe(false);
+    expect(second.visibleCardIds).not.toBe(first.visibleCardIds);
+    expect(second.bufferedCardIds).not.toBe(first.bufferedCardIds);
+    expect(second.fullCardIds).not.toBe(first.fullCardIds);
+    expect(second.pinnedCardIds).not.toBe(first.pinnedCardIds);
+    expect(second.visibleLinkIds).not.toBe(first.visibleLinkIds);
     // A previous returned plan must not be mutated by the tracker's later update.
     const third = tracker.update(frame({ cards: [card("c", 50, 50)], pinnedCardIds: pinned, visibleLinkIds: linkIds }));
     expect(ids(second.visibleCardIds)).toEqual(["b"]);
     expect(ids(third.visibleCardIds)).toEqual(["c"]);
-    // Caller-owned option Sets are copied on input: later mutations never leak into future plans.
+    expect(first.visibleCardIds.has("a")).toBe(true);
+    expect(first.visibleCardIds.has("b")).toBe(false);
+    // Caller-owned option Sets are copied on input: later mutations never leak into old or future plans.
     linkIds.add("late");
     pinned.add("late-pin");
+    // Old plan unaffected by mutating external inputs.
+    expect(ids(first.visibleLinkIds)).toEqual(["l1", "l2"]);
+    expect(ids(first.pinnedCardIds)).toEqual(["pin"]);
+    expect(first.pinnedCardIds.has("late-pin")).toBe(false);
     const fourth = tracker.update(frame({ cards, pinnedCardIds: pinned, visibleLinkIds: linkIds }));
     // Copied on input at call time, not aliased to the caller's mutable Sets.
     expect(ids(fourth.visibleLinkIds)).toEqual(["l1", "l2", "late"]);
@@ -466,6 +505,15 @@ describe("BoardRenderPlanTracker · board isolation, copying, reset, dispose", (
     pinned.add("later-pin");
     expect(fourth.visibleLinkIds.has("later")).toBe(false);
     expect(fourth.pinnedCardIds.has("later-pin")).toBe(false);
+    // 对旧计划集合的写入尝试不能反向污染下一次计算或调用方原始输入。
+    expect(() => { (fourth.visibleCardIds as Set<string>).delete("a"); }).toThrow(TypeError);
+    expect(() => { (first.pinnedCardIds as Set<string>).add("late-pin"); }).toThrow(TypeError);
+    const fifth = tracker.update(frame({ cards, pinnedCardIds: pinned, visibleLinkIds: linkIds }));
+    expect(sorted(fifth.visibleCardIds)).toEqual(["a"]);
+    expect(fifth.pinnedCardIds.has("late-pin")).toBe(true);
+    expect(fifth.visibleLinkIds.has("later")).toBe(true);
+    expect(pinned.has("late-pin")).toBe(true);
+    expect(linkIds.has("later")).toBe(true);
   });
 
   it("does not mutate frame arrays/rects/view, handles invalid scale via safeScale, empty frames and duplicate ids", () => {

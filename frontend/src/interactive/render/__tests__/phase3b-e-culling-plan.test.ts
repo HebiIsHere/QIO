@@ -383,8 +383,10 @@ describe("E: BoardRenderPlanTracker 可见/挂载/轻量集合与滞回", () => 
     expect(p.fullCardIds.has("a")).toBe(true);
     // 回到 b1 时外部残留的 Set 引用不应影响新结果
     const leaked = t.update(frame(0.3));
-    try { (leaked.lightweightCardIds as Set<string>).add("ghost"); } catch { /* frozen 是合法的只读保护 */ }
-    try { (leaked.visibleCardIds as Set<string>).delete("a"); } catch { /* 同上 */ }
+    // R4-1：冻结契约是运行时只读 Set；不再吞掉任意异常，显式要求 TypeError（只读保护不可被移除）。
+    expect(() => { (leaked.lightweightCardIds as Set<string>).add("ghost"); }).toThrow(TypeError);
+    expect(() => { (leaked.visibleCardIds as Set<string>).delete("a"); }).toThrow(TypeError);
+    expect(() => { (leaked.fullCardIds as Set<string>).clear(); }).toThrow(TypeError);
     expect(leaked.lightweightCardIds.has("ghost")).toBe(false);
     expect(leaked.visibleCardIds.has("a")).toBe(true);
     const again = t.update(frame(0.46)); // tracker 内仍记着 lite
@@ -424,8 +426,11 @@ describe("E: BoardRenderPlanTracker 可见/挂载/轻量集合与滞回", () => 
     const noLinks = t.update({ boardId: "b1", cards: rects, view: viewAt(1), viewportSize: { w: 900, h: 600 } });
     expect(noLinks.visibleLinkIds.size).toBe(0);
     expect(noLinks.visibleGroupIds.size).toBe(0); // groups 未给 → 空
-    try { (p.visibleLinkIds as Set<string>).add("evil"); } catch { /* frozen 亦可 */ }
+    // R4-1：只读保护是正式契约；显式断言 TypeError，不吞掉任意异常。
+    expect(() => { (p.visibleLinkIds as Set<string>).add("evil"); }).toThrow(TypeError);
+    expect(() => { (p.visibleGroupIds as Set<string>).delete("g-visible"); }).toThrow(TypeError);
     expect(p.visibleLinkIds.has("evil")).toBe(false);
+    expect(p.visibleGroupIds.has("g-visible")).toBe(true);
   });
 
   it("createBoardRenderPlan overrides 覆盖且独立复制，不改默认模板", () => {
