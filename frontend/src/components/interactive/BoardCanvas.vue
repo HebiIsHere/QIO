@@ -144,6 +144,7 @@ import { createInteractionPins, pinCardIds, setInteractionPin, removeInteraction
 import { cullLinksByViewport } from "../../interactive/render/linkCulling";
 import { createStableCardIndex } from "../../interactive/render/stableCardIndex";
 import { resolveLayoutViewportSize } from "../../interactive/render/layoutViewport";
+import { resolveTransientCardRects } from "../../interactive/render/transientGeometry";
 import { inflateWorldRect, EXIT_BUFFER_PX } from "../../interactive/render/viewportCulling";
 import { createBoardViewStateStore } from "../../interactive/render/boardViewState";
 import { pickLiteCard } from "../../interactive/render/cardPainter";
@@ -714,45 +715,29 @@ const groupIdByCard = computed(() => {
  * - 组缩放预览：只覆盖 preview.slots 里的成员槽位；
  * - 单卡尺寸预览：只覆盖 resizing.cardId，且优先级最高（size > group slot > drag）。
  */
-const EMPTY_TRANSIENT_RECTS: ReadonlyMap<string, LayoutRect> = new Map();
-const transientCardRects = computed<ReadonlyMap<string, LayoutRect>>(() => {
-  const drag = dragging.value;
-  const moved = drag && drag.moved ? drag : null;
-  const size = resizing.value;
-  const groupDragState = groupDrag.value && groupDrag.value.moved ? groupDrag.value : null;
-  const groupSlots = groupResize.value?.preview?.slots;
-  if (!moved && !size && !groupDragState && !groupSlots) return EMPTY_TRANSIENT_RECTS;
-  const overrides = new Map<string, LayoutRect>();
-  if (moved) {
-    const card = liveCardById.value.get(moved.cardId);
-    if (card) {
-      overrides.set(card.id, { x: finiteNumber(moved.x, card.x), y: finiteNumber(moved.y, card.y), w: card.w, h: card.h });
-    }
-  } else if (groupDragState) {
-    const dx = finiteNumber(groupDragState.delta.x, 0);
-    const dy = finiteNumber(groupDragState.delta.y, 0);
-    if (dx !== 0 || dy !== 0) {
-      // 只遍历该组声明的成员（O(成员数)），并用 groupIdByCard 复核「首个有效组」口径，与 groupOfCard 一致。
-      const group = groups.value.find((item) => item.id === groupDragState.groupId && !item.deleted);
+const transientCardRects = computed<ReadonlyMap<string, LayoutRect>>(() =>
+  // 纯函数在 render/transientGeometry.ts：单卡拖动只覆盖该卡、组拖动只覆盖成员、预览只覆盖槽位；无手势返回同一空表。
+  resolveTransientCardRects({
+    drag: dragging.value,
+    resize: resizing.value,
+    groupDrag: groupDrag.value,
+    groupResize: groupResize.value,
+    findCard: (id) => liveCardById.value.get(id),
+    membersOfGroup: (groupId) => {
+      const group = groups.value.find((item) => item.id === groupId && !item.deleted);
+      if (!group) return [];
       const groupOf = groupIdByCard.value;
       const byId = liveCardById.value;
-      for (const memberId of group?.members ?? []) {
-        if (groupOf.get(memberId) !== groupDragState.groupId) continue;
+      const members: BoardCardModel[] = [];
+      for (const memberId of group.members) {
+        if (groupOf.get(memberId) !== groupId) continue;
         const card = byId.get(memberId);
-        if (!card) continue;
-        overrides.set(card.id, { x: card.x + dx, y: card.y + dy, w: card.w, h: card.h });
+        if (card) members.push(card);
       }
-    }
-  }
-  if (groupSlots) {
-    for (const id in groupSlots) {
-      const rect = groupSlots[id];
-      if (rect) overrides.set(id, rect);
-    }
-  }
-  if (size) overrides.set(size.cardId, size.box);
-  return overrides.size ? overrides : EMPTY_TRANSIENT_RECTS;
-});
+      return members;
+    },
+  }),
+);
 
 // --- 显示几何：正式矩形是唯一权威（F1；展开不再产生临时槽位） ---------------
 
