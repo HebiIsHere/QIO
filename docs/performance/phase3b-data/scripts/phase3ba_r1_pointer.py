@@ -95,7 +95,9 @@ async def scenario(pw, browser, dist: Path, outdir: Path, tag: str, name: str, s
     shot_prefix = outdir / "screenshots" / f"{tag}-{name}"
     shot_prefix.parent.mkdir(parents=True, exist_ok=True)
     with serve(dist, st) as url:
-        ctx, page, errs = await open_page(pw, browser, url, (200, 110, scale), (1280, 720), wait_ms=250)
+        # 与 phase3b_e_visual 同一约定：localStorage 的视野缓存由 init script 在首个脚本前注入；
+        # CSS/JS 暖启动后等待真实板面 / 轻量画布出现，避免固定 sleep 在慢机器上误判为空 DOM。
+        ctx, page, errs = await open_page(pw, browser, url, (200, 110, scale), (1280, 720), wait_ms=3500)
         row = {"tag": tag, "scenario": name, "gesture": gesture, "requestedScale": scale, "viewall": viewall,
                "startedAt": time.strftime("%Y-%m-%dT%H:%M:%S")}
         try:

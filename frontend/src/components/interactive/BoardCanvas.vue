@@ -375,9 +375,14 @@ function updateInteractionPin(kind: Parameters<typeof setInteractionPin>[1], car
 function onCardInteraction(cardId: string, kind: Parameters<typeof setInteractionPin>[1], active: boolean): void {
   updateInteractionPin(kind, cardId, active);
   if (kind === "editing") {
-    // 真实编辑开始：短期激活保护交给 editing pin；真实编辑结束 / 取消：清掉可能残留的焦点等待。
-    if (active) releaseActivation(cardId);
-    else if (pins.pendingFocus.has(cardId)) updateInteractionPin("pendingFocus", cardId, false);
+    // 真实编辑开始：短期激活保护交给 editing pin，连续双击资格也不再有意义（拖动同样会结束它）。
+    if (active) {
+      releaseActivation(cardId);
+      if (recentActivation?.cardId === cardId) recentActivation = null;
+    } else if (pins.pendingFocus.has(cardId)) {
+      // 真实编辑结束 / 取消：清掉可能残留的焦点等待。
+      updateInteractionPin("pendingFocus", cardId, false);
+    }
   }
 }
 function forgetCardRenderState(cardId: string): void {
@@ -1384,7 +1389,7 @@ function pinActivation(cardId: string, ms: number = ACTIVATION_POINTER_SAFETY_MS
  * 工具栏当前卡的完整挂载由 toolbarMountIds 独立管理。
  */
 function releaseActivation(cardId?: string): void {
-  if (cardId === undefined || activationPendingEdit === cardId) {
+  if (activationPendingEdit !== null && (cardId === undefined || activationPendingEdit === cardId)) {
     activationPendingEdit = null;
     clearSharedCardFocus(store);
   }
@@ -2680,6 +2685,15 @@ function onSurfacePointerDown(event: PointerEvent) {
       handleLiteCardPointerDown(event, hit);
       return;
     }
+    // 兜底：极少数事件排序下，画布收到的是完整卡所在一处的按下（正常浏览器应由 article /
+    // 卡片内交互控件直接接收并在那里提前返回）。同一坐标若命中已渲染卡片，则仍走同一条
+    // 选择 + 拖动入口，不能把它误当空白去平移 / 清空选择。不新增第二次事件，也不重复分发。
+    const worldPoint = boardPointOf(event);
+    const mountedId = Number.isFinite(worldPoint.x) && Number.isFinite(worldPoint.y) ? hitCardAt(worldPoint, null) : null;
+    if (mountedId) {
+      handleLiteCardPointerDown(event, { cardId: mountedId, region: "body", localX: 0, localY: 0 });
+      return;
+    }
   }
   // 没有命中轻量卡：这是空白处（或中键）的平移起手，旧的短期 activation / 连续激活记录到此结束。
   releaseActivation();
@@ -2759,7 +2773,14 @@ function onSurfaceDoubleClick(event: MouseEvent) {
   // 只认同一板面、同一卡片、同一指针、没有发生拖动且满足双击时间 / 距离条件的连续激活。
   const directHit = liteHitAtEvent(event);
   const recentHit = matchRecentCardActivation(event, directHit?.cardId);
-  const doubleClickCardId = directHit?.cardId ?? recentHit?.cardId ?? null;
+  // 兜底：若浏览器把 dblclick 目标落在画布，而指针下的卡已经因工具栏 / 编辑 / 选择升级为完整组件
+  // （lightweightIds 里已没有它），仍按同一张卡的原有双击语义处理，绝不当成空白新增。
+  let mountedCardId: string | null = null;
+  if (!directHit && !recentHit) {
+    const worldPoint = boardPointOf(event);
+    if (Number.isFinite(worldPoint.x) && Number.isFinite(worldPoint.y)) mountedCardId = hitCardAt(worldPoint, null);
+  }
+  const doubleClickCardId = directHit?.cardId ?? recentHit?.cardId ?? mountedCardId;
   if (doubleClickCardId) {
     const targetCard = renderedCardIndex.value.get(doubleClickCardId);
     // 文字卡 / 未折叠成果卡：进入同一个受控编辑入口；文件、图片、折叠、遗留卡保持原语义（不新增、不编辑）。
@@ -3560,7 +3581,7 @@ function deleteSelected() {
   // 被删卡片上的编辑草稿同样要同步清除（§11.2）
   for (const cardId of removed) {
     forgetCardDraft(cardId);
-    // R2: a deleted card must not leave its reading position / ephemeral entry behind.
+    // R1/R2：删除后立即释放该卡的显示态 pin / 短期 activation / 连续双击记录与阅读位置，不留下已删卡的挂载保护。
     forgetCardRenderState(cardId);
   }
 }
