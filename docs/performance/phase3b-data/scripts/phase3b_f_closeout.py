@@ -437,4 +437,3 @@ def wait_port_free(port, timeout_s=180.0, poll=1.0):
         if port_available(port): return True, round(time.monotonic() - t0, 2)
         time.sleep(poll)
     return False, round(time.monotonic() - t0, 2)
-
