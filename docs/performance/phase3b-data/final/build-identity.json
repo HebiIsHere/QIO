@@ -1,0 +1,201 @@
+{
+  "B": {
+    "role": "Phase 3B pre-development baseline",
+    "sourceCommit": "940f95fd2779a7eab06fac6c712c61b68ed4c18a",
+    "distTreeSha256": "cf6109f3f97f033b04ca1a1c7813af73ec87649c7c3776d86497efddd04e98c1",
+    "distFileCount": 429,
+    "distBytes": 20027490
+  },
+  "S": {
+    "role": "latest remote before this round fixes (fetched at start)",
+    "commit": "e5232607e777f680ad1487c18638bc306f64dc8a",
+    "productionCommitEquivalent": "89f66129c08367a5ff62e3e0a226d54547c47ce5",
+    "productionFrontendTreeAtT": "0d2f81890af797ef21c1007e60d28a2f93e89b58",
+    "note": "S adds only tests/scripts/docs; frontend/src and backend/src equal previous production 89f66129"
+  },
+  "T": {
+    "role": "final tested production code (no production files changed this round)",
+    "productionCommit": "89f66129c08367a5ff62e3e0a226d54547c47ce5",
+    "productionFrontendTree": "0d2f81890af797ef21c1007e60d28a2f93e89b58",
+    "distPath": "D:\\qio-dev\\QIO_Phase3B_Closeout\\build\\T",
+    "distTreeSha256": "efec55a3abf4613f101763b81352b91d625c123a3bfc43bfcfa57bea04b25c9c",
+    "distFileCount": 429,
+    "distBytes": 20114318,
+    "productionFrontendTreeAlgorithm": "git tree SHA-1 at 89f66129:frontend/src",
+    "workingTreeFrontendManifestSha256IncludingNewTests": "d118aa66e5b424a649aa8095469484330837b2af881e2f43c881775f4846da03",
+    "workingTreeFrontendManifestAlgorithm": "phase3b_f_core.tree_manifest on current working tree frontend/src (includes post-T new/edited test files only; production source unchanged)"
+  },
+  "desktop": {
+    "exeSha256": "4b29ad436c17441ad868255693e2a08fcdce586f7620d5dcdac569e11e9ec4d5",
+    "sidecarSha256": "d3bbe07ce6b0d23633cd5d43b31119f624b8ea236f5b712eb9014197f6298df5",
+    "kind": "Windows Tauri Release + WebView2",
+    "nativeSource": "D:/qio-dev/QIO_Phase3B_Closeout/build/native-T",
+    "noNewTauriBuild": true
+  },
+  "datasetDigests": {
+    "L1": {
+      "semanticSha256": "4104cc9858b263e264c37aba1d93016b4f5d38fcea4773a62248eafbf3447250",
+      "counts": {
+        "cards": 100,
+        "groups": 0,
+        "links": 0
+      },
+      "bytes": 26214
+    },
+    "L2": {
+      "semanticSha256": "7aef13a62e345278bb6c4fa2d14ba98d31aefe2ba4b495e8a59f2a0edefe5d14",
+      "counts": {
+        "cards": 500,
+        "groups": 50,
+        "links": 50
+      },
+      "bytes": 257510
+    },
+    "L3": {
+      "semanticSha256": "72c66e69c845f4057c6fffa5290947786870edb9dc1d2424d13af3163b17e1ef",
+      "counts": {
+        "cards": 1000,
+        "groups": 0,
+        "links": 0
+      },
+      "bytes": 261829
+    }
+  },
+  "attachments": {
+    "images": [
+      {
+        "key": "tiny",
+        "name": "tiny.png",
+        "attachmentId": "att_fcbb11ddf934",
+        "version": 1,
+        "size": 112,
+        "ok": true
+      },
+      {
+        "key": "square",
+        "name": "square.png",
+        "attachmentId": "att_dac319fdb71c",
+        "version": 1,
+        "size": 11337,
+        "ok": true
+      },
+      {
+        "key": "wide",
+        "name": "wide.png",
+        "attachmentId": "att_dbb34189a3db",
+        "version": 1,
+        "size": 2928,
+        "ok": true
+      },
+      {
+        "key": "tall",
+        "name": "tall.png",
+        "attachmentId": "att_d5324e700649",
+        "version": 1,
+        "size": 5293,
+        "ok": true
+      },
+      {
+        "key": "extreme",
+        "name": "extreme.png",
+        "attachmentId": "att_29a0df466cec",
+        "version": 1,
+        "size": 33820,
+        "ok": true
+      }
+    ],
+    "files": [
+      {
+        "key": "pdf",
+        "name": "sample.pdf",
+        "attachmentId": "att_191eeebe136a",
+        "version": 1,
+        "size": 3424,
+        "ok": true
+      },
+      {
+        "key": "txt",
+        "name": "notes.txt",
+        "attachmentId": "att_6b8a1ddb6fa7",
+        "version": 1,
+        "size": 740,
+        "ok": true
+      }
+    ]
+  },
+  "harness": [
+    {
+      "path": "docs/performance/phase3b-data/scripts/phase3b_f_lightweight.py",
+      "sha256": "9b91f3f6cb67f529adc34f5c8ac6ceb8f302ef4c8148ace2f3f5473e86645c18",
+      "bytes": 79657
+    },
+    {
+      "path": "docs/performance/phase3b-data/scripts/phase3b_f_lightweight_logic.py",
+      "sha256": "ca4c4063b9ef9242f2af4876be06066ad08aca9ab0aa33704e6554c717aac4e7",
+      "bytes": 39615
+    },
+    {
+      "path": "docs/performance/phase3b-data/scripts/phase3b_f_browser.py",
+      "sha256": "e0569cc6422e77621a430890f2491ee7e263b20885188ec3fa2787e1a8a2a88f",
+      "bytes": 10797
+    },
+    {
+      "path": "docs/performance/phase3b-data/scripts/phase3b_f_measure.py",
+      "sha256": "f0249fcd62b9ed1ba9785762ce60debbb0548ce3b756e1eb71d2f1ddb82721a4",
+      "bytes": 42097
+    },
+    {
+      "path": "docs/performance/phase3b-data/scripts/phase3b_f_contract.py",
+      "sha256": "ddcd6251115e1ed86e6d9fcfbc3b2d9d15129d862e3e9840ede7f1ef5f85fd90",
+      "bytes": 16162
+    },
+    {
+      "path": "docs/performance/phase3b-data/scripts/phase3b_f_core.py",
+      "sha256": "eee587132190fdc0b5b09b75446f3706c24a702c84070fb8c4d5145d6b2c8a1e",
+      "bytes": 17170
+    },
+    {
+      "path": "docs/performance/phase3b-data/scripts/phase3b_f_runtime.py",
+      "sha256": "13a3f805e2909d5b0d76c9da9f37539a81da70834ca6196c9011d46cc7f1d735",
+      "bytes": 13474
+    },
+    {
+      "path": "docs/performance/phase3b-data/scripts/phase3b_f_final_desktop.py",
+      "sha256": "76305a2a30d8238b9609402a4402a48f89fae345ba396b7ed3c19756523f46a7",
+      "bytes": 68243
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "screenshots/w1-100-normal.png",
+      "sha256": "ed9251ac58be3ad251bb2b93652d77348c04ef04e34160561f017ae75df491de",
+      "bytes": 210173
+    },
+    {
+      "file": "screenshots/w1-100-low.png",
+      "sha256": "5efc81ca33e9bc1bac0917b0e5825902cbfecf9739a5f8804a81b32938e53669",
+      "bytes": 256954
+    },
+    {
+      "file": "screenshots/w2-500-mixed-normal.png",
+      "sha256": "aacf86e4d552af98299749b8248383069576374d94a6853d881ef063735948f7",
+      "bytes": 508676
+    },
+    {
+      "file": "screenshots/w2-500-mixed-viewall.png",
+      "sha256": "f76567baeef6e80cd51d05769d32fc2c9da31fd7d2d0a10507446fee583b2b8e",
+      "bytes": 500880
+    },
+    {
+      "file": "screenshots/w2-500-mixed-low.png",
+      "sha256": "88aff7e6496cfbb01e5f41131f2b7336e7891d4cdbecdfe478f89b6f56c63bc3",
+      "bytes": 470702
+    },
+    {
+      "file": "screenshots/w2-after-reenter.png",
+      "sha256": "9af4464e15ea61f87870491141978f364b49e61d62efc48816bed6bb0691d272",
+      "bytes": 748054
+    }
+  ],
+  "finalDeliveryCommit": "git rev-parse HEAD (this report is committed in that commit; see handoff response)"
+}

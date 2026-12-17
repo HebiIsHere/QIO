@@ -1,0 +1,122 @@
+{
+  "scope": "targeted regressions only (not full suite, no CI, no 60-minute endurance, no complete Windows performance matrix)",
+  "commands": [
+    {
+      "name": "frontend targeted 16 files",
+      "command": "npx vitest run <16 explicit files> --maxWorkers=2",
+      "cwd": "frontend",
+      "exitCode": 0,
+      "testFiles": 16,
+      "testsPassed": 158,
+      "testsFailed": 0,
+      "testsSkipped": 0,
+      "log": "D:/qio-dev/QIO_Phase3B_Closeout/raw/final-frontend-targeted.log"
+    },
+    {
+      "name": "three historical files",
+      "files": {
+        "infinite-canvas-save-reopen.test.ts": "4 passed",
+        "irl-verify-panzoom-draft.test.ts": "3 passed",
+        "fix025-connect-resize.test.ts": "24 passed"
+      },
+      "total": 31,
+      "failed": 0,
+      "skipped": 0,
+      "beforeBaseline": {
+        "total": 31,
+        "passed": 30,
+        "failed": 1,
+        "failedFile": "irl-verify-panzoom-draft.test.ts",
+        "failure": "rectOfCard DOM read got NaN because cards unmounted offscreen"
+      }
+    },
+    {
+      "name": "new I01-I14 final component test",
+      "file": "frontend/src/components/interactive/__tests__/phase3b-final-card-interactions.test.ts",
+      "testsPassed": 10,
+      "testsFailed": 0,
+      "testsSkipped": 0
+    },
+    {
+      "name": "vue-tsc",
+      "command": "npx vue-tsc --noEmit",
+      "cwd": "frontend",
+      "exitCode": 0,
+      "log": "D:/qio-dev/QIO_Phase3B_Closeout/raw/final-vue-tsc2.log"
+    },
+    {
+      "name": "python measurement unit tests",
+      "command": "py -3.12 -m unittest phase3b_f_contract_test phase3b_f_core_test phase3b_f_lightweight_test -v",
+      "cwd": "docs/performance/phase3b-data/scripts",
+      "exitCode": 0,
+      "tests": 33,
+      "status": "OK",
+      "log": "D:/qio-dev/QIO_Phase3B_Closeout/raw/final-python-tools.log",
+      "note": "28 existing contract/core + 5 new short-check pure logic tests",
+      "newTestFile": "docs/performance/phase3b-data/scripts/phase3b_f_lightweight_test.py"
+    }
+  ],
+  "notRun": [
+    "full test suite",
+    "full E2E",
+    "CI/workflow",
+    "60-minute endurance",
+    "D0-D5 full desktop matrix",
+    "density/threshold matrix",
+    "200 random browser combinations",
+    "10+ samples per scenario"
+  ],
+  "resources": {
+    "maxVitestWorkers": 2,
+    "cargoBuildJobs": "2",
+    "rayonNumThreads": "2",
+    "newTauriBuilds": 0,
+    "highLoadParallelism": 1,
+    "browserInstancesMax": 1,
+    "backendInstancesMax": 1,
+    "forcedGcOnlyInResourceObservation": true,
+    "noUnboundedStress": true,
+    "resourceBlockedEvents": []
+  },
+  "changesThisRound": {
+    "productionSource": "none (only tests, measurement scripts, docs)",
+    "testsChanged": [
+      "frontend/src/components/interactive/__tests__/irl-verify-panzoom-draft.test.ts",
+      "frontend/src/components/interactive/__tests__/phase3b-final-card-interactions.test.ts"
+    ],
+    "scriptsChanged": [
+      "phase3b_f_browser.py: observer init ordering fixed; failed constructor closes browser",
+      "phase3b_f_lightweight.py new official entry",
+      "phase3b_f_lightweight_logic.py draft pure helpers integrated",
+      "phase3b_f_final_desktop.py new desktop entry"
+    ],
+    "docs": "phase3b-final.md, phase3b-data/final/**, docs/status.md"
+  },
+  "checksAfterDocs": {
+    "checkDocs": {
+      "command": "python scripts/check_docs.py",
+      "exitCode": 0,
+      "result": "文档一致性检查通过（140 个里程碑条目）",
+      "log": "D:/qio-dev/QIO_Phase3B_Closeout/raw/final-check-docs.log"
+    },
+    "gitDiffCheck": {
+      "command": "git diff --check",
+      "exitCode": 0
+    },
+    "relativeLinksChecked": 34,
+    "relativeLinksMissing": [],
+    "harnessHashesMatch": true
+  },
+  "independentReview": {
+    "document": "independent-review.md",
+    "reviewer": "reviewer-final (fresh independent reviewer)",
+    "status": "final-completed",
+    "result": "SUPPORT within the reconfirmed lightweight scope; no material data inconsistency found; read-only recomputation, not a rerun",
+    "initialDraft": "independent-review-initial.md",
+    "findingsResolved": [
+      "canonical link now points to final review",
+      "frontendTree corrected to reproducible git tree 0d2f8189… and current working-tree manifest recorded separately",
+      "report section 6 P95/new build rows added"
+    ]
+  }
+}

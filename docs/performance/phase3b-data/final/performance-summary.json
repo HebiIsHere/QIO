@@ -1,0 +1,3898 @@
+{
+  "kind": "lightweight-formal-summary",
+  "generatedAt": null,
+  "meta": {
+    "startedAt": "2026-12-17T16:21:03.452+08:00",
+    "finishedAt": null,
+    "elapsedSec": null,
+    "viewport": [
+      1656,
+      1026
+    ],
+    "dpr": 1,
+    "backendSrc": "D:\\qio-dev\\worktrees\\qio-p3b-lead\\backend\\src",
+    "backendPy": "D:\\qio-dev\\qio\\backend\\.venv\\Scripts\\python.exe",
+    "probePy": "C:\\Users\\zxy\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+    "isTauriRelease": false,
+    "schedule": [
+      {
+        "scenario": "L1",
+        "version": "B",
+        "warmup": true,
+        "round": 0,
+        "orderIndex": 0
+      },
+      {
+        "scenario": "L1",
+        "version": "T",
+        "warmup": true,
+        "round": 0,
+        "orderIndex": 1
+      },
+      {
+        "scenario": "L1",
+        "version": "B",
+        "warmup": false,
+        "round": 1,
+        "orderIndex": 2
+      },
+      {
+        "scenario": "L1",
+        "version": "T",
+        "warmup": false,
+        "round": 1,
+        "orderIndex": 3
+      },
+      {
+        "scenario": "L1",
+        "version": "T",
+        "warmup": false,
+        "round": 2,
+        "orderIndex": 4
+      },
+      {
+        "scenario": "L1",
+        "version": "B",
+        "warmup": false,
+        "round": 2,
+        "orderIndex": 5
+      },
+      {
+        "scenario": "L1",
+        "version": "B",
+        "warmup": false,
+        "round": 3,
+        "orderIndex": 6
+      },
+      {
+        "scenario": "L1",
+        "version": "T",
+        "warmup": false,
+        "round": 3,
+        "orderIndex": 7
+      },
+      {
+        "scenario": "L2",
+        "version": "B",
+        "warmup": true,
+        "round": 0,
+        "orderIndex": 8
+      },
+      {
+        "scenario": "L2",
+        "version": "T",
+        "warmup": true,
+        "round": 0,
+        "orderIndex": 9
+      },
+      {
+        "scenario": "L2",
+        "version": "B",
+        "warmup": false,
+        "round": 1,
+        "orderIndex": 10
+      },
+      {
+        "scenario": "L2",
+        "version": "T",
+        "warmup": false,
+        "round": 1,
+        "orderIndex": 11
+      },
+      {
+        "scenario": "L2",
+        "version": "T",
+        "warmup": false,
+        "round": 2,
+        "orderIndex": 12
+      },
+      {
+        "scenario": "L2",
+        "version": "B",
+        "warmup": false,
+        "round": 2,
+        "orderIndex": 13
+      },
+      {
+        "scenario": "L2",
+        "version": "B",
+        "warmup": false,
+        "round": 3,
+        "orderIndex": 14
+      },
+      {
+        "scenario": "L2",
+        "version": "T",
+        "warmup": false,
+        "round": 3,
+        "orderIndex": 15
+      },
+      {
+        "scenario": "L3",
+        "version": "B",
+        "warmup": true,
+        "round": 0,
+        "orderIndex": 16
+      },
+      {
+        "scenario": "L3",
+        "version": "T",
+        "warmup": true,
+        "round": 0,
+        "orderIndex": 17
+      },
+      {
+        "scenario": "L3",
+        "version": "B",
+        "warmup": false,
+        "round": 1,
+        "orderIndex": 18
+      },
+      {
+        "scenario": "L3",
+        "version": "T",
+        "warmup": false,
+        "round": 1,
+        "orderIndex": 19
+      },
+      {
+        "scenario": "L3",
+        "version": "T",
+        "warmup": false,
+        "round": 2,
+        "orderIndex": 20
+      },
+      {
+        "scenario": "L3",
+        "version": "B",
+        "warmup": false,
+        "round": 2,
+        "orderIndex": 21
+      },
+      {
+        "scenario": "L3",
+        "version": "B",
+        "warmup": false,
+        "round": 3,
+        "orderIndex": 22
+      },
+      {
+        "scenario": "L3",
+        "version": "T",
+        "warmup": false,
+        "round": 3,
+        "orderIndex": 23
+      }
+    ],
+    "datasets": {
+      "L1": {
+        "name": "f-fixedvisible-100",
+        "cardCount": 100,
+        "groupCount": 0,
+        "linkCount": 0,
+        "kindHistogram": {
+          "text": 100
+        },
+        "foldedCount": 0,
+        "imageCardCount": 0,
+        "contentLengths": {
+          "total": 3400,
+          "max": 34,
+          "min": 34
+        },
+        "layout": {
+          "visible": [
+            {
+              "x": 80.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00001"
+            },
+            {
+              "x": 344.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00002"
+            },
+            {
+              "x": 608.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00003"
+            },
+            {
+              "x": 872.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00004"
+            },
+            {
+              "x": 1136.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00005"
+            },
+            {
+              "x": 80.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00006"
+            },
+            {
+              "x": 344.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00007"
+            },
+            {
+              "x": 608.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00008"
+            },
+            {
+              "x": 872.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00009"
+            },
+            {
+              "x": 1136.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00010"
+            },
+            {
+              "x": 80.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00011"
+            },
+            {
+              "x": 344.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00012"
+            },
+            {
+              "x": 608.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00013"
+            },
+            {
+              "x": 872.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00014"
+            },
+            {
+              "x": 1136.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00015"
+            },
+            {
+              "x": 80.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00016"
+            },
+            {
+              "x": 344.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00017"
+            },
+            {
+              "x": 608.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00018"
+            },
+            {
+              "x": 872.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00019"
+            },
+            {
+              "x": 1136.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00020"
+            }
+          ],
+          "initialView": {
+            "x": 0,
+            "y": 0,
+            "scale": 1
+          }
+        },
+        "attachments": {
+          "images": [
+            {
+              "key": "tiny",
+              "name": "tiny.png",
+              "attachmentId": "att_fcbb11ddf934",
+              "version": 1,
+              "size": 112,
+              "ok": true
+            },
+            {
+              "key": "square",
+              "name": "square.png",
+              "attachmentId": "att_dac319fdb71c",
+              "version": 1,
+              "size": 11337,
+              "ok": true
+            },
+            {
+              "key": "wide",
+              "name": "wide.png",
+              "attachmentId": "att_dbb34189a3db",
+              "version": 1,
+              "size": 2928,
+              "ok": true
+            },
+            {
+              "key": "tall",
+              "name": "tall.png",
+              "attachmentId": "att_d5324e700649",
+              "version": 1,
+              "size": 5293,
+              "ok": true
+            },
+            {
+              "key": "extreme",
+              "name": "extreme.png",
+              "attachmentId": "att_29a0df466cec",
+              "version": 1,
+              "size": 33820,
+              "ok": true
+            }
+          ],
+          "files": [
+            {
+              "key": "pdf",
+              "name": "sample.pdf",
+              "attachmentId": "att_191eeebe136a",
+              "version": 1,
+              "size": 3424,
+              "ok": true
+            },
+            {
+              "key": "txt",
+              "name": "notes.txt",
+              "attachmentId": "att_6b8a1ddb6fa7",
+              "version": 1,
+              "size": 740,
+              "ok": true
+            }
+          ]
+        },
+        "semanticDigest": {
+          "semanticSha256": "4104cc9858b263e264c37aba1d93016b4f5d38fcea4773a62248eafbf3447250",
+          "counts": {
+            "cards": 100,
+            "groups": 0,
+            "links": 0
+          },
+          "bytes": 26214
+        }
+      },
+      "L2": {
+        "name": "L2-mixed-500",
+        "cardCount": 500,
+        "groupCount": 50,
+        "linkCount": 50,
+        "kindHistogram": {
+          "text": 84,
+          "reply": 168,
+          "code": 42,
+          "file": 165,
+          "text:folded": 41
+        },
+        "foldedCount": 41,
+        "imageCardCount": 83,
+        "contentLengths": {
+          "total": 43891,
+          "max": 579,
+          "min": 0
+        },
+        "layout": {
+          "visible": [
+            {
+              "x": 80.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00001"
+            },
+            {
+              "x": 344.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00002"
+            },
+            {
+              "x": 608.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00003"
+            },
+            {
+              "x": 872.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00004"
+            },
+            {
+              "x": 1136.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00005"
+            },
+            {
+              "x": 80.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00006"
+            },
+            {
+              "x": 344.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00007"
+            },
+            {
+              "x": 608.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00008"
+            },
+            {
+              "x": 872.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00009"
+            },
+            {
+              "x": 1136.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00010"
+            },
+            {
+              "x": 80.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00011"
+            },
+            {
+              "x": 344.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00012"
+            },
+            {
+              "x": 608.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00013"
+            },
+            {
+              "x": 872.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00014"
+            },
+            {
+              "x": 1136.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00015"
+            },
+            {
+              "x": 80.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00016"
+            },
+            {
+              "x": 344.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00017"
+            },
+            {
+              "x": 608.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00018"
+            },
+            {
+              "x": 872.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00019"
+            },
+            {
+              "x": 1136.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00020"
+            }
+          ],
+          "initialView": {
+            "x": 0,
+            "y": 0,
+            "scale": 1
+          }
+        },
+        "attachments": {
+          "images": [
+            {
+              "key": "tiny",
+              "name": "tiny.png",
+              "attachmentId": "att_fcbb11ddf934",
+              "version": 1,
+              "size": 112,
+              "ok": true
+            },
+            {
+              "key": "square",
+              "name": "square.png",
+              "attachmentId": "att_dac319fdb71c",
+              "version": 1,
+              "size": 11337,
+              "ok": true
+            },
+            {
+              "key": "wide",
+              "name": "wide.png",
+              "attachmentId": "att_dbb34189a3db",
+              "version": 1,
+              "size": 2928,
+              "ok": true
+            },
+            {
+              "key": "tall",
+              "name": "tall.png",
+              "attachmentId": "att_d5324e700649",
+              "version": 1,
+              "size": 5293,
+              "ok": true
+            },
+            {
+              "key": "extreme",
+              "name": "extreme.png",
+              "attachmentId": "att_29a0df466cec",
+              "version": 1,
+              "size": 33820,
+              "ok": true
+            }
+          ],
+          "files": [
+            {
+              "key": "pdf",
+              "name": "sample.pdf",
+              "attachmentId": "att_191eeebe136a",
+              "version": 1,
+              "size": 3424,
+              "ok": true
+            },
+            {
+              "key": "txt",
+              "name": "notes.txt",
+              "attachmentId": "att_6b8a1ddb6fa7",
+              "version": 1,
+              "size": 740,
+              "ok": true
+            }
+          ]
+        },
+        "semanticDigest": {
+          "semanticSha256": "7aef13a62e345278bb6c4fa2d14ba98d31aefe2ba4b495e8a59f2a0edefe5d14",
+          "counts": {
+            "cards": 500,
+            "groups": 50,
+            "links": 50
+          },
+          "bytes": 257510
+        }
+      },
+      "L3": {
+        "name": "f-fixedvisible-1000",
+        "cardCount": 1000,
+        "groupCount": 0,
+        "linkCount": 0,
+        "kindHistogram": {
+          "text": 1000
+        },
+        "foldedCount": 0,
+        "imageCardCount": 0,
+        "contentLengths": {
+          "total": 34000,
+          "max": 34,
+          "min": 34
+        },
+        "layout": {
+          "visible": [
+            {
+              "x": 80.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00001"
+            },
+            {
+              "x": 344.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00002"
+            },
+            {
+              "x": 608.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00003"
+            },
+            {
+              "x": 872.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00004"
+            },
+            {
+              "x": 1136.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00005"
+            },
+            {
+              "x": 80.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00006"
+            },
+            {
+              "x": 344.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00007"
+            },
+            {
+              "x": 608.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00008"
+            },
+            {
+              "x": 872.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00009"
+            },
+            {
+              "x": 1136.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00010"
+            },
+            {
+              "x": 80.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00011"
+            },
+            {
+              "x": 344.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00012"
+            },
+            {
+              "x": 608.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00013"
+            },
+            {
+              "x": 872.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00014"
+            },
+            {
+              "x": 1136.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00015"
+            },
+            {
+              "x": 80.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00016"
+            },
+            {
+              "x": 344.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00017"
+            },
+            {
+              "x": 608.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00018"
+            },
+            {
+              "x": 872.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00019"
+            },
+            {
+              "x": 1136.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00020"
+            }
+          ],
+          "initialView": {
+            "x": 0,
+            "y": 0,
+            "scale": 1
+          }
+        },
+        "attachments": {
+          "images": [
+            {
+              "key": "tiny",
+              "name": "tiny.png",
+              "attachmentId": "att_fcbb11ddf934",
+              "version": 1,
+              "size": 112,
+              "ok": true
+            },
+            {
+              "key": "square",
+              "name": "square.png",
+              "attachmentId": "att_dac319fdb71c",
+              "version": 1,
+              "size": 11337,
+              "ok": true
+            },
+            {
+              "key": "wide",
+              "name": "wide.png",
+              "attachmentId": "att_dbb34189a3db",
+              "version": 1,
+              "size": 2928,
+              "ok": true
+            },
+            {
+              "key": "tall",
+              "name": "tall.png",
+              "attachmentId": "att_d5324e700649",
+              "version": 1,
+              "size": 5293,
+              "ok": true
+            },
+            {
+              "key": "extreme",
+              "name": "extreme.png",
+              "attachmentId": "att_29a0df466cec",
+              "version": 1,
+              "size": 33820,
+              "ok": true
+            }
+          ],
+          "files": [
+            {
+              "key": "pdf",
+              "name": "sample.pdf",
+              "attachmentId": "att_191eeebe136a",
+              "version": 1,
+              "size": 3424,
+              "ok": true
+            },
+            {
+              "key": "txt",
+              "name": "notes.txt",
+              "attachmentId": "att_6b8a1ddb6fa7",
+              "version": 1,
+              "size": 740,
+              "ok": true
+            }
+          ]
+        },
+        "semanticDigest": {
+          "semanticSha256": "72c66e69c845f4057c6fffa5290947786870edb9dc1d2424d13af3163b17e1ef",
+          "counts": {
+            "cards": 1000,
+            "groups": 0,
+            "links": 0
+          },
+          "bytes": 261829
+        }
+      }
+    },
+    "attachments": {
+      "images": [
+        {
+          "key": "tiny",
+          "name": "tiny.png",
+          "attachmentId": "att_fcbb11ddf934",
+          "version": 1,
+          "size": 112,
+          "ok": true
+        },
+        {
+          "key": "square",
+          "name": "square.png",
+          "attachmentId": "att_dac319fdb71c",
+          "version": 1,
+          "size": 11337,
+          "ok": true
+        },
+        {
+          "key": "wide",
+          "name": "wide.png",
+          "attachmentId": "att_dbb34189a3db",
+          "version": 1,
+          "size": 2928,
+          "ok": true
+        },
+        {
+          "key": "tall",
+          "name": "tall.png",
+          "attachmentId": "att_d5324e700649",
+          "version": 1,
+          "size": 5293,
+          "ok": true
+        },
+        {
+          "key": "extreme",
+          "name": "extreme.png",
+          "attachmentId": "att_29a0df466cec",
+          "version": 1,
+          "size": 33820,
+          "ok": true
+        }
+      ],
+      "files": [
+        {
+          "key": "pdf",
+          "name": "sample.pdf",
+          "attachmentId": "att_191eeebe136a",
+          "version": 1,
+          "size": 3424,
+          "ok": true
+        },
+        {
+          "key": "txt",
+          "name": "notes.txt",
+          "attachmentId": "att_6b8a1ddb6fa7",
+          "version": 1,
+          "size": 740,
+          "ok": true
+        }
+      ]
+    },
+    "health": {
+      "status": "ok",
+      "db": true
+    },
+    "probeKind": null
+  },
+  "buildIdentity": {
+    "sourceCommit": "89f66129c08367a5ff62e3e0a226d54547c47ce5",
+    "frontendTree": "0d2f81890af797ef21c1007e60d28a2f93e89b58",
+    "distTreeSha256": "efec55a3abf4613f101763b81352b91d625c123a3bfc43bfcfa57bea04b25c9c",
+    "manifestFileSha256": "",
+    "tauriExeSha256": "",
+    "sidecarSha256": "",
+    "harnessSha256": "",
+    "datasetSha256": "",
+    "runtimeVersion": "0.3.8",
+    "generatedAt": "2026-12-17T16:21:16.296+08:00",
+    "label": "T",
+    "distPath": "D:\\qio-dev\\QIO_Phase3B_Closeout\\build\\T",
+    "identityNote": "B baseline commit; T production code 89f66129; this round has no production-source changes (T and S tree same). S integration HEAD e5232607.",
+    "frontendTreeAlgorithm": "git tree SHA-1 of 89f66129c08367a5ff62e3e0a226d54547c47ce5:frontend/src",
+    "frontendTreeAtTIncludesPostTTestAdditions": false,
+    "workingTreeFrontendManifestSha256IncludingNewTests": "d118aa66e5b424a649aa8095469484330837b2af881e2f43c881775f4846da03",
+    "workingTreeFrontendManifestAlgorithm": "phase3b_f_core.tree_manifest on current working tree frontend/src (includes post-T test-file changes; not the built input)"
+  },
+  "scenarios": {
+    "L1": {
+      "versions": {
+        "B": {
+          "warmupSamples": 1,
+          "formalSamples": 3,
+          "validFormal": 3,
+          "invalidFormal": 0,
+          "validWarmup": 1,
+          "medians": {
+            "boardFirstPaintMs": {
+              "n": 3,
+              "median": 164.8,
+              "min": 164.1,
+              "max": 186.7,
+              "mean": 171.866667,
+              "stdev": 12.850811,
+              "p25": 164.45,
+              "p75": 175.75,
+              "p95": 184.51
+            },
+            "boardStableMs": {
+              "n": 3,
+              "median": 210.4,
+              "min": 185.9,
+              "max": 231.5,
+              "mean": 209.266667,
+              "stdev": 22.821116,
+              "p25": 198.15,
+              "p75": 220.95,
+              "p95": 229.39
+            },
+            "dragCardMs": {
+              "n": 3,
+              "median": 505.5,
+              "min": 498.2,
+              "max": 513.5,
+              "mean": 505.733333,
+              "stdev": 7.652668,
+              "p25": 501.85,
+              "p75": 509.5,
+              "p95": 512.7
+            },
+            "panMs": {
+              "n": 3,
+              "median": 457.4,
+              "min": 457.2,
+              "max": 605.7,
+              "mean": 506.766667,
+              "stdev": 85.678838,
+              "p25": 457.3,
+              "p75": 531.55,
+              "p95": 590.87
+            },
+            "zoomMs": {
+              "n": 3,
+              "median": 380.7,
+              "min": 372.8,
+              "max": 555.1,
+              "mean": 436.2,
+              "stdev": 103.046155,
+              "p25": 376.75,
+              "p75": 467.9,
+              "p95": 537.66
+            }
+          },
+          "components": {
+            "dragCard": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 100.1,
+                "min": 94.4,
+                "max": 103.5,
+                "mean": 99.333333,
+                "stdev": 4.598188,
+                "p25": 97.25,
+                "p75": 101.8,
+                "p95": 103.16
+              },
+              "firstTargetMoveMs": {
+                "n": 3,
+                "median": 100.1,
+                "min": 94.4,
+                "max": 103.5,
+                "mean": 99.333333,
+                "stdev": 4.598188,
+                "p25": 97.25,
+                "p75": 101.8,
+                "p95": 103.16
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 452.1,
+                "min": 436.1,
+                "max": 452.9,
+                "mean": 447.033333,
+                "stdev": 9.47699,
+                "p25": 444.1,
+                "p75": 452.5,
+                "p95": 452.82
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 60.6,
+                "min": 53.4,
+                "max": 62.1,
+                "mean": 58.7,
+                "stdev": 4.650806,
+                "p25": 57.0,
+                "p75": 61.35,
+                "p95": 61.95
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 49.1,
+                "min": 47.7,
+                "max": 49.1,
+                "mean": 48.633333,
+                "stdev": 0.80829,
+                "p25": 48.4,
+                "p75": 49.1,
+                "p95": 49.1
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 505.5,
+                "min": 498.2,
+                "max": 513.5,
+                "mean": 505.733333,
+                "stdev": 7.652668,
+                "p25": 501.85,
+                "p75": 509.5,
+                "p95": 512.7
+              }
+            },
+            "pan": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 72.6,
+                "min": 60.1,
+                "max": 85.6,
+                "mean": 72.766667,
+                "stdev": 12.750817,
+                "p25": 66.35,
+                "p75": 79.1,
+                "p95": 84.3
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 448.9,
+                "min": 448.1,
+                "max": 575.9,
+                "mean": 490.966667,
+                "stdev": 73.555512,
+                "p25": 448.5,
+                "p75": 512.4,
+                "p95": 563.2
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 9.3,
+                "min": 8.3,
+                "max": 29.8,
+                "mean": 15.8,
+                "stdev": 12.134661,
+                "p25": 8.8,
+                "p75": 19.55,
+                "p95": 27.75
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 27.0,
+                "min": 25.0,
+                "max": 53.4,
+                "mean": 35.133333,
+                "stdev": 15.850973,
+                "p25": 26.0,
+                "p75": 40.2,
+                "p95": 50.76
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 457.4,
+                "min": 457.2,
+                "max": 605.7,
+                "mean": 506.766667,
+                "stdev": 85.678838,
+                "p25": 457.3,
+                "p75": 531.55,
+                "p95": 590.87
+              }
+            },
+            "zoom": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 18.4,
+                "min": 13.8,
+                "max": 22.6,
+                "mean": 18.266667,
+                "stdev": 4.401515,
+                "p25": 16.1,
+                "p75": 20.5,
+                "p95": 22.18
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 366.3,
+                "min": 357.9,
+                "max": 541.2,
+                "mean": 421.8,
+                "stdev": 103.488695,
+                "p25": 362.1,
+                "p75": 453.75,
+                "p95": 523.71
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 14.4,
+                "min": 13.9,
+                "max": 14.9,
+                "mean": 14.4,
+                "stdev": 0.5,
+                "p25": 14.15,
+                "p75": 14.65,
+                "p95": 14.85
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 26.8,
+                "min": 24.1,
+                "max": 59.6,
+                "mean": 36.833333,
+                "stdev": 19.762675,
+                "p25": 25.45,
+                "p75": 43.2,
+                "p95": 56.32
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 449.9,
+                "min": 441.3,
+                "max": 640.2,
+                "mean": 510.466667,
+                "stdev": 112.434618,
+                "p25": 445.6,
+                "p75": 545.05,
+                "p95": 621.17
+              },
+              "wheelEventCount": {
+                "n": 3,
+                "median": 6.0,
+                "min": 6.0,
+                "max": 6.0,
+                "mean": 6.0,
+                "stdev": 0.0,
+                "p25": 6.0,
+                "p75": 6.0,
+                "p95": 6.0
+              }
+            }
+          },
+          "resources": {
+            "heapUsedBytes": {
+              "n": 3,
+              "median": 14261092.0,
+              "min": 13356924.0,
+              "max": 14518472.0,
+              "mean": 14045496.0,
+              "stdev": 610048.904177,
+              "p25": 13809008.0,
+              "p75": 14389782.0,
+              "p95": 14492734.0
+            },
+            "domCounterNodes": {
+              "n": 3,
+              "median": 4761.0,
+              "min": 4761.0,
+              "max": 4761.0,
+              "mean": 4761.0,
+              "stdev": 0.0,
+              "p25": 4761.0,
+              "p75": 4761.0,
+              "p95": 4761.0
+            },
+            "liveDomNodes": {
+              "n": 3,
+              "median": 1664.0,
+              "min": 1664.0,
+              "max": 1664.0,
+              "mean": 1664.0,
+              "stdev": 0.0,
+              "p25": 1664.0,
+              "p75": 1664.0,
+              "p95": 1664.0
+            },
+            "jsEventListeners": {
+              "n": 3,
+              "median": 1910.0,
+              "min": 1910.0,
+              "max": 1910.0,
+              "mean": 1910.0,
+              "stdev": 0.0,
+              "p25": 1910.0,
+              "p75": 1910.0,
+              "p95": 1910.0
+            },
+            "fullMounted": {
+              "n": 3,
+              "median": 100.0,
+              "min": 100.0,
+              "max": 100.0,
+              "mean": 100.0,
+              "stdev": 0.0,
+              "p25": 100.0,
+              "p75": 100.0,
+              "p95": 100.0
+            },
+            "litePainted": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            },
+            "expectedVisible": {
+              "n": 3,
+              "median": 20.0,
+              "min": 20.0,
+              "max": 20.0,
+              "mean": 20.0,
+              "stdev": 0.0,
+              "p25": 20.0,
+              "p75": 20.0,
+              "p95": 20.0
+            },
+            "missingCount": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            },
+            "duplicateCount": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            }
+          },
+          "validSampleOrders": [
+            2,
+            5,
+            6
+          ],
+          "invalidSamples": [],
+          "imageLoad": [
+            {
+              "order": 2,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            },
+            {
+              "order": 5,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            },
+            {
+              "order": 6,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            }
+          ],
+          "pageErrors": 0
+        },
+        "T": {
+          "warmupSamples": 1,
+          "formalSamples": 3,
+          "validFormal": 3,
+          "invalidFormal": 0,
+          "validWarmup": 1,
+          "medians": {
+            "boardFirstPaintMs": {
+              "n": 3,
+              "median": 151.4,
+              "min": 128.7,
+              "max": 161.8,
+              "mean": 147.3,
+              "stdev": 16.926606,
+              "p25": 140.05,
+              "p75": 156.6,
+              "p95": 160.76
+            },
+            "boardStableMs": {
+              "n": 3,
+              "median": 168.4,
+              "min": 147.8,
+              "max": 237.3,
+              "mean": 184.5,
+              "stdev": 46.871847,
+              "p25": 158.1,
+              "p75": 202.85,
+              "p95": 230.41
+            },
+            "dragCardMs": {
+              "n": 3,
+              "median": 480.9,
+              "min": 423.1,
+              "max": 571.0,
+              "mean": 491.666667,
+              "stdev": 74.535517,
+              "p25": 452.0,
+              "p75": 525.95,
+              "p95": 561.99
+            },
+            "panMs": {
+              "n": 3,
+              "median": 421.8,
+              "min": 421.5,
+              "max": 552.6,
+              "mean": 465.3,
+              "stdev": 75.604167,
+              "p25": 421.65,
+              "p75": 487.2,
+              "p95": 539.52
+            },
+            "zoomMs": {
+              "n": 3,
+              "median": 309.9,
+              "min": 309.8,
+              "max": 502.0,
+              "mean": 373.9,
+              "stdev": 110.937865,
+              "p25": 309.85,
+              "p75": 405.95,
+              "p95": 482.79
+            }
+          },
+          "components": {
+            "dragCard": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 69.7,
+                "min": 54.1,
+                "max": 77.2,
+                "mean": 67.0,
+                "stdev": 11.784312,
+                "p25": 61.9,
+                "p75": 73.45,
+                "p95": 76.45
+              },
+              "firstTargetMoveMs": {
+                "n": 3,
+                "median": 69.7,
+                "min": 54.1,
+                "max": 77.2,
+                "mean": 67.0,
+                "stdev": 11.784312,
+                "p25": 61.9,
+                "p75": 73.45,
+                "p95": 76.45
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 435.0,
+                "min": 388.8,
+                "max": 496.8,
+                "mean": 440.2,
+                "stdev": 54.187452,
+                "p25": 411.9,
+                "p75": 465.9,
+                "p95": 490.62
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 45.9,
+                "min": 34.3,
+                "max": 74.2,
+                "mean": 51.466667,
+                "stdev": 20.524213,
+                "p25": 40.1,
+                "p75": 60.05,
+                "p95": 71.37
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 29.3,
+                "min": 27.3,
+                "max": 48.1,
+                "mean": 34.9,
+                "stdev": 11.475191,
+                "p25": 28.3,
+                "p75": 38.7,
+                "p95": 46.22
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 480.9,
+                "min": 423.1,
+                "max": 571.0,
+                "mean": 491.666667,
+                "stdev": 74.535517,
+                "p25": 452.0,
+                "p75": 525.95,
+                "p95": 561.99
+              }
+            },
+            "pan": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 58.5,
+                "min": 56.2,
+                "max": 59.5,
+                "mean": 58.066667,
+                "stdev": 1.692139,
+                "p25": 57.35,
+                "p75": 59.0,
+                "p95": 59.4
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 418.3,
+                "min": 417.4,
+                "max": 528.3,
+                "mean": 454.666667,
+                "stdev": 63.769925,
+                "p25": 417.85,
+                "p75": 473.3,
+                "p95": 517.3
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 4.4,
+                "min": 3.2,
+                "max": 24.3,
+                "mean": 10.633333,
+                "stdev": 11.850879,
+                "p25": 3.8,
+                "p75": 14.35,
+                "p95": 22.31
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 14.1,
+                "min": 13.6,
+                "max": 38.3,
+                "mean": 22.0,
+                "stdev": 14.118428,
+                "p25": 13.85,
+                "p75": 26.2,
+                "p95": 35.88
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 421.8,
+                "min": 421.5,
+                "max": 552.6,
+                "mean": 465.3,
+                "stdev": 75.604167,
+                "p25": 421.65,
+                "p75": 487.2,
+                "p95": 539.52
+              }
+            },
+            "zoom": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 4.0,
+                "min": 3.8,
+                "max": 5.1,
+                "mean": 4.3,
+                "stdev": 0.7,
+                "p25": 3.9,
+                "p75": 4.55,
+                "p95": 4.99
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 307.9,
+                "min": 307.6,
+                "max": 499.7,
+                "mean": 371.733333,
+                "stdev": 110.822486,
+                "p25": 307.75,
+                "p75": 403.8,
+                "p95": 480.52
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 2.2,
+                "min": 2.0,
+                "max": 2.3,
+                "mean": 2.166667,
+                "stdev": 0.152753,
+                "p25": 2.1,
+                "p75": 2.25,
+                "p95": 2.29
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 19.5,
+                "min": 16.2,
+                "max": 43.3,
+                "mean": 26.333333,
+                "stdev": 14.785917,
+                "p25": 17.85,
+                "p75": 31.4,
+                "p95": 40.92
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 383.7,
+                "min": 374.0,
+                "max": 599.7,
+                "mean": 452.466667,
+                "stdev": 127.600013,
+                "p25": 378.85,
+                "p75": 491.7,
+                "p95": 578.1
+              },
+              "wheelEventCount": {
+                "n": 3,
+                "median": 6.0,
+                "min": 6.0,
+                "max": 6.0,
+                "mean": 6.0,
+                "stdev": 0.0,
+                "p25": 6.0,
+                "p75": 6.0,
+                "p95": 6.0
+              }
+            }
+          },
+          "resources": {
+            "heapUsedBytes": {
+              "n": 3,
+              "median": 10964164.0,
+              "min": 10074040.0,
+              "max": 11050276.0,
+              "mean": 10696160.0,
+              "stdev": 540489.398542,
+              "p25": 10519102.0,
+              "p75": 11007220.0,
+              "p95": 11041664.8
+            },
+            "domCounterNodes": {
+              "n": 3,
+              "median": 1242.0,
+              "min": 1242.0,
+              "max": 1242.0,
+              "mean": 1242.0,
+              "stdev": 0.0,
+              "p25": 1242.0,
+              "p75": 1242.0,
+              "p95": 1242.0
+            },
+            "liveDomNodes": {
+              "n": 3,
+              "median": 465.0,
+              "min": 465.0,
+              "max": 465.0,
+              "mean": 465.0,
+              "stdev": 0.0,
+              "p25": 465.0,
+              "p75": 465.0,
+              "p95": 465.0
+            },
+            "jsEventListeners": {
+              "n": 3,
+              "median": 675.0,
+              "min": 675.0,
+              "max": 675.0,
+              "mean": 675.0,
+              "stdev": 0.0,
+              "p25": 675.0,
+              "p75": 675.0,
+              "p95": 675.0
+            },
+            "fullMounted": {
+              "n": 3,
+              "median": 20.0,
+              "min": 20.0,
+              "max": 20.0,
+              "mean": 20.0,
+              "stdev": 0.0,
+              "p25": 20.0,
+              "p75": 20.0,
+              "p95": 20.0
+            },
+            "litePainted": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            },
+            "expectedVisible": {
+              "n": 3,
+              "median": 20.0,
+              "min": 20.0,
+              "max": 20.0,
+              "mean": 20.0,
+              "stdev": 0.0,
+              "p25": 20.0,
+              "p75": 20.0,
+              "p95": 20.0
+            },
+            "missingCount": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            },
+            "duplicateCount": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            }
+          },
+          "validSampleOrders": [
+            3,
+            4,
+            7
+          ],
+          "invalidSamples": [],
+          "imageLoad": [
+            {
+              "order": 3,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            },
+            {
+              "order": 4,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            },
+            {
+              "order": 7,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            }
+          ],
+          "pageErrors": 0
+        }
+      }
+    },
+    "L2": {
+      "versions": {
+        "B": {
+          "warmupSamples": 1,
+          "formalSamples": 3,
+          "validFormal": 3,
+          "invalidFormal": 0,
+          "validWarmup": 1,
+          "medians": {
+            "boardFirstPaintMs": {
+              "n": 3,
+              "median": 966.3,
+              "min": 948.9,
+              "max": 978.1,
+              "mean": 964.433333,
+              "stdev": 14.689225,
+              "p25": 957.6,
+              "p75": 972.2,
+              "p95": 976.92
+            },
+            "boardStableMs": {
+              "n": 3,
+              "median": 12039.7,
+              "min": 10854.1,
+              "max": 21205.3,
+              "mean": 14699.7,
+              "stdev": 5665.115653,
+              "p25": 11446.9,
+              "p75": 16622.5,
+              "p95": 20288.74
+            },
+            "dragCardMs": {
+              "n": 3,
+              "median": 1945.3,
+              "min": 1898.2,
+              "max": 1968.0,
+              "mean": 1937.166667,
+              "stdev": 35.603698,
+              "p25": 1921.75,
+              "p75": 1956.65,
+              "p95": 1965.73
+            },
+            "panMs": {
+              "n": 3,
+              "median": 2206.7,
+              "min": 1998.3,
+              "max": 2248.7,
+              "mean": 2151.233333,
+              "stdev": 134.09867,
+              "p25": 2102.5,
+              "p75": 2227.7,
+              "p95": 2244.5
+            },
+            "zoomMs": {
+              "n": 3,
+              "median": 1166.3,
+              "min": 1131.1,
+              "max": 1174.7,
+              "mean": 1157.366667,
+              "stdev": 23.132085,
+              "p25": 1148.7,
+              "p75": 1170.5,
+              "p95": 1173.86
+            }
+          },
+          "components": {
+            "dragCard": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 511.6,
+                "min": 491.8,
+                "max": 593.5,
+                "mean": 532.3,
+                "stdev": 53.917437,
+                "p25": 501.7,
+                "p75": 552.55,
+                "p95": 585.31
+              },
+              "firstTargetMoveMs": {
+                "n": 3,
+                "median": 511.6,
+                "min": 491.8,
+                "max": 593.5,
+                "mean": 532.3,
+                "stdev": 53.917437,
+                "p25": 501.7,
+                "p75": 552.55,
+                "p95": 585.31
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 1623.3,
+                "min": 1585.2,
+                "max": 1635.3,
+                "mean": 1614.6,
+                "stdev": 26.158555,
+                "p25": 1604.25,
+                "p75": 1629.3,
+                "p95": 1634.1
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 322.0,
+                "min": 313.0,
+                "max": 332.7,
+                "mean": 322.566667,
+                "stdev": 9.862217,
+                "p25": 317.5,
+                "p75": 327.35,
+                "p95": 331.63
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 412.2,
+                "min": 388.2,
+                "max": 474.4,
+                "mean": 424.933333,
+                "stdev": 44.488351,
+                "p25": 400.2,
+                "p75": 443.3,
+                "p95": 468.18
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 1945.3,
+                "min": 1898.2,
+                "max": 1968.0,
+                "mean": 1937.166667,
+                "stdev": 35.603698,
+                "p25": 1921.75,
+                "p75": 1956.65,
+                "p95": 1965.73
+              }
+            },
+            "pan": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 324.1,
+                "min": 276.7,
+                "max": 338.1,
+                "mean": 312.966667,
+                "stdev": 32.178461,
+                "p25": 300.4,
+                "p75": 331.1,
+                "p95": 336.7
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 2162.1,
+                "min": 1943.8,
+                "max": 2190.3,
+                "mean": 2098.733333,
+                "stdev": 134.915023,
+                "p25": 2052.95,
+                "p75": 2176.2,
+                "p95": 2187.48
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 54.5,
+                "min": 44.6,
+                "max": 58.4,
+                "mean": 52.5,
+                "stdev": 7.114071,
+                "p25": 49.55,
+                "p75": 56.45,
+                "p95": 58.01
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 180.8,
+                "min": 158.7,
+                "max": 207.3,
+                "mean": 182.266667,
+                "stdev": 24.333174,
+                "p25": 169.75,
+                "p75": 194.05,
+                "p95": 204.65
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 2206.7,
+                "min": 1998.3,
+                "max": 2248.7,
+                "mean": 2151.233333,
+                "stdev": 134.09867,
+                "p25": 2102.5,
+                "p75": 2227.7,
+                "p95": 2244.5
+              }
+            },
+            "zoom": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 123.1,
+                "min": 122.5,
+                "max": 132.0,
+                "mean": 125.866667,
+                "stdev": 5.320088,
+                "p25": 122.8,
+                "p75": 127.55,
+                "p95": 131.11
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 1032.5,
+                "min": 1016.1,
+                "max": 1041.8,
+                "mean": 1030.133333,
+                "stdev": 13.01243,
+                "p25": 1024.3,
+                "p75": 1037.15,
+                "p95": 1040.87
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 132.9,
+                "min": 115.0,
+                "max": 133.8,
+                "mean": 127.233333,
+                "stdev": 10.60393,
+                "p25": 123.95,
+                "p75": 133.35,
+                "p95": 133.71
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 192.3,
+                "min": 174.2,
+                "max": 194.3,
+                "mean": 186.933333,
+                "stdev": 11.072639,
+                "p25": 183.25,
+                "p75": 193.3,
+                "p95": 194.1
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 1249.8,
+                "min": 1232.0,
+                "max": 1416.3,
+                "mean": 1299.366667,
+                "stdev": 101.657579,
+                "p25": 1240.9,
+                "p75": 1333.05,
+                "p95": 1399.65
+              },
+              "wheelEventCount": {
+                "n": 3,
+                "median": 6.0,
+                "min": 6.0,
+                "max": 6.0,
+                "mean": 6.0,
+                "stdev": 0.0,
+                "p25": 6.0,
+                "p75": 6.0,
+                "p95": 6.0
+              }
+            }
+          },
+          "resources": {
+            "heapUsedBytes": {
+              "n": 3,
+              "median": 105697692.0,
+              "min": 48700532.0,
+              "max": 105724156.0,
+              "mean": 86707460.0,
+              "stdev": 32914967.827475,
+              "p25": 77199112.0,
+              "p75": 105710924.0,
+              "p95": 105721509.6
+            },
+            "domCounterNodes": {
+              "n": 3,
+              "median": 38343.0,
+              "min": 38343.0,
+              "max": 38343.0,
+              "mean": 38343.0,
+              "stdev": 0.0,
+              "p25": 38343.0,
+              "p75": 38343.0,
+              "p95": 38343.0
+            },
+            "liveDomNodes": {
+              "n": 3,
+              "median": 15650.0,
+              "min": 15650.0,
+              "max": 15650.0,
+              "mean": 15650.0,
+              "stdev": 0.0,
+              "p25": 15650.0,
+              "p75": 15650.0,
+              "p95": 15650.0
+            },
+            "jsEventListeners": {
+              "n": 3,
+              "median": 13879.0,
+              "min": 13879.0,
+              "max": 13879.0,
+              "mean": 13879.0,
+              "stdev": 0.0,
+              "p25": 13879.0,
+              "p75": 13879.0,
+              "p95": 13879.0
+            },
+            "fullMounted": {
+              "n": 3,
+              "median": 500.0,
+              "min": 500.0,
+              "max": 500.0,
+              "mean": 500.0,
+              "stdev": 0.0,
+              "p25": 500.0,
+              "p75": 500.0,
+              "p95": 500.0
+            },
+            "litePainted": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            },
+            "expectedVisible": {
+              "n": 3,
+              "median": 20.0,
+              "min": 20.0,
+              "max": 20.0,
+              "mean": 20.0,
+              "stdev": 0.0,
+              "p25": 20.0,
+              "p75": 20.0,
+              "p95": 20.0
+            },
+            "missingCount": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            },
+            "duplicateCount": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            }
+          },
+          "validSampleOrders": [
+            10,
+            13,
+            14
+          ],
+          "invalidSamples": [],
+          "imageLoad": [
+            {
+              "order": 10,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            },
+            {
+              "order": 13,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            },
+            {
+              "order": 14,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            }
+          ],
+          "pageErrors": 0
+        },
+        "T": {
+          "warmupSamples": 1,
+          "formalSamples": 3,
+          "validFormal": 3,
+          "invalidFormal": 0,
+          "validWarmup": 1,
+          "medians": {
+            "boardFirstPaintMs": {
+              "n": 3,
+              "median": 246.4,
+              "min": 237.5,
+              "max": 271.7,
+              "mean": 251.866667,
+              "stdev": 17.743262,
+              "p25": 241.95,
+              "p75": 259.05,
+              "p95": 269.17
+            },
+            "boardStableMs": {
+              "n": 3,
+              "median": 610.0,
+              "min": 499.0,
+              "max": 663.2,
+              "mean": 590.733333,
+              "stdev": 83.778358,
+              "p25": 554.5,
+              "p75": 636.6,
+              "p95": 657.88
+            },
+            "dragCardMs": {
+              "n": 3,
+              "median": 863.3,
+              "min": 842.8,
+              "max": 873.1,
+              "mean": 859.733333,
+              "stdev": 15.461673,
+              "p25": 853.05,
+              "p75": 868.2,
+              "p95": 872.12
+            },
+            "panMs": {
+              "n": 3,
+              "median": 605.8,
+              "min": 582.6,
+              "max": 613.5,
+              "mean": 600.633333,
+              "stdev": 16.084879,
+              "p25": 594.2,
+              "p75": 609.65,
+              "p95": 612.73
+            },
+            "zoomMs": {
+              "n": 3,
+              "median": 511.6,
+              "min": 510.5,
+              "max": 535.4,
+              "mean": 519.166667,
+              "stdev": 14.069234,
+              "p25": 511.05,
+              "p75": 523.5,
+              "p95": 533.02
+            }
+          },
+          "components": {
+            "dragCard": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 126.0,
+                "min": 111.8,
+                "max": 127.3,
+                "mean": 121.7,
+                "stdev": 8.598256,
+                "p25": 118.9,
+                "p75": 126.65,
+                "p95": 127.17
+              },
+              "firstTargetMoveMs": {
+                "n": 3,
+                "median": 126.0,
+                "min": 111.8,
+                "max": 127.3,
+                "mean": 121.7,
+                "stdev": 8.598256,
+                "p25": 118.9,
+                "p75": 126.65,
+                "p95": 127.17
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 727.4,
+                "min": 717.2,
+                "max": 747.4,
+                "mean": 730.666667,
+                "stdev": 15.362725,
+                "p25": 722.3,
+                "p75": 737.4,
+                "p95": 745.4
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 125.7,
+                "min": 125.6,
+                "max": 135.9,
+                "mean": 129.066667,
+                "stdev": 5.918051,
+                "p25": 125.65,
+                "p75": 130.8,
+                "p95": 134.88
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 83.8,
+                "min": 81.5,
+                "max": 95.5,
+                "mean": 86.933333,
+                "stdev": 7.507552,
+                "p25": 82.65,
+                "p75": 89.65,
+                "p95": 94.33
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 863.3,
+                "min": 842.8,
+                "max": 873.1,
+                "mean": 859.733333,
+                "stdev": 15.461673,
+                "p25": 853.05,
+                "p75": 868.2,
+                "p95": 872.12
+              }
+            },
+            "pan": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 77.6,
+                "min": 54.8,
+                "max": 88.1,
+                "mean": 73.5,
+                "stdev": 17.024394,
+                "p25": 66.2,
+                "p75": 82.85,
+                "p95": 87.05
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 591.2,
+                "min": 556.1,
+                "max": 593.0,
+                "mean": 580.1,
+                "stdev": 20.804086,
+                "p25": 573.65,
+                "p75": 592.1,
+                "p95": 592.82
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 20.5,
+                "min": 14.6,
+                "max": 26.5,
+                "mean": 20.533333,
+                "stdev": 5.95007,
+                "p25": 17.55,
+                "p75": 23.5,
+                "p95": 25.9
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 38.8,
+                "min": 38.6,
+                "max": 41.1,
+                "mean": 39.5,
+                "stdev": 1.389244,
+                "p25": 38.7,
+                "p75": 39.95,
+                "p95": 40.87
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 605.8,
+                "min": 582.6,
+                "max": 613.5,
+                "mean": 600.633333,
+                "stdev": 16.084879,
+                "p25": 594.2,
+                "p75": 609.65,
+                "p95": 612.73
+              }
+            },
+            "zoom": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 4.5,
+                "min": 4.0,
+                "max": 5.4,
+                "mean": 4.633333,
+                "stdev": 0.70946,
+                "p25": 4.25,
+                "p75": 4.95,
+                "p95": 5.31
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 508.5,
+                "min": 507.9,
+                "max": 532.6,
+                "mean": 516.333333,
+                "stdev": 14.090541,
+                "p25": 508.2,
+                "p75": 520.55,
+                "p95": 530.19
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 2.8,
+                "min": 2.6,
+                "max": 3.1,
+                "mean": 2.833333,
+                "stdev": 0.251661,
+                "p25": 2.7,
+                "p75": 2.95,
+                "p95": 3.07
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 55.7,
+                "min": 48.5,
+                "max": 57.8,
+                "mean": 54.0,
+                "stdev": 4.877499,
+                "p25": 52.1,
+                "p75": 56.75,
+                "p95": 57.59
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 608.4,
+                "min": 607.9,
+                "max": 633.0,
+                "mean": 616.433333,
+                "stdev": 14.349332,
+                "p25": 608.15,
+                "p75": 620.7,
+                "p95": 630.54
+              },
+              "wheelEventCount": {
+                "n": 3,
+                "median": 6.0,
+                "min": 6.0,
+                "max": 6.0,
+                "mean": 6.0,
+                "stdev": 0.0,
+                "p25": 6.0,
+                "p75": 6.0,
+                "p95": 6.0
+              }
+            }
+          },
+          "resources": {
+            "heapUsedBytes": {
+              "n": 3,
+              "median": 18801236.0,
+              "min": 18777104.0,
+              "max": 18807784.0,
+              "mean": 18795374.666667,
+              "stdev": 16158.032719,
+              "p25": 18789170.0,
+              "p75": 18804510.0,
+              "p95": 18807129.2
+            },
+            "domCounterNodes": {
+              "n": 3,
+              "median": 1804.0,
+              "min": 1804.0,
+              "max": 1804.0,
+              "mean": 1804.0,
+              "stdev": 0.0,
+              "p25": 1804.0,
+              "p75": 1804.0,
+              "p95": 1804.0
+            },
+            "liveDomNodes": {
+              "n": 3,
+              "median": 742.0,
+              "min": 742.0,
+              "max": 742.0,
+              "mean": 742.0,
+              "stdev": 0.0,
+              "p25": 742.0,
+              "p75": 742.0,
+              "p95": 742.0
+            },
+            "jsEventListeners": {
+              "n": 3,
+              "median": 826.0,
+              "min": 826.0,
+              "max": 826.0,
+              "mean": 826.0,
+              "stdev": 0.0,
+              "p25": 826.0,
+              "p75": 826.0,
+              "p95": 826.0
+            },
+            "fullMounted": {
+              "n": 3,
+              "median": 20.0,
+              "min": 20.0,
+              "max": 20.0,
+              "mean": 20.0,
+              "stdev": 0.0,
+              "p25": 20.0,
+              "p75": 20.0,
+              "p95": 20.0
+            },
+            "litePainted": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            },
+            "expectedVisible": {
+              "n": 3,
+              "median": 20.0,
+              "min": 20.0,
+              "max": 20.0,
+              "mean": 20.0,
+              "stdev": 0.0,
+              "p25": 20.0,
+              "p75": 20.0,
+              "p95": 20.0
+            },
+            "missingCount": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            },
+            "duplicateCount": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            }
+          },
+          "validSampleOrders": [
+            11,
+            12,
+            15
+          ],
+          "invalidSamples": [],
+          "imageLoad": [
+            {
+              "order": 11,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            },
+            {
+              "order": 12,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            },
+            {
+              "order": 15,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            }
+          ],
+          "pageErrors": 0
+        }
+      }
+    },
+    "L3": {
+      "versions": {
+        "B": {
+          "warmupSamples": 1,
+          "formalSamples": 3,
+          "validFormal": 3,
+          "invalidFormal": 0,
+          "validWarmup": 1,
+          "medians": {
+            "boardFirstPaintMs": {
+              "n": 3,
+              "median": 955.0,
+              "min": 937.3,
+              "max": 980.9,
+              "mean": 957.733333,
+              "stdev": 21.92814,
+              "p25": 946.15,
+              "p75": 967.95,
+              "p95": 978.31
+            },
+            "boardStableMs": {
+              "n": 3,
+              "median": 1118.6,
+              "min": 1093.8,
+              "max": 1269.0,
+              "mean": 1160.466667,
+              "stdev": 94.807032,
+              "p25": 1106.2,
+              "p75": 1193.8,
+              "p95": 1253.96
+            },
+            "dragCardMs": {
+              "n": 3,
+              "median": 1632.9,
+              "min": 1613.2,
+              "max": 1670.7,
+              "mean": 1638.933333,
+              "stdev": 29.22094,
+              "p25": 1623.05,
+              "p75": 1651.8,
+              "p95": 1666.92
+            },
+            "panMs": {
+              "n": 3,
+              "median": 1767.1,
+              "min": 1698.2,
+              "max": 1777.3,
+              "mean": 1747.533333,
+              "stdev": 43.027239,
+              "p25": 1732.65,
+              "p75": 1772.2,
+              "p95": 1776.28
+            },
+            "zoomMs": {
+              "n": 3,
+              "median": 1242.8,
+              "min": 1241.1,
+              "max": 1396.2,
+              "mean": 1293.366667,
+              "stdev": 89.060335,
+              "p25": 1241.95,
+              "p75": 1319.5,
+              "p95": 1380.86
+            }
+          },
+          "components": {
+            "dragCard": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 557.7,
+                "min": 526.7,
+                "max": 560.8,
+                "mean": 548.4,
+                "stdev": 18.856564,
+                "p25": 542.2,
+                "p75": 559.25,
+                "p95": 560.49
+              },
+              "firstTargetMoveMs": {
+                "n": 3,
+                "median": 557.7,
+                "min": 526.7,
+                "max": 560.8,
+                "mean": 548.4,
+                "stdev": 18.856564,
+                "p25": 542.2,
+                "p75": 559.25,
+                "p95": 560.49
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 1257.1,
+                "min": 1251.7,
+                "max": 1307.4,
+                "mean": 1272.066667,
+                "stdev": 30.718453,
+                "p25": 1254.4,
+                "p75": 1282.25,
+                "p95": 1302.37
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 361.5,
+                "min": 325.5,
+                "max": 413.6,
+                "mean": 366.866667,
+                "stdev": 44.294507,
+                "p25": 343.5,
+                "p75": 387.55,
+                "p95": 408.39
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 383.4,
+                "min": 377.4,
+                "max": 402.9,
+                "mean": 387.9,
+                "stdev": 13.332292,
+                "p25": 380.4,
+                "p75": 393.15,
+                "p95": 400.95
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 1632.9,
+                "min": 1613.2,
+                "max": 1670.7,
+                "mean": 1638.933333,
+                "stdev": 29.22094,
+                "p25": 1623.05,
+                "p75": 1651.8,
+                "p95": 1666.92
+              }
+            },
+            "pan": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 321.8,
+                "min": 296.6,
+                "max": 326.9,
+                "mean": 315.1,
+                "stdev": 16.223132,
+                "p25": 309.2,
+                "p75": 324.35,
+                "p95": 326.39
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 1674.9,
+                "min": 1607.4,
+                "max": 1691.6,
+                "mean": 1657.966667,
+                "stdev": 44.580975,
+                "p25": 1641.15,
+                "p75": 1683.25,
+                "p95": 1689.93
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 90.8,
+                "min": 85.7,
+                "max": 92.2,
+                "mean": 89.566667,
+                "stdev": 3.421013,
+                "p25": 88.25,
+                "p75": 91.5,
+                "p95": 92.06
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 193.5,
+                "min": 187.8,
+                "max": 197.7,
+                "mean": 193.0,
+                "stdev": 4.968903,
+                "p25": 190.65,
+                "p75": 195.6,
+                "p95": 197.28
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 1767.1,
+                "min": 1698.2,
+                "max": 1777.3,
+                "mean": 1747.533333,
+                "stdev": 43.027239,
+                "p25": 1732.65,
+                "p75": 1772.2,
+                "p95": 1776.28
+              }
+            },
+            "zoom": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 128.6,
+                "min": 120.9,
+                "max": 138.3,
+                "mean": 129.266667,
+                "stdev": 8.719136,
+                "p25": 124.75,
+                "p75": 133.45,
+                "p95": 137.33
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 1108.6,
+                "min": 1100.9,
+                "max": 1233.1,
+                "mean": 1147.533333,
+                "stdev": 74.202853,
+                "p25": 1104.75,
+                "p75": 1170.85,
+                "p95": 1220.65
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 140.2,
+                "min": 134.2,
+                "max": 163.1,
+                "mean": 145.833333,
+                "stdev": 15.251339,
+                "p25": 137.2,
+                "p75": 151.65,
+                "p95": 160.81
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 192.7,
+                "min": 168.4,
+                "max": 220.4,
+                "mean": 193.833333,
+                "stdev": 26.018519,
+                "p25": 180.55,
+                "p75": 206.55,
+                "p95": 217.63
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 1441.0,
+                "min": 1366.0,
+                "max": 1666.9,
+                "mean": 1491.3,
+                "stdev": 156.629403,
+                "p25": 1403.5,
+                "p75": 1553.95,
+                "p95": 1644.31
+              },
+              "wheelEventCount": {
+                "n": 3,
+                "median": 6.0,
+                "min": 6.0,
+                "max": 6.0,
+                "mean": 6.0,
+                "stdev": 0.0,
+                "p25": 6.0,
+                "p75": 6.0,
+                "p95": 6.0
+              }
+            }
+          },
+          "resources": {
+            "heapUsedBytes": {
+              "n": 3,
+              "median": 64004184.0,
+              "min": 63969948.0,
+              "max": 64468160.0,
+              "mean": 64147430.666667,
+              "stdev": 278286.731393,
+              "p25": 63987066.0,
+              "p75": 64236172.0,
+              "p95": 64421762.4
+            },
+            "domCounterNodes": {
+              "n": 3,
+              "median": 44361.0,
+              "min": 44361.0,
+              "max": 44361.0,
+              "mean": 44361.0,
+              "stdev": 0.0,
+              "p25": 44361.0,
+              "p75": 44361.0,
+              "p95": 44361.0
+            },
+            "liveDomNodes": {
+              "n": 3,
+              "median": 15164.0,
+              "min": 15164.0,
+              "max": 15164.0,
+              "mean": 15164.0,
+              "stdev": 0.0,
+              "p25": 15164.0,
+              "p75": 15164.0,
+              "p95": 15164.0
+            },
+            "jsEventListeners": {
+              "n": 3,
+              "median": 17210.0,
+              "min": 17210.0,
+              "max": 17210.0,
+              "mean": 17210.0,
+              "stdev": 0.0,
+              "p25": 17210.0,
+              "p75": 17210.0,
+              "p95": 17210.0
+            },
+            "fullMounted": {
+              "n": 3,
+              "median": 1000.0,
+              "min": 1000.0,
+              "max": 1000.0,
+              "mean": 1000.0,
+              "stdev": 0.0,
+              "p25": 1000.0,
+              "p75": 1000.0,
+              "p95": 1000.0
+            },
+            "litePainted": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            },
+            "expectedVisible": {
+              "n": 3,
+              "median": 20.0,
+              "min": 20.0,
+              "max": 20.0,
+              "mean": 20.0,
+              "stdev": 0.0,
+              "p25": 20.0,
+              "p75": 20.0,
+              "p95": 20.0
+            },
+            "missingCount": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            },
+            "duplicateCount": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            }
+          },
+          "validSampleOrders": [
+            18,
+            21,
+            22
+          ],
+          "invalidSamples": [],
+          "imageLoad": [
+            {
+              "order": 18,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            },
+            {
+              "order": 21,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            },
+            {
+              "order": 22,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            }
+          ],
+          "pageErrors": 0
+        },
+        "T": {
+          "warmupSamples": 1,
+          "formalSamples": 3,
+          "validFormal": 3,
+          "invalidFormal": 0,
+          "validWarmup": 1,
+          "medians": {
+            "boardFirstPaintMs": {
+              "n": 3,
+              "median": 181.4,
+              "min": 124.1,
+              "max": 182.2,
+              "mean": 162.566667,
+              "stdev": 33.315512,
+              "p25": 152.75,
+              "p75": 181.8,
+              "p95": 182.12
+            },
+            "boardStableMs": {
+              "n": 3,
+              "median": 250.5,
+              "min": 224.2,
+              "max": 268.4,
+              "mean": 247.7,
+              "stdev": 22.232634,
+              "p25": 237.35,
+              "p75": 259.45,
+              "p95": 266.61
+            },
+            "dragCardMs": {
+              "n": 3,
+              "median": 872.4,
+              "min": 847.5,
+              "max": 876.5,
+              "mean": 865.466667,
+              "stdev": 15.694054,
+              "p25": 859.95,
+              "p75": 874.45,
+              "p95": 876.09
+            },
+            "panMs": {
+              "n": 3,
+              "median": 541.1,
+              "min": 510.7,
+              "max": 605.8,
+              "mean": 552.533333,
+              "stdev": 48.569984,
+              "p25": 525.9,
+              "p75": 573.45,
+              "p95": 599.33
+            },
+            "zoomMs": {
+              "n": 3,
+              "median": 502.4,
+              "min": 501.2,
+              "max": 519.8,
+              "mean": 507.8,
+              "stdev": 10.409611,
+              "p25": 501.8,
+              "p75": 511.1,
+              "p95": 518.06
+            }
+          },
+          "components": {
+            "dragCard": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 124.7,
+                "min": 117.7,
+                "max": 129.7,
+                "mean": 124.033333,
+                "stdev": 6.027714,
+                "p25": 121.2,
+                "p75": 127.2,
+                "p95": 129.2
+              },
+              "firstTargetMoveMs": {
+                "n": 3,
+                "median": 124.7,
+                "min": 117.7,
+                "max": 129.7,
+                "mean": 124.033333,
+                "stdev": 6.027714,
+                "p25": 121.2,
+                "p75": 127.2,
+                "p95": 129.2
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 745.6,
+                "min": 716.8,
+                "max": 754.3,
+                "mean": 738.9,
+                "stdev": 19.627277,
+                "p25": 731.2,
+                "p75": 749.95,
+                "p95": 753.43
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 126.8,
+                "min": 122.2,
+                "max": 130.7,
+                "mean": 126.566667,
+                "stdev": 4.254801,
+                "p25": 124.5,
+                "p75": 128.75,
+                "p95": 130.31
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 93.6,
+                "min": 93.2,
+                "max": 98.1,
+                "mean": 94.966667,
+                "stdev": 2.720907,
+                "p25": 93.4,
+                "p75": 95.85,
+                "p95": 97.65
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 872.4,
+                "min": 847.5,
+                "max": 876.5,
+                "mean": 865.466667,
+                "stdev": 15.694054,
+                "p25": 859.95,
+                "p75": 874.45,
+                "p95": 876.09
+              }
+            },
+            "pan": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 46.1,
+                "min": 43.2,
+                "max": 76.1,
+                "mean": 55.133333,
+                "stdev": 18.21547,
+                "p25": 44.65,
+                "p75": 61.1,
+                "p95": 73.1
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 512.2,
+                "min": 483.9,
+                "max": 586.5,
+                "mean": 527.533333,
+                "stdev": 52.990785,
+                "p25": 498.05,
+                "p75": 549.35,
+                "p95": 579.07
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 26.8,
+                "min": 19.3,
+                "max": 28.9,
+                "mean": 25.0,
+                "stdev": 5.046781,
+                "p25": 23.05,
+                "p75": 27.85,
+                "p95": 28.69
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 38.0,
+                "min": 37.6,
+                "max": 38.2,
+                "mean": 37.933333,
+                "stdev": 0.305505,
+                "p25": 37.8,
+                "p75": 38.1,
+                "p95": 38.18
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 541.1,
+                "min": 510.7,
+                "max": 605.8,
+                "mean": 552.533333,
+                "stdev": 48.569984,
+                "p25": 525.9,
+                "p75": 573.45,
+                "p95": 599.33
+              }
+            },
+            "zoom": {
+              "firstResponseMs": {
+                "n": 3,
+                "median": 3.2,
+                "min": 3.1,
+                "max": 4.1,
+                "mean": 3.466667,
+                "stdev": 0.550757,
+                "p25": 3.15,
+                "p75": 3.65,
+                "p95": 4.01
+              },
+              "inputTrajectoryMs": {
+                "n": 3,
+                "median": 500.0,
+                "min": 499.2,
+                "max": 516.7,
+                "mean": 505.3,
+                "stdev": 9.880789,
+                "p25": 499.6,
+                "p75": 508.35,
+                "p95": 515.03
+              },
+              "applyLatencyMs": {
+                "n": 3,
+                "median": 2.4,
+                "min": 2.0,
+                "max": 3.1,
+                "mean": 2.5,
+                "stdev": 0.556776,
+                "p25": 2.2,
+                "p75": 2.75,
+                "p95": 3.03
+              },
+              "maxFrameGapMs": {
+                "n": 3,
+                "median": 46.2,
+                "min": 44.1,
+                "max": 46.6,
+                "mean": 45.633333,
+                "stdev": 1.342882,
+                "p25": 45.15,
+                "p75": 46.4,
+                "p95": 46.56
+              },
+              "stableObservedMs": {
+                "n": 3,
+                "median": 600.6,
+                "min": 599.6,
+                "max": 616.5,
+                "mean": 605.566667,
+                "stdev": 9.481737,
+                "p25": 600.1,
+                "p75": 608.55,
+                "p95": 614.91
+              },
+              "wheelEventCount": {
+                "n": 3,
+                "median": 6.0,
+                "min": 6.0,
+                "max": 6.0,
+                "mean": 6.0,
+                "stdev": 0.0,
+                "p25": 6.0,
+                "p75": 6.0,
+                "p95": 6.0
+              }
+            }
+          },
+          "resources": {
+            "heapUsedBytes": {
+              "n": 3,
+              "median": 17509176.0,
+              "min": 17499224.0,
+              "max": 17779264.0,
+              "mean": 17595888.0,
+              "stdev": 158886.212769,
+              "p25": 17504200.0,
+              "p75": 17644220.0,
+              "p95": 17752255.2
+            },
+            "domCounterNodes": {
+              "n": 3,
+              "median": 1242.0,
+              "min": 1242.0,
+              "max": 1242.0,
+              "mean": 1242.0,
+              "stdev": 0.0,
+              "p25": 1242.0,
+              "p75": 1242.0,
+              "p95": 1242.0
+            },
+            "liveDomNodes": {
+              "n": 3,
+              "median": 465.0,
+              "min": 465.0,
+              "max": 465.0,
+              "mean": 465.0,
+              "stdev": 0.0,
+              "p25": 465.0,
+              "p75": 465.0,
+              "p95": 465.0
+            },
+            "jsEventListeners": {
+              "n": 3,
+              "median": 675.0,
+              "min": 675.0,
+              "max": 675.0,
+              "mean": 675.0,
+              "stdev": 0.0,
+              "p25": 675.0,
+              "p75": 675.0,
+              "p95": 675.0
+            },
+            "fullMounted": {
+              "n": 3,
+              "median": 20.0,
+              "min": 20.0,
+              "max": 20.0,
+              "mean": 20.0,
+              "stdev": 0.0,
+              "p25": 20.0,
+              "p75": 20.0,
+              "p95": 20.0
+            },
+            "litePainted": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            },
+            "expectedVisible": {
+              "n": 3,
+              "median": 20.0,
+              "min": 20.0,
+              "max": 20.0,
+              "mean": 20.0,
+              "stdev": 0.0,
+              "p25": 20.0,
+              "p75": 20.0,
+              "p95": 20.0
+            },
+            "missingCount": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            },
+            "duplicateCount": {
+              "n": 3,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0,
+              "stdev": 0.0,
+              "p25": 0.0,
+              "p75": 0.0,
+              "p95": 0.0
+            }
+          },
+          "validSampleOrders": [
+            19,
+            20,
+            23
+          ],
+          "invalidSamples": [],
+          "imageLoad": [
+            {
+              "order": 19,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            },
+            {
+              "order": 20,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            },
+            {
+              "order": 23,
+              "valid": true,
+              "allReady": null,
+              "ready": null,
+              "expected": null
+            }
+          ],
+          "pageErrors": 0
+        }
+      }
+    }
+  },
+  "errors": [],
+  "fatal": null,
+  "comparison": {
+    "L1": {
+      "boardFirstPaintMs": {
+        "B": 164.8,
+        "T": 151.4,
+        "improvementPct": 8.13
+      },
+      "boardStableMs": {
+        "B": 210.4,
+        "T": 168.4,
+        "improvementPct": 19.96
+      },
+      "dragCardMs": {
+        "B": 505.5,
+        "T": 480.9,
+        "improvementPct": 4.87
+      },
+      "panMs": {
+        "B": 457.4,
+        "T": 421.8,
+        "improvementPct": 7.78
+      },
+      "zoomMs": {
+        "B": 380.7,
+        "T": 309.9,
+        "improvementPct": 18.6
+      },
+      "boardEnterMs": {
+        "B": 45.1,
+        "T": 41.5,
+        "improvementPct": 7.98
+      },
+      "boardDataReadyToPaintMs": {
+        "B": 145.1,
+        "T": 105.3,
+        "improvementPct": 27.43
+      },
+      "imageReadyMs": {
+        "B": null,
+        "T": null
+      },
+      "dragCard": {
+        "firstResponseMs": {
+          "B": 100.1,
+          "T": 69.7,
+          "improvementPct": 30.37
+        },
+        "inputTrajectoryMs": {
+          "B": 452.1,
+          "T": 435.0,
+          "improvementPct": 3.78
+        },
+        "maxFrameGapMs": {
+          "B": 49.1,
+          "T": 29.3,
+          "improvementPct": 40.33
+        }
+      },
+      "pan": {
+        "firstResponseMs": {
+          "B": 72.6,
+          "T": 58.5,
+          "improvementPct": 19.42
+        },
+        "inputTrajectoryMs": {
+          "B": 448.9,
+          "T": 418.3,
+          "improvementPct": 6.82
+        },
+        "maxFrameGapMs": {
+          "B": 27.0,
+          "T": 14.1,
+          "improvementPct": 47.78
+        }
+      },
+      "zoom": {
+        "firstResponseMs": {
+          "B": 18.4,
+          "T": 4.0,
+          "improvementPct": 78.26
+        },
+        "inputTrajectoryMs": {
+          "B": 366.3,
+          "T": 307.9,
+          "improvementPct": 15.94
+        },
+        "maxFrameGapMs": {
+          "B": 26.8,
+          "T": 19.5,
+          "improvementPct": 27.24
+        }
+      },
+      "resources": {
+        "heapUsedBytes": {
+          "B": 14261092,
+          "T": 10964164,
+          "improvementPct": 23.12
+        },
+        "heapTotalBytes": {
+          "B": 14991360,
+          "T": 11845632,
+          "improvementPct": 20.98
+        },
+        "domNodes": {
+          "B": 4761,
+          "T": 1242,
+          "improvementPct": 73.91
+        },
+        "liveDomNodes": {
+          "B": 1664,
+          "T": 465,
+          "improvementPct": 72.06
+        },
+        "eventListeners": {
+          "B": 1910,
+          "T": 675,
+          "improvementPct": 64.66
+        },
+        "fullMounted": {
+          "B": 100,
+          "T": 20,
+          "improvementPct": 80.0
+        },
+        "litePainted": {
+          "B": 0,
+          "T": 0,
+          "improvementPct": null
+        },
+        "expectedVisible": {
+          "B": 20,
+          "T": 20,
+          "improvementPct": 0.0
+        },
+        "missingCount": {
+          "B": 0,
+          "T": 0,
+          "improvementPct": null
+        },
+        "duplicateCount": {
+          "B": 0,
+          "T": 0,
+          "improvementPct": null
+        }
+      }
+    },
+    "L2": {
+      "boardFirstPaintMs": {
+        "B": 966.3,
+        "T": 246.4,
+        "improvementPct": 74.5
+      },
+      "boardStableMs": {
+        "B": 12039.7,
+        "T": 610.0,
+        "improvementPct": 94.93
+      },
+      "dragCardMs": {
+        "B": 1945.3,
+        "T": 863.3,
+        "improvementPct": 55.62
+      },
+      "panMs": {
+        "B": 2206.7,
+        "T": 605.8,
+        "improvementPct": 72.55
+      },
+      "zoomMs": {
+        "B": 1166.3,
+        "T": 511.6,
+        "improvementPct": 56.13
+      },
+      "boardEnterMs": {
+        "B": 52.9,
+        "T": 26.5,
+        "improvementPct": 49.91
+      },
+      "boardDataReadyToPaintMs": {
+        "B": 948.7,
+        "T": 217.7,
+        "improvementPct": 77.05
+      },
+      "imageReadyMs": {
+        "B": 967.1,
+        "T": 246.4
+      },
+      "dragCard": {
+        "firstResponseMs": {
+          "B": 511.6,
+          "T": 126.0,
+          "improvementPct": 75.37
+        },
+        "inputTrajectoryMs": {
+          "B": 1623.3,
+          "T": 727.4,
+          "improvementPct": 55.19
+        },
+        "maxFrameGapMs": {
+          "B": 412.2,
+          "T": 83.8,
+          "improvementPct": 79.67
+        }
+      },
+      "pan": {
+        "firstResponseMs": {
+          "B": 324.1,
+          "T": 77.6,
+          "improvementPct": 76.06
+        },
+        "inputTrajectoryMs": {
+          "B": 2162.1,
+          "T": 591.2,
+          "improvementPct": 72.66
+        },
+        "maxFrameGapMs": {
+          "B": 180.8,
+          "T": 38.8,
+          "improvementPct": 78.54
+        }
+      },
+      "zoom": {
+        "firstResponseMs": {
+          "B": 123.1,
+          "T": 4.5,
+          "improvementPct": 96.34
+        },
+        "inputTrajectoryMs": {
+          "B": 1032.5,
+          "T": 508.5,
+          "improvementPct": 50.75
+        },
+        "maxFrameGapMs": {
+          "B": 192.3,
+          "T": 55.7,
+          "improvementPct": 71.03
+        }
+      },
+      "resources": {
+        "heapUsedBytes": {
+          "B": 105697692,
+          "T": 18801236,
+          "improvementPct": 82.21
+        },
+        "heapTotalBytes": {
+          "B": 109391872,
+          "T": 20946944,
+          "improvementPct": 80.85
+        },
+        "domNodes": {
+          "B": 38343,
+          "T": 1804,
+          "improvementPct": 95.3
+        },
+        "liveDomNodes": {
+          "B": 15650,
+          "T": 742,
+          "improvementPct": 95.26
+        },
+        "eventListeners": {
+          "B": 13879,
+          "T": 826,
+          "improvementPct": 94.05
+        },
+        "fullMounted": {
+          "B": 500,
+          "T": 20,
+          "improvementPct": 96.0
+        },
+        "litePainted": {
+          "B": 0,
+          "T": 0,
+          "improvementPct": null
+        },
+        "expectedVisible": {
+          "B": 20,
+          "T": 20,
+          "improvementPct": 0.0
+        },
+        "missingCount": {
+          "B": 0,
+          "T": 0,
+          "improvementPct": null
+        },
+        "duplicateCount": {
+          "B": 0,
+          "T": 0,
+          "improvementPct": null
+        }
+      }
+    },
+    "L3": {
+      "boardFirstPaintMs": {
+        "B": 955.0,
+        "T": 181.4,
+        "improvementPct": 81.01
+      },
+      "boardStableMs": {
+        "B": 1118.6,
+        "T": 250.5,
+        "improvementPct": 77.61
+      },
+      "dragCardMs": {
+        "B": 1632.9,
+        "T": 872.4,
+        "improvementPct": 46.57
+      },
+      "panMs": {
+        "B": 1767.1,
+        "T": 541.1,
+        "improvementPct": 69.38
+      },
+      "zoomMs": {
+        "B": 1242.8,
+        "T": 502.4,
+        "improvementPct": 59.58
+      },
+      "boardEnterMs": {
+        "B": 27.3,
+        "T": 50.8,
+        "improvementPct": -86.08
+      },
+      "boardDataReadyToPaintMs": {
+        "B": 924.7,
+        "T": 135.5,
+        "improvementPct": 85.35
+      },
+      "imageReadyMs": {
+        "B": null,
+        "T": null
+      },
+      "dragCard": {
+        "firstResponseMs": {
+          "B": 557.7,
+          "T": 124.7,
+          "improvementPct": 77.64
+        },
+        "inputTrajectoryMs": {
+          "B": 1257.1,
+          "T": 745.6,
+          "improvementPct": 40.69
+        },
+        "maxFrameGapMs": {
+          "B": 383.4,
+          "T": 93.6,
+          "improvementPct": 75.59
+        }
+      },
+      "pan": {
+        "firstResponseMs": {
+          "B": 321.8,
+          "T": 46.1,
+          "improvementPct": 85.67
+        },
+        "inputTrajectoryMs": {
+          "B": 1674.9,
+          "T": 512.2,
+          "improvementPct": 69.42
+        },
+        "maxFrameGapMs": {
+          "B": 193.5,
+          "T": 38.0,
+          "improvementPct": 80.36
+        }
+      },
+      "zoom": {
+        "firstResponseMs": {
+          "B": 128.6,
+          "T": 3.2,
+          "improvementPct": 97.51
+        },
+        "inputTrajectoryMs": {
+          "B": 1108.6,
+          "T": 500.0,
+          "improvementPct": 54.9
+        },
+        "maxFrameGapMs": {
+          "B": 192.7,
+          "T": 46.2,
+          "improvementPct": 76.02
+        }
+      },
+      "resources": {
+        "heapUsedBytes": {
+          "B": 64004184,
+          "T": 17509176,
+          "improvementPct": 72.64
+        },
+        "heapTotalBytes": {
+          "B": 68476928,
+          "T": 19763200,
+          "improvementPct": 71.14
+        },
+        "domNodes": {
+          "B": 44361,
+          "T": 1242,
+          "improvementPct": 97.2
+        },
+        "liveDomNodes": {
+          "B": 15164,
+          "T": 465,
+          "improvementPct": 96.93
+        },
+        "eventListeners": {
+          "B": 17210,
+          "T": 675,
+          "improvementPct": 96.08
+        },
+        "fullMounted": {
+          "B": 1000,
+          "T": 20,
+          "improvementPct": 98.0
+        },
+        "litePainted": {
+          "B": 0,
+          "T": 0,
+          "improvementPct": null
+        },
+        "expectedVisible": {
+          "B": 20,
+          "T": 20,
+          "improvementPct": 0.0
+        },
+        "missingCount": {
+          "B": 0,
+          "T": 0,
+          "improvementPct": null
+        },
+        "duplicateCount": {
+          "B": 0,
+          "T": 0,
+          "improvementPct": null
+        }
+      }
+    }
+  },
+  "comparisonNote": "每场景每版本仅 3 个有效正式样本；中位数与比值仅为描述性，不构成统计显著性/回归门禁结论，不恢复 >=10 样本或扩展到 20 样本的旧规则。",
+  "formalDataComplete": true,
+  "dataStatus": "COMPLETE_VALID_3_PER_VERSION",
+  "warmupAllValid": true,
+  "conclusion": {
+    "formalData": {
+      "complete": true,
+      "status": "COMPLETE_VALID_3_PER_VERSION",
+      "note": "仅当三场景×B/T 各 1 预热 + 3 有效正式样本全部有效且无错误时为 COMPLETE；否则如实 INCOMPLETE_OR_FAILED。"
+    },
+    "performanceRegression": {
+      "result": "NOT EVALUATED",
+      "note": "3 样本/版本仅报中位数与描述性比值；未做也不声称回归/显著性 PASS。"
+    },
+    "longTermDurability": {
+      "result": "NOT VERIFIED"
+    },
+    "releaseScope": {
+      "note": "headless Edge 浏览器 + 隔离真实后端；不是 Windows Tauri Release/WebView2（由 P5 另测）。"
+    }
+  },
+  "comparisonNative": {
+    "L1": {
+      "boardFirstPaintMs": {
+        "baselineMedian": 164.8,
+        "targetMedian": 151.4,
+        "ratioTtoB": 0.918689,
+        "nPerVersion": 3
+      },
+      "boardStableMs": {
+        "baselineMedian": 210.4,
+        "targetMedian": 168.4,
+        "ratioTtoB": 0.80038,
+        "nPerVersion": 3
+      },
+      "dragCardMs": {
+        "baselineMedian": 505.5,
+        "targetMedian": 480.9,
+        "ratioTtoB": 0.951335,
+        "nPerVersion": 3
+      },
+      "panMs": {
+        "baselineMedian": 457.4,
+        "targetMedian": 421.8,
+        "ratioTtoB": 0.922169,
+        "nPerVersion": 3
+      },
+      "zoomMs": {
+        "baselineMedian": 380.7,
+        "targetMedian": 309.9,
+        "ratioTtoB": 0.814027,
+        "nPerVersion": 3
+      }
+    },
+    "L2": {
+      "boardFirstPaintMs": {
+        "baselineMedian": 966.3,
+        "targetMedian": 246.4,
+        "ratioTtoB": 0.254993,
+        "nPerVersion": 3
+      },
+      "boardStableMs": {
+        "baselineMedian": 12039.7,
+        "targetMedian": 610.0,
+        "ratioTtoB": 0.050666,
+        "nPerVersion": 3
+      },
+      "dragCardMs": {
+        "baselineMedian": 1945.3,
+        "targetMedian": 863.3,
+        "ratioTtoB": 0.443788,
+        "nPerVersion": 3
+      },
+      "panMs": {
+        "baselineMedian": 2206.7,
+        "targetMedian": 605.8,
+        "ratioTtoB": 0.274528,
+        "nPerVersion": 3
+      },
+      "zoomMs": {
+        "baselineMedian": 1166.3,
+        "targetMedian": 511.6,
+        "ratioTtoB": 0.438652,
+        "nPerVersion": 3
+      }
+    },
+    "L3": {
+      "boardFirstPaintMs": {
+        "baselineMedian": 955.0,
+        "targetMedian": 181.4,
+        "ratioTtoB": 0.189948,
+        "nPerVersion": 3
+      },
+      "boardStableMs": {
+        "baselineMedian": 1118.6,
+        "targetMedian": 250.5,
+        "ratioTtoB": 0.223941,
+        "nPerVersion": 3
+      },
+      "dragCardMs": {
+        "baselineMedian": 1632.9,
+        "targetMedian": 872.4,
+        "ratioTtoB": 0.534264,
+        "nPerVersion": 3
+      },
+      "panMs": {
+        "baselineMedian": 1767.1,
+        "targetMedian": 541.1,
+        "ratioTtoB": 0.306208,
+        "nPerVersion": 3
+      },
+      "zoomMs": {
+        "baselineMedian": 1242.8,
+        "targetMedian": 502.4,
+        "ratioTtoB": 0.404248,
+        "nPerVersion": 3
+      }
+    }
+  },
+  "finalConclusion": "24/24 samples valid (B/T x L1-L3 x warmup+3), no errors. Medians n=3 per version; descriptive only (not P95)."
+}

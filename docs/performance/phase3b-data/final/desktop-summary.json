@@ -1,0 +1,2334 @@
+{
+  "startedAt": "2026-12-17T18:08:02.653+08:00",
+  "kind": "phase3b-final-windows-tauri-release-webview2",
+  "isTauriRelease": true,
+  "notChromium": true,
+  "scenarios": [
+    "W1",
+    "W2"
+  ],
+  "beforeResources": {
+    "at": "2026-12-17T18:08:02.187+08:00",
+    "cpuPercent": 18.4,
+    "memory": {
+      "totalBytes": 33820106752,
+      "availableBytes": 16631304192,
+      "usedPercent": 50.8
+    },
+    "logicalCpuCount": 16,
+    "platform": "Windows-11-10.0.26300-SP0",
+    "platformVersion": "10.0.26300"
+  },
+  "beforeOtherQio": [],
+  "otherQioDetected": false,
+  "singleInstancePolicy": "read-only detect other QIO release/backend processes; refuse launch; never stop a user instance",
+  "scenarioResults": {
+    "W1": {
+      "meta": {
+        "_exe": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\isolated-app\\qio-T.exe",
+        "exeSha256": "4b29ad436c17441ad868255693e2a08fcdce586f7620d5dcdac569e11e9ec4d5",
+        "isTauriRelease": true,
+        "sourceCommit": "89f66129c08367a5ff62e3e0a226d54547c47ce5",
+        "nativeBuildSource": "D:\\qio-dev\\QIO_Phase3B_Closeout\\build\\native-T",
+        "modelCacheSource": "D:\\qio-dev\\worktrees\\qio-p3b-f\\.evidence\\phase3b-f\\runtime\\model-cache\\bge-small-zh-v1.5",
+        "startedAt": "2026-12-17T18:08:03.837+08:00",
+        "scenario": "W1",
+        "windowsVersion": "10.0.26300",
+        "os": "Windows-11-10.0.26300-SP0",
+        "cpuLogical": 16,
+        "memoryTotalBytes": 33820106752,
+        "viewport": [
+          1656,
+          1026
+        ],
+        "backendPort": 56240,
+        "health": {
+          "status": "ok",
+          "db": true
+        },
+        "webviewCmdline": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\159.0.4402.55\\msedgewebview2.exe --embedded-browser-webview=1 --webview-exe-name=qio-T.exe --webview-exe-version=0.3.8 --user-data-dir=D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w1\\webview-W1\\EBWebView --noerrdialogs --embedded-browser-webview-dpi-awareness=2 --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-allow-origins=* --remote-debugging-port=56238 --lang=zh-CN --mojo-named-platform-channel-pipe=39688.29972.886765779458469463 /pfhostedapp:cffb31f5799b78804d402d432e3bf7a046a38677",
+        "webviewUserDataDir": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w1\\webview-W1\\EBWebView",
+        "webviewIsolated": true,
+        "cdpVersion": {
+          "Browser": "Edg/159.0.4402.55",
+          "File-Path-Style": "windows",
+          "Protocol-Version": "1.3",
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+          "V8-Version": "15.9.17.4",
+          "WebKit-Version": "537.36 (@981554cd2b984e60274c04ab7a6cbaaa34d644c7)",
+          "webSocketDebuggerUrl": "ws://127.0.0.1:56238/devtools/browser/b5770dfc-e047-4856-8552-576aa488abf5"
+        },
+        "webviewCommandVerified": true,
+        "onboardingAfterSeed": {
+          "done": true,
+          "has_credential": false,
+          "has_name": true,
+          "has_content": true,
+          "wizard_seen": true,
+          "welcome_version": "0.3.8",
+          "app_version": "0.3.8",
+          "show_wizard": false,
+          "hint_dismissed": true,
+          "required_setup_complete": true,
+          "can_skip_credential": true
+        },
+        "activeBoardId": "tb_78f2f2669f12da2b",
+        "viewportObserved": {
+          "x": 28,
+          "y": 98,
+          "w": 1144,
+          "h": 674,
+          "left": 28,
+          "top": 98,
+          "right": 1172,
+          "bottom": 772
+        },
+        "finishedAt": "2026-12-17T18:08:31.749+08:00"
+      },
+      "steps": {
+        "enterBoard": {
+          "view": {
+            "x": 0.0,
+            "y": 0.0,
+            "scale": 1.0
+          },
+          "domCards": 20,
+          "lite": 0,
+          "stateCount": 100
+        },
+        "cards": {
+          "kinds": {
+            "text": 100
+          },
+          "visibleDomIds": [
+            "f00001",
+            "f00002",
+            "f00003",
+            "f00004",
+            "f00005",
+            "f00006",
+            "f00007",
+            "f00008",
+            "f00009",
+            "f00010",
+            "f00011",
+            "f00012",
+            "f00013",
+            "f00014",
+            "f00015",
+            "f00016",
+            "f00017",
+            "f00018",
+            "f00019",
+            "f00020"
+          ]
+        },
+        "dragCard": {
+          "targetCardId": "f00001",
+          "targetMode": "dom",
+          "result": {
+            "ok": true,
+            "cardId": "f00001",
+            "start": {
+              "x": 228.0,
+              "y": 273.0
+            },
+            "clientDelta": [
+              18.0,
+              0.0
+            ],
+            "steps": 8,
+            "hit": {
+              "kind": "card",
+              "id": "f00001"
+            },
+            "selectedBefore": false
+          },
+          "before": {
+            "x": 80.0,
+            "y": 100.0,
+            "w": 240.0,
+            "h": 150.0
+          },
+          "after": {
+            "x": 98.0,
+            "y": 100.0,
+            "w": 240.0,
+            "h": 150.0
+          },
+          "actualDelta": {
+            "dx": 18.0,
+            "dy": 0.0
+          },
+          "expectedDelta": [
+            18.0,
+            0.0
+          ],
+          "viewBefore": {
+            "x": 0.0,
+            "y": 0.0,
+            "scale": 1.0
+          },
+          "viewAfter": {
+            "x": 0.0,
+            "y": 0.0,
+            "scale": 1.0
+          },
+          "viewUnchanged": true,
+          "saved": true,
+          "saveWaitMs": 187.0,
+          "cardCount": 100
+        },
+        "zoomOut": {
+          "fromView": {
+            "x": 0.0,
+            "y": 0.0,
+            "scale": 1.0
+          },
+          "toView": {
+            "x": 8.10417,
+            "y": 8.10417,
+            "scale": 0.324652
+          },
+          "wheelDeltaY": 150.0,
+          "wheelEvents": 5,
+          "elapsedMs": 891.0,
+          "domCards": [
+            "f00001"
+          ],
+          "litePresent": true,
+          "litePainted": 72,
+          "litePointerEvents": "none",
+          "liteAriaHidden": "true",
+          "sameCardIds": true
+        },
+        "liteSelect": {
+          "target": {
+            "id": "f00002",
+            "clientX": 186.74269800000002,
+            "clientY": 162.91827,
+            "scale": 0.324652
+          },
+          "piniaStoreSelection": [
+            "f00002"
+          ],
+          "uiSelectedIds": [
+            "f00002"
+          ],
+          "persistedSelection": [
+            "f00001"
+          ],
+          "fullCardsAfter": [
+            [
+              "f00002",
+              "normal",
+              true
+            ]
+          ],
+          "litePaintedAfter": 72,
+          "verified": true
+        },
+        "restoreZoom": {
+          "toView": {
+            "x": -303.712,
+            "y": -108.171,
+            "scale": 1.0
+          },
+          "wheelEvents": 5,
+          "elapsedMs": 891.0,
+          "domCards": 20,
+          "lite": 0,
+          "selectedBeforeEdit": [
+            "f00001"
+          ]
+        },
+        "editSave": {
+          "target": {
+            "cardId": "f00002",
+            "kind": "text",
+            "clientX": 188.288330078125,
+            "clientY": 155.82872009277344,
+            "rect": {
+              "x": 68.288330078125,
+              "y": 89.82872009277344,
+              "w": 240,
+              "h": 150,
+              "left": 68.288330078125,
+              "top": 89.82872009277344,
+              "right": 308.288330078125,
+              "bottom": 239.82872009277344
+            },
+            "uiState": "normal"
+          },
+          "uiBefore": {
+            "fullCards": 20
+          },
+          "uiAfterDblclick": {
+            "state": "editing",
+            "bodyHasEditing": false,
+            "domCards": 20
+          },
+          "editor": {
+            "x": 140.288330078125,
+            "y": 151.82872009277344,
+            "tag": "DIV",
+            "im": "card-editor",
+            "editable": true
+          },
+          "oldContentLength": 34,
+          "typedSuffix": " [W1桌面保存核对]",
+          "newContentLength": 45,
+          "editorAfterTyping": {
+            "tag": "DIV",
+            "text": "合成卡 00002 / 3B independent fixture [W1桌面保存核对]",
+            "editable": true
+          },
+          "finishAction": {
+            "clicked": false,
+            "escapePressed": true
+          },
+          "savedReached": true,
+          "savedWaitMs": 219.0,
+          "afterCard": {
+            "id": "f00002",
+            "kind": "text",
+            "x": 344.0,
+            "y": 100.0,
+            "w": 240.0,
+            "h": 150.0,
+            "folded": false,
+            "deleted": false,
+            "contentLength": 45,
+            "contentPrefix": "合成卡 00002 / 3B independent fixture [W1桌面保存核对]",
+            "contentSha256": "68a905fafb2c28ab4fd3efe2aeaaad72054327478c5cbf19314404280b4beb44",
+            "metaName": "合成卡 00002"
+          },
+          "beforePosition": {
+            "x": 344.0,
+            "y": 100.0,
+            "w": 240.0,
+            "h": 150.0
+          },
+          "afterPosition": {
+            "x": 344.0,
+            "y": 100.0,
+            "w": 240.0,
+            "h": 150.0
+          },
+          "wrongNewCards": [],
+          "contentPersisted": true
+        },
+        "conversation": {
+          "button": {
+            "x": 227.6640625,
+            "y": 62,
+            "rect": {
+              "left": 188.1640625,
+              "top": 47,
+              "width": 79,
+              "height": 30
+            },
+            "im": null,
+            "mode": "conversation",
+            "text": "互动模式"
+          },
+          "boardVisible": false,
+          "href": "http://tauri.localhost/#/",
+          "boardStateContentPersists": true,
+          "pageErrors": []
+        },
+        "reenterBoard": {
+          "button": {
+            "x": 392.5,
+            "y": 724,
+            "rect": {
+              "left": 353,
+              "top": 705,
+              "width": 79,
+              "height": 38
+            },
+            "im": null,
+            "mode": "interactive",
+            "text": "对话模式"
+          },
+          "view": {
+            "x": -303.712,
+            "y": -108.171,
+            "scale": 1.0
+          },
+          "domCards": 20,
+          "contentAfterReenter": true,
+          "cardCount": 100,
+          "sameIds": true,
+          "otherCardsUnchanged": true,
+          "pageErrors": []
+        }
+      },
+      "screenshots": [
+        {
+          "path": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w1\\w1-100-normal.png",
+          "bytes": 210173,
+          "sha256": "ed9251ac58be3ad251bb2b93652d77348c04ef04e34160561f017ae75df491de"
+        },
+        {
+          "path": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w1\\w1-100-low.png",
+          "bytes": 256954,
+          "sha256": "5efc81ca33e9bc1bac0917b0e5825902cbfecf9739a5f8804a81b32938e53669"
+        }
+      ],
+      "errors": [],
+      "ok": true,
+      "resources": [
+        {
+          "label": "W1-after-reenter",
+          "at": "2026-12-17T18:08:30.234+08:00",
+          "processes": {
+            "ts": "2026-12-17T18:08:30.577+08:00",
+            "rootPid": 39688,
+            "processes": [
+              {
+                "pid": 39688,
+                "ppid": 16808,
+                "name": "qio-T.exe",
+                "category": "qio_main",
+                "rss": 54337536,
+                "private": 25378816,
+                "pagefile": 25378816,
+                "cpu_user": 0.3125,
+                "cpu_system": 0.8906,
+                "threads": 41,
+                "handles": 564
+              },
+              {
+                "pid": 6116,
+                "ppid": 39688,
+                "name": "msedgewebview2.exe",
+                "category": "webview2",
+                "rss": 131395584,
+                "private": 44277760,
+                "pagefile": 44277760,
+                "cpu_user": 0.7344,
+                "cpu_system": 1.2188,
+                "threads": 64,
+                "handles": 1351
+              },
+              {
+                "pid": 37936,
+                "ppid": 39688,
+                "name": "qio-backend.exe",
+                "category": "backend",
+                "rss": 10567680,
+                "private": 1892352,
+                "pagefile": 1892352,
+                "cpu_user": 0.3906,
+                "cpu_system": 0.4844,
+                "threads": 4,
+                "handles": 143
+              },
+              {
+                "pid": 10284,
+                "ppid": 37936,
+                "name": "conhost.exe",
+                "category": "other",
+                "rss": 7647232,
+                "private": 1269760,
+                "pagefile": 1269760,
+                "cpu_user": 0.0,
+                "cpu_system": 0.0156,
+                "threads": 3,
+                "handles": 98
+              },
+              {
+                "pid": 34960,
+                "ppid": 37936,
+                "name": "qio-backend.exe",
+                "category": "backend",
+                "rss": 281477120,
+                "private": 759558144,
+                "pagefile": 759558144,
+                "cpu_user": 4.3125,
+                "cpu_system": 1.4844,
+                "threads": 28,
+                "handles": 1392
+              },
+              {
+                "pid": 12512,
+                "ppid": 6116,
+                "name": "msedgewebview2.exe",
+                "category": "webview2",
+                "rss": 13127680,
+                "private": 3207168,
+                "pagefile": 3207168,
+                "cpu_user": 0.0469,
+                "cpu_system": 0.0312,
+                "threads": 11,
+                "handles": 193
+              },
+              {
+                "pid": 24152,
+                "ppid": 6116,
+                "name": "msedgewebview2.exe",
+                "category": "webview2",
+                "rss": 767549440,
+                "private": 735883264,
+                "pagefile": 735883264,
+                "cpu_user": 1.1875,
+                "cpu_system": 1.1875,
+                "threads": 37,
+                "handles": 494
+              },
+              {
+                "pid": 12924,
+                "ppid": 6116,
+                "name": "msedgewebview2.exe",
+                "category": "webview2",
+                "rss": 44896256,
+                "private": 13819904,
+                "pagefile": 13819904,
+                "cpu_user": 0.1562,
+                "cpu_system": 0.4062,
+                "threads": 27,
+                "handles": 409
+              },
+              {
+                "pid": 11700,
+                "ppid": 6116,
+                "name": "msedgewebview2.exe",
+                "category": "webview2",
+                "rss": 21585920,
+                "private": 7835648,
+                "pagefile": 7835648,
+                "cpu_user": 0.0,
+                "cpu_system": 0.0156,
+                "threads": 11,
+                "handles": 192
+              },
+              {
+                "pid": 22452,
+                "ppid": 6116,
+                "name": "msedgewebview2.exe",
+                "category": "webview2",
+                "rss": 225361920,
+                "private": 162119680,
+                "pagefile": 162119680,
+                "cpu_user": 2.125,
+                "cpu_system": 0.6875,
+                "threads": 28,
+                "handles": 376
+              }
+            ],
+            "categories": {
+              "qio_main": {
+                "count": 1,
+                "rss": 54337536,
+                "private": 25378816,
+                "pagefile": 25378816,
+                "cpu_user": 0.3125,
+                "cpu_system": 0.8906
+              },
+              "webview2": {
+                "count": 6,
+                "rss": 1203916800,
+                "private": 967143424,
+                "pagefile": 967143424,
+                "cpu_user": 4.25,
+                "cpu_system": 3.5468
+              },
+              "backend": {
+                "count": 2,
+                "rss": 292044800,
+                "private": 761450496,
+                "pagefile": 761450496,
+                "cpu_user": 4.7031,
+                "cpu_system": 1.9687999999999999
+              },
+              "other": {
+                "count": 1,
+                "rss": 7647232,
+                "private": 1269760,
+                "pagefile": 1269760,
+                "cpu_user": 0.0,
+                "cpu_system": 0.0156
+              }
+            },
+            "totalRss": 1557946368,
+            "totalPrivate": 1755242496,
+            "note": "RSS working sets are not exclusive physical memory; private is private commit."
+          },
+          "jsHeap": null,
+          "heapUsage": {
+            "usedSize": 18345124,
+            "totalSize": 52527104,
+            "embedderHeapUsedSize": 10562792,
+            "backingStorageSize": 3458238
+          },
+          "domCounters": {
+            "documents": 1,
+            "nodes": 2821,
+            "jsEventListeners": 1237
+          },
+          "cdpMetricsSelected": {
+            "Nodes": 2821,
+            "JSEventListeners": 1237,
+            "JSHeapUsedSize": 18347332,
+            "JSHeapTotalSize": 52527104,
+            "Documents": 1,
+            "Frames": 1
+          },
+          "uiDomNodes": 544,
+          "gpuRelatedAvailable": {
+            "webgl": true,
+            "vendor": "Google Inc. (Intel)",
+            "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+          }
+        }
+      ],
+      "exitCleanup": {
+        "knownTree": [
+          {
+            "pid": 39688,
+            "ppid": 16808,
+            "name": "qio-T.exe",
+            "createTime": 1797502083.9007444
+          },
+          {
+            "pid": 6116,
+            "ppid": 39688,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502084.3834772
+          },
+          {
+            "pid": 37936,
+            "ppid": 39688,
+            "name": "qio-backend.exe",
+            "createTime": 1797502084.9617903
+          },
+          {
+            "pid": 10284,
+            "ppid": 37936,
+            "name": "conhost.exe",
+            "createTime": 1797502085.2806373
+          },
+          {
+            "pid": 34960,
+            "ppid": 37936,
+            "name": "qio-backend.exe",
+            "createTime": 1797502086.112392
+          },
+          {
+            "pid": 12512,
+            "ppid": 6116,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502084.4615927
+          },
+          {
+            "pid": 24152,
+            "ppid": 6116,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502084.6461453
+          },
+          {
+            "pid": 12924,
+            "ppid": 6116,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502084.649269
+          },
+          {
+            "pid": 11700,
+            "ppid": 6116,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502084.7020037
+          },
+          {
+            "pid": 22452,
+            "ppid": 6116,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502084.7313142
+          }
+        ],
+        "rootPid": 39688,
+        "actions": [
+          "session.stop() called (browser/CDP closed then owned tree terminated)"
+        ],
+        "remaining": [],
+        "allOwnedPidsExited": true,
+        "webviewChildCountBeforeCleanup": 6,
+        "backendChildCountBeforeCleanup": 2,
+        "otherQioRemaining": []
+      },
+      "apiCollected": {
+        "tokenPresent": true
+      },
+      "pidLedger": {
+        "pid": 39688,
+        "type": "QIO Tauri Release main",
+        "startedAt": "2026-12-17T18:08:03.837+08:00",
+        "scenario": "W1",
+        "tempDataDir": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w1\\data-W1",
+        "tempWebviewDir": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w1\\webview-W1",
+        "backendPort": 56240,
+        "cdpPort": 56238,
+        "ownedTree": [
+          {
+            "pid": 39688,
+            "ppid": 16808,
+            "name": "qio-T.exe",
+            "createTime": 1797502083.9007444
+          },
+          {
+            "pid": 6116,
+            "ppid": 39688,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502084.3834772
+          },
+          {
+            "pid": 37936,
+            "ppid": 39688,
+            "name": "qio-backend.exe",
+            "createTime": 1797502084.9617903
+          },
+          {
+            "pid": 10284,
+            "ppid": 37936,
+            "name": "conhost.exe",
+            "createTime": 1797502085.2806373
+          },
+          {
+            "pid": 34960,
+            "ppid": 37936,
+            "name": "qio-backend.exe",
+            "createTime": 1797502086.112392
+          },
+          {
+            "pid": 12512,
+            "ppid": 6116,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502084.4615927
+          },
+          {
+            "pid": 24152,
+            "ppid": 6116,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502084.6461453
+          },
+          {
+            "pid": 12924,
+            "ppid": 6116,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502084.649269
+          },
+          {
+            "pid": 11700,
+            "ppid": 6116,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502084.7020037
+          },
+          {
+            "pid": 22452,
+            "ppid": 6116,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502084.7313142
+          }
+        ]
+      },
+      "dataset": {
+        "name": "f-fixedvisible-100",
+        "cardCount": 100,
+        "groupCount": 0,
+        "linkCount": 0,
+        "kindHistogram": {
+          "text": 100
+        },
+        "foldedCount": 0,
+        "imageCardCount": 0,
+        "contentLengths": {
+          "total": 3400,
+          "max": 34,
+          "min": 34
+        },
+        "layout": {
+          "visible": [
+            {
+              "x": 80.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00001"
+            },
+            {
+              "x": 344.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00002"
+            },
+            {
+              "x": 608.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00003"
+            },
+            {
+              "x": 872.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00004"
+            },
+            {
+              "x": 1136.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00005"
+            },
+            {
+              "x": 80.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00006"
+            },
+            {
+              "x": 344.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00007"
+            },
+            {
+              "x": 608.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00008"
+            },
+            {
+              "x": 872.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00009"
+            },
+            {
+              "x": 1136.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00010"
+            },
+            {
+              "x": 80.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00011"
+            },
+            {
+              "x": 344.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00012"
+            },
+            {
+              "x": 608.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00013"
+            },
+            {
+              "x": 872.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00014"
+            },
+            {
+              "x": 1136.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00015"
+            },
+            {
+              "x": 80.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00016"
+            },
+            {
+              "x": 344.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00017"
+            },
+            {
+              "x": 608.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00018"
+            },
+            {
+              "x": 872.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00019"
+            },
+            {
+              "x": 1136.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00020"
+            }
+          ],
+          "initialView": {
+            "x": 0,
+            "y": 0,
+            "scale": 1
+          }
+        },
+        "attachments": null,
+        "semanticDigest": {
+          "semanticSha256": "4104cc9858b263e264c37aba1d93016b4f5d38fcea4773a62248eafbf3447250",
+          "counts": {
+            "cards": 100,
+            "groups": 0,
+            "links": 0
+          },
+          "bytes": 26214
+        }
+      },
+      "summary": {
+        "normalDomCards": 20,
+        "liteAtLow": 72,
+        "liteSelectVerified": true,
+        "dragSaved": true,
+        "editPersisted": true,
+        "editAfterReenter": true,
+        "sameCardCount100": true,
+        "wrongNewCards": [],
+        "pageErrorCount": 0,
+        "normalWhiteScreen": false,
+        "editDurationMs": 219.0
+      }
+    },
+    "W2": {
+      "meta": {
+        "_exe": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\isolated-app\\qio-T.exe",
+        "exeSha256": "4b29ad436c17441ad868255693e2a08fcdce586f7620d5dcdac569e11e9ec4d5",
+        "isTauriRelease": true,
+        "sourceCommit": "89f66129c08367a5ff62e3e0a226d54547c47ce5",
+        "nativeBuildSource": "D:\\qio-dev\\QIO_Phase3B_Closeout\\build\\native-T",
+        "modelCacheSource": "D:\\qio-dev\\worktrees\\qio-p3b-f\\.evidence\\phase3b-f\\runtime\\model-cache\\bge-small-zh-v1.5",
+        "startedAt": "2026-12-17T18:08:31.916+08:00",
+        "scenario": "W2",
+        "windowsVersion": "10.0.26300",
+        "os": "Windows-11-10.0.26300-SP0",
+        "cpuLogical": 16,
+        "memoryTotalBytes": 33820106752,
+        "viewport": [
+          1656,
+          1026
+        ],
+        "backendPort": 51948,
+        "health": {
+          "status": "ok",
+          "db": true
+        },
+        "webviewCmdline": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\159.0.4402.55\\msedgewebview2.exe --embedded-browser-webview=1 --webview-exe-name=qio-T.exe --webview-exe-version=0.3.8 --user-data-dir=D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w2\\webview-W2\\EBWebView --noerrdialogs --embedded-browser-webview-dpi-awareness=2 --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-allow-origins=* --remote-debugging-port=51946 --lang=zh-CN --mojo-named-platform-channel-pipe=36124.39584.12529507456973215955 /pfhostedapp:abf8c9a6b29262ba3f5a88712c1ca77a83d67290",
+        "webviewUserDataDir": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w2\\webview-W2\\EBWebView",
+        "webviewIsolated": true,
+        "cdpVersion": {
+          "Browser": "Edg/159.0.4402.55",
+          "File-Path-Style": "windows",
+          "Protocol-Version": "1.3",
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+          "V8-Version": "15.9.17.4",
+          "WebKit-Version": "537.36 (@981554cd2b984e60274c04ab7a6cbaaa34d644c7)",
+          "webSocketDebuggerUrl": "ws://127.0.0.1:51946/devtools/browser/4fd6db8d-0d6f-43e4-ad49-6c82a38e999f"
+        },
+        "webviewCommandVerified": true,
+        "onboardingAfterSeed": {
+          "done": true,
+          "has_credential": false,
+          "has_name": true,
+          "has_content": true,
+          "wizard_seen": true,
+          "welcome_version": "0.3.8",
+          "app_version": "0.3.8",
+          "show_wizard": false,
+          "hint_dismissed": true,
+          "required_setup_complete": true,
+          "can_skip_credential": true
+        },
+        "activeBoardId": "tb_950cb1277dab9b8e",
+        "viewportObserved": {
+          "x": 28,
+          "y": 98,
+          "w": 1144,
+          "h": 674,
+          "left": 28,
+          "top": 98,
+          "right": 1172,
+          "bottom": 772
+        },
+        "finishedAt": "2026-12-17T18:09:09.926+08:00"
+      },
+      "steps": {
+        "enterBoard": {
+          "view": {
+            "x": 0.0,
+            "y": 0.0,
+            "scale": 1.0
+          },
+          "domCards": 20,
+          "lite": 0,
+          "stateCount": 500,
+          "resetToFirstReadableMs": 14391.0,
+          "settleAfterMountMs": 1500,
+          "pageTiming": {
+            "navigationStart": 1797502123155,
+            "domContentLoaded": 1797502123201,
+            "load": 1797502123216,
+            "now": 14385.400000000373
+          },
+          "note": "reset-to-board-ready includes deliberate outside-test settling (>=1.5s) and must not be called production mount; use separate timing deltas only"
+        },
+        "contentCheck": {
+          "stateKindHistogram": {
+            "text": 167,
+            "reply": 168,
+            "file": 165
+          },
+          "markdownReplyCards": 168,
+          "fileCards": 165,
+          "imageFilenameCards": 83,
+          "visibleCoverImages": {
+            "coverImages": 2,
+            "coversComplete": 2,
+            "coverDimensions": [
+              {
+                "naturalWidth": 512,
+                "naturalHeight": 512,
+                "w": 240,
+                "h": 240
+              },
+              {
+                "naturalWidth": 512,
+                "naturalHeight": 512,
+                "w": 240,
+                "h": 240
+              }
+            ],
+            "readyCovers": 2,
+            "allPreviews": [
+              "ready",
+              "ready"
+            ]
+          },
+          "markdownAndTextUi": {
+            "textCards": 19,
+            "markdownDom": 8,
+            "groupElems": 1,
+            "linkElems": 0
+          },
+          "stateGroups": 50,
+          "stateLinks": 50,
+          "attachments": {
+            "images": [
+              {
+                "key": "tiny",
+                "name": "tiny.png",
+                "attachmentId": "att_b442c35d93f9",
+                "version": 1,
+                "size": 112,
+                "ok": true
+              },
+              {
+                "key": "square",
+                "name": "square.png",
+                "attachmentId": "att_f4b4499cb119",
+                "version": 1,
+                "size": 11337,
+                "ok": true
+              },
+              {
+                "key": "wide",
+                "name": "wide.png",
+                "attachmentId": "att_e4b149dab0ef",
+                "version": 1,
+                "size": 2928,
+                "ok": true
+              },
+              {
+                "key": "tall",
+                "name": "tall.png",
+                "attachmentId": "att_e048c6959530",
+                "version": 1,
+                "size": 5293,
+                "ok": true
+              },
+              {
+                "key": "extreme",
+                "name": "extreme.png",
+                "attachmentId": "att_8c5ef360f7b8",
+                "version": 1,
+                "size": 33820,
+                "ok": true
+              }
+            ],
+            "files": [
+              {
+                "key": "pdf",
+                "name": "sample.pdf",
+                "attachmentId": "att_e4d58a357eb7",
+                "version": 1,
+                "size": 3424,
+                "ok": true
+              },
+              {
+                "key": "txt",
+                "name": "notes.txt",
+                "attachmentId": "att_9c2d71441490",
+                "version": 1,
+                "size": 740,
+                "ok": true
+              }
+            ]
+          }
+        },
+        "pan": {
+          "result": {
+            "ok": true,
+            "start": {
+              "x": 1160,
+              "y": 110
+            },
+            "clientDelta": [
+              42,
+              26
+            ],
+            "steps": 7
+          },
+          "viewBefore": {
+            "x": 0.0,
+            "y": 0.0,
+            "scale": 1.0
+          },
+          "viewAfter": {
+            "x": 42.0,
+            "y": 26.0,
+            "scale": 1.0
+          },
+          "movedX": 42.0,
+          "movedY": 26.0,
+          "sameScale": true,
+          "cardIdsSame": true,
+          "selectionSame": true,
+          "panMutatedContent": false,
+          "panWaitMs": 15.0
+        },
+        "zoomOut": {
+          "viewAfter": {
+            "x": 778.129,
+            "y": 16.5451,
+            "scale": 0.324652
+          },
+          "wheelDeltaY": 150.0,
+          "wheelEvents": 5,
+          "elapsedMs": 844.0,
+          "domCards": 0,
+          "litePresent": true,
+          "litePainted": 32,
+          "litePointerEvents": "none",
+          "sameIds": true
+        },
+        "viewAll": {
+          "controlFound": true,
+          "control": {
+            "x": 904.75,
+            "y": 665,
+            "rect": {
+              "left": 890.75,
+              "top": 651,
+              "width": 28,
+              "height": 28
+            },
+            "im": "view-all",
+            "mode": null,
+            "text": ""
+          },
+          "beforeView": {
+            "x": 778.129,
+            "y": 16.5451,
+            "scale": 0.324652
+          },
+          "afterView": {
+            "x": 433.245,
+            "y": 45.3267,
+            "scale": 0.063649
+          },
+          "elapsedMs": 593.0,
+          "expectedVisibleFromRaw": 500,
+          "domCardsAfter": 0,
+          "liteAfter": 500,
+          "litePointerEvents": "none",
+          "viewChanged": true,
+          "sameIds": true,
+          "noNewCards": true
+        },
+        "liteSelect": {
+          "target": {
+            "id": "f00005",
+            "clientX": 541.188144,
+            "clientY": 154.46527500000002,
+            "scale": 0.063649,
+            "hit": {
+              "kind": "viewport",
+              "tag": "DIV"
+            }
+          },
+          "piniaStoreSelection": [
+            "f00005"
+          ],
+          "uiSelectedIds": [
+            "f00005"
+          ],
+          "persistedSelection": [],
+          "fullCardsAfter": [
+            [
+              "f00005",
+              "normal",
+              true
+            ]
+          ],
+          "liteAfter": 499,
+          "verified": true,
+          "cardCount": 500
+        },
+        "liteDrag": {
+          "attempted": true,
+          "deselect": {
+            "clickedBlank": true,
+            "selectionAfter": [],
+            "storeSelectionAfter": [],
+            "domCardsAfter": [],
+            "liteAfter": 500
+          },
+          "target": {
+            "id": "f00005",
+            "clientX": 541.188144,
+            "clientY": 154.46527500000002,
+            "scale": 0.063649,
+            "hit": {
+              "kind": "viewport",
+              "tag": "DIV"
+            }
+          },
+          "targetCardId": "f00005",
+          "targetMode": "lite",
+          "result": {
+            "ok": true,
+            "mode": "lite",
+            "cardId": "f00005",
+            "clientDelta": [
+              4.0,
+              0.0
+            ],
+            "start": {
+              "x": 541.188144,
+              "y": 154.46527500000002
+            },
+            "steps": 5
+          },
+          "scale": 0.063649,
+          "beforePosition": {
+            "x": 1136.0,
+            "y": 100.0,
+            "w": 240.0,
+            "h": 150.0
+          },
+          "afterPosition": {
+            "x": 1198.8446389496717,
+            "y": 100.0,
+            "w": 240.0,
+            "h": 150.0
+          },
+          "expectedDelta": [
+            62.844663702493364,
+            0.0
+          ],
+          "actualDelta": {
+            "dx": 62.84463894967166,
+            "dy": 0.0
+          },
+          "viewBefore": {
+            "x": 433.245,
+            "y": 45.3267,
+            "scale": 0.063649
+          },
+          "viewAfter": {
+            "x": 433.245,
+            "y": 45.3267,
+            "scale": 0.063649
+          },
+          "saved": true,
+          "saveWaitMs": 297.0
+        },
+        "restoreZoom": {
+          "toView": {
+            "x": 145.173,
+            "y": -102.815,
+            "scale": 0.94708
+          },
+          "wheelEvents": 12,
+          "domCards": 20,
+          "lite": 0,
+          "cardCount": 500,
+          "sameIds": true
+        },
+        "editSave": {
+          "target": {
+            "cardId": "f00001",
+            "kind": "text",
+            "clientX": 362.58911895751953,
+            "clientY": 152.4001266479492,
+            "rect": {
+              "x": 248.93946838378906,
+              "y": 89.89281463623047,
+              "w": 227.29930114746094,
+              "h": 142.06207275390625,
+              "left": 248.93946838378906,
+              "top": 89.89281463623047,
+              "right": 476.23876953125,
+              "bottom": 231.95488739013672
+            },
+            "uiState": "normal"
+          },
+          "uiBefore": {
+            "fullCards": 20
+          },
+          "uiAfterDblclick": {
+            "state": "editing",
+            "bodyHasEditing": false,
+            "domCards": 20
+          },
+          "editor": {
+            "x": 320.304443359375,
+            "y": 149.67019653320312,
+            "tag": "DIV",
+            "im": "card-editor",
+            "editable": true
+          },
+          "oldContentLength": 15,
+          "typedSuffix": " [W2桌面保存核对]",
+          "newContentLength": 26,
+          "editorAfterTyping": {
+            "tag": "DIV",
+            "text": "短文字卡 00001：轻量摘要 [W2桌面保存核对]",
+            "editable": true
+          },
+          "finishAction": {
+            "clicked": false,
+            "escapePressed": true
+          },
+          "savedReached": true,
+          "savedWaitMs": 297.0,
+          "afterCard": {
+            "id": "f00001",
+            "kind": "text",
+            "x": 80.0,
+            "y": 100.0,
+            "w": 240.0,
+            "h": 150.0,
+            "folded": false,
+            "deleted": false,
+            "contentLength": 26,
+            "contentPrefix": "短文字卡 00001：轻量摘要 [W2桌面保存核对]",
+            "contentSha256": "5e0c317d0a303412faa674ece1e6825602478ebc5645df9812c5ef4f7b854de7",
+            "metaName": "合成卡 00001"
+          },
+          "beforePosition": {
+            "x": 80.0,
+            "y": 100.0,
+            "w": 240.0,
+            "h": 150.0
+          },
+          "afterPosition": {
+            "x": 80.0,
+            "y": 100.0,
+            "w": 240.0,
+            "h": 150.0
+          },
+          "wrongNewCards": [],
+          "contentPersisted": true
+        },
+        "conversation": {
+          "button": {
+            "x": 227.6640625,
+            "y": 62,
+            "rect": {
+              "left": 188.1640625,
+              "top": 47,
+              "width": 79,
+              "height": 30
+            },
+            "im": null,
+            "mode": "conversation",
+            "text": "互动模式"
+          },
+          "boardVisible": false,
+          "href": "http://tauri.localhost/#/",
+          "boardStateContentPersists": true,
+          "pageErrors": []
+        },
+        "reenterBoard": {
+          "button": {
+            "x": 392.5,
+            "y": 724,
+            "rect": {
+              "left": 353,
+              "top": 705,
+              "width": 79,
+              "height": 38
+            },
+            "im": null,
+            "mode": "interactive",
+            "text": "对话模式"
+          },
+          "view": {
+            "x": 145.173,
+            "y": -102.815,
+            "scale": 0.94708
+          },
+          "domCards": 20,
+          "contentAfterReenter": true,
+          "cardCount": 500,
+          "sameIds": true,
+          "otherCardsUnchanged": true,
+          "pageErrors": []
+        }
+      },
+      "screenshots": [
+        {
+          "path": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w2\\w2-500-mixed-normal.png",
+          "bytes": 508676,
+          "sha256": "aacf86e4d552af98299749b8248383069576374d94a6853d881ef063735948f7"
+        },
+        {
+          "path": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w2\\w2-500-mixed-viewall.png",
+          "bytes": 500880,
+          "sha256": "f76567baeef6e80cd51d05769d32fc2c9da31fd7d2d0a10507446fee583b2b8e"
+        },
+        {
+          "path": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w2\\w2-500-mixed-low.png",
+          "bytes": 470702,
+          "sha256": "88aff7e6496cfbb01e5f41131f2b7336e7891d4cdbecdfe478f89b6f56c63bc3"
+        },
+        {
+          "path": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w2\\w2-after-reenter.png",
+          "bytes": 748054,
+          "sha256": "9af4464e15ea61f87870491141978f364b49e61d62efc48816bed6bb0691d272"
+        }
+      ],
+      "errors": [],
+      "ok": true,
+      "resources": [
+        {
+          "label": "W2-after-reenter",
+          "at": "2026-12-17T18:09:08.270+08:00",
+          "processes": {
+            "ts": "2026-12-17T18:09:08.618+08:00",
+            "rootPid": 36124,
+            "processes": [
+              {
+                "pid": 36124,
+                "ppid": 16808,
+                "name": "qio-T.exe",
+                "category": "qio_main",
+                "rss": 66396160,
+                "private": 32182272,
+                "pagefile": 32182272,
+                "cpu_user": 0.3125,
+                "cpu_system": 0.8594,
+                "threads": 52,
+                "handles": 656
+              },
+              {
+                "pid": 32392,
+                "ppid": 36124,
+                "name": "msedgewebview2.exe",
+                "category": "webview2",
+                "rss": 135049216,
+                "private": 46047232,
+                "pagefile": 46047232,
+                "cpu_user": 1.125,
+                "cpu_system": 1.5938,
+                "threads": 66,
+                "handles": 1377
+              },
+              {
+                "pid": 1448,
+                "ppid": 36124,
+                "name": "qio-backend.exe",
+                "category": "backend",
+                "rss": 10534912,
+                "private": 1908736,
+                "pagefile": 1908736,
+                "cpu_user": 0.4844,
+                "cpu_system": 0.625,
+                "threads": 6,
+                "handles": 146
+              },
+              {
+                "pid": 39340,
+                "ppid": 1448,
+                "name": "conhost.exe",
+                "category": "other",
+                "rss": 7634944,
+                "private": 1236992,
+                "pagefile": 1236992,
+                "cpu_user": 0.0156,
+                "cpu_system": 0.0,
+                "threads": 2,
+                "handles": 98
+              },
+              {
+                "pid": 6536,
+                "ppid": 1448,
+                "name": "qio-backend.exe",
+                "category": "backend",
+                "rss": 292818944,
+                "private": 770981888,
+                "pagefile": 770981888,
+                "cpu_user": 4.7344,
+                "cpu_system": 1.4531,
+                "threads": 33,
+                "handles": 1410
+              },
+              {
+                "pid": 38268,
+                "ppid": 32392,
+                "name": "msedgewebview2.exe",
+                "category": "webview2",
+                "rss": 21544960,
+                "private": 4169728,
+                "pagefile": 4169728,
+                "cpu_user": 0.0469,
+                "cpu_system": 0.0781,
+                "threads": 14,
+                "handles": 246
+              },
+              {
+                "pid": 8660,
+                "ppid": 32392,
+                "name": "msedgewebview2.exe",
+                "category": "webview2",
+                "rss": 1058541568,
+                "private": 1022865408,
+                "pagefile": 1022865408,
+                "cpu_user": 2.5781,
+                "cpu_system": 1.3125,
+                "threads": 38,
+                "handles": 497
+              },
+              {
+                "pid": 21956,
+                "ppid": 32392,
+                "name": "msedgewebview2.exe",
+                "category": "webview2",
+                "rss": 45010944,
+                "private": 13791232,
+                "pagefile": 13791232,
+                "cpu_user": 0.3594,
+                "cpu_system": 0.4219,
+                "threads": 28,
+                "handles": 421
+              },
+              {
+                "pid": 32332,
+                "ppid": 32392,
+                "name": "msedgewebview2.exe",
+                "category": "webview2",
+                "rss": 21651456,
+                "private": 7888896,
+                "pagefile": 7888896,
+                "cpu_user": 0.0469,
+                "cpu_system": 0.0625,
+                "threads": 11,
+                "handles": 192
+              },
+              {
+                "pid": 31008,
+                "ppid": 32392,
+                "name": "msedgewebview2.exe",
+                "category": "webview2",
+                "rss": 431632384,
+                "private": 361738240,
+                "pagefile": 361738240,
+                "cpu_user": 4.2344,
+                "cpu_system": 1.5781,
+                "threads": 28,
+                "handles": 382
+              }
+            ],
+            "categories": {
+              "qio_main": {
+                "count": 1,
+                "rss": 66396160,
+                "private": 32182272,
+                "pagefile": 32182272,
+                "cpu_user": 0.3125,
+                "cpu_system": 0.8594
+              },
+              "webview2": {
+                "count": 6,
+                "rss": 1713430528,
+                "private": 1456500736,
+                "pagefile": 1456500736,
+                "cpu_user": 8.390699999999999,
+                "cpu_system": 5.0469
+              },
+              "backend": {
+                "count": 2,
+                "rss": 303353856,
+                "private": 772890624,
+                "pagefile": 772890624,
+                "cpu_user": 5.2188,
+                "cpu_system": 2.0781
+              },
+              "other": {
+                "count": 1,
+                "rss": 7634944,
+                "private": 1236992,
+                "pagefile": 1236992,
+                "cpu_user": 0.0156,
+                "cpu_system": 0.0
+              }
+            },
+            "totalRss": 2090815488,
+            "totalPrivate": 2262810624,
+            "note": "RSS working sets are not exclusive physical memory; private is private commit."
+          },
+          "jsHeap": null,
+          "heapUsage": {
+            "usedSize": 43004128,
+            "totalSize": 112222208,
+            "embedderHeapUsedSize": 17644232,
+            "backingStorageSize": 4489574
+          },
+          "domCounters": {
+            "documents": 1,
+            "nodes": 7325,
+            "jsEventListeners": 2313
+          },
+          "cdpMetricsSelected": {
+            "Nodes": 7325,
+            "JSEventListeners": 2313,
+            "JSHeapUsedSize": 43006648,
+            "JSHeapTotalSize": 112222208,
+            "Documents": 1,
+            "Frames": 1
+          },
+          "uiDomNodes": 821,
+          "gpuRelatedAvailable": {
+            "webgl": true,
+            "vendor": "Google Inc. (Intel)",
+            "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+          }
+        }
+      ],
+      "exitCleanup": {
+        "knownTree": [
+          {
+            "pid": 36124,
+            "ppid": 16808,
+            "name": "qio-T.exe",
+            "createTime": 1797502111.976735
+          },
+          {
+            "pid": 32392,
+            "ppid": 36124,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502112.249802
+          },
+          {
+            "pid": 1448,
+            "ppid": 36124,
+            "name": "qio-backend.exe",
+            "createTime": 1797502112.939185
+          },
+          {
+            "pid": 39340,
+            "ppid": 1448,
+            "name": "conhost.exe",
+            "createTime": 1797502113.0046904
+          },
+          {
+            "pid": 6536,
+            "ppid": 1448,
+            "name": "qio-backend.exe",
+            "createTime": 1797502114.2956872
+          },
+          {
+            "pid": 38268,
+            "ppid": 32392,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502112.3271987
+          },
+          {
+            "pid": 8660,
+            "ppid": 32392,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502112.5590231
+          },
+          {
+            "pid": 21956,
+            "ppid": 32392,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502112.5651731
+          },
+          {
+            "pid": 32332,
+            "ppid": 32392,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502112.6463048
+          },
+          {
+            "pid": 31008,
+            "ppid": 32392,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502112.6563783
+          }
+        ],
+        "rootPid": 36124,
+        "actions": [
+          "session.stop() called (browser/CDP closed then owned tree terminated)"
+        ],
+        "remaining": [],
+        "allOwnedPidsExited": true,
+        "webviewChildCountBeforeCleanup": 6,
+        "backendChildCountBeforeCleanup": 2,
+        "otherQioRemaining": []
+      },
+      "apiCollected": {
+        "tokenPresent": true
+      },
+      "pidLedger": {
+        "pid": 36124,
+        "type": "QIO Tauri Release main",
+        "startedAt": "2026-12-17T18:08:31.916+08:00",
+        "scenario": "W2",
+        "tempDataDir": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w2\\data-W2",
+        "tempWebviewDir": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\w2\\webview-W2",
+        "backendPort": 51948,
+        "cdpPort": 51946,
+        "ownedTree": [
+          {
+            "pid": 36124,
+            "ppid": 16808,
+            "name": "qio-T.exe",
+            "createTime": 1797502111.976735
+          },
+          {
+            "pid": 32392,
+            "ppid": 36124,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502112.249802
+          },
+          {
+            "pid": 1448,
+            "ppid": 36124,
+            "name": "qio-backend.exe",
+            "createTime": 1797502112.939185
+          },
+          {
+            "pid": 39340,
+            "ppid": 1448,
+            "name": "conhost.exe",
+            "createTime": 1797502113.0046904
+          },
+          {
+            "pid": 6536,
+            "ppid": 1448,
+            "name": "qio-backend.exe",
+            "createTime": 1797502114.2956872
+          },
+          {
+            "pid": 38268,
+            "ppid": 32392,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502112.3271987
+          },
+          {
+            "pid": 8660,
+            "ppid": 32392,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502112.5590231
+          },
+          {
+            "pid": 21956,
+            "ppid": 32392,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502112.5651731
+          },
+          {
+            "pid": 32332,
+            "ppid": 32392,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502112.6463048
+          },
+          {
+            "pid": 31008,
+            "ppid": 32392,
+            "name": "msedgewebview2.exe",
+            "createTime": 1797502112.6563783
+          }
+        ]
+      },
+      "attachmentUpload": {
+        "createdImages": 5,
+        "createdFiles": 2,
+        "meta": {
+          "created": {
+            "tiny": {
+              "id": "att_b442c35d93f9",
+              "version": 1,
+              "state": "ready",
+              "kind": "reference",
+              "name": "tiny.png"
+            },
+            "square": {
+              "id": "att_f4b4499cb119",
+              "version": 1,
+              "state": "ready",
+              "kind": "reference",
+              "name": "square.png"
+            },
+            "wide": {
+              "id": "att_e4b149dab0ef",
+              "version": 1,
+              "state": "ready",
+              "kind": "reference",
+              "name": "wide.png"
+            },
+            "tall": {
+              "id": "att_e048c6959530",
+              "version": 1,
+              "state": "ready",
+              "kind": "reference",
+              "name": "tall.png"
+            },
+            "extreme": {
+              "id": "att_8c5ef360f7b8",
+              "version": 1,
+              "state": "ready",
+              "kind": "reference",
+              "name": "extreme.png"
+            },
+            "pdf": {
+              "id": "att_e4d58a357eb7",
+              "version": 1,
+              "state": "ready",
+              "kind": "reference",
+              "name": "sample.pdf"
+            },
+            "txt": {
+              "id": "att_9c2d71441490",
+              "version": 1,
+              "state": "ready",
+              "kind": "reference",
+              "name": "notes.txt"
+            }
+          },
+          "failed": {}
+        }
+      },
+      "dataset": {
+        "name": "L2-mixed-500",
+        "cardCount": 500,
+        "groupCount": 50,
+        "linkCount": 50,
+        "kindHistogram": {
+          "text": 84,
+          "reply": 168,
+          "code": 42,
+          "file": 165,
+          "text:folded": 41
+        },
+        "foldedCount": 41,
+        "imageCardCount": 83,
+        "contentLengths": {
+          "total": 43891,
+          "max": 579,
+          "min": 0
+        },
+        "layout": {
+          "visible": [
+            {
+              "x": 80.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00001"
+            },
+            {
+              "x": 344.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00002"
+            },
+            {
+              "x": 608.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00003"
+            },
+            {
+              "x": 872.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00004"
+            },
+            {
+              "x": 1136.0,
+              "y": 100.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00005"
+            },
+            {
+              "x": 80.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00006"
+            },
+            {
+              "x": 344.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00007"
+            },
+            {
+              "x": 608.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00008"
+            },
+            {
+              "x": 872.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00009"
+            },
+            {
+              "x": 1136.0,
+              "y": 260.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00010"
+            },
+            {
+              "x": 80.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00011"
+            },
+            {
+              "x": 344.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00012"
+            },
+            {
+              "x": 608.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00013"
+            },
+            {
+              "x": 872.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00014"
+            },
+            {
+              "x": 1136.0,
+              "y": 420.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00015"
+            },
+            {
+              "x": 80.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00016"
+            },
+            {
+              "x": 344.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00017"
+            },
+            {
+              "x": 608.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00018"
+            },
+            {
+              "x": 872.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00019"
+            },
+            {
+              "x": 1136.0,
+              "y": 580.0,
+              "w": 240,
+              "h": 150,
+              "id": "f00020"
+            }
+          ],
+          "initialView": {
+            "x": 0,
+            "y": 0,
+            "scale": 1
+          }
+        },
+        "attachments": {
+          "images": [
+            {
+              "key": "tiny",
+              "name": "tiny.png",
+              "attachmentId": "att_b442c35d93f9",
+              "version": 1,
+              "size": 112,
+              "ok": true
+            },
+            {
+              "key": "square",
+              "name": "square.png",
+              "attachmentId": "att_f4b4499cb119",
+              "version": 1,
+              "size": 11337,
+              "ok": true
+            },
+            {
+              "key": "wide",
+              "name": "wide.png",
+              "attachmentId": "att_e4b149dab0ef",
+              "version": 1,
+              "size": 2928,
+              "ok": true
+            },
+            {
+              "key": "tall",
+              "name": "tall.png",
+              "attachmentId": "att_e048c6959530",
+              "version": 1,
+              "size": 5293,
+              "ok": true
+            },
+            {
+              "key": "extreme",
+              "name": "extreme.png",
+              "attachmentId": "att_8c5ef360f7b8",
+              "version": 1,
+              "size": 33820,
+              "ok": true
+            }
+          ],
+          "files": [
+            {
+              "key": "pdf",
+              "name": "sample.pdf",
+              "attachmentId": "att_e4d58a357eb7",
+              "version": 1,
+              "size": 3424,
+              "ok": true
+            },
+            {
+              "key": "txt",
+              "name": "notes.txt",
+              "attachmentId": "att_9c2d71441490",
+              "version": 1,
+              "size": 740,
+              "ok": true
+            }
+          ]
+        },
+        "semanticDigest": {
+          "semanticSha256": "774b8186f5165830837f11c923ceaf43d787edb5c1f155f839c20ae6341792b4",
+          "counts": {
+            "cards": 500,
+            "groups": 50,
+            "links": 50
+          },
+          "bytes": 257510
+        }
+      },
+      "summary": {
+        "initialStateCards": 500,
+        "initialDomCards": 20,
+        "mixedStateKinds": {
+          "text": 167,
+          "reply": 168,
+          "file": 165
+        },
+        "imageCoversVisible": 2,
+        "imageCoversComplete": 2,
+        "panViewDelta": [
+          42.0,
+          26.0
+        ],
+        "zoomReachedScale": 0.324652,
+        "viewAllAfterScale": 0.063649,
+        "viewAllExpectedVisible": 500,
+        "viewAllElapsedMs": 593.0,
+        "liteSelected": true,
+        "liteDragSaved": true,
+        "editPersisted": true,
+        "editAfterReenter": true,
+        "cardCount500": true,
+        "pageErrorCount": 0
+      }
+    }
+  },
+  "runtime": {
+    "exe": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\isolated-app\\qio-T.exe",
+    "sha256": "4b29ad436c17441ad868255693e2a08fcdce586f7620d5dcdac569e11e9ec4d5",
+    "sidecar": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\isolated-app\\qio-backend.exe",
+    "sidecarSha256": "d3bbe07ce6b0d23633cd5d43b31119f624b8ea236f5b712eb9014197f6298df5",
+    "sourceNative": "D:\\qio-dev\\QIO_Phase3B_Closeout\\build\\native-T",
+    "isolatedAppDir": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\isolated-app",
+    "modelCacheSource": "D:\\qio-dev\\worktrees\\qio-p3b-f\\.evidence\\phase3b-f\\runtime\\model-cache\\bge-small-zh-v1.5",
+    "modelCacheStaged": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\run-evidence\\runtime\\model-cache\\bge-small-zh-v1.5"
+  },
+  "exe": {
+    "path": "D:\\qio-dev\\QIO_Phase3B_Closeout\\raw\\final-desktop7\\isolated-app\\qio-T.exe",
+    "sha256": "4b29ad436c17441ad868255693e2a08fcdce586f7620d5dcdac569e11e9ec4d5"
+  },
+  "sidecar": {
+    "sha256": "d3bbe07ce6b0d23633cd5d43b31119f624b8ea236f5b712eb9014197f6298df5"
+  },
+  "afterW1": {
+    "completedAt": "2026-12-17T18:08:31.754+08:00",
+    "resources": {
+      "at": "2026-12-17T18:08:31.754+08:00",
+      "cpuPercent": 29.9,
+      "memory": {
+        "totalBytes": 33820106752,
+        "availableBytes": 16316043264,
+        "usedPercent": 51.8
+      },
+      "logicalCpuCount": 16,
+      "platform": "Windows-11-10.0.26300-SP0",
+      "platformVersion": "10.0.26300"
+    },
+    "otherQio": [],
+    "cleanup": {
+      "knownTree": [
+        {
+          "pid": 39688,
+          "ppid": 16808,
+          "name": "qio-T.exe",
+          "createTime": 1797502083.9007444
+        },
+        {
+          "pid": 6116,
+          "ppid": 39688,
+          "name": "msedgewebview2.exe",
+          "createTime": 1797502084.3834772
+        },
+        {
+          "pid": 37936,
+          "ppid": 39688,
+          "name": "qio-backend.exe",
+          "createTime": 1797502084.9617903
+        },
+        {
+          "pid": 10284,
+          "ppid": 37936,
+          "name": "conhost.exe",
+          "createTime": 1797502085.2806373
+        },
+        {
+          "pid": 34960,
+          "ppid": 37936,
+          "name": "qio-backend.exe",
+          "createTime": 1797502086.112392
+        },
+        {
+          "pid": 12512,
+          "ppid": 6116,
+          "name": "msedgewebview2.exe",
+          "createTime": 1797502084.4615927
+        },
+        {
+          "pid": 24152,
+          "ppid": 6116,
+          "name": "msedgewebview2.exe",
+          "createTime": 1797502084.6461453
+        },
+        {
+          "pid": 12924,
+          "ppid": 6116,
+          "name": "msedgewebview2.exe",
+          "createTime": 1797502084.649269
+        },
+        {
+          "pid": 11700,
+          "ppid": 6116,
+          "name": "msedgewebview2.exe",
+          "createTime": 1797502084.7020037
+        },
+        {
+          "pid": 22452,
+          "ppid": 6116,
+          "name": "msedgewebview2.exe",
+          "createTime": 1797502084.7313142
+        }
+      ],
+      "rootPid": 39688,
+      "actions": [
+        "session.stop() called (browser/CDP closed then owned tree terminated)"
+      ],
+      "remaining": [],
+      "allOwnedPidsExited": true,
+      "webviewChildCountBeforeCleanup": 6,
+      "backendChildCountBeforeCleanup": 2,
+      "otherQioRemaining": []
+    }
+  },
+  "afterW2": {
+    "completedAt": "2026-12-17T18:09:09.931+08:00",
+    "resources": {
+      "at": "2026-12-17T18:09:09.931+08:00",
+      "cpuPercent": 8.6,
+      "memory": {
+        "totalBytes": 33820106752,
+        "availableBytes": 16444096512,
+        "usedPercent": 51.4
+      },
+      "logicalCpuCount": 16,
+      "platform": "Windows-11-10.0.26300-SP0",
+      "platformVersion": "10.0.26300"
+    },
+    "otherQio": [],
+    "cleanup": {
+      "knownTree": [
+        {
+          "pid": 36124,
+          "ppid": 16808,
+          "name": "qio-T.exe",
+          "createTime": 1797502111.976735
+        },
+        {
+          "pid": 32392,
+          "ppid": 36124,
+          "name": "msedgewebview2.exe",
+          "createTime": 1797502112.249802
+        },
+        {
+          "pid": 1448,
+          "ppid": 36124,
+          "name": "qio-backend.exe",
+          "createTime": 1797502112.939185
+        },
+        {
+          "pid": 39340,
+          "ppid": 1448,
+          "name": "conhost.exe",
+          "createTime": 1797502113.0046904
+        },
+        {
+          "pid": 6536,
+          "ppid": 1448,
+          "name": "qio-backend.exe",
+          "createTime": 1797502114.2956872
+        },
+        {
+          "pid": 38268,
+          "ppid": 32392,
+          "name": "msedgewebview2.exe",
+          "createTime": 1797502112.3271987
+        },
+        {
+          "pid": 8660,
+          "ppid": 32392,
+          "name": "msedgewebview2.exe",
+          "createTime": 1797502112.5590231
+        },
+        {
+          "pid": 21956,
+          "ppid": 32392,
+          "name": "msedgewebview2.exe",
+          "createTime": 1797502112.5651731
+        },
+        {
+          "pid": 32332,
+          "ppid": 32392,
+          "name": "msedgewebview2.exe",
+          "createTime": 1797502112.6463048
+        },
+        {
+          "pid": 31008,
+          "ppid": 32392,
+          "name": "msedgewebview2.exe",
+          "createTime": 1797502112.6563783
+        }
+      ],
+      "rootPid": 36124,
+      "actions": [
+        "session.stop() called (browser/CDP closed then owned tree terminated)"
+      ],
+      "remaining": [],
+      "allOwnedPidsExited": true,
+      "webviewChildCountBeforeCleanup": 6,
+      "backendChildCountBeforeCleanup": 2,
+      "otherQioRemaining": []
+    }
+  },
+  "ok": true,
+  "result": "PASS",
+  "scope": "Windows Tauri Release exe (verified SHA) + WebView2 + isolated data + real Python backend sidecar + local synthetic fake provider. Not headless Chromium. This round no same-machine historical B desktop control (native-B lacks final source identity); browser B/T separately performed.",
+  "finishedAt": "2026-12-17T18:09:10.249+08:00",
+  "finalResources": {
+    "at": "2026-12-17T18:09:10.250+08:00",
+    "cpuPercent": 7.1,
+    "memory": {
+      "totalBytes": 33820106752,
+      "availableBytes": 16547803136,
+      "usedPercent": 51.1
+    },
+    "logicalCpuCount": 16,
+    "platform": "Windows-11-10.0.26300-SP0",
+    "platformVersion": "10.0.26300"
+  },
+  "finalOtherQio": []
+}

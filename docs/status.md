@@ -7,7 +7,11 @@
 - 协作约定 → `AGENTS.md`
 
 ### P131 — 互动板视口裁剪、动态细节与大规模板面性能（2026-12-17）
-- **Status：** partial
+- **Status：** completed
+
+最后核对：2026-12-17（**0.3.8 第三阶段 B 最终轻量化验收完成**：按任务书重新确定的轻量化范围正式结束第三阶段 B。B=940f95fd，S=e5232607，最终生产代码 T=89f66129（本轮未改生产源码）；正式浏览器三场景 100 普通/500 混合/1000 普通 B/T 24/24 有效（每版本每场景 3 个正式样本）。必需 5 项中位数全部改善：100 卡首绘 164.8→151.4ms、稳定 210.4→168.4ms；500 混合首绘 966.3→246.4ms、稳定 12039.7→610.0ms、拖动 1945.3→863.3ms、平移 2206.7→605.8ms、缩放 1166.3→511.6ms；1000 卡首绘 955.0→181.4ms、稳定 1118.6→250.5ms。16 个定向文件 158 tests 全绿（含三历史 31/31、I01–I14 10/10）；vue-tsc exit 0；Python 测量工具单测 33 tests OK。真实 Windows Tauri Release + WebView2 W1/W2 均通过（0 页面错误、隔离清理）；三分钟短时检查 182.016s、113/113 成功（**短时通过 ≠ 长期耐久；长期缓慢泄漏仍未验证**）；独立复核见 final/independent-review.md。主动取消且不阻塞本轮的 60 分钟耐久、D0–D5 完整矩阵、全量测试/CI 已标 OUT_OF_SCOPE / NOT TESTED。详见[最终轻量化验收报告](performance/phase3b-final.md)与[最终数据](performance/phase3b-data/final/README.md)。）
+
+历史记录（上一轮收尾，原文保留）：
 
 最后核对：2026-12-17（**0.3.8 第三阶段 B 收尾**：R1 轻量卡命中/拖动/双击/activation pin、R2 阅读位置恢复与跨板隔离、R3 标题分区绘制与轻量视觉连续性、R5 稳定索引/手势覆盖/有界缓存已集成；R4 只读集合/DPO 模拟监听器/生命周期测试与 R6 采集工具已修复。最终生产代码 T = 89f66129c08367a5ff62e3e0a226d54547c47ce5；定向回归 35 files / 376 tests 与既有 25 files / 376 tests 全绿，vue-tsc exit 0，Vite 与 Tauri Release 构建成功（exe SHA-256 4b29ad43…）。R7 Windows D0–D5 正式矩阵、R8 最终 T 60 分钟耐久、最终 T 正式性能矩阵未完成，如实标 NOT TESTED/PARTIAL；详见[收尾报告](performance/phase3b-closeout.md)。）
 

@@ -1,0 +1,228 @@
+{
+  "kind": "short-term-memory-interaction-check",
+  "durationRequestedSec": 180.0,
+  "elapsedSec": 182.016,
+  "exitReason": "deadline",
+  "deadlineReached": true,
+  "totalOps": 113,
+  "onBudgetOps": 113,
+  "cleanupOps": 0,
+  "successfulOps": 113,
+  "failedOps": 0,
+  "byKind": {
+    "pan": {
+      "total": 13,
+      "success": 13,
+      "failed": 0,
+      "afterDeadlineSuccess": 0
+    },
+    "zoomOut": {
+      "total": 13,
+      "success": 13,
+      "failed": 0,
+      "afterDeadlineSuccess": 0
+    },
+    "liteDrag": {
+      "total": 13,
+      "success": 13,
+      "failed": 0,
+      "afterDeadlineSuccess": 0
+    },
+    "restoreZoom": {
+      "total": 13,
+      "success": 13,
+      "failed": 0,
+      "afterDeadlineSuccess": 0
+    },
+    "normalDrag": {
+      "total": 13,
+      "success": 13,
+      "failed": 0,
+      "afterDeadlineSuccess": 0
+    },
+    "viewAll": {
+      "total": 12,
+      "success": 12,
+      "failed": 0,
+      "afterDeadlineSuccess": 0
+    },
+    "restoreNormal": {
+      "total": 12,
+      "success": 12,
+      "failed": 0,
+      "afterDeadlineSuccess": 0
+    },
+    "enterConversation": {
+      "total": 12,
+      "success": 12,
+      "failed": 0,
+      "afterDeadlineSuccess": 0
+    },
+    "reenterBoard": {
+      "total": 12,
+      "success": 12,
+      "failed": 0,
+      "afterDeadlineSuccess": 0
+    }
+  },
+  "requiredCategories": {
+    "pan": {
+      "success": 13,
+      "total": 13,
+      "ok": true
+    },
+    "zoomOut": {
+      "success": 13,
+      "total": 13,
+      "ok": true
+    },
+    "liteDrag": {
+      "success": 13,
+      "total": 13,
+      "ok": true
+    },
+    "restoreZoom": {
+      "success": 13,
+      "total": 13,
+      "ok": true
+    },
+    "normalDrag": {
+      "success": 13,
+      "total": 13,
+      "ok": true
+    },
+    "viewAll": {
+      "success": 12,
+      "total": 12,
+      "ok": true
+    },
+    "restoreNormal": {
+      "success": 12,
+      "total": 12,
+      "ok": true
+    },
+    "enterConversation": {
+      "success": 12,
+      "total": 12,
+      "ok": true
+    },
+    "reenterBoard": {
+      "success": 12,
+      "total": 12,
+      "ok": true
+    }
+  },
+  "allRequiredCategoriesSucceeded": true,
+  "liteDrag": {
+    "total": 13,
+    "success": 13,
+    "failed": 0
+  },
+  "failedOperations": [],
+  "pageErrors": [],
+  "resourceSamples": [
+    {
+      "label": "H0",
+      "elapsedSec": 0.0,
+      "forcedGc": true,
+      "ok": true,
+      "view": {
+        "scale": 1.0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "boardVisible": true,
+      "heapUsedBytes": 17586168,
+      "domNodes": 1796,
+      "liveDomNodes": 734,
+      "eventListeners": 816,
+      "fullMounted": 20,
+      "litePainted": 0,
+      "expectedVisible": 20,
+      "missingCount": 0,
+      "duplicateCount": 0
+    },
+    {
+      "label": "M1",
+      "elapsedSec": 61.563,
+      "forcedGc": false,
+      "ok": true,
+      "view": {
+        "scale": 0.401495,
+        "x": 582.81,
+        "y": 51.0494
+      },
+      "boardVisible": true,
+      "heapUsedBytes": 75821676,
+      "domNodes": 10209,
+      "liveDomNodes": 634,
+      "eventListeners": 7124,
+      "fullMounted": 0,
+      "litePainted": 20,
+      "expectedVisible": 20,
+      "missingCount": 0,
+      "duplicateCount": 0
+    },
+    {
+      "label": "M2",
+      "elapsedSec": 122.079,
+      "forcedGc": false,
+      "ok": true,
+      "view": {
+        "scale": 0.987519,
+        "x": 388.407,
+        "y": -51.0506
+      },
+      "boardVisible": true,
+      "heapUsedBytes": 79936612,
+      "domNodes": 11911,
+      "liveDomNodes": 741,
+      "eventListeners": 8499,
+      "fullMounted": 20,
+      "litePainted": 0,
+      "expectedVisible": 20,
+      "missingCount": 0,
+      "duplicateCount": 0
+    },
+    {
+      "label": "E",
+      "elapsedSec": 182.016,
+      "forcedGc": true,
+      "ok": true,
+      "view": {
+        "scale": 0.987519,
+        "x": 268.407,
+        "y": 2.71733e-06
+      },
+      "boardVisible": true,
+      "heapUsedBytes": 26642608,
+      "domNodes": 1846,
+      "liveDomNodes": 741,
+      "eventListeners": 828,
+      "fullMounted": 20,
+      "litePainted": 0,
+      "expectedVisible": 20,
+      "missingCount": 0,
+      "duplicateCount": 0
+    }
+  ],
+  "resourceDeltaH0ToE": {
+    "heapUsedBytes": 9056440.0,
+    "domNodes": 50.0,
+    "eventListeners": 12.0,
+    "note": "single short-check observation; no leak threshold and no long-term trend claim"
+  },
+  "failureReasons": [],
+  "conclusion": {
+    "shortTermCheck": {
+      "result": "PASS",
+      "passed": true,
+      "scope": "约180秒短时交互/内存检查：单浏览器上下文、单页面、隔离真实后端、500卡混合板（headless Edge，不是 Windows Tauri Release）"
+    },
+    "longTermDurability": {
+      "result": "NOT VERIFIED",
+      "verified": false,
+      "reason": "本轮主动取消60分钟/30000次操作耐久与长期内存稳定性检查；短时通过不得表述为长期稳定或60分钟耐久通过。"
+    }
+  }
+}

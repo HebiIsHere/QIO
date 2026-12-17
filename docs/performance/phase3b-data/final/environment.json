@@ -1,0 +1,35 @@
+{
+  "date": "2026-12-17",
+  "os": "Microsoft Windows 11 Home Chinese (10.0.26300 build 26300)",
+  "windowsVersion": "10.0.26300",
+  "cpu": "Intel(R) Core(TM) Ultra 9 285H",
+  "logicalProcessors": 16,
+  "physicalCores": 16,
+  "memoryTotalKilobytes": 33027448,
+  "memoryTotalBytes": 33820106752,
+  "edgeVersion": "159.0.4402.55",
+  "browser": "Microsoft Edge 159.0.4402.55 headless (Chromium)",
+  "webview2Version": "Edg/159.0.4402.55",
+  "playwright": "python-playwright (installed C:/Users/zxy/AppData/Local/Programs/Python/Python312/site-packages/playwright)",
+  "node": "v24.11.1",
+  "pythonProbe": "3.12.10",
+  "pythonBackend": "3.11.16",
+  "formalViewportCssPx": [
+    1656,
+    1026
+  ],
+  "dpr": 1,
+  "desktopWindowViewportCssPx": [
+    1656,
+    1026
+  ],
+  "desktopObservedViewportCssPx": {
+    "x": 28,
+    "y": 98,
+    "w": 1144,
+    "h": 674
+  },
+  "backendEngine": "uvicorn 0.52.4 / real isolated Python backend; QIO_DEV_INSECURE=1 only on loopback",
+  "locale": "zh-CN",
+  "timezone": "Asia/Shanghai"
+}
