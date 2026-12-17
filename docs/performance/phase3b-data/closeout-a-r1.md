@@ -4,7 +4,7 @@
 
 - **S 红（真实生产构建 + Edge headless 真实鼠标键盘）**：25% / 40% 单击不选中、Ctrl 不选、拖动只平移画布、双击文字卡变成新增空卡并产生 state+draft 两次 PUT；100% 正常。
 - **T 绿（Lead 集成 T dist `build/T`，source a092bc65，含 8f5f3a47）**：核心 12 场景全部通过（25% / 40% / 100% × click / ctrlclick / drag / dblclick / blankclick / blankdblclick）。25% 单击选中并显示真实工具栏；25% 拖动只移动卡片并仅 1 次 `移动卡片` PUT；25% 双击原卡进入 editing、`card-editor` 获焦、卡片数保持 2、仅 1 次 drafts PUT；空白双击仍新增 1 张并进入编辑。
-- **最新分支提交**：`157b67c3`（分支 `perf/qio-038-phase3b-closeout-a`）。`2ebc5640` / `157b67c3` 只移除了合成 viewport 目标上的 mounted-card fallback（真实浏览器完整卡事件目标是 article，由 BoardCard 处理；行为不变），并修正测试目标；最终 T 请以最新提交重建/集成为准。
+- **最新分支提交**：`9074efa5`（分支 `perf/qio-038-phase3b-closeout-a`；代码最新 `157b67c3`，报告 `15450513` 后新增 folded 扩展脚本场景）。`2ebc5640` / `157b67c3` 只移除了合成 viewport 目标上的 mounted-card fallback（真实浏览器完整卡事件目标是 article，由 BoardCard 处理；行为不变），并修正测试目标。Lead 最终 T 候选为 `584a4f87`（含 `157b67c3`/`04e635b7` + Lead 折叠卡 hitRect 60px 修复 + 测试点修正，build/T 已重建）；Agent A 的 T-lead 12/12 证据对应旧 `a092bc65`，最终 `584a4f87` 的浏览器复测因 E 持锁未执行。
 - **未完成/边界**：B 基线由 Lead/Agent E 负责，本报告未跑 B；扩展真实浏览器矩阵首轮有脚本问题（link 查了 display:none 旧层、cards500 底部被输入栏遮挡），已修脚本并排队等锁重跑，结果未出前不写 PASS；Tauri/WebView2、全量 Vitest/pytest、完整 CI 未运行。
 
 ## 改动文件
@@ -37,7 +37,7 @@
 - `T-lead/T-r1-browser.json` + `T-lead/screenshots/*.png`（36 张）+ `T-lead-r1-browser.log`：T 核心 12 场景 PASS。
 - `S2/S2-r1-browser.json` + `S2/screenshots/*.png` + `S2-r1-browser.log`：S 基线 12 场景红（25%/40% 单击/ctrl 无选中、拖动只平移、双击新增卡 3 张 + 2 PUT；100% 正常）。
 - `T-extended/T-r1-extended.json` + `T-extended/screenshots/*.png` + `T-extended.log`：扩展首轮（旧脚本）：resize 成功（364×264，1 PUT）、groups 成员拖动成功（移出组）、space 框选成功（800×270）、middle 平移成功（+32,+16）、escape 取消成功（无提交）、scroll 缩放成功；link 因脚本查 display:none 旧 connect-point 层未触发、cards500 因网格底部被输入栏遮挡最后 50 张未点到（脚本问题，已修，重跑待锁）。
-- `T-extended2/`：修正脚本后的扩展重跑未在锁窗口内执行（Agent E 自 11:50 持锁至 12:50；为避免干扰 T 冻结/性能采集，Agent A 已取消排队任务）。脚本已修正并提交，可在锁空闲时重跑：`py -3.12 docs/performance/phase3b-data/scripts/phase3ba_r1_extended.py --dist <T dist> --out <dir> --tag T --scenarios groups,resize,link,space,middle,escape,scroll,cards500`。
+- `T-extended2/` / `T-final*/`：修正脚本后的扩展重跑与最终 T `584a4f87` 复测未在锁窗口内执行（Agent E 自 11:50 持锁至 12:50；为避免干扰 T 冻结/性能采集，Agent A 已取消排队任务）。脚本已修正并提交（含 folded 60px 行内点击/双击场景），可在锁空闲时重跑：`py -3.12 docs/performance/phase3b-data/scripts/phase3ba_r1_extended.py --dist <T dist> --out <dir> --tag T --scenarios groups,resize,link,space,middle,escape,scroll,cards500`。
 
 ## 保护状态释放覆盖（实现 + 定向测试）
 
@@ -51,6 +51,6 @@
 
 ## 未验证 / 限制
 
-- 最新提交 `157b67c3` 尚未重新构建真实浏览器 dist；T-lead 证据对应 `a092bc65`（差异仅合成目标 fallback 与测试，真实浏览器路径不变）。
+- 最新提交 `157b67c3` / Lead 最终 T `584a4f87` 尚未由 Agent A 重新做真实浏览器复测；T-lead 证据对应 `a092bc65`（差异含合成目标 fallback、测试与 Lead 折叠卡 hitRect 60px 修复）。
 - 扩展真实浏览器矩阵修正版（link 用 `data-im=card-anchor`、cards500 网格在可用区、scroll 0.4↔0.25、组内小位移）因 E 持锁未重跑；首轮部分结果与 jsdom 定向覆盖已记录，未出结果前不标 PASS。
 - B 基线、Tauri WebView2/Windows 桌面、正式性能采集、60 分钟耐久不在 Agent A 本轮执行范围。
