@@ -1,0 +1,64 @@
+{
+  "kind": "phase4a1-regression-and-acceptance-summary",
+  "generatedAt": "2026-12-19T02:35:00+08:00",
+  "commands": {
+    "phase4a1Frontend": {
+      "cwd": "frontend",
+      "command": "npx vitest run src/interactive/render/__tests__/phase4a1-image-resource-pool.test.ts src/components/interactive/__tests__/phase4a1-image-sharing.test.ts src/components/interactive/__tests__/phase4a1-image-lifecycle.test.ts src/interactive/render/__tests__/phase4a1-thumbnail-integration.test.ts --maxWorkers=2",
+      "files": 4,
+      "tests": 115,
+      "passed": 115,
+      "failed": 0
+    },
+    "regressionFrontend": {
+      "cwd": "frontend",
+      "command": "npx vitest run <20 targeted existing files: CardAttachmentPreview, CardInlinePreview, image-card-simplification, image-cover-card, image-detail-card, irl-b-card-states, phase3b-c-cardAttachmentPreview, phase3b-closeout-reading-card, phase3b-closeout-render-transition, phase3b-e-card-remount, AttachmentPreviewAvailability, phase3b-c-attachmentScheduler, phase3b-c-displayReceipt, phase3b-c-thumbnailCache, phase3b-closeout-viewport-lifecycle, phase3b-e-attachments, imageDisplay, attachmentPreview, boardCanvas, imageCardPreviewBlocked> --maxWorkers=2",
+      "files": 20,
+      "tests": 324,
+      "passed": 324,
+      "failed": 0
+    },
+    "typecheck": {
+      "cwd": "frontend",
+      "command": "npx vue-tsc --noEmit",
+      "exitCode": 0
+    },
+    "backend": {
+      "cwd": "backend",
+      "command": "D:\\qio-dev\\qio\\backend\\.venv\\Scripts\\python.exe -m pytest tests/test_phase4a1_image_content_version.py tests/test_attachment_upload_cors_preflight.py tests/test_attachment_content_and_background.py tests/test_attachment_source_refs.py tests/test_audit_attachment_content_verify.py -v --tb=short -p no:warnings",
+      "files": 5,
+      "tests": 56,
+      "passed": 56,
+      "failed": 0
+    },
+    "probe": {
+      "command": "python docs/performance/phase4a1-data/scripts/phase4a1_probe.py --mode formal --scenarios A,B,C,D --out D:\\qio-dev\\QIO_Phase4A1_Acceptance\\probe-final2 --backend-src backend/src",
+      "samplesTotal": 25,
+      "samplesValid": 25,
+      "formalPerVersionPerScenario": 3,
+      "warmupsPerVersionPerScenario": 1,
+      "D": 1
+    },
+    "desktop": {
+      "command": "python D:\\qio-dev\\QIO_Phase4A1_Acceptance\\desktop_4a1.py --native D:\\qio-dev\\QIO_Phase4A1_Acceptance\\build\\native-T --exe-sha-expected 190b7889833d1454e33412853b95d6b4050309c3c5c1fbe03e2ef2a7ee04e4e5",
+      "ok": true,
+      "errors": 0,
+      "pageErrors": 0,
+      "screenshots": 6,
+      "cleanupClean": true
+    }
+  },
+  "notRun": [
+    "full frontend/backend test suites",
+    "CI workflows",
+    "60-minute endurance",
+    "NSIS installer build/upgrade",
+    "real model calls",
+    "Release/publish"
+  ],
+  "notes": [
+    "No new third-party dependency; sidecar built with cached PyInstaller 6.22.3",
+    "No DB schema/migration, version number, workflow, model, or visual style changes",
+    "All commits use [skip ci]; only final branch pushed"
+  ]
+}

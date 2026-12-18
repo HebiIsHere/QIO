@@ -1,0 +1,1999 @@
+{
+  "kind": "phase4a1-windows-tauri-release-desktop",
+  "startedAt": "2026-12-19T02:23:55.589+08:00",
+  "isTauriRelease": true,
+  "ok": true,
+  "errors": [],
+  "steps": {
+    "launch": {
+      "url": "http://tauri.localhost/#/",
+      "title": "QIO",
+      "backendPort": 59513,
+      "bodySample": "measure\n受限模式\n任务\n当前任务\n历史记录\n\n当前没有任务\n\n跳到输入框\n今天想聊点什么？\n对话模式\n 收起星球"
+    },
+    "enterInteractive": {
+      "ok": true,
+      "url": "http://tauri.localhost/#/interactive",
+      "stagePresent": true
+    },
+    "normal": {
+      "ready": true,
+      "readyMs": 19.3,
+      "expectedVisibleImageCards": 18,
+      "images": [
+        {
+          "id": "hd01-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd01-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd02-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd02-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd03-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd03-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd04-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd04-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd05-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd05-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd06-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd06-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd07-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd07-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd08-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd08-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd-long",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 1200,
+          "naturalHeight": 6000,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd-portrait",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 2000,
+          "naturalHeight": 3000,
+          "blob": true,
+          "state": "normal"
+        }
+      ],
+      "network": {
+        "fullContentReads": 0,
+        "contentBytes": 0,
+        "verifyReads": 0,
+        "failedTransport": 0,
+        "events": []
+      },
+      "stateSeqBefore": 0,
+      "stateSeqAfter": 1,
+      "businessDigest": {
+        "sha256": "3160ae1e1056339787a3cfad9c932bc8cf645d9a9ead45fd34862409055385ec",
+        "cards": 99,
+        "bytes": 31670
+      },
+      "cardsInState": 99
+    },
+    "panAway": {
+      "ok": true,
+      "driver": {
+        "ok": true,
+        "start": {
+          "x": 1091.92,
+          "y": 724.82
+        },
+        "clientDelta": [
+          0,
+          -560
+        ],
+        "steps": 16
+      },
+      "row1Unmounted": true,
+      "row1CardsStillMounted": [],
+      "row2CardsStillMounted": [
+        "hd05-a",
+        "hd05-b",
+        "hd06-a",
+        "hd06-b",
+        "hd07-a",
+        "hd07-b",
+        "hd08-a",
+        "hd08-b"
+      ],
+      "litePainted": 0,
+      "transform": "matrix(1, 0, 0, 1, 0, -560)",
+      "network": {
+        "fullContentReads": 0,
+        "contentBytes": 0,
+        "verifyReads": 0,
+        "failedTransport": 0,
+        "events": []
+      }
+    },
+    "panReturn": {
+      "driver": {
+        "ok": true,
+        "start": {
+          "x": 1091.92,
+          "y": 724.82
+        },
+        "clientDelta": [
+          0,
+          560
+        ],
+        "steps": 16
+      },
+      "imagesOk": true,
+      "imagesReadyMs": 52.3,
+      "images": [
+        {
+          "id": "hd01-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd01-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd02-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd02-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd03-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd03-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd04-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd04-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd05-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd05-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd06-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd06-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd07-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd07-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd08-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd08-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd-long",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 1200,
+          "naturalHeight": 6000,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd-portrait",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 2000,
+          "naturalHeight": 3000,
+          "blob": true,
+          "state": "normal"
+        }
+      ],
+      "network": {
+        "fullContentReads": 0,
+        "contentBytes": 0,
+        "verifyReads": 8,
+        "failedTransport": 0,
+        "events": [
+          {
+            "t": 1797618267.0660915,
+            "path": "/api/attachments/att_d6df62c4f527/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618267.3453212,
+            "path": "/api/attachments/att_c08e5a883fb1/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618267.691277,
+            "path": "/api/attachments/att_0a9e39938a98/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618267.851295,
+            "path": "/api/attachments/att_6b8a45cf4b03/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618268.0540214,
+            "path": "/api/attachments/att_6b8a45cf4b03/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618268.19263,
+            "path": "/api/attachments/att_0a9e39938a98/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618268.295375,
+            "path": "/api/attachments/att_c08e5a883fb1/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618268.365443,
+            "path": "/api/attachments/att_d6df62c4f527/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          }
+        ]
+      },
+      "stateSame": true,
+      "seqAfter": 1
+    },
+    "zoomOutLite": {
+      "wheelEvents": 6,
+      "scale": 0.25924,
+      "domCards": 0,
+      "domImageCards": 0,
+      "litePainted": 19,
+      "network": {
+        "fullContentReads": 0,
+        "contentBytes": 0,
+        "verifyReads": 16,
+        "failedTransport": 0,
+        "events": [
+          {
+            "t": 1797618270.48408,
+            "path": "/api/attachments/att_d6df62c4f527/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618270.531692,
+            "path": "/api/attachments/att_c08e5a883fb1/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618270.6155195,
+            "path": "/api/attachments/att_0a9e39938a98/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618270.664392,
+            "path": "/api/attachments/att_6b8a45cf4b03/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618270.8853104,
+            "path": "/api/attachments/att_2df32c6cadae/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618270.948329,
+            "path": "/api/attachments/att_ea0fd9a91dae/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618271.125198,
+            "path": "/api/attachments/att_84252813b3a6/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618271.1661263,
+            "path": "/api/attachments/att_41176950845e/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618271.3104486,
+            "path": "/api/attachments/att_0b2c37d8a6c4/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618271.407296,
+            "path": "/api/attachments/att_abc1f955a406/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618271.5029573,
+            "path": "/api/attachments/att_abc1f955a406/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618271.6406112,
+            "path": "/api/attachments/att_d6df62c4f527/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618271.706378,
+            "path": "/api/attachments/att_c08e5a883fb1/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618271.7745132,
+            "path": "/api/attachments/att_0a9e39938a98/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618271.8421273,
+            "path": "/api/attachments/att_6b8a45cf4b03/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618271.9217377,
+            "path": "/api/attachments/att_2df32c6cadae/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          }
+        ]
+      },
+      "elapsedMs": 2197.4
+    },
+    "zoomBackNormal": {
+      "wheelEvents": 6,
+      "imagesOk": true,
+      "imagesReadyMs": 18.1,
+      "network": {
+        "fullContentReads": 0,
+        "contentBytes": 0,
+        "verifyReads": 10,
+        "failedTransport": 0,
+        "events": [
+          {
+            "t": 1797618273.0046518,
+            "path": "/api/attachments/att_0b2c37d8a6c4/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618273.2017853,
+            "path": "/api/attachments/att_d6df62c4f527/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618273.427039,
+            "path": "/api/attachments/att_c08e5a883fb1/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618273.6572819,
+            "path": "/api/attachments/att_0a9e39938a98/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618274.112059,
+            "path": "/api/attachments/att_6b8a45cf4b03/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618274.1256356,
+            "path": "/api/attachments/att_2df32c6cadae/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618274.6064715,
+            "path": "/api/attachments/att_ea0fd9a91dae/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618274.981477,
+            "path": "/api/attachments/att_84252813b3a6/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618275.493938,
+            "path": "/api/attachments/att_41176950845e/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          },
+          {
+            "t": 1797618275.7193544,
+            "path": "/api/attachments/att_abc1f955a406/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          }
+        ]
+      },
+      "seqAfter": 1
+    },
+    "detailOpen": {
+      "toggle": {
+        "x": 173,
+        "y": 508.99993896484375,
+        "expanded": "false",
+        "hitOnToggle": true
+      },
+      "detail": {
+        "open": true,
+        "ready": true,
+        "src": "blob:http://tauri.localhost/33eabf96-83e9-4d0a-8fdb-f7fece8e10df",
+        "naturalWidth": 1200,
+        "naturalHeight": 6000,
+        "state": "ready",
+        "shape": "1200×6000 像素（原比例）"
+      },
+      "readyMs": 396.5,
+      "network": {
+        "fullContentReads": 0,
+        "contentBytes": 0,
+        "verifyReads": 1,
+        "failedTransport": 0,
+        "events": [
+          {
+            "t": 1797618276.7797275,
+            "path": "/api/attachments/att_0b2c37d8a6c4/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          }
+        ]
+      }
+    },
+    "detailReopen": {
+      "closed": true,
+      "coverReadyAfterClose": true,
+      "detail": {
+        "open": true,
+        "ready": true,
+        "src": "blob:http://tauri.localhost/1dcd7fd1-56e1-49e4-95f3-73f666b0b74b",
+        "naturalWidth": 1200,
+        "naturalHeight": 6000,
+        "state": "ready",
+        "shape": "1200×6000 像素（原比例）"
+      },
+      "network": {
+        "fullContentReads": 0,
+        "contentBytes": 0,
+        "verifyReads": 1,
+        "failedTransport": 0,
+        "events": [
+          {
+            "t": 1797618277.772319,
+            "path": "/api/attachments/att_0b2c37d8a6c4/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          }
+        ]
+      }
+    },
+    "detailRestore": {
+      "closed": true,
+      "network": {
+        "fullContentReads": 0,
+        "contentBytes": 0,
+        "verifyReads": 1,
+        "failedTransport": 0,
+        "events": [
+          {
+            "t": 1797618277.772319,
+            "path": "/api/attachments/att_0b2c37d8a6c4/content",
+            "kind": "verify",
+            "status": 200,
+            "bytes": 113,
+            "hasVersionHeader": false
+          }
+        ]
+      }
+    },
+    "deleteDuplicateCard": {
+      "targetId": "hd01-b",
+      "deleteButton": {
+        "x": 177,
+        "y": 315.484375,
+        "rect": {
+          "left": 162,
+          "top": 300.484375,
+          "width": 30,
+          "height": 30
+        },
+        "im": "card-icon-delete",
+        "mode": null,
+        "text": ""
+      },
+      "targetDeleted": true,
+      "otherRefCardStillPresent": true,
+      "otherRefStillReady": true,
+      "otherRefImage": [
+        {
+          "id": "hd01-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        }
+      ],
+      "seqBefore": 1,
+      "seqAfter": 2,
+      "deleteWallMs": 860.6,
+      "network": {
+        "fullContentReads": 0,
+        "contentBytes": 0,
+        "verifyReads": 0,
+        "failedTransport": 0,
+        "events": []
+      }
+    },
+    "switchConversationAndReenter": {
+      "leftBoardForConversation": true,
+      "returnedBoard": true,
+      "imagesReady": true,
+      "imagesReadyMs": 3584.0,
+      "images": [
+        {
+          "id": "hd01-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd02-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd02-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd03-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd03-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd04-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd04-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd05-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd05-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd06-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd06-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd07-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd07-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd08-a",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd08-b",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 3200,
+          "naturalHeight": 2400,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd-long",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 1200,
+          "naturalHeight": 6000,
+          "blob": true,
+          "state": "normal"
+        },
+        {
+          "id": "hd-portrait",
+          "mounted": true,
+          "hasCover": true,
+          "hasDetail": false,
+          "ready": true,
+          "naturalWidth": 2000,
+          "naturalHeight": 3000,
+          "blob": true,
+          "state": "normal"
+        }
+      ],
+      "network": {
+        "fullContentReads": 10,
+        "contentBytes": 19756960,
+        "verifyReads": 0,
+        "failedTransport": 0,
+        "events": [
+          {
+            "t": 1797618281.8201613,
+            "path": "/api/attachments/att_d6df62c4f527/content",
+            "kind": "content",
+            "status": 200,
+            "bytes": 2429176,
+            "hasVersionHeader": true
+          },
+          {
+            "t": 1797618281.8351884,
+            "path": "/api/attachments/att_c08e5a883fb1/content",
+            "kind": "content",
+            "status": 200,
+            "bytes": 2418499,
+            "hasVersionHeader": true
+          },
+          {
+            "t": 1797618283.5143487,
+            "path": "/api/attachments/att_0a9e39938a98/content",
+            "kind": "content",
+            "status": 200,
+            "bytes": 2420619,
+            "hasVersionHeader": true
+          },
+          {
+            "t": 1797618283.5318894,
+            "path": "/api/attachments/att_6b8a45cf4b03/content",
+            "kind": "content",
+            "status": 200,
+            "bytes": 2415251,
+            "hasVersionHeader": true
+          },
+          {
+            "t": 1797618284.2279634,
+            "path": "/api/attachments/att_2df32c6cadae/content",
+            "kind": "content",
+            "status": 200,
+            "bytes": 2408364,
+            "hasVersionHeader": true
+          },
+          {
+            "t": 1797618284.2364872,
+            "path": "/api/attachments/att_ea0fd9a91dae/content",
+            "kind": "content",
+            "status": 200,
+            "bytes": 2429849,
+            "hasVersionHeader": true
+          },
+          {
+            "t": 1797618284.6589224,
+            "path": "/api/attachments/att_84252813b3a6/content",
+            "kind": "content",
+            "status": 200,
+            "bytes": 2430558,
+            "hasVersionHeader": true
+          },
+          {
+            "t": 1797618284.903826,
+            "path": "/api/attachments/att_41176950845e/content",
+            "kind": "content",
+            "status": 200,
+            "bytes": 2423323,
+            "hasVersionHeader": true
+          },
+          {
+            "t": 1797618285.7671998,
+            "path": "/api/attachments/att_0b2c37d8a6c4/content",
+            "kind": "content",
+            "status": 200,
+            "bytes": 41531,
+            "hasVersionHeader": true
+          },
+          {
+            "t": 1797618286.142466,
+            "path": "/api/attachments/att_abc1f955a406/content",
+            "kind": "content",
+            "status": 200,
+            "bytes": 339790,
+            "hasVersionHeader": true
+          }
+        ]
+      },
+      "stateSeqAfter": 2,
+      "stateDigestAfter": {
+        "sha256": "109aca0648bbfdb04ecf354fbaff4fd32a5b4ab3aa24b9a112d2a1b53fc23a2b",
+        "cards": 99,
+        "bytes": 31669
+      },
+      "stateSameBusinessAsAfterDelete": true,
+      "cardCount": 99
+    }
+  },
+  "screenshots": [
+    {
+      "name": "01-normal-board.png",
+      "file": "01-normal-board.png",
+      "bytes": 520680,
+      "sha256": "37a8eec244519629e0bb4004d0c3b83b2f0375f3cbb87fe6b43a2f54564be58f"
+    },
+    {
+      "name": "03-lite-zoom-out.png",
+      "file": "03-lite-zoom-out.png",
+      "bytes": 127116,
+      "sha256": "9b7ac1ecd9c41fcebfa9cf93b151485aabbe57fcc0c5854ccbc42c35a33b7b8a"
+    },
+    {
+      "name": "04-zoom-restored-normal.png",
+      "file": "04-zoom-restored-normal.png",
+      "bytes": 518195,
+      "sha256": "7655543374b50a58a61bae0bd58ce1413eca65cf1aa52f70739068c478d3558c"
+    },
+    {
+      "name": "05-image-detail-fullres.png",
+      "file": "05-image-detail-fullres.png",
+      "bytes": 518824,
+      "sha256": "1b465ac8509e8bb710b74a915f05a889c32d9a490d876694142616126ec9ebbc"
+    },
+    {
+      "name": "06-after-delete-other-ref-works.png",
+      "file": "06-after-delete-other-ref-works.png",
+      "bytes": 510710,
+      "sha256": "f3ae176a9df19c0c9df8e220d9f5862ad367f1f06244cf8f5a2fdf8d70752b45"
+    },
+    {
+      "name": "07-reenter-board-after-conversation.png",
+      "file": "07-reenter-board-after-conversation.png",
+      "bytes": 512250,
+      "sha256": "4ab1b29c05a838ef57571b914287d6cc615376e578c767dea8bc41a6cf1c4c49"
+    }
+  ],
+  "pageErrors": [],
+  "summary": {
+    "normalVisibleImagesReady": true,
+    "panUnmounted": true,
+    "panReturnOk": true,
+    "panReturnExtraFullContentReads": 0,
+    "panReturnVerifyReads": 8,
+    "zoomOutLitePainted": 19,
+    "zoomOutDomCards": 0,
+    "zoomOutDomImageCards": 0,
+    "zoomBackOk": true,
+    "zoomBackFullContentReads": 0,
+    "zoomBackVerifyReads": 10,
+    "detailOpened": true,
+    "detailNatural": [
+      1200,
+      6000
+    ],
+    "detailFullContentReads": 0,
+    "detailVerifyReads": 1,
+    "deleteTargetDeleted": true,
+    "deleteOtherRefStillReady": true,
+    "conversationRoundTripOk": true,
+    "reenterStateSame": true,
+    "pageErrorCount": 0,
+    "screenshots": 6
+  },
+  "artifacts": {
+    "exePath": "D:\\qio-dev\\QIO_Phase4A1_Acceptance\\build\\native-T\\qio-T.exe",
+    "exeSha256": "190b7889833d1454e33412853b95d6b4050309c3c5c1fbe03e2ef2a7ee04e4e5",
+    "exeBytes": 24902144,
+    "sidecarSha256": "7679f069513b2f5413042659f40403ed5834d92e6be4dfaf6677d61a4523a010",
+    "sidecarBytes": 57028666,
+    "note": "Tauri Release custom-protocol exe built from worktree sink with frozen dist-T; sidecar built from same backend src by PyInstaller 6.22.3",
+    "runCopyExeSha256": "190b7889833d1454e33412853b95d6b4050309c3c5c1fbe03e2ef2a7ee04e4e5",
+    "runCopyExe": "D:\\qio-dev\\QIO_Phase4A1_Acceptance\\desktop\\isolated-app\\qio-T.exe",
+    "runCopySidecarSha256": "7679f069513b2f5413042659f40403ed5834d92e6be4dfaf6677d61a4523a010"
+  },
+  "launch": {
+    "launchWallMs": 3749.0,
+    "pid": 37500,
+    "cdpVersion": {
+      "Browser": "Edg/159.0.4402.55",
+      "File-Path-Style": "windows",
+      "Protocol-Version": "1.3",
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+      "V8-Version": "15.9.17.4",
+      "WebKit-Version": "537.36 (@981554cd2b984e60274c04ab7a6cbaaa34d644c7)",
+      "webSocketDebuggerUrl": "ws://127.0.0.1:51204/devtools/browser/460404a1-b4dc-4d45-ac83-f76810dbd391"
+    }
+  },
+  "backend": {
+    "port": 59513,
+    "tokenPresent": true
+  },
+  "health": {
+    "status": "ok",
+    "db": true
+  },
+  "webview": {
+    "cmdline": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\159.0.4402.55\\msedgewebview2.exe --embedded-browser-webview=1 --webview-exe-name=qio-T.exe --webview-exe-version=0.3.8 --user-data-dir=D:\\qio-dev\\QIO_Phase4A1_Acceptance\\desktop\\webview-data\\EBWebView --noerrdialogs --embedded-browser-webview-dpi-awareness=2 --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-allow-origins=* --remote-debugging-port=51204 --lang=zh-CN --mojo-named-platform-channel-pipe=37500.28160.6718193064542138687 /pfhostedapp:d38afe62b9db7544ed5b9b3355f090e88b790968",
+    "userDataDir": "D:\\qio-dev\\QIO_Phase4A1_Acceptance\\desktop\\webview-data\\EBWebView",
+    "userDataDirIsolated": true,
+    "verifiedWebView2Process": true,
+    "webviewExeNameQioT": true
+  },
+  "onboardingAfterSeed": {
+    "done": true,
+    "has_credential": false,
+    "has_name": true,
+    "has_content": true,
+    "wizard_seen": true,
+    "welcome_version": "0.3.8",
+    "app_version": "0.3.8",
+    "show_wizard": false,
+    "hint_dismissed": true,
+    "required_setup_complete": true,
+    "can_skip_credential": true
+  },
+  "boardId": "tb_7d231cb7697861eb",
+  "uploaded": {
+    "img01": {
+      "attachmentId": "att_d6df62c4f527",
+      "name": "photo-01.jpg",
+      "size": 2429176
+    },
+    "img02": {
+      "attachmentId": "att_c08e5a883fb1",
+      "name": "photo-02.jpg",
+      "size": 2418499
+    },
+    "img03": {
+      "attachmentId": "att_0a9e39938a98",
+      "name": "photo-03.jpg",
+      "size": 2420619
+    },
+    "img04": {
+      "attachmentId": "att_6b8a45cf4b03",
+      "name": "photo-04.jpg",
+      "size": 2415251
+    },
+    "img05": {
+      "attachmentId": "att_2df32c6cadae",
+      "name": "photo-05.jpg",
+      "size": 2408364
+    },
+    "img06": {
+      "attachmentId": "att_ea0fd9a91dae",
+      "name": "photo-06.jpg",
+      "size": 2429849
+    },
+    "img07": {
+      "attachmentId": "att_84252813b3a6",
+      "name": "photo-07.jpg",
+      "size": 2430558
+    },
+    "img08": {
+      "attachmentId": "att_41176950845e",
+      "name": "photo-08.jpg",
+      "size": 2423323
+    },
+    "portrait": {
+      "attachmentId": "att_abc1f955a406",
+      "name": "portrait.jpg",
+      "size": 339790
+    },
+    "long": {
+      "attachmentId": "att_0b2c37d8a6c4",
+      "name": "long.png",
+      "size": 41531
+    },
+    "transparent": {
+      "attachmentId": "att_3848cb074552",
+      "name": "transparent.png",
+      "size": 16021
+    }
+  },
+  "ownedTree": {
+    "error": "'Process' object has no attribute 'info'"
+  },
+  "memory": [
+    {
+      "phase": "normal",
+      "at": "2026-12-19T02:24:23.381+08:00",
+      "heap": {
+        "usedSize": 14013096,
+        "totalSize": 38420480,
+        "embedderHeapUsedSize": 7191408,
+        "backingStorageSize": 2603153
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 1344,
+        "jsEventListeners": 886
+      },
+      "processes": {
+        "ts": "2026-12-19T02:24:23.817+08:00",
+        "rootPid": 37500,
+        "processes": [
+          {
+            "pid": 37500,
+            "ppid": 43952,
+            "name": "qio-T.exe",
+            "category": "qio_main",
+            "rss": 38526976,
+            "private": 12681216,
+            "pagefile": 12681216,
+            "cpu_user": 0.2656,
+            "cpu_system": 1.1562,
+            "threads": 41,
+            "handles": 408
+          },
+          {
+            "pid": 51360,
+            "ppid": 37500,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 168030208,
+            "private": 72712192,
+            "pagefile": 72712192,
+            "cpu_user": 1.1406,
+            "cpu_system": 18.1406,
+            "threads": 75,
+            "handles": 1568
+          },
+          {
+            "pid": 50944,
+            "ppid": 37500,
+            "name": "qio-backend.exe",
+            "category": "backend",
+            "rss": 10489856,
+            "private": 1822720,
+            "pagefile": 1822720,
+            "cpu_user": 0.4375,
+            "cpu_system": 0.4844,
+            "threads": 4,
+            "handles": 143
+          },
+          {
+            "pid": 34748,
+            "ppid": 50944,
+            "name": "conhost.exe",
+            "category": "other",
+            "rss": 7532544,
+            "private": 1269760,
+            "pagefile": 1269760,
+            "cpu_user": 0.0312,
+            "cpu_system": 0.0156,
+            "threads": 3,
+            "handles": 98
+          },
+          {
+            "pid": 34628,
+            "ppid": 50944,
+            "name": "qio-backend.exe",
+            "category": "backend",
+            "rss": 235409408,
+            "private": 715165696,
+            "pagefile": 715165696,
+            "cpu_user": 3.7656,
+            "cpu_system": 10.625,
+            "threads": 30,
+            "handles": 334
+          },
+          {
+            "pid": 51612,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 12607488,
+            "private": 3219456,
+            "pagefile": 3219456,
+            "cpu_user": 0.0312,
+            "cpu_system": 0.0938,
+            "threads": 11,
+            "handles": 193
+          },
+          {
+            "pid": 38060,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 254812160,
+            "private": 223916032,
+            "pagefile": 223916032,
+            "cpu_user": 1.375,
+            "cpu_system": 0.8594,
+            "threads": 36,
+            "handles": 482
+          },
+          {
+            "pid": 4956,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 42209280,
+            "private": 13676544,
+            "pagefile": 13676544,
+            "cpu_user": 0.3906,
+            "cpu_system": 2.5625,
+            "threads": 26,
+            "handles": 407
+          },
+          {
+            "pid": 50768,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 21671936,
+            "private": 8957952,
+            "pagefile": 8957952,
+            "cpu_user": 0.0156,
+            "cpu_system": 0.0469,
+            "threads": 11,
+            "handles": 192
+          },
+          {
+            "pid": 2240,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 208572416,
+            "private": 133308416,
+            "pagefile": 133308416,
+            "cpu_user": 2.3438,
+            "cpu_system": 0.9062,
+            "threads": 28,
+            "handles": 364
+          }
+        ],
+        "categories": {
+          "qio_main": {
+            "count": 1,
+            "rss": 38526976,
+            "private": 12681216,
+            "pagefile": 12681216,
+            "cpu_user": 0.2656,
+            "cpu_system": 1.1562
+          },
+          "webview2": {
+            "count": 6,
+            "rss": 707903488,
+            "private": 455790592,
+            "pagefile": 455790592,
+            "cpu_user": 5.2968,
+            "cpu_system": 22.6094
+          },
+          "backend": {
+            "count": 2,
+            "rss": 245899264,
+            "private": 716988416,
+            "pagefile": 716988416,
+            "cpu_user": 4.2031,
+            "cpu_system": 11.1094
+          },
+          "other": {
+            "count": 1,
+            "rss": 7532544,
+            "private": 1269760,
+            "pagefile": 1269760,
+            "cpu_user": 0.0312,
+            "cpu_system": 0.0156
+          }
+        },
+        "totalRss": 999862272,
+        "totalPrivate": 1186729984,
+        "note": "RSS working sets are not exclusive physical memory; private is private commit."
+      },
+      "ui": {
+        "domCards": 19,
+        "nodes": 537,
+        "blobCoverSrcs": 18,
+        "litePainted": 0
+      }
+    },
+    {
+      "phase": "lite",
+      "at": "2026-12-19T02:24:32.329+08:00",
+      "heap": {
+        "usedSize": 26427668,
+        "totalSize": 43352064,
+        "embedderHeapUsedSize": 21678536,
+        "backingStorageSize": 2585657
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 1388,
+        "jsEventListeners": 1411
+      },
+      "processes": {
+        "ts": "2026-12-19T02:24:32.693+08:00",
+        "rootPid": 37500,
+        "processes": [
+          {
+            "pid": 37500,
+            "ppid": 43952,
+            "name": "qio-T.exe",
+            "category": "qio_main",
+            "rss": 41926656,
+            "private": 13275136,
+            "pagefile": 13275136,
+            "cpu_user": 0.3906,
+            "cpu_system": 1.3125,
+            "threads": 41,
+            "handles": 558
+          },
+          {
+            "pid": 51360,
+            "ppid": 37500,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 169095168,
+            "private": 72904704,
+            "pagefile": 72904704,
+            "cpu_user": 1.3594,
+            "cpu_system": 23.4844,
+            "threads": 75,
+            "handles": 1573
+          },
+          {
+            "pid": 50944,
+            "ppid": 37500,
+            "name": "qio-backend.exe",
+            "category": "backend",
+            "rss": 10530816,
+            "private": 1892352,
+            "pagefile": 1892352,
+            "cpu_user": 0.4375,
+            "cpu_system": 0.4844,
+            "threads": 6,
+            "handles": 144
+          },
+          {
+            "pid": 34748,
+            "ppid": 50944,
+            "name": "conhost.exe",
+            "category": "other",
+            "rss": 7512064,
+            "private": 1228800,
+            "pagefile": 1228800,
+            "cpu_user": 0.0312,
+            "cpu_system": 0.0156,
+            "threads": 2,
+            "handles": 98
+          },
+          {
+            "pid": 34628,
+            "ppid": 50944,
+            "name": "qio-backend.exe",
+            "category": "backend",
+            "rss": 235667456,
+            "private": 715481088,
+            "pagefile": 715481088,
+            "cpu_user": 3.8281,
+            "cpu_system": 11.5781,
+            "threads": 32,
+            "handles": 333
+          },
+          {
+            "pid": 51612,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 21082112,
+            "private": 4169728,
+            "pagefile": 4169728,
+            "cpu_user": 0.0625,
+            "cpu_system": 0.125,
+            "threads": 14,
+            "handles": 248
+          },
+          {
+            "pid": 38060,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 300892160,
+            "private": 269713408,
+            "pagefile": 269713408,
+            "cpu_user": 1.875,
+            "cpu_system": 1.2344,
+            "threads": 37,
+            "handles": 485
+          },
+          {
+            "pid": 4956,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 42213376,
+            "private": 13672448,
+            "pagefile": 13672448,
+            "cpu_user": 0.3906,
+            "cpu_system": 3.0312,
+            "threads": 26,
+            "handles": 400
+          },
+          {
+            "pid": 50768,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 21684224,
+            "private": 8962048,
+            "pagefile": 8962048,
+            "cpu_user": 0.0156,
+            "cpu_system": 0.0469,
+            "threads": 11,
+            "handles": 192
+          },
+          {
+            "pid": 2240,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 269754368,
+            "private": 175226880,
+            "pagefile": 175226880,
+            "cpu_user": 4.4062,
+            "cpu_system": 1.5312,
+            "threads": 28,
+            "handles": 367
+          }
+        ],
+        "categories": {
+          "qio_main": {
+            "count": 1,
+            "rss": 41926656,
+            "private": 13275136,
+            "pagefile": 13275136,
+            "cpu_user": 0.3906,
+            "cpu_system": 1.3125
+          },
+          "webview2": {
+            "count": 6,
+            "rss": 824721408,
+            "private": 544649216,
+            "pagefile": 544649216,
+            "cpu_user": 8.109300000000001,
+            "cpu_system": 29.4531
+          },
+          "backend": {
+            "count": 2,
+            "rss": 246198272,
+            "private": 717373440,
+            "pagefile": 717373440,
+            "cpu_user": 4.2656,
+            "cpu_system": 12.0625
+          },
+          "other": {
+            "count": 1,
+            "rss": 7512064,
+            "private": 1228800,
+            "pagefile": 1228800,
+            "cpu_user": 0.0312,
+            "cpu_system": 0.0156
+          }
+        },
+        "totalRss": 1120358400,
+        "totalPrivate": 1276526592,
+        "note": "RSS working sets are not exclusive physical memory; private is private commit."
+      },
+      "ui": {
+        "domCards": 0,
+        "nodes": 177,
+        "blobCoverSrcs": 0,
+        "litePainted": 19
+      }
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-19T02:24:46.554+08:00",
+      "heap": {
+        "usedSize": 16948264,
+        "totalSize": 54099968,
+        "embedderHeapUsedSize": 7957424,
+        "backingStorageSize": 2588404
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 2481,
+        "jsEventListeners": 996
+      },
+      "processes": {
+        "ts": "2026-12-19T02:24:47.032+08:00",
+        "rootPid": 37500,
+        "processes": [
+          {
+            "pid": 37500,
+            "ppid": 43952,
+            "name": "qio-T.exe",
+            "category": "qio_main",
+            "rss": 41848832,
+            "private": 13180928,
+            "pagefile": 13180928,
+            "cpu_user": 0.4531,
+            "cpu_system": 1.4531,
+            "threads": 40,
+            "handles": 555
+          },
+          {
+            "pid": 51360,
+            "ppid": 37500,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 192090112,
+            "private": 96813056,
+            "pagefile": 96813056,
+            "cpu_user": 2.0781,
+            "cpu_system": 33.5781,
+            "threads": 73,
+            "handles": 1567
+          },
+          {
+            "pid": 50944,
+            "ppid": 37500,
+            "name": "qio-backend.exe",
+            "category": "backend",
+            "rss": 10530816,
+            "private": 1892352,
+            "pagefile": 1892352,
+            "cpu_user": 0.4375,
+            "cpu_system": 0.5156,
+            "threads": 6,
+            "handles": 144
+          },
+          {
+            "pid": 34748,
+            "ppid": 50944,
+            "name": "conhost.exe",
+            "category": "other",
+            "rss": 7512064,
+            "private": 1228800,
+            "pagefile": 1228800,
+            "cpu_user": 0.0312,
+            "cpu_system": 0.0156,
+            "threads": 2,
+            "handles": 98
+          },
+          {
+            "pid": 34628,
+            "ppid": 50944,
+            "name": "qio-backend.exe",
+            "category": "backend",
+            "rss": 236306432,
+            "private": 715735040,
+            "pagefile": 715735040,
+            "cpu_user": 4.125,
+            "cpu_system": 17.625,
+            "threads": 32,
+            "handles": 333
+          },
+          {
+            "pid": 51612,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 21082112,
+            "private": 4169728,
+            "pagefile": 4169728,
+            "cpu_user": 0.0625,
+            "cpu_system": 0.125,
+            "threads": 14,
+            "handles": 248
+          },
+          {
+            "pid": 38060,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 394096640,
+            "private": 362389504,
+            "pagefile": 362389504,
+            "cpu_user": 2.5625,
+            "cpu_system": 1.5156,
+            "threads": 37,
+            "handles": 486
+          },
+          {
+            "pid": 4956,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 42504192,
+            "private": 13979648,
+            "pagefile": 13979648,
+            "cpu_user": 0.4375,
+            "cpu_system": 3.8281,
+            "threads": 26,
+            "handles": 406
+          },
+          {
+            "pid": 50768,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 21643264,
+            "private": 8921088,
+            "pagefile": 8921088,
+            "cpu_user": 0.0156,
+            "cpu_system": 0.0469,
+            "threads": 11,
+            "handles": 192
+          },
+          {
+            "pid": 2240,
+            "ppid": 51360,
+            "name": "msedgewebview2.exe",
+            "category": "webview2",
+            "rss": 414363648,
+            "private": 316289024,
+            "pagefile": 316289024,
+            "cpu_user": 6.5312,
+            "cpu_system": 2.0781,
+            "threads": 28,
+            "handles": 378
+          }
+        ],
+        "categories": {
+          "qio_main": {
+            "count": 1,
+            "rss": 41848832,
+            "private": 13180928,
+            "pagefile": 13180928,
+            "cpu_user": 0.4531,
+            "cpu_system": 1.4531
+          },
+          "webview2": {
+            "count": 6,
+            "rss": 1085779968,
+            "private": 802562048,
+            "pagefile": 802562048,
+            "cpu_user": 11.6874,
+            "cpu_system": 41.1718
+          },
+          "backend": {
+            "count": 2,
+            "rss": 246837248,
+            "private": 717627392,
+            "pagefile": 717627392,
+            "cpu_user": 4.5625,
+            "cpu_system": 18.1406
+          },
+          "other": {
+            "count": 1,
+            "rss": 7512064,
+            "private": 1228800,
+            "pagefile": 1228800,
+            "cpu_user": 0.0312,
+            "cpu_system": 0.0156
+          }
+        },
+        "totalRss": 1381978112,
+        "totalPrivate": 1534599168,
+        "note": "RSS working sets are not exclusive physical memory; private is private commit."
+      },
+      "ui": {
+        "domCards": 18,
+        "nodes": 528,
+        "blobCoverSrcs": 17,
+        "litePainted": 0
+      }
+    }
+  ],
+  "cleanup": {
+    "rootPid": 37500,
+    "ownedPidsBeforeStop": [
+      37500,
+      51360,
+      50944,
+      34748,
+      34628,
+      51612,
+      38060,
+      4956,
+      50768,
+      2240
+    ],
+    "ownedPidsStillPresentAfterStop": [],
+    "clean": true
+  },
+  "finishedAt": "2026-12-19T02:24:48.353+08:00"
+}

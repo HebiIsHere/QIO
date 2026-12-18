@@ -1,0 +1,33 @@
+{
+  "generatedAt": "2026-12-19T02:31:32.219+08:00",
+  "baselineB": {
+    "commit": "6cf0415ed1be449a15841e0572394e5133f96cc9",
+    "distTreeSha256": "015b13e3fd3f45052b8cf1d7f26aef7b71eda7881a00fef3ab155ffa4dd22f1a",
+    "distFileCount": 429,
+    "distBytes": 20114318,
+    "note": "frozen Phase3B accepted dist (same production src as baseline 6cf0415e)"
+  },
+  "candidateT": {
+    "productionCommit": "a66a6863fa9d790d3299c9facc76405265ea3521",
+    "distTreeSha256": "fc3e0e97b17d53d245bc0a7de3cd98ee3f01f515a77022657ff2206da0132bb2",
+    "distFileCount": 429,
+    "distBytes": 20148966,
+    "note": "Vite production build from frozen worktree production source; hash algorithm: sha256 over sorted relpath + NUL + file sha256 + newline",
+    "desktopExeSha256": "190b7889833d1454e33412853b95d6b4050309c3c5c1fbe03e2ef2a7ee04e4e5"
+  },
+  "finalDocsCommitH": "HEAD of perf/qio-038-phase4a1 after final docs commit (see git log)",
+  "hashAlgorithm": "sha256(concat(relpath + NUL + sha256(file) + newline)) over sorted files",
+  "probeRawMeta": {
+    "distB": "D:\\qio-dev\\QIO_Phase4A1_Acceptance\\build\\dist-B",
+    "distT": "D:\\qio-dev\\QIO_Phase4A1_Acceptance\\build\\dist-T",
+    "backendSrc": "D:\\qio-dev\\worktrees\\qio-p4a1-lead\\backend\\src",
+    "backendPy": "D:\\qio-dev\\qio\\backend\\.venv\\Scripts\\python.exe"
+  },
+  "desktopT": {
+    "exeSha256": "190b7889833d1454e33412853b95d6b4050309c3c5c1fbe03e2ef2a7ee04e4e5",
+    "exeBytes": 24902144,
+    "sidecarSha256": "7679f069513b2f5413042659f40403ed5834d92e6be4dfaf6677d61a4523a010",
+    "sidecarBytes": 57028666,
+    "note": "Tauri Release custom-protocol exe built from frozen sink with final dist-T; new backend sidecar built from same backend src"
+  }
+}

@@ -1,0 +1,1146 @@
+{
+  "version": "T",
+  "generatedAt": "2026-12-19T02:31:31.948+08:00",
+  "sourceRaw": "raw.json (local ignored run output; compact per-sample evidence below)",
+  "measurement": "Playwright browser network events; fullContentReads = GET /api/attachments/{id}/content without verify param and HTTP 200; verifyReads = GET .../content?verify=1; metadataReads = GET /api/attachments/{id}; bytes = Content-Length of full content 200 responses. Warmups excluded from medians.",
+  "samples": {
+    "A": [
+      {
+        "orderIndex": 3,
+        "round": 1,
+        "valid": true,
+        "invalidReasons": [],
+        "metrics": {
+          "fullContentReads": 1,
+          "contentBytes": 2429176,
+          "verifyReads": 0,
+          "metadataReads": 0,
+          "cancelledRequests": 1,
+          "failedRequests": 0,
+          "openToReadyMs": 2614.16,
+          "navToReadyMs": 3538.51,
+          "mounted": 8,
+          "imagesOk": true,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        },
+        "memory": {
+          "phase": "A-initial",
+          "jsHeapUsedBytes": 19460680,
+          "jsHeapTotalBytes": 37437440,
+          "domCounters": {
+            "documents": 3,
+            "nodes": 976,
+            "jsEventListeners": 761
+          },
+          "blobUrls": 8,
+          "imgEls": 8,
+          "cdp": {
+            "Timestamp": 131811.413488,
+            "AudioHandlers": 0,
+            "AudioWorkletProcessors": 0,
+            "Documents": 3,
+            "Frames": 2,
+            "JSEventListeners": 761,
+            "LayoutObjects": 485,
+            "MediaKeySessions": 0,
+            "MediaKeys": 0,
+            "Nodes": 976,
+            "Resources": 456,
+            "ContextLifecycleStateObservers": 23,
+            "V8PerContextDatas": 2,
+            "WorkerGlobalScopes": 0,
+            "UACSSResources": 0,
+            "RTCPeerConnections": 0,
+            "ResourceFetchers": 3,
+            "AdSubframes": 0,
+            "DetachedScriptStates": 0,
+            "ArrayBufferContents": 26,
+            "LayoutCount": 95,
+            "RecalcStyleCount": 510,
+            "LayoutDuration": 0.135478,
+            "RecalcStyleDuration": 0.214263,
+            "DevToolsCommandDuration": 0.112585,
+            "ScriptDuration": 0.340212,
+            "V8CompileDuration": 0,
+            "TaskDuration": 2.488502,
+            "TaskOtherDuration": 1.685964,
+            "ThreadTime": 2.227697,
+            "ProcessTime": 4.656258,
+            "JSHeapUsedSize": 19460692,
+            "JSHeapTotalSize": 37437440,
+            "FirstMeaningfulPaint": 0,
+            "DomContentLoaded": 131807.644528,
+            "NavigationStart": 131807.314055
+          }
+        },
+        "boardState": {
+          "seq": 4,
+          "digestSha256": "38bf31685b40048490712dc48f863fd17de5f80dbd9a774faf863b33614f9646",
+          "counts": {
+            "cards": 8,
+            "groups": 0,
+            "links": 0
+          },
+          "afterResetSeq": 4,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        }
+      },
+      {
+        "orderIndex": 4,
+        "round": 2,
+        "valid": true,
+        "invalidReasons": [],
+        "metrics": {
+          "fullContentReads": 1,
+          "contentBytes": 2429176,
+          "verifyReads": 0,
+          "metadataReads": 0,
+          "cancelledRequests": 1,
+          "failedRequests": 0,
+          "openToReadyMs": 2891.74,
+          "navToReadyMs": 3679.78,
+          "mounted": 8,
+          "imagesOk": true,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        },
+        "memory": {
+          "phase": "A-initial",
+          "jsHeapUsedBytes": 17326028,
+          "jsHeapTotalBytes": 33656832,
+          "domCounters": {
+            "documents": 3,
+            "nodes": 977,
+            "jsEventListeners": 769
+          },
+          "blobUrls": 8,
+          "imgEls": 8,
+          "cdp": {
+            "Timestamp": 131815.992669,
+            "AudioHandlers": 0,
+            "AudioWorkletProcessors": 0,
+            "Documents": 3,
+            "Frames": 2,
+            "JSEventListeners": 769,
+            "LayoutObjects": 485,
+            "MediaKeySessions": 0,
+            "MediaKeys": 0,
+            "Nodes": 977,
+            "Resources": 456,
+            "ContextLifecycleStateObservers": 23,
+            "V8PerContextDatas": 2,
+            "WorkerGlobalScopes": 0,
+            "UACSSResources": 0,
+            "RTCPeerConnections": 0,
+            "ResourceFetchers": 3,
+            "AdSubframes": 0,
+            "DetachedScriptStates": 0,
+            "ArrayBufferContents": 26,
+            "LayoutCount": 147,
+            "RecalcStyleCount": 770,
+            "LayoutDuration": 0.162795,
+            "RecalcStyleDuration": 0.28577,
+            "DevToolsCommandDuration": 0.169702,
+            "ScriptDuration": 0.46311,
+            "V8CompileDuration": 0,
+            "TaskDuration": 3.353099,
+            "TaskOtherDuration": 2.271722,
+            "ThreadTime": 3.027295,
+            "ProcessTime": 6.360984,
+            "JSHeapUsedSize": 17326028,
+            "JSHeapTotalSize": 33656832,
+            "FirstMeaningfulPaint": 0,
+            "DomContentLoaded": 131811.974706,
+            "NavigationStart": 131811.741102
+          }
+        },
+        "boardState": {
+          "seq": 5,
+          "digestSha256": "38bf31685b40048490712dc48f863fd17de5f80dbd9a774faf863b33614f9646",
+          "counts": {
+            "cards": 8,
+            "groups": 0,
+            "links": 0
+          },
+          "afterResetSeq": 5,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        }
+      },
+      {
+        "orderIndex": 7,
+        "round": 3,
+        "valid": true,
+        "invalidReasons": [],
+        "metrics": {
+          "fullContentReads": 1,
+          "contentBytes": 2429176,
+          "verifyReads": 0,
+          "metadataReads": 0,
+          "cancelledRequests": 1,
+          "failedRequests": 0,
+          "openToReadyMs": 2585.42,
+          "navToReadyMs": 3530.71,
+          "mounted": 8,
+          "imagesOk": true,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        },
+        "memory": {
+          "phase": "A-initial",
+          "jsHeapUsedBytes": 19599680,
+          "jsHeapTotalBytes": 28524544,
+          "domCounters": {
+            "documents": 3,
+            "nodes": 977,
+            "jsEventListeners": 761
+          },
+          "blobUrls": 8,
+          "imgEls": 8,
+          "cdp": {
+            "Timestamp": 131836.800078,
+            "AudioHandlers": 0,
+            "AudioWorkletProcessors": 0,
+            "Documents": 3,
+            "Frames": 2,
+            "JSEventListeners": 761,
+            "LayoutObjects": 484,
+            "MediaKeySessions": 0,
+            "MediaKeys": 0,
+            "Nodes": 977,
+            "Resources": 467,
+            "ContextLifecycleStateObservers": 23,
+            "V8PerContextDatas": 2,
+            "WorkerGlobalScopes": 0,
+            "UACSSResources": 0,
+            "RTCPeerConnections": 0,
+            "ResourceFetchers": 3,
+            "AdSubframes": 0,
+            "DetachedScriptStates": 0,
+            "ArrayBufferContents": 26,
+            "LayoutCount": 197,
+            "RecalcStyleCount": 1081,
+            "LayoutDuration": 0.19033,
+            "RecalcStyleDuration": 0.383462,
+            "DevToolsCommandDuration": 0.216676,
+            "ScriptDuration": 0.647983,
+            "V8CompileDuration": 0,
+            "TaskDuration": 4.863604,
+            "TaskOtherDuration": 3.425153,
+            "ThreadTime": 4.473925,
+            "ProcessTime": 9.50162,
+            "JSHeapUsedSize": 19599680,
+            "JSHeapTotalSize": 28524544,
+            "FirstMeaningfulPaint": 0,
+            "DomContentLoaded": 131833.022803,
+            "NavigationStart": 131832.70917
+          }
+        },
+        "boardState": {
+          "seq": 8,
+          "digestSha256": "38bf31685b40048490712dc48f863fd17de5f80dbd9a774faf863b33614f9646",
+          "counts": {
+            "cards": 8,
+            "groups": 0,
+            "links": 0
+          },
+          "afterResetSeq": 8,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        }
+      }
+    ],
+    "B": [
+      {
+        "orderIndex": 11,
+        "round": 1,
+        "valid": true,
+        "invalidReasons": [],
+        "metrics": {
+          "fullContentReads": 8,
+          "contentBytes": 19375639,
+          "verifyReads": 4,
+          "metadataReads": 0,
+          "cancelledRequests": 1,
+          "failedRequests": 0,
+          "extraFullContentReadsAfterReturn": 0,
+          "returnFullContentReads": 0,
+          "returnVerifyReads": 4,
+          "returnContentBytes": 0,
+          "openToReadyMs": 6769.83,
+          "returnImagesReadyMs": 1006.24,
+          "returnImagesReadyFromInputEndMs": 18.59,
+          "row1Unmounted": true,
+          "row2StillMounted": true,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        },
+        "memory": {
+          "phase": "B-final",
+          "jsHeapUsedBytes": 17410412,
+          "jsHeapTotalBytes": 33341440,
+          "domCounters": {
+            "documents": 1,
+            "nodes": 1781,
+            "jsEventListeners": 1311
+          },
+          "blobUrls": 8,
+          "imgEls": 20,
+          "cdp": {
+            "Timestamp": 131887.590278,
+            "AudioHandlers": 0,
+            "AudioWorkletProcessors": 0,
+            "Documents": 1,
+            "Frames": 1,
+            "JSEventListeners": 1311,
+            "LayoutObjects": 773,
+            "MediaKeySessions": 0,
+            "MediaKeys": 0,
+            "Nodes": 1781,
+            "Resources": 431,
+            "ContextLifecycleStateObservers": 39,
+            "V8PerContextDatas": 2,
+            "WorkerGlobalScopes": 0,
+            "UACSSResources": 0,
+            "RTCPeerConnections": 0,
+            "ResourceFetchers": 1,
+            "AdSubframes": 0,
+            "DetachedScriptStates": 0,
+            "ArrayBufferContents": 4,
+            "LayoutCount": 411,
+            "RecalcStyleCount": 1951,
+            "LayoutDuration": 0.268621,
+            "RecalcStyleDuration": 1.160182,
+            "DevToolsCommandDuration": 0.753326,
+            "ScriptDuration": 1.064059,
+            "V8CompileDuration": 0,
+            "TaskDuration": 10.515794,
+            "TaskOtherDuration": 7.269606,
+            "ThreadTime": 9.523006,
+            "ProcessTime": 19.237198,
+            "JSHeapUsedSize": 17410424,
+            "JSHeapTotalSize": 33341440,
+            "FirstMeaningfulPaint": 0,
+            "DomContentLoaded": 131876.440749,
+            "NavigationStart": 131875.981202
+          }
+        },
+        "boardState": {
+          "seq": 12,
+          "digestSha256": "388c1cededbbe658b5cfbce35586be734a57b1bf014933f505f4f0735398667e",
+          "counts": {
+            "cards": 32,
+            "groups": 0,
+            "links": 0
+          },
+          "afterResetSeq": 12,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        }
+      },
+      {
+        "orderIndex": 12,
+        "round": 2,
+        "valid": true,
+        "invalidReasons": [],
+        "metrics": {
+          "fullContentReads": 8,
+          "contentBytes": 19375639,
+          "verifyReads": 4,
+          "metadataReads": 0,
+          "cancelledRequests": 1,
+          "failedRequests": 0,
+          "extraFullContentReadsAfterReturn": 0,
+          "returnFullContentReads": 0,
+          "returnVerifyReads": 4,
+          "returnContentBytes": 0,
+          "openToReadyMs": 6208.45,
+          "returnImagesReadyMs": 958.17,
+          "returnImagesReadyFromInputEndMs": 20.28,
+          "row1Unmounted": true,
+          "row2StillMounted": true,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        },
+        "memory": {
+          "phase": "B-final",
+          "jsHeapUsedBytes": 23857820,
+          "jsHeapTotalBytes": 43040768,
+          "domCounters": {
+            "documents": 1,
+            "nodes": 1781,
+            "jsEventListeners": 1311
+          },
+          "blobUrls": 8,
+          "imgEls": 20,
+          "cdp": {
+            "Timestamp": 131898.868151,
+            "AudioHandlers": 0,
+            "AudioWorkletProcessors": 0,
+            "Documents": 1,
+            "Frames": 1,
+            "JSEventListeners": 1311,
+            "LayoutObjects": 773,
+            "MediaKeySessions": 0,
+            "MediaKeys": 0,
+            "Nodes": 1781,
+            "Resources": 431,
+            "ContextLifecycleStateObservers": 39,
+            "V8PerContextDatas": 2,
+            "WorkerGlobalScopes": 0,
+            "UACSSResources": 0,
+            "RTCPeerConnections": 0,
+            "ResourceFetchers": 1,
+            "AdSubframes": 0,
+            "DetachedScriptStates": 0,
+            "ArrayBufferContents": 4,
+            "LayoutCount": 511,
+            "RecalcStyleCount": 2349,
+            "LayoutDuration": 0.315781,
+            "RecalcStyleDuration": 1.506179,
+            "DevToolsCommandDuration": 0.993278,
+            "ScriptDuration": 1.206524,
+            "V8CompileDuration": 0,
+            "TaskDuration": 12.557622,
+            "TaskOtherDuration": 8.53586,
+            "ThreadTime": 11.458698,
+            "ProcessTime": 22.950345,
+            "JSHeapUsedSize": 23857844,
+            "JSHeapTotalSize": 43040768,
+            "FirstMeaningfulPaint": 0,
+            "DomContentLoaded": 131888.370858,
+            "NavigationStart": 131888.021709
+          }
+        },
+        "boardState": {
+          "seq": 13,
+          "digestSha256": "388c1cededbbe658b5cfbce35586be734a57b1bf014933f505f4f0735398667e",
+          "counts": {
+            "cards": 32,
+            "groups": 0,
+            "links": 0
+          },
+          "afterResetSeq": 13,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        }
+      },
+      {
+        "orderIndex": 15,
+        "round": 3,
+        "valid": true,
+        "invalidReasons": [],
+        "metrics": {
+          "fullContentReads": 8,
+          "contentBytes": 19375639,
+          "verifyReads": 4,
+          "metadataReads": 0,
+          "cancelledRequests": 1,
+          "failedRequests": 0,
+          "extraFullContentReadsAfterReturn": 0,
+          "returnFullContentReads": 0,
+          "returnVerifyReads": 4,
+          "returnContentBytes": 0,
+          "openToReadyMs": 6630.36,
+          "returnImagesReadyMs": 1011.47,
+          "returnImagesReadyFromInputEndMs": 22.31,
+          "row1Unmounted": true,
+          "row2StillMounted": true,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        },
+        "memory": {
+          "phase": "B-final",
+          "jsHeapUsedBytes": 17459092,
+          "jsHeapTotalBytes": 37535744,
+          "domCounters": {
+            "documents": 1,
+            "nodes": 1781,
+            "jsEventListeners": 1311
+          },
+          "blobUrls": 8,
+          "imgEls": 20,
+          "cdp": {
+            "Timestamp": 131937.36379,
+            "AudioHandlers": 0,
+            "AudioWorkletProcessors": 0,
+            "Documents": 1,
+            "Frames": 1,
+            "JSEventListeners": 1311,
+            "LayoutObjects": 773,
+            "MediaKeySessions": 0,
+            "MediaKeys": 0,
+            "Nodes": 1781,
+            "Resources": 431,
+            "ContextLifecycleStateObservers": 39,
+            "V8PerContextDatas": 2,
+            "WorkerGlobalScopes": 0,
+            "UACSSResources": 0,
+            "RTCPeerConnections": 0,
+            "ResourceFetchers": 1,
+            "AdSubframes": 0,
+            "DetachedScriptStates": 0,
+            "ArrayBufferContents": 4,
+            "LayoutCount": 615,
+            "RecalcStyleCount": 2781,
+            "LayoutDuration": 0.359838,
+            "RecalcStyleDuration": 1.864203,
+            "DevToolsCommandDuration": 1.25463,
+            "ScriptDuration": 1.473938,
+            "V8CompileDuration": 0,
+            "TaskDuration": 15.902552,
+            "TaskOtherDuration": 10.949943,
+            "ThreadTime": 14.481446,
+            "ProcessTime": 28.656976,
+            "JSHeapUsedSize": 17459104,
+            "JSHeapTotalSize": 37535744,
+            "FirstMeaningfulPaint": 0,
+            "DomContentLoaded": 131926.161236,
+            "NavigationStart": 131925.817095
+          }
+        },
+        "boardState": {
+          "seq": 16,
+          "digestSha256": "388c1cededbbe658b5cfbce35586be734a57b1bf014933f505f4f0735398667e",
+          "counts": {
+            "cards": 32,
+            "groups": 0,
+            "links": 0
+          },
+          "afterResetSeq": 16,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        }
+      }
+    ],
+    "C": [
+      {
+        "orderIndex": 19,
+        "round": 1,
+        "valid": true,
+        "invalidReasons": [],
+        "metrics": {
+          "fullContentReads": 8,
+          "contentBytes": 19375639,
+          "verifyReads": 24,
+          "metadataReads": 0,
+          "cancelledRequests": 1,
+          "failedRequests": 0,
+          "openToReadyMs": 6743.33,
+          "zoomOut1LiteReadyMs": 1194.18,
+          "zoomIn1ImagesReadyMs": 617.13,
+          "zoomOut2LiteReadyMs": 377.57,
+          "zoomReturnReadyMs": 583.48,
+          "finalImagesReady": true,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        },
+        "memory": {
+          "phase": "C-final",
+          "jsHeapUsedBytes": 12093740,
+          "jsHeapTotalBytes": 30982144,
+          "domCounters": {
+            "documents": 1,
+            "nodes": 1253,
+            "jsEventListeners": 723
+          },
+          "blobUrls": 8,
+          "imgEls": 20,
+          "cdp": {
+            "Timestamp": 132020.385187,
+            "AudioHandlers": 0,
+            "AudioWorkletProcessors": 0,
+            "Documents": 1,
+            "Frames": 1,
+            "JSEventListeners": 723,
+            "LayoutObjects": 551,
+            "MediaKeySessions": 0,
+            "MediaKeys": 0,
+            "Nodes": 1253,
+            "Resources": 427,
+            "ContextLifecycleStateObservers": 27,
+            "V8PerContextDatas": 2,
+            "WorkerGlobalScopes": 0,
+            "UACSSResources": 0,
+            "RTCPeerConnections": 0,
+            "ResourceFetchers": 1,
+            "AdSubframes": 0,
+            "DetachedScriptStates": 0,
+            "ArrayBufferContents": 2,
+            "LayoutCount": 1031,
+            "RecalcStyleCount": 3913,
+            "LayoutDuration": 0.455703,
+            "RecalcStyleDuration": 2.21755,
+            "DevToolsCommandDuration": 2.384634,
+            "ScriptDuration": 2.280286,
+            "V8CompileDuration": 0,
+            "TaskDuration": 23.601682,
+            "TaskOtherDuration": 16.263509,
+            "ThreadTime": 22.561871,
+            "ProcessTime": 46.107163,
+            "JSHeapUsedSize": 12093740,
+            "JSHeapTotalSize": 30982144,
+            "FirstMeaningfulPaint": 0,
+            "DomContentLoaded": 132007.756557,
+            "NavigationStart": 132007.41427
+          }
+        },
+        "boardState": {
+          "seq": 20,
+          "digestSha256": "c5b6b6fc77b6da53e333b4e2023832c0d50015935f46221e2d2b5bfd2f0b79b0",
+          "counts": {
+            "cards": 32,
+            "groups": 0,
+            "links": 0
+          },
+          "afterResetSeq": 20,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        }
+      },
+      {
+        "orderIndex": 20,
+        "round": 2,
+        "valid": true,
+        "invalidReasons": [],
+        "metrics": {
+          "fullContentReads": 8,
+          "contentBytes": 19375639,
+          "verifyReads": 24,
+          "metadataReads": 0,
+          "cancelledRequests": 1,
+          "failedRequests": 0,
+          "openToReadyMs": 6438.63,
+          "zoomOut1LiteReadyMs": 1470.45,
+          "zoomIn1ImagesReadyMs": 689.02,
+          "zoomOut2LiteReadyMs": 470.75,
+          "zoomReturnReadyMs": 601.82,
+          "finalImagesReady": true,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        },
+        "memory": {
+          "phase": "C-final",
+          "jsHeapUsedBytes": 19847488,
+          "jsHeapTotalBytes": 47235072,
+          "domCounters": {
+            "documents": 1,
+            "nodes": 1465,
+            "jsEventListeners": 927
+          },
+          "blobUrls": 8,
+          "imgEls": 20,
+          "cdp": {
+            "Timestamp": 132033.747025,
+            "AudioHandlers": 0,
+            "AudioWorkletProcessors": 0,
+            "Documents": 1,
+            "Frames": 1,
+            "JSEventListeners": 927,
+            "LayoutObjects": 637,
+            "MediaKeySessions": 0,
+            "MediaKeys": 0,
+            "Nodes": 1465,
+            "Resources": 435,
+            "ContextLifecycleStateObservers": 31,
+            "V8PerContextDatas": 2,
+            "WorkerGlobalScopes": 0,
+            "UACSSResources": 0,
+            "RTCPeerConnections": 0,
+            "ResourceFetchers": 1,
+            "AdSubframes": 0,
+            "DetachedScriptStates": 0,
+            "ArrayBufferContents": 6,
+            "LayoutCount": 1238,
+            "RecalcStyleCount": 4453,
+            "LayoutDuration": 0.509689,
+            "RecalcStyleDuration": 2.408093,
+            "DevToolsCommandDuration": 2.992733,
+            "ScriptDuration": 2.553262,
+            "V8CompileDuration": 0,
+            "TaskDuration": 26.274753,
+            "TaskOtherDuration": 17.810976,
+            "ThreadTime": 25.524745,
+            "ProcessTime": 52.869318,
+            "JSHeapUsedSize": 19847488,
+            "JSHeapTotalSize": 47235072,
+            "FirstMeaningfulPaint": 0,
+            "DomContentLoaded": 132021.153079,
+            "NavigationStart": 132020.845734
+          }
+        },
+        "boardState": {
+          "seq": 21,
+          "digestSha256": "c5b6b6fc77b6da53e333b4e2023832c0d50015935f46221e2d2b5bfd2f0b79b0",
+          "counts": {
+            "cards": 32,
+            "groups": 0,
+            "links": 0
+          },
+          "afterResetSeq": 21,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        }
+      },
+      {
+        "orderIndex": 23,
+        "round": 3,
+        "valid": true,
+        "invalidReasons": [],
+        "metrics": {
+          "fullContentReads": 8,
+          "contentBytes": 19375639,
+          "verifyReads": 24,
+          "metadataReads": 0,
+          "cancelledRequests": 1,
+          "failedRequests": 0,
+          "openToReadyMs": 6609.32,
+          "zoomOut1LiteReadyMs": 1347.25,
+          "zoomIn1ImagesReadyMs": 657.0,
+          "zoomOut2LiteReadyMs": 423.18,
+          "zoomReturnReadyMs": 614.56,
+          "finalImagesReady": true,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        },
+        "memory": {
+          "phase": "C-final",
+          "jsHeapUsedBytes": 16252824,
+          "jsHeapTotalBytes": 31506432,
+          "domCounters": {
+            "documents": 1,
+            "nodes": 2936,
+            "jsEventListeners": 2418
+          },
+          "blobUrls": 8,
+          "imgEls": 20,
+          "cdp": {
+            "Timestamp": 132102.957353,
+            "AudioHandlers": 0,
+            "AudioWorkletProcessors": 0,
+            "Documents": 1,
+            "Frames": 1,
+            "JSEventListeners": 2418,
+            "LayoutObjects": 1271,
+            "MediaKeySessions": 0,
+            "MediaKeys": 0,
+            "Nodes": 2936,
+            "Resources": 448,
+            "ContextLifecycleStateObservers": 63,
+            "V8PerContextDatas": 2,
+            "WorkerGlobalScopes": 0,
+            "UACSSResources": 0,
+            "RTCPeerConnections": 0,
+            "ResourceFetchers": 1,
+            "AdSubframes": 0,
+            "DetachedScriptStates": 0,
+            "ArrayBufferContents": 7,
+            "LayoutCount": 1448,
+            "RecalcStyleCount": 5017,
+            "LayoutDuration": 0.557403,
+            "RecalcStyleDuration": 2.586715,
+            "DevToolsCommandDuration": 3.588467,
+            "ScriptDuration": 3.07381,
+            "V8CompileDuration": 0,
+            "TaskDuration": 31.09284,
+            "TaskOtherDuration": 21.286445,
+            "ThreadTime": 30.764647,
+            "ProcessTime": 63.918191,
+            "JSHeapUsedSize": 16252824,
+            "JSHeapTotalSize": 31506432,
+            "FirstMeaningfulPaint": 0,
+            "DomContentLoaded": 132090.176528,
+            "NavigationStart": 132089.745589
+          }
+        },
+        "boardState": {
+          "seq": 24,
+          "digestSha256": "c5b6b6fc77b6da53e333b4e2023832c0d50015935f46221e2d2b5bfd2f0b79b0",
+          "counts": {
+            "cards": 32,
+            "groups": 0,
+            "links": 0
+          },
+          "afterResetSeq": 24,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        }
+      }
+    ]
+  },
+  "warmups": {
+    "A": [
+      {
+        "orderIndex": 1,
+        "valid": true,
+        "metrics": {
+          "fullContentReads": 1,
+          "contentBytes": 2429176,
+          "verifyReads": 0,
+          "metadataReads": 0,
+          "cancelledRequests": 0,
+          "failedRequests": 0,
+          "openToReadyMs": 2888.85,
+          "navToReadyMs": 4134.7,
+          "mounted": 8,
+          "imagesOk": true,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        }
+      }
+    ],
+    "B": [
+      {
+        "orderIndex": 9,
+        "valid": true,
+        "metrics": {
+          "fullContentReads": 8,
+          "contentBytes": 19375639,
+          "verifyReads": 4,
+          "metadataReads": 0,
+          "cancelledRequests": 1,
+          "failedRequests": 0,
+          "extraFullContentReadsAfterReturn": 0,
+          "returnFullContentReads": 0,
+          "returnVerifyReads": 4,
+          "returnContentBytes": 0,
+          "openToReadyMs": 6175.15,
+          "returnImagesReadyMs": 1000.36,
+          "returnImagesReadyFromInputEndMs": 14.2,
+          "row1Unmounted": true,
+          "row2StillMounted": true,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        }
+      }
+    ],
+    "C": [
+      {
+        "orderIndex": 17,
+        "valid": true,
+        "metrics": {
+          "fullContentReads": 8,
+          "contentBytes": 19375639,
+          "verifyReads": 24,
+          "metadataReads": 0,
+          "cancelledRequests": 1,
+          "failedRequests": 0,
+          "openToReadyMs": 6651.83,
+          "zoomOut1LiteReadyMs": 1381.38,
+          "zoomIn1ImagesReadyMs": 668.19,
+          "zoomOut2LiteReadyMs": 440.21,
+          "zoomReturnReadyMs": 596.29,
+          "finalImagesReady": true,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        }
+      }
+    ]
+  },
+  "medians": {
+    "A": {
+      "fullContentReads": 1,
+      "contentBytes": 2429176,
+      "verifyReads": 0,
+      "metadataReads": 0,
+      "cancelledRequests": 1,
+      "failedRequests": 0,
+      "openToReadyMs": 2614.16,
+      "navToReadyMs": 3538.51,
+      "mounted": 8,
+      "imagesOk": 1,
+      "noExtraBoardWrite": 1,
+      "sameBusinessStateAsReset": 1
+    },
+    "B": {
+      "fullContentReads": 8,
+      "contentBytes": 19375639,
+      "verifyReads": 4,
+      "metadataReads": 0,
+      "cancelledRequests": 1,
+      "failedRequests": 0,
+      "extraFullContentReadsAfterReturn": 0,
+      "returnFullContentReads": 0,
+      "returnVerifyReads": 4,
+      "returnContentBytes": 0,
+      "openToReadyMs": 6630.36,
+      "returnImagesReadyMs": 1006.24,
+      "returnImagesReadyFromInputEndMs": 20.28,
+      "row1Unmounted": 1,
+      "row2StillMounted": 1,
+      "noExtraBoardWrite": 1,
+      "sameBusinessStateAsReset": 1
+    },
+    "C": {
+      "fullContentReads": 8,
+      "contentBytes": 19375639,
+      "verifyReads": 24,
+      "metadataReads": 0,
+      "cancelledRequests": 1,
+      "failedRequests": 0,
+      "openToReadyMs": 6609.32,
+      "zoomOut1LiteReadyMs": 1347.25,
+      "zoomIn1ImagesReadyMs": 657.0,
+      "zoomOut2LiteReadyMs": 423.18,
+      "zoomReturnReadyMs": 601.82,
+      "finalImagesReady": 1,
+      "noExtraBoardWrite": 1,
+      "sameBusinessStateAsReset": 1
+    }
+  },
+  "n": {
+    "A": {
+      "formalValid": 3,
+      "formalTotal": 3,
+      "warmupValid": 1,
+      "warmupTotal": 1
+    },
+    "B": {
+      "formalValid": 3,
+      "formalTotal": 3,
+      "warmupValid": 1,
+      "warmupTotal": 1
+    },
+    "C": {
+      "formalValid": 3,
+      "formalTotal": 3,
+      "warmupValid": 1,
+      "warmupTotal": 1
+    }
+  },
+  "D": [
+    {
+      "orderIndex": -1,
+      "scenario": "D",
+      "version": "T",
+      "warmup": false,
+      "round": 0,
+      "valid": true,
+      "invalidReasons": [],
+      "errors": [],
+      "startedAt": "2026-12-19T02:16:32.783+08:00",
+      "finishedAt": "2026-12-19T02:16:39.395+08:00",
+      "timings": {
+        "allVisibleImagesReadyMs": 3053.33,
+        "detailReadyMs1": 150.91,
+        "detailReadyMs2": 116.71
+      },
+      "network": {
+        "fullContentReads": 3,
+        "contentBytes": 2810497,
+        "content200Statuses": [
+          200
+        ],
+        "contentPaths": [
+          "/api/attachments/att_ea21a7716ba7/content",
+          "/api/attachments/att_46f65355283a/content",
+          "/api/attachments/att_bb595c684f2d/content"
+        ],
+        "verifyReads": 4,
+        "verifyStatuses": [
+          200
+        ],
+        "metadataReads": 0,
+        "cancelledRequests": 1,
+        "failedRequests": 0,
+        "eventsInWindow": 7,
+        "contentVersionsObserved": [
+          "2c1dbe09b69453d3b62df1cd3080a95f01ec7a7212ccbd5afede246527a76de7",
+          "79f01ce9478e82e791f146df33d187ab47e6505468c3365b7feaa569fa8fd0c0",
+          "d731728145d0454f43b1b42f2b9e535c45ec1f234436820850b674ae8a6b4200"
+        ]
+      },
+      "boardState": {
+        "seq": 25,
+        "digestSha256": "a5d58a6f0ce40c51629ecd22a64f8f2e237d03d67c7579d004377a854df4a773",
+        "counts": {
+          "cards": 10,
+          "groups": 0,
+          "links": 0
+        },
+        "afterResetSeq": 25,
+        "noExtraBoardWrite": true,
+        "sameBusinessStateAsReset": true
+      },
+      "memory": {
+        "phase": "D-final",
+        "jsHeapUsedBytes": 14579000,
+        "jsHeapTotalBytes": 48144384,
+        "domCounters": {
+          "documents": 3,
+          "nodes": 1177,
+          "jsEventListeners": 946
+        },
+        "blobUrls": 10,
+        "imgEls": 10,
+        "cdp": {
+          "Timestamp": 132109.613535,
+          "AudioHandlers": 0,
+          "AudioWorkletProcessors": 0,
+          "Documents": 3,
+          "Frames": 2,
+          "JSEventListeners": 946,
+          "LayoutObjects": 586,
+          "MediaKeySessions": 0,
+          "MediaKeys": 0,
+          "Nodes": 1177,
+          "Resources": 481,
+          "ContextLifecycleStateObservers": 27,
+          "V8PerContextDatas": 2,
+          "WorkerGlobalScopes": 0,
+          "UACSSResources": 0,
+          "RTCPeerConnections": 0,
+          "ResourceFetchers": 3,
+          "AdSubframes": 0,
+          "DetachedScriptStates": 0,
+          "ArrayBufferContents": 36,
+          "LayoutCount": 1513,
+          "RecalcStyleCount": 5363,
+          "LayoutDuration": 0.594662,
+          "RecalcStyleDuration": 2.672243,
+          "DevToolsCommandDuration": 3.665523,
+          "ScriptDuration": 3.200888,
+          "V8CompileDuration": 0,
+          "TaskDuration": 32.159993,
+          "TaskOtherDuration": 22.026677,
+          "ThreadTime": 31.789182,
+          "ProcessTime": 66.4524,
+          "JSHeapUsedSize": 14579024,
+          "JSHeapTotalSize": 48144384,
+          "FirstMeaningfulPaint": 0,
+          "DomContentLoaded": 132103.751849,
+          "NavigationStart": 132103.43186
+        }
+      },
+      "initial": {
+        "openToReadyMs": 3053.33,
+        "imagesOk": true,
+        "network": {
+          "fullContentReads": 3,
+          "contentBytes": 2810497,
+          "content200Statuses": [
+            200
+          ],
+          "contentPaths": [
+            "/api/attachments/att_ea21a7716ba7/content",
+            "/api/attachments/att_46f65355283a/content",
+            "/api/attachments/att_bb595c684f2d/content"
+          ],
+          "verifyReads": 0,
+          "verifyStatuses": [],
+          "metadataReads": 0,
+          "cancelledRequests": 1,
+          "failedRequests": 0,
+          "eventsInWindow": 3,
+          "contentVersionsObserved": [
+            "2c1dbe09b69453d3b62df1cd3080a95f01ec7a7212ccbd5afede246527a76de7",
+            "79f01ce9478e82e791f146df33d187ab47e6505468c3365b7feaa569fa8fd0c0",
+            "d731728145d0454f43b1b42f2b9e535c45ec1f234436820850b674ae8a6b4200"
+          ]
+        }
+      },
+      "detailOpen1": {
+        "detail": {
+          "open": true,
+          "ready": true,
+          "src": "blob:http://127.0.0.1:60753/2497ebef-f0e7-4ff8-b95b-684d5f192b19",
+          "naturalWidth": 1200,
+          "naturalHeight": 6000,
+          "state": "ready",
+          "shape": "1200×6000 像素（原比例）"
+        },
+        "readyMsFromClick": 150.91,
+        "closed": null,
+        "coverImagesReady": null,
+        "network": {
+          "fullContentReads": 0,
+          "contentBytes": 0,
+          "content200Statuses": [],
+          "contentPaths": [],
+          "verifyReads": 1,
+          "verifyStatuses": [
+            200
+          ],
+          "metadataReads": 0,
+          "cancelledRequests": 0,
+          "failedRequests": 0,
+          "eventsInWindow": 1,
+          "contentVersionsObserved": []
+        }
+      },
+      "detailClose": {
+        "detail": null,
+        "readyMsFromClick": null,
+        "closed": true,
+        "coverImagesReady": true,
+        "network": {
+          "fullContentReads": 0,
+          "contentBytes": 0,
+          "content200Statuses": [],
+          "contentPaths": [],
+          "verifyReads": 1,
+          "verifyStatuses": [
+            200
+          ],
+          "metadataReads": 0,
+          "cancelledRequests": 0,
+          "failedRequests": 0,
+          "eventsInWindow": 1,
+          "contentVersionsObserved": []
+        }
+      },
+      "detailOpen2": {
+        "detail": {
+          "open": true,
+          "ready": true,
+          "src": "blob:http://127.0.0.1:60753/94164faa-3ec7-4d84-a582-89d670d0b514",
+          "naturalWidth": 1200,
+          "naturalHeight": 6000,
+          "state": "ready",
+          "shape": "1200×6000 像素（原比例）"
+        },
+        "readyMsFromClick": 116.71,
+        "closed": null,
+        "coverImagesReady": null,
+        "network": {
+          "fullContentReads": 0,
+          "contentBytes": 0,
+          "content200Statuses": [],
+          "contentPaths": [],
+          "verifyReads": 2,
+          "verifyStatuses": [
+            200
+          ],
+          "metadataReads": 0,
+          "cancelledRequests": 0,
+          "failedRequests": 0,
+          "eventsInWindow": 2,
+          "contentVersionsObserved": []
+        }
+      },
+      "restore": {
+        "detail": null,
+        "readyMsFromClick": null,
+        "closed": true,
+        "coverImagesReady": true,
+        "network": {
+          "fullContentReads": 0,
+          "contentBytes": 0,
+          "content200Statuses": [],
+          "contentPaths": [],
+          "verifyReads": 1,
+          "verifyStatuses": [
+            200
+          ],
+          "metadataReads": 0,
+          "cancelledRequests": 0,
+          "failedRequests": 0,
+          "eventsInWindow": 1,
+          "contentVersionsObserved": []
+        }
+      }
+    }
+  ]
+}

@@ -6,6 +6,11 @@
 - 安装与运行 → `docs/SETUP.md`
 - 协作约定 → `AGENTS.md`
 
+### P132 — 互动板图片资源共享（Phase 4A1）（2026-12-19）
+- **Status：** completed
+
+最后核对：2026-12-19（**0.3.8 Phase 4A1 图片资源共享验收完成**：交付分支 `perf/qio-038-phase4a1`，基线 B=`6cf0415ed1be449a15841e0572394e5133f96cc9`，生产提交 T=`a66a6863fa9d790d3299c9facc76405265ea3521`（其后仅测试与文档），最终文档提交 H 见推送后 `git log`。新增板级图片资源池（键=boardId+accessScope+attachmentId，同键在途合并、64 MiB/128 条目 LRU、租约与每消费者上限、300 ms 新鲜窗口、过期 verify 权限/内容版本、终态 401/403/404/409 阻塞墓碑与显式重试、dispose 中止在途/丢弃迟到结果）；封面/详情组件共享池化来源且每卡自有 Object URL；轻量缩略图调度器改从池取源、解码后恰好归还租约；后端默认 `/content` 仅对可内联位图追加 `X-QIO-Content-Version` 响应头，`?verify=1&expected=` 在相同授权/来源核对后返回 JSON 确认（无图片字节、no-store/nosniff），CORS 仅暴露该响应头。真实 Edge + 隔离真实后端 B/T 探针 25/25 样本有效（A/B/C 每版本 1 预热 + 3 正式，D 仅 T 一次）：A 8 卡同附件 B 8 次完整读取/19,433,408 B → T 1 次/2,429,176 B（−87.5%）；B 平移卸载再返回 B 新增 4 次完整读取（总 12 次）→ T 新增 0 次（总 8 次，另 4 次 verify 全 200）；C 两轮缩放往返 B 40 次/96,860,184 B → T 8 次/19,375,639 B（目标 ≤12、理想 8；另 24 次 verify 全 200），轻量层 8 张图片卡均有图像颜色证据、回 100% 后 8 张完整 DOM 卡恢复；D 详情打开/关闭/重开/恢复全程 0 次额外完整读取、4 次 verify 全 200、详情原图 1200×6000。全部样本 `metadataReads=0`、`failedRequests=0`、无额外板面写入、业务摘要与重置后一致。真实 Windows Tauri Release T（新 dist-T + 新后端 sidecar，隔离数据/WebView2/模型缓存）99 张混合卡验收通过：普通/平移返回/缩放/详情均 0 次额外完整读取，删除重复引用卡后另一引用仍正常，切换对话再进入后状态一致，0 页面错误，自有进程树清理干净；6 张关键截图与数据见[验收报告](performance/phase4a1.md)与[数据说明](performance/phase4a1-data/README.md)。定向测试全绿（Phase 4A1 四文件与既有回归清单见[回归摘要](performance/phase4a1-data/regression-summary.json)），`vue-tsc --noEmit` exit 0，后端定向 pytest 56 passed；独立复核见[independent-review.md](performance/phase4a1-data/independent-review.md)。未运行全量测试/CI、未做 60 分钟耐久、未构建 NSIS 安装包、未做真实模型调用；独立复核列出的 F1（终态阻塞后普通卡重试未清调度器 blocked）、F2（池化封面未透传每消费者 sizeLimitBytes）、F3（源引用版本哈希在 async 路由同步计算）作为后续项保留，未声称所有失效/重试路径已端到端验证。）
+
 ### P131 — 互动板视口裁剪、动态细节与大规模板面性能（2026-12-17）
 - **Status：** completed
 

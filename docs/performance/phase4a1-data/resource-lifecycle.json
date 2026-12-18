@@ -1,0 +1,168 @@
+{
+  "kind": "phase4a1-resource-lifecycle-light-check",
+  "generatedAt": "2026-12-19T02:35:00+08:00",
+  "scope": "E light lifecycle check: bounded unit/component/scheduler tests + real browser memory snapshots + real Tauri desktop delete/exit/reenter/cleanup. Not a 60-minute endurance or object-level heap attribution.",
+  "unitAndComponentEvidence": {
+    "poolTests": {
+      "file": "frontend/src/interactive/render/__tests__/phase4a1-image-resource-pool.test.ts",
+      "tests": 47,
+      "passed": true,
+      "covers": [
+        "8 consumers coalesce to 1 full read",
+        "budget 64MiB / maxEntries 128 LRU eviction with injected small limits",
+        "active referenced entries not evicted",
+        "reference counts and release idempotence",
+        "dispose aborts inflight and rejects late results",
+        "scope/board isolation",
+        "window invalidation events",
+        "verify concurrency/transient failure/unchanged=false changed event",
+        "blocked tombstones and retryAttachment",
+        "sizeLimitBytes per consumer"
+      ]
+    },
+    "componentSharingTests": {
+      "file": "frontend/src/components/interactive/__tests__/phase4a1-image-sharing.test.ts",
+      "tests": 15,
+      "passed": true,
+      "covers": [
+        "8 cards same attachment share 1 read and each own Object URL",
+        "detail reuses same full Blob with own URL",
+        "delete one card releases only its lease/URL",
+        "real pool integration"
+      ]
+    },
+    "componentLifecycleTests": {
+      "file": "frontend/src/components/interactive/__tests__/phase4a1-image-lifecycle.test.ts",
+      "tests": 25,
+      "passed": true,
+      "covers": [
+        "every cleanup path revokes URL and releases lease exactly once",
+        "unmount/retry/invalidation/relink/ratio/no-extra-save",
+        "legacy path unchanged"
+      ]
+    },
+    "schedulerIntegrationTests": {
+      "file": "frontend/src/interactive/render/__tests__/phase4a1-thumbnail-integration.test.ts",
+      "tests": 28,
+      "passed": true,
+      "covers": [
+        "acquireSource lease release exactly once on success/stale/cancel/decode-fail/oversize/invalid blob",
+        "invalidateAttachment/blocked/clearBlockedAttachment/refresh",
+        "real pool + scheduler integration",
+        "BoardCanvas/BoardCard source wiring"
+      ]
+    }
+  },
+  "realBrowserEvidence": {
+    "raw": "D:/qio-dev/QIO_Phase4A1_Acceptance/probe-final2/raw.json (local ignored)",
+    "memorySnapshots": {
+      "note": "CDP Runtime.getHeapUsage + Memory.getDOMCounters + blob: img src count; not object-level attribution; no forced GC",
+      "A": {
+        "jsHeapUsedBytesRange": [
+          13117108,
+          21098388
+        ],
+        "domNodes": 976,
+        "blobUrls": 8,
+        "imgEls": 8
+      },
+      "B": {
+        "jsHeapUsedBytesRange": [
+          12194596,
+          23857820
+        ],
+        "domNodesRange": [
+          1265,
+          2253
+        ],
+        "blobUrls": 8,
+        "imgEls": 20
+      },
+      "C": {
+        "jsHeapUsedBytesRange": [
+          12093740,
+          22473656
+        ],
+        "domNodesRange": [
+          1253,
+          2936
+        ],
+        "blobUrls": 8,
+        "imgEls": 20
+      },
+      "D": {
+        "jsHeapUsedBytes": 14579000,
+        "domNodes": 1177,
+        "blobUrls": 10,
+        "imgEls": 10
+      }
+    },
+    "boardState": "all 25 samples noExtraBoardWrite=true and sameBusinessStateAsReset=true",
+    "eviction": "not triggered in real browser: 8 distinct fixtures ~19.4MB (desktop 10 distinct ~19.7MB) below 64MiB budget; LRU/maxEntries/budget eviction verified by unit tests with injected small limits",
+    "cacheHitsDerivedFromNetwork": {
+      "A_T": "1 full read for 8 consumers (7 shared hits/joins)",
+      "B_T_return": "0 full reads + 4 verify for 4 remounted cards",
+      "C_T": "8 full reads total across two zoom round trips vs baseline 40; 24 verify confirmations"
+    }
+  },
+  "desktopEvidence": {
+    "summary": "desktop-summary.json",
+    "deleteDuplicateCard": {
+      "target": "hd01-b",
+      "targetDeleted": true,
+      "otherRefCard": "hd01-a",
+      "otherRefStillReady": true,
+      "seqBefore": 1,
+      "seqAfter": 2,
+      "fullContentReads": 0
+    },
+    "conversationRoundTrip": {
+      "leftBoard": true,
+      "returnedBoard": true,
+      "imagesReady": true,
+      "fullContentReadsOnReenter": 10,
+      "verifyReadsOnReenter": 0,
+      "stateSameBusinessAsAfterDelete": true,
+      "cardCount": 99,
+      "note": "fresh document/new pool after board unmount; re-reads 10 distinct attachments as expected for disposed pool"
+    },
+    "memorySnapshots": {
+      "normal": {
+        "jsHeapUsedBytes": 14013096,
+        "domNodes": 1344,
+        "blobCoverSrcs": 18,
+        "processTreeRssSum": 999862272,
+        "processTreePrivateSum": 1186729984
+      },
+      "lite": {
+        "jsHeapUsedBytes": 26427668,
+        "domNodes": 1388,
+        "blobCoverSrcs": 0,
+        "processTreeRssSum": 1120358400,
+        "processTreePrivateSum": 1276526592
+      },
+      "final": {
+        "jsHeapUsedBytes": 16948264,
+        "domNodes": 2481,
+        "blobCoverSrcs": 17,
+        "processTreeRssSum": 1381978112,
+        "processTreePrivateSum": 1534599168
+      },
+      "note": "process tree sums include QIO main + sidecar + WebView2; shared pages may be double counted; not app-exclusive"
+    },
+    "pageErrors": 0,
+    "cleanup": {
+      "rootPid": 37500,
+      "ownedPidsBeforeStop": 10,
+      "ownedPidsStillPresentAfterStop": [],
+      "clean": true
+    }
+  },
+  "limitations": [
+    "no 60-minute endurance",
+    "no object-level heap attribution",
+    "real-browser budget eviction not triggered",
+    "desktop process memory sums are not exclusive",
+    "F1/F2/F3 from independent review are tracked as remaining issues; terminal-block retry -> lite recovery not end-to-end verified"
+  ]
+}

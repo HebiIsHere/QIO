@@ -1,0 +1,462 @@
+{
+  "generatedAt": "2026-12-19T02:31:31.951+08:00",
+  "os": "Windows-11-10.0.26300-SP0",
+  "pythonProbe": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+  "node": "v24.11.1",
+  "browser": "Microsoft Edge Chromium headless 159.0.4402.55 (Playwright chromium.launch executable_path)",
+  "viewportCssPx": [
+    1656,
+    1026
+  ],
+  "dpr": 1,
+  "measuredBoardViewportCssPx": {
+    "width": 1600,
+    "height": 900,
+    "note": "actual .board-viewport rect measured in probe samples; window viewport configured 1656x1026"
+  },
+  "backend": "isolated real uvicorn backend from worktree backend/src, temp SQLite under local ignored out/backend-data; QIO_DEV_INSECURE=1 harness transport only (auth enforcement covered by backend tests + desktop real sidecar)",
+  "onboarding": "completed via isolated backend APIs with local synthetic fake provider; no real model/network used",
+  "fixtures": {
+    "imageWidth": 3200,
+    "imageHeight": 2400,
+    "images": [
+      {
+        "key": "img01",
+        "file": "photo-01.jpg",
+        "bytes": 2429176,
+        "sha256": "e341cd381d66a900cef5d6893d33830c7e1907226e3c73a8fe109e0956cc76c4"
+      },
+      {
+        "key": "img02",
+        "file": "photo-02.jpg",
+        "bytes": 2418499,
+        "sha256": "29fa99fae800afd52c0c1407141de07e457b8c1b91b5bbdc7853debb5562dc89"
+      },
+      {
+        "key": "img03",
+        "file": "photo-03.jpg",
+        "bytes": 2420619,
+        "sha256": "dbae07c796e2326ce0a47802e7182b43c68d0908daf24e01c1bcfd2560adfb78"
+      },
+      {
+        "key": "img04",
+        "file": "photo-04.jpg",
+        "bytes": 2415251,
+        "sha256": "ce7b8a5c06dfdb0c665bde8333a715533e58328fcc47c1980cf7b8f3c1ec32c3"
+      },
+      {
+        "key": "img05",
+        "file": "photo-05.jpg",
+        "bytes": 2408364,
+        "sha256": "5d42d6084c1a4284b4c3984ccb5237d869bbfb2db80ca153c3439ff76e050760"
+      },
+      {
+        "key": "img06",
+        "file": "photo-06.jpg",
+        "bytes": 2429849,
+        "sha256": "145fc3b05271e03831d1108c3a54f2399d265cdac39348d48857f30900ac8077"
+      },
+      {
+        "key": "img07",
+        "file": "photo-07.jpg",
+        "bytes": 2430558,
+        "sha256": "3084ab3ebf7cd268ebd092954b0ca46b053875e6f2b34e2e90b16f3f8f63d5c5"
+      },
+      {
+        "key": "img08",
+        "file": "photo-08.jpg",
+        "bytes": 2423323,
+        "sha256": "752fde0aeac779fd001ea047216d04adce7656647f1ad123b86d4e9ac931133b"
+      }
+    ],
+    "extras": [
+      {
+        "key": "portrait",
+        "file": "portrait.jpg",
+        "width": 2000,
+        "height": 3000,
+        "bytes": 339790,
+        "sha256": "ab1d71927df679795c4c5231ec2644f53a7b1a2300b6252a6730407ec7c6b5c4"
+      },
+      {
+        "key": "long",
+        "file": "long.png",
+        "width": 1200,
+        "height": 6000,
+        "bytes": 41531,
+        "sha256": "ba768fcaac14052f5a900e7f9f8c27feb4f8dde1aa96d95a5a267c1808e23573"
+      },
+      {
+        "key": "transparent",
+        "file": "transparent.png",
+        "width": 1800,
+        "height": 1200,
+        "bytes": 16021,
+        "sha256": "7b81ee10d5821c0cba8baf47557fb30378b651f0e70a96209efaceeb239b2263"
+      }
+    ]
+  },
+  "uploaded": {
+    "img01": {
+      "attachmentId": "att_ea21a7716ba7",
+      "name": "photo-01.jpg",
+      "size": 2429176,
+      "width": 3200,
+      "height": 2400
+    },
+    "img02": {
+      "attachmentId": "att_c37a719e0516",
+      "name": "photo-02.jpg",
+      "size": 2418499,
+      "width": 3200,
+      "height": 2400
+    },
+    "img03": {
+      "attachmentId": "att_7869ae7cffbe",
+      "name": "photo-03.jpg",
+      "size": 2420619,
+      "width": 3200,
+      "height": 2400
+    },
+    "img04": {
+      "attachmentId": "att_a36c8fcbde9b",
+      "name": "photo-04.jpg",
+      "size": 2415251,
+      "width": 3200,
+      "height": 2400
+    },
+    "img05": {
+      "attachmentId": "att_54b171f6facc",
+      "name": "photo-05.jpg",
+      "size": 2408364,
+      "width": 3200,
+      "height": 2400
+    },
+    "img06": {
+      "attachmentId": "att_06d66b396316",
+      "name": "photo-06.jpg",
+      "size": 2429849,
+      "width": 3200,
+      "height": 2400
+    },
+    "img07": {
+      "attachmentId": "att_ea6ad448ad31",
+      "name": "photo-07.jpg",
+      "size": 2430558,
+      "width": 3200,
+      "height": 2400
+    },
+    "img08": {
+      "attachmentId": "att_ed84cad068ad",
+      "name": "photo-08.jpg",
+      "size": 2423323,
+      "width": 3200,
+      "height": 2400
+    },
+    "portrait": {
+      "attachmentId": "att_bb595c684f2d",
+      "name": "portrait.jpg",
+      "size": 339790,
+      "width": 2000,
+      "height": 3000
+    },
+    "long": {
+      "attachmentId": "att_46f65355283a",
+      "name": "long.png",
+      "size": 41531,
+      "width": 1200,
+      "height": 6000
+    },
+    "transparent": {
+      "attachmentId": "att_30d2a0c1d6c3",
+      "name": "transparent.png",
+      "size": 16021,
+      "width": 1800,
+      "height": 1200
+    }
+  },
+  "attachmentInfo": {
+    "img01": {
+      "id": "att_ea21a7716ba7",
+      "name": "photo-01.jpg",
+      "size": 2429176,
+      "state": "ready",
+      "kind": "reference",
+      "sha256": "e341cd381d66a900cef5d6893d33830c7e1907226e3c73a8fe109e0956cc76c4",
+      "source_kind": "browser_upload",
+      "availability": {
+        "state": "ready",
+        "readable_by_tool": true,
+        "stored_present": false,
+        "source_present": true,
+        "source_changed": false,
+        "checked_at": "2026-12-18T18:11:06.173067+00:00",
+        "note": null,
+        "reference_state": "available",
+        "material_enabled": true
+      },
+      "file_id": "1346644849:e9281500000005000000000000000000"
+    },
+    "img02": {
+      "id": "att_c37a719e0516",
+      "name": "photo-02.jpg",
+      "size": 2418499,
+      "state": "ready",
+      "kind": "reference",
+      "sha256": "29fa99fae800afd52c0c1407141de07e457b8c1b91b5bbdc7853debb5562dc89",
+      "source_kind": "browser_upload",
+      "availability": {
+        "state": "ready",
+        "readable_by_tool": true,
+        "stored_present": false,
+        "source_present": true,
+        "source_changed": false,
+        "checked_at": "2026-12-18T18:11:06.228359+00:00",
+        "note": null,
+        "reference_state": "available",
+        "material_enabled": true
+      },
+      "file_id": "1346644849:eb281500000005000000000000000000"
+    },
+    "img03": {
+      "id": "att_7869ae7cffbe",
+      "name": "photo-03.jpg",
+      "size": 2420619,
+      "state": "ready",
+      "kind": "reference",
+      "sha256": "dbae07c796e2326ce0a47802e7182b43c68d0908daf24e01c1bcfd2560adfb78",
+      "source_kind": "browser_upload",
+      "availability": {
+        "state": "ready",
+        "readable_by_tool": true,
+        "stored_present": false,
+        "source_present": true,
+        "source_changed": false,
+        "checked_at": "2026-12-18T18:11:06.284138+00:00",
+        "note": null,
+        "reference_state": "available",
+        "material_enabled": true
+      },
+      "file_id": "1346644849:ea281500000006000000000000000000"
+    },
+    "img04": {
+      "id": "att_a36c8fcbde9b",
+      "name": "photo-04.jpg",
+      "size": 2415251,
+      "state": "ready",
+      "kind": "reference",
+      "sha256": "ce7b8a5c06dfdb0c665bde8333a715533e58328fcc47c1980cf7b8f3c1ec32c3",
+      "source_kind": "browser_upload",
+      "availability": {
+        "state": "ready",
+        "readable_by_tool": true,
+        "stored_present": false,
+        "source_present": true,
+        "source_changed": false,
+        "checked_at": "2026-12-18T18:11:06.340408+00:00",
+        "note": null,
+        "reference_state": "available",
+        "material_enabled": true
+      },
+      "file_id": "1346644849:ec281500000006000000000000000000"
+    },
+    "img05": {
+      "id": "att_54b171f6facc",
+      "name": "photo-05.jpg",
+      "size": 2408364,
+      "state": "ready",
+      "kind": "reference",
+      "sha256": "5d42d6084c1a4284b4c3984ccb5237d869bbfb2db80ca153c3439ff76e050760",
+      "source_kind": "browser_upload",
+      "availability": {
+        "state": "ready",
+        "readable_by_tool": true,
+        "stored_present": false,
+        "source_present": true,
+        "source_changed": false,
+        "checked_at": "2026-12-18T18:11:06.394135+00:00",
+        "note": null,
+        "reference_state": "available",
+        "material_enabled": true
+      },
+      "file_id": "1346644849:ed281500000006000000000000000000"
+    },
+    "img06": {
+      "id": "att_06d66b396316",
+      "name": "photo-06.jpg",
+      "size": 2429849,
+      "state": "ready",
+      "kind": "reference",
+      "sha256": "145fc3b05271e03831d1108c3a54f2399d265cdac39348d48857f30900ac8077",
+      "source_kind": "browser_upload",
+      "availability": {
+        "state": "ready",
+        "readable_by_tool": true,
+        "stored_present": false,
+        "source_present": true,
+        "source_changed": false,
+        "checked_at": "2026-12-18T18:11:06.447764+00:00",
+        "note": null,
+        "reference_state": "available",
+        "material_enabled": true
+      },
+      "file_id": "1346644849:ee281500000006000000000000000000"
+    },
+    "img07": {
+      "id": "att_ea6ad448ad31",
+      "name": "photo-07.jpg",
+      "size": 2430558,
+      "state": "ready",
+      "kind": "reference",
+      "sha256": "3084ab3ebf7cd268ebd092954b0ca46b053875e6f2b34e2e90b16f3f8f63d5c5",
+      "source_kind": "browser_upload",
+      "availability": {
+        "state": "ready",
+        "readable_by_tool": true,
+        "stored_present": false,
+        "source_present": true,
+        "source_changed": false,
+        "checked_at": "2026-12-18T18:11:06.504510+00:00",
+        "note": null,
+        "reference_state": "available",
+        "material_enabled": true
+      },
+      "file_id": "1346644849:ef281500000006000000000000000000"
+    },
+    "img08": {
+      "id": "att_ed84cad068ad",
+      "name": "photo-08.jpg",
+      "size": 2423323,
+      "state": "ready",
+      "kind": "reference",
+      "sha256": "752fde0aeac779fd001ea047216d04adce7656647f1ad123b86d4e9ac931133b",
+      "source_kind": "browser_upload",
+      "availability": {
+        "state": "ready",
+        "readable_by_tool": true,
+        "stored_present": false,
+        "source_present": true,
+        "source_changed": false,
+        "checked_at": "2026-12-18T18:11:06.558452+00:00",
+        "note": null,
+        "reference_state": "available",
+        "material_enabled": true
+      },
+      "file_id": "1346644849:f0281500000006000000000000000000"
+    },
+    "portrait": {
+      "id": "att_bb595c684f2d",
+      "name": "portrait.jpg",
+      "size": 339790,
+      "state": "ready",
+      "kind": "reference",
+      "sha256": "ab1d71927df679795c4c5231ec2644f53a7b1a2300b6252a6730407ec7c6b5c4",
+      "source_kind": "browser_upload",
+      "availability": {
+        "state": "ready",
+        "readable_by_tool": true,
+        "stored_present": false,
+        "source_present": true,
+        "source_changed": false,
+        "checked_at": "2026-12-18T18:11:06.610503+00:00",
+        "note": null,
+        "reference_state": "available",
+        "material_enabled": true
+      },
+      "file_id": "1346644849:f1281500000006000000000000000000"
+    },
+    "long": {
+      "id": "att_46f65355283a",
+      "name": "long.png",
+      "size": 41531,
+      "state": "ready",
+      "kind": "reference",
+      "sha256": "ba768fcaac14052f5a900e7f9f8c27feb4f8dde1aa96d95a5a267c1808e23573",
+      "source_kind": "browser_upload",
+      "availability": {
+        "state": "ready",
+        "readable_by_tool": true,
+        "stored_present": false,
+        "source_present": true,
+        "source_changed": false,
+        "checked_at": "2026-12-18T18:11:06.665440+00:00",
+        "note": null,
+        "reference_state": "available",
+        "material_enabled": true
+      },
+      "file_id": "1346644849:f2281500000006000000000000000000"
+    },
+    "transparent": {
+      "id": "att_30d2a0c1d6c3",
+      "name": "transparent.png",
+      "size": 16021,
+      "state": "ready",
+      "kind": "reference",
+      "sha256": "7b81ee10d5821c0cba8baf47557fb30378b651f0e70a96209efaceeb239b2263",
+      "source_kind": "browser_upload",
+      "availability": {
+        "state": "ready",
+        "readable_by_tool": true,
+        "stored_present": false,
+        "source_present": true,
+        "source_changed": false,
+        "checked_at": "2026-12-18T18:11:06.726153+00:00",
+        "note": null,
+        "reference_state": "available",
+        "material_enabled": true
+      },
+      "file_id": "1346644849:f3281500000006000000000000000000"
+    }
+  },
+  "sampleOrder": {
+    "A": [
+      "B warm",
+      "T warm",
+      "B1",
+      "T1",
+      "T2",
+      "B2",
+      "B3",
+      "T3"
+    ],
+    "B": [
+      "B warm",
+      "T warm",
+      "B1",
+      "T1",
+      "T2",
+      "B2",
+      "B3",
+      "T3"
+    ],
+    "C": [
+      "B warm",
+      "T warm",
+      "B1",
+      "T1",
+      "T2",
+      "B2",
+      "B3",
+      "T3"
+    ],
+    "D": [
+      "T once"
+    ]
+  },
+  "resetRule": "each sample starts with fresh document navigation about:blank -> app URL in the same persistent browser/context (new JS realm clears module-scope pool); no refresh/restart/context recreation inside a sample; backend board state reset via PUT before each sample",
+  "timingDefinitions": {
+    "openToReadyMs": "real click on interactive mode entry -> all expected visible image cards mounted with decoded blob <img> (naturalWidth>0) + 2 rAF",
+    "returnImagesReadyMs": "start of return pan gesture -> all 8 image cards decoded again + 2 rAF",
+    "zoomOutLiteReadyMs": "first wheel event -> all 8 image cards painted with image color evidence in lite canvas (bounded wait)",
+    "zoomReturnReadyMs": "first wheel event of final zoom-in -> all 8 full DOM image cards decoded + 2 rAF",
+    "detailReadyMs": "real click on fallback eye -> detail host img decoded (naturalWidth=1200, naturalHeight=6000)"
+  },
+  "networkCounting": "Playwright page response/requestfailed events on isolated backend port; independent of app counters; verify=1 counted separately; metadata GET /api/attachments/{id} counted separately; cancelled = requestfailed with abort/cancel; failed = other requestfailed or >=400 on attachment endpoints",
+  "limitations": [
+    "short real-browser probe only; no endurance/60min run",
+    "memory snapshot is CDP JS heap + DOM counters + blob URL count, not object-level attribution",
+    "probe transport uses QIO_DEV_INSECURE=1 harness; real auth enforcement verified by backend tests and desktop real sidecar",
+    "B baseline dist is frozen Phase3B accepted dist (429 files, 20,114,318 bytes) served against the same isolated backend as T; B ignores additive version header/verify endpoint",
+    "D is T-only correctness run; B detail behavior is covered by component tests and baseline code inspection"
+  ]
+}

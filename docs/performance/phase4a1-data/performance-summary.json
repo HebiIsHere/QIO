@@ -1,0 +1,469 @@
+{
+  "generatedAt": "2026-12-19T02:31:31.950+08:00",
+  "kind": "phase4a1-bt-summary",
+  "n": {
+    "A": {
+      "B": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      },
+      "T": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      }
+    },
+    "B": {
+      "B": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      },
+      "T": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      }
+    },
+    "C": {
+      "B": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      },
+      "T": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      }
+    }
+  },
+  "medians": {
+    "A": {
+      "B": {
+        "fullContentReads": 8,
+        "contentBytes": 19433408,
+        "verifyReads": 0,
+        "metadataReads": 0,
+        "cancelledRequests": 1,
+        "failedRequests": 0,
+        "openToReadyMs": 6443.21,
+        "navToReadyMs": 7361.81,
+        "mounted": 8,
+        "imagesOk": 1,
+        "noExtraBoardWrite": 1,
+        "sameBusinessStateAsReset": 1
+      },
+      "T": {
+        "fullContentReads": 1,
+        "contentBytes": 2429176,
+        "verifyReads": 0,
+        "metadataReads": 0,
+        "cancelledRequests": 1,
+        "failedRequests": 0,
+        "openToReadyMs": 2614.16,
+        "navToReadyMs": 3538.51,
+        "mounted": 8,
+        "imagesOk": 1,
+        "noExtraBoardWrite": 1,
+        "sameBusinessStateAsReset": 1
+      }
+    },
+    "B": {
+      "B": {
+        "fullContentReads": 12,
+        "contentBytes": 29059184,
+        "verifyReads": 0,
+        "metadataReads": 0,
+        "cancelledRequests": 1,
+        "failedRequests": 0,
+        "extraFullContentReadsAfterReturn": 4,
+        "returnFullContentReads": 4,
+        "returnVerifyReads": 0,
+        "returnContentBytes": 9683545,
+        "openToReadyMs": 6437.13,
+        "returnImagesReadyMs": 2622.18,
+        "returnImagesReadyFromInputEndMs": 1614.01,
+        "row1Unmounted": 1,
+        "row2StillMounted": 1,
+        "noExtraBoardWrite": 1,
+        "sameBusinessStateAsReset": 1
+      },
+      "T": {
+        "fullContentReads": 8,
+        "contentBytes": 19375639,
+        "verifyReads": 4,
+        "metadataReads": 0,
+        "cancelledRequests": 1,
+        "failedRequests": 0,
+        "extraFullContentReadsAfterReturn": 0,
+        "returnFullContentReads": 0,
+        "returnVerifyReads": 4,
+        "returnContentBytes": 0,
+        "openToReadyMs": 6630.36,
+        "returnImagesReadyMs": 1006.24,
+        "returnImagesReadyFromInputEndMs": 20.28,
+        "row1Unmounted": 1,
+        "row2StillMounted": 1,
+        "noExtraBoardWrite": 1,
+        "sameBusinessStateAsReset": 1
+      }
+    },
+    "C": {
+      "B": {
+        "fullContentReads": 40,
+        "contentBytes": 96860184,
+        "verifyReads": 0,
+        "metadataReads": 0,
+        "cancelledRequests": 3,
+        "failedRequests": 0,
+        "openToReadyMs": 6477.29,
+        "zoomOut1LiteReadyMs": 5377.69,
+        "zoomIn1ImagesReadyMs": 5685.25,
+        "zoomOut2LiteReadyMs": 475.93,
+        "zoomReturnReadyMs": 5810.0,
+        "finalImagesReady": 1,
+        "noExtraBoardWrite": 1,
+        "sameBusinessStateAsReset": 1
+      },
+      "T": {
+        "fullContentReads": 8,
+        "contentBytes": 19375639,
+        "verifyReads": 24,
+        "metadataReads": 0,
+        "cancelledRequests": 1,
+        "failedRequests": 0,
+        "openToReadyMs": 6609.32,
+        "zoomOut1LiteReadyMs": 1347.25,
+        "zoomIn1ImagesReadyMs": 657.0,
+        "zoomOut2LiteReadyMs": 423.18,
+        "zoomReturnReadyMs": 601.82,
+        "finalImagesReady": 1,
+        "noExtraBoardWrite": 1,
+        "sameBusinessStateAsReset": 1
+      }
+    }
+  },
+  "comparison": {
+    "A": {
+      "fullContentReads": {
+        "B": 8,
+        "T": 1,
+        "delta": -7
+      },
+      "contentBytes": {
+        "B": 19433408,
+        "T": 2429176,
+        "reductionPct": -87.5
+      },
+      "openToReadyMs": {
+        "B": 6443.21,
+        "T": 2614.16,
+        "deltaPct": -59.43
+      }
+    },
+    "B": {
+      "fullContentReads": {
+        "B": 12,
+        "T": 8
+      },
+      "extraFullContentReadsAfterReturn": {
+        "B": 4,
+        "T": 0
+      },
+      "returnVerifyReads": {
+        "B": 0,
+        "T": 4
+      },
+      "returnImagesReadyMs": {
+        "B": 2622.18,
+        "T": 1006.24,
+        "deltaPct": -61.63
+      },
+      "contentBytes": {
+        "B": 29059184,
+        "T": 19375639,
+        "reductionPct": -33.32
+      }
+    },
+    "C": {
+      "fullContentReads": {
+        "B": 40,
+        "T": 8,
+        "targetTMax": 12,
+        "idealT": 8
+      },
+      "contentBytes": {
+        "B": 96860184,
+        "T": 19375639,
+        "reductionPct": -80.0
+      },
+      "verifyReads": {
+        "B": 0,
+        "T": 24
+      },
+      "zoomReturnReadyMs": {
+        "B": 5810.0,
+        "T": 601.82,
+        "deltaPct": -89.64
+      }
+    }
+  },
+  "acceptance": {
+    "A_shared8_oneRead": true,
+    "A_bytesReductionPct": -87.5,
+    "A_bytesReductionAtLeast80": true,
+    "B_panReturnZeroExtraFullReads": true,
+    "B_panReturnVerifyReads": 4,
+    "C_twoZoomRoundTripsTotalFullReadsT": 8,
+    "C_targetAtMost12": true,
+    "C_ideal8": true,
+    "D_detailNoExtraFullReads": true,
+    "allFormalValid": true,
+    "allSamplesValid": true
+  },
+  "D": {
+    "B": [],
+    "T": [
+      {
+        "orderIndex": -1,
+        "scenario": "D",
+        "version": "T",
+        "warmup": false,
+        "round": 0,
+        "valid": true,
+        "invalidReasons": [],
+        "errors": [],
+        "startedAt": "2026-12-19T02:16:32.783+08:00",
+        "finishedAt": "2026-12-19T02:16:39.395+08:00",
+        "timings": {
+          "allVisibleImagesReadyMs": 3053.33,
+          "detailReadyMs1": 150.91,
+          "detailReadyMs2": 116.71
+        },
+        "network": {
+          "fullContentReads": 3,
+          "contentBytes": 2810497,
+          "content200Statuses": [
+            200
+          ],
+          "contentPaths": [
+            "/api/attachments/att_ea21a7716ba7/content",
+            "/api/attachments/att_46f65355283a/content",
+            "/api/attachments/att_bb595c684f2d/content"
+          ],
+          "verifyReads": 4,
+          "verifyStatuses": [
+            200
+          ],
+          "metadataReads": 0,
+          "cancelledRequests": 1,
+          "failedRequests": 0,
+          "eventsInWindow": 7,
+          "contentVersionsObserved": [
+            "2c1dbe09b69453d3b62df1cd3080a95f01ec7a7212ccbd5afede246527a76de7",
+            "79f01ce9478e82e791f146df33d187ab47e6505468c3365b7feaa569fa8fd0c0",
+            "d731728145d0454f43b1b42f2b9e535c45ec1f234436820850b674ae8a6b4200"
+          ]
+        },
+        "boardState": {
+          "seq": 25,
+          "digestSha256": "a5d58a6f0ce40c51629ecd22a64f8f2e237d03d67c7579d004377a854df4a773",
+          "counts": {
+            "cards": 10,
+            "groups": 0,
+            "links": 0
+          },
+          "afterResetSeq": 25,
+          "noExtraBoardWrite": true,
+          "sameBusinessStateAsReset": true
+        },
+        "memory": {
+          "phase": "D-final",
+          "jsHeapUsedBytes": 14579000,
+          "jsHeapTotalBytes": 48144384,
+          "domCounters": {
+            "documents": 3,
+            "nodes": 1177,
+            "jsEventListeners": 946
+          },
+          "blobUrls": 10,
+          "imgEls": 10,
+          "cdp": {
+            "Timestamp": 132109.613535,
+            "AudioHandlers": 0,
+            "AudioWorkletProcessors": 0,
+            "Documents": 3,
+            "Frames": 2,
+            "JSEventListeners": 946,
+            "LayoutObjects": 586,
+            "MediaKeySessions": 0,
+            "MediaKeys": 0,
+            "Nodes": 1177,
+            "Resources": 481,
+            "ContextLifecycleStateObservers": 27,
+            "V8PerContextDatas": 2,
+            "WorkerGlobalScopes": 0,
+            "UACSSResources": 0,
+            "RTCPeerConnections": 0,
+            "ResourceFetchers": 3,
+            "AdSubframes": 0,
+            "DetachedScriptStates": 0,
+            "ArrayBufferContents": 36,
+            "LayoutCount": 1513,
+            "RecalcStyleCount": 5363,
+            "LayoutDuration": 0.594662,
+            "RecalcStyleDuration": 2.672243,
+            "DevToolsCommandDuration": 3.665523,
+            "ScriptDuration": 3.200888,
+            "V8CompileDuration": 0,
+            "TaskDuration": 32.159993,
+            "TaskOtherDuration": 22.026677,
+            "ThreadTime": 31.789182,
+            "ProcessTime": 66.4524,
+            "JSHeapUsedSize": 14579024,
+            "JSHeapTotalSize": 48144384,
+            "FirstMeaningfulPaint": 0,
+            "DomContentLoaded": 132103.751849,
+            "NavigationStart": 132103.43186
+          }
+        },
+        "initial": {
+          "openToReadyMs": 3053.33,
+          "imagesOk": true,
+          "network": {
+            "fullContentReads": 3,
+            "contentBytes": 2810497,
+            "content200Statuses": [
+              200
+            ],
+            "contentPaths": [
+              "/api/attachments/att_ea21a7716ba7/content",
+              "/api/attachments/att_46f65355283a/content",
+              "/api/attachments/att_bb595c684f2d/content"
+            ],
+            "verifyReads": 0,
+            "verifyStatuses": [],
+            "metadataReads": 0,
+            "cancelledRequests": 1,
+            "failedRequests": 0,
+            "eventsInWindow": 3,
+            "contentVersionsObserved": [
+              "2c1dbe09b69453d3b62df1cd3080a95f01ec7a7212ccbd5afede246527a76de7",
+              "79f01ce9478e82e791f146df33d187ab47e6505468c3365b7feaa569fa8fd0c0",
+              "d731728145d0454f43b1b42f2b9e535c45ec1f234436820850b674ae8a6b4200"
+            ]
+          }
+        },
+        "detailOpen1": {
+          "detail": {
+            "open": true,
+            "ready": true,
+            "src": "blob:http://127.0.0.1:60753/2497ebef-f0e7-4ff8-b95b-684d5f192b19",
+            "naturalWidth": 1200,
+            "naturalHeight": 6000,
+            "state": "ready",
+            "shape": "1200×6000 像素（原比例）"
+          },
+          "readyMsFromClick": 150.91,
+          "closed": null,
+          "coverImagesReady": null,
+          "network": {
+            "fullContentReads": 0,
+            "contentBytes": 0,
+            "content200Statuses": [],
+            "contentPaths": [],
+            "verifyReads": 1,
+            "verifyStatuses": [
+              200
+            ],
+            "metadataReads": 0,
+            "cancelledRequests": 0,
+            "failedRequests": 0,
+            "eventsInWindow": 1,
+            "contentVersionsObserved": []
+          }
+        },
+        "detailClose": {
+          "detail": null,
+          "readyMsFromClick": null,
+          "closed": true,
+          "coverImagesReady": true,
+          "network": {
+            "fullContentReads": 0,
+            "contentBytes": 0,
+            "content200Statuses": [],
+            "contentPaths": [],
+            "verifyReads": 1,
+            "verifyStatuses": [
+              200
+            ],
+            "metadataReads": 0,
+            "cancelledRequests": 0,
+            "failedRequests": 0,
+            "eventsInWindow": 1,
+            "contentVersionsObserved": []
+          }
+        },
+        "detailOpen2": {
+          "detail": {
+            "open": true,
+            "ready": true,
+            "src": "blob:http://127.0.0.1:60753/94164faa-3ec7-4d84-a582-89d670d0b514",
+            "naturalWidth": 1200,
+            "naturalHeight": 6000,
+            "state": "ready",
+            "shape": "1200×6000 像素（原比例）"
+          },
+          "readyMsFromClick": 116.71,
+          "closed": null,
+          "coverImagesReady": null,
+          "network": {
+            "fullContentReads": 0,
+            "contentBytes": 0,
+            "content200Statuses": [],
+            "contentPaths": [],
+            "verifyReads": 2,
+            "verifyStatuses": [
+              200
+            ],
+            "metadataReads": 0,
+            "cancelledRequests": 0,
+            "failedRequests": 0,
+            "eventsInWindow": 2,
+            "contentVersionsObserved": []
+          }
+        },
+        "restore": {
+          "detail": null,
+          "readyMsFromClick": null,
+          "closed": true,
+          "coverImagesReady": true,
+          "network": {
+            "fullContentReads": 0,
+            "contentBytes": 0,
+            "content200Statuses": [],
+            "contentPaths": [],
+            "verifyReads": 1,
+            "verifyStatuses": [
+              200
+            ],
+            "metadataReads": 0,
+            "cancelledRequests": 0,
+            "failedRequests": 0,
+            "eventsInWindow": 1,
+            "contentVersionsObserved": []
+          }
+        }
+      }
+    ]
+  },
+  "notes": []
+}
