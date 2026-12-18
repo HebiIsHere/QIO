@@ -1,0 +1,268 @@
+{
+  "label": "T_0efb1a67",
+  "python": "3.11.16",
+  "platform": "win32",
+  "scenarios": [
+    {
+      "scenario": "get-single",
+      "size_bytes": 8388608,
+      "slow_ms": 150.0,
+      "probe_ms": 7285.56,
+      "probe_status": 200,
+      "probe_has_version": true,
+      "window_ms": 8069.8,
+      "probe_health": {
+        "count": 17,
+        "failures": 0,
+        "min_ms": 388.316,
+        "median_ms": 462.994,
+        "p95_ms": 539.01,
+        "max_ms": 563.3
+      },
+      "digest_calls": 1,
+      "digest_peak_active": 1,
+      "digest_threads": {
+        "qio-image-digest_0": 1
+      },
+      "digest_elapsed_ms": [
+        176.266
+      ],
+      "slow_injected_ms": 150.0,
+      "status_counts": {
+        "200": 1
+      },
+      "response_bytes_total": 8388608,
+      "get_version_headers": 1,
+      "get_bytes_correct": true,
+      "release_before_digest": true,
+      "digest_on_server_loop_thread": 0
+    },
+    {
+      "scenario": "verify-burst",
+      "size_bytes": 8388608,
+      "slow_ms": 150.0,
+      "probe_ms": 7598.73,
+      "probe_status": 200,
+      "probe_has_version": true,
+      "window_ms": 2301.89,
+      "probe_health": {
+        "count": 4,
+        "failures": 0,
+        "min_ms": 527.694,
+        "median_ms": 674.057,
+        "p95_ms": 829.631,
+        "max_ms": 829.631
+      },
+      "digest_calls": 12,
+      "digest_peak_active": 2,
+      "digest_threads": {
+        "qio-image-digest_0": 6,
+        "qio-image-digest_1": 6
+      },
+      "digest_elapsed_ms": [
+        160.457,
+        173.565,
+        182.777,
+        165.963,
+        162.12,
+        162.593,
+        183.274,
+        194.473,
+        175.611,
+        165.719,
+        162.573,
+        156.937
+      ],
+      "slow_injected_ms": 150.0,
+      "status_counts": {
+        "200": 12
+      },
+      "response_bytes_total": 1356,
+      "verify_unchanged_true": 12,
+      "verify_unchanged_false": 0,
+      "verify_empty_version": 0,
+      "verify_with_version": 12,
+      "unchanged_claimed_without_version": 0,
+      "verify_body_contains_raw_image": false,
+      "release_before_digest": true,
+      "digest_on_server_loop_thread": 0
+    },
+    {
+      "scenario": "get-burst",
+      "size_bytes": 8388608,
+      "slow_ms": 150.0,
+      "probe_ms": 7218.02,
+      "probe_status": 200,
+      "probe_has_version": true,
+      "window_ms": 10080.03,
+      "probe_health": {
+        "count": 18,
+        "failures": 0,
+        "min_ms": 438.803,
+        "median_ms": 593.998,
+        "p95_ms": 671.689,
+        "max_ms": 828.842
+      },
+      "digest_calls": 10,
+      "digest_peak_active": 2,
+      "digest_threads": {
+        "qio-image-digest_0": 5,
+        "qio-image-digest_1": 5
+      },
+      "digest_elapsed_ms": [
+        208.42,
+        256.85,
+        188.029,
+        188.004,
+        242.866,
+        239.945,
+        174.187,
+        226.3,
+        202.691,
+        302.261
+      ],
+      "slow_injected_ms": 150.0,
+      "status_counts": {
+        "200": 12
+      },
+      "response_bytes_total": 100663296,
+      "get_version_headers": 10,
+      "get_bytes_correct": true,
+      "release_before_digest": true,
+      "digest_on_server_loop_thread": 0
+    },
+    {
+      "scenario": "get-single",
+      "size_bytes": 33554432,
+      "slow_ms": 150.0,
+      "probe_ms": 27570.55,
+      "probe_status": 200,
+      "probe_has_version": true,
+      "window_ms": 31168.76,
+      "probe_health": {
+        "count": 59,
+        "failures": 0,
+        "min_ms": 399.25,
+        "median_ms": 508.172,
+        "p95_ms": 618.678,
+        "max_ms": 658.372
+      },
+      "digest_calls": 1,
+      "digest_peak_active": 1,
+      "digest_threads": {
+        "qio-image-digest_0": 1
+      },
+      "digest_elapsed_ms": [
+        393.346
+      ],
+      "slow_injected_ms": 150.0,
+      "status_counts": {
+        "200": 1
+      },
+      "response_bytes_total": 33554432,
+      "get_version_headers": 1,
+      "get_bytes_correct": true,
+      "release_before_digest": true,
+      "digest_on_server_loop_thread": 0
+    },
+    {
+      "scenario": "verify-burst",
+      "size_bytes": 33554432,
+      "slow_ms": 150.0,
+      "probe_ms": 27759.04,
+      "probe_status": 200,
+      "probe_has_version": true,
+      "window_ms": 2350.05,
+      "probe_health": {
+        "count": 4,
+        "failures": 0,
+        "min_ms": 441.097,
+        "median_ms": 690.983,
+        "p95_ms": 842.414,
+        "max_ms": 842.414
+      },
+      "digest_calls": 10,
+      "digest_peak_active": 2,
+      "digest_threads": {
+        "qio-image-digest_0": 5,
+        "qio-image-digest_1": 5
+      },
+      "digest_elapsed_ms": [
+        215.435,
+        233.132,
+        195.519,
+        221.317,
+        197.983,
+        249.222,
+        208.092,
+        211.717,
+        214.576,
+        197.363
+      ],
+      "slow_injected_ms": 150.0,
+      "status_counts": {
+        "200": 12
+      },
+      "response_bytes_total": 1230,
+      "verify_unchanged_true": 10,
+      "verify_unchanged_false": 2,
+      "verify_empty_version": 2,
+      "verify_with_version": 10,
+      "unchanged_claimed_without_version": 0,
+      "verify_body_contains_raw_image": false,
+      "release_before_digest": true,
+      "digest_on_server_loop_thread": 0
+    },
+    {
+      "scenario": "get-burst",
+      "size_bytes": 33554432,
+      "slow_ms": 150.0,
+      "probe_ms": 27590.25,
+      "probe_status": 200,
+      "probe_has_version": true,
+      "window_ms": 43396.4,
+      "probe_health": {
+        "count": 57,
+        "failures": 0,
+        "min_ms": 422.074,
+        "median_ms": 575.253,
+        "p95_ms": 1239.872,
+        "max_ms": 3165.174
+      },
+      "digest_calls": 10,
+      "digest_peak_active": 2,
+      "digest_threads": {
+        "qio-image-digest_1": 5,
+        "qio-image-digest_0": 5
+      },
+      "digest_elapsed_ms": [
+        446.697,
+        477.412,
+        339.102,
+        648.751,
+        541.129,
+        398.87,
+        435.901,
+        404.414,
+        521.054,
+        608.08
+      ],
+      "slow_injected_ms": 150.0,
+      "status_counts": {
+        "200": 12
+      },
+      "response_bytes_total": 402653184,
+      "get_version_headers": 10,
+      "get_bytes_correct": true,
+      "release_before_digest": true,
+      "digest_on_server_loop_thread": 0
+    }
+  ],
+  "errors": [],
+  "server": {
+    "loop_thread_name": "qio-bench-uvicorn",
+    "loop_thread_ident": 49892,
+    "lifespan": true
+  },
+  "peak_rss": {}
+}

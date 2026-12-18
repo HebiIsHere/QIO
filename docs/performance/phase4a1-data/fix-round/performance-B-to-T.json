@@ -1,0 +1,265 @@
+{
+  "kind": "phase4a1-fix-real-browser-performance",
+  "generatedAt": "2026-12-19T07:10:07+08:00",
+  "baseline": "B",
+  "candidate": "T",
+  "note": "B→T 前端网络/体验复核；B 与 T 共用本轮 T 后端，不能作为完整后端性能对比。后端 R3 对比见版本匹配的 backend-benchmark-S/T.json。",
+  "rawSha256": "0ce09a4f267e5eb439f171dd1736adbf4ae911a89f06efec10f8e26e69e0c866",
+  "rawSampleCount": 25,
+  "validSampleCount": 25,
+  "errors": [],
+  "buildIdentities": {
+    "B": {
+      "distTreeSha256": "015b13e3fd3f45052b8cf1d7f26aef7b71eda7881a00fef3ab155ffa4dd22f1a",
+      "distFileCount": 429,
+      "distBytes": 20114318
+    },
+    "T": {
+      "distTreeSha256": "f18dc0edd2367724130e024b5a630e5ddd4c8450ec9550898b58854b3788f6d5",
+      "distFileCount": 429,
+      "distBytes": 20153136
+    },
+    "staticPortB": 62793,
+    "staticPortT": 62794
+  },
+  "backendSrc": "D:\\DeepSeek harness\\qio-p4a1-fix\\backend\\src",
+  "viewport": [
+    1656,
+    1026
+  ],
+  "dpr": 1,
+  "samples": {
+    "A": {
+      "B": [
+        {
+          "round": 1,
+          "fullContentReads": 8,
+          "contentBytes": 19433408,
+          "verifyReads": 0,
+          "readyMs": 10762.97,
+          "imagesOk": true
+        },
+        {
+          "round": 2,
+          "fullContentReads": 8,
+          "contentBytes": 19433408,
+          "verifyReads": 0,
+          "readyMs": 4322.98,
+          "imagesOk": true
+        },
+        {
+          "round": 3,
+          "fullContentReads": 8,
+          "contentBytes": 19433408,
+          "verifyReads": 0,
+          "readyMs": 8008.73,
+          "imagesOk": true
+        }
+      ],
+      "T": [
+        {
+          "round": 1,
+          "fullContentReads": 1,
+          "contentBytes": 2429176,
+          "verifyReads": 0,
+          "readyMs": 4538.95,
+          "imagesOk": true
+        },
+        {
+          "round": 2,
+          "fullContentReads": 1,
+          "contentBytes": 2429176,
+          "verifyReads": 0,
+          "readyMs": 3580.26,
+          "imagesOk": true
+        },
+        {
+          "round": 3,
+          "fullContentReads": 1,
+          "contentBytes": 2429176,
+          "verifyReads": 0,
+          "readyMs": 4493.29,
+          "imagesOk": true
+        }
+      ]
+    },
+    "B": {
+      "B": [
+        {
+          "round": 1,
+          "fullContentReads": 12,
+          "contentBytes": 29059184,
+          "verifyReads": 0,
+          "returnReadyMs": 4162.88,
+          "extraFullContentReadsAfterReturn": 4
+        },
+        {
+          "round": 2,
+          "fullContentReads": 12,
+          "contentBytes": 29059184,
+          "verifyReads": 0,
+          "returnReadyMs": 979.23,
+          "extraFullContentReadsAfterReturn": 4
+        },
+        {
+          "round": 3,
+          "fullContentReads": 12,
+          "contentBytes": 29059184,
+          "verifyReads": 0,
+          "returnReadyMs": 1179.83,
+          "extraFullContentReadsAfterReturn": 4
+        }
+      ],
+      "T": [
+        {
+          "round": 1,
+          "fullContentReads": 8,
+          "contentBytes": 19375639,
+          "verifyReads": 4,
+          "returnReadyMs": 1048.71,
+          "extraFullContentReadsAfterReturn": 0
+        },
+        {
+          "round": 2,
+          "fullContentReads": 8,
+          "contentBytes": 19375639,
+          "verifyReads": 4,
+          "returnReadyMs": 1474.1,
+          "extraFullContentReadsAfterReturn": 0
+        },
+        {
+          "round": 3,
+          "fullContentReads": 8,
+          "contentBytes": 19375639,
+          "verifyReads": 4,
+          "returnReadyMs": 1561.04,
+          "extraFullContentReadsAfterReturn": 0
+        }
+      ]
+    },
+    "C": {
+      "B": [
+        {
+          "round": 1,
+          "cumulativeFullContentReads": 42,
+          "cumulativeContentBytes": 101716408,
+          "verifyReads": 0,
+          "zoomReturnReadyMs": 6737.29,
+          "finalImagesReady": true
+        },
+        {
+          "round": 2,
+          "cumulativeFullContentReads": 40,
+          "cumulativeContentBytes": 96878195,
+          "verifyReads": 0,
+          "zoomReturnReadyMs": 5159.61,
+          "finalImagesReady": true
+        },
+        {
+          "round": 3,
+          "cumulativeFullContentReads": 41,
+          "cumulativeContentBytes": 99301518,
+          "verifyReads": 0,
+          "zoomReturnReadyMs": 4941.86,
+          "finalImagesReady": true
+        }
+      ],
+      "T": [
+        {
+          "round": 1,
+          "cumulativeFullContentReads": 8,
+          "cumulativeContentBytes": 19375639,
+          "verifyReads": 25,
+          "zoomReturnReadyMs": 972.43,
+          "finalImagesReady": true
+        },
+        {
+          "round": 2,
+          "cumulativeFullContentReads": 8,
+          "cumulativeContentBytes": 19375639,
+          "verifyReads": 24,
+          "zoomReturnReadyMs": 1385.95,
+          "finalImagesReady": true
+        },
+        {
+          "round": 3,
+          "cumulativeFullContentReads": 8,
+          "cumulativeContentBytes": 19375639,
+          "verifyReads": 24,
+          "zoomReturnReadyMs": 1024.98,
+          "finalImagesReady": true
+        }
+      ]
+    }
+  },
+  "medians": {
+    "A": {
+      "B": {
+        "contentBytes": 19433408,
+        "fullContentReads": 8,
+        "readyMs": 8008.73,
+        "verifyReads": 0
+      },
+      "T": {
+        "contentBytes": 2429176,
+        "fullContentReads": 1,
+        "readyMs": 4493.29,
+        "verifyReads": 0
+      }
+    },
+    "B": {
+      "B": {
+        "contentBytes": 29059184,
+        "extraFullContentReadsAfterReturn": 4,
+        "fullContentReads": 12,
+        "returnReadyMs": 1179.83,
+        "verifyReads": 0
+      },
+      "T": {
+        "contentBytes": 19375639,
+        "extraFullContentReadsAfterReturn": 0,
+        "fullContentReads": 8,
+        "returnReadyMs": 1474.1,
+        "verifyReads": 4
+      }
+    },
+    "C": {
+      "B": {
+        "cumulativeContentBytes": 99301518,
+        "cumulativeFullContentReads": 41,
+        "verifyReads": 0,
+        "zoomReturnReadyMs": 5159.61
+      },
+      "T": {
+        "cumulativeContentBytes": 19375639,
+        "cumulativeFullContentReads": 8,
+        "verifyReads": 24,
+        "zoomReturnReadyMs": 1024.98
+      }
+    }
+  },
+  "warmups": {
+    "A": {
+      "B": 1,
+      "T": 1
+    },
+    "B": {
+      "B": 1,
+      "T": 1
+    },
+    "C": {
+      "B": 1,
+      "T": 1
+    }
+  },
+  "D": [
+    {
+      "version": "T",
+      "fullContentReads": 3,
+      "verifyReads": 4,
+      "detailReadyMs1": 395.2,
+      "detailReadyMs2": 194.96,
+      "finalImagesReady": null
+    }
+  ]
+}

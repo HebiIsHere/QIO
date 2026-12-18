@@ -1,0 +1,112 @@
+{
+  "kind": "phase4a1-fix-targeted-regression-summary",
+  "generatedAt": "2026-12-19T07:12:56+08:00",
+  "baselineCommit": "d49adaef19534e49247862d240143b2145dd48da",
+  "productionCommitT": "0efb1a67f7272aa30b5eea6140c204f139b7fbae",
+  "baselineRed": [
+    {
+      "suite": "A phase4a1-fix-pool-r1r4.test.ts",
+      "result": "15 failed / 15",
+      "note": "d49adaef baseline; missing target/subscribeRecovered/resetBoardResources and unconditional invalidation"
+    },
+    {
+      "suite": "B phase4a1-fix-r1r2.test.ts first version",
+      "result": "2 failed / 2",
+      "note": "R1 real mounted BoardCanvas symptom pool.blocked=0/provider.blocked=1; R2 second failure was a fixture Blob conversion bug corrected before final"
+    },
+    {
+      "suite": "C test_phase4a1_fix_runtime.py",
+      "result": "11 failed / 11",
+      "note": "synchronous digest on loop thread, no bounded worker, legacy copy token unchanged"
+    },
+    {
+      "suite": "D test_phase4a1_fix_independent.py",
+      "result": "4 failed / 8 passed",
+      "note": "R5 copy actual digest and R3 loop/worker behavior"
+    },
+    {
+      "suite": "D phase4a1-fix-independent.test.ts",
+      "result": "9 failed / 1 passed",
+      "note": "missing recovery/reset APIs, empty-pool invalidation, sizeLimit pass-through"
+    }
+  ],
+  "finalGreen": [
+    {
+      "suite": "original four A1 frontend files",
+      "files": 4,
+      "tests": 115,
+      "passed": 115,
+      "failed": 0,
+      "log": "green-original-four-final.log"
+    },
+    {
+      "suite": "A phase4a1-fix-pool-r1r4.test.ts + old pool + old thumbnail",
+      "files": 3,
+      "tests": 100,
+      "passed": 100,
+      "failed": 0,
+      "log": "green-a-frontend-final2.log"
+    },
+    {
+      "suite": "B phase4a1-fix-r1r2.test.ts",
+      "files": 1,
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "log": "green-b-frontend-final6.log"
+    },
+    {
+      "suite": "D independent frontend two files",
+      "files": 2,
+      "tests": 14,
+      "passed": 14,
+      "failed": 0,
+      "log": "green-d-frontend-final.log"
+    },
+    {
+      "suite": "backend runtime test_phase4a1_fix_runtime.py",
+      "files": 1,
+      "tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "log": "debug-runtime-timeout.log"
+    },
+    {
+      "suite": "backend independent test_phase4a1_fix_independent.py",
+      "files": 1,
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "log": "green-c-independent-final.log"
+    },
+    {
+      "suite": "backend original five targeted files",
+      "files": 5,
+      "tests": 56,
+      "passed": 56,
+      "failed": 0,
+      "log": "green-backend-oldreg-final2.log"
+    },
+    {
+      "suite": "vue-tsc --noEmit",
+      "exitCode": 0,
+      "log": "typecheck-vue-tsc-final2.log"
+    }
+  ],
+  "uniqueFrontendTargetedTests": 166,
+  "backendTargetedTests": 79,
+  "notRun": [
+    "full frontend suite",
+    "full backend suite",
+    "CI workflows",
+    "60-minute endurance",
+    "NSIS installer build/upgrade",
+    "real model calls",
+    "Release/publish"
+  ],
+  "notes": [
+    "All commits use [skip ci]; only perf/qio-038-phase4a1 is pushed.",
+    "No version number, dependency/lockfile, schema/migration, style/layout, workflow, model, or updater-source changes.",
+    "T is the production repair commit; later commits are tests/docs/evidence only."
+  ]
+}

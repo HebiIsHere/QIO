@@ -174,3 +174,7 @@ python docs/performance/phase4a1-data/scripts/phase4a1_summarize.py --raw D:\qio
 ```
 
 定向测试命令见 [regression-summary.json](regression-summary.json)。
+
+## 15. 修复轮 R1–R5（2026-12-19）
+
+本轮修复结果、逐样本性能、版本匹配后端基准、真实 Windows Tauri 基础/定向验收与限制见 [fix-round/README.md](fix-round/README.md)。旧 B/S 数据保留不变；本轮生产修复提交 T=`0efb1a67f7272aa30b5eea6140c204f139b7fbae`。

@@ -1,0 +1,571 @@
+{
+  "kind": "phase4a1-fix-targeted-windows-tauri",
+  "startedAt": "2026-12-19T07:07:39.474817+08:00",
+  "steps": {
+    "initialNormal": {
+      "ok": true,
+      "cards": [
+        {
+          "id": "retry_a",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "retry_b",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "retry_c",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "reloc_a",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "reloc_b",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "ordinary",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        }
+      ],
+      "ui": {
+        "scale": 1,
+        "litePainted": 0,
+        "canvasNonemptyPixels": 0,
+        "domImageCards": 6,
+        "retryButtons": 0
+      }
+    },
+    "failureAfterVerify": {
+      "lite": {
+        "scale": 1,
+        "litePainted": 0,
+        "canvasNonemptyPixels": 0,
+        "domImageCards": 3,
+        "retryButtons": 3
+      },
+      "back": {
+        "scale": 1,
+        "litePainted": 0,
+        "canvasNonemptyPixels": 0,
+        "domImageCards": 3,
+        "retryButtons": 3
+      },
+      "cards": [
+        {
+          "id": "retry_a",
+          "state": "normal",
+          "imgs": [],
+          "hasRetry": true,
+          "hasOriginal": true,
+          "text": "/api/attachments/att_83e174749b79/content -> 409：源文件不在登记位置了（可能被移动或删除）；可以重新指定位置\n\n重试\n查看原图\n重新关联\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "retry_b",
+          "state": "normal",
+          "imgs": [],
+          "hasRetry": true,
+          "hasOriginal": true,
+          "text": "/api/attachments/att_83e174749b79/content -> 409：源文件不在登记位置了（可能被移动或删除）；可以重新指定位置\n\n重试\n查看原图\n重新关联\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "retry_c",
+          "state": "normal",
+          "imgs": [],
+          "hasRetry": true,
+          "hasOriginal": true,
+          "text": "/api/attachments/att_83e174749b79/content -> 409：源文件不在登记位置了（可能被移动或删除）；可以重新指定位置\n\n重试\n查看原图\n重新关联\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "reloc_a",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "reloc_b",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "ordinary",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        }
+      ],
+      "retryVisible": true
+    },
+    "afterFirstExplicitRetry": {
+      "ok": true,
+      "cards": [
+        {
+          "id": "retry_a",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "retry_b",
+          "state": "normal",
+          "imgs": [],
+          "hasRetry": true,
+          "hasOriginal": true,
+          "text": "/api/attachments/att_83e174749b79/content -> 409：源文件不在登记位置了（可能被移动或删除）；可以重新指定位置\n\n重试\n查看原图\n重新关联\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "retry_c",
+          "state": "normal",
+          "imgs": [],
+          "hasRetry": true,
+          "hasOriginal": true,
+          "text": "/api/attachments/att_83e174749b79/content -> 409：源文件不在登记位置了（可能被移动或删除）；可以重新指定位置\n\n重试\n查看原图\n重新关联\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "reloc_a",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "reloc_b",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "ordinary",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        }
+      ],
+      "ui": {
+        "scale": 1,
+        "litePainted": 0,
+        "canvasNonemptyPixels": 0,
+        "domImageCards": 4,
+        "retryButtons": 2
+      }
+    },
+    "afterExplicitRetry": {
+      "ok": true,
+      "cards": [
+        {
+          "id": "retry_a",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "retry_b",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "retry_c",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "reloc_a",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "reloc_b",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "ordinary",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        }
+      ],
+      "ui": {
+        "scale": 1,
+        "litePainted": 0,
+        "canvasNonemptyPixels": 0,
+        "domImageCards": 6,
+        "retryButtons": 0
+      }
+    },
+    "afterRetryZoomOutLite": {
+      "ok": true,
+      "ui": {
+        "scale": 0.25924,
+        "litePainted": 6,
+        "canvasNonemptyPixels": 3342,
+        "domImageCards": 0,
+        "retryButtons": 0
+      }
+    },
+    "relocateApi": {
+      "ok": true,
+      "id": "att_fe9fe9293b32",
+      "state": "ready"
+    },
+    "afterRelocateNormal": {
+      "ok": true,
+      "cards": [
+        {
+          "id": "retry_a",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "retry_b",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "retry_c",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "reloc_a",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "reloc_b",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        },
+        {
+          "id": "ordinary",
+          "state": "normal",
+          "imgs": [
+            {
+              "ready": true,
+              "nw": 1800,
+              "nh": 1200,
+              "blob": true
+            }
+          ],
+          "hasRetry": false,
+          "hasOriginal": false,
+          "text": "查看原图\ncontrolled-source.png\n✓\n纳入提交"
+        }
+      ],
+      "ui": {
+        "scale": 1,
+        "litePainted": 0,
+        "canvasNonemptyPixels": 0,
+        "domImageCards": 6,
+        "retryButtons": 0
+      }
+    },
+    "afterRelocateZoomOutLite": {
+      "ok": true,
+      "ui": {
+        "scale": 0.25924,
+        "litePainted": 6,
+        "canvasNonemptyPixels": 3409,
+        "domImageCards": 0,
+        "retryButtons": 0
+      }
+    }
+  },
+  "errors": [],
+  "screenshots": [
+    {
+      "name": "01-initial-normal.png",
+      "sha256": "a80c4c4455ee05a1e4c3e71508cb03712e6685061b0f66769d323c53affe65c8",
+      "bytes": 69009
+    },
+    {
+      "name": "02-failure-retry-visible.png",
+      "sha256": "698d6b431d989ce164d92708183202d4d74109dbba8da3f3061d04321da394c7",
+      "bytes": 75451
+    },
+    {
+      "name": "03-after-retry-normal.png",
+      "sha256": "c8cf31318f419d1db407b565d4054578eb0c82173307e1530f5347532403b8cb",
+      "bytes": 66553
+    },
+    {
+      "name": "04-after-retry-zoom-lite.png",
+      "sha256": "69018a81c65f9731f7b9ef90bad1c24e46202bdd6a1ca0d6d9b8c172eb2d335c",
+      "bytes": 89331
+    },
+    {
+      "name": "05-after-relocate-normal-cover.png",
+      "sha256": "b96791507e5544079352824c8f63ed26e698b9125c0f0f4d90b313cff842ba49",
+      "bytes": 64757
+    },
+    {
+      "name": "06-after-relocate-lite-thumbnail.png",
+      "sha256": "21584b6719175910da43c92b308a92ae064020fb387ac8a0a5469f4742e7bfa1",
+      "bytes": 89877
+    }
+  ],
+  "backend": {
+    "port": 52563,
+    "tokenPresent": true,
+    "cdp": "Edg/159.0.4402.55",
+    "webviewExe": "qio-T.exe"
+  },
+  "boardId": "tb_500bd69a7569e974",
+  "ok": true,
+  "cleanup": {
+    "ownedPidsBeforeStop": [
+      58208,
+      61856,
+      62644,
+      14268,
+      52588,
+      60156,
+      51544,
+      59880,
+      62984,
+      63384
+    ],
+    "ownedPidsStillPresentAfterStop": [],
+    "clean": true
+  },
+  "finishedAt": "2026-12-19T07:08:50.082355+08:00"
+}

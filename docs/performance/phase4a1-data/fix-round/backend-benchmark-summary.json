@@ -1,0 +1,408 @@
+{
+  "kind": "phase4a1-fix-matched-backend-benchmark",
+  "generatedAt": "2026-12-19T07:12:56+08:00",
+  "S": {
+    "label": "S_a66a6863_8MiB",
+    "sourceLabel": "S_a66a6863_8MiB",
+    "errors": [],
+    "server": {
+      "loop_thread_name": "qio-bench-uvicorn",
+      "loop_thread_ident": 60300,
+      "lifespan": true
+    },
+    "scenarios": [
+      {
+        "scenario": "get-single",
+        "sizeBytes": 8388608,
+        "windowMs": 9117.33,
+        "probeHealth": {
+          "count": 16,
+          "failures": 0,
+          "min_ms": 468.053,
+          "median_ms": 583.253,
+          "p95_ms": 693.919,
+          "max_ms": 714.305
+        },
+        "digestCalls": 1,
+        "digestPeakActive": 1,
+        "digestThreads": {
+          "qio-bench-uvicorn": 1
+        },
+        "digestOnServerLoopThread": 1,
+        "digestElapsedMs": [
+          163.734
+        ],
+        "statusCounts": {
+          "200": 1
+        },
+        "responseBytesTotal": 8388608,
+        "verifyUnchangedTrue": null,
+        "verifyUnchangedFalse": null,
+        "verifyEmptyVersion": null,
+        "verifyWithVersion": null,
+        "getVersionHeaders": 1,
+        "getBytesCorrect": true,
+        "digestReadBytesEstimate": 8388608,
+        "httpResponseBytes": 8388608
+      },
+      {
+        "scenario": "verify-burst",
+        "sizeBytes": 8388608,
+        "windowMs": 4530.27,
+        "probeHealth": {
+          "count": 3,
+          "failures": 0,
+          "min_ms": 614.025,
+          "median_ms": 1292.33,
+          "p95_ms": 3130.753,
+          "max_ms": 3130.753
+        },
+        "digestCalls": 12,
+        "digestPeakActive": 1,
+        "digestThreads": {
+          "qio-bench-uvicorn": 12
+        },
+        "digestOnServerLoopThread": 12,
+        "digestElapsedMs": [
+          159.857,
+          165.078,
+          190.025,
+          176.071,
+          165.899,
+          180.599,
+          163.766,
+          156.612,
+          164.027,
+          162.422,
+          163.015,
+          174.231
+        ],
+        "statusCounts": {
+          "200": 12
+        },
+        "responseBytesTotal": 1356,
+        "verifyUnchangedTrue": 12,
+        "verifyUnchangedFalse": 0,
+        "verifyEmptyVersion": 0,
+        "verifyWithVersion": 12,
+        "getVersionHeaders": null,
+        "getBytesCorrect": null,
+        "digestReadBytesEstimate": 100663296,
+        "httpResponseBytes": 1356
+      },
+      {
+        "scenario": "get-burst",
+        "sizeBytes": 8388608,
+        "windowMs": 52051.1,
+        "probeHealth": {
+          "count": 48,
+          "failures": 0,
+          "min_ms": 713.317,
+          "median_ms": 1058.639,
+          "p95_ms": 1310.266,
+          "max_ms": 2241.694
+        },
+        "digestCalls": 12,
+        "digestPeakActive": 1,
+        "digestThreads": {
+          "qio-bench-uvicorn": 12
+        },
+        "digestOnServerLoopThread": 12,
+        "digestElapsedMs": [
+          162.078,
+          163.077,
+          173.182,
+          163.971,
+          164.271,
+          159.653,
+          180.922,
+          189.432,
+          162.895,
+          164.622,
+          167.663,
+          162.226
+        ],
+        "statusCounts": {
+          "200": 12
+        },
+        "responseBytesTotal": 100663296,
+        "verifyUnchangedTrue": null,
+        "verifyUnchangedFalse": null,
+        "verifyEmptyVersion": null,
+        "verifyWithVersion": null,
+        "getVersionHeaders": 12,
+        "getBytesCorrect": true,
+        "digestReadBytesEstimate": 100663296,
+        "httpResponseBytes": 100663296
+      }
+    ],
+    "notes": [
+      "digestReadBytesEstimate = digestCalls * file size; each digest kernel reads the full file. HTTP response bytes are separate.",
+      "Both S and T benchmark runs emitted one harness setup SQLite thread warning because the benchmark seeded the app on the main thread before starting uvicorn; digest workers never access SQLite.",
+      "S complete run covers 8 MiB only; T covers 8 and 32 MiB."
+    ]
+  },
+  "T": {
+    "label": "T_0efb1a67_8_32MiB",
+    "sourceLabel": "T_0efb1a67",
+    "errors": [],
+    "server": {
+      "loop_thread_name": "qio-bench-uvicorn",
+      "loop_thread_ident": 49892,
+      "lifespan": true
+    },
+    "scenarios": [
+      {
+        "scenario": "get-single",
+        "sizeBytes": 8388608,
+        "windowMs": 8069.8,
+        "probeHealth": {
+          "count": 17,
+          "failures": 0,
+          "min_ms": 388.316,
+          "median_ms": 462.994,
+          "p95_ms": 539.01,
+          "max_ms": 563.3
+        },
+        "digestCalls": 1,
+        "digestPeakActive": 1,
+        "digestThreads": {
+          "qio-image-digest_0": 1
+        },
+        "digestOnServerLoopThread": 0,
+        "digestElapsedMs": [
+          176.266
+        ],
+        "statusCounts": {
+          "200": 1
+        },
+        "responseBytesTotal": 8388608,
+        "verifyUnchangedTrue": null,
+        "verifyUnchangedFalse": null,
+        "verifyEmptyVersion": null,
+        "verifyWithVersion": null,
+        "getVersionHeaders": 1,
+        "getBytesCorrect": true,
+        "digestReadBytesEstimate": 8388608,
+        "httpResponseBytes": 8388608
+      },
+      {
+        "scenario": "verify-burst",
+        "sizeBytes": 8388608,
+        "windowMs": 2301.89,
+        "probeHealth": {
+          "count": 4,
+          "failures": 0,
+          "min_ms": 527.694,
+          "median_ms": 674.057,
+          "p95_ms": 829.631,
+          "max_ms": 829.631
+        },
+        "digestCalls": 12,
+        "digestPeakActive": 2,
+        "digestThreads": {
+          "qio-image-digest_0": 6,
+          "qio-image-digest_1": 6
+        },
+        "digestOnServerLoopThread": 0,
+        "digestElapsedMs": [
+          160.457,
+          173.565,
+          182.777,
+          165.963,
+          162.12,
+          162.593,
+          183.274,
+          194.473,
+          175.611,
+          165.719,
+          162.573,
+          156.937
+        ],
+        "statusCounts": {
+          "200": 12
+        },
+        "responseBytesTotal": 1356,
+        "verifyUnchangedTrue": 12,
+        "verifyUnchangedFalse": 0,
+        "verifyEmptyVersion": 0,
+        "verifyWithVersion": 12,
+        "getVersionHeaders": null,
+        "getBytesCorrect": null,
+        "digestReadBytesEstimate": 100663296,
+        "httpResponseBytes": 1356
+      },
+      {
+        "scenario": "get-burst",
+        "sizeBytes": 8388608,
+        "windowMs": 10080.03,
+        "probeHealth": {
+          "count": 18,
+          "failures": 0,
+          "min_ms": 438.803,
+          "median_ms": 593.998,
+          "p95_ms": 671.689,
+          "max_ms": 828.842
+        },
+        "digestCalls": 10,
+        "digestPeakActive": 2,
+        "digestThreads": {
+          "qio-image-digest_0": 5,
+          "qio-image-digest_1": 5
+        },
+        "digestOnServerLoopThread": 0,
+        "digestElapsedMs": [
+          208.42,
+          256.85,
+          188.029,
+          188.004,
+          242.866,
+          239.945,
+          174.187,
+          226.3,
+          202.691,
+          302.261
+        ],
+        "statusCounts": {
+          "200": 12
+        },
+        "responseBytesTotal": 100663296,
+        "verifyUnchangedTrue": null,
+        "verifyUnchangedFalse": null,
+        "verifyEmptyVersion": null,
+        "verifyWithVersion": null,
+        "getVersionHeaders": 10,
+        "getBytesCorrect": true,
+        "digestReadBytesEstimate": 83886080,
+        "httpResponseBytes": 100663296
+      },
+      {
+        "scenario": "get-single",
+        "sizeBytes": 33554432,
+        "windowMs": 31168.76,
+        "probeHealth": {
+          "count": 59,
+          "failures": 0,
+          "min_ms": 399.25,
+          "median_ms": 508.172,
+          "p95_ms": 618.678,
+          "max_ms": 658.372
+        },
+        "digestCalls": 1,
+        "digestPeakActive": 1,
+        "digestThreads": {
+          "qio-image-digest_0": 1
+        },
+        "digestOnServerLoopThread": 0,
+        "digestElapsedMs": [
+          393.346
+        ],
+        "statusCounts": {
+          "200": 1
+        },
+        "responseBytesTotal": 33554432,
+        "verifyUnchangedTrue": null,
+        "verifyUnchangedFalse": null,
+        "verifyEmptyVersion": null,
+        "verifyWithVersion": null,
+        "getVersionHeaders": 1,
+        "getBytesCorrect": true,
+        "digestReadBytesEstimate": 33554432,
+        "httpResponseBytes": 33554432
+      },
+      {
+        "scenario": "verify-burst",
+        "sizeBytes": 33554432,
+        "windowMs": 2350.05,
+        "probeHealth": {
+          "count": 4,
+          "failures": 0,
+          "min_ms": 441.097,
+          "median_ms": 690.983,
+          "p95_ms": 842.414,
+          "max_ms": 842.414
+        },
+        "digestCalls": 10,
+        "digestPeakActive": 2,
+        "digestThreads": {
+          "qio-image-digest_0": 5,
+          "qio-image-digest_1": 5
+        },
+        "digestOnServerLoopThread": 0,
+        "digestElapsedMs": [
+          215.435,
+          233.132,
+          195.519,
+          221.317,
+          197.983,
+          249.222,
+          208.092,
+          211.717,
+          214.576,
+          197.363
+        ],
+        "statusCounts": {
+          "200": 12
+        },
+        "responseBytesTotal": 1230,
+        "verifyUnchangedTrue": 10,
+        "verifyUnchangedFalse": 2,
+        "verifyEmptyVersion": 2,
+        "verifyWithVersion": 10,
+        "getVersionHeaders": null,
+        "getBytesCorrect": null,
+        "digestReadBytesEstimate": 335544320,
+        "httpResponseBytes": 1230
+      },
+      {
+        "scenario": "get-burst",
+        "sizeBytes": 33554432,
+        "windowMs": 43396.4,
+        "probeHealth": {
+          "count": 57,
+          "failures": 0,
+          "min_ms": 422.074,
+          "median_ms": 575.253,
+          "p95_ms": 1239.872,
+          "max_ms": 3165.174
+        },
+        "digestCalls": 10,
+        "digestPeakActive": 2,
+        "digestThreads": {
+          "qio-image-digest_1": 5,
+          "qio-image-digest_0": 5
+        },
+        "digestOnServerLoopThread": 0,
+        "digestElapsedMs": [
+          446.697,
+          477.412,
+          339.102,
+          648.751,
+          541.129,
+          398.87,
+          435.901,
+          404.414,
+          521.054,
+          608.08
+        ],
+        "statusCounts": {
+          "200": 12
+        },
+        "responseBytesTotal": 402653184,
+        "verifyUnchangedTrue": null,
+        "verifyUnchangedFalse": null,
+        "verifyEmptyVersion": null,
+        "verifyWithVersion": null,
+        "getVersionHeaders": 10,
+        "getBytesCorrect": true,
+        "digestReadBytesEstimate": 335544320,
+        "httpResponseBytes": 402653184
+      }
+    ],
+    "notes": [
+      "digestReadBytesEstimate = digestCalls * file size; each digest kernel reads the full file. HTTP response bytes are separate.",
+      "Both S and T benchmark runs emitted one harness setup SQLite thread warning because the benchmark seeded the app on the main thread before starting uvicorn; digest workers never access SQLite.",
+      "S complete run covers 8 MiB only; T covers 8 and 32 MiB."
+    ]
+  }
+}
