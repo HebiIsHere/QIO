@@ -106,6 +106,9 @@ HEARTBEAT_INTERVAL_SECONDS = 30.0
 
 #: GET /content 只把「确定安全、可内联查看」的类型如实告诉浏览器（并始终带 nosniff）。
 #: HTML / SVG / XML 这类会执行脚本或带外链的类型**不内联**：一律 application/octet-stream。
+#: Phase 4A1 可复用的内联图片类型（其余类型不做原始内容版本共享）。
+DEFAULT_IMAGE_CONTENT_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"})
+
 INLINE_SAFE_SUFFIXES = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
@@ -777,6 +780,9 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         # 只信任 QIO 自己的 WebView origin；开发模式额外允许本机 dev server。
+        # Phase 4A1：只**暴露**响应头 X-QIO-Content-Version 给受信任 origin 的前端读取
+        # （JS 读自定义响应头必须先在这里 expose；不放宽任何请求头 / 方法 / 来源）。
+        expose_headers=["X-QIO-Content-Version"],
         allow_origins=list(settings.allowed_origins),
         allow_origin_regex=DEV_ORIGIN_REGEX if settings.dev_insecure else None,
         allow_credentials=False,
@@ -2206,8 +2212,13 @@ def create_app(
         return {"ok": True, "attachment": attachments.payload(att)}
 
     @app.get("/api/attachments/{attachment_id}/content")
-    async def attachment_content(attachment_id: str) -> FileResponse:
+    async def attachment_content(attachment_id: str, verify: str = "", expected: str = ""):
         """打开/下载一个附件：读取入口统一走 resolve_source（契约 §6.2）。
+
+        Phase 4A1：?verify=1&expected=<不透明版本> 是**经过同一授权与来源核对之后**的
+        内容版本确认：返回 JSON（不含图片字节、仍 no-store），供前端共享池在复用已读原始
+        图片前确认内容与权限仍然有效。默认请求（不带 verify）的响应字节、状态码、安全头
+        一字不变，只额外带 X-QIO-Content-Version（仅内联安全的位图类型）。
 
         * 新记录（source_kind 非 NULL）：读**登记的源文件**，不读任何副本；
           源文件缺失/待确认时如实 409，并给出可重新定位的原因；
@@ -2266,7 +2277,29 @@ def create_app(
                     "reason": decision["reason"],
                 },
             )
-        media_type = INLINE_SAFE_SUFFIXES.get(Path(name).suffix.lower(), "application/octet-stream")
+        suffix = Path(name).suffix.lower()
+        # Phase 4A1：可信图片内容版本。只在上面全部授权 / 批准 / 来源核对通过之后才计算并返回，
+        # 且只对可内联图片：不把受限附件是否存在 / 内容如何泄露给未授权调用方。
+        version = ""
+        if suffix in DEFAULT_IMAGE_CONTENT_SUFFIXES:
+            try:
+                version = attachments.image_content_version(attachment_id, path=path) or ""
+            except Exception:  # noqa: BLE001 - 版本确认不可得时按「不可复用」处理（不阻断正常读取）
+                version = ""
+        is_verify = str(verify or "") == "1"
+        if is_verify:
+            body_headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
+            return JSONResponse(
+                {
+                    "ok": True,
+                    "unchanged": bool(version) and bool(str(expected or "").strip()) and str(expected).strip() == version,
+                    "content_version": version,
+                },
+                headers=body_headers,
+            )
+        if version:
+            headers["X-QIO-Content-Version"] = version
+        media_type = INLINE_SAFE_SUFFIXES.get(suffix, "application/octet-stream")
         return FileResponse(
             path,
             media_type=media_type,

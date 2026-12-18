@@ -4706,6 +4706,67 @@ class AttachmentService:
             raise AttachmentContentError("QIO 保存的副本文件已经不在了", 409)
         return path, att.original_name
 
+    # -- Phase 4A1：授权后的图片内容版本身份 ---------------------------------
+    def image_content_version(
+        self,
+        attachment_id: str,
+        *,
+        path: Path | None = None,
+    ) -> str:
+        """返回当前图片内容的**不透明**版本身份（只给已通过授权与来源核对的调用方）。
+
+        设计边界（不泄露路径/令牌，只用于判断「同一份内容是否仍然有效」）：
+
+        * 源文件引用：必须使用**当下真实内容**的 sha256（不是登记哈希，也不是文件名 /
+          大小 / mtime 推断），再加上当下文件身份与生命周期依据；文件被编辑、替换、
+          同路径换文件、重新定位都会得到不同 token；
+        * QIO 管理副本：副本创建/写入时记录了 sha256；若缺失则现算实际内容哈希，
+          并叠加当下 stat 大小 / mtime / 文件身份，防止副本被外部改动；
+        * 任何一项无法确认（读不了、算不出）都返回空串：调用方不得把它当成「未变化」；
+        * 不写数据库、不改任何状态；不含认证令牌，也不含可读的本地绝对路径。
+        """
+        att = self.get(attachment_id, check=False)
+        if att is None:
+            return ""
+        target: Path | None = path
+        if target is None:
+            if self.is_source_ref(att):
+                resolved = self.resolve_source(attachment_id)
+                if resolved.path is None or resolved.state == REFERENCE_MISSING:
+                    return ""
+                target = resolved.path
+            else:
+                try:
+                    target, _name = self.content_target(attachment_id)
+                except AttachmentContentError:
+                    return ""
+        try:
+            current = identity_of(target)
+            if current is None:
+                return ""
+        except Exception:  # noqa: BLE001 - 任何不确定都按「无法确认」处理
+            return ""
+        digest: str | None
+        if self.is_source_ref(att):
+            # 源文件可变：永远以当下字节的 sha256 为准；读不了就空串（绝不用旧登记哈希冒充）。
+            digest = content_sha256(target)
+            source_tag = "src"
+        else:
+            digest = (att.sha256 or att.content_sha256 or "").strip() or content_sha256(target)
+            source_tag = "copy"
+        if not digest:
+            return ""
+        parts = [
+            source_tag,
+            digest,
+            str(current.size),
+            str(current.mtime_ns),
+            str(current.key),
+            str(current.birth_key or ""),
+        ]
+        raw = ":".join(parts).encode("utf-8")
+        return hashlib.sha256(raw).hexdigest()
+
     # -- 轮次/消息绑定 ------------------------------------------------------
 
     async def bind_for_turn(
