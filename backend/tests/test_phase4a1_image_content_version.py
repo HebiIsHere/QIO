@@ -6,10 +6,11 @@
   授权顺序与状态码；只为内联图片后缀（.png .jpg .jpeg .gif .webp .bmp）追加
   X-QIO-Content-Version，且该 token 必须在同一 resolve_source/content_target +
   authorize_read allow 之后按真实当前文件事实计算：
-    - copy：登记的 content sha256（缺失时回退 content_sha256(path)）+ 副本 stat
-      size/mtime_ns + 文件身份（volume:file_id + birth_key）；不需要重算副本字节；
-    - source reference：真实当前 content_sha256(path) + 文件身份键 + birth_key；
-      绝不能只凭名字/大小/mtime。
+    - copy：与 source reference 统一：当下真实内容的 sha256（不得用登记哈希冒充，
+      由受限 worker 在同一句柄实际读+hash+前后身份核对）+ 当下 identity facts
+      （size/mtime_ns/key/birth_key）；原地等长篡改并恢复 mtime 也必须换 token；
+    - source reference：真实当下内容 sha256 + 当前文件身份键 + birth_key；
+      绝不能只凭名字/大小/mtime。不能确认时 version=""且 unchanged=false。
 * 同一路由支持 ?verify=1&expected=<token>：授权序列完全相同，返回 JSON
   {ok:true, unchanged:boolean, content_version:string}（no-store + nosniff，无内容字节）；
   missing/unreadable -> 与 /content 相同 409；deny -> 403；approve -> 409 pending_approval；
@@ -473,7 +474,7 @@ def test_non_image_legacy_copy_also_has_no_version_header_or_claim(client: TestC
 
 
 # ---------------------------------------------------------------------------
-# 7. 副本：版本反映当前副本路径的 stat/identity 事实（记录哈希无需重算）
+# 7. 副本（R5）：版本必须反映当下真实内容与当前 stat/identity 事实（不回退登记哈希）
 # ---------------------------------------------------------------------------
 
 
@@ -489,7 +490,7 @@ def test_copy_version_reflects_current_path_stat_and_identity(client: TestClient
     stat_before = stored.stat()
     identity_before = identity_of(stored)
 
-    # (a) 只改 mtime：字节与登记哈希都不变，但当前路径 stat 事实变了 -> token 必变
+    # (a) 只改 mtime：实际字节哈希未变，但当前 stat 事实变了 -> token 必须变
     os.utime(stored, ns=(stat_before.st_atime_ns, stat_before.st_mtime_ns + 2_000_000_000))
     assert stored.read_bytes() == data
     second = client.get(f"/api/attachments/{copy['id']}/content")
@@ -501,7 +502,7 @@ def test_copy_version_reflects_current_path_stat_and_identity(client: TestClient
     assert mismatch.json()["content_version"] == t2
 
     # (b) 用另一份相同字节的新文件替换副本，并把 mtime 恢复回原值：
-    #     登记哈希、size、mtime 都相同，只有文件身份/出生时间不同 -> token 仍须变化
+    #     实际内容同、size、mtime 都相同，只有文件身份/出生时间不同 -> token 仍须变化
     replacement = tmp_path / "另一份副本.png"
     replacement.write_bytes(data)
     os.replace(replacement, stored)
@@ -512,7 +513,7 @@ def test_copy_version_reflects_current_path_stat_and_identity(client: TestClient
     third = client.get(f"/api/attachments/{copy['id']}/content")
     assert third.status_code == 200 and third.content == data
     t3 = _version_header(third)
-    assert t3 != t1, "副本 token 必须包含文件身份/生命周期事实，不能只有记录哈希+size+mtime"
+    assert t3 != t1 and t3 != t2, "副本 token 必须包含当前文件身份/生命周期事实，不能只有内容哈希+size+mtime"
     matched = _verify(client, copy["id"], t3)
     assert matched.status_code == 200 and matched.json()["unchanged"] is True
     assert matched.json()["content_version"] == t3

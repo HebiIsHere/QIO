@@ -40,6 +40,7 @@ import { useInteractiveStore } from "../../../stores/interactive";
 import { emptyState, setSelection } from "../../../interactive/board";
 import type { BoardCard as BoardCardModel } from "../../../interactive/types";
 import { createBoardImageResourcePool, type BoardImageResourcePool } from "../../../interactive/render/boardImageResourcePool";
+import { IMAGE_PREVIEW_MAX_BYTES } from "../../../interactive/attachmentPreview";
 
 // ---------------------------------------------------------------------------
 // 冻结契约形状的 Fake Pool（组件只依赖 acquire / retryAttachment / identity 归属）
@@ -272,6 +273,8 @@ describe("共享整图卡片：多卡共享同一原图来源，每卡各自持�
       // 正常封面复用不得强制刷新 / 跳过池的新鲜度规则（revalidate 仅详情态 / 显式重试需要）
       expect(call.forceRefresh === true).toBe(false);
       expect(call.revalidate === true).toBe(false);
+      // [修复轮 R2] 正常封面透传自己的字节上限（23,999,999 以上真实字节不能靠共享绕过）。
+      expect(call.sizeLimitBytes).toBe(IMAGE_PREVIEW_MAX_BYTES);
     }
     expect(mocks.fetchAttachmentContent).not.toHaveBeenCalled();
     // 每张卡都有自己的 Object URL，但全部来自池里的同一个共享 Blob（完整原图，不是缩略图）

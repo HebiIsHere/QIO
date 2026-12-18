@@ -58,12 +58,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 
 from agent.security.review import object_state_digest, precondition_digest
 from agent.services import attachment_access, file_origins
 from agent.services.file_identity import (
     FileIdentity,
     content_sha256,
+    digest_open_file,
     find_by_identity,
     identity_of,
     iter_files_limited,
@@ -1127,6 +1129,240 @@ class BindOutcome(list):
         return rejected_failure_message(self.rejected)
 
 
+# ---------------------------------------------------------------------------
+# Phase 4A1 修复 R3：图片内容版本摘要的专用有界执行器
+# ---------------------------------------------------------------------------
+# 不把 service/SQLite/attachment 对象带进线程：只传不可变纯文件事实（Path + capture 标志）。
+# active 上限 2；总准入上限 8（排队上限 6）：超载立即拒绝（返回空版本），不阻塞事件循环，
+# 也不使用默认线程池。取消排队中的任务立即撤出；已在线程里执行的任务不能强停，
+# active 只在 worker 真正结束后减少（迟到的 await 结果被调用方丢弃）。
+DIGEST_MAX_ACTIVE = 2
+DIGEST_MAX_QUEUED = 6
+DIGEST_MAX_ADMITTED = DIGEST_MAX_ACTIVE + DIGEST_MAX_QUEUED
+
+
+@dataclass(frozen=True)
+class VerifiedImageSnapshot:
+    """一次已确认的不可变版本结果（version 不含路径/令牌）。"""
+
+    version: str
+    payload_bytes: bytes | None = None
+
+
+class _DigestJob:
+    __slots__ = ("path", "capture_bytes", "future", "state", "cancelled", "digest", "done", "loop")
+
+    def __init__(self, path: Path, capture_bytes: bool, loop, done) -> None:
+        self.path = path
+        self.capture_bytes = bool(capture_bytes)
+        self.future = None
+        self.state = "queued"  # queued → running → finished；queued → cancelled
+        self.cancelled = False
+        self.digest = None  # FileDigest（不可变纯事实）
+        self.done = done  # asyncio.Event（只在事件循环线程被 set）
+        self.loop = loop
+
+
+class _BoundedDigestExecutor:
+    """专用 ThreadPoolExecutor(max_workers=2) + 显式入场计数（2 执行 + 6 排队）。
+
+    状态只在 threading.Condition 内改变；worker 完成后通过事件循环
+    call_soon_threadsafe 唤醒等待者，不跨线程直接调用 asyncio.Event.set。
+    """
+
+    def __init__(self, max_workers: int = DIGEST_MAX_ACTIVE, max_queued: int = DIGEST_MAX_QUEUED) -> None:
+        self._pool = ThreadPoolExecutor(max_workers=max(1, int(max_workers)), thread_name_prefix="qio-image-digest")
+        self.max_queued = max(0, int(max_queued))
+        self.max_admitted = max(1, int(max_workers)) + self.max_queued
+        self._lock = threading.Condition()
+        self._active = 0  # worker 真正执行中的任务（只在 worker finally 递减）
+        self._admitted = 0  # 执行中 + 排队（当前占用）；准入时 +1，撤出/真正结束 -1
+        self._queued_jobs: set = set()
+        self._running_jobs: set = set()
+        self._closed = False
+        self._closing = False
+
+    @property
+    def active(self) -> int:
+        with self._lock:
+            return self._active
+
+    @property
+    def admitted(self) -> int:
+        with self._lock:
+            return self._admitted
+
+    @property
+    def queued(self) -> int:
+        with self._lock:
+            return max(0, self._admitted - self._active)
+
+    def submit(self, job: _DigestJob) -> bool:
+        """准入并提交；满了返回 False（调用方立即按不可复用处理，不等待）。"""
+        with self._lock:
+            if self._closed or self._closing:
+                return False
+            if self._admitted >= self.max_admitted:
+                return False
+            self._admitted += 1
+            self._queued_jobs.add(job)
+        try:
+            job.future = self._pool.submit(self._run, job)
+        except BaseException:
+            with self._lock:
+                self._queued_jobs.discard(job)
+                self._admitted = max(0, self._admitted - 1)
+            raise
+        return True
+
+    def _run(self, job: _DigestJob):
+        with self._lock:
+            if job.state == "cancelled":
+                # 排队中被撤出后才轮到该 future：不读盘、不调用真实摘要、不再扣准入
+                return
+            self._queued_jobs.discard(job)
+            self._running_jobs.add(job)
+            job.state = "running"
+            self._active += 1
+        try:
+            # 只读纯文件 I/O；读取+hash+前后身份核对都在 digest_open_file 同一句柄内核里。
+            job.digest = digest_open_file(job.path, capture_bytes=job.capture_bytes)
+        except BaseException:  # noqa: BLE001 - 任何失败都按「不可确认」处理，不把异常跨线程丢给 service
+            from agent.services.file_identity import FileDigest
+
+            job.digest = FileDigest(None, None, None, "worker_failed")
+        finally:
+            with self._lock:
+                job.state = "finished"
+                self._running_jobs.discard(job)
+                # active 只在 worker 真正结束后归还；取消 await 不会提前释放 active
+                self._active = max(0, self._active - 1)
+                self._admitted = max(0, self._admitted - 1)
+            _signal_job_done(job)
+
+    async def run(self, path: Path, *, capture_bytes: bool = False):
+        """等待一个已准入的纯文件摘要结果；被取消时等待异常向外传播。
+
+        被取消：排队中的任务立即撤出（不读盘）；已经进入线程的任务继续执行完，
+        只在 worker finally 归还 active/admitted；此 await 不再返回/提交任何 token。
+        """
+        loop = asyncio.get_running_loop()
+        done = asyncio.Event()
+        job = _DigestJob(Path(path), capture_bytes, loop, done)
+        if not self.submit(job):
+            return None
+        try:
+            await done.wait()
+        except asyncio.CancelledError:
+            self._cancel_wait(job)
+            raise
+        if job.cancelled:
+            return None
+        digest = job.digest
+        job.digest = None  # 只交出一次；迟到/重复取用绝不会复用同一结果
+        return digest
+
+    def _cancel_wait(self, job: _DigestJob) -> None:
+        future = None
+        with self._lock:
+            if job.state == "queued":
+                job.cancelled = True
+                job.state = "cancelled"
+                self._queued_jobs.discard(job)
+                # 排队任务从未进入 worker：立即释放总准入；future.cancel 阻止其启动
+                self._admitted = max(0, self._admitted - 1)
+                future = job.future
+            else:
+                # running/finished：线程（若仍在跑）不能强停；计数由 worker finally 释放。
+                # finished 但等待者恰被取消：结果丢弃，不再交出 token。
+                job.cancelled = True
+        if future is not None:
+            try:
+                future.cancel()
+            except Exception:  # noqa: BLE001
+                pass
+
+    async def close(self) -> None:
+        """应用关闭：拒绝新摘要，撤出全部排队任务，等待运行中的纯文件摘要自然结束。"""
+        with self._lock:
+            self._closing = True
+            pending = [job for job in list(self._queued_jobs) if job.state == "queued"]
+            for job in pending:
+                job.cancelled = True
+                job.state = "cancelled"
+                self._queued_jobs.discard(job)
+                self._admitted = max(0, self._admitted - 1)
+        for job in pending:
+            _signal_job_done(job)
+        try:
+            # 只等待/清掉排队 future，不强停已在运行的线程；纯文件读取不会碰 DB。
+            await asyncio.to_thread(self._pool.shutdown, wait=True, cancel_futures=True)
+        except Exception:  # noqa: BLE001 - 关闭失败不阻止应用退出
+            logging.getLogger(__name__).warning("attachment digest executor shutdown failed", exc_info=True)
+        with self._lock:
+            self._closed = True
+
+
+def _mark_done_on_loop(job) -> None:
+    try:
+        job.done.set()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _signal_job_done(job: _DigestJob) -> None:
+    """锁外唤醒对应事件循环（call_soon_threadsafe 线程安全）。"""
+    try:
+        job.loop.call_soon_threadsafe(_mark_done_on_loop, job)
+    except Exception:  # noqa: BLE001 - 事件循环已关闭/关闭中：没人等待，安全忽略
+        pass
+
+
+_DIGEST_EXECUTOR = _BoundedDigestExecutor()
+
+
+async def close_digest_executor() -> None:
+    """lifespan 关闭：拒绝新摘要，撤出排队任务，等待运行中的纯文件摘要自然结束。"""
+    global _DIGEST_EXECUTOR
+    executor = _DIGEST_EXECUTOR
+    await executor.close()
+    _DIGEST_EXECUTOR = _BoundedDigestExecutor()
+
+
+def digest_executor_snapshot() -> dict:
+    """测试/诊断用只读计数（不含路径/令牌，不参与授权）。"""
+    executor = _DIGEST_EXECUTOR
+    with executor._lock:
+        return {
+            "active": executor._active,
+            "admitted": executor._admitted,
+            "queued": max(0, executor._admitted - executor._active),
+            "max_active": DIGEST_MAX_ACTIVE,
+            "max_admitted": DIGEST_MAX_ADMITTED,
+        }
+
+
+def _token_from_digest(source_tag: str, digest, current) -> str:
+    """version = f(真实当下 sha256, 当下 identity(size/mtime/key/birth_key), source_tag)。
+
+    不含路径/文件名/认证令牌；任何事实缺失都返回空串。
+    """
+    if digest is None or current is None:
+        return ""
+    sha = str(getattr(digest, "sha256", "") or "").strip()
+    if not sha:
+        return ""
+    parts = [
+        source_tag,
+        sha,
+        str(current.size),
+        str(current.mtime_ns),
+        str(current.key),
+        str(current.birth_key or ""),
+    ]
+    return hashlib.sha256(":".join(parts).encode("utf-8")).hexdigest()
+
+
 class AttachmentService:
     """附件的登记、准备（复制/引用）、检查、重定位、删除。"""
 
@@ -2129,7 +2365,8 @@ class AttachmentService:
         return out
 
     def _candidate_fact(
-        self, path: Path, att: Attachment, *, recorded_identity: FileIdentity | None = None
+        self, path: Path, att: Attachment, *, recorded_identity: FileIdentity | None = None,
+        allow_hash: bool = True,
     ) -> dict:
         """候选文件的事实（只用于给用户看/确认，不用来自动修复）。"""
         fact: dict = {
@@ -2158,7 +2395,8 @@ class AttachmentService:
             float(stat.st_mtime) - float(att.mtime)
         ) <= 1e-6
         if (
-            fact["same_size"]
+            allow_hash
+            and fact["same_size"]
             and att.content_sha256
             and int(stat.st_size) <= REGISTER_HASH_MAX_BYTES
         ):
@@ -2166,7 +2404,7 @@ class AttachmentService:
         return fact
 
     def _same_name_candidates(
-        self, att: Attachment, roots: list[Path], *, limit: int = 20
+        self, att: Attachment, roots: list[Path], *, limit: int = 20, allow_hash: bool = True
     ) -> list[dict]:
         """有限范围里与登记文件名相同的候选（必须用户确认，绝不自动修复）。"""
         recorded = self._identity_from_record(att)
@@ -2187,7 +2425,9 @@ class AttachmentService:
                 if key in seen:
                     continue
                 seen.add(key)
-                fact = self._candidate_fact(path, att, recorded_identity=recorded)
+                fact = self._candidate_fact(
+                    path, att, recorded_identity=recorded, allow_hash=allow_hash
+                )
                 if fact["same_file"]:
                     # 身份相同的文件由自动修复处理，不混进"需要用户确认"的名单
                     continue
@@ -2275,8 +2515,12 @@ class AttachmentService:
         *,
         for_write: bool = False,
         search_roots: Iterable[str | Path] | None = None,
+        hash_io: bool = True,
     ) -> ResolvedSource:
         """解析一条附件的**当下**可读/可写源文件（读取类入口的唯一入口）。
+
+        hash_io=False 仅供事件循环路由的版本编排使用：来源/路径/身份核对仍齐全，
+        但绝不在事件循环线程调用任何内容摘要；真实摘要由随后受限 worker 完成。
 
         规则（契约 §6.2 / §7）：
 
@@ -2304,7 +2548,7 @@ class AttachmentService:
         path = Path(raw) if raw else None
         current = identity_of(path) if path is not None else None
         if path is not None and current is not None:
-            digest = content_sha256(path) if for_write else None
+            digest = content_sha256(path) if (for_write and hash_io) else None
             common = dict(
                 source_kind=att.source_kind,
                 origin=att.origin,
@@ -2323,7 +2567,12 @@ class AttachmentService:
                     **common,
                 )
             # 同一路径上现在是另一份文件：可读当前文件，但写回必须先确认
-            fact = self._candidate_fact(path, att, recorded_identity=recorded)
+            # 只用于给用户确认候选；本次摘要由版本 worker 负责，不改在这里同步 hash。
+            fact = dict(
+                self._candidate_fact(path, att, recorded_identity=recorded, allow_hash=bool(hash_io))
+            )
+            if not hash_io:
+                fact["same_content"] = None
             return ResolvedSource(
                 attachment_id=att.id,
                 path=path,
@@ -2346,7 +2595,7 @@ class AttachmentService:
             )
             matches = [item for item in matches if path is None or str(item) != str(path)]
             if len(matches) == 1:
-                return self._auto_relocate(att, matches[0], for_write=for_write)
+                return self._auto_relocate(att, matches[0], for_write=for_write, hash_io=hash_io)
             if len(matches) > 1:
                 return ResolvedSource(
                     attachment_id=att.id,
@@ -2358,14 +2607,14 @@ class AttachmentService:
                         "需要用户确认用哪一份"
                     ),
                     candidates=[
-                        self._candidate_fact(item, att, recorded_identity=recorded)
+                        self._candidate_fact(item, att, recorded_identity=recorded, allow_hash=bool(hash_io))
                         for item in matches[:20]
                     ],
                     source_kind=att.source_kind,
                     origin=att.origin,
                     recorded_sha256=att.content_sha256,
                 )
-        candidates = self._same_name_candidates(att, roots)
+        candidates = self._same_name_candidates(att, roots, allow_hash=bool(hash_io))
         if candidates:
             return ResolvedSource(
                 attachment_id=att.id,
@@ -2398,11 +2647,11 @@ class AttachmentService:
         )
 
     def _auto_relocate(
-        self, att: Attachment, new_path: Path, *, for_write: bool = False
+        self, att: Attachment, new_path: Path, *, for_write: bool = False, hash_io: bool = True
     ) -> ResolvedSource:
         """只有 volume+file_id 相同才走这里：自动修复位置并留下事实。"""
         current = identity_of(new_path)
-        digest = content_sha256(new_path) if for_write else None
+        digest = content_sha256(new_path) if (for_write and hash_io) else None
         facts = self._legacy_facts(
             att,
             event="auto_relocate",
@@ -4706,66 +4955,188 @@ class AttachmentService:
             raise AttachmentContentError("QIO 保存的副本文件已经不在了", 409)
         return path, att.original_name
 
-    # -- Phase 4A1：授权后的图片内容版本身份 ---------------------------------
+    # -- Phase 4A1 修复 R3/R5：授权后的图片内容版本身份（统一真实当下摘要） -------
+    def _resolution_facts(self, attachment_id: str, att: Attachment | None = None):
+        """事件循环侧的只读事实：附件身份（kind/source_tag）、目标路径、期望 identity。
+
+        只返回不可变纯文件事实和路径；不向 worker 传 att/service/DB 对象。
+        """
+        row = att if att is not None else self.get(attachment_id, check=False)
+        if row is None:
+            return None
+        is_source = self.is_source_ref(row)
+        if is_source:
+            # 本方法供版本确认（事件循环编排）：绝不在这里同步算内容摘要。
+            resolved = self.resolve_source(attachment_id, hash_io=False)
+            if resolved.path is None or resolved.state == REFERENCE_MISSING:
+                return None
+            target = Path(resolved.path)
+            safe_tag = "src"
+        else:
+            try:
+                target, _name = self.content_target(attachment_id)
+            except AttachmentContentError:
+                return None
+            safe_tag = "copy"
+        try:
+            expected = identity_of(target)
+        except Exception:  # noqa: BLE001
+            expected = None
+        if expected is None:
+            return None
+        return {
+            "att": row,
+            "path": target,
+            "source_tag": safe_tag,
+            "expected_identity": expected,
+            "is_source": bool(is_source),
+        }
+
+    @staticmethod
+    def _identity_pair_equal(a: FileIdentity | None, b: FileIdentity | None) -> bool:
+        if a is None or b is None:
+            return False
+        return (
+            same_file(a, b)
+            and int(a.size) == int(b.size)
+            and int(a.mtime_ns) == int(b.mtime_ns)
+            and str(a.birth_key or "") == str(b.birth_key or "")
+        )
+
+    @staticmethod
+    def _same_resolved_path(a: Path | None, b: Path | None) -> bool:
+        if a is None or b is None:
+            return False
+        try:
+            return os.path.normcase(os.path.abspath(os.fspath(a))) == os.path.normcase(
+                os.path.abspath(os.fspath(b))
+            )
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _after_digest_check(self, attachment_id: str, facts: dict, dig):
+        """事件循环侧：计算回到 loop 后重新核对附件/路径/identity，再决定 token。
+
+        任一变化/不可确认 → 空串（调用方保守按不可复用）。绝不在 worker 中查 DB。
+        任一变化/不可确认点均立即放弃该次版本（不复用、不把旧结果当新结果）。
+        """
+        try:
+            if dig is None or not getattr(dig, "sha256", None):
+                return ""
+            current_att = self.get(attachment_id, check=False)
+            if current_att is None:
+                return ""
+            if bool(self.is_source_ref(current_att)) != bool(facts["is_source"]):
+                return ""
+            again = self._resolution_facts(attachment_id, current_att)
+            if again is None:
+                return ""
+            if str(again["source_tag"]) != str(facts["source_tag"]):
+                return ""
+            if not self._same_resolved_path(again["path"], facts["path"]):
+                return ""
+            expected = facts["expected_identity"]
+            # 事件循环观察文件世界；不在这里调用内容摘要（真实摘要只能来自 worker）
+            # 身份/生命周期/stat 前后不等（含复写后恢复原 stat 但观察序列中曾变化）—
+            # 核对点：计算前、worker 内读取前/后、worker 返回前（同句柄+路径）。
+            final_identity = identity_of(facts["path"])
+            if not self._identity_pair_equal(expected, final_identity):
+                return ""
+            if not self._identity_pair_equal(expected, again["expected_identity"]):
+                return ""
+            worker_identity = getattr(dig, "identity", None)
+            if not self._identity_pair_equal(expected, worker_identity):
+                return ""
+            # 事件循环再次打开句柄核对 fstat/ctime（不读内容）是否仍是同一变化序列；
+            # 句柄 ctime/change-time 能发现同 inode 原地改写（即使 mtime 恢复）。
+            try:
+                with open(facts["path"], "rb") as check_handle:
+                    now_stat = os.fstat(check_handle.fileno())
+            except OSError:
+                return ""
+            if not self._loop_stat_matches_digest_stat(now_stat, getattr(dig, "read_stat", None)):
+                return ""
+            return _token_from_digest(str(facts["source_tag"]), dig, final_identity)
+        except Exception:  # noqa: BLE001
+            return ""
+
+    @staticmethod
+    def _loop_stat_matches_digest_stat(now_stat, read_stat) -> bool:
+        if now_stat is None or read_stat is None:
+            return False
+        for name in ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns"):
+            if getattr(now_stat, name, None) != read_stat.get(name):
+                return False
+        return True
+
+    async def resolve_verified_image_snapshot(
+        self,
+        attachment_id: str,
+        *,
+        path: Path | None = None,
+        capture_bytes: bool = False,
+        verify: bool = False,
+    ) -> VerifiedImageSnapshot | None:
+        """R3/R5：路由 await 的图片版本确认（只做不可变事实编排，不跨线程传 DB/service）。
+
+        verify=True 时永不捕获 bytes（只确认/摘要）；GET 成功时可从同一句柄带不可变
+        bytes 快照（digest 与返回字节严格同源），失败/变化/取消/超额返回 None。
+        """
+        if verify:
+            capture_bytes = False
+        facts = self._resolution_facts(attachment_id)
+        if facts is None:
+            return None
+        target = Path(path) if path is not None else Path(facts["path"])
+        if not self._same_resolved_path(target, facts["path"]):
+            return None
+        expected = facts["expected_identity"]
+        try:
+            starting = identity_of(target)
+        except Exception:  # noqa: BLE001
+            starting = None
+        if not self._identity_pair_equal(expected, starting):
+            return None
+        # 等待 worker 摘要（取消异常必须向外传播；不提交迟到结果）。
+        dig = await _DIGEST_EXECUTOR.run(target, capture_bytes=bool(capture_bytes))
+        if dig is None:
+            return None
+        version = self._after_digest_check(attachment_id, facts, dig)
+        if not version:
+            return None
+        payload = getattr(dig, "data", None) if capture_bytes and not verify else None
+        if capture_bytes and not verify and payload is None:
+            return None
+        return VerifiedImageSnapshot(version=version, payload_bytes=payload)
+
     def image_content_version(
         self,
         attachment_id: str,
         *,
         path: Path | None = None,
     ) -> str:
-        """返回当前图片内容的**不透明**版本身份（只给已通过授权与来源核对的调用方）。
+        """兼容的直接同步调用（路由不得使用；路由 await 上面的异步方法）。
 
-        设计边界（不泄露路径/令牌，只用于判断「同一份内容是否仍然有效」）：
-
-        * 源文件引用：必须使用**当下真实内容**的 sha256（不是登记哈希，也不是文件名 /
-          大小 / mtime 推断），再加上当下文件身份与生命周期依据；文件被编辑、替换、
-          同路径换文件、重新定位都会得到不同 token；
-        * QIO 管理副本：副本创建/写入时记录了 sha256；若缺失则现算实际内容哈希，
-          并叠加当下 stat 大小 / mtime / 文件身份，防止副本被外部改动；
-        * 任何一项无法确认（读不了、算不出）都返回空串：调用方不得把它当成「未变化」；
-        * 不写数据库、不改任何状态；不含认证令牌，也不含可读的本地绝对路径。
+        源引用与历史副本统一：永远按当下真实当前字节摘要 + 当前文件身份/生命周期事实，
+        绝不把登记 sha256 当成当下内容；读取期间/之后任何变化或无法确认都返回空串。
+        不写数据库、不含路径/认证令牌。
         """
-        att = self.get(attachment_id, check=False)
-        if att is None:
+        facts = self._resolution_facts(attachment_id)
+        if facts is None:
             return ""
-        target: Path | None = path
-        if target is None:
-            if self.is_source_ref(att):
-                resolved = self.resolve_source(attachment_id)
-                if resolved.path is None or resolved.state == REFERENCE_MISSING:
-                    return ""
-                target = resolved.path
-            else:
-                try:
-                    target, _name = self.content_target(attachment_id)
-                except AttachmentContentError:
-                    return ""
+        target = Path(path) if path is not None else Path(facts["path"])
+        if not self._same_resolved_path(target, facts["path"]):
+            return ""
         try:
-            current = identity_of(target)
-            if current is None:
-                return ""
-        except Exception:  # noqa: BLE001 - 任何不确定都按「无法确认」处理
+            dig = digest_open_file(target, capture_bytes=False)
+        except Exception:  # noqa: BLE001
             return ""
-        digest: str | None
-        if self.is_source_ref(att):
-            # 源文件可变：永远以当下字节的 sha256 为准；读不了就空串（绝不用旧登记哈希冒充）。
-            digest = content_sha256(target)
-            source_tag = "src"
-        else:
-            digest = (att.sha256 or att.content_sha256 or "").strip() or content_sha256(target)
-            source_tag = "copy"
-        if not digest:
-            return ""
-        parts = [
-            source_tag,
-            digest,
-            str(current.size),
-            str(current.mtime_ns),
-            str(current.key),
-            str(current.birth_key or ""),
-        ]
-        raw = ":".join(parts).encode("utf-8")
-        return hashlib.sha256(raw).hexdigest()
+        return self._after_digest_check(attachment_id, facts, dig)
+
+    @staticmethod
+    async def close_digest_executor() -> None:
+        """lifespan 关闭钩子（实例/模块两个入口同一有界执行器；幂等）。"""
+        await globals()["close_digest_executor"]()
 
     # -- 轮次/消息绑定 ------------------------------------------------------
 

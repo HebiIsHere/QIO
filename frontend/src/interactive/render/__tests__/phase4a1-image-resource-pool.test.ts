@@ -449,9 +449,10 @@ describe("Phase 4A1 资源共享池 — 失效、权限边界、生命周期", (
       await expect(pool.acquire(fakeRequestOptions())).rejects.toThrow();
       expect(pool.stats().blocked).toBe(1);
       await expect(pool.acquire(fakeRequestOptions())).rejects.toThrow();
+      expect(listener).toHaveBeenCalledTimes(1);
       expect(fetchImpl).toHaveBeenCalledTimes(expectCalls);
       expect(listener).toHaveBeenCalled();
-      expect(listener.mock.calls[0][0]).toEqual({ attachmentId: "a1", reason: expectName });
+      expect(listener.mock.calls[0][0]).toEqual({ attachmentId: "a1", reason: expectName, target: "attachment" });
       pool.retryAttachment("a1");
       expect(pool.stats().blocked).toBe(0);
       // 恢复后允许再次尝试
@@ -515,7 +516,8 @@ describe("Phase 4A1 资源共享池 — 失效、权限边界、生命周期", (
     pool.invalidateAttachment("a1", { reason: "deleted", block: true });
     expect(lease.invalidated).toBe(true);
     expect(leaseCb).toHaveBeenCalledWith("deleted");
-    expect(poolCb).toHaveBeenCalledWith({ attachmentId: "a1", reason: "deleted" });
+    expect(poolCb).toHaveBeenCalledWith({ attachmentId: "a1", reason: "deleted", target: "attachment" });
+expect(poolCb).toHaveBeenCalledTimes(1);
     expect(pool.stats().entries).toBe(0);
     expect(pool.stats().activeBytes).toBe(0); // 资源已失效，不再算可复用/活跃持有
     expect(pool.stats().blocked).toBe(1);
@@ -558,7 +560,7 @@ describe("Phase 4A1 资源共享池 — 失效、权限边界、生命周期", (
     expect(l1.invalidated).toBe(true);
     expect(l2.blob).not.toBe(l1.blob);
     expect(l2.invalidated).toBe(false);
-    expect(cb.mock.calls.some((c) => c[0].reason === "scope")).toBe(true);
+    expect(cb.mock.calls).toEqual([[{ attachmentId: "", reason: "scope", target: "scope" }]]);
     l1.release(); l2.release();
     pool.dispose();
   });
@@ -588,7 +590,7 @@ describe("Phase 4A1 资源共享池 — 失效、权限边界、生命周期", (
     const next = await pool.acquire(fakeRequestOptions());
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(next.blob).not.toBe(lease.blob);
-    expect(cb.mock.calls.some((c) => c[0].reason === "board")).toBe(true);
+    expect(cb.mock.calls).toEqual([[{ attachmentId: "", reason: "board", target: "board" }]]);
     lease.release(); next.release();
     pool.dispose();
   });
@@ -908,7 +910,7 @@ describe("Phase 4A1 资源共享池 — 补充边界（并发上限/优先级/�
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(oldLease.invalidated).toBe(true);
     expect(leaseCb).toHaveBeenCalledWith("changed");
-    expect(poolCb).toHaveBeenCalledWith({ attachmentId: "a1", reason: "changed" });
+    expect(poolCb.mock.calls).toEqual([[{ attachmentId: "a1", reason: "changed", target: "attachment" }]]);
     expect(pool.stats().blocked).toBe(0); // changed 不阻塞
     expect(pool.stats().validationChanged).toBe(1);
     expect(fresh.blob).not.toBe(oldLease.blob);
@@ -1000,7 +1002,8 @@ describe("Phase 4A1 资源共享池 — 补充边界（并发上限/优先级/�
       expect(pool.stats().entries).toBe(0);
       expect(pool.stats().blocked).toBe(1);
       expect(cover.invalidated).toBe(true);
-      expect(poolCb).toHaveBeenCalledWith({ attachmentId: "a1", reason: "missing" });
+      expect(poolCb).toHaveBeenCalledWith({ attachmentId: "a1", reason: "missing", target: "attachment" });
+expect(poolCb).toHaveBeenCalledTimes(1);
       const reads = fetchImpl.mock.calls.length;
       await expect(pool.acquire(fakeRequestOptions())).rejects.toBe(err); // 阻塞期间不再触网
       expect(fetchImpl.mock.calls.length).toBe(reads);
@@ -1025,7 +1028,7 @@ describe("Phase 4A1 资源共享池 — 补充边界（并发上限/优先级/�
       pool.subscribeInvalidated(cb);
       await expect(pool.acquire(fakeRequestOptions())).rejects.toBe(err);
       expect(pool.stats().blocked).toBe(1);
-      expect(cb).toHaveBeenLastCalledWith({ attachmentId: "a1", reason: expectReason });
+      expect(cb).toHaveBeenLastCalledWith({ attachmentId: "a1", reason: expectReason, target: "attachment" });
       await expect(pool.acquire(fakeRequestOptions())).rejects.toBe(err);
       expect(fetchImpl).toHaveBeenCalledTimes(1);
       pool.retryAttachment("a1");
@@ -1121,12 +1124,18 @@ describe("Phase 4A1 资源共享池 — 补充边界（并发上限/优先级/�
     const pLate = pool.acquire(fakeRequestOptions({}, { attachmentId: "a2" }));
     await flush();
     expect(pool.stats().inflight).toBe(1);
+    expect(poolCb).toHaveBeenCalledTimes(1);
+    expect(poolCb).toHaveBeenCalledWith({ attachmentId: "ghost", reason: "auth", target: "attachment" });
     pool.invalidateAll("scope");
     await expect(pLate).rejects.toMatchObject({ name: "BoardImagePoolError", code: "scope" });
     expect(signals[0].aborted).toBe(true);
     expect(lease.invalidated).toBe(true);
     expect(leaseCb).toHaveBeenCalledWith("scope");
-    expect(poolCb.mock.calls.some((c) => c[0].attachmentId === "a2" && c[0].reason === "scope")).toBe(true);
+    expect(poolCb).toHaveBeenCalledTimes(2);
+    expect(poolCb.mock.calls).toEqual([
+      [{ attachmentId: "ghost", reason: "auth", target: "attachment" }],
+      [{ attachmentId: "", reason: "scope", target: "scope" }],
+    ]);
     expect(pool.stats().blocked).toBe(0); // 墓碑随范围切换清空
     expect(pool.stats().entries).toBe(0);
     expect(pool.stats().inflight).toBe(0);
@@ -1316,7 +1325,8 @@ describe("Phase 4A1 资源共享池 — 补充边界（并发上限/优先级/�
       window.dispatchEvent(new CustomEvent(eventName, { detail: { attachmentId: "win-att", reason: "refreshed" } }));
       expect(lease.invalidated).toBe(true);
       expect(leaseCb).toHaveBeenCalledWith("changed");
-      expect(poolCb).toHaveBeenCalledWith({ attachmentId: "win-att", reason: "changed" });
+      expect(poolCb).toHaveBeenCalledWith({ attachmentId: "win-att", reason: "changed", target: "attachment" });
+expect(poolCb).toHaveBeenCalledTimes(1);
       expect(pool.stats().blocked).toBe(0);
       expect(pool.stats().entries).toBe(0);
       lease.release();

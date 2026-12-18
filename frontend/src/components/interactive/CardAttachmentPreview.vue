@@ -301,6 +301,7 @@ const poolPreview = createPreviewImageState({
       signal: options.signal,
       revalidate: options.revalidate === true,
       forceRefresh: options.forceRefresh === true,
+      sizeLimitBytes: options.sizeLimitBytes,
     });
   },
   clearUrl: () => {

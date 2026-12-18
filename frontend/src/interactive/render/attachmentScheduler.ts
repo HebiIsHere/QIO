@@ -39,6 +39,8 @@ export interface ThumbnailSourceRequest {
   attachmentVersion: string;
   priority: ThumbnailPriority;
   signal: AbortSignal;
+  /** R2：该缩略图任务实际字节上限（job.sizeLimit）；acquireSource 必须透传给 pool.acquire。 */
+  sizeLimitBytes: number;
   /** provider.refresh() 触发的重试：允许 BoardCanvas 先 pool.retryAttachment(attachmentId) 再 acquire。 */
   refresh?: boolean;
 }
@@ -82,6 +84,8 @@ export interface ThumbnailProvider extends LiteImageProvider {
   invalidateAttachment(attachmentId: string, options?: { blocked?: boolean }): void;
   /** [Phase 4A1] 解除 blocked 标记（不自动创建任务；由组件重新调用 getForCard 或 refresh 重试）。 */
   clearBlockedAttachment(attachmentId: string): void;
+  /** [修复轮 R1/R4] 完整重置当前范围（同 boardId 也不变）：取消任务、释放卡片租约、清解码缓存与失败/阻塞状态；generation++。 */
+  resetBoardResources(reason?: "board" | "scope"): void;
   getStats(): ThumbnailProviderStats;
   refresh(): void;
   dispose(): void;
@@ -289,6 +293,10 @@ interface Job {
   active: boolean;
   waiters: Set<string>;
   sizeLimit: number;
+  /** [修复轮 R4/R1] 当前任务持有的池源租约：范围重置时立即 one-shot 归还；普通取消保持旧语义。 */
+  sourceLease: BoardImageLease | null;
+  /** reset 已提前归还该任务的 lease（迟到取源/解码不得二次归还）。 */
+  sourceLeasePreReleased?: boolean;
   /** [Phase 4A1] 由 refresh() 触发的重试任务：acquireSource 收到 refresh:true。 */
   refresh?: boolean;
 }
@@ -304,9 +312,17 @@ function isAbortError(error: unknown): boolean {
   return e.name === "AbortError" || e.code === 20;
 }
 
-function releaseSourceLease(lease: BoardImageLease | null | undefined): void {
-  if (!lease || typeof lease.release !== "function") return;
-  try { lease.release(); } catch { /* 幂等释放失败不阻断调度器 */ }
+function releaseSourceLease(lease: BoardImageLease | null | undefined): boolean {
+  if (!lease || typeof lease.release !== "function") return false;
+  try { lease.release(); return true; } catch { return false; /* 幂等释放失败不阻断调度器 */ }
+}
+
+/** [修复轮] 任务的源租约 one-shot 持有：范围重置立即归还一次后，迟到 decode/拒绝不再二次 release。 */
+function releaseJobSourceLease(job: Job): boolean {
+  const lease = job.sourceLease;
+  if (!lease) return false;
+  job.sourceLease = null;
+  return releaseSourceLease(lease);
 }
 
 export function createThumbnailProvider(options: CreateThumbnailProviderOptions = {}): ThumbnailProvider {
@@ -441,6 +457,7 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
           attachmentVersion: job.key.attachmentVersion,
           priority,
           signal: controller.signal,
+          sizeLimitBytes: job.sizeLimit,
           ...(job.refresh ? { refresh: true } : {}),
         };
         request = Promise.resolve(acquireSource(sourceRequest));
@@ -479,22 +496,36 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
     request.then(
       (source) => {
         const blob = source.blob;
+        // 取源迟到时若 reset 已提前归还 job.sourceLease，这里不得再释放同一份 lease。
         if (isStale(job)) {
-          releaseSourceLease(source.lease);
+          if (source.lease) {
+            if (job.sourceLease === source.lease || !job.sourceLeasePreReleased) {
+              job.sourceLease = null;
+              releaseSourceLease(source.lease);
+            }
+          }
           if (job.state === "cancelled") discarded += 1;
           return;
         }
-        if (!blob) {
+        // 迟到但非 stale 的取源：仅当未被 reset 提前归还时接手源租约。
+        if (source.lease && job.sourceLeasePreReleased) {
           releaseSourceLease(source.lease);
+        } else {
+          job.sourceLease = source.lease;
+        }
+        if (!blob) {
+          releaseJobSourceLease(job);
           failJob(job, "fetch");
           return;
         }
         if (blob.size > job.sizeLimit) {
-          releaseSourceLease(source.lease);
+          releaseJobSourceLease(job);
           failJob(job, "fetch");
           return;
         }
         job.state = "decoding";
+        // 用解码 job 的 controller.signal 作为以下语义的稳定判据：reset/cancel 会 abort 它，
+        // 即使 job.state 被取消改写，解码回调仍应识别为旧代次。
         let decoded: Promise<ThumbnailResource>;
         try {
           decoded = Promise.resolve(decodeBitmap(blob, job.key.resolutionTier, job.key.resolutionTier));
@@ -503,7 +534,7 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
         }
         decoded.then(
           (resource) => {
-            releaseSourceLease(source.lease);
+            releaseJobSourceLease(job); // one-shot：reset 已归还则不再二次 release
             if (isStale(job)) {
               safeCloseResource(resource);
               if (job.state === "cancelled") discarded += 1;
@@ -517,10 +548,16 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
               failJob(job, "decode", error);
               return;
             }
+            if (isStale(job) || disposed) {
+              // cache.put 可能触发淘汰/旧缓存回收回调导致当前代次失效：绝不让旧代次资源进入新缓存。
+              lease.release();
+              safeCloseResource(resource);
+              return;
+            }
             completeJob(job, lease);
           },
           (error) => {
-            releaseSourceLease(source.lease);
+            releaseJobSourceLease(job);
             if (isStale(job)) return;
             void error;
             failJob(job, "decode");
@@ -640,12 +677,17 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
     const targetBoard = boardId;
     const setBlocked = options && typeof options === "object" && typeof options.blocked === "boolean" ? options.blocked : null;
     const versions = new Set<string>();
+    // [修复轮] 非阻塞失效（relocated/changed）：记下原本在 waiting 的卡；取消旧 job 后只续排这些卡，
+    // 以便池 verify changed / window refreshed 同步清掉旧解码后，新读取不被刚取消的 job 饿死。
+    // blocked=true 不自动重试；ready 卡（有 lease）保持原语义不自动刷新。
+    const resumeWaiting: string[] = [];
     for (const cs of [...cards.values()]) {
       if (cs.boardId !== targetBoard || cs.key.attachmentId !== attachmentId) continue;
       versions.add(cs.key.attachmentVersion);
       releaseLease(cs);
       if (cs.waiting) {
         cs.waiting = false;
+        if (setBlocked !== true) resumeWaiting.push(cs.id);
         const job = jobs.get(cs.keyStr);
         if (job) job.waiters.delete(cs.id);
       }
@@ -674,6 +716,17 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
     }
     if (setBlocked === true) retryAfterUnblock.delete(attachmentId);
     invalidationsCount += 1;
+    if (resumeWaiting.length > 0) {
+      for (const cardId of resumeWaiting) {
+        if (disposed) break;
+        const cs = cards.get(cardId);
+        if (!cs || cs.waiting || cs.lease) continue;
+        if (cs.boardId !== targetBoard || cs.key.attachmentId !== attachmentId) continue;
+        if (blockedAttachments.has(attachmentId) || failures.has(cs.keyStr)) continue;
+        // 仅续排原本正在等待的卡（非 ready）：新 job/新 acquireSource；再次失败走正常失败路径，不会无限递归。
+        obtain(cs);
+      }
+    }
     schedulePump();
     if (!disposed && listeners.size > 0) notify();
   }
@@ -709,6 +762,7 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
       active: false,
       waiters: new Set([cs.id]),
       sizeLimit: cs.sizeLimit,
+      sourceLease: null,
       ...(refreshNow ? { refresh: true } : {}),
     };
     jobs.set(cs.keyStr, job);
@@ -869,7 +923,18 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
       if (disposed || typeof attachmentId !== "string") return;
       const id = attachmentId.trim();
       if (!id) return;
-      const had = blockedAttachments.delete(id);
+      const hadBlocked = blockedAttachments.delete(id);
+      // 池中 blocked 拒绝也可表现为调度器 job 的 failures（例如 scope reset 后再次普通载入触发本地终态）。
+      // recovered 是显式重试信号：同时清该附件当前板失败态并标记下一次取源带 refresh:true，不触其它附件。
+      let clearedFailure = false;
+      for (const key of [...failures.keys()]) {
+        const owner = failureOwners.get(key);
+        if (!owner || owner.boardId !== boardId || owner.attachmentId !== id) continue;
+        failures.delete(key);
+        failureOwners.delete(key);
+        clearedFailure = true;
+      }
+      const had = hadBlocked || clearedFailure;
       if (had) retryAfterUnblock.add(id);
       if (had && !disposed && listeners.size > 0) notify();
     },
@@ -897,6 +962,41 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
         obtain(current, true);
       }
       schedulePump();
+    },
+
+    /** [修复轮 R1/R4] 完整重置当前范围：boardId 可以不变；取消所有任务并 abort、释放全部卡片租约、清解码缓存/失败/阻塞状态与代次。 */
+    resetBoardResources(_reason?: "board" | "scope") {
+      if (disposed) return;
+      generation += 1;
+      for (const job of [...jobs.values()]) {
+        job.state = "cancelled";
+        // reset 立即归还每个任务仍持有的源租约（one-shot）；迟到取源/解码只 close、不二次 release。
+        if (job.sourceLease) {
+          job.sourceLeasePreReleased = true;
+          releaseJobSourceLease(job);
+        }
+        const controller = job.controller;
+        finishJob(job);
+        if (controller) { try { controller.abort(); } catch { /* ignore */ } }
+      }
+      jobs.clear();
+      activeCount = 0;
+      pumpScheduled = false;
+      for (const cs of [...cards.values()]) {
+        releaseLease(cs);
+        cs.waiting = false;
+      }
+      cards.clear();
+      failures.clear();
+      failureOwners.clear();
+      blockedAttachments.clear();
+      retryAfterUnblock.clear();
+      attachmentVersions.clear();
+      touched.clear();
+      // 清掉当前 provider 自有缓存 / 注入缓存的全部已解码位图（含其它历史板范围）。
+      try { cache.clear(); } catch { /* ignore */ }
+      schedulePump();
+      if (!disposed && listeners.size > 0) notify();
     },
 
     getStats() {

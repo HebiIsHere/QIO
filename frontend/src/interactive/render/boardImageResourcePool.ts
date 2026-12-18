@@ -152,6 +152,12 @@ export interface CreateBoardImageResourcePoolOptions {
 export interface BoardImagePoolInvalidatedEvent {
   attachmentId: string;
   reason: BoardImageInvalidationReason;
+  /** 附件级失效为 attachment；整板/范围失效为单个整资源事件 target=reason、attachmentId=''。 */
+  target: "attachment" | "board" | "scope";
+}
+
+export interface BoardImagePoolRecoveredEvent {
+  attachmentId: string;
 }
 
 export interface BoardImageResourcePool {
@@ -164,6 +170,8 @@ export interface BoardImageResourcePool {
   trim(): void;
   stats(): BoardImagePoolStats;
   subscribeInvalidated(cb: (event: BoardImagePoolInvalidatedEvent) => void): () => void;
+  /** 仅 retryAttachment(id) 实际移除存在的 blocked 墓碑时同步广播一次 recovered。 */
+  subscribeRecovered(cb: (event: BoardImagePoolRecoveredEvent) => void): () => void;
   dispose(): void;
 }
 
@@ -263,6 +271,10 @@ interface RequestOp {
   priority: BoardImagePriority;
   graceTimer: unknown;
   hasGraceTimer: boolean;
+  /** 因范围切换被取消：后续若收到可归类的终态拒绝，仍需对新范围保守记录 blocked。 */
+  scopeReset?: boolean;
+  /** 范围取消时的回退错误：运行中的底层 Promise 结算后，对仍未结算等待者用它收尾。 */
+  scopeError?: unknown;
 }
 
 type VerifyState = "queued" | "running" | "done" | "cancelled";
@@ -278,6 +290,10 @@ interface VerifyOp {
   readonly waiters: Map<symbol, Waiter>;
   state: VerifyState;
   hasSlot: boolean;
+  /** 因范围切换被取消的校验：迟到的可归类终态拒绝仍按新范围保守阻塞。 */
+  scopeReset?: boolean;
+  /** 范围取消时的回退错误：运行中的 verify Promise 结算后，对仍未结算等待者用它收尾。 */
+  scopeError?: unknown;
 }
 
 interface BlockedRecord {
@@ -456,7 +472,9 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
   const blocked = new Map<string, BlockedRecord>();
   const liveLeases = new Set<LeaseImpl>();
   const poolListeners = new Set<(event: BoardImagePoolInvalidatedEvent) => void>();
+  const recoveredListeners = new Set<(event: BoardImagePoolRecoveredEvent) => void>();
   const keyChains = new Map<string, Promise<void>>();
+  const activeVerifyOps = new Set<VerifyOp>();
 
   let disposed = false;
   let generation = 0;
@@ -716,21 +734,32 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
         activeBytes += entry.bytes;
       }
     }
-    for (const entry of detached) {
-      if (entry.invalidated) continue; // 已失效资源不再可复用，也不计入活跃可用字节
-      if (entry.references > 0) {
+    // 已脱离缓存（forceRefresh 退役、range 失效、淘汰等）的资源：缓存层 invalidated 只表示「不再可复用」；
+    // 仍被消费者持有的有效 live lease 必须如实计入 references/activeEntries/activeBytes，不能隐藏隐藏用户仍看得到的合法详情。
+    // 已失效被标记的旧 lease 不再计 active；transient 同理。
+    const detachedSeen = new Set<Resource>();
+    for (const lease of liveLeases) {
+      if (lease.released || lease.invalidated) continue;
+      const res = (lease as unknown as { component?: Resource }).component;
+      if (!res) continue;
+      if (res.transient) {
+        if (!transientResources.has(res as TransientResource)) continue;
+        if (!detachedSeen.has(res)) {
+          detachedSeen.add(res);
+          if (res.references > 0) { activeEntries += 1; activeBytes += res.bytes; }
+        }
+        references += 1;
+        continue;
+      }
+      const entry = res as Entry;
+      if (entries.get(entry.key) === entry) continue; // 现役表条目已在上面统计
+      if (!detached.has(entry)) continue;
+      if (!detachedSeen.has(entry)) {
+        detachedSeen.add(entry);
         activeEntries += 1;
         activeBytes += entry.bytes;
-        references += entry.references;
       }
-    }
-    for (const res of transientResources) {
-      if (res.invalidated) continue;
-      if (res.references > 0) {
-        activeEntries += 1;
-        activeBytes += res.bytes;
-        references += res.references;
-      }
+      references += 1;
     }
     return { bytes, activeBytes, activeEntries, references };
   }
@@ -830,16 +859,36 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
         if (!blobLike(rawBlob)) throw new Error("取到的图片字节无效");
         if (isStaleRequest(req)) {
           staleDiscarded += 1;
+          // 旧 scope / 已取消仍持有等待者：明确以 scope 取消错误结算，绝不发布旧 bytes 或留给 Promise 悬挂。
+          if (req.waiters.size > 0) rejectAll(req, invalidationError("scope", req.attachmentId));
           return;
         }
         completeRequest(req, rawBlob, version);
       } catch (error) {
+        // 真实服务在 HTTP 401/403 时先 resetBackend()（同步范围失效）再 throw：
+        // 必须先于通用 stale 分支归因：普通旧代次字节绝不发布；但这次由范围重置直接造成、可明确归类的
+        // 终态拒绝仍须对新范围保守写入 blocked 并广播附件级终态事件（两层再次阻塞）。
+        if (req.scopeReset && !disposed) {
+          const classified = classifyTerminalError(error);
+          if (classified.terminal && classified.reason) {
+            // 等待者拿到真实终态拒绝（保留 status / 原始 message 供 UI 可读展示）。
+            rejectAll(req, error);
+            invalidateAttachmentInternal(req.attachmentId, { reason: classified.reason, block: true, error, emit: true });
+          } else if (req.waiters.size > 0) {
+            // scopeReset 引起的非终态（取消/Abort/瞬时）等待者明确结算，不悬挂。
+            rejectAll(req, invalidationError("scope", req.attachmentId));
+          }
+          staleDiscarded += 1;
+          return;
+        }
         if (isStaleRequest(req)) {
           staleDiscarded += 1;
           return;
         }
         failRequest(req, error);
       } finally {
+        // 运行中旧 scope 请求落定后，仍未结算的等待者回退到 scope 取消错误（成功旧字节已丢弃/非终态）。
+        if (req.scopeError !== undefined && req.waiters.size > 0) rejectAll(req, req.scopeError);
         activeReads = Math.max(0, activeReads - 1);
         if (!disposed) pumpReads();
       }
@@ -891,7 +940,7 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     if (op.waiters.size === 0) scheduleGrace(op);
   }
 
-  function cancelRequest(req: RequestOp, error: unknown): void {
+  function cancelRequest(req: RequestOp, error: unknown, options: { holdForTerminal?: boolean } = {}): void {
     if (req.state === "cancelled" || req.state === "done" || req.state === "failed") return;
     req.state = "cancelled";
     clearGrace(req);
@@ -901,7 +950,17 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     } catch {
       /* ignore */
     }
-    rejectAll(req, error);
+    if (options.holdForTerminal) {
+      // 运行中的真实底层 Promise 尚未结算：保留 waiter 到它结算，以免抢先用 scope 错误结算而吞掉原始 401/403。
+      // 请求已从 inflight 移除/代次已变，旧字节不会被发布；结算后的终态由 beginRequest catch 归因（finally 回退 scope）。
+      // 有界安全网：真实终态 throw 的 Promise 拒绝微任务先于 timer；若底层忽略 abort 永不 settle，下一 macrotask 明确以 scope 错误收尾（只影响本旧 req 的 waiters，不碰新任务）。
+      setTimeout(() => {
+        if (req.waiters.size > 0) rejectAll(req, invalidationError("scope", req.attachmentId));
+      }, 0);
+    } else {
+      // 未启动/排队请求没有底层 Promise，直接以范围错误结算。
+      rejectAll(req, error);
+    }
     if (!disposed) pumpReads();
   }
 
@@ -1005,7 +1064,11 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     accessScope: string,
     requestGeneration: number,
     waiters: Waiter[],
-  ): RequestOp {
+  ): RequestOp | null {
+    // 等待者在同步广播（changed）期间已被取消/退订时不得创建无人读取的孤儿请求（否则下一次 acquire 可能加入一个无消费者的在途）。
+    const liveWaiters = waiters.filter((waiter) => !waiter.settled);
+    if (liveWaiters.length === 0) return null;
+    waiters = liveWaiters;
     const existing = inflight.get(key);
     if (existing && (existing.state === "queued" || existing.state === "reading") && existing.generation === requestGeneration && existing.boardId === boardId) {
       for (const waiter of waiters) {
@@ -1104,6 +1167,7 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
   function beginVerification(op: VerifyOp): void {
     op.state = "running";
     op.hasSlot = true;
+    activeVerifyOps.add(op);
     activeVerifications += 1;
     void (async () => {
       const entry = op.entry;
@@ -1111,6 +1175,7 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
         const result = await verifyContent(op.attachmentId, entry.contentVersion, { signal: op.controller.signal });
         if (isStaleVerify(op)) {
           staleDiscarded += 1;
+          if (op.waiters.size > 0) rejectAll(op, invalidationError("scope", op.attachmentId));
           return;
         }
         validations += 1;
@@ -1143,7 +1208,7 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
         op.state = "done";
         retireEntry(entry, "changed", true);
         // 内容已变化（非终态、不阻塞）：通知订阅方（如 BoardCanvas 的缩略图调度器）同步清掉旧的解码资源。
-        if (!disposed && op.generation === generation) emitInvalidated(op.attachmentId, "changed");
+        if (!disposed && op.generation === generation) emitInvalidated(op.attachmentId, "changed", "attachment");
         const waiters = [...op.waiters.values()];
         op.waiters.clear();
         for (const waiter of waiters) waiter.op = null;
@@ -1152,10 +1217,27 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
           for (const waiter of waiters) settleReject(waiter, error);
           return;
         }
-        routeWaitersToFetch(op.key, op.boardId, op.attachmentId, entry.accessScope, op.generation, waiters);
+        const rerouted = routeWaitersToFetch(op.key, op.boardId, op.attachmentId, entry.accessScope, op.generation, waiters);
+        if (!rerouted) {
+          // 广播期间所有等待者被取消（例如同步 changed → 调度器取消旧 job）：同步收尾它们，不留悬挂 Promise。
+          for (const waiter of waiters) settleReject(waiter, invalidationError("scope"));
+        }
       } catch (error) {
+        // 先于通用 stale 归因 scope reset 后的真实终态（同 fetch；保留原始 status/错误对象）。
+        if (op.scopeReset && !disposed) {
+          const classifiedTerminal = classifyTerminalError(error);
+          if (classifiedTerminal.terminal && classifiedTerminal.reason) {
+            rejectAll(op, error);
+            invalidateAttachmentInternal(op.attachmentId, { reason: classifiedTerminal.reason, block: true, error, emit: true });
+          } else if (op.waiters.size > 0) {
+            rejectAll(op, invalidationError("scope", op.attachmentId));
+          }
+          staleDiscarded += 1;
+          return;
+        }
         if (isStaleVerify(op)) {
           staleDiscarded += 1;
+          if (op.waiters.size > 0) rejectAll(op, invalidationError("scope", op.attachmentId));
           return;
         }
         validations += 1;
@@ -1167,8 +1249,11 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
           invalidateAttachmentInternal(op.attachmentId, { reason: classified.reason, block: true, error, emit: true });
         }
       } finally {
+        // 运行中旧 scope verify 落定后仍未结算的等待者，回退到 scope 取消错误。
+        if (op.scopeError !== undefined && op.waiters.size > 0) rejectAll(op, op.scopeError);
         if (op.hasSlot) {
           op.hasSlot = false;
+          activeVerifyOps.delete(op);
           activeVerifications = Math.max(0, activeVerifications - 1);
         }
         if (!disposed) pumpVerifications();
@@ -1176,7 +1261,7 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     })();
   }
 
-  function cancelVerification(op: VerifyOp, error: unknown): void {
+  function cancelVerification(op: VerifyOp, error: unknown, options: { holdForTerminal?: boolean } = {}): void {
     if (op.state === "cancelled" || op.state === "done") return;
     op.state = "cancelled";
     if (op.entry.verification === op) op.entry.verification = null;
@@ -1186,6 +1271,14 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
       op.controller.abort();
     } catch {
       /* ignore */
+    }
+    if (options.holdForTerminal && op.hasSlot) {
+      // 运行中的 verify 尚未结算：保留 waiter 到它落定；原始终态由 beginVerification catch 归因，finally 回退 scope。
+      // 有界安全网同 fetch：native 终态拒绝微任务优先，下一 macrotask 才回退 scope（底层忽略 abort 时不会永久悬挂）。
+      setTimeout(() => {
+        if (op.waiters.size > 0) rejectAll(op, invalidationError("scope", op.attachmentId));
+      }, 0);
+      return;
     }
     if (op.waiters.size > 0) rejectAll(op, error);
   }
@@ -1223,10 +1316,10 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
   // 失效 / 阻塞
   // -------------------------------------------------------------------------
 
-  function retireEntry(entry: Entry, reason: BoardImageInvalidationReason, notify: boolean): void {
+  function retireEntry(entry: Entry, reason: BoardImageInvalidationReason, notify: boolean, options: { invalidate?: boolean } = {}): void {
     if (entries.get(entry.key) === entry) entries.delete(entry.key);
     if (entry.references > 0) detached.add(entry);
-    if (!entry.invalidated) {
+    if (options.invalidate !== false && !entry.invalidated) {
       entry.invalidated = true;
       invalidations += 1;
     }
@@ -1268,25 +1361,30 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     }
     // 通知所有活跃租约（含已脱离缓存但仍显示的旧资源 / 瞬时共享）
     notifyLeases(attachmentId, inv.reason);
-    if (inv.emit && changed) emitInvalidated(attachmentId, inv.reason);
+    // 显式失效 / 终态 / window 事件无论池内是否还有条目、墓碑、在途、租约都向外发一次。
+    if (inv.emit) emitInvalidated(attachmentId, inv.reason, "attachment");
     trimInternal();
     if (!disposed) pumpReads();
   }
 
-  function invalidateAllInternal(reason: BoardImageInvalidationReason, error: unknown, emit: boolean): void {
-    const known = new Set<string>();
-    for (const entry of entries.values()) known.add(entry.attachmentId);
-    for (const entry of detached) known.add(entry.attachmentId);
-    for (const req of inflight.values()) known.add(req.attachmentId);
-    for (const lease of liveLeases) known.add(lease.identity.attachmentId);
+  function invalidateAllInternal(reason: BoardImageInvalidationReason, error: unknown, emit: boolean, options: { preserveBlocked?: boolean } = {}): void {
     generation += 1;
-    blocked.clear();
+    // 范围切换引发的取消：迟到的可归类终态拒绝仍对新范围保守记录 blocked；普通迟到字节仍丢弃。
+    const scopeReset = reason === "scope";
+    // [修复轮 R1×R4] 后端连接重建（401/403 的 resetBackend 或纯重连）不是用户显式 retry：
+    // 保留当前认证域已确认的终态墓碑，避免另一个附件的拒绝触发 reset 把先前 A 的 auth/missing/approval 抹掉。
+    // 真正的 accessScope 变更（ensureScope）、显式 invalidateAll、board/dispose 仍清空全部墓碑。
+    if (!options.preserveBlocked) blocked.clear();
     const ops = new Set<VerifyOp>();
     for (const entry of entries.values()) if (entry.verification) ops.add(entry.verification);
     for (const entry of detached) if (entry.verification) ops.add(entry.verification);
     for (const op of verifyQueue) ops.add(op);
     for (const op of [...ops]) {
-      cancelVerification(op, error);
+      if (scopeReset) {
+        op.scopeReset = true;
+        if (op.hasSlot && op.state === "running") op.scopeError = error;
+      }
+      cancelVerification(op, error, { holdForTerminal: scopeReset && op.state === "running" && op.hasSlot });
       op.entry.verification = null;
     }
     verifyQueue.length = 0;
@@ -1298,22 +1396,41 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
         invalidations += 1;
       }
     }
-    for (const req of [...inflight.values()]) cancelRequest(req, error);
+    for (const req of [...inflight.values()]) {
+      if (scopeReset) {
+        req.scopeReset = true;
+        // 只有正在执行且有真实底层 Promise 的请求才 hold；QUEUED（未开始）直接 scope 拒绝。
+        if (req.state === "reading") req.scopeError = error;
+      }
+      cancelRequest(req, error, { holdForTerminal: scopeReset && req.state === "reading" });
+    }
     transientResources.clear();
     for (const lease of [...liveLeases]) {
       if (!lease.released) lease.markInvalidated(reason);
     }
     overBudgetState = false;
     if (emit) {
-      if (known.size === 0) emitInvalidated("", reason);
-      else for (const id of known) emitInvalidated(id, reason);
+      // 整板 / 范围失效：只发一个整资源事件，不逐已知附件广播；空池同样发。
+      const target: "board" | "scope" = reason === "board" ? "board" : "scope";
+      emitInvalidated("", reason, target);
     }
   }
 
-  function emitInvalidated(attachmentId: string, reason: BoardImageInvalidationReason): void {
+  function emitRecovered(attachmentId: string): void {
+    for (const listener of [...recoveredListeners]) {
+      try {
+        listener({ attachmentId });
+      } catch {
+        /* 订阅方异常不影响其它监听者 / 清理 */
+      }
+    }
+  }
+
+  function emitInvalidated(attachmentId: string, reason: BoardImageInvalidationReason, target: "attachment" | "board" | "scope"): void {
+    const event: BoardImagePoolInvalidatedEvent = { attachmentId, reason, target };
     for (const listener of [...poolListeners]) {
       try {
-        listener({ attachmentId, reason });
+        listener(event);
       } catch {
         /* 订阅方异常不影响其它监听者 / 清理 */
       }
@@ -1388,9 +1505,10 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
       entry = undefined;
     }
     if (entry && options.forceRefresh === true) {
-      // 显式重试：旧条目脱离缓存（旧租约仍有效直到释放，不打断其它卡片），重新读取新内容
+      // 显式重试：旧条目脱离缓存（旧租约仍有效直到释放，不打断其它卡片），重新读取新内容。
+      // 不得一并把其它卡片合法 detail 的 live lease 标 invalidated：只退役缓存条目，统计继续按有效 lease 计。
       if (entry.verification) cancelVerification(entry.verification, invalidationError("changed", attachmentId));
-      retireEntry(entry, "changed", false);
+      retireEntry(entry, "changed", false, { invalidate: false });
       entry = undefined;
     }
     if (entry) {
@@ -1412,7 +1530,8 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
       settleReject(waiter, abortError());
       return waiter.promise;
     }
-    routeWaitersToFetch(key, boardId, attachmentId, scope, myGeneration, [waiter]);
+    const tracked = routeWaitersToFetch(key, boardId, attachmentId, scope, myGeneration, [waiter]);
+    if (!tracked && !waiter.settled) settleReject(waiter, new BoardImagePoolError("图片请求已取消", "cancelled"));
     return waiter.promise;
   }
 
@@ -1424,8 +1543,8 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     const attachmentId = typeof identity.attachmentId === "string" ? identity.attachmentId.trim() : "";
     if (!attachmentId) throw new BoardImagePoolError("图片资源缺少附件 id", "invalid_identity");
     if (options.signal?.aborted) throw abortError();
-    const earlyBlocked = blocked.get(attachmentId);
-    if (earlyBlocked) throw earlyBlocked.error;
+    // 终态 blocked 检查在 ensureScope / acquireLocked 锁内进行：真正的新 accessScope 必须先触发范围失效清墓碑，
+    // 不能让旧 scope 的 earlyBlocked 在 ensureScope 之前提前拒绝、导致新范围无法重置旧授权拒绝。
     const boardId = resolveBoardId(identity.boardId);
     const requestedScope = typeof identity.accessScope === "string" ? identity.accessScope.trim() : "";
     let effectiveScope: string;
@@ -1456,17 +1575,25 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     if (reason === "deleted") {
       invalidateAttachmentInternal(attachmentId, { reason: "deleted", block: true, error: invalidationError("deleted", attachmentId), emit: true });
     } else if (reason === "relocated") {
-      blocked.delete(attachmentId);
+      // relocated/refreshed 等统一经 invalidateAttachmentInternal(..., block:false)：
+      // 由内部清 blocked、失效条目/在途/租约并始终发附件级事件；禁止在内部统计变化前提前清墓碑。
       invalidateAttachmentInternal(attachmentId, { reason: "relocated", block: false, error: invalidationError("relocated", attachmentId), emit: true });
     } else {
-      blocked.delete(attachmentId);
       invalidateAttachmentInternal(attachmentId, { reason: "changed", block: false, error: invalidationError("changed", attachmentId), emit: true });
     }
+  };
+  const onBackendConnectionReset = (): void => {
+    if (disposed) return;
+    // 后端 resetBackend() 同步派发：同一轮内清旧 scope 的缓存/在途/租约；资源立即失效、等下一次原图重建。
+    // 已确认的终态墓碑保留（直到显式 retryAttachment(id) 或真正的 scope 变更），不自动绕过安全拒绝。
+    invalidateAllInternal("scope", invalidationError("scope"), true, { preserveBlocked: true });
+    activeScope = null;
   };
   const listenWindow = opts.listenWindowEvents !== false;
   if (listenWindow && typeof window !== "undefined" && typeof window.addEventListener === "function") {
     try {
       window.addEventListener("qio:attachment-resource-invalidated", onWindowInvalidated as EventListener);
+      window.addEventListener("qio:backend-connection-reset", onBackendConnectionReset as EventListener);
     } catch {
       /* 非浏览器环境 */
     }
@@ -1510,7 +1637,9 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     retryAttachment(attachmentId): void {
       if (disposed) return;
       const id = typeof attachmentId === "string" ? attachmentId.trim() : "";
-      if (id) blocked.delete(id);
+      if (!id) return;
+      // 仅清存在的 blocked 墓碑；不改 generation、不失效条目/租约、不取消在途正确新请求。
+      if (blocked.delete(id)) emitRecovered(id);
     },
 
     trim(): void {
@@ -1524,7 +1653,10 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
       for (const req of inflight.values()) if (req.state === "queued") queued += 1;
       let queuedVerifies = 0;
       for (const op of verifyQueue) if (op.state === "queued" && op.waiters.size > 0) queuedVerifies += 1;
-      const verifying = activeVerifications + queuedVerifies;
+      // 已被范围取消的校验不再计入对外暴露的“正在排队/执行”数（真实在途槽位仍在 finally 归还）。
+    let cancelledSlots = 0;
+    for (const op of activeVerifyOps) if (op.state === "cancelled") cancelledSlots += 1;
+    const verifying = Math.max(0, activeVerifications - cancelledSlots) + queuedVerifies;
       const over = usage.bytes > budgetBytes || usage.activeBytes > budgetBytes || entries.size > maxEntries;
       return {
         entries: entries.size,
@@ -1566,6 +1698,14 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
       };
     },
 
+    subscribeRecovered(cb): () => void {
+      if (typeof cb !== "function" || disposed) return () => undefined;
+      recoveredListeners.add(cb);
+      return () => {
+        recoveredListeners.delete(cb);
+      };
+    },
+
     dispose(): void {
       if (disposed) return;
       const error = new BoardImagePoolClosedError();
@@ -1600,11 +1740,13 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
       blocked.clear();
       overBudgetState = false;
       poolListeners.clear();
+      recoveredListeners.clear();
       keyChains.clear();
       activeScope = null;
       if (listenWindow && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
         try {
           window.removeEventListener("qio:attachment-resource-invalidated", onWindowInvalidated as EventListener);
+          window.removeEventListener("qio:backend-connection-reset", onBackendConnectionReset as EventListener);
         } catch {
           /* ignore */
         }

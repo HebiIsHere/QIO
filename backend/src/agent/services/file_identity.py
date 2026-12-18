@@ -518,20 +518,217 @@ def identity_matches(recorded: str | None, current: FileIdentity | None) -> bool
     return str(recorded) == current.key
 
 
-def content_sha256(path: Path | str, *, chunk: int = DEFAULT_CHUNK) -> str | None:
+def content_sha256(
+    path: Path | str,
+    *,
+    chunk: int = DEFAULT_CHUNK,
+    handle=None,
+    sink: bytearray | None = None,
+) -> str | None:
     """内容摘要；读不了返回 None（不抛）。
 
     内容摘要说明「字节是否还是那些字节」，**不参与** same_file 判定：
     同一文件编辑后哈希会变（身份不变），另一份同内容文件哈希相同（身份不同）。
+
+    handle：调用方已打开的二进制句柄（digest_open_file 专用；本函数不关闭它）；
+    sink：可选捕获容器，把从同一句柄读到的同一批真实 bytes 追加进去（GET 快照用）。
+    这是唯一的流式 digest 内核；旧 path-only 调用保持兼容。
     """
     digest = hashlib.sha256()
     try:
-        with open(path, "rb") as handle:
+        if handle is not None:
             for piece in iter(lambda: handle.read(max(1, int(chunk))), b""):
+                if not isinstance(piece, (bytes, bytearray)):
+                    return None
                 digest.update(piece)
+                if sink is not None:
+                    sink.extend(piece)
+        else:
+            with open(path, "rb") as own:
+                for piece in iter(lambda: own.read(max(1, int(chunk))), b""):
+                    digest.update(piece)
+                    if sink is not None:
+                        sink.extend(piece)
     except OSError:
         return None
     return digest.hexdigest()
+
+
+def _windows_native_handle_identity(native_handle: int) -> tuple[str, str, str | None] | None:
+    """打开句柄自身的 (volume, file_id, birth_key)；失败返回 None（不猜）。"""
+    try:
+        ctypes, kernel32, FILE_ID_INFO, FILE_BASIC_INFO = _load_kernel32()
+        target_handle = ctypes.c_void_p(int(native_handle))
+        info = FILE_ID_INFO()
+        if not kernel32.GetFileInformationByHandleEx(
+            target_handle, _FILE_ID_INFO_CLASS, ctypes.byref(info), ctypes.sizeof(info)
+        ):
+            return None
+        volume = str(int(info.VolumeSerialNumber) & 0xFFFFFFFF)
+        file_id = "".join(f"{byte:02x}" for byte in bytes(info.FileId))
+        birth_key: str | None = None
+        try:
+            basic = FILE_BASIC_INFO()
+            if kernel32.GetFileInformationByHandleEx(
+                target_handle, _FILE_BASIC_INFO_CLASS, ctypes.byref(basic), ctypes.sizeof(basic)
+            ):
+                creation = int(basic.CreationTime)
+                if creation > 0:
+                    birth_key = f"win:creation:{creation}"
+        except Exception:  # noqa: BLE001 - 生命周期读不到保持 None
+            birth_key = None
+        return volume, file_id, birth_key
+    except Exception:  # noqa: BLE001 - 无法确认句柄身份
+        return None
+
+
+def identity_of_handle(handle) -> FileIdentity | None:
+    """一个已打开二进制句柄的身份事实（不是按路径重新打开）。无法确认返回 None。"""
+    try:
+        fd = int(handle.fileno())
+        stat = os.fstat(fd)
+    except Exception:  # noqa: BLE001
+        return None
+    birth_key: str | None = None
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            raw = _windows_native_handle_identity(int(msvcrt.get_osfhandle(fd)))
+            if raw is None:
+                return None
+            volume, file_id, birth_key = raw
+            if not birth_key:
+                birth_key = f"win:stat_ctime:{int(getattr(stat, 'st_ctime_ns', 0))}"
+        else:
+            volume = str(int(stat.st_dev))
+            file_id = _hex(int(stat.st_ino))
+            birth_ns = getattr(stat, "st_birthtime_ns", None)
+            if birth_ns is None and hasattr(stat, "st_birthtime"):
+                birth_ns = int(float(getattr(stat, "st_birthtime")) * 1_000_000_000)
+            if birth_ns is None and sys.platform.startswith("linux"):
+                try:
+                    birth_ns = _linux_statx_birthtime_ns(f"/proc/self/fd/{fd}")
+                except Exception:  # noqa: BLE001
+                    birth_ns = None
+            if birth_ns is not None:
+                birth_key = f"posix:birth:{int(birth_ns)}"
+            else:
+                birth_key = f"posix:ctime:{int(getattr(stat, 'st_ctime_ns', 0))}"
+    except Exception:  # noqa: BLE001
+        return None
+    if not volume or not file_id:
+        return None
+    mtime_ns = int(getattr(stat, "st_mtime_ns", int(stat.st_mtime * 1_000_000_000)))
+    try:
+        link_count = int(getattr(stat, "st_nlink"))
+    except (AttributeError, TypeError, ValueError):
+        link_count = None
+    return FileIdentity(
+        volume=volume,
+        file_id=file_id,
+        path="",
+        size=int(stat.st_size),
+        mtime_ns=mtime_ns,
+        birth_key=birth_key,
+        link_count=link_count,
+    )
+
+
+@dataclass(frozen=True)
+class FileDigest:
+    """同句柄读取+摘要+前后核对的不可变结果。sha256 为 None 表示不可确认（保守）。"""
+
+    sha256: str | None
+    data: bytes | None
+    identity: FileIdentity | None
+    reason: str = ""
+    read_stat: dict | None = None
+
+
+def _same_stat_facts(a, b) -> bool:
+    if a is None or b is None:
+        return False
+    return all(
+        getattr(a, name, None) == getattr(b, name, None)
+        for name in ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
+    )
+
+
+def _identity_facts_equal(a: "FileIdentity | None", b: "FileIdentity | None") -> bool:
+    if a is None or b is None:
+        return False
+    return (
+        same_file(a, b)
+        and int(a.size) == int(b.size)
+        and int(a.mtime_ns) == int(b.mtime_ns)
+        and str(a.birth_key or "") == str(b.birth_key or "")
+    )
+
+
+def digest_open_file(
+    path: Path | str, *, capture_bytes: bool = False, chunk: int = DEFAULT_CHUNK
+) -> FileDigest:
+    """纯文件 I/O：打开一个句柄 → fstat/identity 前后核对 → 同 handle 读+hash。
+
+    不碰数据库/服务对象。读取前后或路径解析期间任何事实变化、读/算失败、
+    身份/生命周期无法确认都返回 sha256=None（调用方必须按「不可复用」处理）。
+    摘要来自真实读到的字节，永远不用登记哈希冒充当下内容。
+    """
+    target = Path(path)
+    try:
+        before_identity = identity_of(target)
+        if before_identity is None:
+            return FileDigest(None, None, None, "identity_unavailable")
+        sink = bytearray() if capture_bytes else None
+        with open(target, "rb") as handle:
+            pre_stat = os.fstat(handle.fileno())
+            pre_identity = identity_of_handle(handle)
+            if not _identity_facts_equal(before_identity, pre_identity):
+                return FileDigest(None, None, None, "identity_changed_before_read")
+            if not _same_stat_facts(pre_stat, os.fstat(handle.fileno())):
+                return FileDigest(None, None, None, "stat_changed_before_read")
+            digest = content_sha256(target, chunk=chunk, handle=handle, sink=sink)
+            if not digest:
+                return FileDigest(None, None, None, "digest_unavailable")
+            post_stat = os.fstat(handle.fileno())
+            post_identity = identity_of_handle(handle)
+            after_identity = identity_of(target)
+            if not _same_stat_facts(pre_stat, post_stat):
+                return FileDigest(None, None, None, "changed_during_read")
+            if not _identity_facts_equal(pre_identity, post_identity):
+                return FileDigest(None, None, None, "identity_changed_during_read")
+            if not _identity_facts_equal(post_identity, after_identity):
+                return FileDigest(None, None, None, "path_identity_changed_during_read")
+            data: bytes | None = None
+            if sink is not None:
+                if len(sink) != int(post_stat.st_size):
+                    return FileDigest(None, None, None, "short_or_long_read")
+                data = bytes(sink)
+                if hashlib.sha256(data).hexdigest() != digest:
+                    return FileDigest(None, None, None, "digest_bytes_mismatch")
+            if int(post_stat.st_size) != int(post_identity.size):
+                return FileDigest(None, None, None, "size_changed_during_read")
+            # 方法返回前再核对一次：worker 结果被事件循环取用前，同一路径/文件事实
+            # 必须仍与读取结束时一致（防计算返回前一刻的外部替换/写入）。
+            if not _same_stat_facts(post_stat, os.fstat(handle.fileno())):
+                return FileDigest(None, None, None, "changed_after_read")
+            if not _identity_facts_equal(post_identity, identity_of_handle(handle)):
+                return FileDigest(None, None, None, "identity_changed_after_read")
+            if not _identity_facts_equal(post_identity, identity_of(target)):
+                return FileDigest(None, None, None, "path_changed_after_read")
+            stat_facts = {
+                name: getattr(post_stat, name, None)
+                for name in ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
+            }
+            final_stat = os.fstat(handle.fileno())
+            if any(getattr(final_stat, key, None) != value for key, value in stat_facts.items()):
+                return FileDigest(None, None, None, "stat_changed_before_return")
+            return FileDigest(digest, data, post_identity, "", stat_facts)
+    except OSError:
+        return FileDigest(None, None, None, "read_error")
+    except Exception:  # noqa: BLE001 - 任何不确定按不可确认（不阻断读取）
+        return FileDigest(None, None, None, "unconfirmed")
 
 
 def iter_files_limited(

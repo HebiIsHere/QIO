@@ -30,7 +30,8 @@ from typing import AsyncIterator
 import anyio
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from urllib.parse import quote
 
 from agent.api.auth import TICKET_SCOPE_EVENTS, SessionAuth
 from agent.api.bus import EventBus
@@ -673,6 +674,13 @@ def create_app(
                 report = await shutdown.aclose_for_lifespan(ctx)
             except Exception:  # noqa: BLE001 - 关闭失败不能阻止退出
                 logging.getLogger(__name__).warning("app context close failed", exc_info=True)
+            # Phase 4A1 R3：内容摘要专用有界执行器随应用关闭收口（已排队任务撤出，
+            # 已在线程里跑的纯文件摘要等其自然结束，绝不在 worker 持 DB/服务对象）。
+            try:
+                await attachments.close_digest_executor()
+                await attachments_module.close_digest_executor()
+            except Exception:  # noqa: BLE001 - 关闭失败不能阻止退出
+                logging.getLogger(__name__).warning("attachment digest executor close failed", exc_info=True)
             from agent.services.lifecycle import (
                 PHASE_DB_CLOSED,
                 PHASE_DB_KEPT,
@@ -740,6 +748,7 @@ def create_app(
     # 不改 A 名下的 services/app.py。
     from agent.trace.redact import redact_text
     from agent.services.attachments import AttachmentService
+    import agent.services.attachments as attachments_module
 
     attachments = AttachmentService(conn, settings.data_dir)
     ctx.attachments = attachments
@@ -2207,7 +2216,8 @@ def create_app(
         if att is None:
             raise HTTPException(status_code=404, detail="没有这个附件")
         if attachments.is_source_ref(att):
-            attachments.resolve_source(attachment_id)
+            # 元数据 GET 的准备/自动修复同样不在事件循环同步算内容摘要。
+            attachments.resolve_source(attachment_id, hash_io=False)
             att = attachments.get(attachment_id, check=False) or att
         return {"ok": True, "attachment": attachments.payload(att)}
 
@@ -2236,7 +2246,8 @@ def create_app(
         auth_path: Path | None = None
         auth_identity = getattr(att, "file_id", None)
         if attachments.is_source_ref(att):
-            resolved = attachments.resolve_source(attachment_id)
+            # 仅做来源/路径/身份核对；真实摘要只能在后续受限 worker 内发生。
+            resolved = attachments.resolve_source(attachment_id, hash_io=False)
             if resolved.path is None or resolved.state == REFERENCE_MISSING:
                 raise HTTPException(
                     status_code=409,
@@ -2278,15 +2289,33 @@ def create_app(
                 },
             )
         suffix = Path(name).suffix.lower()
-        # Phase 4A1：可信图片内容版本。只在上面全部授权 / 批准 / 来源核对通过之后才计算并返回，
-        # 且只对可内联图片：不把受限附件是否存在 / 内容如何泄露给未授权调用方。
+        # Phase 4A1 修复 R3/R5：可信图片内容版本只在全部授权/批准/来源核对通过后，
+        # await 专用有界执行器里的纯文件摘要（同一打开句柄读取+hash+前后身份/路径核对）。
+        # 事件循环只持有不可变事实（id/路径/模式）编排；不把 service/DB/att 传进线程。
+        # 失败/取消/计算期间变化/超额都保守返回空版本；普通 GET 仍返回完整兼容字节。
+        is_verify = str(verify or "") == "1"
         version = ""
+        versioned_bytes: bytes | None = None
         if suffix in DEFAULT_IMAGE_CONTENT_SUFFIXES:
+            # 源引用/历史副本统一：当下真实内容摘要 + 当前文件身份/生命周期事实。
             try:
-                version = attachments.image_content_version(attachment_id, path=path) or ""
+                outcome = await attachments.resolve_verified_image_snapshot(
+                    attachment_id,
+                    path=path,
+                    capture_bytes=not is_verify,
+                    verify=is_verify,
+                )
+                if outcome is not None:
+                    version = str(outcome.version or "")
+                    if not is_verify:
+                        versioned_bytes = outcome.payload_bytes
+            except asyncio.CancelledError:
+                # 等待被取消：不把迟到结果当成版本（GET 字节仍按兼容路径返回）。
+                # 取消由上层（请求断开/服务关闭）处理；这里不吞掉，直接向上传播。
+                raise
             except Exception:  # noqa: BLE001 - 版本确认不可得时按「不可复用」处理（不阻断正常读取）
                 version = ""
-        is_verify = str(verify or "") == "1"
+                versioned_bytes = None
         if is_verify:
             body_headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
             return JSONResponse(
@@ -2297,9 +2326,24 @@ def create_app(
                 },
                 headers=body_headers,
             )
-        if version:
-            headers["X-QIO-Content-Version"] = version
         media_type = INLINE_SAFE_SUFFIXES.get(suffix, "application/octet-stream")
+        if version and versioned_bytes is not None:
+            # R5：digest 与返回字节严格来自同一句柄的同一份不可变快照，不再按路径重开。
+            headers["X-QIO-Content-Version"] = version
+            disposition_name = quote(str(name))
+            headers["Content-Disposition"] = (
+                f"attachment; filename*=utf-8''{disposition_name}"
+                if disposition_name != str(name)
+                else f'attachment; filename="{name}"'
+            )
+            return Response(
+                content=versioned_bytes,
+                status_code=200,
+                media_type=media_type,
+                headers=headers,
+            )
+        # 版本无法确认（失败/变化/取消/超额/非图片）：沿用原有 FileResponse 兼容读取，
+        # 不附加版本头、不声称 unchanged；字节/状态码/安全头保持。
         return FileResponse(
             path,
             media_type=media_type,

@@ -327,6 +327,8 @@ export interface PreviewImageAcquireOptions {
   attachmentId: string;
   purpose: "cover" | "detail";
   priority: "interactive" | "visible";
+  /** 本消费者自己的字节上限（封面预算）；池必须按它判断是否发租约及是否保留条目。详情不得传封面 limit。 */
+  sizeLimitBytes?: number;
   /** 显式重试时强制向服务端确认/换新。 */
   revalidate?: boolean;
   forceRefresh?: boolean;
@@ -380,6 +382,8 @@ export interface PreviewImageStartOptions {
   /** 池化路径：显式重试时强制向服务端确认并换新内容（默认 false；普通首显 / 复用由池自己的新鲜度规则决定）。 */
   forceRefresh?: boolean;
 }
+
+type boardSizeLimit = { bytes: number; limit: number };
 
 /** 浏览器 / 池的取消错误：消费者主动取消不是失败，不写错误文案。 */
 function isAbortName(err: unknown): boolean {
@@ -586,6 +590,23 @@ export function createPreviewImageState(deps: {
     loading = true;
     deps.onUpdate?.();
     let request: Promise<PreviewImageLeaseLike> | null = null;
+    /** 池按每消费者上限/校验拒绝时必须保留可读文案：说清真实上限、已停止/未读取缩略图，并保留打开下载入口。 */
+    // 池在发租约前就按本消费者 limit 拒绝且不保留，未进入本组件的缩略图生成；不要谎称已生成/已显示过。
+    const sizeLimitMessage = (bytes: number, limit: number): string =>
+      "这个文件实际 " + humanSize(bytes) + " 超过缩略图上限 " + humanSize(limit) +
+      "：不生成缩略图，避免为了看一眼把整张位图读进内存（可以打开或下载副本）";
+    const readLimitError = (err: unknown): boardSizeLimit | null => {
+      if (!err || typeof err !== "object") return null;
+      const bag = err as { code?: unknown; bytes?: unknown; limit?: unknown; name?: unknown };
+      if (bag.code !== "size_limit" && bag.name !== "BoardImageSizeLimitError") return null;
+      if (typeof bag.bytes !== "number" || typeof bag.limit !== "number") return null;
+      return { bytes: bag.bytes, limit: bag.limit };
+    };
+    const readableError = (err: unknown): string => {
+      const limited = readLimitError(err);
+      if (limited) return sizeLimitMessage(limited.bytes, limited.limit);
+      return err instanceof Error ? err.message : String(err);
+    };
     try {
       request = acquire({
         attachmentId: ref.id,
@@ -594,12 +615,13 @@ export function createPreviewImageState(deps: {
         signal: controller.signal,
         forceRefresh,
         revalidate: forceRefresh,
+        sizeLimitBytes: budget.sizeLimitBytes,
       });
     } catch (err) {
       if (mine === seq) {
         if (activeController === controller) activeController = null;
         loading = false;
-        error = err instanceof Error ? err.message : String(err);
+        error = readableError(err);
         deps.onUpdate?.();
       }
       return;
@@ -615,7 +637,7 @@ export function createPreviewImageState(deps: {
         if (mine !== seq) return; // 已经换过附件 / 已卸载：这次失败作废
         loading = false;
         if (isAbortName(err)) return; // 消费者取消不是失败，不显示错误
-        error = err instanceof Error ? err.message : String(err);
+        error = readableError(err);
         deps.onUpdate?.();
       },
     );

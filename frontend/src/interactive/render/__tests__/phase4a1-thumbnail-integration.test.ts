@@ -16,6 +16,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { attachmentPreviewPlan } from "../../attachmentPreview";
 import { createThumbnailProvider } from "../attachmentScheduler";
 import type { CreateThumbnailProviderOptions, ThumbnailProviderRequest, ThumbnailSourceRequest } from "../attachmentScheduler";
 import { createBoardImageResourcePool } from "../boardImageResourcePool";
@@ -82,6 +83,11 @@ function card(id: string, meta: Record<string, unknown> = {}, kind: string = "fi
 
 function request(c: BoardCard, over: Partial<ThumbnailProviderRequest> = {}): ThumbnailProviderRequest {
   return { boardId: "b1", card: c, displayWidthCss: 100, dpr: 1, visible: true, ...over };
+}
+
+function identitySizeLimit(c: BoardCard): number {
+  const plan = attachmentPreviewPlan(c.kind, (c.meta ?? {}) as Record<string, unknown>, { desktop: false });
+  return plan.imageSizeLimitBytes;
 }
 
 function keyOf(c: BoardCard, over: Partial<ThumbnailCacheKey> = {}): ThumbnailCacheKey {
@@ -214,13 +220,20 @@ function realPoolHarness(options: { listenWindowEvents?: boolean } = {}) {
         purpose: "lite",
         priority: req.priority,
         signal: req.signal,
+        sizeLimitBytes: req.sizeLimitBytes,
       });
     },
   });
   // 与 BoardCanvas.vue 完全同口径的池失效 -> 调度器映射。
   const blocking = ["deleted", "auth", "missing", "approval", "revoked"];
   const unsubscribe = pool.subscribeInvalidated((event) => {
-    provider.invalidateAttachment(event.attachmentId, { blocked: blocking.includes(event.reason) });
+    // 修复轮：冻结事件新增 target；这里按新 shape 映射（旧测试以强断言驱动）。
+    const target = event.target;
+    if (target === "board" || target === "scope") {
+      provider.resetBoardResources(target);
+    } else {
+      provider.invalidateAttachment(event.attachmentId, { blocked: blocking.includes(event.reason) });
+    }
   });
   cleanup.push(() => {
     try { unsubscribe(); } catch { /* ignore */ }
@@ -263,8 +276,9 @@ describe("acquireSource 取源替代 fetchBytes；lease 只在解码期间持有
     expect(req.signal).toBeInstanceOf(AbortSignal);
     expect(req.signal.aborted).toBe(false);
     expect(req.refresh).toBeUndefined();
-    // 取源请求不含权限令牌 / 卡 id / 缩放或其它显示状态；只有这五个字段。
-    expect(Object.keys(req).sort()).toEqual(["attachmentId", "attachmentVersion", "boardId", "priority", "signal"]);
+    // 取源请求不含权限令牌 / 卡 id / 缩放或其它显示状态；新增 R2 的实际上限 sizeLimitBytes。
+    expect(req.sizeLimitBytes).toBe(identitySizeLimit(c));
+    expect(Object.keys(req).sort()).toEqual(["attachmentId", "attachmentVersion", "boardId", "priority", "signal", "sizeLimitBytes"]);
     expect(h.decodeCalls).toHaveLength(0);
 
     const rawBlob = new Blob(["FULL-ORIGINAL-BYTES"], { type: "image/png" });
@@ -838,10 +852,11 @@ describe("真实 BoardImageResourcePool × 调度器集成（共享完整读取 
     expect(srcA).not.toBeNull();
     expect(srcB).not.toBeNull();
     expect(new Set([srcA, srcB]).size).toBe(2);
-    expect([rA.source, rB.source]).toContain(srcA);
-    expect([rA.source, rB.source]).toContain(srcB);
+    expect(srcA).toBe(rA.source);
+    expect(srcB).toBe(rB.source);
+    expect(rA.source).not.toBe(rB.source);
     expect(h.pool.stats()).toMatchObject({ entries: 1, bytes: fullBlob.size, references: 0, fullContentReads: 1, hits: 0, misses: 1 });
-    expect(h.pool.stats().coalescedJoins).toBeGreaterThanOrEqual(0);
+    expect(h.pool.stats().coalescedJoins).toBe(1); // 两档位各一个 job，但共享同一池 key：第二 job 加入同一次完整读取
     expect(h.pool.stats().released).toBeGreaterThanOrEqual(2);
     expect(h.provider.getStats()).toMatchObject({ entries: 2, requests: 2, deduped: 0 });
     expect(h.cache.stats()).toMatchObject({ entries: 2, pinned: 2 });
@@ -898,7 +913,7 @@ describe("真实 BoardImageResourcePool × 调度器集成（共享完整读取 
     expect(r2.closed).toBe(0);
   });
 
-  it("verify 返回 unchanged=false：旧内容失效（不阻塞）、池重新完整读取并解码出新的缩略资源；若池同时广播 changed，下一次显示请求会再取新内容", async () => {
+  it("verify 返回 unchanged=false：旧内容失效（不阻塞）、广播 changed 清理旧缩略图且仅自动续排原本等待的新卡，重新读取解码出新缩略资源", async () => {
     const h = realPoolHarness();
     const cA = card("cA");
     h.provider.getForCard(request(cA, { displayWidthCss: 100 }));
@@ -916,25 +931,22 @@ describe("真实 BoardImageResourcePool × 调度器集成（共享完整读取 
     await flush(120);
     expect(h.verifyCalls).toHaveLength(1);
     await succeedVerify(h.verifyCalls[0], false, "cv2");
-    // unchanged=false 绝不复用旧条目：要么池已用新读取直接服务等待者（fetch 自动开始），
-    // 要么池广播了 changed -> BoardCanvas 映射为非阻塞 invalidate（取消正在等待的旧任务），
-    // 此时由 provider 通知触发重绘/重新 getForCard 后开始新的完整读取。两种路径都必须拿到新内容。
+    // unchanged=false 绝不复用旧条目：池同步广播 changed → BoardCanvas 映射为非阻塞 invalidate，
+    // 调度器同步清掉旧缩略图与旧任务；池随后已为原等待者自动开启新读取（只允许这一次，不再绕圈）。
     expect(h.provider.getStats().blocked).toBe(0);
     expect(h.pool.stats().blocked).toBe(0);
-    expect(h.fetchCalls.length === 1 || h.fetchCalls.length === 2).toBe(true);
-    if (h.fetchCalls.length === 1) {
-      // 池广播 changed 后调度器已取消旧任务并清掉旧缩略图（r1 关闭）；下一次显示请求重新 acquire。
-      expect(r1.closed).toBe(1);
-      expect(h.cache.stats().entries).toBe(0);
-      expect(h.provider.getForCard(request(cB, { displayWidthCss: 300 }))).toBeNull();
-      await flush(120);
-    }
+    expect(r1.closed).toBe(1);
+    expect(h.cache.stats().entries).toBe(0);
     expect(h.fetchCalls).toHaveLength(2);
     expect(h.fetchCalls[1].id).toBe("att1");
+    // 原 waiting 卡在 changed 广播后已自动续排新 job（非 ready 不绕过），不再额外请求。
+    expect(h.provider.getForCard(request(cB, { displayWidthCss: 300 }))).toBeNull();
+    await flush(120);
+    expect(h.fetchCalls).toHaveLength(2);
     const blob2 = new Blob(["FULL-ORIGINAL-ATT1-V2"], { type: "image/png" });
     await succeedPoolFetch(h.fetchCalls[1], blob2, "cv2");
     const decodeBefore = h.decodeCalls.length;
-    expect(decodeBefore).toBeGreaterThanOrEqual(1);
+    expect(decodeBefore).toBe(2); // 旧解码不含被取消的迟到资源；仅新读取产生第二个解码
     const decodeForNew = h.decodeCalls[h.decodeCalls.length - 1];
     expect(decodeForNew.blob).toBe(blob2);
     expect(decodeForNew.width).toBe(512);
@@ -943,9 +955,9 @@ describe("真实 BoardImageResourcePool × 调度器集成（共享完整读取 
     expect(h.provider.getForCard(request(cB, { displayWidthCss: 300 }))).toBe(r2.source);
     expect(h.pool.stats()).toMatchObject({ fullContentReads: 2, validations: 1, validationChanged: 1, blocked: 0 });
     expect(h.pool.stats().references).toBe(0);
-    // 新的缩略资源来自新完整原图；旧资源若被失效则已关闭，若未广播 changed 则仍在旧缩略图缓存中。
+    // 新的缩略资源来自新完整原图；旧缩略资源只关闭一次。
     expect(r2.source).not.toBe(r1.source);
-    expect(r1.closed === 0 || r1.closed === 1).toBe(true);
+    expect(r1.closed).toBe(1);
     expect(h.decodeCalls[h.decodeCalls.length - 1].blob).toBe(blob2);
   });
 

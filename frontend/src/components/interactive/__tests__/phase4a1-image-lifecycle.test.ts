@@ -317,6 +317,9 @@ describe("过期 / 卸载清理：迟到的租约一律立刻归还，绝不新�
     await flushPromises();
     expect(pool.acquire).toHaveBeenCalledTimes(1);
     expect(pool.acquireCalls[0].identity.attachmentId).toBe("att_old");
+    // [修复轮 R2] 正常封面路径通过调度接口把预算上限传进池。
+    expect(pool.acquireCalls[0].purpose).toBe("cover");
+    expect(pool.acquireCalls[0].sizeLimitBytes).toBe(IMAGE_PREVIEW_MAX_BYTES);
 
     // 换到新附件：新 acquire 立刻拿到；旧 acquire 还挂着
     await wrapper.setProps({ meta: imageMeta("att_new", "新图.png") });
@@ -364,6 +367,8 @@ describe("过期 / 卸载清理：迟到的租约一律立刻归还，绝不新�
     await flushPromises();
     expect(pool.acquire).toHaveBeenCalledTimes(1);
     expect(pool.acquireCalls[0].purpose).toBe("detail");
+    // [修复轮 R2] 详情 acquire 不得带封面字节上限。
+    expect(pool.acquireCalls[0].sizeLimitBytes).toBeUndefined();
     wrapper.unmount();
     untrack(wrapper);
     pending.resolve(pool.makeLease({ identity: { boardId: "board_1", attachmentId: "att_img" } }));

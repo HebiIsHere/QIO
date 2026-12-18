@@ -139,6 +139,14 @@ export function resolveBackend(): Promise<BackendInfo> {
 export function resetBackend(): void {
   generation += 1;
   cached = null;
+  // Phase 4A1：同步广播后端范围失效（无 window 环境安全 no-op；不携带令牌/连接信息）。
+  try {
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+      window.dispatchEvent(new CustomEvent("qio:backend-connection-reset"));
+    }
+  } catch {
+    /* 非浏览器环境或事件构造不可用：吞掉，只保留重置语义 */
+  }
 }
 
 /**

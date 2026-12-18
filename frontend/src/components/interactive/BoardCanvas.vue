@@ -144,6 +144,8 @@ import {
   createBoardImageResourcePool,
   type BoardImageInvalidationReason,
   type BoardImageLease,
+  type BoardImagePoolInvalidatedEvent,
+  type BoardImagePoolRecoveredEvent,
   type BoardImageResourcePool,
 } from "../../interactive/render/boardImageResourcePool";
 import { createImageDisplayReceiptLedger, type ImageDisplayReceiptLedger } from "../../interactive/render/displayReceipt";
@@ -359,6 +361,8 @@ const thumbnailProvider = shallowRef<ThumbnailProvider | null>(null);
 /** [Phase 4A1] 与缩略图调度器同生命周期的共享原图资源池（每板一个；先建池，再建 provider）。 */
 const imageResourcePool = shallowRef<BoardImageResourcePool | null>(null);
 let unsubscribePoolInvalidation: (() => void) | null = null;
+/** [修复轮 R1/R4] 显式重试移除了池内墓碑时，只解除对应附件的调度器阻塞（不清全板/不刷新其它附件）。 */
+let unsubscribePoolRecovery: (() => void) | null = null;
 /** 资源池失效原因里这些属于终态拒绝：缩略图调度器要同步 blocked，之后 getForCard 不再发新任务。 */
 const POOL_BLOCKING_INVALIDATION_REASONS: ReadonlySet<BoardImageInvalidationReason> = new Set<BoardImageInvalidationReason>([
   "deleted",
@@ -368,17 +372,39 @@ const POOL_BLOCKING_INVALIDATION_REASONS: ReadonlySet<BoardImageInvalidationReas
   "revoked",
 ]);
 function releasePoolInvalidationSubscription(): void {
-  const unsubscribe = unsubscribePoolInvalidation;
+  const subscriptions = [unsubscribePoolInvalidation, unsubscribePoolRecovery];
   unsubscribePoolInvalidation = null;
-  if (!unsubscribe) return;
-  try { unsubscribe(); } catch { /* 订阅方已释放 */ }
+  unsubscribePoolRecovery = null;
+  for (const unsubscribe of subscriptions) {
+    if (!unsubscribe) continue;
+    try { unsubscribe(); } catch { /* 订阅方已释放 */ }
+  }
 }
-function onBoardImagePoolInvalidated(event: { attachmentId: string; reason: BoardImageInvalidationReason }): void {
-  const attachmentId = typeof event?.attachmentId === "string" ? event.attachmentId.trim() : "";
+/**
+ * [修复轮 R1/R4] 池事件 → 真实缩略图调度器（按冻结契约 target 分流）：
+ * - target=attachment：按原因是否终态同步 invalidateAttachment(id, {blocked})；不是终态的 relocated/changed 不阻塞；
+ * - target=board|scope：整资源失效（含空池/只有缩略图/后端 resetBackend 广播）。attachmentId 为空串也必须处理，
+ *   调用 real provider.resetBoardResources(target) 完整重置当前范围（板 id 不变、generation 递增并清旧缓存/阻塞）。
+ */
+function onBoardImagePoolInvalidated(event: BoardImagePoolInvalidatedEvent): void {
+  if (!event || typeof event !== "object") return;
+  if (event.target === "board" || event.target === "scope") {
+    try { thumbnailProvider.value?.resetBoardResources(event.target); } catch { /* provider 已释放：不再触碰旧调度器 */ }
+    return;
+  }
+  const attachmentId = typeof event.attachmentId === "string" ? event.attachmentId.trim() : "";
   if (!attachmentId) return;
   try {
     thumbnailProvider.value?.invalidateAttachment(attachmentId, { blocked: POOL_BLOCKING_INVALIDATION_REASONS.has(event.reason) });
   } catch { /* provider 已释放：池的失效通知不再触碰旧调度器 */ }
+}
+/** [修复轮 R1] 仅 retryAttachment(id) 实际移除墓碑后的显式恢复：只清该附件在调度器的阻塞，不刷新全体。 */
+function onBoardImagePoolRecovered(event: BoardImagePoolRecoveredEvent): void {
+  const attachmentId = typeof event?.attachmentId === "string" ? event.attachmentId.trim() : "";
+  if (!attachmentId) return;
+  try {
+    thumbnailProvider.value?.clearBlockedAttachment(attachmentId);
+  } catch { /* provider 已释放：不再触碰旧调度器 */ }
 }
 /** 调度器取源桥：lite 缩略图从共享资源池借完整原图短租约；refresh 先清池里的终态阻塞再取。 */
 function acquirePoolSourceForThumbnail(pool: BoardImageResourcePool, request: ThumbnailSourceRequest): Promise<BoardImageLease> {
@@ -390,6 +416,8 @@ function acquirePoolSourceForThumbnail(pool: BoardImageResourcePool, request: Th
     purpose: "lite",
     priority: request.priority,
     signal: request.signal,
+    // [修复轮 R2] 调度器的实际上限透传给池：lite 消费者同样按自己的字节上限拒绝/不保留。
+    sizeLimitBytes: request.sizeLimitBytes,
   });
 }
 function resetBoardScopedRenderResources(boardId: string): void {
@@ -420,6 +448,9 @@ function resetBoardScopedRenderResources(boardId: string): void {
       try {
         unsubscribePoolInvalidation = pool.subscribeInvalidated(onBoardImagePoolInvalidated);
       } catch { unsubscribePoolInvalidation = null; }
+      try {
+        unsubscribePoolRecovery = pool.subscribeRecovered(onBoardImagePoolRecovered);
+      } catch { unsubscribePoolRecovery = null; }
     }
     try {
       // 池创建失败时退回既有 fetchBytes 路径（不共享、不假装走池）；正常每板都走共享资源池。
