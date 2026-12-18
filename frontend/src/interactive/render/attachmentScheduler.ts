@@ -7,10 +7,20 @@
  * 诚实口径：不声称首次原始传输或首次解码已减少——缓存复用只节省后续同 key 的传输、解码与分配。
  * 默认 fetch 懒动态 import services/attachments.fetchAttachmentBytes(id,{signal})。
  */
+/*
+ * [Phase 4A1 Agent C] 共享原图资源池接入：
+ * - 可选 acquireSource：缩略图调度器不再直接取字节，而是从 BoardImageResourcePool 借一份
+ *   BoardImageLease（完整原图 Blob 的短租约）；解码完成后立刻 lease.release()，绝不把租约/原图
+ *   Blob 放进 ThumbnailCache（缓存仍然只拥有解码后的缩略位图）。
+ * - acquireSource 拒绝 AbortError 视为取消（不记失败）；其它终态/瞬时错误按既有失败路径处理。
+ * - invalidateAttachment / clearBlockedAttachment：按附件（跨版本）失效租约/任务/缓存，并可选
+ *   标记 blocked（getForCard 直接返回 null，不再发起新任务）；refresh 清 blocked 与失败态。
+ */
 import type { BoardCard } from "../types";
 import { attachmentPreviewPlan, type AttachmentPreviewPlan } from "../attachmentPreview";
 import { readImageDisplay } from "../renderers/imageDisplay";
 import { attachmentVersionOf } from "./displayReceipt";
+import type { BoardImageLease } from "./boardImageResourcePool";
 import {
   DEFAULT_MAX_CONCURRENT_DECODES,
   ThumbnailCache,
@@ -20,6 +30,20 @@ import {
 import type { ThumbnailCacheKey, ThumbnailLease, ThumbnailResource, ThumbnailStats, ThumbnailTier } from "./thumbnailCache";
 
 export type ThumbnailPriority = "visible" | "buffer";
+
+/** [Phase 4A1] 交给 acquireSource 的缩略图取源请求：只含展示身份，不含权限令牌/卡 id/缩放。 */
+export interface ThumbnailSourceRequest {
+  boardId: string;
+  attachmentId: string;
+  /** 仅用于显示身份（与 ThumbnailCache key 的 attachmentVersion 同口径），不是可信内容版本。 */
+  attachmentVersion: string;
+  priority: ThumbnailPriority;
+  signal: AbortSignal;
+  /** provider.refresh() 触发的重试：允许 BoardCanvas 先 pool.retryAttachment(attachmentId) 再 acquire。 */
+  refresh?: boolean;
+}
+
+export type AcquireThumbnailSourceFn = (request: ThumbnailSourceRequest) => Promise<BoardImageLease>;
 
 export interface ThumbnailProviderRequest {
   boardId: string;
@@ -42,12 +66,22 @@ export interface ThumbnailProviderStats extends ThumbnailStats {
   discarded: number;
   /** 取字节 / 超限 / 解码失败累计次数（不自动重试；refresh / invalidate 后可重试）。 */
   failures: number;
+  /** [Phase 4A1] acquireSource 以 AbortError 取消的次数（视为取消，不算失败）。 */
+  cancelled: number;
+  /** [Phase 4A1] invalidateAttachment(attachmentId) 实际失效调用次数。 */
+  invalidations: number;
+  /** [Phase 4A1] 当前被标记 blocked 的附件数量。 */
+  blocked: number;
 }
 
 export interface ThumbnailProvider extends LiteImageProvider {
   setBoard(boardId: string): void;
   cancelCard(cardId: string): void;
   invalidateCard(cardId: string): void;
+  /** [Phase 4A1] 释放当前板该附件全部版本的租约/取消任务/清缓存；blocked=true 时后续 getForCard 返回 null 不发新任务。 */
+  invalidateAttachment(attachmentId: string, options?: { blocked?: boolean }): void;
+  /** [Phase 4A1] 解除 blocked 标记（不自动创建任务；由组件重新调用 getForCard 或 refresh 重试）。 */
+  clearBlockedAttachment(attachmentId: string): void;
   getStats(): ThumbnailProviderStats;
   refresh(): void;
   dispose(): void;
@@ -65,6 +99,8 @@ export interface CreateThumbnailProviderOptions {
   maxConcurrent?: number;
   /** 取原始字节；默认懒 import services/attachments.fetchAttachmentBytes。 */
   fetchBytes?: FetchBytesFn;
+  /** [Phase 4A1] 提供时优先于 fetchBytes：从 BoardImageResourcePool 借完整原图 Blob 短租约；解码后立即归还。 */
+  acquireSource?: AcquireThumbnailSourceFn;
   /** 解码并缩到档位；默认 createImageBitmap/OffscreenCanvas 兜底 HTMLImageElement+objectURL。 */
   decodeBitmap?: DecodeBitmapFn;
   /** 真实字节上限覆盖（默认 attachmentPreviewPlan.imageSizeLimitBytes）。 */
@@ -253,11 +289,24 @@ interface Job {
   active: boolean;
   waiters: Set<string>;
   sizeLimit: number;
+  /** [Phase 4A1] 由 refresh() 触发的重试任务：acquireSource 收到 refresh:true。 */
+  refresh?: boolean;
 }
 
 function keyPrefix(boardId: string, attachmentId: string, attachmentVersion: string): string {
   const probe = thumbnailCacheKey({ boardId, attachmentId, attachmentVersion, resolutionTier: 64 });
   return probe.slice(0, probe.lastIndexOf("\u001f") + 1);
+}
+
+function isAbortError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as { name?: unknown; code?: unknown };
+  return e.name === "AbortError" || e.code === 20;
+}
+
+function releaseSourceLease(lease: BoardImageLease | null | undefined): void {
+  if (!lease || typeof lease.release !== "function") return;
+  try { lease.release(); } catch { /* 幂等释放失败不阻断调度器 */ }
 }
 
 export function createThumbnailProvider(options: CreateThumbnailProviderOptions = {}): ThumbnailProvider {
@@ -266,6 +315,7 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
   const cache: ThumbnailCache = opts.cache ?? new ThumbnailCache();
   const maxConcurrent = positiveInt(opts.maxConcurrent, DEFAULT_MAX_CONCURRENT_DECODES);
   const fetchBytes: FetchBytesFn = opts.fetchBytes ?? defaultFetchBytes;
+  const acquireSource: AcquireThumbnailSourceFn | null = typeof opts.acquireSource === "function" ? opts.acquireSource : null;
   const decodeBitmap: DecodeBitmapFn = opts.decodeBitmap ?? decodeThumbnailBitmap;
   const maxBytesOption = typeof opts.maxBytes === "number" && Number.isFinite(opts.maxBytes) ? Math.max(0, opts.maxBytes) : null;
 
@@ -278,6 +328,14 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
   const cards = new Map<string, CardState>();
   const jobs = new Map<string, Job>();
   const failures = new Map<string, "fetch" | "decode" | "size">();
+  /** [Phase 4A1] 失败条目所属的板/附件/版本，用于跨版本 invalidateAttachment 清理。 */
+  const failureOwners = new Map<string, { boardId: string; attachmentId: string; attachmentVersion: string }>();
+  /** [Phase 4A1] 曾为本 provider 建立任务的附件版本集合（按当前板/附件分组）——缓存失效逐版本精确清理。 */
+  const attachmentVersions = new Map<string, Set<string>>();
+  /** [Phase 4A1] 被标记 blocked 的附件 id（当前板）：getForCard 直接 null，不发新任务。 */
+  const blockedAttachments = new Set<string>();
+  /** [Phase 4A1] clearBlockedAttachment 解除阻塞后，下一次真正取源应按 refresh 重试（通知池清终态 tombstone）。 */
+  const retryAfterUnblock = new Set<string>();
   const listeners = new Set<() => void>();
   const touched = new Set<string>();
   let requests = 0;
@@ -285,6 +343,19 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
   let decodeFailures = 0;
   let discarded = 0;
   let failuresTotal = 0;
+  let cancelledCount = 0;
+  let invalidationsCount = 0;
+
+  function attachmentGroupKey(targetBoard: string, attachmentId: string): string {
+    return encodeURIComponent(targetBoard) + "\u0000" + encodeURIComponent(attachmentId);
+  }
+
+  function rememberAttachmentVersion(targetBoard: string, attachmentId: string, attachmentVersion: string): void {
+    const group = attachmentGroupKey(targetBoard, attachmentId);
+    let versions = attachmentVersions.get(group);
+    if (!versions) { versions = new Set<string>(); attachmentVersions.set(group, versions); }
+    versions.add(attachmentVersion);
+  }
 
   function notify(): void {
     for (const listener of [...listeners]) {
@@ -358,27 +429,68 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
     schedulePump();
   }
 
-  function startJob(job: Job): void {
-    job.active = true;
-    job.state = "fetching";
-    activeCount += 1;
-    const controller = new AbortController();
-    job.controller = controller;
+  /** 取得任务来源：acquireSource（共享资源池租约）或既有 fetchBytes（原始字节）。 */
+  function requestJobSource(job: Job, controller: AbortController): Promise<{ blob: Blob | null; lease: BoardImageLease | null; viaPool: boolean }> {
+    if (acquireSource) {
+      let request: Promise<BoardImageLease>;
+      try {
+        const priority: ThumbnailPriority = isVisibleJob(job) ? "visible" : "buffer";
+        const sourceRequest: ThumbnailSourceRequest = {
+          boardId: job.boardId,
+          attachmentId: job.key.attachmentId,
+          attachmentVersion: job.key.attachmentVersion,
+          priority,
+          signal: controller.signal,
+          ...(job.refresh ? { refresh: true } : {}),
+        };
+        request = Promise.resolve(acquireSource(sourceRequest));
+      } catch (error) {
+        request = Promise.reject(error);
+      }
+      return request.then(
+        (lease) => {
+          if (!lease || typeof lease !== "object") return { blob: null, lease: null, viaPool: true };
+          const rawBlob = (lease as { blob?: unknown }).blob;
+          return { blob: asBlob(rawBlob as Blob | ArrayBuffer | ArrayBufferView | null | undefined), lease, viaPool: true };
+        },
+      );
+    }
     let request: Promise<Blob | ArrayBuffer | ArrayBufferView>;
     try {
       request = Promise.resolve(fetchBytes(job.key.attachmentId, controller.signal));
     } catch (error) {
       request = Promise.reject(error);
     }
+    return request.then((raw) => ({ blob: asBlob(raw), lease: null, viaPool: false }));
+  }
+
+  function startJob(job: Job): void {
+    job.active = true;
+    job.state = "fetching";
+    activeCount += 1;
+    const controller = new AbortController();
+    job.controller = controller;
+    let request: Promise<{ blob: Blob | null; lease: BoardImageLease | null; viaPool: boolean }>;
+    try {
+      request = requestJobSource(job, controller);
+    } catch (error) {
+      request = Promise.reject(error);
+    }
     request.then(
-      (raw) => {
+      (source) => {
+        const blob = source.blob;
         if (isStale(job)) {
+          releaseSourceLease(source.lease);
           if (job.state === "cancelled") discarded += 1;
           return;
         }
-        const blob = asBlob(raw);
-        if (!blob) throw new Error("取到的附件字节无效");
+        if (!blob) {
+          releaseSourceLease(source.lease);
+          failJob(job, "fetch");
+          return;
+        }
         if (blob.size > job.sizeLimit) {
+          releaseSourceLease(source.lease);
           failJob(job, "fetch");
           return;
         }
@@ -391,6 +503,7 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
         }
         decoded.then(
           (resource) => {
+            releaseSourceLease(source.lease);
             if (isStale(job)) {
               safeCloseResource(resource);
               if (job.state === "cancelled") discarded += 1;
@@ -407,13 +520,30 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
             completeJob(job, lease);
           },
           (error) => {
+            releaseSourceLease(source.lease);
             if (isStale(job)) return;
             void error;
             failJob(job, "decode");
           },
         );
       },
-      () => {
+      (error) => {
+        if (isAbortError(error)) {
+          cancelledCount += 1;
+          if (isStale(job)) {
+            if (job.state === "cancelled") discarded += 1;
+            return;
+          }
+          // 非 stale 的取消（例如 acquireSource 自身被中止）：按取消处理，不写失败态、不拉黑。
+          finishJob(job);
+          job.state = "cancelled";
+          for (const cardId of job.waiters) {
+            const cs = cards.get(cardId);
+            if (cs && cs.keyStr === job.keyStr) cs.waiting = false;
+          }
+          schedulePump();
+          return;
+        }
         if (isStale(job)) {
           if (job.state === "cancelled") discarded += 1;
           return;
@@ -449,7 +579,10 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
     finishJob(job);
     job.state = "failed";
     const key = job.keyStr;
-    if (!failures.has(key)) failures.set(key, kind);
+    if (!failures.has(key)) {
+      failures.set(key, kind);
+      failureOwners.set(key, { boardId: job.boardId, attachmentId: job.key.attachmentId, attachmentVersion: job.key.attachmentVersion });
+    }
     failuresTotal += 1;
     if (kind === "decode") decodeFailures += 1;
     for (const cardId of job.waiters) {
@@ -479,7 +612,7 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
   }
 
   /** 彻底失效某板某附件的指定版本全部档位：释放租约、取消任务、清失败态、清缓存。 */
-  function invalidateAttachment(targetBoard: string, attachmentId: string, attachmentVersion: string): void {
+  function invalidateAttachmentVersion(targetBoard: string, attachmentId: string, attachmentVersion: string): void {
     const prefix = keyPrefix(targetBoard, attachmentId, attachmentVersion);
     for (const cs of [...cards.values()]) {
       if (cs.boardId !== targetBoard || cs.key.attachmentId !== attachmentId || cs.key.attachmentVersion !== attachmentVersion) continue;
@@ -495,15 +628,63 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
       if (job.keyStr.startsWith(prefix)) cancelJob(job);
     }
     for (const key of [...failures.keys()]) {
-      if (key.startsWith(prefix)) failures.delete(key);
+      if (key.startsWith(prefix)) { failures.delete(key); failureOwners.delete(key); }
     }
     try { cache.invalidateAttachment(targetBoard, attachmentId, attachmentVersion); } catch { /* cache 已释放 */ }
   }
 
+  /** [Phase 4A1] 当前板内跨全部版本失效某附件：释放租约、取消任务、清失败态、清缓存；可选 blocked。 */
+  function invalidateAttachmentEveryVersion(attachmentIdInput: string, options?: { blocked?: boolean }): void {
+    const attachmentId = typeof attachmentIdInput === "string" ? attachmentIdInput.trim() : "";
+    if (!attachmentId) return;
+    const targetBoard = boardId;
+    const setBlocked = options && typeof options === "object" && typeof options.blocked === "boolean" ? options.blocked : null;
+    const versions = new Set<string>();
+    for (const cs of [...cards.values()]) {
+      if (cs.boardId !== targetBoard || cs.key.attachmentId !== attachmentId) continue;
+      versions.add(cs.key.attachmentVersion);
+      releaseLease(cs);
+      if (cs.waiting) {
+        cs.waiting = false;
+        const job = jobs.get(cs.keyStr);
+        if (job) job.waiters.delete(cs.id);
+      }
+      // 保留 CardState（无租约、不再等待）：blocked 期间 getForCard 直接返回 null；解除阻塞或 refresh 后可复用同一状态重试。
+    }
+    for (const job of [...jobs.values()]) {
+      if (job.boardId !== targetBoard || job.key.attachmentId !== attachmentId) continue;
+      versions.add(job.key.attachmentVersion);
+      cancelJob(job);
+    }
+    for (const key of [...failures.keys()]) {
+      const owner = failureOwners.get(key);
+      if (!owner || owner.boardId !== targetBoard || owner.attachmentId !== attachmentId) continue;
+      versions.add(owner.attachmentVersion);
+      failures.delete(key);
+      failureOwners.delete(key);
+    }
+    const known = targetBoard ? attachmentVersions.get(attachmentGroupKey(targetBoard, attachmentId)) : undefined;
+    if (known) for (const version of known) versions.add(version);
+    for (const version of versions) {
+      try { cache.invalidateAttachment(targetBoard, attachmentId, version); } catch { /* cache 已释放 */ }
+    }
+    if (setBlocked === true) blockedAttachments.add(attachmentId);
+    else if (setBlocked === false) {
+      if (blockedAttachments.delete(attachmentId)) retryAfterUnblock.add(attachmentId);
+    }
+    if (setBlocked === true) retryAfterUnblock.delete(attachmentId);
+    invalidationsCount += 1;
+    schedulePump();
+    if (!disposed && listeners.size > 0) notify();
+  }
+
   /** 新卡 / 重试 / 缓存命中：按当前 CardState 获取或排队。 */
-  function obtain(cs: CardState): CanvasImageSource | null {
+  function obtain(cs: CardState, refresh = false): CanvasImageSource | null {
     if (disposed) return null;
+    if (blockedAttachments.has(cs.key.attachmentId)) return null;
     if (failures.has(cs.keyStr)) return null;
+    const refreshNow = refresh || retryAfterUnblock.has(cs.key.attachmentId);
+    if (retryAfterUnblock.has(cs.key.attachmentId)) retryAfterUnblock.delete(cs.key.attachmentId);
     const existingJob = jobs.get(cs.keyStr);
     if (existingJob && existingJob.boardId === cs.boardId && existingJob.boardGeneration === cs.boardGeneration && (existingJob.state === "queued" || existingJob.state === "fetching" || existingJob.state === "decoding")) {
       existingJob.waiters.add(cs.id);
@@ -528,8 +709,10 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
       active: false,
       waiters: new Set([cs.id]),
       sizeLimit: cs.sizeLimit,
+      ...(refreshNow ? { refresh: true } : {}),
     };
     jobs.set(cs.keyStr, job);
+    rememberAttachmentVersion(cs.boardId, cs.key.attachmentId, cs.key.attachmentVersion);
     touched.add(encodeURIComponent(cs.boardId) + "\u0000" + encodeURIComponent(cs.key.attachmentId) + "\u0000" + encodeURIComponent(cs.key.attachmentVersion) + "\u0000" + cs.boardId + "\u0000" + cs.key.attachmentId + "\u0000" + cs.key.attachmentVersion);
     cs.waiting = true;
     schedulePump();
@@ -554,6 +737,9 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
     }
     activeCount = 0;
     failures.clear();
+    failureOwners.clear();
+    blockedAttachments.clear();
+    retryAfterUnblock.clear();
     for (const cs of cards.values()) releaseLease(cs);
     cards.clear();
     if (previous) {
@@ -579,6 +765,9 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
         provider.cancelCard(card.id);
         return null;
       }
+      if (blockedAttachments.has(identity.attachmentId)) {
+        return null;
+      }
 
       const version = identity.attachmentVersion;
       const tier = thumbnailTierFor(Number(input.displayWidthCss), Number(input.dpr), identity.sourceWidth) as ThumbnailTier;
@@ -594,7 +783,7 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
           const old = cs;
           const identityChanged = old.key.attachmentId !== identity.attachmentId || old.key.attachmentVersion !== version;
           if (identityChanged) {
-            invalidateAttachment(old.boardId, old.key.attachmentId, old.key.attachmentVersion);
+            invalidateAttachmentVersion(old.boardId, old.key.attachmentId, old.key.attachmentVersion);
             cs = undefined;
           } else {
             releaseLease(old);
@@ -614,11 +803,13 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
           cs.lease = null;
           held.release();
           if (failures.has(cs.keyStr)) return null;
+          if (blockedAttachments.has(cs.key.attachmentId)) return null;
           const next = cache.acquire(cs.key);
           if (next) { cs.lease = next; return next.source; }
           return obtain(cs);
         }
         if (failures.has(cs.keyStr)) return null;
+        if (blockedAttachments.has(cs.key.attachmentId)) return null;
         return obtain(cs);
       }
       const fresh: CardState = {
@@ -630,8 +821,10 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
       };
       cards.set(card.id, fresh);
       if (failures.has(keyStr)) return null;
+      if (blockedAttachments.has(identity.attachmentId)) return null;
       if (identity.plan.sizeBytes !== null && identity.plan.sizeBytes > sizeLimit) {
         failures.set(keyStr, "size");
+        failureOwners.set(keyStr, { boardId, attachmentId: identity.attachmentId, attachmentVersion: version });
         failuresTotal += 1;
         return null;
       }
@@ -663,7 +856,22 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
       if (disposed || typeof cardId !== "string" || !cardId) return;
       const cs = cards.get(cardId);
       if (!cs) return;
-      invalidateAttachment(cs.boardId, cs.key.attachmentId, cs.key.attachmentVersion);
+      invalidateAttachmentVersion(cs.boardId, cs.key.attachmentId, cs.key.attachmentVersion);
+    },
+
+    /** [Phase 4A1] 失效当前板内该附件的全部版本；blocked=true 时同时标记阻塞（getForCard 返回 null）。 */
+    invalidateAttachment(attachmentId, options) {
+      if (disposed) return;
+      invalidateAttachmentEveryVersion(attachmentId, options);
+    },
+
+    clearBlockedAttachment(attachmentId) {
+      if (disposed || typeof attachmentId !== "string") return;
+      const id = attachmentId.trim();
+      if (!id) return;
+      const had = blockedAttachments.delete(id);
+      if (had) retryAfterUnblock.add(id);
+      if (had && !disposed && listeners.size > 0) notify();
     },
 
     refresh() {
@@ -671,23 +879,29 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
       const retry: { id: string; keyStr: string }[] = [];
       for (const cs of cards.values()) {
         if (cs.lease) continue;
-        if (!cs.waiting && !failures.has(cs.keyStr)) continue;
+        if (!cs.waiting && !failures.has(cs.keyStr) && !blockedAttachments.has(cs.key.attachmentId)) continue;
         retry.push({ id: cs.id, keyStr: cs.keyStr });
       }
       for (const job of [...jobs.values()]) cancelJob(job);
       failures.clear();
+      failureOwners.clear();
+      // 被阻塞的卡也要重试：先记住再清 blocked，并让随后的 acquireSource 带 refresh:true（BoardCanvas 据此先 retryAttachment）。
+      const previouslyBlocked = new Set(blockedAttachments);
+      blockedAttachments.clear();
+      retryAfterUnblock.clear();
+      for (const id of previouslyBlocked) retryAfterUnblock.add(id);
       for (const snapshot of retry) {
         const current = cards.get(snapshot.id);
         if (!current || current.keyStr !== snapshot.keyStr || current.lease) continue;
         current.waiting = false;
-        obtain(current);
+        obtain(current, true);
       }
       schedulePump();
     },
 
     getStats() {
       const base = cache.stats();
-      return { ...base, requests, deduped, decodeFailures, discarded, failures: failuresTotal };
+      return { ...base, requests, deduped, decodeFailures, discarded, failures: failuresTotal, cancelled: cancelledCount, invalidations: invalidationsCount, blocked: blockedAttachments.size };
     },
 
     dispose() {
@@ -703,6 +917,9 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
       }
       activeCount = 0;
       failures.clear();
+      failureOwners.clear();
+      blockedAttachments.clear();
+      retryAfterUnblock.clear();
       for (const cs of [...cards.values()]) {
         releaseLease(cs);
         cs.waiting = false;
@@ -715,6 +932,17 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
         try { cache.invalidateAttachment(b, a, v); } catch { /* ignore */ }
       }
       touched.clear();
+      for (const [group, versions] of [...attachmentVersions.entries()]) {
+        const [encBoard, encAttachment] = group.split("\u0000");
+        if (!encBoard || !encAttachment) continue;
+        let decodedBoard = "";
+        let decodedAttachment = "";
+        try { decodedBoard = decodeURIComponent(encBoard); decodedAttachment = decodeURIComponent(encAttachment); } catch { continue; }
+        for (const version of versions) {
+          try { cache.invalidateAttachment(decodedBoard, decodedAttachment, version); } catch { /* ignore */ }
+        }
+      }
+      attachmentVersions.clear();
       if (ownsCache) { try { cache.dispose(); } catch { /* ignore */ } }
     },
   };

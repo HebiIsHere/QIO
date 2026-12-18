@@ -36,6 +36,7 @@ import { attachmentPreviewPlan } from "../../interactive/attachmentPreview";
 import type { CardKind, BoardCard } from "../../interactive/types";
 import type { LiteImageProvider, ThumbnailPriority, ThumbnailProvider } from "../../interactive/render/attachmentScheduler";
 import { createThumbnailProvider } from "../../interactive/render/attachmentScheduler";
+import type { BoardImageResourcePool } from "../../interactive/render/boardImageResourcePool";
 
 /** 可注入的共享缩略图提供方：最少 getForCard + subscribe；cancelCard/refresh/dispose 可选。 */
 type SharedImageProvider = Pick<LiteImageProvider, "getForCard" | "subscribe"> &
@@ -79,8 +80,15 @@ const props = withDefaults(
     dpr?: number;
     /** opt-in 时显式附件版本（覆盖 meta.file.version），如时间戳；缺省用卡片自身版本。 */
     attachmentVersion?: string | number;
+    /**
+     * Phase 4A1：板面共享图片资源池（BoardCanvas 每板创建一个）。
+     * 不传时本组件完全走既有 legacy 字节 fetch + 自有 blob URL 路径（行为不变）；
+     * 传入且是「已关联 + 可预览图片 + 非旧 sharedImageCard opt-in 分支」时，从池借完整原图短租约
+     * （cover / visible），共享读取与新鲜度校验；blob URL 仍由本组件自建并在所有清理路径 revoke。
+     */
+    imageResourcePool?: BoardImageResourcePool | undefined;
   }>(),
-  { meta: null, cardId: "", open: undefined, compact: false, variant: "default", desc: "", boardId: "", imageProvider: undefined, displayWidthCss: 260, dpr: 1, attachmentVersion: undefined },
+  { meta: null, cardId: "", open: undefined, compact: false, variant: "default", desc: "", boardId: "", imageProvider: undefined, displayWidthCss: 260, dpr: 1, attachmentVersion: undefined, imageResourcePool: undefined },
 );
 
 /** 「重新关联」：封面变体里的失败入口，交给卡片用既有 pickAttachment 处理（组件不自己选文件）。 */
@@ -273,8 +281,84 @@ const previewImage = createPreviewImageState({
   },
 });
 
-/** 只认「关联了哪个附件 / 要不要缩略图」：同一张卡片的其它字段变了不该重取字节。 */
-const previewKey = computed(() => plan.value.attachmentId + "|" + (plan.value.imagePreviewable ? "1" : "0") + "|" + (sharedImageCard.value ? "shared:" + boardKey.value : "legacy"));
+/**
+ * Phase 4A1 池化路径（仅当传入 imageResourcePool 且不是旧 sharedImageCard opt-in 分支时生效）。
+ * 与 legacy 的 previewImage 是两个独立状态机：不用池时绝不碰 acquireContent；用池时绝不 fetch。
+ * 这里不 import pool 值、只 import type：acquire 走 props.imageResourcePool.acquire。
+ */
+const poolPreview = createPreviewImageState({
+  acquireContent: (options) => {
+    const pool = props.imageResourcePool;
+    if (!pool) throw new Error("图片资源池不可用");
+    // 生产调用方只传 imageResourcePool、不传 boardId（契约禁止给生产封面加 board-id）：
+    // 优先取池自身公开的 boardId（若实现暴露），否则留空串 —— 由池按自己配置的 boardId 归属与本板校验。
+    const poolBoardId = (pool as unknown as { boardId?: unknown }).boardId;
+    const identityBoardId = typeof poolBoardId === "string" ? poolBoardId : "";
+    return pool.acquire({
+      identity: { boardId: identityBoardId, attachmentId: options.attachmentId },
+      purpose: options.purpose,
+      priority: options.priority,
+      signal: options.signal,
+      revalidate: options.revalidate === true,
+      forceRefresh: options.forceRefresh === true,
+    });
+  },
+  clearUrl: () => {
+    if (thumb.value) thumb.value.removeAttribute("src");
+    if (coverImg.value) coverImg.value.removeAttribute("src");
+  },
+  onUpdate: () => {
+    previewTick.value += 1;
+  },
+});
+
+/**
+ * 是否走池化路径：有池 + 已关联 + 图片可预览，且没有命中旧 sharedImageCard opt-in 分支
+ * （旧分支是给显式传 boardId+cardId 的调用方保留的，正常生产封面/常态卡不会启用它）。
+ */
+const pooledPreview = computed(
+  () => Boolean(props.imageResourcePool) && linked.value && plan.value.imagePreviewable && !sharedImageCard.value,
+);
+
+/** 显式重试计数：每次点「重试」都 +1，强制重新走一次 start（池化路径带 forceRefresh）。 */
+const retryNonce = ref(0);
+/** 池实例代次：换池（板面重建）时 +1，使 previewKey 变化并让当前池化租约按新池重新取。 */
+const poolEpoch = ref(0);
+/** 仅对「下一次」池化 acquire 生效的 forceRefresh（消费后复位：不会污染换附件后的正常封面复用）。 */
+let pendingForceRefresh = false;
+
+/** 当前生效的状态机视图：池化优先；两条路径互斥，同一时刻只有一个持有 URL / 租约。 */
+const activePreview = computed(() => (pooledPreview.value ? poolPreview : previewImage));
+
+// 池化开关变化时清掉可能残留的 URL / 租约，避免切换后另一条路径仍占着资源。
+watch(pooledPreview, () => {
+  poolPreview.release();
+  previewImage.release();
+});
+// 换了另一个池实例（例如板面重建）：当前池化租约属于旧池，必须先释放再按新池重新取。
+watch(
+  () => props.imageResourcePool,
+  (next, previous) => {
+    if (next === previous) return;
+    if (poolPreview.url() || poolPreview.loading() || poolPreview.error()) poolPreview.release();
+    pendingForceRefresh = false;
+    poolEpoch.value += 1;
+  },
+);
+
+/** 只认「关联了哪个附件 / 要不要缩略图 / 走哪条路径 / 重试 / 换池」：同一张卡片的其它字段变了不该重取字节。 */
+const previewKey = computed(() => {
+  void retryNonce.value;
+  return (
+    plan.value.attachmentId +
+    "|" +
+    (plan.value.imagePreviewable ? "1" : "0") +
+    "|" +
+    (sharedImageCard.value ? "shared:" + boardKey.value : pooledPreview.value ? "pool#" + poolEpoch.value : "legacy") +
+    // 重试必须改变 key 的**值**（仅读取 ref 只会让 computed 失效，watch 不会因同值重算而触发）。
+    "|r" + retryNonce.value
+  );
+});
 
 watch(
   previewKey,
@@ -287,6 +371,10 @@ watch(
 function schedulePreview(): void {
   // 每一代预览都从「没有解码失败」开始：换了附件 / 重试之后旧结论作废
   decodeFailed.value = false;
+  const pooled = pooledPreview.value;
+  // 另一条路径若有残留（切池 / 切换 shared 分支）：先清掉。不能把当前路径刚起的状态也清掉。
+  if (pooled && (previewImage.url() || previewImage.loading() || previewImage.error())) previewImage.release();
+  if (!pooled && (poolPreview.url() || poolPreview.loading() || poolPreview.error())) poolPreview.release();
   if (sharedImageCard.value) {
     // opt-in：图片交给共享缩略图 provider；释放旧路径可能已持有的 blob URL。
     if (previewImage.url() || previewImage.loading() || previewImage.error()) previewImage.release();
@@ -294,18 +382,29 @@ function schedulePreview(): void {
   }
   if (!plan.value.imagePreviewable || !plan.value.attachmentId) {
     // release 只在**确实持有东西**时才做（避免挂载时白通知一轮）
+    if (pooled && (poolPreview.url() || poolPreview.loading() || poolPreview.error())) poolPreview.release();
     if (previewImage.url() || previewImage.loading() || previewImage.error()) previewImage.release();
     return;
   }
-  previewImage.start(attachmentRef(), {
+  const budget = {
     sizeBytes: plan.value.sizeBytes,
     sizeLimitBytes: plan.value.imageSizeLimitBytes || IMAGE_PREVIEW_MAX_BYTES,
-  });
+  };
+  if (pooled) {
+    // 池化：shared 租约 + 新鲜度校验；仅显式重试发起的那一代带 forceRefresh（消费后复位）。
+    // 不带 revalidate：正常封面复用允许池按 reuseFreshMs 的新鲜窗口直接命中（不额外发 verify）。
+    const forceRefresh = pendingForceRefresh;
+    pendingForceRefresh = false;
+    poolPreview.start(attachmentRef(), budget, { forceRefresh });
+    return;
+  }
+  // 无池 / 旧 opt-in 未命中的既有路径：逐字保留原行为（fetchAttachmentContent + 自有 blob URL）。
+  previewImage.start(attachmentRef(), budget);
 }
 
-const previewUrl = computed(() => (previewTick.value, previewImage.url()));
-const previewError = computed(() => (previewTick.value, previewImage.error()));
-const previewLoading = computed(() => (previewTick.value, previewImage.loading()));
+const previewUrl = computed(() => (previewTick.value, activePreview.value.url()));
+const previewError = computed(() => (previewTick.value, activePreview.value.error()));
+const previewLoading = computed(() => (previewTick.value, activePreview.value.loading()));
 
 /**
  * blob URL 只在**渲染之后**绑到 <img>：元素由 v-if="previewUrl" 控制，
@@ -354,13 +453,32 @@ const coverFailed = computed(
 );
 const coverActionsVisible = computed(() => coverFailed.value && (linked.value || decodeFailed.value));
 
-/** 重试：重走既有预览 blob 加载（在途请求由 attachmentPreview.ts 的 host 按附件 id 复用）。 */
+/**
+ * 重试：
+ * - 旧 sharedImageCard opt-in：provider.refresh() 清失败态并重新排请求；不把失败永久拉黑；
+ * - Phase 4A1 池化：先 pool.retryAttachment(id) 清该附件的 blocked/墓碑（若池实现提供），
+ *   再以 forceRefresh 重新 acquire（池负责失效旧条目、向服务端重新确认/换新）；
+ * - 无池 legacy：重走既有预览 blob 加载（在途请求由 attachmentPreview.ts 的 host 按附件 id 复用）。
+ */
 function retryPreview(): void {
   decodeFailed.value = false;
   if (sharedImageCard.value) {
     // 显式重试：provider.refresh() 清失败态并重新排请求；不把失败永久拉黑。
     try { sharedProvider?.refresh?.(); } catch { /* 调度器已释放 */ }
     sharedTick.value += 1;
+    return;
+  }
+  if (pooledPreview.value) {
+    const pool = props.imageResourcePool;
+    const id = plan.value.attachmentId;
+    try {
+      if (pool && id && typeof pool.retryAttachment === "function") pool.retryAttachment(id);
+    } catch { /* 池已释放：仍然尝试重新 acquire（会给出可读错误） */ }
+    pendingForceRefresh = true;
+    // retryNonce 参与 previewKey：递增后 watch(previewKey) 会调用一次 schedulePreview()（只一次，
+    // 消费 pendingForceRefresh 并以新代次重取）。这里不能再直接调用 schedulePreview，否则同一轮
+    // 会起两代 acquire（第一代被立刻 abort，池计数翻倍、forceRefresh 也被重置）。
+    retryNonce.value += 1;
     return;
   }
   schedulePreview();
@@ -534,7 +652,9 @@ onBeforeUnmount(() => {
   disposeOwnedSharedProvider();
   sharedDrawnSource = null;
   // 卸载即释放：blob URL 不留给下一个页面（缩略图与「查看」用的是不同 URL，这里只管预览字节）
+  // 两条路径都 release：池化路径会退订租约失效通知、释放租约、revoke 自有 URL（迟到的 acquire 结果也会立刻归还）。
   previewImage.release();
+  poolPreview.release();
 });
 </script>
 

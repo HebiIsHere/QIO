@@ -119,6 +119,7 @@ import {
 } from "../../interactive/render/boardViewState";
 import { useReadingScrollPosition, type ReadingScrollMemory } from "../../composables/useReadingScrollPosition";
 import type { ThumbnailProvider } from "../../interactive/render/attachmentScheduler";
+import type { BoardImageResourcePool } from "../../interactive/render/boardImageResourcePool";
 
 const props = withDefaults(
   defineProps<{
@@ -157,6 +158,12 @@ const props = withDefaults(
     /** 可选板面上下文：仅由 BoardCanvas 注入，独立挂载仍走原默认行为。 */
     boardId?: string;
     imageProvider?: ThumbnailProvider | undefined;
+    /**
+     * Phase 4A1：板面共享图片资源池（BoardCanvas 每板创建、每板一个，仅本板有效期）。
+     * 只转发给可能显示图片的预览宿主（封面 / 编辑态附件预览 / 常态图片附件预览 / 图片详情态）；
+     * 不传时全部保持既有 legacy 路径（无池行为一字不变）。
+     */
+    imageResourcePool?: BoardImageResourcePool | undefined;
     displayWidthCss?: number;
     dpr?: number;
     attachmentVersion?: string | number;
@@ -164,7 +171,7 @@ const props = withDefaults(
     claimImageDisplay?: (cardId: string, attachmentId: string, attachmentVersion: string) => boolean;
     boardViewState?: { get(cardId: string): BoardViewStateEntry | undefined; ensure(cardId: string): BoardViewStateEntry };
   }>(),
-  { toolbarHost: null, toolbarVisible: true, toolbarPositions: () => [], boardId: "", claimImageDisplay: undefined, boardViewState: undefined },
+  { toolbarHost: null, toolbarVisible: true, toolbarPositions: () => [], boardId: "", imageResourcePool: undefined, claimImageDisplay: undefined, boardViewState: undefined },
 );
 
 /** 生产工具栏逐按钮落位：位置由 BoardCanvas 按卡片实时宽高计算。 */
@@ -1947,6 +1954,7 @@ watch(
       :kind="card.kind"
       :meta="card.meta"
       :card-id="card.id"
+      :image-resource-pool="imageResourcePool ?? undefined"
       @relink-attachment="pickAttachment"
     />
     <!--
@@ -1968,6 +1976,8 @@ watch(
         mode="image-detail"
         :reading-sink="readingMemory"
         reading-scope="card-image-detail"
+        :image-resource-pool="imageResourcePool ?? undefined"
+        :board-id="boardId"
         @position="onPreviewPosition"
       />
     </div>
@@ -2156,6 +2166,7 @@ watch(
           :kind="card.kind"
           :meta="card.meta"
           :card-id="card.id"
+          :image-resource-pool="imageResourcePool ?? undefined"
         />
         <label v-if="card.kind === 'code'" class="field">
           <span>语言</span>
@@ -2350,6 +2361,7 @@ watch(
             :meta="card.meta"
             :card-id="card.id"
             :compact="displayState === 'reading'"
+            :image-resource-pool="imageResourcePool ?? undefined"
           />
 
           <!--

@@ -16,6 +16,7 @@ import { vQioTip } from "../../composables/useQioTip";
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { BoardCard } from "../../interactive/types";
+import type { BoardImageLease, BoardImageResourcePool } from "../../interactive/render/boardImageResourcePool";
 import {
   cardAttachmentId,
   cardFileName,
@@ -94,8 +95,16 @@ const props = withDefaults(
     readingSink?: ReadingScrollMemory;
     /** Stable scope for the sink (e.g. `inline` inside BoardCard, `host` in the side preview). */
     readingScope?: string;
+    /**
+     * Phase 4A1：板面共享图片资源池（BoardCanvas 每板创建）。只在 image-detail 路径生效：
+     * 传入时原图从池借完整原图租约（detail / interactive，且每次显式打开都 revalidate 向服务端确认权限与版本）；
+     * 不传时保持既有 fetchAttachmentContent 路径（PDF / 文本 / Office 路径完全不受影响）。
+     */
+    imageResourcePool?: BoardImageResourcePool | undefined;
+    /** 所属板面 id（池化原图租约的身份之一；不传时用池自身配置的板面）。 */
+    boardId?: string;
   }>(),
-  { mode: "reading" },
+  { mode: "reading", imageResourcePool: undefined, boardId: "" },
 );
 /**
  * 阅读位置必须**带着归属**一起交出去：位置按「附件 + 文件版本」落库，
@@ -169,19 +178,232 @@ const imageDetailError = ref("");
 const imageDetailLoading = ref(false);
 let imageSeq = 0;
 let imageObjectUrl: string | null = null;
+/** Phase 4A1：池化原图路径当前持有的租约 + 失效通知退订 + 在途控制器（legacy 路径恒为 null）。 */
+let imageLease: BoardImageLease | null = null;
+let imageLeaseUnsubscribe: (() => void) | null = null;
+let imageController: AbortController | null = null;
+/** 下一次池化原图请求的显式重试标记（消费后复位；不自动重试）。 */
+let imageForceRefresh = false;
+/** 池化原图失效时给用户的可读原因（与封面路径同一口径：不假装自动恢复）。 */
+const IMAGE_DETAIL_INVALIDATED_MESSAGE =
+  "这张图片已失效：附件已变更、被移除或无法访问（可以重试）";
+
+function revokeImageObjectUrl(): void {
+  if (!imageObjectUrl) return;
+  const target = imageObjectUrl;
+  imageObjectUrl = null;
+  try {
+    URL.revokeObjectURL(target);
+  } catch {
+    /* 已经释放过：释放失败不该打断收起 */
+  }
+}
+
+function releaseImageLease(): void {
+  if (imageLeaseUnsubscribe) {
+    const unsubscribe = imageLeaseUnsubscribe;
+    imageLeaseUnsubscribe = null;
+    try {
+      unsubscribe();
+    } catch {
+      /* 已释放的订阅 */
+    }
+  }
+  if (imageLease) {
+    const lease = imageLease;
+    imageLease = null;
+    try {
+      lease.release();
+    } catch {
+      /* 释放失败不打断收起；租约 release 幂等 */
+    }
+  }
+}
 
 function releaseImageDetail(): void {
   imageSeq += 1;
-  if (imageObjectUrl) {
-    try {
-      URL.revokeObjectURL(imageObjectUrl);
-    } catch {
-      /* 已经释放过：释放失败不该打断收起 */
-    }
+  imageForceRefresh = false;
+  const ctrl = imageController;
+  imageController = null;
+  try {
+    ctrl?.abort();
+  } catch {
+    /* 已中止 */
   }
-  imageObjectUrl = null;
+  revokeImageObjectUrl();
+  releaseImageLease();
   imageDetailUrl.value = "";
   imageDetailLoading.value = false;
+}
+
+/** 池化原图租约失效（附件变更 / 被移除 / 权限被收 / 板面销毁）：revoke 自有 URL、释放租约、给可读原因；不自动重试。 */
+function onImageLeaseInvalidated(mine: number, lease: BoardImageLease): void {
+  if (mine !== imageSeq || imageLease !== lease) return; // 已换附件 / 已收起 / 已处理过
+  imageSeq += 1;
+  imageLease = null;
+  const unsubscribe = imageLeaseUnsubscribe;
+  imageLeaseUnsubscribe = null;
+  try {
+    unsubscribe?.();
+  } catch {
+    /* 已释放的订阅 */
+  }
+  try {
+    lease.release();
+  } catch {
+    /* 释放失败不打断界面 */
+  }
+  revokeImageObjectUrl();
+  imageDetailLoading.value = false;
+  imageDetailUrl.value = "";
+  imageDetailError.value = IMAGE_DETAIL_INVALIDATED_MESSAGE;
+}
+
+/** 池化身份核对（与 legacy 路径同口径：代次 / active / 卡片 id / 附件 id / 展示版本，缺一项丢弃结果）。 */
+function imageIdentityCurrent(mine: number, cardId: string, id: string, version: string): boolean {
+  return (
+    mine === imageSeq &&
+    props.active &&
+    cardId === props.card.id &&
+    id === attachmentId.value &&
+    version === imageVersionKey()
+  );
+}
+
+/** Phase 4A1：池化原图加载（仅 image-detail + 传入 imageResourcePool）。 */
+async function loadImageDetailPooled(): Promise<void> {
+  const pool = props.imageResourcePool;
+  const id = attachmentId.value;
+  const cardId = props.card.id;
+  const version = imageVersionKey();
+  if (!pool || !imageDetailMode.value || !props.active || !id) {
+    releaseImageDetail();
+    return;
+  }
+  const forceRefresh = imageForceRefresh;
+  releaseImageDetail();
+  const mine = imageSeq;
+  const controller = new AbortController();
+  imageController = controller;
+  imageDetailLoading.value = true;
+  imageDetailError.value = "";
+  let acquired: BoardImageLease | null = null;
+  try {
+    try {
+      const poolBoardId = (pool as unknown as { boardId?: unknown }).boardId;
+      const explicitBoardId = String(props.boardId ?? "");
+      acquired = await pool.acquire({
+        // 身份只用板面 / 附件 / 池自己的可信内容版本；不含卡片位置 / 尺寸 / 缩放 / 权限令牌。
+        identity: {
+          // boardId prop 优先；否则取池自身公开的 boardId（若有）；再否则留空由池按自身归属校验。
+          boardId: explicitBoardId || (typeof poolBoardId === "string" ? poolBoardId : ""),
+          attachmentId: id,
+        },
+        purpose: "detail",
+        priority: "interactive",
+        // 显式打开详情：即使封面租约刚取过也强制向服务端确认（verify）当前内容版本与权限。
+        revalidate: true,
+        forceRefresh,
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (mine !== imageSeq) return;
+      if (isAbort(err)) return; // 收起 / 换附件 / 卸载导致的取消不是失败
+      imageDetailError.value = "原图没有读出来：" + messageOf(err) + "（可以重试）";
+      return;
+    } finally {
+      if (imageController === controller) imageController = null;
+    }
+    if (!acquired) return;
+    const lease: BoardImageLease = acquired;
+    // 身份 / 版本 / 卡片存在三项核对（缺一项就丢弃，绝不写进另一张卡）——迟到也必须先归还租约
+    if (!imageIdentityCurrent(mine, cardId, id, version)) {
+      try {
+        lease.release();
+      } catch {
+        /* 已释放 */
+      }
+      return;
+    }
+    if (lease.invalidated) {
+      try {
+        lease.release();
+      } catch {
+        /* 已释放 */
+      }
+      imageDetailLoading.value = false;
+      imageDetailError.value = IMAGE_DETAIL_INVALIDATED_MESSAGE;
+      return;
+    }
+    const create = (URL as unknown as { createObjectURL?: (value: Blob) => string }).createObjectURL;
+    if (typeof create !== "function") {
+      try {
+        lease.release();
+      } catch {
+        /* 已释放 */
+      }
+      imageDetailError.value = "这个环境不支持显示图片：可以打开或下载原图";
+      return;
+    }
+    let url: string;
+    try {
+      url = create(lease.blob);
+    } catch (err) {
+      try {
+        lease.release();
+      } catch {
+        /* 已释放 */
+      }
+      imageDetailError.value = "原图没有读出来：" + messageOf(err) + "（可以重试）";
+      return;
+    }
+    // createObjectURL 同步返回后编辑器 / 弹窗可能已切走：再次核对代次，迟到的新 URL 必须撤销并归还租约
+    if (mine !== imageSeq || !imageIdentityCurrent(mine, cardId, id, version) || lease.invalidated) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        /* 同上 */
+      }
+      try {
+        lease.release();
+      } catch {
+        /* 已释放 */
+      }
+      if (mine === imageSeq && lease.invalidated) {
+        imageDetailLoading.value = false;
+        imageDetailUrl.value = "";
+        imageDetailError.value = IMAGE_DETAIL_INVALIDATED_MESSAGE;
+      }
+      return;
+    }
+    imageLease = lease;
+    imageObjectUrl = url;
+    imageDetailUrl.value = url;
+    let unsubscribe: (() => void) | null = null;
+    if (typeof lease.subscribeInvalidated === "function") {
+      try {
+        unsubscribe = lease.subscribeInvalidated(() => onImageLeaseInvalidated(mine, lease));
+      } catch {
+        unsubscribe = null;
+      }
+    }
+    if (imageLease === lease) {
+      imageLeaseUnsubscribe = unsubscribe;
+    } else {
+      // 订阅期间同步失效（回调已清理）：补退订
+      try {
+        unsubscribe?.();
+      } catch {
+        /* 已释放 */
+      }
+    }
+  } catch (err) {
+    if (mine !== imageSeq) return;
+    if (isAbort(err)) return;
+    imageDetailError.value = "原图没有读出来：" + messageOf(err) + "（可以重试）";
+  } finally {
+    if (mine === imageSeq) imageDetailLoading.value = false;
+  }
 }
 
 function imageVersionKey(): string {
@@ -194,6 +416,11 @@ async function loadImageDetail(): Promise<void> {
   const id = attachmentId.value;
   if (!imageDetailMode.value || !props.active || !id) {
     releaseImageDetail();
+    return;
+  }
+  // Phase 4A1：有池时走池化原图路径（只限 image-detail）；无池时逐字保留既有 fetchAttachmentContent 路径。
+  if (props.imageResourcePool) {
+    await loadImageDetailPooled();
     return;
   }
   releaseImageDetail();
@@ -240,6 +467,16 @@ async function loadImageDetail(): Promise<void> {
 }
 
 function retryImageDetail(): void {
+  // 有池时：清 blocked/墓碑后显式强制重新 acquire（池负责向服务端重新确认 / 换新，不自动重试）。
+  if (props.imageResourcePool) {
+    const id = attachmentId.value;
+    try {
+      if (id && typeof props.imageResourcePool.retryAttachment === "function") props.imageResourcePool.retryAttachment(id);
+    } catch {
+      /* 池已释放：仍然尝试重新 acquire（会给出可读错误） */
+    }
+    imageForceRefresh = true;
+  }
   void loadImageDetail();
 }
 const sizeBytes = computed(() => cardSizeBytes(props.card));
@@ -331,7 +568,8 @@ let pdfHandle: PdfHandle | null = null;
 
 function isAbort(err: unknown): boolean {
   if (err instanceof PreviewAbortedError) return true;
-  const name = err instanceof Error ? err.name : "";
+  // DOMException 在部分环境里不是 Error 实例：统一按 name 字段读（池的消费者取消即 DOMException('AbortError')）。
+  const name = err && typeof err === "object" ? (err as { name?: unknown }).name : "";
   return name === "PdfAbortedError" || name === "AbortError";
 }
 
@@ -654,7 +892,15 @@ watch(
 
 /** 详情态下卡片被换附件 / 改名 / 换版本：重新取图（旧请求由身份核对丢弃）。 */
 watch(
-  [() => props.card.id, () => attachmentId.value, () => imageVersionKey(), () => imageDetailMode.value],
+  [
+    () => props.card.id,
+    () => attachmentId.value,
+    () => imageVersionKey(),
+    () => imageDetailMode.value,
+    // Phase 4A1：池 / 板面身份变化也是「换来源」——重新走一次加载；无池时这两项恒定，旧行为不变。
+    () => Boolean(props.imageResourcePool),
+    () => String(props.boardId ?? ""),
+  ],
   ([, , , mode]) => {
     if (!mode || !props.active) {
       releaseImageDetail();

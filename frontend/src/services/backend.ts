@@ -141,6 +141,27 @@ export function resetBackend(): void {
   cached = null;
 }
 
+/**
+ * Phase 4A1：附件共享资源使用的**不透明**访问范围指纹。
+ *
+ * 只用于判断「是否还是同一个后端会话」，绝不返回原始令牌、也不写日志/报告：
+ * 由连接地址、令牌与连接代次单向混合成固定长度的十六进制指纹；令牌轮换、后端地址变化、
+ * resetBackend 之后都会得到不同值，旧资源不会被复用。
+ */
+export async function resolveAttachmentAccessScope(): Promise<string> {
+  const info = await resolveBackend();
+  const generationAt = generation;
+  const input = info.base + "\u001f" + info.token + "\u001f" + generationAt;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i += 1) {
+    const c = input.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ c, 0x85ebca6b) >>> 0;
+  }
+  return "scope:" + (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0") + ":" + generationAt.toString(36);
+}
+
 /** 只在真的有令牌时才带认证头，不伪造。 */
 export function authHeaders(token: string): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};

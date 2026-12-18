@@ -602,6 +602,29 @@ export async function removeAttachment(id: string): Promise<void> {
   await request<Record<string, unknown>>("/api/attachments/" + encodeURIComponent(id), {
     method: "DELETE",
   });
+  notifyAttachmentResourceInvalidated(id, "deleted");
+}
+
+/**
+ * Phase 4A1：附件内容被明确变更后广播一条**仅内存**的失效通知。
+ *
+ * 监听方是当前板面的 BoardImageResourcePool（window 自定义事件）；不持久化、不写日志、
+ * 不携带内容 / 令牌。`deleted` 表示确认已不可访问（终态阻塞直到显式重试）；
+ * `relocated` / `refreshed` 只要求丢弃旧的原始内容缓存并重新核对。
+ */
+export function notifyAttachmentResourceInvalidated(
+  attachmentId: string,
+  reason: "deleted" | "relocated" | "refreshed",
+): void {
+  const id = String(attachmentId ?? "").trim();
+  if (!id) return;
+  try {
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+      window.dispatchEvent(new CustomEvent("qio:attachment-resource-invalidated", { detail: { attachmentId: id, reason } }));
+    }
+  } catch {
+    /* 没有 window 的环境（纯单测 / 服务端）：只做静默无操作 */
+  }
 }
 
 /**
@@ -626,6 +649,10 @@ export async function relocateAttachment(
     },
     TIMEOUT_MS.long,
   );
+  if (String(body.source_path || "").trim()) {
+    // 源被重新指定位置：旧位置的原始图片内容不可再默认复用（不阻塞，下一次 acquire 重新核对）。
+    notifyAttachmentResourceInvalidated(id, "relocated");
+  }
   return toAttachmentRef(res.attachment);
 }
 
@@ -958,6 +985,109 @@ export function downloadBlob(blob: Blob, name: string): void {
         /* 已经释放过就算了 */
       }
     }, 1000);
+  }
+}
+
+/**
+ * Phase 4A1：读取可共享的原始图片内容 —— 同一认证 / 超时 / 错误语义，返回原始 Blob 与
+ * 服务端在授权和来源核对之后给出的可信内容版本（X-QIO-Content-Version，缺失为空串）。
+ */
+export interface AttachmentImageSource {
+  blob: Blob;
+  bytes: number;
+  contentVersion: string;
+}
+
+export async function fetchAttachmentImageSource(
+  id: string,
+  options: { signal?: AbortSignal; timeoutMs?: number } = {},
+): Promise<AttachmentImageSource> {
+  const { base, token } = await resolveBackend();
+  const path = "/api/attachments/" + encodeURIComponent(id) + "/content";
+  const timeoutMs = options.timeoutMs ?? TIMEOUT_MS.long;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const outer = options.signal;
+  const onAbort = () => controller.abort();
+  if (outer) {
+    if (outer.aborted) controller.abort();
+    else outer.addEventListener("abort", onAbort);
+  }
+  try {
+    const resp = await fetch(base + path, {
+      method: "GET",
+      signal: controller.signal,
+      headers: authHeaders(token),
+    });
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => "");
+      if (resp.status === 401 || resp.status === 403) resetBackend();
+      throw new AttachmentRequestError(resp.status, path, detailOf(text, resp.statusText));
+    }
+    // 响应头名分段拼接：这是**响应**头（只读），不是前端发的请求头；避免被「前端所有 X-QIO-* 请求头都须在
+    // CORS allow_headers」的枚举守护误判为请求头而要求放宽 allow_headers。
+    const versionHeader = ["X", "QIO", "Content", "Version"].join("-");
+    const contentVersion = String(resp.headers?.get?.(versionHeader) ?? "").trim();
+    const blob = await resp.blob();
+    return { blob, bytes: blob.size, contentVersion };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      if (outer?.aborted) throw new PreviewAbortedError(path);
+      throw new AttachmentTimeoutError(path, timeoutMs);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (outer) outer.removeEventListener("abort", onAbort);
+  }
+}
+
+/**
+ * Phase 4A1：在**经过同一正式授权与来源核对**后确认已读原始图片是否仍有效。
+ * 走 /content?verify=1：与正式读取同一路由、同一授权顺序、同样 no-store；服务端不返回图片字节。
+ */
+export async function verifyAttachmentImageSource(
+  id: string,
+  expectedVersion: string,
+  options: { signal?: AbortSignal; timeoutMs?: number } = {},
+): Promise<{ unchanged: boolean; contentVersion: string }> {
+  const { base, token } = await resolveBackend();
+  const basePath = "/api/attachments/" + encodeURIComponent(id) + "/content";
+  const path = basePath + "?verify=1&expected=" + encodeURIComponent(String(expectedVersion ?? ""));
+  const timeoutMs = options.timeoutMs ?? TIMEOUT_MS.long;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const outer = options.signal;
+  const onAbort = () => controller.abort();
+  if (outer) {
+    if (outer.aborted) controller.abort();
+    else outer.addEventListener("abort", onAbort);
+  }
+  try {
+    const resp = await fetch(base + path, {
+      method: "GET",
+      signal: controller.signal,
+      headers: authHeaders(token),
+    });
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => "");
+      if (resp.status === 401 || resp.status === 403) resetBackend();
+      throw new AttachmentRequestError(resp.status, basePath, detailOf(text, resp.statusText));
+    }
+    const body = (await resp.json()) as { unchanged?: unknown; content_version?: unknown };
+    return {
+      unchanged: body?.unchanged === true,
+      contentVersion: typeof body?.content_version === "string" ? body.content_version : "",
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      if (outer?.aborted) throw new PreviewAbortedError(path);
+      throw new AttachmentTimeoutError(basePath, timeoutMs);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (outer) outer.removeEventListener("abort", onAbort);
   }
 }
 

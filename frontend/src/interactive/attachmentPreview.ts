@@ -310,6 +310,33 @@ export function createPreviewBlobHost(fetcher: PreviewContentFetcher): PreviewBl
   };
 }
 
+/**
+ * Phase 4A1：池化共享图片来源（由组件把 pool.acquire 包成一个最小接口传进来）。
+ * 纯模块本身不 import pool / 不 import vue：只认「租约形状」，便于单测与 legacy 兼容。
+ */
+export interface PreviewImageLeaseLike {
+  readonly blob: Blob;
+  readonly bytes: number;
+  readonly invalidated: boolean;
+  release(): void;
+  subscribeInvalidated?(cb: (reason: string) => void): () => void;
+}
+
+export interface PreviewImageAcquireOptions {
+  /** 组件侧代次（用于日志/测试），池本身不认。 */
+  attachmentId: string;
+  purpose: "cover" | "detail";
+  priority: "interactive" | "visible";
+  /** 显式重试时强制向服务端确认/换新。 */
+  revalidate?: boolean;
+  forceRefresh?: boolean;
+  signal?: AbortSignal;
+}
+
+export interface PreviewImageAcquire {
+  (options: PreviewImageAcquireOptions): Promise<PreviewImageLeaseLike>;
+}
+
 export interface PreviewImageState {
   /** 正在取字节 */
   loading(): boolean;
@@ -319,15 +346,60 @@ export interface PreviewImageState {
   error(): string | null;
   /** 释放（组件卸载、或同一个组件换了另一个附件时） */
   release(): void;
+  /** 是否走池化路径（legacy 无池 = false） */
+  pooled(): boolean;
+}
+
+/** 失效时给用户的统一可读原因（与组件文案一致；不假装自动恢复）。 */
+export const PREVIEW_IMAGE_INVALIDATED_MESSAGE =
+  "这张图片已失效：附件已变更、被移除或无法访问（可以重试）";
+
+/** 回收池化租约 + 取消订阅（幂等；任何清理路径都必须调用）。 */
+function releaseLease(lease: PreviewImageLeaseLike | null, unsubscribe: (() => void) | null): void {
+  if (unsubscribe) {
+    try {
+      unsubscribe();
+    } catch {
+      /* 已释放的订阅 */
+    }
+  }
+  if (!lease) return;
+  try {
+    lease.release();
+  } catch {
+    /* 释放失败不打断清理；租约 release 本身幂等 */
+  }
+}
+
+export interface PreviewImageStartBudget {
+  sizeBytes?: number | null;
+  sizeLimitBytes: number;
+}
+
+export interface PreviewImageStartOptions {
+  /** 池化路径：显式重试时强制向服务端确认并换新内容（默认 false；普通首显 / 复用由池自己的新鲜度规则决定）。 */
+  forceRefresh?: boolean;
+}
+
+/** 浏览器 / 池的取消错误：消费者主动取消不是失败，不写错误文案。 */
+function isAbortName(err: unknown): boolean {
+  return Boolean(err) && typeof err === "object" && (err as { name?: unknown }).name === "AbortError";
 }
 
 /**
  * 图片缩略图状态机（不 import vue）：超限**不请求**，失败如实报错，释放是显式的。
  *
  * 组件在 watch 里 re-run 时先 release 再 start，所以同一时刻只持有一个 blob URL。
+ *
+ * Phase 4A1：deps.acquireContent 存在时走**池化共享来源**（共享租约 + 失效通知 + 自有 Object URL），
+ * 否则保持既有 legacy 字节 fetch 路径（行为不变，既有测试继续覆盖）。
+ * 两条路径的预算文案 / 真实字节复核 / clearUrl / onUpdate 口径一致。
  */
 export function createPreviewImageState(deps: {
-  fetchContent: PreviewContentFetcher;
+  /** legacy 字节取用口（无池时使用；有 acquireContent 时不会调用）。 */
+  fetchContent?: PreviewContentFetcher;
+  /** Phase 4A1 池化来源（有池时由组件传入）：共享 / 校验 / 失效由池负责，本状态机只管自己的 URL。 */
+  acquireContent?: PreviewImageAcquire;
   /**
    * 清掉 img.src 的引用（组件里是 removeAttribute）。
    * **url 不做成回调**：界面用的是 v-if + ref，元素要等这一版渲染之后才存在；
@@ -337,13 +409,30 @@ export function createPreviewImageState(deps: {
   /** 状态变化时通知一次（组件用它刷新模板） */
   onUpdate?(): void;
 }): PreviewImageState & {
-  start(ref: AttachmentRef, budget: { sizeBytes?: number | null; sizeLimitBytes: number }): void;
+  start(ref: AttachmentRef, budget: PreviewImageStartBudget, options?: PreviewImageStartOptions): void;
 } {
-  const host = createPreviewBlobHost(deps.fetchContent);
+  const host = deps.fetchContent ? createPreviewBlobHost(deps.fetchContent) : null;
   let loading = false;
   let url: string | null = null;
   let error: string | null = null;
   let seq = 0;
+  /** 当前持有的池化租约（legacy 路径恒为 null）。 */
+  let activeLease: PreviewImageLeaseLike | null = null;
+  let activeUnsubscribe: (() => void) | null = null;
+  let activeController: AbortController | null = null;
+  /** 本组件自己从租约 blob 建的 Object URL（与租约分离：同一 blob 被多张卡复用时各建各的）。 */
+  let activeObjectUrl: string | null = null;
+
+  function dropObjectUrl(): void {
+    if (!activeObjectUrl) return;
+    const target = activeObjectUrl;
+    activeObjectUrl = null;
+    try {
+      URL.revokeObjectURL(target);
+    } catch {
+      /* 已经释放过就算了：释放失败不该影响界面 */
+    }
+  }
 
   /** 静默停掉当前这一代（交给 start 用）：不通知，避免一次 start 触发两轮渲染。 */
   function stop() {
@@ -352,7 +441,21 @@ export function createPreviewImageState(deps: {
     url = null;
     error = null;
     deps.clearUrl?.();
-    host.revoke();
+    const ctrl = activeController;
+    activeController = null;
+    try {
+      ctrl?.abort();
+    } catch {
+      /* 已中止 */
+    }
+    const lease = activeLease;
+    const unsubscribe = activeUnsubscribe;
+    activeLease = null;
+    activeUnsubscribe = null;
+    // 先退订，再归还租约（release 幂等；绝不能漏还，否则池的引用计数永远不归零）
+    releaseLease(lease, unsubscribe);
+    dropObjectUrl();
+    host?.revoke();
   }
 
   function release() {
@@ -360,9 +463,168 @@ export function createPreviewImageState(deps: {
     deps.onUpdate?.();
   }
 
+  /** 池化租约失效：清掉 URL / 释放租约 / 写可读原因；不自动重试（由用户点重试）。 */
+  function onLeaseInvalidated(mine: number, lease: PreviewImageLeaseLike, _reason: string): void {
+    if (mine !== seq || activeLease !== lease) return; // 已经换过附件 / 已卸载 / 已处理过
+    seq += 1; // 这一代彻底作废：之后任何迟到结果 / 重复通知都不再写入
+    loading = false;
+    url = null;
+    activeLease = null;
+    const unsubscribe = activeUnsubscribe;
+    activeUnsubscribe = null;
+    releaseLease(lease, unsubscribe);
+    dropObjectUrl();
+    deps.clearUrl?.();
+    error = PREVIEW_IMAGE_INVALIDATED_MESSAGE;
+    deps.onUpdate?.();
+  }
+
+  /** 取得租约之后的唯一落点：所有失败 / 过期分支都归还租约，只有成功分支留下自有 Object URL。 */
+  function applyPooledLease(mine: number, lease: PreviewImageLeaseLike, budget: PreviewImageStartBudget): void {
+    if (mine !== seq) {
+      // 已经换过附件 / 已卸载 / 被释放：这次结果作废并立刻归还租约
+      releaseLease(lease, null);
+      return;
+    }
+    if (lease.invalidated) {
+      loading = false;
+      releaseLease(lease, null);
+      error = PREVIEW_IMAGE_INVALIDATED_MESSAGE;
+      deps.onUpdate?.();
+      return;
+    }
+    const rawBytes = Number(lease.bytes);
+    const realBytes = Number.isFinite(rawBytes) ? rawBytes : (lease.blob ? lease.blob.size : 0);
+    if (realBytes > budget.sizeLimitBytes) {
+      // meta 里的 size 缺了或过期：以**真实字节**为准再判一次，超限就立刻释放已读入的字节
+      loading = false;
+      error =
+        "这个文件实际 " +
+        humanSize(realBytes) +
+        " 超过缩略图上限 " +
+        humanSize(budget.sizeLimitBytes) +
+        "：已停止生成缩略图并释放已读入的字节（可以打开或下载副本）";
+      deps.clearUrl?.();
+      releaseLease(lease, null);
+      deps.onUpdate?.();
+      return;
+    }
+    const create = (URL as unknown as { createObjectURL?: (value: Blob) => string }).createObjectURL;
+    if (typeof create !== "function") {
+      loading = false;
+      releaseLease(lease, null);
+      error = "这个环境不支持 Blob 缩略图（可以打开或下载副本）";
+      deps.onUpdate?.();
+      return;
+    }
+    let objectUrl: string;
+    try {
+      objectUrl = create(lease.blob);
+    } catch (err) {
+      // createObjectURL 抛错也必须归还租约，绝不泄漏引用计数
+      loading = false;
+      releaseLease(lease, null);
+      error = err instanceof Error ? err.message : String(err);
+      deps.onUpdate?.();
+      return;
+    }
+    if (mine !== seq) {
+      try {
+        URL.revokeObjectURL(objectUrl);
+      } catch {
+        /* 已释放 */
+      }
+      releaseLease(lease, null);
+      return;
+    }
+    activeLease = lease;
+    activeObjectUrl = objectUrl;
+    let unsubscribe: (() => void) | null = null;
+    if (typeof lease.subscribeInvalidated === "function") {
+      try {
+        unsubscribe = lease.subscribeInvalidated((reason) => onLeaseInvalidated(mine, lease, reason));
+      } catch {
+        unsubscribe = null;
+      }
+    }
+    if (activeLease !== lease) {
+      // 订阅期间同步失效（onLeaseInvalidated 已经清理过全部资源）：补退订刚刚拿到的函数
+      releaseLease(null, unsubscribe);
+      return;
+    }
+    activeUnsubscribe = unsubscribe;
+    if (lease.invalidated || mine !== seq) {
+      // 租约在交给本组件前已被标记失效（未走回调）：同样按失效处理，不显示失效内容
+      if (activeLease === lease) {
+        activeLease = null;
+        const pendingUnsubscribe = activeUnsubscribe;
+        activeUnsubscribe = null;
+        releaseLease(lease, pendingUnsubscribe);
+        dropObjectUrl();
+        deps.clearUrl?.();
+        loading = false;
+        url = null;
+        if (mine === seq) {
+          error = PREVIEW_IMAGE_INVALIDATED_MESSAGE;
+          deps.onUpdate?.();
+        }
+      }
+      return;
+    }
+    loading = false;
+    url = objectUrl;
+    error = null;
+    deps.onUpdate?.();
+  }
+
+  function startPooled(ref: AttachmentRef, budget: PreviewImageStartBudget, mine: number, options?: PreviewImageStartOptions): void {
+    const acquire = deps.acquireContent;
+    if (!acquire) return;
+    const forceRefresh = options?.forceRefresh === true;
+    const controller = new AbortController();
+    activeController = controller;
+    loading = true;
+    deps.onUpdate?.();
+    let request: Promise<PreviewImageLeaseLike> | null = null;
+    try {
+      request = acquire({
+        attachmentId: ref.id,
+        purpose: "cover",
+        priority: "visible",
+        signal: controller.signal,
+        forceRefresh,
+        revalidate: forceRefresh,
+      });
+    } catch (err) {
+      if (mine === seq) {
+        if (activeController === controller) activeController = null;
+        loading = false;
+        error = err instanceof Error ? err.message : String(err);
+        deps.onUpdate?.();
+      }
+      return;
+    }
+    if (!request) return;
+    void Promise.resolve(request).then(
+      (lease) => {
+        if (activeController === controller) activeController = null;
+        applyPooledLease(mine, lease, budget);
+      },
+      (err) => {
+        if (activeController === controller) activeController = null;
+        if (mine !== seq) return; // 已经换过附件 / 已卸载：这次失败作废
+        loading = false;
+        if (isAbortName(err)) return; // 消费者取消不是失败，不显示错误
+        error = err instanceof Error ? err.message : String(err);
+        deps.onUpdate?.();
+      },
+    );
+  }
+
   function start(
     ref: AttachmentRef,
-    budget: { sizeBytes?: number | null; sizeLimitBytes: number },
+    budget: PreviewImageStartBudget,
+    options?: PreviewImageStartOptions,
   ): void {
     stop();
     const mine = seq;
@@ -378,14 +640,24 @@ export function createPreviewImageState(deps: {
       deps.onUpdate?.();
       return;
     }
+    if (deps.acquireContent) {
+      startPooled(ref, budget, mine, options);
+      return;
+    }
+    if (!host) {
+      error = "缩略图加载失败（原因未说明）";
+      deps.onUpdate?.();
+      return;
+    }
+    const legacyHost = host;
     loading = true;
     deps.onUpdate?.();
-    void host.load(ref).then((next) => {
+    void legacyHost.load(ref).then((next) => {
       if (mine !== seq) return; // 已经换过附件 / 已卸载：这次结果作废（blob 由 host 管）
       loading = false;
       url = null;
       if (!next) {
-        error = host.failure() ?? "缩略图加载失败（原因未说明）";
+        error = legacyHost.failure() ?? "缩略图加载失败（原因未说明）";
         deps.onUpdate?.();
         return;
       }
@@ -398,7 +670,7 @@ export function createPreviewImageState(deps: {
           humanSize(budget.sizeLimitBytes) +
           "：已停止生成缩略图并释放已读入的字节（可以打开或下载副本）";
         deps.clearUrl?.();
-        host.revoke();
+        legacyHost.revoke();
         deps.onUpdate?.();
         return;
       }
@@ -420,5 +692,8 @@ export function createPreviewImageState(deps: {
     },
     release,
     start,
+    pooled() {
+      return Boolean(deps.acquireContent);
+    },
   };
 }

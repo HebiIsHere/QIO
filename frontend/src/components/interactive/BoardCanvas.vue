@@ -139,6 +139,13 @@ import { useBoardViewportSize } from "../../composables/useBoardViewportSize";
 import { createWheelZoomQueue } from "../../interactive/render/wheelZoomQueue";
 import { useBoardRenderPlan } from "../../composables/useBoardRenderPlan";
 import { createThumbnailProvider, type ThumbnailProvider } from "../../interactive/render/attachmentScheduler";
+import type { ThumbnailSourceRequest } from "../../interactive/render/attachmentScheduler";
+import {
+  createBoardImageResourcePool,
+  type BoardImageInvalidationReason,
+  type BoardImageLease,
+  type BoardImageResourcePool,
+} from "../../interactive/render/boardImageResourcePool";
 import { createImageDisplayReceiptLedger, type ImageDisplayReceiptLedger } from "../../interactive/render/displayReceipt";
 import { createInteractionPins, pinCardIds, setInteractionPin, removeInteractionPinCard, clearInteractionPins } from "../../interactive/render/interactionPins";
 import { cullLinksByViewport } from "../../interactive/render/linkCulling";
@@ -349,12 +356,53 @@ function refreshPins(): void {
 }
 let imageReceipts = createImageDisplayReceiptLedger(currentBoardId.value);
 const thumbnailProvider = shallowRef<ThumbnailProvider | null>(null);
+/** [Phase 4A1] 与缩略图调度器同生命周期的共享原图资源池（每板一个；先建池，再建 provider）。 */
+const imageResourcePool = shallowRef<BoardImageResourcePool | null>(null);
+let unsubscribePoolInvalidation: (() => void) | null = null;
+/** 资源池失效原因里这些属于终态拒绝：缩略图调度器要同步 blocked，之后 getForCard 不再发新任务。 */
+const POOL_BLOCKING_INVALIDATION_REASONS: ReadonlySet<BoardImageInvalidationReason> = new Set<BoardImageInvalidationReason>([
+  "deleted",
+  "auth",
+  "missing",
+  "approval",
+  "revoked",
+]);
+function releasePoolInvalidationSubscription(): void {
+  const unsubscribe = unsubscribePoolInvalidation;
+  unsubscribePoolInvalidation = null;
+  if (!unsubscribe) return;
+  try { unsubscribe(); } catch { /* 订阅方已释放 */ }
+}
+function onBoardImagePoolInvalidated(event: { attachmentId: string; reason: BoardImageInvalidationReason }): void {
+  const attachmentId = typeof event?.attachmentId === "string" ? event.attachmentId.trim() : "";
+  if (!attachmentId) return;
+  try {
+    thumbnailProvider.value?.invalidateAttachment(attachmentId, { blocked: POOL_BLOCKING_INVALIDATION_REASONS.has(event.reason) });
+  } catch { /* provider 已释放：池的失效通知不再触碰旧调度器 */ }
+}
+/** 调度器取源桥：lite 缩略图从共享资源池借完整原图短租约；refresh 先清池里的终态阻塞再取。 */
+function acquirePoolSourceForThumbnail(pool: BoardImageResourcePool, request: ThumbnailSourceRequest): Promise<BoardImageLease> {
+  if (request.refresh) {
+    try { pool.retryAttachment(request.attachmentId); } catch { /* 池已释放：交由 acquire 报错 */ }
+  }
+  return pool.acquire({
+    identity: { boardId: request.boardId, attachmentId: request.attachmentId },
+    purpose: "lite",
+    priority: request.priority,
+    signal: request.signal,
+  });
+}
 function resetBoardScopedRenderResources(boardId: string): void {
   wheelZoomQueue.flush();
   wheelZoomQueue.cancel();
+  // [Phase 4A1] 先退订旧池的失效监听；旧 provider 先于旧池释放（provider 归还全部租约/任务后池再收口）。
+  releasePoolInvalidationSubscription();
   const oldProvider = thumbnailProvider.value;
+  const oldPool = imageResourcePool.value;
   thumbnailProvider.value = null;
+  imageResourcePool.value = null;
   try { oldProvider?.dispose(); } catch { /* provider disposed best effort */ }
+  try { oldPool?.dispose(); } catch { /* pool disposed best effort */ }
   imageReceipts = createImageDisplayReceiptLedger(boardId);
   if (activationTimer) { clearTimeout(activationTimer); activationTimer = null; }
   recentActivation = null;
@@ -365,7 +413,20 @@ function resetBoardScopedRenderResources(boardId: string): void {
   pinnedCardIdSet.value = new Set(toolbarMountIds.value);
   boardViewState.setBoard(boardId);
   if (boardId) {
-    try { thumbnailProvider.value = createThumbnailProvider({ boardId }); } catch { thumbnailProvider.value = null; }
+    let pool: BoardImageResourcePool | null = null;
+    try { pool = createBoardImageResourcePool({ boardId }); } catch { pool = null; }
+    imageResourcePool.value = pool;
+    if (pool) {
+      try {
+        unsubscribePoolInvalidation = pool.subscribeInvalidated(onBoardImagePoolInvalidated);
+      } catch { unsubscribePoolInvalidation = null; }
+    }
+    try {
+      // 池创建失败时退回既有 fetchBytes 路径（不共享、不假装走池）；正常每板都走共享资源池。
+      thumbnailProvider.value = pool
+        ? createThumbnailProvider({ boardId, acquireSource: (request) => acquirePoolSourceForThumbnail(pool as BoardImageResourcePool, request) })
+        : createThumbnailProvider({ boardId });
+    } catch { thumbnailProvider.value = null; }
   }
 }
 function updateInteractionPin(kind: Parameters<typeof setInteractionPin>[1], cardId: string, active: boolean): void {
@@ -4771,8 +4832,14 @@ onBeforeUnmount(() => {
   toolbarMountIds.value = new Set();
   wheelZoomQueue.dispose();
   boardViewport.dispose();
-  const oldProvider = thumbnailProvider.value; thumbnailProvider.value = null;
+  // [Phase 4A1] 卸载：先退订、旧 provider 先释放，再释放旧池，晚到结果不可能再进入本实例/新板。
+  releasePoolInvalidationSubscription();
+  const oldProvider = thumbnailProvider.value;
+  const oldPool = imageResourcePool.value;
+  thumbnailProvider.value = null;
+  imageResourcePool.value = null;
   try { oldProvider?.dispose(); } catch { /* ignore */ }
+  try { oldPool?.dispose(); } catch { /* ignore */ }
   clearInteractionPins(pins);
   boardViewState.clear();
   imageReceipts.clear();
@@ -4947,6 +5014,7 @@ onBeforeUnmount(() => {
             :connecting="linkDraft !== null && linkDraft.fromId === card.id"
             :board-id="currentBoardId"
             :image-provider="thumbnailProvider ?? undefined"
+            :image-resource-pool="imageResourcePool ?? undefined"
             :display-width-css="card.w * scaleSafe"
             :dpr="currentDpr()"
             :selected-ids="selection"
