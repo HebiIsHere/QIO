@@ -123,6 +123,8 @@ function readIdFromUrl(url: string): string {
 function kindFromUrl(url: string): string {
   if (url.includes("/content") && /[?&]verify=1/.test(url)) return "verify";
   if (url.includes("/content")) return "content";
+  // [Phase 4A2] 新二进制预览接口独立归类，不能落进旧 /preview JSON 或 metadata。
+  if (url.includes("/image-preview")) return "image-preview";
   if (url.includes("/preview")) return "preview";
   const u = new URL(url, "http://qio.invalid");
   return u.pathname.endsWith("/api/attachments") ? "list" : "metadata";
@@ -172,7 +174,10 @@ function installFetch(): void {
       spec = await net.handler(id, kind, url);
     }
     if (!spec) {
-      if (kind === "content") spec = { status: 200, blob: new Blob(["QIO-BYTES-" + id], { type: "image/png" }), version: "cv-" + id + "-1" };
+      // [Phase 4A2] 未显式供给预览时：/image-preview 按「未生成」202 pending 响应，池合法回退 A1 原图路径；
+      // 需要验证终态拒绝的用例经 net.handler 显式返回 401/403/404/409。
+      if (kind === "image-preview") spec = { status: 202, body: { status: "pending", tier: 512 } };
+      else if (kind === "content") spec = { status: 200, blob: new Blob(["QIO-BYTES-" + id], { type: "image/png" }), version: "cv-" + id + "-1" };
       else if (kind === "verify") {
         const expected = new URL(url, "http://qio.invalid").searchParams.get("expected") ?? ("cv-" + id + "-1");
         spec = { status: 200, body: { ok: true, unchanged: true, content_version: expected } };
@@ -503,8 +508,10 @@ describe("R1 403/404/409 approval on real mounted cover/BoardCanvas: rejection, 
         if (boardHasOther && id === "att_deny_probe_" + status) return undefined;
         return undefined;
       }
-      if (kind !== "content" && kind !== "verify") return undefined;
+      if (kind !== "content" && kind !== "verify" && kind !== "image-preview") return undefined;
       if (state === "deny") return deny;
+      // 允许态：预览端点返回 202 pending，封面合法回退 A1 原图并仍以真实原图字节 BODY 显示。
+      if (kind === "image-preview") return { status: 202, body: { status: "pending", tier: 512 } };
       return { status: 200, blob: new Blob([BODY], { type: "image/png" }), version: "cv-" + AID + "-good" };
     };
     store.board = board([imageCard("cover_" + status, AID, 80, 120)]);
@@ -574,7 +581,12 @@ describe("R1 real mounted BoardCanvas at lite scale: blocked state, explicit rec
     let allowed = false;
     const bodyFor = (id: string) => id === AID ? GOOD : OTHER_GOOD;
     net.handler = (id, kind) => {
-      if (kind !== "content" && kind !== "verify") return undefined;
+      if (kind !== "content" && kind !== "verify" && kind !== "image-preview") return undefined;
+      if (kind === "image-preview") {
+        // 未授权 AID：预览端点直接 403 终态（绝不回退原图）；其余/授权后：202 pending，合法回退 A1 原图路径。
+        if (id === AID && !allowed) return { status: 403, body: { detail: "403 permission denied: 需要授权" } };
+        return { status: 202, body: { status: "pending", tier: 512 } };
+      }
       if (!allowed && id === AID) return { status: 403, body: { detail: "403 permission denied: 需要授权" } };
       if (kind === "verify") {
         const expected = new URL(net.requests[net.requests.length - 1]?.url ?? "http://qio.invalid").searchParams.get("expected") ?? "";
@@ -600,7 +612,9 @@ describe("R1 real mounted BoardCanvas at lite scale: blocked state, explicit rec
     // by the real tombstone without generating any extra network traffic.
     const baselineAid = requestCount(AID);
     expect(baselineAid, "terminal 403 came from an actual recorded server request; records=" + JSON.stringify(net.requests.map((r) => r.attachmentId + ":" + r.kind)) + " pool=" + JSON.stringify(poolSnapshot(pool))).toBeGreaterThanOrEqual(1);
-    expect(net.requests.filter((r) => r.attachmentId === AID && (r.kind === "content" || r.kind === "verify")).length, "both lite cards share a single real source request").toBe(baselineAid);
+    expect(net.requests.filter((r) => r.attachmentId === AID && r.kind === "image-preview").length, "terminal 403 came from the preview endpoint; two lite cards share one real request").toBe(1);
+    expect(net.requests.filter((r) => r.attachmentId === AID && (r.kind === "content" || r.kind === "verify")).length, "terminal preview 403 must not fall back to original content/verify").toBe(0);
+    expect(net.requests.filter((r) => r.attachmentId === AID).length, "only one actual request for the terminal AID").toBe(baselineAid);
     // The real scheduler coalesces two lite cards of the SAME attachment/version/tier into ONE job → exactly ONE pool.acquire.
     // So the two cards truly share one acquisition; it is not a missing consumer or a broader acquisition count.
     expect(acquireRecords(AID).length, "two lite cards for the same attachment share exactly one real BoardCanvas→pool acquire").toBe(1);

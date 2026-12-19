@@ -544,7 +544,18 @@ def test_r3r5_cors_expose_only_version_no_loosening_and_nosniff(tmp_path: Path):
         assert ok.status_code == 200 and ok.content == data
         assert ok.headers.get("access-control-allow-origin") == trusted
         exposed = [x.strip().lower() for x in (ok.headers.get("access-control-expose-headers") or "").split(",") if x.strip()]
-        assert exposed == ["x-qio-content-version"], exposed
+        # [Phase 4A2] expose_headers 精确扩展为 7 个图片预览响应头（Content-Version 保持首位）；
+        # 仍要求固定白名单、无通配，allow_origins/methods/headers 不放宽。
+        assert exposed == [
+            "x-qio-content-version",
+            "x-qio-preview-recipe",
+            "x-qio-preview-tier",
+            "x-qio-original-width",
+            "x-qio-original-height",
+            "x-qio-original-bytes",
+            "x-qio-preview-width",
+            "x-qio-preview-height",
+        ], exposed
         assert ok.headers["cache-control"] == "no-store" and ok.headers["x-content-type-options"] == "nosniff"
         verify = _verify(client, ref["id"], _header_token(ok))
         assert verify.headers["cache-control"] == "no-store" and verify.headers["x-content-type-options"] == "nosniff"

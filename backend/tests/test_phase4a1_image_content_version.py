@@ -622,7 +622,17 @@ def test_cors_exposes_content_version_without_loosening_policy(client: TestClien
         if item.strip()
     }
     assert "*" not in hostile_exposed
-    assert hostile_exposed <= {"x-qio-content-version"}
+    # [Phase 4A2] 固定响应头白名单精确扩展为 Content-Version + 7 个图片预览头（无通配、不含认证头）。
+    assert hostile_exposed <= {
+        "x-qio-content-version",
+        "x-qio-preview-recipe",
+        "x-qio-preview-tier",
+        "x-qio-original-width",
+        "x-qio-original-height",
+        "x-qio-original-bytes",
+        "x-qio-preview-width",
+        "x-qio-preview-height",
+    }
     hostile_preflight = client.options(
         "/api/attachments/upload",
         headers={
