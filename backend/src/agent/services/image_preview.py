@@ -29,9 +29,9 @@ IMAGE_PREVIEW_DEFAULT_TIER: int = 512
 IMAGE_PREVIEW_RECIPE_VERSION: str = "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1"
 
 #: 解码前允许的最大源像素总数（低于 Pillow 默认解压炸弹阈值，不依赖关闭保护）。
-IMAGE_PREVIEW_MAX_SOURCE_PIXELS: int = 40_000_000
+IMAGE_PREVIEW_MAX_SOURCE_PIXELS: int = 50_000_000
 #: 解码前按模式估算的源位图内存上限（RGBA 4 字节/像素 × 40M = 160MB）。
-IMAGE_PREVIEW_MAX_DECODE_BYTES: int = 160 * 1024 * 1024
+IMAGE_PREVIEW_MAX_DECODE_BYTES: int = 160 * 1024 * 1024  # 160 MiB
 #: 源字节上限（与前端 A1 的 24,000,000 字节上限一致）。
 IMAGE_PREVIEW_MAX_BYTES: int = 24_000_000
 #: 预览输出字节上限（契约 3.2）。
@@ -82,6 +82,7 @@ _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _ORIENTATION_SWAPS: tuple[int, ...] = (5, 6, 7, 8)
 _RECIPE_RE = re.compile(r"^[A-Za-z0-9._+\-]{1,96}$")
 _MEDIA_TYPE_RE = re.compile(r"^image/[a-z0-9][a-z0-9.+\-]{0,60}$")
+_DECODABLE_MODES: frozenset[str] = frozenset({"1", "L", "P", "RGB", "RGBA", "CMYK", "YCbCr", "LAB", "HSV", "I", "F", "LA", "PA"})
 
 
 # ---------------------------------------------------------------------------
@@ -285,6 +286,8 @@ def preview_cache_identity(
     result_media: str | None = None
     key_obj: ImagePreviewKey | None = None
     if isinstance(key, ImagePreviewResult):
+        if content_version is not None or recipe_version is not None or tier is not None:
+            raise _fail("invalid_key")
         key_obj = key.key
         result_media = key.media_type
     elif isinstance(key, ImagePreviewKey):
@@ -298,6 +301,8 @@ def preview_cache_identity(
         ):
             media_type = content_version
             content_version = None
+        elif content_version is not None or recipe_version is not None or tier is not None:
+            raise _fail("invalid_key")
     elif isinstance(key, str):
         attachment_id = key
     elif key is not None:
@@ -365,8 +370,8 @@ def _check_dims(width: Any, height: Any) -> tuple[int, int]:
         raise _fail("invalid_dimensions")
     if width <= 0 or height <= 0:
         raise _fail("invalid_dimensions")
-    if width > 1_000_000 or height > 1_000_000:
-        # 单个方向超过 100 万像素必然超过总像素预算；在乘法前先挡掉，避免异常大数
+    # 单个方向超过总像素预算时乘积必然超限；先按方向挡掉，避免异常大数参与后续计算
+    if width > IMAGE_PREVIEW_MAX_SOURCE_PIXELS or height > IMAGE_PREVIEW_MAX_SOURCE_PIXELS:
         raise _fail("too_many_pixels")
     if width * height > IMAGE_PREVIEW_MAX_SOURCE_PIXELS:
         raise _fail("too_many_pixels")
@@ -533,14 +538,17 @@ def probe_image_source(
     动画 GIF/WebP/APNG → ImagePreviewFailure("animated")；损坏/非法格式/非法尺寸/超限/预算超限
     均抛带固定 reason 的 ImagePreviewFailure。original_width/height 是 EXIF 转正后的显示尺寸。
     """
+    failure_reason: str | None = None
     try:
         return _probe_impl(payload, original_bytes=original_bytes, media_type=media_type)
-    except ImagePreviewFailure:
-        raise
+    except ImagePreviewFailure as exc:
+        failure_reason = str(exc.reason)
     except MemoryError:
-        raise _fail("decode_budget") from None
+        failure_reason = "decode_budget"
     except Exception:  # noqa: BLE001 - 探测失败绝不把原始异常/路径细节带出去
-        raise _fail("corrupt") from None
+        failure_reason = "corrupt"
+    # 在 except 块外重新抛出：不携带原始异常作为 __context__/__cause__，原始消息/路径不泄漏。
+    raise ImagePreviewFailure(failure_reason or "corrupt")
 
 
 def _probe_impl(payload: Any, *, original_bytes: int | None, media_type: str) -> ImagePreviewSource:
@@ -625,9 +633,36 @@ def _color_count_or_none(img: Image.Image, limit: int) -> int | None:
     return len(colors)
 
 
+def _looks_photographic(img: Image.Image, limit: int) -> bool:
+    """按源图的有界采样判断是否照片类（颜色数 > limit）。
+
+    只看缩放后的结果会把低档位照片的 LANCZOS 平均误判成少量颜色而输出 PNG；
+    因此改用源图的 NEAREST 采样（最多 256x256，纯内存、CPU 很小）。
+    任何数不清/出错的情况保守按照片处理（JPEG）。
+    """
+    try:
+        width, height = int(img.size[0]), int(img.size[1])
+        sample_w, sample_h = min(width, 256), min(height, 256)
+        sample = img if (sample_w, sample_h) == (width, height) else img.resize((sample_w, sample_h), Image.Resampling.NEAREST)
+    except Exception:  # noqa: BLE001
+        return True
+    try:
+        colors = sample.getcolors(maxcolors=limit + 1)
+    except Exception:  # noqa: BLE001
+        return True
+    finally:
+        if sample is not img:
+            try:
+                sample.close()
+            except Exception:  # noqa: BLE001
+                pass
+    return colors is None
+
+
 def _encode_preview(img: Image.Image, kind: str) -> bytes:
     """把处理好的位图编码成 PNG（optimize）或 JPEG（q=85, optimize），不带任何 info/EXIF。"""
     buf = io.BytesIO()
+    failure_reason: str | None = None
     try:
         if kind == "png":
             img.save(buf, format="PNG", optimize=True)
@@ -639,7 +674,9 @@ def _encode_preview(img: Image.Image, kind: str) -> bytes:
                 optimize=True,
             )
     except Exception:  # noqa: BLE001 - 编码失败只给固定码，不泄漏内部消息
-        raise _fail("encode_failed") from None
+        failure_reason = "encode_failed"
+    if failure_reason is not None:
+        raise ImagePreviewFailure(failure_reason)
     return buf.getvalue()
 
 
@@ -666,6 +703,7 @@ def generate_image_preview(
     attachment_id/content_version 可来自参数或 source 上的可选同名字段（缺省 ""），
     上层（缓存/调度器）负责用真实附件 id 与内容版本构造最终缓存键。
     """
+    failure_reason: str | None = None
     try:
         return _generate_impl(
             source,
@@ -675,12 +713,14 @@ def generate_image_preview(
             attachment_id=attachment_id,
             content_version=content_version,
         )
-    except ImagePreviewFailure:
-        raise
+    except ImagePreviewFailure as exc:
+        failure_reason = str(exc.reason)
     except MemoryError:
-        raise _fail("decode_budget") from None
+        failure_reason = "decode_budget"
     except Exception:  # noqa: BLE001 - 任何意外都收敛成固定失败码，不泄漏原始异常文本
-        raise _fail("generation_failed") from None
+        failure_reason = "generation_failed"
+    # 在 except 块外重新抛出：不携带原始异常作为 __context__/__cause__，原始消息/路径不泄漏。
+    raise ImagePreviewFailure(failure_reason or "generation_failed")
 
 
 def _generate_impl(
@@ -726,6 +766,7 @@ def _generate_impl(
     img: Image.Image | None = None
     converted: Image.Image | None = None
     resized: Image.Image | None = None
+    pixel_buffer: Image.Image | None = None
     try:
         img = _open_validated(raw_payload)
         _check_cancel(cancel)
@@ -768,6 +809,36 @@ def _generate_impl(
                 raise
             except Exception:  # noqa: BLE001
                 raise _fail("encode_failed") from None
+        # 解码器只允许产生有限的一组像素模式；其余（或 PixelAccess 才报错的坏流）按损坏处理。
+        pixel_mode = str(converted.mode or "")
+        if pixel_mode not in _DECODABLE_MODES:
+            raise _fail("corrupt")
+        allowed_target = {"L": ("L",), "RGB": ("RGB", "L"), "RGBA": ("RGBA", "RGB", "L", "LA")}[target_mode]
+        if pixel_mode not in allowed_target:
+            raise _fail("corrupt")
+        try:
+            converted.load()
+        except ImagePreviewFailure:
+            raise
+        except MemoryError:
+            raise _fail("decode_budget") from None
+        except Exception:  # noqa: BLE001 - 坏像素流/截断/解码器拒绝
+            raise _fail("corrupt") from None
+        _check_cancel(cancel)
+        pix = converted.load()
+        try:
+            pixel_buffer = converted
+            _ = pix[0, 0]
+            if converted.width <= 1 or converted.height <= 1:
+                _ = pix[converted.width - 1, converted.height - 1]
+            else:
+                _ = pix[converted.width - 1, converted.height - 1]
+        except ImagePreviewFailure:
+            raise
+        except MemoryError:
+            raise _fail("decode_budget") from None
+        except Exception:  # noqa: BLE001 - 像素访问才暴露的坏流
+            raise _fail("corrupt") from None
         # 清除所有元数据（EXIF/GPS/XMP/ICC/comment/text/DPI…）：后续 resize 只复制干净 info。
         try:
             converted.info.clear()
@@ -775,6 +846,7 @@ def _generate_impl(
                 converted._exif = None  # type: ignore[attr-defined]
         except Exception:  # noqa: BLE001
             pass
+        _check_cancel(cancel)
         try:
             resized = converted.resize((preview_w, preview_h), Image.Resampling.LANCZOS)
         except ImagePreviewFailure:
@@ -788,6 +860,7 @@ def _generate_impl(
             resized._exif = None  # type: ignore[attr-defined]
         if int(resized.size[0]) != preview_w or int(resized.size[1]) != preview_h:
             raise _fail("encode_failed")
+        _check_cancel(cancel)
 
         # 输出格式：透明 → PNG；JPEG 源（不透明）→ JPEG；调色板/灰度/颜色少的图形 → PNG；
         # 其余不透明真彩（照片）→ JPEG q85。
@@ -798,11 +871,12 @@ def _generate_impl(
         elif str(probed.format or "").upper() == "JPEG":
             kind = "jpeg"
         else:
-            colors = _color_count_or_none(resized, int(IMAGE_PREVIEW_PNG_MAX_COLORS))
-            if colors is not None and colors <= int(IMAGE_PREVIEW_PNG_MAX_COLORS):
-                kind = "png"
-            else:
+            # 文字/线条/图标/截图类不透明非 JPEG 位图：源图颜色数少 → 保持 PNG 无损清晰；
+            # 照片类（源图颜色数多）→ JPEG q85 optimize。
+            if _looks_photographic(converted, int(IMAGE_PREVIEW_PNG_MAX_COLORS)):
                 kind = "jpeg"
+            else:
+                kind = "png"
 
         if kind == "jpeg":
             if resized.mode not in ("RGB", "L"):
@@ -813,6 +887,29 @@ def _generate_impl(
                     resized = fallback
                 except Exception:  # noqa: BLE001
                     raise _fail("encode_failed") from None
+        elif resized.mode == "P":
+            # PNG 的 P 模式若带 tRNS 会保留透明索引；统一转成 RGBA/RGB 输出，避免调色板透明度泄漏到 PNG 元数据。
+            try:
+                mode_for_png = "RGBA" if bool(getattr(resized, "has_transparency_data", False)) else "RGB"
+                promoted = resized.convert(mode_for_png)
+                promoted.info.clear()
+                resized.close()
+                resized = promoted
+            except Exception:  # noqa: BLE001
+                raise _fail("encode_failed") from None
+        elif resized.mode == "1":
+            try:
+                promoted = resized.convert("L")
+                promoted.info.clear()
+                resized.close()
+                resized = promoted
+            except Exception:  # noqa: BLE001
+                raise _fail("encode_failed") from None
+        if kind == "png":
+            try:
+                resized.info.clear()
+            except Exception:  # noqa: BLE001
+                pass
         output_media_type = "image/png" if kind == "png" else "image/jpeg"
         _check_cancel(cancel)
         payload_out = _encode_preview(resized, kind)
@@ -841,7 +938,7 @@ def _generate_impl(
             payload=bytes(payload_out),
         )
     finally:
-        for resource in (resized, converted, img):
+        for resource in (resized, pixel_buffer, converted, img):
             if resource is not None:
                 try:
                     resource.close()
