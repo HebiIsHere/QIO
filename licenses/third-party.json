@@ -2,9 +2,9 @@
   "generated_by": "scripts/licenses/build_third_party.py",
   "coverage": "三套锁文件里的全部组件（含只在其它平台用到的），外加随包分发的资产",
   "inputs": {
-    "backend/uv.lock": "87d0f43a8fc706c0",
+    "backend/uv.lock": "f5b3a3967cf69974",
     "frontend/package-lock.json": "347dc7975102ef01",
-    "frontend/src-tauri/Cargo.lock": "e78f36ed1bd35003"
+    "frontend/src-tauri/Cargo.lock": "ccbf8ef7076f254e"
   },
   "components": [
     {
@@ -3093,7 +3093,7 @@
       "version": "9.0.1",
       "license": "Apache-2.0",
       "copyright": "",
-      "attribution": "https://pypi.org/project/importlib-metadata/"
+      "attribution": "Jason R. Coombs <jaraco@jaraco.com> / https://github.com/python/importlib_metadata"
     },
     {
       "eco": "python",
@@ -3165,7 +3165,7 @@
       "version": "2.4.6",
       "license": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
       "copyright": "Copyright (c) 2005-2025, NumPy Developers.；Copyright (c) 2011-2014, The OpenBLAS Project",
-      "attribution": "https://pypi.org/project/numpy/"
+      "attribution": "Travis E. Oliphant et al. / https://numpy.org"
     },
     {
       "eco": "python",
@@ -3173,7 +3173,7 @@
       "version": "2.5.3",
       "license": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
       "copyright": "Copyright (c) 2005-2025, NumPy Developers.；Copyright (c) 2011-2014, The OpenBLAS Project",
-      "attribution": "Travis E. Oliphant et al. / https://numpy.org",
+      "attribution": "https://pypi.org/project/numpy/",
       "note": "本机 venv 装的是 numpy 2.4.6（py3.11）；2.5.3 只出现在 py>=3.12 的锁记录里，版权行取自同版本 dist-info 的许可证文件（人工确认）"
     },
     {
@@ -3199,6 +3199,14 @@
       "license": "Apache-2.0 OR BSD-2-Clause",
       "copyright": "",
       "attribution": "Donald Stufft <donald@stufft.io> / https://packaging.pypa.io/"
+    },
+    {
+      "eco": "python",
+      "name": "pillow",
+      "version": "13.0.0",
+      "license": "MIT-CMU",
+      "copyright": "Copyright © 1997-2011 by Secret Labs AB；Copyright © 1995-2011 by Fredrik Lundh and contributors",
+      "attribution": "Jeffrey 'Alex' Clark <aclark@aclark.net> / https://pillow.readthedocs.io/en/stable/releasenotes/index.html"
     },
     {
       "eco": "python",
@@ -3446,7 +3454,7 @@
       "version": "4.1.0",
       "license": "MIT",
       "copyright": "",
-      "attribution": "https://pypi.org/project/zipp/"
+      "attribution": "Jason R. Coombs <jaraco@jaraco.com> / https://github.com/jaraco/zipp"
     },
     {
       "eco": "rust",
@@ -3621,7 +3629,7 @@
       "name": "brotli",
       "version": "8.0.4",
       "license": "BSD-3-Clause AND MIT",
-      "copyright": "Copyright (c) 2016 Dropbox, Inc.",
+      "copyright": "Copyright (c) 2016 Dropbox, Inc.；Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.",
       "attribution": "https://github.com/dropbox/rust-brotli"
     },
     {
@@ -3845,7 +3853,7 @@
       "name": "crossbeam-channel",
       "version": "0.5.16",
       "license": "MIT OR Apache-2.0",
-      "copyright": "Copyright (c) 2019 The Crossbeam Project Developers",
+      "copyright": "Copyright (c) 2019 The Crossbeam Project Developers；Copyright (c) 2009 The Go Authors. All rights reserved.",
       "attribution": "https://github.com/crossbeam-rs/crossbeam"
     },
     {
@@ -3933,7 +3941,7 @@
       "name": "deranged",
       "version": "0.5.8",
       "license": "MIT OR Apache-2.0",
-      "copyright": "Copyright 2024 Jacob Pratt et al.",
+      "copyright": "Copyright 2024 Jacob Pratt et al.；Copyright (c) 2024 Jacob Pratt et al.",
       "attribution": "https://github.com/jhpratt/deranged"
     },
     {
@@ -4525,7 +4533,7 @@
       "name": "http",
       "version": "1.5.0",
       "license": "MIT OR Apache-2.0",
-      "copyright": "Copyright 2017 http-rs authors",
+      "copyright": "Copyright 2017 http-rs authors；Copyright (c) 2017 http-rs authors",
       "attribution": "https://github.com/hyperium/http"
     },
     {
@@ -4565,7 +4573,7 @@
       "name": "hyper-rustls",
       "version": "0.27.10",
       "license": "Apache-2.0 OR ISC OR MIT",
-      "copyright": "Copyright (c) 2016, Joseph Birr-Pixton <jpixton@gmail.com>",
+      "copyright": "Copyright (c) 2016, Joseph Birr-Pixton <jpixton@gmail.com>；Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>",
       "attribution": "https://github.com/rustls/hyper-rustls"
     },
     {
@@ -4660,7 +4668,7 @@
       "eco": "rust",
       "name": "ident_case",
       "version": "1.0.1",
-      "license": "MIT OR Apache-2.0",
+      "license": "MIT/Apache-2.0",
       "copyright": "",
       "attribution": "https://github.com/TedDriggs/ident_case"
     },
@@ -4821,7 +4829,7 @@
       "name": "jsonptr",
       "version": "0.6.3",
       "license": "MIT OR Apache-2.0",
-      "copyright": "Copyright 2024 Chance Dinkins",
+      "copyright": "Copyright 2024 Chance Dinkins；Copyright (c) 2022 Chance Dinkins",
       "attribution": "https://github.com/chanced/jsonptr"
     },
     {
@@ -5365,7 +5373,7 @@
       "name": "powerfmt",
       "version": "0.2.0",
       "license": "MIT OR Apache-2.0",
-      "copyright": "Copyright 2023 Jacob Pratt et al.",
+      "copyright": "Copyright 2023 Jacob Pratt et al.；Copyright (c) 2023 Jacob Pratt et al.",
       "attribution": "https://github.com/jhpratt/powerfmt"
     },
     {
@@ -5461,7 +5469,7 @@
       "name": "raw-window-handle",
       "version": "0.6.2",
       "license": "MIT OR Apache-2.0 OR Zlib",
-      "copyright": "Copyright (c) 2019 Osspial",
+      "copyright": "Copyright (c) 2019 Osspial；Copyright (c) 2020 Osspial",
       "attribution": "https://github.com/rust-windowing/raw-window-handle"
     },
     {
@@ -5525,7 +5533,7 @@
       "name": "reqwest",
       "version": "0.13.4",
       "license": "MIT OR Apache-2.0",
-      "copyright": "Copyright 2016 Sean McArthur",
+      "copyright": "Copyright 2016 Sean McArthur；Copyright (c) 2016-2026 Sean McArthur",
       "attribution": "https://github.com/seanmonstar/reqwest"
     },
     {
@@ -5565,7 +5573,7 @@
       "name": "rustls",
       "version": "0.23.45",
       "license": "Apache-2.0 OR ISC OR MIT",
-      "copyright": "Copyright (c) 2016, Joseph Birr-Pixton <jpixton@gmail.com>",
+      "copyright": "Copyright (c) 2016, Joseph Birr-Pixton <jpixton@gmail.com>；Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>",
       "attribution": "https://github.com/rustls/rustls"
     },
     {
@@ -5581,7 +5589,7 @@
       "name": "rustls-pki-types",
       "version": "1.15.1",
       "license": "MIT OR Apache-2.0",
-      "copyright": "Copyright 2023 Dirkjan Ochtman",
+      "copyright": "Copyright 2023 Dirkjan Ochtman；Copyright (c) 2023 Dirkjan Ochtman <dirkjan@ochtman.nl>",
       "attribution": "https://github.com/rustls/pki-types"
     },
     {
@@ -5837,7 +5845,7 @@
       "name": "shlex",
       "version": "2.0.1",
       "license": "MIT OR Apache-2.0",
-      "copyright": "Copyright 2015 Nicholas Allegra (comex).",
+      "copyright": "Copyright 2015 Nicholas Allegra (comex).；Copyright (c) 2015 Nicholas Allegra (comex).",
       "attribution": "https://github.com/comex/rust-shlex"
     },
     {
@@ -6285,7 +6293,7 @@
       "name": "tinyvec_macros",
       "version": "0.1.1",
       "license": "MIT OR Apache-2.0 OR Zlib",
-      "copyright": "Copyright 2020 Tomasz \"Soveu\" Marx",
+      "copyright": "Copyright 2020 Tomasz \"Soveu\" Marx；Copyright (c) 2020 Soveu",
       "attribution": "https://github.com/Soveu/tinyvec_macros"
     },
     {
@@ -6301,7 +6309,7 @@
       "name": "tokio-rustls",
       "version": "0.26.5",
       "license": "MIT OR Apache-2.0",
-      "copyright": "Copyright 2017 quininer kel",
+      "copyright": "Copyright 2017 quininer kel；Copyright (c) 2017 quininer kel",
       "attribution": "https://github.com/rustls/tokio-rustls"
     },
     {
@@ -6477,7 +6485,7 @@
       "name": "typenum",
       "version": "1.20.1",
       "license": "MIT OR Apache-2.0",
-      "copyright": "Copyright 2014 Paho Lurie-Gregg",
+      "copyright": "Copyright 2014 Paho Lurie-Gregg；Copyright (c) 2014 Paho Lurie-Gregg",
       "attribution": "https://github.com/paholg/typenum"
     },
     {
