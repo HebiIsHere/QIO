@@ -697,8 +697,10 @@ def test_probe_ignores_untrusted_hints_and_reports_actual_format():
     source_hint = _source(raw_png, media_type="image/jpeg; name=evil.png")
     assert (source_hint.format, source_hint.media_type) == ("PNG", "image/png")
     source_wrong_bytes = _source(raw_png, media_type="image/jpeg", original_bytes=len(raw_png) + 77)
-    assert source_wrong_bytes.original_bytes == len(raw_png) + 77
+    # original_bytes 只是外部字节数提示；实际长度以不可变 payload 为准（缓存校验 len(payload)==size 用）
+    assert source_wrong_bytes.original_bytes == len(raw_png)
     assert source_hint.original_bytes == len(raw_png)
+    assert len(source_hint.payload_bytes) == source_hint.original_bytes
     result = generate_image_preview(source_hint, tier=128)
     assert result.media_type == "image/jpeg", "PNG 里是高颜色数照片 → 输出按内容决定"
 
