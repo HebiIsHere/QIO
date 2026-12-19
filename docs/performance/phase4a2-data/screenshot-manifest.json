@@ -1,0 +1,202 @@
+{
+  "generatedAt": "2026-12-20T00:55:58.136+08:00",
+  "shots": [
+    {
+      "version": "B",
+      "name": "01-normal",
+      "file": "B-01-normal.png",
+      "bytes": 711949,
+      "bytesSha256": "f913dfa29b0b7fcafe4a14d0ce69e80719e2122e8dde9c21a4ca3c1c79591259",
+      "viewport": [
+        1656,
+        1026
+      ],
+      "dpr": 1
+    },
+    {
+      "version": "B",
+      "name": "02-lite-zoomout",
+      "file": "B-02-lite-zoomout.png",
+      "bytes": 175793,
+      "bytesSha256": "257e6d21616c913d3dd2a04a109b02bcf7f047985d7b029aeb866b9c4aef62fe",
+      "viewport": [
+        1656,
+        1026
+      ],
+      "dpr": 1
+    },
+    {
+      "version": "B",
+      "name": "03-restored",
+      "file": "B-03-restored.png",
+      "bytes": 727513,
+      "bytesSha256": "eb6d60e0ea5e79577fe5e9185f7eb1b96cf2fc1a5a5e72861624c6fc4151d9e3",
+      "viewport": [
+        1656,
+        1026
+      ],
+      "dpr": 1
+    },
+    {
+      "version": "B",
+      "name": "04-detail-long",
+      "file": "B-04-detail-long.png",
+      "bytes": 727710,
+      "bytesSha256": "8923636dd8e9949dc46efa979f7d6abaf02ff8f1fd09aa89216c8cffe1c68676",
+      "viewport": [
+        1656,
+        1026
+      ],
+      "dpr": 1,
+      "detailInfo": null
+    },
+    {
+      "version": "B",
+      "info": {
+        "openReadyImages": 13,
+        "sampleImgs": [
+          {
+            "id": "img-1",
+            "hasCover": true,
+            "complete": true,
+            "naturalWidth": 3200,
+            "naturalHeight": 2400,
+            "src": "blob:http://127.0.0.1:52289/80b04546-d5a2-437e-8205-5b5969e67ed8",
+            "state": "normal"
+          },
+          {
+            "id": "img-2",
+            "hasCover": true,
+            "complete": true,
+            "naturalWidth": 3200,
+            "naturalHeight": 2400,
+            "src": "blob:http://127.0.0.1:52289/27db54ea-ee6c-4308-8b02-fe60e43d8b65",
+            "state": "normal"
+          },
+          {
+            "id": "img-3",
+            "hasCover": true,
+            "complete": true,
+            "naturalWidth": 3200,
+            "naturalHeight": 2400,
+            "src": "blob:http://127.0.0.1:52289/97ce2994-e9a9-4191-ac1d-d6166ea99103",
+            "state": "normal"
+          }
+        ],
+        "lite": {
+          "present": true,
+          "painted": 14,
+          "domCards": 0
+        },
+        "restoredOk": true,
+        "p42Decode": {
+          "elementDecodes": 29,
+          "elementDecodedWithDims": 29,
+          "decodesMaxDimGt1024": 28,
+          "decodesMaxDimLe1024": 1,
+          "bitmapDecodes": 27,
+          "imageDecodeCount": 56
+        }
+      }
+    },
+    {
+      "version": "T",
+      "name": "01-normal",
+      "file": "T-01-normal.png",
+      "bytes": 713936,
+      "bytesSha256": "3457c9f451127fc75c5f3f683582ad9ddd033064dc3cb699e05848f7ca2a89ba",
+      "viewport": [
+        1656,
+        1026
+      ],
+      "dpr": 1
+    },
+    {
+      "version": "T",
+      "name": "02-lite-zoomout",
+      "file": "T-02-lite-zoomout.png",
+      "bytes": 194160,
+      "bytesSha256": "069cc96889865c68e5a5c261daeab90ca55bab79278fc49a96c6ac3cd3f04915",
+      "viewport": [
+        1656,
+        1026
+      ],
+      "dpr": 1
+    },
+    {
+      "version": "T",
+      "name": "03-restored",
+      "file": "T-03-restored.png",
+      "bytes": 728432,
+      "bytesSha256": "880f9896998553cc59ea5ff2d7d897a59005f8661ba64cee1417d00a593e4fa2",
+      "viewport": [
+        1656,
+        1026
+      ],
+      "dpr": 1
+    },
+    {
+      "version": "T",
+      "name": "04-detail-long",
+      "file": "T-04-detail-long.png",
+      "bytes": 728402,
+      "bytesSha256": "cb2e9dbecd74ed2935700e29136be76efd21074155a2fe888116e93b434df30e",
+      "viewport": [
+        1656,
+        1026
+      ],
+      "dpr": 1,
+      "detailInfo": null
+    },
+    {
+      "version": "T",
+      "info": {
+        "openReadyImages": 13,
+        "sampleImgs": [
+          {
+            "id": "img-1",
+            "hasCover": true,
+            "complete": true,
+            "naturalWidth": 512,
+            "naturalHeight": 384,
+            "src": "blob:http://127.0.0.1:51279/980df765-4d35-45f8-afdb-dad0352c7b4b",
+            "state": "normal"
+          },
+          {
+            "id": "img-2",
+            "hasCover": true,
+            "complete": true,
+            "naturalWidth": 512,
+            "naturalHeight": 384,
+            "src": "blob:http://127.0.0.1:51279/eb13209d-48bf-49ba-9628-9462bad85192",
+            "state": "normal"
+          },
+          {
+            "id": "img-3",
+            "hasCover": true,
+            "complete": true,
+            "naturalWidth": 512,
+            "naturalHeight": 384,
+            "src": "blob:http://127.0.0.1:51279/60b7bfcb-e9ae-47bb-a79f-b3881343306f",
+            "state": "normal"
+          }
+        ],
+        "lite": {
+          "present": true,
+          "painted": 14,
+          "domCards": 0
+        },
+        "restoredOk": true,
+        "p42Decode": {
+          "elementDecodes": 35,
+          "elementDecodedWithDims": 35,
+          "decodesMaxDimGt1024": 0,
+          "decodesMaxDimLe1024": 35,
+          "bitmapDecodes": 27,
+          "imageDecodeCount": 62
+        }
+      }
+    }
+  ],
+  "note": "paired B/T production dist, same synthetic fixtures/260x195 cards at 100% then lite ~0.29 then restored; detail-long clicks fallback eye; screenshots are synthetic data only (no user files/tokens)"
+}

@@ -72,7 +72,17 @@ if _DIR:
                     kw["recipe_version"] = recipe_version
                 res = orig_gen(source, tier=tier, cancel=cancel, **kw)
                 rec["ok"] = True
-                rec["previewBytes"] = len(getattr(res, "payload_bytes", None) or getattr(res, "payload", b"") or b"")
+                pb = getattr(res, "payload_bytes", None)
+                payload_obj = getattr(res, "payload", None)
+                if isinstance(pb, int) and not isinstance(pb, bool):
+                    rec["previewBytes"] = pb
+                elif isinstance(payload_obj, (bytes, bytearray, memoryview)):
+                    rec["previewBytes"] = len(payload_obj)
+                elif pb is not None:
+                    try: rec["previewBytes"] = len(pb)
+                    except Exception: rec["previewBytes"] = None
+                else:
+                    rec["previewBytes"] = None
                 rec["previewW"] = getattr(res, "preview_width", None)
                 rec["previewH"] = getattr(res, "preview_height", None)
                 rec["mediaType"] = getattr(res, "media_type", "")
@@ -328,7 +338,7 @@ OBSERVER_INIT_JS_TEMPLATE = r"""(() => {
           createImageBitmap: { calls: cb.length, ok: cb.filter(function(x) { return x.ok; }).length, failed: cb.filter(function(x) { return x.ok === false; }).length, inputSizes: cb.map(function(x) { return x.inputSize; }), outputs: sizes, inputTypes: cb.map(function(x) { return x.inputType; }) },
           htmlDecodeCalls: { count: S.decodeCalls.length, ok: S.decodeCalls.filter(function(x) { return x.ok; }).length, failed: S.decodeCalls.filter(function(x) { return x.ok === false; }).length, calls: S.decodeCalls.map(function(x) { return { ok: x.ok, srcKind: x.srcKind, im: x.im, inDom: x.inDom, w: x.w, h: x.h }; }) },
           elementDecodes: ed, imgLoads: S.imgLoads.slice(-60), imgErrors: S.imgErrors, domImages: imgs, domImgCount: imgs.length, domBlobImgCount: imgs.filter(function(x) { return x.srcKind.indexOf("blob") === 0; }).length,
-          decodedTotals: { elementDecodes: ed.length, elementDecodedWithDims: originalsDecoded, decodesMaxDimGt1024: gt1024, decodesMaxDimLe1024: le1024, bitmapDecodes: cb.filter(function(x) { return x.ok; }).length, imageDecodeCount: cb.filter(function(x) { return x.ok; }).length + originalsDecoded } } };
+          decodedTotals: { elementDecodes: ed.length, elementDecodedWithDims: originalsDecoded, decodesMaxDimGt1024: gt1024, decodesMaxDimLe1024: le1024, bitmapDecodes: cb.filter(function(x) { return x.ok; }).length, imageDecodeCount: cb.filter(function(x) { return x.ok; }).length + originalsDecoded } };
       } catch (e) { return { error: String(e).slice(0, 180) }; }
     };
     S.fetchPreviews = [];

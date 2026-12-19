@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-12-20T00:49:18.863+08:00",
+  "baselineB": "5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f",
+  "productionT": "e70f0dc2",
+  "sourceTreeHeadAtTBuild": "f9bccfb4",
+  "note": "T dist built from f9bccfb4 source tree; later commits 2f33d3d3/3fe6b6e0 are test/docs only, production files unchanged since e70f0dc2. B dist built from 5996e4a4 tree by Lead-approved one-time build.",
+  "versions": {
+    "B": {
+      "dist": "D:\\qio-dev\\QIO_Phase4A2_Acceptance\\build\\dist-B-5996e4a4",
+      "identity": {
+        "distTreeSha256": "2fe7e10ee6e311ab82005854159bd25176ae5ee9245c7060416462433596a6fb",
+        "distFileCount": 429,
+        "distBytes": 20155181,
+        "hashAlgorithm": "sha256(concat(relpath + NUL + sha256(file) + newline)) sorted by relpath"
+      },
+      "backendSrc": "D:\\qio-dev\\worktrees\\qio-p4a1-lead\\backend\\src"
+    },
+    "T": {
+      "dist": "D:\\qio-dev\\QIO_Phase4A2_Acceptance\\build\\dist-T-f9bccfb4",
+      "identity": {
+        "distTreeSha256": "28262d81b54d903e04c01f73c222a1e3455c977f7f884024cfdd8ad9053ab369",
+        "distFileCount": 429,
+        "distBytes": 20179940,
+        "hashAlgorithm": "sha256(concat(relpath + NUL + sha256(file) + newline)) sorted by relpath"
+      },
+      "backendSrc": "D:\\qio-dev\\worktrees\\qio-p4a2-lead\\backend\\src"
+    }
+  },
+  "probeScript": "docs/performance/phase4a2-data/scripts/phase4a2_probe.py",
+  "probeRaw": "D:\\qio-dev\\QIO_Phase4A2_Acceptance\\probe-formal-2\\raw.json"
+}

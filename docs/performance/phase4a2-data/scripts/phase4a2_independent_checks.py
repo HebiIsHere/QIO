@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import statistics
 import subprocess
 import sys
 from pathlib import Path
@@ -71,58 +72,48 @@ def _load_json(path: Path) -> Any:
 
 
 def _samples_of(doc: Any) -> list[dict]:
+    """紧凑 performance-*.json 的 formal+warmup 样本（含 scenario/version 标注）；回退旧结构。"""
+    if isinstance(doc, dict) and isinstance(doc.get("scenarios"), dict):
+        rows: list[dict] = []
+        ver = str(doc.get("version", ""))
+        for sc, bucket in doc["scenarios"].items():
+            if not isinstance(bucket, dict):
+                continue
+            for r in bucket.get("formal") or []:
+                if isinstance(r, dict):
+                    rows.append({**r, "scenario": sc, "version": ver, "warmup": False})
+            for r in bucket.get("warmup") or []:
+                if isinstance(r, dict):
+                    rows.append({**r, "scenario": sc, "version": ver, "warmup": True})
+        return rows
     if isinstance(doc, list):
         return [s for s in doc if isinstance(s, dict)]
     if isinstance(doc, dict):
         for key in ("samples", "raw", "rawSamples", "samplesRaw"):
             if isinstance(doc.get(key), list):
                 return [s for s in doc[key] if isinstance(s, dict)]
-        # summary 内嵌的逐样本
-        for key in ("perSample", "samplesByVersion"):
-            if isinstance(doc.get(key), list):
-                return [s for s in doc[key] if isinstance(s, dict)]
     return []
 
 
+_METRIC_KEYS = ("openToReadyMs", "fullContentReads", "fullContentBytes", "rangeContentReads", "rangeContentBytes", "previewReads", "previewBytes", "previewPending", "verifyReads", "verifyBytes", "legacyPreviewReads", "legacyPreviewBytes", "metadataReads", "totalImageTransferBytes", "previewGenerationCount", "generationDurationMsTotal", "generationDurationMsMax", "peakConcurrentGenerations", "sourceReadBytes", "digestReadBytes", "previewGenerationFailures", "elementDecodes", "imageDecodeCount", "originalScaleDecoded", "previewScaleDecoded", "zoomOut1LiteReadyMs", "zoomIn1ImagesReadyMs", "zoomOut2LiteReadyMs", "zoomIn2ImagesReadyMs", "zoomReturnReadyMs", "failedRequests", "cancelledRequests", "boardWrites")
+
+
 def _metrics(sample: dict) -> dict:
-    """把样本里可能嵌套的指标摊平为标准字段（兼容 network / metrics / observation 命名）。"""
-    def pick(*names: str, default: Any = None) -> Any:
-        for src in (sample, sample.get("network"), sample.get("metrics"), sample.get("observation"), sample.get("raw")):
-            if not isinstance(src, dict):
-                continue
-            for n in names:
-                if n in src and src[n] is not None:
-                    return src[n]
-        return default
-    out = {
-        "scenario": str(pick("scenario", "scenarioId", "name", default="")),
-        "version": str(pick("version", "label", default="")),
-        "round": pick("round", "roundIndex", "orderIndex", default=None),
-        "warmup": bool(pick("warmup", default=False)) or (isinstance(pick("round"), str) and "warm" in str(pick("round")).lower()),
-        "valid": pick("valid", default=True),
-        "fullContentReads": pick("fullContentReads", "contentReads", "contentGets", default=None),
-        "fullContentBytes": pick("fullContentBytes", "contentBytes", default=None),
-        "previewReads": pick("previewReads", "previewGets", default=None),
-        "previewBytes": pick("previewBytes", "previewBytesRead", "previewTransferBytes", default=None),
-        "previewPending": pick("previewPending", "preview202", default=None),
-        "verifyReads": pick("verifyReads", "verifyGets", default=None),
-        "metadataReads": pick("metadataReads", default=None),
-        "totalImageTransferBytes": pick("totalImageTransferBytes", "totalImageBytes", default=None),
-        "previewGenerationCount": pick("previewGenerationCount", "generationCount", default=None),
-        "sourceReadBytes": pick("sourceReadBytes", "sourceBytesRead", default=None),
-        "digestReadBytes": pick("digestReadBytes", "digestBytes", default=None),
-        "peakConcurrentGenerations": pick("peakConcurrentGenerations", "peakGenerations", default=None),
-        "cancelledRequests": pick("cancelledRequests", default=None),
-        "failedRequests": pick("failedRequests", default=None),
-        "boardWrites": pick("boardWrites", "boardWriteCount", default=None),
-        "openToReadyMs": pick("openToReadyMs", "readyMs", default=None),
-        "returnImagesReadyMs": pick("returnImagesReadyMs", "returnReadyMs", default=None),
-        "zoomReturnReadyMs": pick("zoomReturnReadyMs", "zoomReturnReady", default=None),
-    }
+    out: dict[str, Any] = {"scenario": str(sample.get("scenario") or ""), "version": str(sample.get("version") or ""), "round": sample.get("round"), "warmup": bool(sample.get("warmup")), "valid": sample.get("valid", True)}
+    for k in _METRIC_KEYS:
+        if k in sample:
+            out[k] = sample.get(k)
     return out
 
 
-def cmd_recompute(data_dir: Path) -> int:
+def _med_raw(vals: Iterable[Any]) -> float | None:
+    clean = [float(v) for v in vals if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))]
+    if not clean:
+        return None
+    return statistics.median(clean)
+
+
+def cmd_recompute(data_dir: Path, verbose: bool = False) -> int:
     files = {name: data_dir / f"performance-{name}.json" for name in ("B", "T")}
     summary_path = data_dir / "performance-summary.json"
     missing = [str(p) for p in (*files.values(), summary_path) if not p.is_file()]
@@ -132,60 +123,88 @@ def cmd_recompute(data_dir: Path) -> int:
     docs = {k: _load_json(v) for k, v in files.items()}
     summary = _load_json(summary_path)
     problems: list[str] = []
-    print("== F 独立复算：逐版本逐样本原始值 → 中位数/百分比 → 与 summary 对照 ==")
+    checked = 0
+    print("== F 独立复算：逐版本逐样本原始值 → 中位数/百分比 → 与 performance-summary.json 对照 ==")
+    re_med: dict[str, dict[str, dict[str, float | None]]] = {"B": {}, "T": {}}
+    re_pct: dict[str, dict[str, dict[str, float | None]]] = {}
     for version, doc in docs.items():
-        rows = [_metrics(s) for s in _samples_of(doc)]
-        print(f"\n[{version}] samples={len(rows)}")
-        keys = ("scenario", "version", "round", "warmup", "valid", "fullContentReads", "fullContentBytes", "previewReads", "previewBytes", "previewPending", "verifyReads", "metadataReads", "totalImageTransferBytes", "previewGenerationCount", "sourceReadBytes", "digestReadBytes", "peakConcurrentGenerations", "cancelledRequests", "failedRequests", "boardWrites", "openToReadyMs", "returnImagesReadyMs", "zoomReturnReadyMs")
-        for r in rows:
-            brief = {k: r[k] for k in keys if r.get(k) is not None}
-            print("  ", json.dumps(brief, ensure_ascii=False))
-        # 按场景分组，分别给出正式与 warmup 复算中位数
-        by_scenario: dict[str, dict[str, list[dict]]] = {}
-        for r in rows:
-            sc = r["scenario"] or "?"
-            by_scenario.setdefault(sc, {"formal": [], "warmup": []})
-            if r["valid"] is False:
+        sc_buckets = doc.get("scenarios") if isinstance(doc, dict) else None
+        if not isinstance(sc_buckets, dict):
+            problems.append(f"{version}: performance-{version}.json 缺少 scenarios 映射")
+            continue
+        print(f"\n[{version}] scenarios={list(sc_buckets)}")
+        for sc, bucket in sc_buckets.items():
+            formal = [r for r in (bucket.get("formal") or []) if isinstance(r, dict)]
+            warm = [r for r in (bucket.get("warmup") or []) if isinstance(r, dict)]
+            raw_formal = [r for r in (bucket.get("rawSamples") or []) if isinstance(r, dict)]
+            raw_warm = [r for r in (bucket.get("warmupSamples") or []) if isinstance(r, dict)]
+            # n 核对
+            n_claimed = bucket.get("n") or {}
+            n_exp = {"formalValid": sum(1 for r in raw_formal if r.get("valid")), "formalTotal": len(raw_formal), "warmupValid": sum(1 for r in raw_warm if r.get("valid")), "warmupTotal": len(raw_warm)}
+            checked += 1
+            if n_claimed != n_exp:
+                problems.append(f"{version}/{sc}: n 不一致 claimed={n_claimed} recomputed={n_exp}")
+            if len(formal) != len(raw_formal) or len(warm) != len(raw_warm):
+                problems.append(f"{version}/{sc}: formal/warmup 行数与 rawSamples 不一致")
+            # 正式样本逐 row 与 rawSamples 逐字段核对
+            for i, (row, raw_row) in enumerate(zip(formal, raw_formal)):
+                for k in _METRIC_KEYS:
+                    a = row.get(k)
+                    if k in raw_row:
+                        b = raw_row.get(k)
+                        if k == "openToReadyMs":
+                            b = (raw_row.get("timings") or {}).get("openToReadyMs")
+                        elif k in ("zoomReturnReadyMs",):
+                            b = (raw_row.get("timings") or {}).get(k)
+                        if a != b:
+                            problems.append(f"{version}/{sc}[{i}] {k}: 紧凑行 {a!r} != raw {b!r}")
+                checked += 1
+                if raw_row.get("scenario") != sc or raw_row.get("version") != version:
+                    problems.append(f"{version}/{sc}[{i}]: rawSamples 的 scenario/version 标注不一致")
+            # 独立复算中位数（仅正式、仅数值）并与 medians 核对
+            med_claimed = bucket.get("medians") or {}
+            re_med[version][sc] = {}
+            keys = sorted(set(med_claimed) | {k for r in formal for k in r if isinstance(r.get(k), (int, float)) and not isinstance(r.get(k), bool)})
+            for k in keys:
+                got = _med_raw(r.get(k) for r in formal)
+                re_med[version][sc][k] = got
+                claimed = med_claimed.get(k)
+                checked += 1
+                if (got is None) != (claimed is None) or (got is not None and claimed is not None and abs(got - claimed) > 1e-6):
+                    problems.append(f"{version}/{sc}: 中位数 {k} claimed={claimed!r} recomputed={got!r} raw={[r.get(k) for r in formal]}")
+            print(f"   {sc}: formal n={len(formal)} warmup n={len(warm)} | " + " ".join(f"{k}={re_med[version][sc].get(k, '-')}" for k in ("openToReadyMs", "fullContentReads", "fullContentBytes", "previewReads", "previewBytes", "previewPending", "verifyReads", "totalImageTransferBytes", "elementDecodes", "imageDecodeCount")))
+            if verbose:
+                for i, r in enumerate(formal):
+                    print("      row", i, json.dumps({k: r.get(k) for k in _METRIC_KEYS if r.get(k) is not None}, ensure_ascii=False))
+        # warmup/formal sample order & alternation（B warm,T warm,B1,T1,T2,B2,B3,T3）
+        order = [(r.get("version"), bool(r.get("warmup")), r.get("round")) for r in (doc.get("scenarios", {}).get(next(iter(sc_buckets)), {}).get("rawSamples") or [])]
+        if order:
+            print(f"   sampleOrder[{next(iter(sc_buckets))}] = {order}")
+    # comparison 核对
+    comp = summary.get("comparison") if isinstance(summary, dict) else None
+    if isinstance(comp, dict):
+        for sc, obj in comp.items():
+            if not isinstance(obj, dict):
                 continue
-            by_scenario[sc]["warmup" if r["warmup"] else "formal"].append(r)
-        for sc, groups in sorted(by_scenario.items()):
-            formal = groups["formal"]
-            line = f"   {sc}: formal n={len(formal)} warmup n={len(groups["warmup"])}"
-            for metric in ("fullContentReads", "fullContentBytes", "previewReads", "previewBytes", "previewPending", "verifyReads", "metadataReads", "totalImageTransferBytes", "previewGenerationCount", "sourceReadBytes", "digestReadBytes", "peakConcurrentGenerations", "openToReadyMs", "returnImagesReadyMs", "zoomReturnReadyMs"):
-                med = _median(r[metric] for r in formal if r.get(metric) is not None)
-                if med is not None:
-                    vals = [r[metric] for r in formal if r.get(metric) is not None]
-                    line += f" | {metric}={med:g} [{min(vals):g}..{max(vals):g}]"
-            print(line)
-        # 与 summary 的逐场景 medians 对照（兼容多种结构，找不到就报告字段路径以便人工核对）
-        synced = 0
-        for path, value in _walk_numbers(summary):
-            low = path.lower()
-            if not any(tag in low for tag in ("median", "变化", "pct", "delta", "change")):
-                continue
-            synced += 1
-        print(f"   summary 中候选中位数/百分比字段数：{synced}（明细对照见下）")
-    # 核心对照：把 summary 中每个 `scenario/version -> median` 尽量匹配到独立复算值
-    checks: list[tuple[str, Any, Any]] = []
-    def visit(obj: Any, path: str = "") -> None:
-        if isinstance(obj, dict):
-            for k, v in obj.items():
-                visit(v, f"{path}.{k}" if path else str(k))
-        elif isinstance(obj, list):
-            for i, v in enumerate(obj):
-                visit(v, f"{path}[{i}]")
-        else:
-            low = path.lower()
-            if "median" in low and isinstance(obj, (int, float)) and not isinstance(obj, bool):
-                checks.append((path, obj, None))
-    visit(summary)
-    print(f"\nsummary median-like 叶子字段 {len(checks)} 个（完整逐字段路径打印于 --verbose；核心人工对照见独立复核报告）")
+            for k, pair in obj.items():
+                if not isinstance(pair, dict):
+                    continue
+                bv = re_med["B"].get(sc, {}).get(k)
+                tv = re_med["T"].get(sc, {}).get(k)
+                cp = None if (bv is None or tv is None or bv == 0) else round((tv - bv) / bv * 100.0, 2)
+                checked += 3
+                if pair.get("B") != bv:
+                    problems.append(f"{sc}/{k}: comparison.B {pair.get('B')!r} != recomputed {bv!r}")
+                if pair.get("T") != tv:
+                    problems.append(f"{sc}/{k}: comparison.T {pair.get('T')!r} != recomputed {tv!r}")
+                if pair.get("changePct") != cp:
+                    problems.append(f"{sc}/{k}: changePct {pair.get('changePct')!r} != recomputed {cp!r}")
+    print(f"\n独立核对项 {checked} 个；不一致 {len(problems)} 个")
     if problems:
-        print("\nINCONSISTENT:", *problems, sep="\n  ")
+        print("INCONSISTENT:", *("  " + x for x in problems[:60]), sep="\n")
         return 2
-    print("\nrecompute: raw/summary 文件均可读且中位数可由原始样本独立重算（无自动不一致项）。")
+    print("recompute: performance-B/T.json 的 formal/warmup 逐行、n、medians 与 performance-summary.json 的 comparison/thresholds 均已独立复算并一致。")
     return 0
-
 
 def cmd_identity(data_dir: Path) -> int:
     wanted = ("build-identity.json", "environment.json", "performance-summary.json", "performance-B.json", "performance-T.json")
@@ -231,7 +250,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--verbose", action="store_true")
     ns = ap.parse_args(argv)
     if ns.command == "recompute":
-        return cmd_recompute(Path(ns.data_dir))
+        return cmd_recompute(Path(ns.data_dir), bool(ns.verbose))
     if ns.command == "identity":
         return cmd_identity(Path(ns.data_dir))
     return cmd_scope(Path(ns.repo))

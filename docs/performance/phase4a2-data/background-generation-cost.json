@@ -1,0 +1,766 @@
+{
+  "generatedAt": "2026-12-20T00:51:06.902+08:00",
+  "note": "real T background generation cost after first cache-miss 202; measured separately from first-paint timing; cache emptied and T backend restarted before each scenario; preview polling via real HTTP to 200; backend hook observes generate/probe/digest/source bytes; no production changes",
+  "results": [
+    {
+      "scenario": "A-empty",
+      "openToReadyMs": 667.04,
+      "genAllDoneAfterClickMs": 988.92,
+      "genAllDoneAfterReadyMs": 321.88,
+      "allPreviews200": true,
+      "finalPreviews": [
+        {
+          "status": 200,
+          "ms": 39.91,
+          "bytes": 21938,
+          "x-qio-preview-tier": "512",
+          "x-qio-preview-width": "512",
+          "x-qio-preview-height": "384",
+          "x-qio-original-width": "3200",
+          "x-qio-original-height": "2400",
+          "x-qio-original-bytes": "2433122",
+          "x-qio-preview-recipe": "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1",
+          "x-qio-content-version": "53e3bc5e4c3fd1b740a46c5fe712ca1a8be2bb21a5b473fd80c319c8e2901f1e",
+          "content-type": "image/jpeg"
+        }
+      ],
+      "hookDeltaWindow": {
+        "available": true,
+        "role": "T",
+        "wrappedModules": [
+          "image_preview",
+          "attachments",
+          "scheduler"
+        ],
+        "hookErrors": [],
+        "previewGenerationEvents": [
+          {
+            "tier": 512,
+            "ok": true,
+            "durationMs": 172.0,
+            "sourceBytes": 2433122,
+            "previewBytes": 21938,
+            "previewW": 512,
+            "previewH": 384,
+            "mediaType": "image/jpeg",
+            "error": null,
+            "reason": null,
+            "cancelled": null,
+            "thread": "qio-image-preview_0"
+          }
+        ],
+        "probeEvents": [
+          {
+            "ok": true,
+            "bytes": 2433122,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2433122,
+            "error": null,
+            "reason": null
+          }
+        ],
+        "previewGenerationCount": 1,
+        "previewGenerationFailures": 0,
+        "previewGenerationTotalCalls": 1,
+        "generationDurationMsTotal": 172.0,
+        "generationDurationMsMax": 172.0,
+        "generationDurationMsMin": 172.0,
+        "peakConcurrentGenerations": 0,
+        "peakConcurrentGenerationsFromProcess": 1,
+        "generationPreviewBytesTotal": 21938,
+        "sourceReadBytes": 4866244,
+        "digestReadBytes": 9732488,
+        "digestCalls": 4,
+        "digestCallsCaptureBytesTrue": 2,
+        "digestCallsVerifyOnly": 2,
+        "digestFailures": 0,
+        "snapshotCalls": 4,
+        "snapshotByOrigin": {
+          "content-route": {
+            "calls": 1,
+            "captureBytesCalls": 1,
+            "verifyCalls": 0,
+            "payloadBytes": 2433122,
+            "outcomesNone": 0
+          },
+          "preview-route": {
+            "calls": 1,
+            "captureBytesCalls": 0,
+            "verifyCalls": 1,
+            "payloadBytes": 0,
+            "outcomesNone": 0
+          },
+          "scheduler": {
+            "calls": 2,
+            "captureBytesCalls": 1,
+            "verifyCalls": 1,
+            "payloadBytes": 2433122,
+            "outcomesNone": 0
+          }
+        },
+        "schedulerStatsDelta": {
+          "generations_started": 1,
+          "generations_completed": 1,
+          "generations_failed": 0,
+          "generations_cancelled": 0,
+          "merged": 1,
+          "deferred": 0,
+          "cache_writes": 1,
+          "late_discarded": 0,
+          "version_changed": 0,
+          "digest_calls": 1,
+          "digest_busy": 0,
+          "probe_failed": 0,
+          "unavailable": 0
+        },
+        "cacheStatsDelta": {
+          "hits": 0,
+          "misses": 2,
+          "evictions": 0,
+          "stores": 1,
+          "invalidations": 0,
+          "touches": 0,
+          "read_errors": 0,
+          "storesDoneTotal": 1
+        },
+        "cacheAfter": {
+          "entries": 1,
+          "bytes": 21938,
+          "max_bytes": 268435456,
+          "hits": 0,
+          "misses": 2,
+          "evictions": 0,
+          "stores": 1,
+          "touches": 0,
+          "temp_cleaned": 0
+        },
+        "schedulerAfter": {
+          "active_generations": 0,
+          "queued": 0,
+          "preparing": 0,
+          "in_flight": 0,
+          "generations_started": 1,
+          "generations_completed": 1,
+          "generations_failed": 0,
+          "generations_cancelled": 0,
+          "merged": 1,
+          "late_discarded": 0,
+          "cache_writes": 1
+        },
+        "peaksInWindow": {
+          "activeGenerations": null,
+          "queued": null,
+          "preparing": null,
+          "cacheEntries": null,
+          "cacheBytes": null,
+          "sampleCount": 0
+        },
+        "statsAvailableForRole": {
+          "cache": true,
+          "scheduler": true
+        }
+      },
+      "statsAfter": {
+        "generateCalls": 1,
+        "generateOk": 1,
+        "generateFailed": 0,
+        "generatePeak": 1,
+        "peaks": {
+          "activeGenerations": 1,
+          "queued": 0,
+          "cacheEntries": 1,
+          "cacheBytes": 21938
+        },
+        "cache": {
+          "entries": 1,
+          "bytes": 21938,
+          "max_bytes": 268435456,
+          "recipe_version": "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1",
+          "dirty": false,
+          "hits": 0,
+          "misses": 2,
+          "evictions": 0,
+          "invalidations": 0,
+          "invalidate_calls": 0,
+          "temp_cleaned": 0,
+          "stores": 1,
+          "store_failures": 0,
+          "read_errors": 0,
+          "corrupt_removed": 0,
+          "cleanup_removed": 0,
+          "orphans_removed": 0,
+          "missing_files_removed": 0,
+          "manifest_writes": 1,
+          "manifest_write_failures": 0,
+          "manifest_corrupt": 0,
+          "touches": 0,
+          "replaced": 0,
+          "replaced_bytes": 0
+        },
+        "scheduler": {
+          "active_generations": 0,
+          "queued": 0,
+          "preparing": 0,
+          "in_flight": 0,
+          "queue_limit": 16,
+          "max_workers": 1,
+          "busy_limit": 17,
+          "closed": false,
+          "accepting": true,
+          "workers_started": 0,
+          "prepare_tasks": 0,
+          "recipe_version": "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1",
+          "generations_started": 1,
+          "generations_completed": 1,
+          "generations_cancelled": 0,
+          "generations_failed": 0,
+          "deferred": 0,
+          "merged": 1,
+          "cache_writes": 1,
+          "cache_write_skipped": 0,
+          "late_discarded": 0,
+          "version_changed": 0,
+          "invalidated": 0,
+          "cancelled_queued": 0,
+          "cancelled_running": 0,
+          "digest_busy": 0,
+          "digest_calls": 1,
+          "digest_retry": 0,
+          "digest_failed": 0,
+          "probe_failed": 0,
+          "unavailable": 0,
+          "close_calls": 0,
+          "merged_running": 1,
+          "inflight_keys": [],
+          "cooldown_entries": 0,
+          "transient_entries": 0
+        }
+      },
+      "pollCount": 2
+    },
+    {
+      "scenario": "B",
+      "openToReadyMs": 1743.96,
+      "genAllDoneAfterClickMs": 2811.66,
+      "genAllDoneAfterReadyMs": 1067.69,
+      "allPreviews200": true,
+      "finalPreviews": [
+        {
+          "status": 200,
+          "ms": 44.03,
+          "bytes": 21938,
+          "x-qio-preview-tier": "512",
+          "x-qio-preview-width": "512",
+          "x-qio-preview-height": "384",
+          "x-qio-original-width": "3200",
+          "x-qio-original-height": "2400",
+          "x-qio-original-bytes": "2433122",
+          "x-qio-preview-recipe": "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1",
+          "x-qio-content-version": "53e3bc5e4c3fd1b740a46c5fe712ca1a8be2bb21a5b473fd80c319c8e2901f1e",
+          "content-type": "image/jpeg"
+        },
+        {
+          "status": 200,
+          "ms": 42.24,
+          "bytes": 25477,
+          "x-qio-preview-tier": "512",
+          "x-qio-preview-width": "512",
+          "x-qio-preview-height": "384",
+          "x-qio-original-width": "3200",
+          "x-qio-original-height": "2400",
+          "x-qio-original-bytes": "2423201",
+          "x-qio-preview-recipe": "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1",
+          "x-qio-content-version": "571bdc921013026676d23035a229e36c8853e3fc37e9d36a4d46bf81a4d37e50",
+          "content-type": "image/jpeg"
+        },
+        {
+          "status": 200,
+          "ms": 64.31,
+          "bytes": 25958,
+          "x-qio-preview-tier": "512",
+          "x-qio-preview-width": "512",
+          "x-qio-preview-height": "384",
+          "x-qio-original-width": "3200",
+          "x-qio-original-height": "2400",
+          "x-qio-original-bytes": "2424945",
+          "x-qio-preview-recipe": "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1",
+          "x-qio-content-version": "7da137284f9a9b3faaf100392df9c1fd6ea31fbef6a3529b1bd17f0c62ba1e1d",
+          "content-type": "image/jpeg"
+        },
+        {
+          "status": 200,
+          "ms": 43.45,
+          "bytes": 27033,
+          "x-qio-preview-tier": "512",
+          "x-qio-preview-width": "512",
+          "x-qio-preview-height": "384",
+          "x-qio-original-width": "3200",
+          "x-qio-original-height": "2400",
+          "x-qio-original-bytes": "2420232",
+          "x-qio-preview-recipe": "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1",
+          "x-qio-content-version": "31555d0b16b9315e8e3e6994b79d3afa9daed6c42d180de9ef4e1e9bd8fe1ef3",
+          "content-type": "image/jpeg"
+        },
+        {
+          "status": 200,
+          "ms": 44.42,
+          "bytes": 27208,
+          "x-qio-preview-tier": "512",
+          "x-qio-preview-width": "512",
+          "x-qio-preview-height": "384",
+          "x-qio-original-width": "3200",
+          "x-qio-original-height": "2400",
+          "x-qio-original-bytes": "2415670",
+          "x-qio-preview-recipe": "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1",
+          "x-qio-content-version": "26882fe83a440cc5df1cc19041b2cfa9d950041abe0db9b15f000e0e39e818bc",
+          "content-type": "image/jpeg"
+        },
+        {
+          "status": 200,
+          "ms": 45.94,
+          "bytes": 25464,
+          "x-qio-preview-tier": "512",
+          "x-qio-preview-width": "512",
+          "x-qio-preview-height": "384",
+          "x-qio-original-width": "3200",
+          "x-qio-original-height": "2400",
+          "x-qio-original-bytes": "2435169",
+          "x-qio-preview-recipe": "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1",
+          "x-qio-content-version": "db0b2d09aa7891f20543b2b4311f36c3642ce1f53015d596669720ddf7661814",
+          "content-type": "image/jpeg"
+        },
+        {
+          "status": 200,
+          "ms": 63.53,
+          "bytes": 27288,
+          "x-qio-preview-tier": "512",
+          "x-qio-preview-width": "512",
+          "x-qio-preview-height": "384",
+          "x-qio-original-width": "3200",
+          "x-qio-original-height": "2400",
+          "x-qio-original-bytes": "2433540",
+          "x-qio-preview-recipe": "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1",
+          "x-qio-content-version": "319ad362eba5c2a1f5c79b35c46a297fa955f8da9eb5f6c0f40787be36949427",
+          "content-type": "image/jpeg"
+        },
+        {
+          "status": 200,
+          "ms": 40.97,
+          "bytes": 24651,
+          "x-qio-preview-tier": "512",
+          "x-qio-preview-width": "512",
+          "x-qio-preview-height": "384",
+          "x-qio-original-width": "3200",
+          "x-qio-original-height": "2400",
+          "x-qio-original-bytes": "2427422",
+          "x-qio-preview-recipe": "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1",
+          "x-qio-content-version": "13cea7545fa034789f095999084066ca816cd09704018d0546b449d3f5c65a6b",
+          "content-type": "image/jpeg"
+        }
+      ],
+      "hookDeltaWindow": {
+        "available": true,
+        "role": "T",
+        "wrappedModules": [
+          "image_preview",
+          "attachments",
+          "scheduler"
+        ],
+        "hookErrors": [],
+        "previewGenerationEvents": [
+          {
+            "tier": 512,
+            "ok": true,
+            "durationMs": 156.0,
+            "sourceBytes": 2433122,
+            "previewBytes": 21938,
+            "previewW": 512,
+            "previewH": 384,
+            "mediaType": "image/jpeg",
+            "error": null,
+            "reason": null,
+            "cancelled": null,
+            "thread": "qio-image-preview_0"
+          },
+          {
+            "tier": 512,
+            "ok": true,
+            "durationMs": 141.0,
+            "sourceBytes": 2423201,
+            "previewBytes": 25477,
+            "previewW": 512,
+            "previewH": 384,
+            "mediaType": "image/jpeg",
+            "error": null,
+            "reason": null,
+            "cancelled": null,
+            "thread": "qio-image-preview_0"
+          },
+          {
+            "tier": 512,
+            "ok": true,
+            "durationMs": 141.0,
+            "sourceBytes": 2424945,
+            "previewBytes": 25958,
+            "previewW": 512,
+            "previewH": 384,
+            "mediaType": "image/jpeg",
+            "error": null,
+            "reason": null,
+            "cancelled": null,
+            "thread": "qio-image-preview_0"
+          },
+          {
+            "tier": 512,
+            "ok": true,
+            "durationMs": 156.0,
+            "sourceBytes": 2420232,
+            "previewBytes": 27033,
+            "previewW": 512,
+            "previewH": 384,
+            "mediaType": "image/jpeg",
+            "error": null,
+            "reason": null,
+            "cancelled": null,
+            "thread": "qio-image-preview_0"
+          },
+          {
+            "tier": 512,
+            "ok": true,
+            "durationMs": 172.0,
+            "sourceBytes": 2415670,
+            "previewBytes": 27208,
+            "previewW": 512,
+            "previewH": 384,
+            "mediaType": "image/jpeg",
+            "error": null,
+            "reason": null,
+            "cancelled": null,
+            "thread": "qio-image-preview_0"
+          },
+          {
+            "tier": 512,
+            "ok": true,
+            "durationMs": 157.0,
+            "sourceBytes": 2435169,
+            "previewBytes": 25464,
+            "previewW": 512,
+            "previewH": 384,
+            "mediaType": "image/jpeg",
+            "error": null,
+            "reason": null,
+            "cancelled": null,
+            "thread": "qio-image-preview_0"
+          },
+          {
+            "tier": 512,
+            "ok": true,
+            "durationMs": 156.0,
+            "sourceBytes": 2433540,
+            "previewBytes": 27288,
+            "previewW": 512,
+            "previewH": 384,
+            "mediaType": "image/jpeg",
+            "error": null,
+            "reason": null,
+            "cancelled": null,
+            "thread": "qio-image-preview_0"
+          },
+          {
+            "tier": 512,
+            "ok": true,
+            "durationMs": 156.0,
+            "sourceBytes": 2427422,
+            "previewBytes": 24651,
+            "previewW": 512,
+            "previewH": 384,
+            "mediaType": "image/jpeg",
+            "error": null,
+            "reason": null,
+            "cancelled": null,
+            "thread": "qio-image-preview_0"
+          }
+        ],
+        "probeEvents": [
+          {
+            "ok": true,
+            "bytes": 2433122,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2433122,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2423201,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2423201,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2424945,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2424945,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2420232,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2420232,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2415670,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2415670,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2435169,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2435169,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2433540,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2433540,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2427422,
+            "error": null,
+            "reason": null
+          },
+          {
+            "ok": true,
+            "bytes": 2427422,
+            "error": null,
+            "reason": null
+          }
+        ],
+        "previewGenerationCount": 8,
+        "previewGenerationFailures": 0,
+        "previewGenerationTotalCalls": 8,
+        "generationDurationMsTotal": 1235.0,
+        "generationDurationMsMax": 172.0,
+        "generationDurationMsMin": 141.0,
+        "peakConcurrentGenerations": 0,
+        "peakConcurrentGenerationsFromProcess": 1,
+        "generationPreviewBytesTotal": 205017,
+        "sourceReadBytes": 38826602,
+        "digestReadBytes": 92205543,
+        "digestCalls": 38,
+        "digestCallsCaptureBytesTrue": 16,
+        "digestCallsVerifyOnly": 22,
+        "digestFailures": 0,
+        "snapshotCalls": 38,
+        "snapshotByOrigin": {
+          "content-route": {
+            "calls": 8,
+            "captureBytesCalls": 8,
+            "verifyCalls": 0,
+            "payloadBytes": 19413301,
+            "outcomesNone": 0
+          },
+          "preview-route": {
+            "calls": 14,
+            "captureBytesCalls": 0,
+            "verifyCalls": 14,
+            "payloadBytes": 0,
+            "outcomesNone": 0
+          },
+          "scheduler": {
+            "calls": 16,
+            "captureBytesCalls": 8,
+            "verifyCalls": 8,
+            "payloadBytes": 19413301,
+            "outcomesNone": 0
+          }
+        },
+        "schedulerStatsDelta": {
+          "generations_started": 8,
+          "generations_completed": 8,
+          "generations_failed": 0,
+          "generations_cancelled": 0,
+          "merged": 2,
+          "deferred": 0,
+          "cache_writes": 8,
+          "late_discarded": 0,
+          "version_changed": 0,
+          "digest_calls": 8,
+          "digest_busy": 0,
+          "probe_failed": 0,
+          "unavailable": 0
+        },
+        "cacheStatsDelta": {
+          "hits": 12,
+          "misses": 10,
+          "evictions": 0,
+          "stores": 8,
+          "invalidations": 0,
+          "touches": 12,
+          "read_errors": 0,
+          "storesDoneTotal": 8
+        },
+        "cacheAfter": {
+          "entries": 8,
+          "bytes": 205017,
+          "max_bytes": 268435456,
+          "hits": 12,
+          "misses": 10,
+          "evictions": 0,
+          "stores": 8,
+          "touches": 12,
+          "temp_cleaned": 0
+        },
+        "schedulerAfter": {
+          "active_generations": 0,
+          "queued": 0,
+          "preparing": 0,
+          "in_flight": 0,
+          "generations_started": 8,
+          "generations_completed": 8,
+          "generations_failed": 0,
+          "generations_cancelled": 0,
+          "merged": 2,
+          "late_discarded": 0,
+          "cache_writes": 8
+        },
+        "peaksInWindow": {
+          "activeGenerations": null,
+          "queued": null,
+          "preparing": null,
+          "cacheEntries": null,
+          "cacheBytes": null,
+          "sampleCount": 0
+        },
+        "statsAvailableForRole": {
+          "cache": true,
+          "scheduler": true
+        }
+      },
+      "statsAfter": {
+        "generateCalls": 8,
+        "generateOk": 8,
+        "generateFailed": 0,
+        "generatePeak": 1,
+        "peaks": {
+          "activeGenerations": 2,
+          "queued": 4,
+          "cacheEntries": 8,
+          "cacheBytes": 205017
+        },
+        "cache": {
+          "entries": 8,
+          "bytes": 205017,
+          "max_bytes": 268435456,
+          "recipe_version": "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1",
+          "dirty": true,
+          "hits": 12,
+          "misses": 10,
+          "evictions": 0,
+          "invalidations": 0,
+          "invalidate_calls": 0,
+          "temp_cleaned": 0,
+          "stores": 8,
+          "store_failures": 0,
+          "read_errors": 0,
+          "corrupt_removed": 0,
+          "cleanup_removed": 0,
+          "orphans_removed": 0,
+          "missing_files_removed": 0,
+          "manifest_writes": 8,
+          "manifest_write_failures": 0,
+          "manifest_corrupt": 0,
+          "touches": 12,
+          "replaced": 0,
+          "replaced_bytes": 0
+        },
+        "scheduler": {
+          "active_generations": 0,
+          "queued": 0,
+          "preparing": 0,
+          "in_flight": 0,
+          "queue_limit": 16,
+          "max_workers": 1,
+          "busy_limit": 17,
+          "closed": false,
+          "accepting": true,
+          "workers_started": 0,
+          "prepare_tasks": 0,
+          "recipe_version": "pil-png-opt-jpeg-q85-exif-transpose-longest-edge-v1",
+          "generations_started": 8,
+          "generations_completed": 8,
+          "generations_cancelled": 0,
+          "generations_failed": 0,
+          "deferred": 0,
+          "merged": 2,
+          "cache_writes": 8,
+          "cache_write_skipped": 0,
+          "late_discarded": 0,
+          "version_changed": 0,
+          "invalidated": 0,
+          "cancelled_queued": 0,
+          "cancelled_running": 0,
+          "digest_busy": 0,
+          "digest_calls": 8,
+          "digest_retry": 0,
+          "digest_failed": 0,
+          "probe_failed": 0,
+          "unavailable": 0,
+          "close_calls": 0,
+          "merged_running": 2,
+          "inflight_keys": [],
+          "cooldown_entries": 0,
+          "transient_entries": 0
+        }
+      },
+      "pollCount": 2
+    }
+  ]
+}

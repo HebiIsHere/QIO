@@ -1,0 +1,757 @@
+{
+  "generatedAt": "2026-12-20T00:49:18.859+08:00",
+  "mode": "formal",
+  "label": "formal-2",
+  "totalSamples": 40,
+  "validSamples": 40,
+  "scenarios": [
+    "A-empty",
+    "A-ready",
+    "B",
+    "C",
+    "E"
+  ],
+  "n": {
+    "A-empty": {
+      "B": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      },
+      "T": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      }
+    },
+    "A-ready": {
+      "B": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      },
+      "T": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      }
+    },
+    "B": {
+      "B": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      },
+      "T": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      }
+    },
+    "C": {
+      "B": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      },
+      "T": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      }
+    },
+    "E": {
+      "B": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      },
+      "T": {
+        "formalValid": 3,
+        "formalTotal": 3,
+        "warmupValid": 1,
+        "warmupTotal": 1
+      }
+    }
+  },
+  "comparison": {
+    "A-empty": {
+      "boardWrites": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "cancelledRequests": {
+        "B": 1,
+        "T": 0,
+        "changePct": -100.0
+      },
+      "digestReadBytes": {
+        "B": null,
+        "T": 4866244,
+        "changePct": null
+      },
+      "elementDecodes": {
+        "B": 9,
+        "T": 9,
+        "changePct": 0.0
+      },
+      "failedRequests": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "fullContentBytes": {
+        "B": 2433122,
+        "T": 2433122,
+        "changePct": 0.0
+      },
+      "fullContentReads": {
+        "B": 1,
+        "T": 1,
+        "changePct": 0.0
+      },
+      "generationDurationMsMax": {
+        "B": null,
+        "T": 156.0,
+        "changePct": null
+      },
+      "generationDurationMsTotal": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "imageDecodeCount": {
+        "B": 9,
+        "T": 9,
+        "changePct": 0.0
+      },
+      "legacyPreviewReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "metadataReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "openToReadyMs": {
+        "B": 504.41,
+        "T": 718.38,
+        "changePct": 42.42
+      },
+      "peakConcurrentGenerations": {
+        "B": null,
+        "T": 1,
+        "changePct": null
+      },
+      "previewBytes": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "previewGenerationCount": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "previewGenerationFailures": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "previewPending": {
+        "B": 0,
+        "T": 1,
+        "changePct": null
+      },
+      "previewReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "rangeContentBytes": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "rangeContentReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "sourceReadBytes": {
+        "B": null,
+        "T": 4866244,
+        "changePct": null
+      },
+      "sseReconnects": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "totalImageTransferBytes": {
+        "B": 2433122,
+        "T": 2433153,
+        "changePct": 0.0
+      },
+      "verifyBytes": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "verifyReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      }
+    },
+    "A-ready": {
+      "boardWrites": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "cancelledRequests": {
+        "B": 1,
+        "T": 1,
+        "changePct": 0.0
+      },
+      "digestReadBytes": {
+        "B": null,
+        "T": 2433122,
+        "changePct": null
+      },
+      "elementDecodes": {
+        "B": 9,
+        "T": 9,
+        "changePct": 0.0
+      },
+      "failedRequests": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "fullContentBytes": {
+        "B": 2433122,
+        "T": 0,
+        "changePct": -100.0
+      },
+      "fullContentReads": {
+        "B": 1,
+        "T": 0,
+        "changePct": -100.0
+      },
+      "generationDurationMsTotal": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "imageDecodeCount": {
+        "B": 9,
+        "T": 9,
+        "changePct": 0.0
+      },
+      "legacyPreviewReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "metadataReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "openToReadyMs": {
+        "B": 610.54,
+        "T": 608.87,
+        "changePct": -0.27
+      },
+      "peakConcurrentGenerations": {
+        "B": null,
+        "T": 1,
+        "changePct": null
+      },
+      "previewBytes": {
+        "B": 0,
+        "T": 21938,
+        "changePct": null
+      },
+      "previewGenerationCount": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "previewGenerationFailures": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "previewPending": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "previewReads": {
+        "B": 0,
+        "T": 1,
+        "changePct": null
+      },
+      "rangeContentBytes": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "rangeContentReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "sourceReadBytes": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "sseReconnects": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "totalImageTransferBytes": {
+        "B": 2433122,
+        "T": 21938,
+        "changePct": -99.1
+      },
+      "verifyBytes": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "verifyReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      }
+    },
+    "B": {
+      "boardWrites": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "cancelledRequests": {
+        "B": 1,
+        "T": 0,
+        "changePct": -100.0
+      },
+      "digestReadBytes": {
+        "B": null,
+        "T": 48525821.0,
+        "changePct": null
+      },
+      "elementDecodes": {
+        "B": 9,
+        "T": 9,
+        "changePct": 0.0
+      },
+      "failedRequests": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "fullContentBytes": {
+        "B": 19413301,
+        "T": 19413301,
+        "changePct": 0.0
+      },
+      "fullContentReads": {
+        "B": 8,
+        "T": 8,
+        "changePct": 0.0
+      },
+      "generationDurationMsMax": {
+        "B": null,
+        "T": 195.5,
+        "changePct": null
+      },
+      "generationDurationMsTotal": {
+        "B": null,
+        "T": 703.0,
+        "changePct": null
+      },
+      "imageDecodeCount": {
+        "B": 9,
+        "T": 9,
+        "changePct": 0.0
+      },
+      "legacyPreviewReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "metadataReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "openToReadyMs": {
+        "B": 1030.47,
+        "T": 1444.85,
+        "changePct": 40.21
+      },
+      "peakConcurrentGenerations": {
+        "B": null,
+        "T": 1.0,
+        "changePct": null
+      },
+      "previewBytes": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "previewGenerationCount": {
+        "B": null,
+        "T": 4.0,
+        "changePct": null
+      },
+      "previewGenerationFailures": {
+        "B": null,
+        "T": 0.0,
+        "changePct": null
+      },
+      "previewPending": {
+        "B": 0,
+        "T": 8,
+        "changePct": null
+      },
+      "previewReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "rangeContentBytes": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "rangeContentReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "sourceReadBytes": {
+        "B": null,
+        "T": 38826602.0,
+        "changePct": null
+      },
+      "sseReconnects": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "totalImageTransferBytes": {
+        "B": 19413301,
+        "T": 19413549,
+        "changePct": 0.0
+      },
+      "verifyBytes": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "verifyReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      }
+    },
+    "C": {
+      "boardWrites": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "cancelledRequests": {
+        "B": 1,
+        "T": 1,
+        "changePct": 0.0
+      },
+      "digestReadBytes": {
+        "B": null,
+        "T": 19413301,
+        "changePct": null
+      },
+      "elementDecodes": {
+        "B": 9,
+        "T": 9,
+        "changePct": 0.0
+      },
+      "failedRequests": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "fullContentBytes": {
+        "B": 19413301,
+        "T": 0,
+        "changePct": -100.0
+      },
+      "fullContentReads": {
+        "B": 8,
+        "T": 0,
+        "changePct": -100.0
+      },
+      "generationDurationMsTotal": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "imageDecodeCount": {
+        "B": 9,
+        "T": 9,
+        "changePct": 0.0
+      },
+      "legacyPreviewReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "metadataReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "openToReadyMs": {
+        "B": 1149.28,
+        "T": 1040.68,
+        "changePct": -9.45
+      },
+      "peakConcurrentGenerations": {
+        "B": null,
+        "T": 1,
+        "changePct": null
+      },
+      "previewBytes": {
+        "B": 0,
+        "T": 205017,
+        "changePct": null
+      },
+      "previewGenerationCount": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "previewGenerationFailures": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "previewPending": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "previewReads": {
+        "B": 0,
+        "T": 8,
+        "changePct": null
+      },
+      "rangeContentBytes": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "rangeContentReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "sourceReadBytes": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "sseReconnects": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "totalImageTransferBytes": {
+        "B": 19413301,
+        "T": 205017,
+        "changePct": -98.94
+      },
+      "verifyBytes": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "verifyReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      }
+    },
+    "E": {
+      "boardWrites": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "cancelledRequests": {
+        "B": 3,
+        "T": 8,
+        "changePct": 166.67
+      },
+      "digestReadBytes": {
+        "B": null,
+        "T": 101888389,
+        "changePct": null
+      },
+      "failedRequests": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "fullContentBytes": {
+        "B": 19413301,
+        "T": 0,
+        "changePct": -100.0
+      },
+      "fullContentReads": {
+        "B": 8,
+        "T": 0,
+        "changePct": -100.0
+      },
+      "generationDurationMsTotal": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "legacyPreviewReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "metadataReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "openToReadyMs": {
+        "B": 1256.17,
+        "T": 1021.0,
+        "changePct": -18.72
+      },
+      "peakConcurrentGenerations": {
+        "B": null,
+        "T": 1,
+        "changePct": null
+      },
+      "previewBytes": {
+        "B": 0,
+        "T": 321457,
+        "changePct": null
+      },
+      "previewGenerationCount": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "previewGenerationFailures": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "previewPending": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "previewReads": {
+        "B": 0,
+        "T": 24,
+        "changePct": null
+      },
+      "rangeContentBytes": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "rangeContentReads": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "sourceReadBytes": {
+        "B": null,
+        "T": 0,
+        "changePct": null
+      },
+      "sseReconnects": {
+        "B": 0,
+        "T": 0,
+        "changePct": null
+      },
+      "totalImageTransferBytes": {
+        "B": 19415561,
+        "T": 322813,
+        "changePct": -98.34
+      },
+      "verifyBytes": {
+        "B": 2260,
+        "T": 1356,
+        "changePct": -40.0
+      },
+      "verifyReads": {
+        "B": 20,
+        "T": 12,
+        "changePct": -40.0
+      },
+      "zoomIn1ImagesReadyMs": {
+        "B": 992.91,
+        "T": 718.66,
+        "changePct": -27.62
+      },
+      "zoomIn2ImagesReadyMs": {
+        "B": 852.13,
+        "T": 814.74,
+        "changePct": -4.39
+      },
+      "zoomOut1LiteReadyMs": {
+        "B": 381.62,
+        "T": 245.5,
+        "changePct": -35.67
+      },
+      "zoomOut2LiteReadyMs": {
+        "B": 342.03,
+        "T": 216.63,
+        "changePct": -36.66
+      },
+      "zoomReturnReadyMs": {
+        "B": 852.13,
+        "T": 814.74,
+        "changePct": -4.39
+      }
+    }
+  },
+  "thresholds": {
+    "A3_existing_preview_transfer_reduction_min_pct": -70,
+    "A3_ideal_pct": -85,
+    "B1_existing_preview_ready_reduction_min_pct": -25,
+    "B2_first_empty_ready_increase_max_pct": 10,
+    "A5_zoom_cumulative_full_reads_max": 12,
+    "A5_preview_ready_full_reads_target": 0,
+    "A4_pan_return_extra_full_reads": 0
+  }
+}

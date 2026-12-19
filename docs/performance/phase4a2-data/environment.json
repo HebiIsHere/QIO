@@ -1,0 +1,149 @@
+{
+  "generatedAt": "2026-12-20T00:49:18.861+08:00",
+  "os": "win32",
+  "pythonProbe": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+  "browser": "Microsoft Edge Chromium headless (Playwright chromium.launch)",
+  "edgePath": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+  "viewportCssPx": [
+    1656,
+    1026
+  ],
+  "dpr": 1,
+  "fixtures": [
+    {
+      "key": "img01",
+      "file": "photo-01.jpg",
+      "width": 3200,
+      "height": 2400,
+      "bytes": 2433122,
+      "sha256": "242620de7bc7f25fed7c36f0f344db68806dc8b685232072ea539873489ecac1"
+    },
+    {
+      "key": "img02",
+      "file": "photo-02.jpg",
+      "width": 3200,
+      "height": 2400,
+      "bytes": 2423201,
+      "sha256": "f23fa84ba52800f8530b59aae9adc5ec9fb9097088a9f2bef3dc4676516910ee"
+    },
+    {
+      "key": "img03",
+      "file": "photo-03.jpg",
+      "width": 3200,
+      "height": 2400,
+      "bytes": 2424945,
+      "sha256": "126e78d064de1a1fb87d0f8a0b14e62229ac49bb5520e62539bd262c5cb16150"
+    },
+    {
+      "key": "img04",
+      "file": "photo-04.jpg",
+      "width": 3200,
+      "height": 2400,
+      "bytes": 2420232,
+      "sha256": "e657e89aaa55f89db10b57c84c7433986a3345644abab30d121b81b89e70717e"
+    },
+    {
+      "key": "img05",
+      "file": "photo-05.jpg",
+      "width": 3200,
+      "height": 2400,
+      "bytes": 2415670,
+      "sha256": "440e9fc76c661d29bbe5b3e664156c6ee77d4495ea1db3e21b226a53da463a31"
+    },
+    {
+      "key": "img06",
+      "file": "photo-06.jpg",
+      "width": 3200,
+      "height": 2400,
+      "bytes": 2435169,
+      "sha256": "264da47eb0e3d71a0bb1411abaf024a16d111ce3c8e06aae5d025c57a676c9c6"
+    },
+    {
+      "key": "img07",
+      "file": "photo-07.jpg",
+      "width": 3200,
+      "height": 2400,
+      "bytes": 2433540,
+      "sha256": "c0812b4a934e11ada82484a9caebfae95dbc58bfc29c83de19daf9ad94fc4f95"
+    },
+    {
+      "key": "img08",
+      "file": "photo-08.jpg",
+      "width": 3200,
+      "height": 2400,
+      "bytes": 2427422,
+      "sha256": "55089750604784c8b9f707ba64faf4db6bc8b8c7cb4be8af2abf4aa2e695ced9"
+    },
+    {
+      "key": "portrait",
+      "file": "portrait.jpg",
+      "width": 2000,
+      "height": 3000,
+      "bytes": 339790,
+      "sha256": "ab1d71927df679795c4c5231ec2644f53a7b1a2300b6252a6730407ec7c6b5c4"
+    },
+    {
+      "key": "long",
+      "file": "long.jpg",
+      "width": 1200,
+      "height": 6000,
+      "bytes": 499020,
+      "sha256": "08e03e642d373e86abffeecb9d307bc297ddb1fc15dc6b2005a485aba3fa507b"
+    },
+    {
+      "key": "transparent",
+      "file": "transparent.png",
+      "width": 1800,
+      "height": 1200,
+      "bytes": 16021,
+      "sha256": "7b81ee10d5821c0cba8baf47557fb30378b651f0e70a96209efaceeb239b2263"
+    },
+    {
+      "key": "exif",
+      "file": "exif-rotate.jpg",
+      "width": 1200,
+      "height": 1800,
+      "bytes": 120087,
+      "sha256": "6335bccaa21d287c87eacbc72e7ccd67b92db02ca073276c355f257a2907ebfa"
+    },
+    {
+      "key": "text",
+      "file": "text-sheet.png",
+      "width": 1600,
+      "height": 1200,
+      "bytes": 190651,
+      "sha256": "c97a599396b465ba1de73f6273264814efe8c46008c11ca66119edba8e742fde"
+    },
+    {
+      "key": "lines",
+      "file": "lines-thin.png",
+      "width": 1600,
+      "height": 1200,
+      "bytes": 50368,
+      "sha256": "609fe6f33320c97d37c18bdce9f76b25e32c2950901189e7f07667230b9b0426"
+    },
+    {
+      "key": "small",
+      "file": "small-400.png",
+      "width": 400,
+      "height": 300,
+      "bytes": 1641,
+      "sha256": "d4ee19a02d1359494742e6195eb9da51070657479d96dc11baf16420b3c68285"
+    }
+  ],
+  "scenarios": [
+    "A-empty",
+    "A-ready",
+    "B",
+    "C",
+    "E"
+  ],
+  "freshCacheRule": "T: A-empty/B each sample clears cache/image-previews and restarts T backend before timed nav; B has no derived cache. A-ready/C/E: T warms required preview tiers via real HTTP before timed nav (not counted).",
+  "resetRule": "each sample new document about:blank -> app URL; board state reset via PUT before each sample; board is the topic-bound tb_ board created by first interactive open",
+  "timingDefinitions": {
+    "openToReadyMs": "real click interactive mode button -> all 8 expected covers mounted img complete naturalWidth>0 + 2 rAF",
+    "zoomOutLiteReadyMs": "first wheel event -> lite canvas painted all image cards and full DOM image cards gone",
+    "zoomInImagesReadyMs": "first wheel-in event -> all 8 DOM cards with decoded covers + 2 rAF",
+    "imageDecodeCount": "read-only observer: HTMLImageElement load/decode elementDecodes with dims + createImageBitmap ok count"
+  }
+}

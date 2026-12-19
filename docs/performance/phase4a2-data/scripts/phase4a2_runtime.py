@@ -11,6 +11,7 @@ import datetime, hashlib, http.server, json, os, re, shutil, socket, subprocess,
 from pathlib import Path
 
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+HERE = Path(__file__).resolve().parent
 
 def now_iso(): return datetime.datetime.now().astimezone().isoformat(timespec="milliseconds")
 def free_port():
@@ -246,7 +247,7 @@ def warm_previews(backend: ProbeBackend, pairs, *, out: Path, label: str, timeou
     started = now_iso(); t0 = time.time(); results = []
     for key, tier in pairs:
         aid = None
-        if isinstance(key, str) and (key.startswith("at_") or "_" in key and len(key) > 8 and not hasattr(backend, "attach_map")): aid = key
+        if isinstance(key, str) and key.startswith("att_"): aid = key
         elif isinstance(key, str):
             try: aid = backend.attach_map[key]
             except Exception: aid = None
@@ -336,7 +337,8 @@ def summarize_events(events):
     aborted = [e for e in events if e.get("failed") and e.get("aborted")]
     # B baseline has no /image-preview endpoint: its 404 is classified separately as previewEndpointUnsupported, NOT a failure.
     prevRealOther = [e for e in prevOther if e.get("status") != 404]
-    failed = [e for e in events if e.get("failed") and not e.get("aborted")] + [e for e in events if ok(e) and e.get("status", 0) >= 400 and e.get("kind") in ("content", "rangeContent", "verify", "legacyPreview", "metadata", "attachmentOther", "board")] + prevRealOther
+    sseReconnects = [e for e in events if e.get("failed") and not e.get("aborted") and str(e.get("path", "")).startswith("/api/events")]
+    failed = [e for e in events if e.get("failed") and not e.get("aborted") and not str(e.get("path", "")).startswith("/api/events")] + [e for e in events if ok(e) and e.get("status", 0) >= 400 and e.get("kind") in ("content", "rangeContent", "verify", "legacyPreview", "metadata", "attachmentOther", "board")] + prevRealOther
     def sbytes(evs): return sum(int(e.get("bytes") or 0) for e in evs)
     by_tier = {}
     for e in prev:
@@ -359,7 +361,7 @@ def summarize_events(events):
         "metadataReads": len(metadata), "metadataBytes": sbytes(metadata),
         "attachmentOtherReads": len(attachmentOther), "otherApiReads": len(otherApi),
         "totalImageTransferBytes": total_image,
-        "cancelledRequests": len(aborted), "failedRequests": len(failed),
+        "cancelledRequests": len(aborted), "failedRequests": len(failed), "sseReconnects": len(sseReconnects),
         "previewByTier": by_tier,
         "preview200Pairs": [{"path": e.get("path"), "tier": e.get("xPreviewTier") or e.get("tier"), "bytes": e.get("bytes"), "previewWidth": e.get("xPreviewWidth"), "previewHeight": e.get("xPreviewHeight"), "originalWidth": e.get("xOriginalWidth"), "originalHeight": e.get("xOriginalHeight"), "originalBytes": e.get("xOriginalBytes"), "contentType": e.get("contentType"), "recipe": e.get("xPreviewRecipe")} for e in prev200],
         "verifyEvents": [{"path": e.get("path"), "status": e.get("status"), "bytes": e.get("bytes"), "ms": e.get("durationMs")} for e in verify],
@@ -446,7 +448,7 @@ def hook_delta(before, after, t_start: float, t_end: float):
         "generationPreviewBytesTotal": sum(int(e.get("previewBytes") or 0) for e in gok),
         "sourceReadBytes": src_bytes, "digestReadBytes": digest_bytes,
         "digestCalls": len(digs), "digestCallsCaptureBytesTrue": len([e for e in digs if e.get("captureBytes")]), "digestCallsVerifyOnly": len([e for e in digs if e.get("ok") and not e.get("captureBytes")]), "digestFailures": len([e for e in digs if not e.get("ok")]),
-        "snapshotCalls": len(snaps), "snapshotByOrigin": {o: {"calls": len(v), "captureBytesCalls": len([e for e in v if e.get("captureBytes")]), "verifyCalls": len([e for e in v if e.get("verify")]), "payloadBytes": sum(int(e.get("payloadBytes") or 0) for e in v), "outcomesNone": len([e for e in v if not e.get("outcome")])} for o in sorted({e.get("origin") for e in snaps})},
+        "snapshotCalls": len(snaps), "snapshotByOrigin": {o: (lambda v: {"calls": len(v), "captureBytesCalls": len([e for e in v if e.get("captureBytes")]), "verifyCalls": len([e for e in v if e.get("verify")]), "payloadBytes": sum(int(e.get("payloadBytes") or 0) for e in v if isinstance(e.get("payloadBytes"), (int, float))), "outcomesNone": len([e for e in v if not e.get("outcome")])})([e for e in snaps if e.get("origin") == o]) for o in sorted({e.get("origin") for e in snaps})},
         "schedulerStatsDelta": {"generations_started": sdiff("generations_started"), "generations_completed": sdiff("generations_completed"), "generations_failed": sdiff("generations_failed"), "generations_cancelled": sdiff("generations_cancelled"), "merged": sdiff("merged"), "deferred": sdiff("deferred"), "cache_writes": sdiff("cache_writes"), "late_discarded": sdiff("late_discarded"), "version_changed": sdiff("version_changed"), "digest_calls": sdiff("digest_calls"), "digest_busy": sdiff("digest_busy"), "probe_failed": sdiff("probe_failed"), "unavailable": sdiff("unavailable")},
         "cacheStatsDelta": {"hits": cdiff("hits"), "misses": cdiff("misses"), "evictions": cdiff("evictions"), "stores": cdiff("stores"), "invalidations": cdiff("invalidations"), "touches": cdiff("touches"), "read_errors": cdiff("read_errors"), "storesDoneTotal": cache_after.get("stores")},
         "cacheAfter": {"entries": cache_after.get("entries"), "bytes": cache_after.get("bytes"), "max_bytes": cache_after.get("max_bytes"), "hits": cache_after.get("hits"), "misses": cache_after.get("misses"), "evictions": cache_after.get("evictions"), "stores": cache_after.get("stores"), "touches": cache_after.get("touches"), "temp_cleaned": cache_after.get("temp_cleaned")},
