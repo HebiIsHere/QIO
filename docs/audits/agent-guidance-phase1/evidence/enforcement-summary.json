@@ -1,9 +1,9 @@
 {
   "schema": "qio-enforcement-summary-v3",
   "baseline": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
-  "rules_total": 162,
-  "rows": 162,
-  "covered_rules": 162,
+  "rules_total": 175,
+  "rows": 175,
+  "covered_rules": 175,
   "duplicate_counted_records": 0,
   "VALIDITY": [
     "active",
@@ -29,7 +29,7 @@
     "not_applicable"
   ],
   "validity_counts": {
-    "active": 142,
+    "active": 155,
     "superseded": 16,
     "obsolete": 2,
     "temporary": 0,
@@ -39,10 +39,10 @@
   "validity_x_enforcement": {
     "active": {
       "E3": 0,
-      "E2": 22,
-      "E1": 98,
+      "E2": 31,
+      "E1": 99,
       "E0": 20,
-      "U": 2,
+      "U": 5,
       "NA": 0
     },
     "superseded": {
@@ -88,25 +88,25 @@
   },
   "active_enforcement_counts": {
     "E3": 0,
-    "E2": 22,
-    "E1": 98,
+    "E2": 31,
+    "E1": 99,
     "E0": 20,
-    "U": 2,
+    "U": 5,
     "NA": 0
   },
   "active_feasibility_counts": {
     "full": 3,
-    "partial": 114,
+    "partial": 124,
     "judgment": 23,
-    "unknown": 2,
+    "unknown": 5,
     "not_applicable": 0
   },
   "all_rule_enforcement_counts": {
     "E3": 0,
-    "E2": 22,
-    "E1": 98,
+    "E2": 31,
+    "E1": 99,
     "E0": 21,
-    "U": 3,
+    "U": 6,
     "NA": 18
   },
   "automation_feasible_not_fully_protected": [
@@ -119,9 +119,6 @@
     "R0028-06",
     "R0028-07",
     "R0028-08",
-    "R0028-09",
-    "R0028-10",
-    "R0028-11",
     "R0031-02",
     "R0032",
     "R0033",
@@ -137,6 +134,10 @@
     "R0044-06",
     "R0044-07",
     "R0044-10",
+    "R0046-04",
+    "R0046-05",
+    "R0046-06",
+    "R0046-08",
     "R0050-01",
     "R0050-03",
     "R0050-04",
@@ -151,7 +152,7 @@
     "R0075",
     "R0076",
     "R0077",
-    "R0078",
+    "R0078-05",
     "R0079",
     "R0080",
     "R0081",
@@ -233,11 +234,17 @@
   ],
   "unknown_effective_rule_ids": [
     "R0045",
-    "R0046"
+    "R0046-01",
+    "R0046-02",
+    "R0046-03",
+    "R0046-07"
   ],
   "active_U_rule_ids": [
     "R0045",
-    "R0046"
+    "R0046-01",
+    "R0046-02",
+    "R0046-03",
+    "R0046-07"
   ],
   "initial_active_U_reassessed": [
     "R0001",
@@ -318,6 +325,12 @@
   ],
   "warning": "统计不是覆盖率。E1仅相关线索/相关实现不足以证充分保护；E2仅部分范围有实际保护；本轮未执行测试。",
   "assessment_authority": "Lead接管R2（B异常未交付）的最佳可得证据评估；E2独立复签、冻结哈希与最终结论以review/independent-review.md为准。",
+  "independent_conflicting_rule_ids": [
+    "R0006"
+  ],
+  "conflicting_group_ids": [
+    "R0092"
+  ],
   "definitions": {
     "E3": "已具备充分自动化保护及明确执行路径",
     "E2": "已有实际保护，但范围/触发/覆盖存在缺口",

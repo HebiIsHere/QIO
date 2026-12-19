@@ -4,12 +4,12 @@
 
 ## 1. 规则来源当前口径
 
-- 174 records = 162 rule独立计数＋8 group parent＋4 alias，不合计父/子/别名为独立规则。原始66号全可追溯；新R0067–R0132共65个新独立规则。当前独立rule来源324个range、37个去重直接来源文件（含现行设计/架构/代码/测试证据/历史任务文档，**并非全是常驻模型指令**）；active来源32文件。旧22入口/来源快照仍存[instruction-manifest.csv](../baseline/instruction-manifest.csv)，不作注入指南或完整业务规则数。旧号/旧档/来源链接见rules.jsonl / rule-lineage.csv / baseline/rules-index.csv。生成器按实际Git内容校验每个来源range并检查测试文件存在，不仅比拼固定计数。
-- R3拆分/同义去重派生父子/别名：R0002旧R0031核心同义合到R0002-01并保留各来源；R0031父项额外令牌治理R0031-02与R0106、旧R0004-06并R0006；几何R0050/R0051父不计数，其子按有效与否逐条判定。旧R0051-05提案和R0101统一保留alias。汇总按record_type和显式标记程序复算，不靠固定66/82维持旧结果。
+- S1–S4收尾后189 records = 175 rule独立计数＋10 group parent＋4 alias，不合计父/子/别名为独立规则。原始66号全可追溯；R0067–R0132共65个根号拆分后为64个独立叶规则（R0046由1条按业务域拆为8条，R0078由1条按行为拆为7条；原R0046/R0078保留group不计数）。当前独立rule来源343个range、37个去重直接来源文件（含现行设计/架构/代码/测试证据/历史任务文档，**并非全是常驻模型指令**）；active来源32文件。历史174/162/65与324口径保留于提交3371b2a2。旧22入口/来源快照仍存[instruction-manifest.csv](../baseline/instruction-manifest.csv)，不作注入指南或完整业务规则数。旧号/旧档/来源链接见rules.jsonl / rule-lineage.csv / baseline/rules-index.csv。生成器按实际Git内容校验每个来源range并检查测试文件存在，不仅比拼固定计数。
+- R3拆分/同义去重派生父子/别名：R0002旧R0031核心同义合到R0002-01并保留各来源；R0031父项额外令牌治理R0031-02与R0106、旧R0004-06并R0006；几何R0050/R0051父不计数，其子按有效与否逐条判定。旧R0051-05提案和R0101统一保留alias。汇总按record_type和显式标记程序复算，不靠固定66/82维持旧结果。S1另拆分R0046/R0078并为子项独立评级，不重新开展其他拆分。
 
 ## 2. 此前233“仅索引”Markdown全部处置（R1）
 
-R1起点是[documents.csv](../inventory/documents.csv)旧 bc26e017的233行indexed-not-reviewed（3,609,088 B；旧清单原样由Git可查）。本轮 [contract-screening.jsonl](../evidence/contract-screening.jsonl) 每路径一条，含用途、decision、来源效力分类、rationale、映射rule_ids/existing_rule_ids、实际阅读范围。**233全处结，documents.csv不再有indexed-not-reviewed；不是233逐篇全文精读。**指定12份文件实读全文/关键章节（A实际以冻结Git读，Lead核对其中关键条文）；其他约221篇使用冻结内容的真实标题/首段完整预览作用途识别、按当前合同/责任与引用抽查（Lead接管逐段深读未做）。排除依据为内容用途和当前法源，不只看名/日期。历史验收、旧计划/设计稿、开发笔记、失败通过记录、代码local README等不直接升规则；未发现另需独立登记的未覆盖现行规范（仍可能漏深层例外，E应记录）。
+R1起点是[documents.csv](../inventory/documents.csv)旧 bc26e017的233行indexed-not-reviewed（3,609,088 B；旧清单原样由Git可查）。本轮 [contract-screening.jsonl](../evidence/contract-screening.jsonl) 每路径一条，含用途、decision、来源效力分类、rationale、映射rule_ids/existing_rule_ids、实际阅读范围。**233全处结；documents.csv当前review_status不作为仍indexed-not-reviewed的处置层级（原始历史coverage_review_status保留以便对照）；不是233逐篇全文精读。**S3收尾从bc26e017恢复documents.csv原始15字段，保留当前筛选覆盖层（效力/审阅/用途/筛选理由/范围），git_blob_bytes总和8,292,930 B不变。documents.csv 29列（older 12列+补回15+两层兼容别名），不以首行字段漏扩展列。指定12份文件实读全文/关键章节（A实际以冻结Git读，Lead核对其中关键条文）；其他约221篇使用冻结内容的真实标题/首段完整预览作用途识别、按当前合同/责任与引用抽查（Lead接管逐段深读未做）。排除依据为内容用途和当前法源，不只看名/日期。历史验收、旧计划/设计稿、开发笔记、失败通过记录、代码local README等不直接升规则；未发现另需独立登记的未覆盖现行规范（仍可能漏深层例外，E应记录）。
 
 | 机器决策类别 | 内容与处理 |
 |---|---|

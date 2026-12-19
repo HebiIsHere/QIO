@@ -40,9 +40,9 @@ R0028,terminology,术语一致验收（三条用例）,active,U,split_child,R002
 R0028,terminology,术语一致验收（三条用例）,active,U,split_child,R0028-06,rule,active,E1,partial,retain_or_migrate
 R0028,terminology,术语一致验收（三条用例）,active,U,split_child,R0028-07,rule,active,E1,partial,retain_or_migrate
 R0028,terminology,术语一致验收（三条用例）,active,U,split_child,R0028-08,rule,active,E1,full,retain_or_migrate
-R0028,terminology,术语一致验收（三条用例）,active,U,split_child,R0028-09,rule,active,E1,partial,retain_or_migrate
-R0028,terminology,术语一致验收（三条用例）,active,U,split_child,R0028-10,rule,active,E1,partial,retain_or_migrate
-R0028,terminology,术语一致验收（三条用例）,active,U,split_child,R0028-11,rule,active,E1,partial,retain_or_migrate
+R0028,terminology,术语一致验收（三条用例）,active,U,split_child,R0028-09,rule,active,E2,partial,retain_or_migrate
+R0028,terminology,术语一致验收（三条用例）,active,U,split_child,R0028-10,rule,active,E2,partial,retain_or_migrate
+R0028,terminology,术语一致验收（三条用例）,active,U,split_child,R0028-11,rule,active,E2,partial,retain_or_migrate
 R0029,docs,术语规范核对来源是快照，不作为实时测试证据,active,U,unchanged_id_semantic_review,R0029,rule,active,E0,judgment,retain_or_migrate
 R0030,frontend-visual,正式前端设计规范优先、旧版与后续修订关系,active,U,unchanged_id_semantic_review,R0030,rule,active,E0,judgment,retain_or_migrate
 R0031,frontend-visual,颜色取值只来自设计令牌（正式规范）,active,E1,group_with_children,R0002,group,active,NA,not_applicable,
@@ -74,7 +74,15 @@ R0044,frontend-visual,焦点/输入/审批保存/状态真实性（设计规范�
 R0044,frontend-visual,焦点/输入/审批保存/状态真实性（设计规范修订）,active,U,split_child,R0044-10,rule,active,E1,partial,retain_or_migrate
 R0044,frontend-visual,焦点/输入/审批保存/状态真实性（设计规范修订）,active,U,split_child,R0044-11,rule,active,E0,judgment,retain_or_migrate
 R0045,frontend-architecture,前端薄壳只通过localhost HTTP/SSE访问后端,active,U,unchanged_id_semantic_review,R0045,rule,active,U,unknown,retain_or_migrate
-R0046,frontend-ux,密钥只写不读与审批硬约束（设计期前端硬要求）,active,U,unchanged_id_semantic_review,R0046,rule,active,U,unknown,retain_or_migrate
+R0046,frontend-ux,密钥只写不读与审批硬约束（设计期前端硬要求）,active,U,group_with_children,R0046,group,active,NA,not_applicable,retain_or_migrate
+R0046,frontend-ux,密钥只写不读与审批硬约束（设计期前端硬要求）,active,U,split_child,R0046-01,rule,active,U,unknown,retain_or_migrate
+R0046,frontend-ux,密钥只写不读与审批硬约束（设计期前端硬要求）,active,U,split_child,R0046-02,rule,active,U,unknown,retain_or_migrate
+R0046,frontend-ux,密钥只写不读与审批硬约束（设计期前端硬要求）,active,U,split_child,R0046-03,rule,active,U,unknown,retain_or_migrate
+R0046,frontend-ux,密钥只写不读与审批硬约束（设计期前端硬要求）,active,U,split_child,R0046-04,rule,active,E1,partial,retain_or_migrate
+R0046,frontend-ux,密钥只写不读与审批硬约束（设计期前端硬要求）,active,U,split_child,R0046-05,rule,active,E1,partial,retain_or_migrate
+R0046,frontend-ux,密钥只写不读与审批硬约束（设计期前端硬要求）,active,U,split_child,R0046-06,rule,active,E1,partial,retain_or_migrate
+R0046,frontend-ux,密钥只写不读与审批硬约束（设计期前端硬要求）,active,U,split_child,R0046-07,rule,active,U,unknown,retain_or_migrate
+R0046,frontend-ux,密钥只写不读与审批硬约束（设计期前端硬要求）,active,U,split_child,R0046-08,rule,active,E1,partial,retain_or_migrate
 R0047,historical-collab,_AGENT-COMMON：独立worktree/不push main,superseded,J,unchanged_id_semantic_review,R0047,rule,superseded,NA,not_applicable,archive_historical_rule_trace
 R0048,historical-collab,_AGENT-COMMON：TDD与小步提交格式,superseded,J,unchanged_id_semantic_review,R0048,rule,superseded,NA,not_applicable,archive_historical_rule_trace
 R0049,historical-collab,_AGENT-COMMON：硬约束沿用与交付短报,superseded,J,unchanged_id_semantic_review,R0049,rule,superseded,NA,not_applicable,archive_historical_rule_trace

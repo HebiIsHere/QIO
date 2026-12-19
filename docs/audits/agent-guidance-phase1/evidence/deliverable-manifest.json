@@ -1,15 +1,15 @@
 {
   "schema": "qio-audit-deliverable-manifest-r1r5-v3",
-  "note": "Only final audit markdown/json/jsonl/csv/py/txt deliverables (excludes _work temp, pycache, secrets). sha256 is over LF-normalized bytes for text deterministic comparison; Windows disk bytes may include CRLF (bytes_disk). Contains no secrets; generated at freeze after E signoff text is written; Lead commit does not change signed content.",
+  "note": "Only final audit markdown/json/jsonl/csv/py/txt deliverables (excludes _work temp, __pycache__, secrets; manifest does not hash itself). sha256 is over LF-normalized bytes for text deterministic comparison; Windows disk bytes may include CRLF (bytes_disk). R1-R5 historical delivery frozen by commit 3371b2a2; this manifest refreshed after S1-S4 audit-only closeout. It is not a new independent signoff.",
   "baseline": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
   "review_start_commit": "bc26e017d5438689d89f1f99f6cfec21906e870b",
   "scope_check": "root is review worktree; only docs/audits/agent-guidance-phase1 files in list/committed",
   "files": [
     {
       "path": "baseline/baseline.json",
-      "bytes_disk": 11064,
-      "bytes_lf_normalized": 11064,
-      "sha256_lf_normalized": "b091b5f1184ffa685bb0752fcb269a01616edd6156b54fe83579e71add067b6f",
+      "bytes_disk": 11109,
+      "bytes_lf_normalized": 11109,
+      "sha256_lf_normalized": "3986b19418d6790773f309c817d4c20adf4abec9860ca79f6847f33e3a6153e6",
       "line_endings": "LF"
     },
     {
@@ -28,9 +28,9 @@
     },
     {
       "path": "baseline/rules-index.csv",
-      "bytes_disk": 15982,
-      "bytes_lf_normalized": 15982,
-      "sha256_lf_normalized": "29eaffd86e23a947dbd4cfa7049fe5e876eab9b1d483652612b823599a9c3f79",
+      "bytes_disk": 17226,
+      "bytes_lf_normalized": 17226,
+      "sha256_lf_normalized": "1066e2930099d1c075e5ee588037c57f077bbe6b2c287241d53da4738876e669",
       "line_endings": "LF"
     },
     {
@@ -56,9 +56,9 @@
     },
     {
       "path": "evidence/enforcement-summary.json",
-      "bytes_disk": 5973,
-      "bytes_lf_normalized": 5973,
-      "sha256_lf_normalized": "c4ff9268ff41e3fbec72929912ce656286644caac478e408994b16b19634dc48",
+      "bytes_disk": 6197,
+      "bytes_lf_normalized": 6197,
+      "sha256_lf_normalized": "b6d3580db2e3e9fb23478d24f7bb8245e03c58f37af6c63c93d156b3f1cdd31d",
       "line_endings": "LF"
     },
     {
@@ -98,9 +98,9 @@
     },
     {
       "path": "evidence/resource-usage.md",
-      "bytes_disk": 5055,
-      "bytes_lf_normalized": 5055,
-      "sha256_lf_normalized": "62ca22c02d150a884c6288f1d8c824c5a34bcec4e61f655ad1bae3b0560241d3",
+      "bytes_disk": 8307,
+      "bytes_lf_normalized": 8307,
+      "sha256_lf_normalized": "8d50aabcd983fb00f68cada899bf406771385749ccdba0feb820c57479317b71",
       "line_endings": "LF"
     },
     {
@@ -112,17 +112,17 @@
     },
     {
       "path": "evidence/supplementary-verification.json",
-      "bytes_disk": 7141,
-      "bytes_lf_normalized": 7141,
-      "sha256_lf_normalized": "19669a1e4bbe884e5a21c393e2750e0fb45fbf04517ce0c1dc7dedfe92b9d4e8",
-      "line_endings": "LF"
+      "bytes_disk": 26927,
+      "bytes_lf_normalized": 26163,
+      "sha256_lf_normalized": "39daf563c2bea3f0768b369c259d02b382b6f29035f4f8010b6a7f0217b599f0",
+      "line_endings": "CRLF"
     },
     {
       "path": "evidence/targeted-verification.md",
-      "bytes_disk": 4917,
-      "bytes_lf_normalized": 4917,
-      "sha256_lf_normalized": "60e50b115fdbf837846f25eddb61afb14f94b9e1056d229fdb15e2e1fcf34b8f",
-      "line_endings": "LF"
+      "bytes_disk": 11470,
+      "bytes_lf_normalized": 11427,
+      "sha256_lf_normalized": "f861716ddd5bf7e0c9976e9de79f0dfb50b5db682ffc25b00ff355387621e3d9",
+      "line_endings": "CRLF"
     },
     {
       "path": "evidence/token-estimates.json",
@@ -154,9 +154,9 @@
     },
     {
       "path": "findings/automation-coverage.md",
-      "bytes_disk": 7337,
-      "bytes_lf_normalized": 7337,
-      "sha256_lf_normalized": "ba49fb13cf04776e934b08352f362560aa1a95ed40557701ff6f77c2ada2021c",
+      "bytes_disk": 8540,
+      "bytes_lf_normalized": 8540,
+      "sha256_lf_normalized": "d4ecb13a55bc7dbedb9b113dc6f37f10684c828f21ca3ec6574262c8be7ff7d8",
       "line_endings": "LF"
     },
     {
@@ -168,16 +168,16 @@
     },
     {
       "path": "findings/document-code-conflicts.md",
-      "bytes_disk": 6586,
-      "bytes_lf_normalized": 6586,
-      "sha256_lf_normalized": "00f30438c28167803500c9f6f43942d257862175c673f68f146bc7bcb96f1228",
+      "bytes_disk": 6915,
+      "bytes_lf_normalized": 6915,
+      "sha256_lf_normalized": "beb3658935bc6c0cd4a8cc4e3caa2326061f5b113922a3a768a2cf5da0bf68f3",
       "line_endings": "LF"
     },
     {
       "path": "findings/document-structure.md",
-      "bytes_disk": 5065,
-      "bytes_lf_normalized": 5065,
-      "sha256_lf_normalized": "5e879f98458b0d8a65632f854b5378e89916adbf40dbd77fa73e8e8cdd932824",
+      "bytes_disk": 5712,
+      "bytes_lf_normalized": 5712,
+      "sha256_lf_normalized": "043adea3de5a50c5c8e30e63b77b02f9cf14a78bab40baef459d1bb85c3acf23",
       "line_endings": "LF"
     },
     {
@@ -189,9 +189,9 @@
     },
     {
       "path": "implementation-roadmap.md",
-      "bytes_disk": 6347,
-      "bytes_lf_normalized": 6347,
-      "sha256_lf_normalized": "891422d3afa95b2ac7c64913b2150415915e2accc6b2cb2f6561c225c971a017",
+      "bytes_disk": 6790,
+      "bytes_lf_normalized": 6790,
+      "sha256_lf_normalized": "6610ca8e9b842bda7839051016ea8affcf8986501c3002ff66d0fa36f1a4e71d",
       "line_endings": "LF"
     },
     {
@@ -210,72 +210,72 @@
     },
     {
       "path": "inventory/documents.csv",
-      "bytes_disk": 178448,
-      "bytes_lf_normalized": 178448,
-      "sha256_lf_normalized": "6567b317b34c65dee79af67703f044baabd3b9382cef9206edca96f92ae1e12a",
+      "bytes_disk": 413195,
+      "bytes_lf_normalized": 413195,
+      "sha256_lf_normalized": "3b98e04960f63ebcee38ecef6c8795bf8da3805f09c815fedd19fb00d9e23516",
       "line_endings": "LF"
     },
     {
       "path": "inventory/enforcement-matrix.csv",
-      "bytes_disk": 97576,
-      "bytes_lf_normalized": 97576,
-      "sha256_lf_normalized": "970cee3e2d5fbfc032e4858f70307e5aa483fdb177f6e565c60c0e85bf2fdd8d",
+      "bytes_disk": 124044,
+      "bytes_lf_normalized": 124044,
+      "sha256_lf_normalized": "3a4fbf58ff926caafc20f9eda40da64fb906efe293e5dd496b0b1e36674b1921",
       "line_endings": "LF"
     },
     {
       "path": "inventory/file-coverage.csv",
-      "bytes_disk": 1567806,
-      "bytes_lf_normalized": 1567806,
-      "sha256_lf_normalized": "d25d9d6ac7bc4dc1c3f5dfc9439039344368a8cb1dac79d821b19014152f05c8",
+      "bytes_disk": 1726236,
+      "bytes_lf_normalized": 1726236,
+      "sha256_lf_normalized": "47786738e3484840c968e3eb6040eddc3142491b97e1386d7be2e21443d946ad",
       "line_endings": "LF"
     },
     {
       "path": "inventory/rule-lineage.csv",
-      "bytes_disk": 25497,
-      "bytes_lf_normalized": 25497,
-      "sha256_lf_normalized": "ce9fc8b48cd73798fd873dd9ce0259e845f49fc4890ccc2429dd410f9c34baa3",
+      "bytes_disk": 30784,
+      "bytes_lf_normalized": 30784,
+      "sha256_lf_normalized": "d3559aac0b744d4f72f15673d6d52e62f29059eb281990edf62f4dc01166dc97",
       "line_endings": "LF"
     },
     {
       "path": "inventory/rules-summary.json",
-      "bytes_disk": 3348,
-      "bytes_lf_normalized": 3348,
-      "sha256_lf_normalized": "31e348433fb06ad6f9b1ce3fc9989056434dcc2658c8f14c4fd9e9c347c8c94a",
+      "bytes_disk": 5352,
+      "bytes_lf_normalized": 5352,
+      "sha256_lf_normalized": "521be6d3d8ff7d3b76f6f71eaa7c350840194ff1d7c21fdba7f17ffca26334a3",
       "line_endings": "LF"
     },
     {
       "path": "inventory/rules.csv",
-      "bytes_disk": 285296,
-      "bytes_lf_normalized": 285296,
-      "sha256_lf_normalized": "035ff3343ab351d2fc97d78cd1dd683abdf352e2195194677893355d14e16a7e",
+      "bytes_disk": 349787,
+      "bytes_lf_normalized": 349787,
+      "sha256_lf_normalized": "27bf6d9a0d565da540c2281edab98711f4af20bbd87bcb4fd0dfc641193e1298",
       "line_endings": "LF"
     },
     {
       "path": "inventory/rules.jsonl",
-      "bytes_disk": 583986,
-      "bytes_lf_normalized": 583986,
-      "sha256_lf_normalized": "b41e247c781ed301ac3215bd874cf8cbaf47f5edc41eeed9babfd144d795cac2",
+      "bytes_disk": 673787,
+      "bytes_lf_normalized": 673787,
+      "sha256_lf_normalized": "198f0bcc02803dcef625e42f9a57e5f6c22142c146b174ba441db5074b324757",
       "line_endings": "LF"
     },
     {
       "path": "README.md",
-      "bytes_disk": 7462,
-      "bytes_lf_normalized": 7462,
-      "sha256_lf_normalized": "50237249b229f50a1a18cc5aff40a602c37117da8c79b55e3cc266c57c86c44b",
+      "bytes_disk": 8723,
+      "bytes_lf_normalized": 8723,
+      "sha256_lf_normalized": "8e2dac9cf0aa687a515235c8af5ead4275e04bfd82c30ae5e4824badb845388b",
       "line_endings": "LF"
     },
     {
       "path": "REPORT.md",
-      "bytes_disk": 11997,
-      "bytes_lf_normalized": 11997,
-      "sha256_lf_normalized": "3c30b7d94d682d23023e03489084ef49daffdd6538ac674698da4df77855a75d",
+      "bytes_disk": 13785,
+      "bytes_lf_normalized": 13785,
+      "sha256_lf_normalized": "f8fec116478ecce1a9315685bb23cc983b76a18d906a148a5308a99efd386001",
       "line_endings": "LF"
     },
     {
       "path": "review/independent-review.md",
-      "bytes_disk": 49029,
-      "bytes_lf_normalized": 49029,
-      "sha256_lf_normalized": "5f73e0e3a47bb6e01cacec0846e21d78ed5d7c7094e216ce5ccf6c63ed854bd5",
+      "bytes_disk": 57878,
+      "bytes_lf_normalized": 57878,
+      "sha256_lf_normalized": "1b56fe7a6a9c9ed9fe811b8d03272d534088ff7d314f14dc8683b919ad50e5c1",
       "line_endings": "LF"
     },
     {
@@ -308,9 +308,9 @@
     },
     {
       "path": "scripts/consistency_audit.py",
-      "bytes_disk": 12826,
-      "bytes_lf_normalized": 12826,
-      "sha256_lf_normalized": "3fdcea54bccd7ee7bd7d389cc0eb9567f8ba486468b670007d96ddb1c01d0975",
+      "bytes_disk": 28439,
+      "bytes_lf_normalized": 28439,
+      "sha256_lf_normalized": "1869c70c7fc62ddfd558cc272603bc84b89fa5f8304ad0ccce834faf3ea031e1",
       "line_endings": "LF"
     },
     {
@@ -399,16 +399,16 @@
     },
     {
       "path": "scripts/r15_generate.py",
-      "bytes_disk": 18413,
-      "bytes_lf_normalized": 18413,
-      "sha256_lf_normalized": "9995682701624eb6d1a50177056649f8e333d96fb7fce410fb42e8c141d8c89b",
+      "bytes_disk": 23138,
+      "bytes_lf_normalized": 23138,
+      "sha256_lf_normalized": "6d6300d6f6e1cdc35557954b61ddd7d98f84b71b1299ef328dd950be993b4f51",
       "line_endings": "LF"
     },
     {
       "path": "scripts/r15_validate.py",
-      "bytes_disk": 5960,
-      "bytes_lf_normalized": 5960,
-      "sha256_lf_normalized": "f332e358d3bda254ee5dd8868b87acba1f6a1231ef3e9f6b38ba24029f9387d1",
+      "bytes_disk": 9395,
+      "bytes_lf_normalized": 9395,
+      "sha256_lf_normalized": "261b3f70c2711b188aa61c4dd8c251372db59f4d3c3f8dbf79a2f7419c344130",
       "line_endings": "LF"
     },
     {
@@ -420,10 +420,10 @@
     },
     {
       "path": "scripts/rules_revision_seed.json",
-      "bytes_disk": 637897,
-      "bytes_lf_normalized": 637897,
-      "sha256_lf_normalized": "bf4df34582afc0588368632f06c0cdc19c89059d86b06721704e095232c624f7",
-      "line_endings": "LF"
+      "bytes_disk": 746512,
+      "bytes_lf_normalized": 734772,
+      "sha256_lf_normalized": "1f4d77b6716fb91ef19a22d7b96ab6800ee6d73eafa7a7528f2c7a1c8756879d",
+      "line_endings": "CRLF"
     },
     {
       "path": "scripts/status_structure_check.py",
@@ -446,5 +446,12 @@
       "sha256_lf_normalized": "20e54181b47168b3cdcc81f1e91595d4a58146ae5529bc12fcb3d055f32c2ac1",
       "line_endings": "LF"
     }
-  ]
+  ],
+  "s1_s4_closeout": {
+    "evidence_commit_before": "3371b2a22f8a7cd4d5bcac01344210f6a803028a",
+    "historical_review": "review/independent-review.md prior E2 appended review retained as private local record; not a new S1-S4 signoff",
+    "canonical_baseline": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+    "checks": "run_low records + evidence/supplementary-verification.json + evidence/targeted-verification.md",
+    "manifest_file_count_excluding_itself": 63
+  }
 }

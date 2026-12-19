@@ -181,3 +181,36 @@
 
 - F首轮意见后，F在Lead提交前的工作树快照做过一轮只读复审：确认最终规则等级、矩阵 join、C6分离和主要清理；其追加节因编辑锚点未命中未写入，随后F以上述复审结论回传并要求保留“未终签”。上节②中“F最终签核与提交后复核未完成”是事实，`REPORT.md`在提交后的复读修正中同步。
 - 复审中残留的文案与披露小项已由Lead在后续提交处理（本文件§7），F没有独立复读这次提交，故独立验收状态是**完成首轮发现与部分修后交叉复核，最终签核未完成**，不能报告为全绿。完成审查交付不等于F复签。
+
+---
+
+# Agent E2 — 提交后只读复核（最终提交 `3371b2a22f8a7cd4d5bcac01344210f6a803028a`）
+
+> 复核时间：2026-12-19 22:19:25 +08:00（Asia/Shanghai）。**状态：已对 Lead 的最终提交只读复核，通过；提交内容与本人签审的候选一致，无未经审的实质变化，无 _work 入库。** 本段仅在本机签署后追加，尚未纳入该提交；提交本身携带的是上段已签版本（SHA-256 5f73e0e3…）。本段不授权改业务文件/CI，不改签审语义，不把静态复核写成全量测试或CI通过。
+
+## E2-P1. 提交身份与范围（实际只读 git 输出）
+
+- `git rev-parse HEAD` → `3371b2a22f8a7cd4d5bcac01344210f6a803028a`；提交者/作者 `QIO D <agent-d@qio.local>`，author/committer 日期 `2026-12-19T22:14:21+08:00`；subject `docs(audit): 补齐第一阶段规则审查并修正 R1-R5 分类与验收问题 [skip ci]`。`git rev-list --parents -n 1 HEAD` 为 `3371b2a2… bc26e017…`（单一父），`--merges bc26e017..3371b2a2` 无输出，非 merge。`git branch --show-current` 为 `audit/qio-agent-guidance-phase1`，该本地分支尖为最终 SHA；本地 main 仍 `8cd1dd7f…` 未动。
+- `git diff-tree --no-commit-id --name-status -r bc26e017… 3371b2a2…`：**29 项，M21 / A8，全部在 `docs/audits/agent-guidance-phase1/`**；所有变更路径逐项核对无 audit 前缀之外项、无 `_work/`／`__pycache__`／`.pyc`／密钥路径。新增 8 项为 phase1v1-manifest.json、contract-screening.jsonl、supplementary-verification.json、rule-lineage.csv、r15_definitions.json/r15_generate.py/r15_validate.py/rules_revision_seed.json；修改 21 项均为正式审计材料（不含暂存误加残留）。`git diff --check bc26e017..3371b2a2` exit0。
+- 最终提交树总 **6079 文件路径**（冻结基线 6015＋本审交付 64）。用 `git ls-tree -r -z --name-only 3371b2a2` 得审计目录内恰好 64 项：63 个 manifest 列出的交付 + manifest 自身；与 `evidence/deliverable-manifest.json`（提交内）精确集合对账一致。全树无 `_work/` 路径。此前 `git add` 曾误纳草稿后清除的记录只能作为Lead过程说明；**最终树/最终门结果不含 _work，这一点由实际树和diff独立证实**，不评述未保存的暂存历史。
+- `git status --porcelain=v1 --untracked-files=no` 空、`git diff --cached --name-only` 空；`git rev-parse HEAD` 仍最终 SHA。现在我追加本段后预计唯一 tracked 工作树差异是 `review/independent-review.md` 的本段（提交之后本地记录），不属提交内容；Lead后续只推送既有最终commit，推送内容仍是不含本段的已签版本。未提交、未推送、未改任何业务/CI/规范文件。
+
+## E2-P2. 提交字节、LF/CRLF 的精确对账
+
+- 提交前已核磁盘 63 件原字节的 SHA-256 与 `_work/agent-e2/signed-candidate-hashes.txt` 逐项一致（本复核重新读当前磁盘，mismatch=0）；提交的 `review/independent-review.md` blob 原字节 **49,029 B、SHA-256 `5f73e0e3a47bb6e01cacec0846e21d78ed5d7c7094e216ce5ccf6c63ed854bd5`**，等于提交前已签候选、亦等于当时磁盘/现磁盘文件（本段追加前），git blob `ad1dddb73595f0007f1c326b21e7598405142be3`，关闭“Lead提交时改签/改文”疑点。
+- 提交内 manifest 列 **63 项**（列出 review，不列 manifest自身）；与提交前实核清单63之差正是 manifest 自身，其余项集合/出处在提交树全部可读。逐项从 `git show 3371b2a2:<path>` 取提交字节，与 manifest `bytes_lf_normalized`/`sha256_lf_normalized` 对账，**63/63 全匹配**；与当前磁盘 `bytes_disk` 和工作树原字节哈希对账一致。manifest 在提交中的原字节 SHA-256 为 `ce2aefc6ab8707dc7b66e2d32d7b8a0e6a6855f05a9aefb82a07a233d28fc478`。
+- **CRLF 口径实测（不是未审变更）**：`git check-attr` 显示文本 auto，Git 检出/提交会归一；11 个签前已存在、含 CRLF 的 checkpoint 文件（instruction-manifest.csv、document-reference-summary.json、document-stats.json、lead-docs-injection-v2.json、lead-docs-injection.json、lead-focus-injection.json、lead-migration-injection.json、lead-terminology-injection.json、status-structure.json、token-estimates.json、document-references.csv）提交 blob 以 LF 存储而工作树为 CRLF。逐项核验：LF etc归一后内容/长度/SHA与manifest和当前磁盘原字节的LF归一版完全一致，只有换行结束编码差异；其余 52 个提交前磁盘哈希在提交原字节同值。**不能把11个 CRLF→LF blob 误报为内容变化；不存在除换行编码之外的未审变化。** 本人提交前 `_work` 清单是磁盘原字节 SHA；manifest 的 LF归一 hash 用在 CRLF 文件时数值不同属已说明口径，对账以各自口径一致为准。
+- 关键提交 blob 原字节 SHA-256（`git show 3371b2a2:…` 实算）：rules.jsonl `b41e247c781ed301ac3215bd874cf8cbaf47f5edc41eeed9babfd144d795cac2`；rules.csv `035ff3343ab351d2fc97d78cd1dd683abdf352e2195194677893355d14e16a7e`；rules-summary.json `31e348433fb06ad6f9b1ce3fc9989056434dcc2658c8f14c4fd9e9c347c8c94a`；enforcement-summary.json `c4ff9268ff41e3fbec72929912ce656286644caac478e408994b16b19634dc48`；`scripts/consistency_audit.py` `3fdcea54bccd7ee7bd7d389cc0eb9567f8ba486468b670007d96ddb1c01d0975`；`r15_generate.py` `9995682701624eb6d1a50177056649f8e333d96fb7fce410fb42e8c141d8c89b`；`r15_definitions.json` `8aa3ddead04bcf613237c29ba04323869086c116ce6b4d2b400542c65a5c62e6`；`rules_revision_seed.json` `bf4df34582afc0588368632f06c0cdc19c89059d86b06721704e095232c624f7`；supplementary `19669a1e4bbe884e5a21c393e2750e0fb45fbf04517ce0c1dc7dedfe92b9d4e8`；targeted `60e50b115fdbf837846f25eddb61afb14f94b9e1056d229fdb15e2e1fcf34b8f`。README在提交中的 blob 原字节与签前磁盘 `50237249…c44b`一致、REPORT `3c30b7d9…a75d`一致，本身不含未审改动。
+- **与签后非实质整理衔接**：提交中的 `scripts/consistency_audit.py` 即提交前我复核的最终格式清理版 `3fdcea54…`（非早期 `b438…`）；已签文本在提交前实跑了最终脚本的一致性检查/生成漂移检查/自检，结果继续为 PASS/CHECK PASS/10合成REJECT。签文及本段均不伪称对未保存的旧完整脚本做过E2双AST比较；限制与接受理由见 `_work/agent-e2/precommit-addendum.md`。提交树中不存在签审后新脚本替代、数据/报告再次变化或未审新文件。
+
+## E2-P3. 推送前观测与不能由我证明的事
+
+- 在本次复核实际只读：`git ls-remote --heads origin audit/qio-agent-guidance-phase1` 仍返回 `bc26e017d5438689d89f1f99f6cfec21906e870b`（旧起始SHA，不是最终）；`gh run list --branch audit/qio-agent-guidance-phase1 --limit 5 --json databaseId,headSha,status,conclusion,name,event` 返回 `[]`，退出0。这是“推送动作尚未发生／此branch当时无可见运行”的快照证据，不是永久保证；推送/远端/CI运行台账的最终确认由Lead后续执行并汇报，我未push。
+- 读取最终提交内 `.github/workflows/ci.yml` 第3–20行：`on.push.branches: ["**","!fix/pm-*","!verify/pm-*"]`，`pull_request:`触发器亦列出；审查分支 `audit/qio-agent-guidance-phase1` 不在排除列表。提交subject末尾 `[skip ci]`，而工作流原文注释说明按 `[skip ci]` 跳过策略、并保留普通分支/集成分支门禁。**我只核实配置文本和提交信息，未改CI；不宣称已证CI运行、已全部触发或已通过。**若推送后GitHub因提交信息未建运行，那是平台实际台账需Lead回报，不能把本轮静态验收当CI绿灯。
+- 未执行push/fetch commit/pull，仅只读`ls-remote`/`gh run list`。未运行任何产品pytest/Vitest/UI/模型/数据库/全量性能/CI；签署阶段已列的静态限制、E1待实证、E2有限、E3=0、旧规范冲突未消除继续成立。未重新读全逐条业务断言，不因提交完成将其升级。
+
+## E2-P4. 提交后结论
+
+**最终提交只读复核通过**：`3371b2a22f8a7cd4d5bcac01344210f6a803028a` 是 bc26e017 的唯一子提交，范围为29正式审计文件；树中恰有63清单交付+manifest，排除`_work`；签审版review、权威规则/统计、生成器/定义/种子和最后格式清理后的脚本均与提交前候选一致（唯一差异解释是既有文档的 Git LF 存储 vs磁盘CRLF，经LF归一对账全等）。可接受此最终 SHA 作为阶段一交付冻结提交；先前有条件的“同意结束阶段一、允许有条件推进第二阶段”仅依附本段E2-6及未验证限制，不扩及第二阶段实施、CI通过声明或产品全量安全/正确性。**推送后运行台账与远端 SHA 由Lead核，本段不外推。**
+
+**agent-e2（独立验收代理）— 提交后只读复核，2026-12-19 22:19:25 +08:00。**

@@ -184,7 +184,7 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "related_code": "frontend/src/styles/tokens.css",
-   "tests": "",
+   "tests": "frontend/src/styles/tokens.test.ts",
    "conflicts": "",
    "recommended_action": "keep",
    "evidence": "根准则与正式规范 §3；agent-c 实读 design-guards.test.ts 全13个it 不含字体或色值扫描（只存在原生确认框/入口几何等定向断言），故不能据测试文件名称已自动保护。",
@@ -212,12 +212,14 @@
    "parent_rule_id": null,
    "count_as_independent_rule": true,
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "tokens.css三声部变量及tokens.test字面令牌断言存在，design-guards限原生确认/入口几何未含角色全扫描",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "frontend/src/styles/tokens.test.ts",
+   "related_tests": [
+    "frontend/src/styles/tokens.test.ts"
+   ],
    "coverage_limits": "令牌声明不证明标题衬线、正文无衬线、数据等宽正确应用到新组件",
-   "assessment_basis": "旧C实读tokens/design-guards13 it；未运行",
+   "assessment_basis": "旧C实读tokens/design-guards13 it；未运行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "source_document_status": "current",
    "source_recommended_action": "",
    "rule_recommended_action": "retain_or_migrate",
@@ -227,7 +229,12 @@
    ],
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/styles/tokens.css"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0004",
@@ -1522,8 +1529,8 @@
    "enforcement_mechanism": "AGENTS给python -m agent.eval.run命令及eval/基准脚本存在，无自动全runtime/预算/策略修改门",
    "execution_path": "",
    "related_tests": [],
-   "coverage_limits": "eval工具仅部分可运行，没硬连全部改动/性能阈值；未运行不能称基线通过",
-   "assessment_basis": "旧C读ci jobs/AGENTS21/eval脚本范围，本轮未执行",
+   "coverage_limits": "eval工具仅部分可运行，没硬连全部改动/性能阈值；未运行不能称基线通过；S2整理：仅声明评测命令/脚本/基线存在（backend/src/agent/eval/run.py、backend/evals/baseline.json）；无明确测试文件路径，不伪造related_tests，也未运行评测。",
+   "assessment_basis": "旧C读ci jobs/AGENTS21/eval脚本范围，本轮未执行；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "source_document_status": "current",
    "source_recommended_action": "",
    "rule_recommended_action": "retain_or_migrate",
@@ -1533,7 +1540,13 @@
    ],
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/eval/run.py",
+    "backend/evals/baseline.json"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0017",
@@ -2807,7 +2820,7 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "full",
-   "test_state": "inspected_not_run",
+   "test_state": "assertions_inspected_not_run",
    "related_code": "frontend/src/components/interactive/v2/InteractiveConversation.vue",
    "related_tests": [
     "frontend/src/components/interactive/v2/__tests__/InteractiveConversation.test.ts"
@@ -2821,15 +2834,26 @@
    "source_excerpts": [],
    "row_basis": "语义独立约束（生命周期/验证路径可分别成立或失效），保留旧父号；不按标点句号机械拆。",
    "enforcement_mechanism": "InteractiveConversation.vue实际组件及规范验收data-ic-toggle；组件测试文件存在",
-   "execution_path": "",
-   "coverage_limits": "只读规范/组件/测试名，未实读属性唯一性断言或运行，故E1未升E2",
-   "assessment_basis": "Lead读术语§八L201及旧C测试标题，未运行",
+   "execution_path": "frontend/src/components/interactive/v2/__tests__/InteractiveConversation.test.ts::116-137",
+   "coverage_limits": "断言只证装配后默认态的控件存在/唯一/所在容器/DOM属性与aria；不证所有入口或真实浏览器几何；不能证明 Coding Agent 把“消息区把手”口语映射到该控件的语义理解。保护仅属性契合自动化局部，仍E1。",
+   "assessment_basis": "S2 直读冻结基线 InteractiveConversation.test.ts:116-137（唯一 data-ic-toggle、data-ic-resize、面板直接子控件）；未运行。",
    "source_paths": "docs/QIO-Terminology.md",
    "line_start": 199,
    "line_end": 201,
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_reassessment_pending_independent_review",
+   "assertion_evidence": [
+    {
+     "path": "frontend/src/components/interactive/v2/__tests__/InteractiveConversation.test.ts",
+     "line_start": 116,
+     "line_end": 137,
+     "verified_behavior": "默认收起时操作行有唯一 data-ic-toggle 常驻把手；该控件带 data-ic-resize、aria-label=展开对话；把手是会话面板顶边的直接子控件且不在操作行内。定位可证；Coding Agent 能否把用户口语“消息区把手”理解为该控件属语义问题，组件测试不证。",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    }
+   ],
+   "test_state_basis": "static_assertion_read_not_executed"
   },
   {
    "rule_id": "R0028-09",
@@ -2857,9 +2881,9 @@
    "validity": "active",
    "validity_basis": "§八验收例三要求单独验点击与展开后行为；前端InteractiveConversation测试标题线索，未运行。",
    "implementation_status": "code",
-   "enforcement_level": "E1",
+   "enforcement_level": "E2",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "assertions_inspected_not_run",
    "related_code": "frontend/src/components/interactive/v2/InteractiveConversation.vue",
    "related_tests": [
     "frontend/src/components/interactive/v2/__tests__/InteractiveConversation.test.ts"
@@ -2873,15 +2897,26 @@
    "source_excerpts": [],
    "row_basis": "语义独立约束（生命周期/验证路径可分别成立或失效），保留旧父号；不按标点句号机械拆。",
    "enforcement_mechanism": "InteractiveConversation.vue与v2交互测试标题展开/收起用例线索",
-   "execution_path": "",
-   "coverage_limits": "未核断言体/运行，点击展开与收合全路径及重开行为标题不足E2",
-   "assessment_basis": "旧C测试名/Lead规范与实组件；E1",
+   "execution_path": "frontend/src/components/interactive/v2/__tests__/InteractiveConversation.test.ts::139-185",
+   "coverage_limits": "有直接组件交互断言，E2仅 jsdom 挂载的把手点击/输入区 focusin 与展开态收合事件、可见性；不证真实浏览器命中区/视觉可用、快捷开合全路径或 Coding Agent 语义。",
+   "assessment_basis": "S2 直读 InteractiveConversation.test.ts:139-185（点击触发更新/展开事件、DOM状态、流挂载；focusin 展开、再次点击收起）；未运行。",
    "source_paths": "docs/QIO-Terminology.md",
    "line_start": 199,
    "line_end": 201,
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_reassessment_pending_independent_review",
+   "assertion_evidence": [
+    {
+     "path": "frontend/src/components/interactive/v2/__tests__/InteractiveConversation.test.ts",
+     "line_start": 139,
+     "line_end": 185,
+     "verified_behavior": "点击把手 emit update:expanded=[true]、expand 一次且 data-ic-expanded=true、流挂载；输入区 focusin 后同样展开；再次点击同一把手后 data-ic-expanded=false、aria-label 回到展开对话；另展开态再点击 emit update:expanded=[false]/collapse 一次且流仍挂载仅隐藏。",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    }
+   ],
+   "test_state_basis": "static_assertion_read_not_executed"
   },
   {
    "rule_id": "R0028-10",
@@ -2909,9 +2944,9 @@
    "validity": "active",
    "validity_basis": "§八验收例三要求展开后的拖动路径；具体拖拽行为测试/范围待B核实，不继承旧数字。",
    "implementation_status": "code",
-   "enforcement_level": "E1",
+   "enforcement_level": "E2",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "assertions_inspected_not_run",
    "related_code": "frontend/src/components/interactive/v2/InteractiveConversation.vue; frontend/src/components/interactive/v2/conversationLayout.ts",
    "related_tests": [
     "frontend/src/components/interactive/v2/__tests__/InteractiveConversation.test.ts",
@@ -2926,15 +2961,26 @@
    "source_excerpts": [],
    "row_basis": "语义独立约束（生命周期/验证路径可分别成立或失效），保留旧父号；不按标点句号机械拆。",
    "enforcement_mechanism": "InteractiveConversation/conversationLayout生产及布局测试名，规范展开后拖动改变高度",
-   "execution_path": "",
-   "coverage_limits": "拖拽范围/高度真实绑定/事件是否只UI未读断言/运行，不证有效拖动",
-   "assessment_basis": "旧C只名，Lead实际文件名/规范；无实机",
+   "execution_path": "frontend/src/components/interactive/v2/__tests__/InteractiveConversation.test.ts::273-326",
+   "coverage_limits": "E2仅组件合成指针/键盘对高度事件与样式的保护；不证真实浏览器拖拽可达、布局像素、跨刷新持久或范围外的状态持久边界。先在 :265-271 有初始高度/localStorage 写的静态线索，未逐项运行。",
+   "assessment_basis": "S2 直读 InteractiveConversation.test.ts:273-326（pointer事件驱动 emit/update:height、DOM高度变量、resize-end；取消恢复、键盘夹限）；未运行。",
    "source_paths": "docs/QIO-Terminology.md",
    "line_start": 199,
    "line_end": 201,
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_reassessment_pending_independent_review",
+   "assertion_evidence": [
+    {
+     "path": "frontend/src/components/interactive/v2/__tests__/InteractiveConversation.test.ts",
+     "line_start": 273,
+     "line_end": 326,
+     "verified_behavior": "指针 pointerdown(100,500)+pointermove(100,400) 后 update:height=500 且面板 CSS 变量 --ic-panel-h=500px、resize-end=500；<阈值移动不算拖动；pointercancel/Esc 恢复原高度且不发 resize-end；键盘方向键/Home/End 按口径夹限并在收起态先展开。",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    }
+   ],
+   "test_state_basis": "static_assertion_read_not_executed"
   },
   {
    "rule_id": "R0028-11",
@@ -2962,9 +3008,9 @@
    "validity": "active",
    "validity_basis": "§八验收例三明确点击输入框触发展开是单独路径；组件测试线索未执行。",
    "implementation_status": "code",
-   "enforcement_level": "E1",
+   "enforcement_level": "E2",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "assertions_inspected_not_run",
    "related_code": "frontend/src/components/interactive/v2/InteractiveConversation.vue",
    "related_tests": [
     "frontend/src/components/interactive/v2/__tests__/InteractiveConversation.test.ts"
@@ -2978,15 +3024,26 @@
    "source_excerpts": [],
    "row_basis": "语义独立约束（生命周期/验证路径可分别成立或失效），保留旧父号；不按标点句号机械拆。",
    "enforcement_mechanism": "v2组件/布局测试名及规范点击输入框触发展开既有路径，组件存在",
-   "execution_path": "",
-   "coverage_limits": "只名/规范无完整事件断言已读/运行，不能组件存在即覆盖",
-   "assessment_basis": "Lead读规范§八及旧C名单，未运行",
+   "execution_path": "frontend/src/components/interactive/v2/__tests__/InteractiveConversation.test.ts::166-175",
+   "coverage_limits": "E2仅输入区 focusin 到展开的组件行为及与把手共存；点击/拖动的独立断言不推为同测全链；不证真实输入焦点迁移、读屏或所有入口，语义识别仍需判断。",
+   "assessment_basis": "S2 直读 InteractiveConversation.test.ts:166-175（focusin→nextTick→data-ic-expanded=true 及把手再次收起）；未运行。",
    "source_paths": "docs/QIO-Terminology.md",
    "line_start": 199,
    "line_end": 201,
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_reassessment_pending_independent_review",
+   "assertion_evidence": [
+    {
+     "path": "frontend/src/components/interactive/v2/__tests__/InteractiveConversation.test.ts",
+     "line_start": 166,
+     "line_end": 175,
+     "verified_behavior": "对 .ic-composer trigger(focusin) 并 nextTick 后 data-ic-expanded=true；随后同一把手点击后 data-ic-expanded=false、aria-label=展开对话。",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    }
+   ],
+   "test_state_basis": "static_assertion_read_not_executed"
   },
   {
    "rule_id": "R0029",
@@ -3329,7 +3386,7 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "related_code": "",
-   "tests": "",
+   "tests": "frontend/src/styles/tokens.test.ts;frontend/src/utils/__tests__/theme.test.ts",
    "conflicts": "",
    "recommended_action": "keep",
    "evidence": "双主题设计要求；contrast.mjs 在该规范中作为测量入口被记录，但本次未运行或验证其接入度。",
@@ -3351,12 +3408,15 @@
    "parent_rule_id": null,
    "count_as_independent_rule": true,
    "automation_feasibility": "partial",
-   "test_state": "exists_not_run_by_c",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "tokens双主题变量/tokens.test主题覆盖及theme.test存在，规范手动/跟随系统",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "frontend/src/styles/tokens.test.ts; frontend/src/utils/__tests__/theme.test.ts",
+   "related_tests": [
+    "frontend/src/styles/tokens.test.ts",
+    "frontend/src/utils/__tests__/theme.test.ts"
+   ],
    "coverage_limits": "未核实际切换/系统监听的完整路径/视觉，未运行，令牌存在非功能保证",
-   "assessment_basis": "旧C tokens/token tests+Lead实际theme测试名，相关机制未充分证明",
+   "assessment_basis": "旧C tokens/token tests+Lead实际theme测试名，相关机制未充分证明；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "source_document_status": "current",
    "source_recommended_action": "",
    "rule_recommended_action": "retain_or_migrate",
@@ -3366,7 +3426,10 @@
    ],
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0033",
@@ -3391,7 +3454,7 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "related_code": "frontend/src/styles/scroll.css; frontend/src/composables/useQioScrollbars.ts",
-   "tests": "",
+   "tests": "frontend/src/styles/scroll.test.ts;frontend/src/composables/__tests__/qioScrollbars.test.ts",
    "conflicts": "",
    "recommended_action": "keep",
    "evidence": "规范自称滚动与内容宽度唯一权威并明示取代旧写法；frontend-design §12摘录六条。未运行界面，保护待C核。",
@@ -3419,12 +3482,15 @@
    "parent_rule_id": null,
    "count_as_independent_rule": true,
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "scroll-policy/scroll.test等滚动规则测试名及实际滚动实现/规范§15",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "frontend/src/styles/scroll.test.ts; frontend/src/composables/__tests__/qioScrollbars.test.ts",
+   "related_tests": [
+    "frontend/src/styles/scroll.test.ts",
+    "frontend/src/composables/__tests__/qioScrollbars.test.ts"
+   ],
    "coverage_limits": "未读全部单向滚动断言/未运行；CSS声明不证所有旧套滚动移除",
-   "assessment_basis": "旧C部分滚动/token线索，Lead实际文件名，E1",
+   "assessment_basis": "旧C部分滚动/token线索，Lead实际文件名，E1；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "source_document_status": "current",
    "source_recommended_action": "",
    "rule_recommended_action": "retain_or_migrate",
@@ -3434,7 +3500,13 @@
    ],
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/styles/scroll.css",
+    "frontend/src/composables/useQioScrollbars.ts"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0034",
@@ -3459,7 +3531,7 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "related_code": "",
-   "tests": "",
+   "tests": "frontend/src/components/__tests__/gs-qio-chat-scroll-fit.test.ts;frontend/src/components/__tests__/gs-scroll-policy.test.ts",
    "conflicts": "",
    "recommended_action": "keep",
    "evidence": "正式规范 §15.2；通知/过程/附件自然展开折叠入口。",
@@ -3487,12 +3559,15 @@
    "parent_rule_id": null,
    "count_as_independent_rule": true,
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "聊天滚动fit/scroll-policy测试名与实际消息滚动组件、对话布局规范",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "frontend/src/components/__tests__/gs-qio-chat-scroll-fit.test.ts; frontend/src/components/__tests__/gs-scroll-policy.test.ts",
+   "related_tests": [
+    "frontend/src/components/__tests__/gs-qio-chat-scroll-fit.test.ts",
+    "frontend/src/components/__tests__/gs-scroll-policy.test.ts"
+   ],
    "coverage_limits": "唯一主要纵滚及代码块等各层仅测试名，需断言与无视觉实测",
-   "assessment_basis": "Lead读正式规范/实际测试名+旧C局部未详核",
+   "assessment_basis": "Lead读正式规范/实际测试名+旧C局部未详核；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "source_document_status": "current",
    "source_recommended_action": "",
    "rule_recommended_action": "retain_or_migrate",
@@ -3502,7 +3577,10 @@
    ],
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0035",
@@ -3527,7 +3605,7 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "related_code": "",
-   "tests": "",
+   "tests": "frontend/src/components/interactive/__tests__/scroll-horizontal-fit.test.ts;frontend/src/components/__tests__/gs-qio-chat-scroll-fit.test.ts",
    "conflicts": "",
    "recommended_action": "keep",
    "evidence": "规范§15.3逐字取代旧约定；实测边界[data-qio-fit] clip仅供边界保护，判据scrollWidth≤clientWidth+1；仅离开对话正文的独立材料阅读可保留必要水平浏览。",
@@ -3555,12 +3633,15 @@
    "parent_rule_id": null,
    "count_as_independent_rule": true,
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "scroll-horizontal-fit/表格重排及聊天滚动测试名，规范§15不能横滚",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "frontend/src/components/interactive/__tests__/scroll-horizontal-fit.test.ts; frontend/src/components/__tests__/gs-qio-chat-scroll-fit.test.ts",
+   "related_tests": [
+    "frontend/src/components/interactive/__tests__/scroll-horizontal-fit.test.ts",
+    "frontend/src/components/__tests__/gs-qio-chat-scroll-fit.test.ts"
+   ],
    "coverage_limits": "无全每层/异常表断言已读或运行，不能从名证新组件全部严格无横滚",
-   "assessment_basis": "Lead文件名/规范+旧C局部",
+   "assessment_basis": "Lead文件名/规范+旧C局部；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "source_document_status": "current",
    "source_recommended_action": "",
    "rule_recommended_action": "retain_or_migrate",
@@ -3570,7 +3651,10 @@
    ],
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0036",
@@ -3595,7 +3679,7 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "related_code": "",
-   "tests": "",
+   "tests": "frontend/src/utils/__tests__/qioTable.test.ts",
    "conflicts": "",
    "recommended_action": "keep",
    "evidence": "规范§15.4（记录模式每列88px进入/112px退回有滞回；普通/互动共用MarkdownContent.vue+useQioTables.ts），未运行UI测试。",
@@ -3623,12 +3707,14 @@
    "parent_rule_id": null,
    "count_as_independent_rule": true,
    "automation_feasibility": "partial",
-   "test_state": "exists_not_run_by_c",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "qioTable工具与重排相关测试名，正式规范§15真实表头重排",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "frontend/src/utils/__tests__/qioTable.test.ts",
+   "related_tests": [
+    "frontend/src/utils/__tests__/qioTable.test.ts"
+   ],
    "coverage_limits": "具体表格适配/复杂表头/窄宽只测试名，未读断言/运行不证全覆盖",
-   "assessment_basis": "旧C规则/名，Lead规范，无运行",
+   "assessment_basis": "旧C规则/名，Lead规范，无运行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "source_document_status": "current",
    "source_recommended_action": "",
    "rule_recommended_action": "retain_or_migrate",
@@ -3638,7 +3724,10 @@
    ],
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0037",
@@ -3658,7 +3747,7 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "related_code": "",
-   "tests": "",
+   "tests": "frontend/src/utils/__tests__/qioTable.test.ts",
    "conflicts": "",
    "recommended_action": "keep",
    "evidence": "§15.5边界条款。",
@@ -3680,12 +3769,14 @@
    "parent_rule_id": null,
    "count_as_independent_rule": true,
    "automation_feasibility": "partial",
-   "test_state": "exists_not_run_by_c",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "重排仅显示不改语义正式要求与表格适配测试名，前端工具存在",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "frontend/src/utils/__tests__/qioTable.test.ts",
+   "related_tests": [
+    "frontend/src/utils/__tests__/qioTable.test.ts"
+   ],
    "coverage_limits": "未读断言/运行；长表/合并/溢出/回写边界需真实判断，非组件名",
-   "assessment_basis": "旧C标题级，未进全面表格测试",
+   "assessment_basis": "旧C标题级，未进全面表格测试；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "source_document_status": "current",
    "source_recommended_action": "",
    "rule_recommended_action": "retain_or_migrate",
@@ -3695,7 +3786,10 @@
    ],
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0038",
@@ -3862,7 +3956,7 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "related_code": "",
-   "tests": "",
+   "tests": "frontend/src/components/planet/__tests__/PlanetOrb.test.ts;frontend/src/planet/__tests__/planetShader.test.ts",
    "conflicts": "",
    "recommended_action": "keep",
    "evidence": "文档明示修改（入口真3D、S2.6探针守透明清屏）；与根AGENTS L6透明球共享结构但此处是已更新的实现约定。未核验探针执行。",
@@ -3884,12 +3978,15 @@
    "parent_rule_id": null,
    "count_as_independent_rule": true,
    "automation_feasibility": "judgment",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "PlanetOrb/planetShader及测试名存在，规范真3D透明底",
-   "execution_path": "",
-   "related_tests": [],
-   "coverage_limits": "未读断言/运行GPU视觉，透明3D是实际外观不由路径证",
-   "assessment_basis": "旧C未专项，Lead测试名线索，不冒实测",
+   "execution_path": "frontend/src/components/planet/__tests__/PlanetOrb.test.ts; frontend/src/planet/__tests__/planetShader.test.ts",
+   "related_tests": [
+    "frontend/src/components/planet/__tests__/PlanetOrb.test.ts",
+    "frontend/src/planet/__tests__/planetShader.test.ts"
+   ],
+   "coverage_limits": "未读断言/运行GPU视觉，透明3D是实际外观不由路径证；S2整理：仅测试名线索（PlanetOrb/planetShader）与规范外观要求，未读到具路径的对应断言，未运行；视觉/GPU透明3D非路径可证。",
+   "assessment_basis": "旧C未专项，Lead测试名线索，不冒实测；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "source_document_status": "current",
    "source_recommended_action": "",
    "rule_recommended_action": "retain_or_migrate",
@@ -3899,7 +3996,10 @@
    ],
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0041",
@@ -3997,7 +4097,7 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "related_code": "",
-   "tests": "",
+   "tests": "frontend/src/design-guards.test.ts",
    "conflicts": "",
    "recommended_action": "keep",
    "evidence": "agent-c 实读 frontend/src/design-guards.test.ts 全13个it：it#1 L36-39 扫 window.confirm/alert/prompt，it#2 L41-47 检查QIO ui/QConfirm.vue；仅文本扫描不等于真实行为全覆盖；是否在CI/实际通过由C主审。",
@@ -4031,12 +4131,14 @@
    "parent_rule_id": null,
    "count_as_independent_rule": true,
    "automation_feasibility": "partial",
-   "test_state": "exists_not_run_by_c",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "design-guards实际源扫定向原生确认并读所选源/QConfirm，只部分原生形状被查",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "frontend/src/design-guards.test.ts",
+   "related_tests": [
+    "frontend/src/design-guards.test.ts"
+   ],
    "coverage_limits": "非所有浏览器原生调用/动态路径；无全负例运行，样式一致需语义",
-   "assessment_basis": "旧C读design-guards13 it/规范；E1有限，不宣称全禁",
+   "assessment_basis": "旧C读design-guards13 it/规范；E1有限，不宣称全禁；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "source_document_status": "current",
    "source_recommended_action": "",
    "rule_recommended_action": "retain_or_migrate",
@@ -4046,7 +4148,10 @@
    ],
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0043",
@@ -4260,14 +4365,17 @@
    "row_basis": "语义独立约束（生命周期/验证路径可分别成立或失效），保留旧父号；不按标点句号机械拆。",
    "enforcement_mechanism": "UnifiedApprovalModal/ApprovalFacts及审批测试存在；规范按钮层级/高风险Enter不触发/Esc收起",
    "execution_path": "",
-   "coverage_limits": "仅路径/名未读完整键盘/风险分支断言、未运行，视觉层级需审美",
-   "assessment_basis": "Lead实际组件/测试名，旧C未专项，E1",
+   "coverage_limits": "仅路径/名未读完整键盘/风险分支断言、未运行，视觉层级需审美；S2整理：仅组件/审批测试名线索，未定位明确测试文件路径或已读断言，保持E1；视觉层级/风险降级需人工判断。",
+   "assessment_basis": "Lead实际组件/测试名，旧C未专项，E1；S2复核既有字段无明确测试文件路径/断言，保持E1。",
    "source_paths": "docs/superpowers/specs/2026-08-09-qio-frontend-design.md",
    "line_start": 327,
    "line_end": 330,
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0044-03",
@@ -4310,14 +4418,19 @@
    "row_basis": "语义独立约束（生命周期/验证路径可分别成立或失效），保留旧父号；不按标点句号机械拆。",
    "enforcement_mechanism": "unifiedApprovals/NonChatApprovalEntry/审批tests名及规范后台不抢焦点调度",
    "execution_path": "",
-   "coverage_limits": "未读断言/运行输入中/凭据表单/并发事件真实不弹不抢焦点范围缺口",
-   "assessment_basis": "Lead读规范§13.5/实际文件名，旧C未专项，E1",
+   "coverage_limits": "未读断言/运行输入中/凭据表单/并发事件真实不弹不抢焦点范围缺口；S2整理：仅unifiedApprovals/NonChatApprovalEntry/审批测试名线索，未定位明确断言路径，保持E1。",
+   "assessment_basis": "Lead读规范§13.5/实际文件名，旧C未专项，E1；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "source_paths": "docs/superpowers/specs/2026-08-09-qio-frontend-design.md",
    "line_start": 332,
    "line_end": 341,
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/stores/unifiedApprovals.ts"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0044-04",
@@ -4360,14 +4473,19 @@
    "row_basis": "语义独立约束（生命周期/验证路径可分别成立或失效），保留旧父号；不按标点句号机械拆。",
    "enforcement_mechanism": "NonChatApprovalEntry/UnifiedApprovalModal及审批tests名，规范队列非空且未显示入口可见",
    "execution_path": "",
-   "coverage_limits": "未核实际断言覆盖所有队列/浮层共存可见/不重计数/防抢焦，未做视觉，不E2",
-   "assessment_basis": "Lead文件/测试名/规范§13.5；E1",
+   "coverage_limits": "未核实际断言覆盖所有队列/浮层共存可见/不重计数/防抢焦，未做视觉，不E2；S2整理：仅NonChatApprovalEntry/UnifiedApprovalModal/审批测试名线索，未定位明确断言路径，保持E1。",
+   "assessment_basis": "Lead文件/测试名/规范§13.5；E1；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "source_paths": "docs/superpowers/specs/2026-08-09-qio-frontend-design.md",
    "line_start": 332,
    "line_end": 341,
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/stores/unifiedApprovals.ts"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0044-05",
@@ -4410,14 +4528,19 @@
    "row_basis": "语义独立约束（生命周期/验证路径可分别成立或失效），保留旧父号；不按标点句号机械拆。",
    "enforcement_mechanism": "modalArbiter/审批队列/焦点相关tests名及组件存在，规范收起或清空归焦点/草稿不丢",
    "execution_path": "",
-   "coverage_limits": "未核各出口/输入态焦点归还/未提交值保全，可能部分测试未读/未运行",
-   "assessment_basis": "Lead读§13.5/modal路径；E1相关未全证",
+   "coverage_limits": "未核各出口/输入态焦点归还/未提交值保全，可能部分测试未读/未运行；S2整理：仅modalArbiter/审批队列/焦点测试名线索，未定位明确断言路径，保持E1。",
+   "assessment_basis": "Lead读§13.5/modal路径；E1相关未全证；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "source_paths": "docs/superpowers/specs/2026-08-09-qio-frontend-design.md",
    "line_start": 332,
    "line_end": 341,
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/stores/modalArbiter.ts"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0044-06",
@@ -4664,14 +4787,20 @@
    "row_basis": "语义独立约束（生命周期/验证路径可分别成立或失效），保留旧父号；不按标点句号机械拆。",
    "enforcement_mechanism": "Composer/QModal与规范首焦点skip-link/aria/焦点环/陷阱，另有少量design测试",
    "execution_path": "",
-   "coverage_limits": "未读完整键盘顺序/ARIA/读屏/动效一致断言或实机，不保证全无障碍",
-   "assessment_basis": "Lead读§13.4/组件存在，旧C设计仅部分，E1",
+   "coverage_limits": "未读完整键盘顺序/ARIA/读屏/动效一致断言或实机，不保证全无障碍；S2整理：仅Composer/QModal/design测试名与规范键盘焦点，未定位明确断言路径，保持E1。",
+   "assessment_basis": "Lead读§13.4/组件存在，旧C设计仅部分，E1；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "source_paths": "docs/superpowers/specs/2026-08-09-qio-frontend-design.md",
    "line_start": 363,
    "line_end": 367,
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/views/ConversationView.vue",
+    "frontend/src/components/Composer.vue"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0044-11",
@@ -4783,7 +4912,7 @@
   {
    "rule_id": "R0046",
    "category": "frontend-ux",
-   "subject": "密钥只写不读与审批硬约束（设计期前端硬要求）",
+   "subject": "【拆分父记录】密钥只写不读、审批必经、记忆预算与长对话性能（设计期前端硬要求）",
    "requirement": "前端凭据输入可填但永不显示明文/无显示入口；密钥不可参与导出导入；工具创建/凭据授权/高影响知识审批必经，不能绕过；记忆强度为预算控制、长对话须虚拟滚动或等价。",
    "sources": [
     {
@@ -4796,7 +4925,7 @@
    "audience": "仓库开发/编码智能体",
    "validity": "active",
    "implementation_status": "unverified",
-   "enforcement_level": "U",
+   "enforcement_level": "NA",
    "related_code": "",
    "tests": "",
    "conflicts": "",
@@ -4816,16 +4945,16 @@
    "source_paths": "docs/frontend-requirements.md",
    "line_start": 22,
    "line_end": 44,
-   "record_type": "rule",
+   "record_type": "group",
    "parent_rule_id": null,
-   "count_as_independent_rule": true,
-   "automation_feasibility": "unknown",
-   "test_state": "not_assessed",
-   "enforcement_mechanism": "设计期前端密钥只写不读/审批要求；后端凭据store/security存在不等同前端强制，未查前端实际",
+   "count_as_independent_rule": false,
+   "automation_feasibility": "not_applicable",
+   "test_state": "not_applicable",
+   "enforcement_mechanism": "",
    "execution_path": "",
    "related_tests": [],
-   "coverage_limits": "缺前端API响应/内存/网络暴露与读取断言核验；最小验证读序列化响应+消费/store/tests，不碰真Key",
-   "assessment_basis": "旧C U未完成，Lead未扩大证据，保持U不编造PASS",
+   "coverage_limits": "",
+   "assessment_basis": "父记录/拆分分组; 不是独立规则，不作单独保护评分、不重复统计。",
    "source_document_status": "current",
    "source_recommended_action": "",
    "rule_recommended_action": "retain_or_migrate",
@@ -4835,7 +4964,506 @@
    ],
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s1_split_pending_independent_review",
+   "children": [
+    "R0046-01",
+    "R0046-02",
+    "R0046-03",
+    "R0046-04",
+    "R0046-05",
+    "R0046-06",
+    "R0046-07",
+    "R0046-08"
+   ],
+   "split_basis": "原R0046把不同安全域/验证对象的前端设计条款合在一条：凭据显示/读取入口、导出导入、三类审批、记忆强度预算、长对话渲染性能；这些可独立失效、责任模块与验证路径不同，按实际约束对象拆分，保留R0046为父分组不独立计数。",
+   "note": "父项保留为分组/追溯；保护、有效性与自动化由子项独立判断，不继承整体U，不重复计数。"
+  },
+  {
+   "rule_id": "R0046-01",
+   "category": "frontend-ux",
+   "subject": "前端不得显示已保存密钥的明文（展示掩码/只写不读）",
+   "requirement": "凭据只写不读：已保存密钥不得在前端以明文展示，展示须掩码；输入表单只显示用户本次输入，已保存记录不回填明文。",
+   "sources": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "line_start": 22,
+     "line_end": 25
+    }
+   ],
+   "scope": "前端UX/安全（历史基准，需B核与现行实现差异）",
+   "audience": "仓库开发/编码智能体",
+   "validity": "active",
+   "implementation_status": "unverified",
+   "enforcement_level": "U",
+   "related_code": "frontend/src/components/credentials/CredentialForm.vue; frontend/src/services/credentials.ts; backend/src/agent/credentials/store.py",
+   "tests": "",
+   "conflicts": "",
+   "recommended_action": "investigate",
+   "evidence": "S1 拆分自原R0046 B§5；已有但未实读全断言/未运行的防御性实现与离线测试线索，保持U不编造PASS。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0046；定向静态核对；待独立复核",
+   "source_excerpts": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "lines": 22,
+     "line_end": 44,
+     "excerpt": "## B. 凭据与安全（不可妥协）\n\n5. 密钥只写不读：输入表单可填，展示永远掩码，不允许\"显示明文\"入口\n6. 密钥不参与任何导出/导入\n7. 凭据按类别标签组织：main-loop / subagent / vision / video / audio /\n   research / embedding（定义见 `backend/src/agent/credentials/policy.py`）。\n   凭据不设单独的调用方白名单字段；「谁能用这把钥匙」由标签决定，\n   界面必须让用户能直接看懂这一点。子 agent 的 Key 可改可重填\n8. 审批流必经（三类）：\n   - 工具创建（tool_create）\n   - 凭据授权（credential_grant）\n   - 高影响知识确认（high_impact_knowledge）\n   前端弹窗呈现（含解释、测试摘要），结果如实回传\n   approved / rejected，不能绕过\n9. 记忆强度滑块（0–1）是前端的注入预算控制项\n\n## C. 运行环境（技术约束）\n\n10. 目标机器可能无独立显卡：渲染走 WebView2（软件渲染兜底），\n    避免强 GPU 依赖；网状图（d3-force）需考虑低配性能\n11. 窗口最小 800×600，单窗口应用\n12. SSE 断线重连与连接状态展示是前端职责\n13. 长对话场景：消息流增长不能导致卡顿（虚拟滚动或等价方案）"
+    }
+   ],
+   "row_basis": "逐项独立约束；非搜索命中计数；历史条款为分组提炼。",
+   "source_paths": "docs/frontend-requirements.md",
+   "line_start": 22,
+   "line_end": 25,
+   "record_type": "rule",
+   "parent_rule_id": "R0046",
+   "count_as_independent_rule": true,
+   "automation_feasibility": "unknown",
+   "test_state": "clue_only_not_run",
+   "enforcement_mechanism": "设计期硬约束：docs/frontend-requirements.md B §5 密钥只写不读、展示永远掩码。实际实现线索：CredentialForm“显示/隐藏”按钮只切换本次输入框type，已保存凭据以metadata呈现且不回填secret；后端CredentialStore._serialize排除secret、test_secret_never_serialized核对list_credentials不含明文。",
+   "execution_path": "",
+   "related_tests": [],
+   "coverage_limits": "设计条款+定向静态代码/测试线索，未运行；没有逐项证明所有页面/通知/浏览器内存/API响应/日志通道永不把已保存密钥显示为明文；CredentialForm的显隐按钮是本次输入，不是已保存密钥明文读取入口（与R0046-02区分）。不能从自建测试推产品实测。",
+   "assessment_basis": "S1/S2 定向静态：读冻结 docs/frontend-requirements.md:22-25 与 frontend CredentialForm.vue:144-168（:type=showSecret?text:password 仅作用于表单输入 form.form.secret；编辑占位“不改就留空”）、services/credentials.ts（submittedSecret/form.secret 空串不回填已存密钥）、CredentialForm.test.ts:132-151/375-379（只对新输入显隐/关闭清空）与 backend credentials/store.py:1033-1040 + test_credentials.py:37-61（metadata never serialized）。未运行测试/未用真实密钥。",
+   "source_document_status": "current",
+   "source_recommended_action": "",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity_basis": "frontend-requirements B/C（仅供参考设计基准）；审批/密钥仍由AGENTS/架构强规则重复，分层自身不是强隔离证据。",
+   "legacy_rule_ids": [
+    "R0046"
+   ],
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [],
+   "test_state_basis": "design_text_only_no_verified_test_path"
+  },
+  {
+   "rule_id": "R0046-02",
+   "category": "frontend-ux",
+   "subject": "不得提供已保存密钥的明文读取入口",
+   "requirement": "不提供读取/显示已保存密钥原文的入口（UI或API皆不得返回已保存密钥明文；表单新建时输入可填、显示切换不属于已保存明文读取）。",
+   "sources": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "line_start": 22,
+     "line_end": 25
+    }
+   ],
+   "scope": "前端UX/安全（历史基准，需B核与现行实现差异）",
+   "audience": "仓库开发/编码智能体",
+   "validity": "active",
+   "implementation_status": "unverified",
+   "enforcement_level": "U",
+   "related_code": "frontend/src/components/credentials/CredentialForm.vue; frontend/src/services/credentials.ts; backend/src/agent/credentials/store.py; backend/src/agent/api/server.py",
+   "tests": "",
+   "conflicts": "",
+   "recommended_action": "investigate",
+   "evidence": "S1 拆分自原R0046 B§5；仅已有防御性实现/离线测试静态线索，保持U。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0046；定向静态核对；待独立复核",
+   "source_excerpts": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "lines": 22,
+     "line_end": 44,
+     "excerpt": "## B. 凭据与安全（不可妥协）\n\n5. 密钥只写不读：输入表单可填，展示永远掩码，不允许\"显示明文\"入口\n6. 密钥不参与任何导出/导入\n7. 凭据按类别标签组织：main-loop / subagent / vision / video / audio /\n   research / embedding（定义见 `backend/src/agent/credentials/policy.py`）。\n   凭据不设单独的调用方白名单字段；「谁能用这把钥匙」由标签决定，\n   界面必须让用户能直接看懂这一点。子 agent 的 Key 可改可重填\n8. 审批流必经（三类）：\n   - 工具创建（tool_create）\n   - 凭据授权（credential_grant）\n   - 高影响知识确认（high_impact_knowledge）\n   前端弹窗呈现（含解释、测试摘要），结果如实回传\n   approved / rejected，不能绕过\n9. 记忆强度滑块（0–1）是前端的注入预算控制项\n\n## C. 运行环境（技术约束）\n\n10. 目标机器可能无独立显卡：渲染走 WebView2（软件渲染兜底），\n    避免强 GPU 依赖；网状图（d3-force）需考虑低配性能\n11. 窗口最小 800×600，单窗口应用\n12. SSE 断线重连与连接状态展示是前端职责\n13. 长对话场景：消息流增长不能导致卡顿（虚拟滚动或等价方案）"
+    }
+   ],
+   "row_basis": "逐项独立约束；非搜索命中计数；历史条款为分组提炼。",
+   "source_paths": "docs/frontend-requirements.md",
+   "line_start": 22,
+   "line_end": 25,
+   "record_type": "rule",
+   "parent_rule_id": "R0046",
+   "count_as_independent_rule": true,
+   "automation_feasibility": "unknown",
+   "test_state": "clue_only_not_run",
+   "enforcement_mechanism": "设计条款禁止已保存明文读取入口。防御性线索：列表/元数据只序列化metadata；前端编辑无已存secret回填；显隐只切换新输入。后端保留内部get_secret供验证/注入运行。",
+   "execution_path": "",
+   "related_tests": [],
+   "coverage_limits": "U：仅定向静态局部防御线索，未完成API响应/内存/网络/浏览器端全入口核验与离线测试，不将后端存在等同于前端强制；未用真实密钥或真实用户数据。",
+   "assessment_basis": "S1 定向静态：冻结 frontend-requirements.md:22-25 禁止“显示明文”入口；已核 CredentialForm.vue:145-166 显隐仅绑定本次输入、services/credentials.ts submittedSecret 不回填；backend credentials/store.py:893 get_secret为运行使用内部接口、:1033-1040 _serialize/meta；api/server.py:913-923/937-944列表/响应取metadata、:1219-1262 verify/test使用get_secret做服务端验证。未查到面向浏览器的已保存secret读取响应，但未逐路由/未运行、不据局部断言宣称全入口安全。",
+   "source_document_status": "current",
+   "source_recommended_action": "",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity_basis": "frontend-requirements B/C（仅供参考设计基准）；审批/密钥仍由AGENTS/架构强规则重复，分层自身不是强隔离证据。",
+   "legacy_rule_ids": [
+    "R0046"
+   ],
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [],
+   "test_state_basis": "design_text_only_no_verified_test_path"
+  },
+  {
+   "rule_id": "R0046-03",
+   "category": "frontend-ux",
+   "subject": "密钥不得进入任何导出及导入数据",
+   "requirement": "密钥不参与任何导出/导入；导出/导入数据不得携带已保存密钥或明文。",
+   "sources": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "line_start": 25,
+     "line_end": 25
+    }
+   ],
+   "scope": "前端UX/安全（历史基准，需B核与现行实现差异）",
+   "audience": "仓库开发/编码智能体",
+   "validity": "active",
+   "implementation_status": "unverified",
+   "enforcement_level": "U",
+   "related_code": "",
+   "tests": "",
+   "conflicts": "",
+   "recommended_action": "investigate",
+   "evidence": "S1 拆分自原R0046 B§6；保持缺证U，不伪造路径。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0046；定向静态核对；待独立复核",
+   "source_excerpts": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "lines": 22,
+     "line_end": 44,
+     "excerpt": "## B. 凭据与安全（不可妥协）\n\n5. 密钥只写不读：输入表单可填，展示永远掩码，不允许\"显示明文\"入口\n6. 密钥不参与任何导出/导入\n7. 凭据按类别标签组织：main-loop / subagent / vision / video / audio /\n   research / embedding（定义见 `backend/src/agent/credentials/policy.py`）。\n   凭据不设单独的调用方白名单字段；「谁能用这把钥匙」由标签决定，\n   界面必须让用户能直接看懂这一点。子 agent 的 Key 可改可重填\n8. 审批流必经（三类）：\n   - 工具创建（tool_create）\n   - 凭据授权（credential_grant）\n   - 高影响知识确认（high_impact_knowledge）\n   前端弹窗呈现（含解释、测试摘要），结果如实回传\n   approved / rejected，不能绕过\n9. 记忆强度滑块（0–1）是前端的注入预算控制项\n\n## C. 运行环境（技术约束）\n\n10. 目标机器可能无独立显卡：渲染走 WebView2（软件渲染兜底），\n    避免强 GPU 依赖；网状图（d3-force）需考虑低配性能\n11. 窗口最小 800×600，单窗口应用\n12. SSE 断线重连与连接状态展示是前端职责\n13. 长对话场景：消息流增长不能导致卡顿（虚拟滚动或等价方案）"
+    }
+   ],
+   "row_basis": "逐项独立约束；非搜索命中计数；历史条款为分组提炼。",
+   "source_paths": "docs/frontend-requirements.md",
+   "line_start": 25,
+   "line_end": 25,
+   "record_type": "rule",
+   "parent_rule_id": "R0046",
+   "count_as_independent_rule": true,
+   "automation_feasibility": "unknown",
+   "test_state": "clue_only_not_run",
+   "enforcement_mechanism": "设计期硬要求：密钥不参与导出/导入。仅已有metadata序列化排除secret的相邻防御线索，未有覆盖完整导出/导入实现与断言的证据。",
+   "execution_path": "",
+   "related_tests": [],
+   "coverage_limits": "U：未完成导出/导入全部入口、格式、字段白名单或测试断言核验；不能由metadata序列化测试推断导入导出已满足；未用真实密钥/真实用户数据。",
+   "assessment_basis": "S1 定向静态：冻结 docs/frontend-requirements.md:25 明确“密钥不参与任何导出/导入”；仅定位到相邻凭据metadata不序列化secret（store.py:1033-1040/test_credentials.py:57-61）与前端普通JSON导入面，但未找到覆盖全导出/导入的数据面断言或实现路径逐条核验；保持U。",
+   "source_document_status": "current",
+   "source_recommended_action": "",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity_basis": "frontend-requirements B/C（仅供参考设计基准）；审批/密钥仍由AGENTS/架构强规则重复，分层自身不是强隔离证据。",
+   "legacy_rule_ids": [
+    "R0046"
+   ],
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [],
+   "test_state_basis": "design_text_only_no_verified_test_path"
+  },
+  {
+   "rule_id": "R0046-04",
+   "category": "frontend-ux",
+   "subject": "工具创建必须经过用户审批，不能绕过",
+   "requirement": "工具创建（tool_create）必须经过审批流程；仅在获批（approved）后继续，拒绝/超时/取消不得绕过创建/注册。前端弹窗呈现解释/测试摘要并如实回传结果；不可绕过。",
+   "sources": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "line_start": 30,
+     "line_end": 35
+    }
+   ],
+   "scope": "前端UX/安全（历史基准，需B核与现行实现差异）",
+   "audience": "仓库开发/编码智能体",
+   "validity": "active",
+   "implementation_status": "code",
+   "enforcement_level": "E1",
+   "related_code": "backend/src/agent/tools/lifecycle.py; backend/src/agent/tools/approval.py",
+   "tests": "backend/tests/test_tool_lifecycle.py",
+   "conflicts": "",
+   "recommended_action": "keep",
+   "evidence": "S1 拆分自原R0046 B§8；后端审批路径/测试静态线索。R0022既有规则为扩权重新审批，不重复。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0046；定向静态核对；待独立复核",
+   "source_excerpts": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "lines": 22,
+     "line_end": 44,
+     "excerpt": "## B. 凭据与安全（不可妥协）\n\n5. 密钥只写不读：输入表单可填，展示永远掩码，不允许\"显示明文\"入口\n6. 密钥不参与任何导出/导入\n7. 凭据按类别标签组织：main-loop / subagent / vision / video / audio /\n   research / embedding（定义见 `backend/src/agent/credentials/policy.py`）。\n   凭据不设单独的调用方白名单字段；「谁能用这把钥匙」由标签决定，\n   界面必须让用户能直接看懂这一点。子 agent 的 Key 可改可重填\n8. 审批流必经（三类）：\n   - 工具创建（tool_create）\n   - 凭据授权（credential_grant）\n   - 高影响知识确认（high_impact_knowledge）\n   前端弹窗呈现（含解释、测试摘要），结果如实回传\n   approved / rejected，不能绕过\n9. 记忆强度滑块（0–1）是前端的注入预算控制项\n\n## C. 运行环境（技术约束）\n\n10. 目标机器可能无独立显卡：渲染走 WebView2（软件渲染兜底），\n    避免强 GPU 依赖；网状图（d3-force）需考虑低配性能\n11. 窗口最小 800×600，单窗口应用\n12. SSE 断线重连与连接状态展示是前端职责\n13. 长对话场景：消息流增长不能导致卡顿（虚拟滚动或等价方案）"
+    }
+   ],
+   "row_basis": "逐项独立约束；非搜索命中计数；历史条款为分组提炼。",
+   "source_paths": "docs/frontend-requirements.md",
+   "line_start": 30,
+   "line_end": 35,
+   "record_type": "rule",
+   "parent_rule_id": "R0046",
+   "count_as_independent_rule": true,
+   "automation_feasibility": "partial",
+   "test_state": "assertions_inspected_not_run",
+   "enforcement_mechanism": "tools/lifecycle.py APPROVAL_KIND_CREATE=\"tool_create\"；submit_definition→_approve_and_register请求审批，仅approved注册；test_tool_lifecycle.py service批准/拒绝/超时与lifecycle端到端/拒绝不注册",
+   "execution_path": "backend/tests/test_tool_lifecycle.py::133-228",
+   "related_tests": [
+    "backend/tests/test_tool_lifecycle.py"
+   ],
+   "coverage_limits": "E1：已有真实后端 lifecycle 路径与合成审批测试断言（静态只读，未执行）；未运行或全入口证明模型/直接注册/前端弹窗呈现/解释与测试摘要如实回传全部不绕过；R0022是已存在扩权重批规则，不同约束对象不合并。",
+   "assessment_basis": "S1 定向静态：docs/frontend-requirements.md:30-35三类审批必经；backend tools/lifecycle.py:306/335 request(APPROVAL_KIND_CREATE)并检查decision!=approved阻断；冻结 test_tool_lifecycle.py:133-229已有tool_create审批同意/拒绝/超时/lifecycle注册与拒绝不注册断言；未运行/未逐读前端审批全部弹窗。",
+   "source_document_status": "current",
+   "source_recommended_action": "",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity_basis": "frontend-requirements B/C（仅供参考设计基准）；审批/密钥仍由AGENTS/架构强规则重复，分层自身不是强隔离证据。",
+   "legacy_rule_ids": [
+    "R0046"
+   ],
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [
+    {
+     "path": "backend/tests/test_tool_lifecycle.py",
+     "line_start": 133,
+     "line_end": 228,
+     "verified_behavior": "test_approval_service_flow/reject/timeout 断言 decision；test_lifecycle_end_to_end 批准后注册且可调用；test_lifecycle_rejected_not_registered 断言 outcome 拒绝且未注册",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    }
+   ],
+   "test_state_basis": "static_read_not_executed"
+  },
+  {
+   "rule_id": "R0046-05",
+   "category": "frontend-ux",
+   "subject": "凭据授权必须经过用户审批，不能绕过",
+   "requirement": "凭据授权（credential_grant）必须经过审批流程；工具被授予凭据访问前须经用户明确批准且拒绝/未批准不得启用凭据，前端弹窗解释并如实回传结果。",
+   "sources": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "line_start": 30,
+     "line_end": 35
+    }
+   ],
+   "scope": "前端UX/安全（历史基准，需B核与现行实现差异）",
+   "audience": "仓库开发/编码智能体",
+   "validity": "active",
+   "implementation_status": "code",
+   "enforcement_level": "E1",
+   "related_code": "backend/src/agent/tools/lifecycle.py; backend/src/agent/tools/policy.py",
+   "tests": "backend/tests/test_tool_lifecycle.py",
+   "conflicts": "",
+   "recommended_action": "keep",
+   "evidence": "S1 拆分自原R0046 B§8；凭据授权与工具创建为不同审批种类/对象，不合并。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0046；定向静态核对；待独立复核",
+   "source_excerpts": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "lines": 22,
+     "line_end": 44,
+     "excerpt": "## B. 凭据与安全（不可妥协）\n\n5. 密钥只写不读：输入表单可填，展示永远掩码，不允许\"显示明文\"入口\n6. 密钥不参与任何导出/导入\n7. 凭据按类别标签组织：main-loop / subagent / vision / video / audio /\n   research / embedding（定义见 `backend/src/agent/credentials/policy.py`）。\n   凭据不设单独的调用方白名单字段；「谁能用这把钥匙」由标签决定，\n   界面必须让用户能直接看懂这一点。子 agent 的 Key 可改可重填\n8. 审批流必经（三类）：\n   - 工具创建（tool_create）\n   - 凭据授权（credential_grant）\n   - 高影响知识确认（high_impact_knowledge）\n   前端弹窗呈现（含解释、测试摘要），结果如实回传\n   approved / rejected，不能绕过\n9. 记忆强度滑块（0–1）是前端的注入预算控制项\n\n## C. 运行环境（技术约束）\n\n10. 目标机器可能无独立显卡：渲染走 WebView2（软件渲染兜底），\n    避免强 GPU 依赖；网状图（d3-force）需考虑低配性能\n11. 窗口最小 800×600，单窗口应用\n12. SSE 断线重连与连接状态展示是前端职责\n13. 长对话场景：消息流增长不能导致卡顿（虚拟滚动或等价方案）"
+    }
+   ],
+   "row_basis": "逐项独立约束；非搜索命中计数；历史条款为分组提炼。",
+   "source_paths": "docs/frontend-requirements.md",
+   "line_start": 30,
+   "line_end": 35,
+   "record_type": "rule",
+   "parent_rule_id": "R0046",
+   "count_as_independent_rule": true,
+   "automation_feasibility": "partial",
+   "test_state": "clue_only_not_run",
+   "enforcement_mechanism": "tools/lifecycle.py APPROVAL_KIND_CREDENTIAL=\"credential_grant\"，授权请求审批、非approved阻断；tools/policy.py凭据使用显式grant审批说明；test_lifecycle_credential_grant真实测试名/流程已定位",
+   "execution_path": "",
+   "related_tests": [
+    "backend/tests/test_tool_lifecycle.py"
+   ],
+   "coverage_limits": "E1：仅静态读后端审批请求/检查与测试线索，未运行、未完整读断言并证所有拒绝/超时/取消/前端弹窗回执或扩权再确认路径不绕过。",
+   "assessment_basis": "S1 定向静态：docs/frontend-requirements.md:30-35凭据授权审批必经；backend tools/lifecycle.py:396 request(APPROVAL_KIND_CREDENTIAL)并检查:408 decision!=approved阻断；tools/policy.py:224说明显式credential_grant批准；冻结 test_tool_lifecycle.py:test_lifecycle_credential_grant 走授予流程；未运行、未逐读全部前端/拒绝路径断言。",
+   "source_document_status": "current",
+   "source_recommended_action": "",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity_basis": "frontend-requirements B/C（仅供参考设计基准）；审批/密钥仍由AGENTS/架构强规则重复，分层自身不是强隔离证据。",
+   "legacy_rule_ids": [
+    "R0046"
+   ],
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [],
+   "test_state_basis": "static_read_not_executed"
+  },
+  {
+   "rule_id": "R0046-06",
+   "category": "frontend-ux",
+   "subject": "高影响知识操作必须经过用户审批，不能绕过",
+   "requirement": "高影响知识确认（high_impact_knowledge）必须经过用户审批；前端弹窗呈现解释/测试摘要、结果如实回传 approved/rejected，不能绕过。",
+   "sources": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "line_start": 30,
+     "line_end": 35
+    }
+   ],
+   "scope": "前端UX/安全（历史基准，需B核与现行实现差异）",
+   "audience": "仓库开发/编码智能体",
+   "validity": "active",
+   "implementation_status": "code",
+   "enforcement_level": "E1",
+   "related_code": "backend/src/agent/api/knowledge_approval_routes.py; backend/src/agent/tools/lifecycle.py",
+   "tests": "backend/tests/test_knowledge_approval_api.py",
+   "conflicts": "",
+   "recommended_action": "keep",
+   "evidence": "S1 拆分自原R0046 B§8；第三类审批独立，前端结果如实回传/高影响判定范围保留待证。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0046；定向静态核对；待独立复核",
+   "source_excerpts": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "lines": 22,
+     "line_end": 44,
+     "excerpt": "## B. 凭据与安全（不可妥协）\n\n5. 密钥只写不读：输入表单可填，展示永远掩码，不允许\"显示明文\"入口\n6. 密钥不参与任何导出/导入\n7. 凭据按类别标签组织：main-loop / subagent / vision / video / audio /\n   research / embedding（定义见 `backend/src/agent/credentials/policy.py`）。\n   凭据不设单独的调用方白名单字段；「谁能用这把钥匙」由标签决定，\n   界面必须让用户能直接看懂这一点。子 agent 的 Key 可改可重填\n8. 审批流必经（三类）：\n   - 工具创建（tool_create）\n   - 凭据授权（credential_grant）\n   - 高影响知识确认（high_impact_knowledge）\n   前端弹窗呈现（含解释、测试摘要），结果如实回传\n   approved / rejected，不能绕过\n9. 记忆强度滑块（0–1）是前端的注入预算控制项\n\n## C. 运行环境（技术约束）\n\n10. 目标机器可能无独立显卡：渲染走 WebView2（软件渲染兜底），\n    避免强 GPU 依赖；网状图（d3-force）需考虑低配性能\n11. 窗口最小 800×600，单窗口应用\n12. SSE 断线重连与连接状态展示是前端职责\n13. 长对话场景：消息流增长不能导致卡顿（虚拟滚动或等价方案）"
+    }
+   ],
+   "row_basis": "逐项独立约束；非搜索命中计数；历史条款为分组提炼。",
+   "source_paths": "docs/frontend-requirements.md",
+   "line_start": 30,
+   "line_end": 35,
+   "record_type": "rule",
+   "parent_rule_id": "R0046",
+   "count_as_independent_rule": true,
+   "automation_feasibility": "partial",
+   "test_state": "clue_only_not_run",
+   "enforcement_mechanism": "高影响知识操作使用 high_impact_knowledge 审批种类，知识审批路由/服务与 approvals 通道；仅定位后端路由与测试名，未读高影响全部断言",
+   "execution_path": "",
+   "related_tests": [
+    "backend/tests/test_knowledge_approval_api.py"
+   ],
+   "coverage_limits": "E1：仅静态命中后端knowledge审批路由与测试名；未逐读高影响全部判定阈值/绕过入口/前端弹窗摘要与approved-rejected 回传断言，也未运行；不将普通知识审批扩为全部高影响路径充分证明。",
+   "assessment_basis": "S1 定向静态：docs/frontend-requirements.md:30-35高影响知识确认审批必经；backend tools/policy.py/api knowledge_approval_routes.py/maintenance.py命中high_impact_knowledge；backend/tests/test_knowledge_approval_api.py有批准激活/拒绝/全有或全无/后台高影响kind保持审批通道测试名；未运行/未逐条读断言全产品行为。",
+   "source_document_status": "current",
+   "source_recommended_action": "",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity_basis": "frontend-requirements B/C（仅供参考设计基准）；审批/密钥仍由AGENTS/架构强规则重复，分层自身不是强隔离证据。",
+   "legacy_rule_ids": [
+    "R0046"
+   ],
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [],
+   "test_state_basis": "static_read_not_executed"
+  },
+  {
+   "rule_id": "R0046-07",
+   "category": "frontend-ux",
+   "subject": "记忆强度滑块是前端注入预算控制项（不误作密钥/审批）",
+   "requirement": "记忆强度滑块（0–1）是前端注入预算控制项，控制记忆进入上下文的预算，不是密钥安全或审批替代；无真实密钥/审批权限替代含义。",
+   "sources": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "line_start": 36,
+     "line_end": 36
+    }
+   ],
+   "scope": "前端UX/安全（历史基准，需B核与现行实现差异）",
+   "audience": "仓库开发/编码智能体",
+   "validity": "active",
+   "implementation_status": "unverified",
+   "enforcement_level": "U",
+   "related_code": "",
+   "tests": "",
+   "conflicts": "",
+   "recommended_action": "investigate",
+   "evidence": "S1 拆分自原R0046 B/C间#9；预算控制与密钥/审批不同域，保持缺证。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0046；定向静态核对；待独立复核",
+   "source_excerpts": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "lines": 22,
+     "line_end": 44,
+     "excerpt": "## B. 凭据与安全（不可妥协）\n\n5. 密钥只写不读：输入表单可填，展示永远掩码，不允许\"显示明文\"入口\n6. 密钥不参与任何导出/导入\n7. 凭据按类别标签组织：main-loop / subagent / vision / video / audio /\n   research / embedding（定义见 `backend/src/agent/credentials/policy.py`）。\n   凭据不设单独的调用方白名单字段；「谁能用这把钥匙」由标签决定，\n   界面必须让用户能直接看懂这一点。子 agent 的 Key 可改可重填\n8. 审批流必经（三类）：\n   - 工具创建（tool_create）\n   - 凭据授权（credential_grant）\n   - 高影响知识确认（high_impact_knowledge）\n   前端弹窗呈现（含解释、测试摘要），结果如实回传\n   approved / rejected，不能绕过\n9. 记忆强度滑块（0–1）是前端的注入预算控制项\n\n## C. 运行环境（技术约束）\n\n10. 目标机器可能无独立显卡：渲染走 WebView2（软件渲染兜底），\n    避免强 GPU 依赖；网状图（d3-force）需考虑低配性能\n11. 窗口最小 800×600，单窗口应用\n12. SSE 断线重连与连接状态展示是前端职责\n13. 长对话场景：消息流增长不能导致卡顿（虚拟滚动或等价方案）"
+    }
+   ],
+   "row_basis": "逐项独立约束；非搜索命中计数；历史条款为分组提炼。",
+   "source_paths": "docs/frontend-requirements.md",
+   "line_start": 36,
+   "line_end": 36,
+   "record_type": "rule",
+   "parent_rule_id": "R0046",
+   "count_as_independent_rule": true,
+   "automation_feasibility": "unknown",
+   "test_state": "clue_only_not_run",
+   "enforcement_mechanism": "设计期前端约束：记忆强度为注入预算控制；实际前端/后端绑定仅未核实（非确认无保护E0）",
+   "execution_path": "",
+   "related_tests": [],
+   "coverage_limits": "U：只有设计条款；未核实滑块实际控件/取值/预算映射/后端是否信任，不编造实现路径或自动化可行性。",
+   "assessment_basis": "S1 定向静态：冻结 docs/frontend-requirements.md:36 仅一条“记忆强度滑块（0–1）是前端的注入预算控制项”；已定位 Settings MemorySection.vue 等路径但未找到明确 memory strength/0–1预算绑定实现或断言；保持U不继承原整体U结论，未开展新全仓取证。",
+   "source_document_status": "current",
+   "source_recommended_action": "",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity_basis": "frontend-requirements B/C（仅供参考设计基准）；审批/密钥仍由AGENTS/架构强规则重复，分层自身不是强隔离证据。",
+   "legacy_rule_ids": [
+    "R0046"
+   ],
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [],
+   "test_state_basis": "design_text_only_no_verified_test_path"
+  },
+  {
+   "rule_id": "R0046-08",
+   "category": "frontend-ux",
+   "subject": "长对话消息流增长不卡顿：虚拟滚动或等效渲染性能机制",
+   "requirement": "长对话场景消息流增长不能导致卡顿，须虚拟滚动或等效机制承载大消息流，不依赖全量DOM膨胀。",
+   "sources": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "line_start": 38,
+     "line_end": 44
+    }
+   ],
+   "scope": "前端UX/安全（历史基准，需B核与现行实现差异）",
+   "audience": "仓库开发/编码智能体",
+   "validity": "active",
+   "implementation_status": "code",
+   "enforcement_level": "E1",
+   "related_code": "frontend/src/components/MessageStream.vue",
+   "tests": "",
+   "conflicts": "",
+   "recommended_action": "keep",
+   "evidence": "S1 拆分自原R0046 §C#13；前端渲染性能与凭据/审批无同对象关系。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0046；定向静态核对；待独立复核",
+   "source_excerpts": [
+    {
+     "path": "docs/frontend-requirements.md",
+     "lines": 22,
+     "line_end": 44,
+     "excerpt": "## B. 凭据与安全（不可妥协）\n\n5. 密钥只写不读：输入表单可填，展示永远掩码，不允许\"显示明文\"入口\n6. 密钥不参与任何导出/导入\n7. 凭据按类别标签组织：main-loop / subagent / vision / video / audio /\n   research / embedding（定义见 `backend/src/agent/credentials/policy.py`）。\n   凭据不设单独的调用方白名单字段；「谁能用这把钥匙」由标签决定，\n   界面必须让用户能直接看懂这一点。子 agent 的 Key 可改可重填\n8. 审批流必经（三类）：\n   - 工具创建（tool_create）\n   - 凭据授权（credential_grant）\n   - 高影响知识确认（high_impact_knowledge）\n   前端弹窗呈现（含解释、测试摘要），结果如实回传\n   approved / rejected，不能绕过\n9. 记忆强度滑块（0–1）是前端的注入预算控制项\n\n## C. 运行环境（技术约束）\n\n10. 目标机器可能无独立显卡：渲染走 WebView2（软件渲染兜底），\n    避免强 GPU 依赖；网状图（d3-force）需考虑低配性能\n11. 窗口最小 800×600，单窗口应用\n12. SSE 断线重连与连接状态展示是前端职责\n13. 长对话场景：消息流增长不能导致卡顿（虚拟滚动或等价方案）"
+    }
+   ],
+   "row_basis": "逐项独立约束；非搜索命中计数；历史条款为分组提炼。",
+   "source_paths": "docs/frontend-requirements.md",
+   "line_start": 38,
+   "line_end": 44,
+   "record_type": "rule",
+   "parent_rule_id": "R0046",
+   "count_as_independent_rule": true,
+   "automation_feasibility": "partial",
+   "test_state": "clue_only_not_run",
+   "enforcement_mechanism": "MessageStream.vue 使用 @tanstack/vue-virtual useVirtualizer，虚拟化单位为轮次块，overscan 6，另跟踪滚动位置恢复/测量；仅静态线索",
+   "execution_path": "",
+   "related_tests": [],
+   "coverage_limits": "E1：存在真实虚拟滚动机制与使用线索但未运行性能/未证明所有长对话入口与超长流稳定不卡顿/低配；不在本轮测性能或提升E2/E3。",
+   "assessment_basis": "S1 定向静态：docs/frontend-requirements.md:38-44（#13）长对话增长不卡顿、虚拟滚动或等价；冻结 frontend/src/components/MessageStream.vue:3/12/15/162-167 头部注释与 useVirtualizer(@tanstack/vue-virtual)/overscan:6及按轮次虚拟化线索；未运行/未测量性能，不把useVirtualizer名称当充分证明。",
+   "source_document_status": "current",
+   "source_recommended_action": "",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity_basis": "frontend-requirements B/C（仅供参考设计基准）；审批/密钥仍由AGENTS/架构强规则重复，分层自身不是强隔离证据。",
+   "legacy_rule_ids": [
+    "R0046"
+   ],
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [],
+   "test_state_basis": "design_text_only_no_verified_test_path"
   },
   {
    "rule_id": "R0047",
@@ -7212,12 +7840,14 @@
   },
   {
    "rule_id": "R0078",
-   "record_type": "rule",
+   "record_type": "group",
    "parent_rule_id": null,
-   "count_as_independent_rule": true,
-   "legacy_rule_ids": [],
+   "count_as_independent_rule": false,
+   "legacy_rule_ids": [
+    "R0078"
+   ],
    "category": "topics-multi-board",
-   "subject": "真实topic_id一话题一板，旧未绑定板原样保留",
+   "subject": "【拆分父记录】真实topic_id一话题一板与旧未绑定板保留",
    "requirement": "一个真实话题节点只绑定一块板；按真实topic_id在同一事务内确定性ensure，并发解析收敛同一board_id，未知或非topic不落默认板；普通对话与互动模式共享同一讨论记录；既有未绑定板不推断归属、不拆分、不清空。",
    "sources": [
     {
@@ -7247,29 +7877,572 @@
    "rule_recommended_action": "retain_or_migrate",
    "validity": "active",
    "validity_basis": "冻结基线中现行源文本明确，且有对应实现/正式规范路径线索；具体保护由B静态评估。",
-   "implementation_status": "code",
-   "enforcement_level": "E1",
-   "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
-   "enforcement_mechanism": "board_store/topic_board真实生产与test_r29_topic_board测试名，架构§23明确真实topic/确定性事务绑定/未绑定保留；内部函数未通读",
+   "implementation_status": "unverified",
+   "enforcement_level": "NA",
+   "automation_feasibility": "not_applicable",
+   "test_state": "not_applicable",
+   "enforcement_mechanism": "",
    "execution_path": "",
-   "related_tests": [
-    "backend/tests/test_terminology_topic_switch.py"
-   ],
+   "related_tests": [],
    "related_code": "backend/src/agent/interactive/board_store.py",
-   "tests": "backend/tests/test_terminology_topic_switch.py",
-   "coverage_limits": "未核并发测试/全部读写入口是否ensure、旧未绑定实际数据不推断；名称非保护，E1",
-   "assessment_basis": "Lead读架构1190-1196/多板§2，实际文件/测试名；未运行",
+   "tests": "",
+   "coverage_limits": "",
+   "assessment_basis": "父记录/拆分分组; 不是独立规则，不作单独保护评分、不重复统计。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
-   "recommended_action": "keep",
+   "recommended_action": "investigate",
    "row_basis": "R1 新发现且不能映射旧ID的原子约束；按可独立失效/保护对象分组，非机械短句计数。",
    "conflicts": "",
    "_r1_key": "topic-real-id-one-board",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s1_split_pending_independent_review",
+   "children": [
+    "R0078-01",
+    "R0078-02",
+    "R0078-03",
+    "R0078-04",
+    "R0078-05",
+    "R0078-06",
+    "R0078-07"
+   ],
+   "split_basis": "原R0078把「一个话题一块板/真实topic_id解析」「并发收敛同一板」「未知/非topic拒绝且不落默认板」「普通与互动共享讨论记录」「旧未绑定板不自动推断归属」「原内容及版本保留」合为一条；这些行为可由不同入口/写入/读取分别失效、对应不同测试与实现，按独立业务行为拆分，保留原号追溯，原R0078不再计独立规则。",
+   "note": "父项保留为分组/追溯；保护及有效性由子项独立判断，父项不作单独保护评分、不重复计数。"
+  },
+  {
+   "rule_id": "R0078-01",
+   "record_type": "rule",
+   "parent_rule_id": "R0078",
+   "count_as_independent_rule": true,
+   "legacy_rule_ids": [],
+   "category": "topics-multi-board",
+   "subject": "一个真实话题只绑定一块互动板（表约束）",
+   "requirement": "一个真实话题节点只绑定一块互动板；反向一块板至多属于一个话题（topic_boards: topic_id 主键、board_id 唯一）；同话题的普通对话与互动对话共享同一讨论记录（共享行为另见R0078-05）。",
+   "sources": [
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 10,
+     "line_end": 14
+    },
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 35,
+     "line_end": 45
+    },
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 67,
+     "line_end": 68
+    }
+   ],
+   "source_paths": "docs/multi-board-20261207-contract.md",
+   "line_start": 10,
+   "line_end": 14,
+   "scope": "话题与多互动板",
+   "audience": "仓库开发/编码智能体或评审",
+   "source_document_status": "current-contract",
+   "source_recommended_action": "retain_current_text",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity": "active",
+   "validity_basis": "冻结基线中现行源文本明确，且有对应实现/正式规范路径线索；具体保护由B静态评估。",
+   "implementation_status": "code",
+   "enforcement_level": "E2",
+   "automation_feasibility": "partial",
+   "test_state": "assertions_inspected_not_run",
+   "enforcement_mechanism": "迁移85 topic_boards(topic_id PK, board_id UNIQUE)；SQLite 约束拒绝重复 topic/board；测试用合成 SQLite 内存/临时库验证 IntegrityError；board_store.ensure/resolve 是解析路径",
+   "execution_path": "backend/tests/test_r29_topic_board.py::133-140; backend/tests/test_r29_topic_board.py::166-180",
+   "related_tests": [
+    "backend/tests/test_r29_topic_board.py"
+   ],
+   "related_code": "backend/src/agent/interactive/board_store.py",
+   "tests": "backend/tests/test_r29_topic_board.py",
+   "coverage_limits": "E2只证表级唯一/主键约束及迁移幂等；一个话题对应一块板的上层入口/迁移数据/异常恢复未全证；讨论共享不由绑定表测试证明（另R0078-05 E1）。",
+   "assessment_basis": "S2 直读 test_r29_topic_board.py:133-180（唯一绑定/越界重复插入均抛 IntegrityError）与冻结契约多板§2.1/§2.2；仅静态。",
+   "evidence": "S2 定向：仅静态读取冻结基线测试断言与契约，未运行测试/未启动应用或数据库迁移。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0078；S2 静态断言核对；待独立复核",
+   "recommended_action": "keep",
+   "row_basis": "R1 新发现且不能映射旧ID的原子约束；按可独立失效/保护对象分组，非机械短句计数。",
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 133,
+     "line_end": 140,
+     "verified_behavior": "迁移85含CREATE TABLE/INDEX且只建对象，不回填/改既有行",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    },
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 166,
+     "line_end": 180,
+     "verified_behavior": "重复绑定：同一话题第二块板与同一板第二话题均由 schema 唯一约束以 IntegrityError 拒绝。",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    }
+   ],
+   "test_state_basis": "static_assertion_read_not_executed",
+   "source_excerpts": [],
+   "conflicts": ""
+  },
+  {
+   "rule_id": "R0078-02",
+   "record_type": "rule",
+   "parent_rule_id": "R0078",
+   "count_as_independent_rule": true,
+   "legacy_rule_ids": [],
+   "category": "topics-multi-board",
+   "subject": "按真实 topic_id 确定性解析互动板（只读不建行）",
+   "requirement": "只接受真实 nodes.type=topic 的 topic_id；只读 resolve_topic_board 从真实话题节点+绑定+板面解析，不创建绑定/默认板；确定性 board_id=f\"tb_\"+sha1(topic_id)[:16]；ensure 首次创建、再次幂等，不落默认板；话题更名仍按真实 id 分辨率同一板；不同话题各自独立板。",
+   "sources": [
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 53,
+     "line_end": 66
+    },
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 88,
+     "line_end": 97
+    },
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 99,
+     "line_end": 100
+    }
+   ],
+   "source_paths": "docs/multi-board-20261207-contract.md",
+   "line_start": 53,
+   "line_end": 66,
+   "scope": "话题与多互动板",
+   "audience": "仓库开发/编码智能体或评审",
+   "source_document_status": "current-contract",
+   "source_recommended_action": "retain_current_text",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity": "active",
+   "validity_basis": "冻结基线中现行源文本明确，且有对应实现/正式规范路径线索；具体保护由B静态评估。",
+   "implementation_status": "code",
+   "enforcement_level": "E2",
+   "automation_feasibility": "partial",
+   "test_state": "assertions_inspected_not_run",
+   "enforcement_mechanism": "board_store.resolve_topic_board 只读、ensure_topic_board 确定性 topic_board_id sha1 前缀、真实nodes.type=topic 查询；HTTP解析入口委托同一解析（test_topic_board_endpoint_*）",
+   "execution_path": "backend/tests/test_r29_topic_board.py::253-285; backend/tests/test_r29_topic_board.py::288-297; backend/tests/test_r29_topic_board.py::300-326; backend/tests/test_terminology_topic_switch.py::202-204",
+   "related_tests": [
+    "backend/tests/test_r29_topic_board.py",
+    "backend/tests/test_terminology_topic_switch.py"
+   ],
+   "related_code": "backend/src/agent/interactive/board_store.py",
+   "tests": "backend/tests/test_r29_topic_board.py;backend/tests/test_terminology_topic_switch.py",
+   "coverage_limits": "E2仅修真实 sqlite 下的解析路径/幂等/确定性/不落默认板/更名稳定；不证所有读写 API 都经此入口或并发收敛（另R0078-03/04/其他规则）。",
+   "assessment_basis": "S2 直读 test_r29_topic_board.py:253-326 与 test_terminology_topic_switch.py:199-204 的板归属断言，及冻结多板§2.2；仅静态未运行。",
+   "evidence": "S2 定向：仅静态读取冻结基线测试断言与契约，未运行测试/未启动应用或数据库迁移。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0078；S2 静态断言核对；待独立复核",
+   "recommended_action": "keep",
+   "row_basis": "R1 新发现且不能映射旧ID的原子约束；按可独立失效/保护对象分组，非机械短句计数。",
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 253,
+     "line_end": 285,
+     "verified_behavior": "ensure首次created=True、boardId=确定性id且不等于DEFAULT_BOARD_ID、boards/topic_boards各1、默认板不存在；第二次created=False/同id；只读resolve不新建行",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    },
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 288,
+     "line_end": 297,
+     "verified_behavior": "未绑定真实话题resolve返回空boardId/bound=False/created=False且行数不变",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    },
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 300,
+     "line_end": 326,
+     "verified_behavior": "更名后resolve/ensure仍同板；两话题各得不同板且双向归属一致",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    },
+    {
+     "path": "backend/tests/test_terminology_topic_switch.py",
+     "line_start": 202,
+     "line_end": 204,
+     "verified_behavior": "话题切换测试中两真实话题分别得到不同板；互动绑定复用同解析入口",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    }
+   ],
+   "test_state_basis": "static_assertion_read_not_executed",
+   "source_excerpts": [],
+   "conflicts": ""
+  },
+  {
+   "rule_id": "R0078-03",
+   "record_type": "rule",
+   "parent_rule_id": "R0078",
+   "count_as_independent_rule": true,
+   "legacy_rule_ids": [],
+   "category": "topics-multi-board",
+   "subject": "并发解析同一真实话题收敛到同一块板",
+   "requirement": "两个数据库连接并发 ensure_topic_board 同一真实 topic_id 必须同一事务确定性收敛到同一 board_id，只产生一块板和一个 topic_boards 绑定，无异常。",
+   "sources": [
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 59,
+     "line_end": 63
+    }
+   ],
+   "source_paths": "docs/multi-board-20261207-contract.md",
+   "line_start": 59,
+   "line_end": 63,
+   "scope": "话题与多互动板",
+   "audience": "仓库开发/编码智能体或评审",
+   "source_document_status": "current-contract",
+   "source_recommended_action": "retain_current_text",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity": "active",
+   "validity_basis": "冻结基线中现行源文本明确，且有对应实现/正式规范路径线索；具体保护由B静态评估。",
+   "implementation_status": "code",
+   "enforcement_level": "E2",
+   "automation_feasibility": "partial",
+   "test_state": "assertions_inspected_not_run",
+   "enforcement_mechanism": "board_store.ensure_topic_board 在事务中 ensure_board + INSERT OR IGNORE 绑定后重查；同确定性id；并发测试用真实文件库第二连接",
+   "execution_path": "backend/tests/test_r29_topic_board.py::334-363",
+   "related_tests": [
+    "backend/tests/test_r29_topic_board.py"
+   ],
+   "related_code": "backend/src/agent/interactive/board_store.py",
+   "tests": "backend/tests/test_r29_topic_board.py",
+   "coverage_limits": "E2只证两线程同一真实 topic_id 的收敛/行数；不证高并发/跨进程/迁移竞争、其他入口并发或讨论共享。",
+   "assessment_basis": "S2 直读 test_r29_topic_board.py:334-363 并发断言 body 与多板契约§2.2；只静态。",
+   "evidence": "S2 定向：仅静态读取冻结基线测试断言与契约，未运行测试/未启动应用或数据库迁移。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0078；S2 静态断言核对；待独立复核",
+   "recommended_action": "keep",
+   "row_basis": "R1 新发现且不能映射旧ID的原子约束；按可独立失效/保护对象分组，非机械短句计数。",
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 334,
+     "line_end": 363,
+     "verified_behavior": "两线程 Barrier 同时 ensure_topic_board(TOPIC_A)：无线程异常、两结果相等、等于 topic_board_id(TOPIC_A)、topic_boards=1、boards=1。",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    }
+   ],
+   "test_state_basis": "static_assertion_read_not_executed",
+   "source_excerpts": [],
+   "conflicts": ""
+  },
+  {
+   "rule_id": "R0078-04",
+   "record_type": "rule",
+   "parent_rule_id": "R0078",
+   "count_as_independent_rule": true,
+   "legacy_rule_ids": [],
+   "category": "topics-multi-board",
+   "subject": "未知或非话题节点被拒绝，绝不落默认板或创建绑定",
+   "requirement": "resolve/ensure 未知话题抛 TopicNotFound、非 topic 节点抛 NotATopic；HTTP 分别 404 topic_not_found / 409 not_a_topic；拒绝时零建板/零绑定，绝不落到默认板。",
+   "sources": [
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 49,
+     "line_end": 65
+    },
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 78,
+     "line_end": 81
+    }
+   ],
+   "source_paths": "docs/multi-board-20261207-contract.md",
+   "line_start": 49,
+   "line_end": 65,
+   "scope": "话题与多互动板",
+   "audience": "仓库开发/编码智能体或评审",
+   "source_document_status": "current-contract",
+   "source_recommended_action": "retain_current_text",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity": "active",
+   "validity_basis": "冻结基线中现行源文本明确，且有对应实现/正式规范路径线索；具体保护由B静态评估。",
+   "implementation_status": "code",
+   "enforcement_level": "E2",
+   "automation_feasibility": "partial",
+   "test_state": "assertions_inspected_not_run",
+   "enforcement_mechanism": "board_store 类型查询与 TopicNotFound/NotATopic 显式异常；api/interactive_store 异常映射 HTTP 404/409；测试含未知/非topic/默认板不存在",
+   "execution_path": "backend/tests/test_r29_topic_board.py::209-228; backend/tests/test_r29_topic_board.py::231-245; backend/tests/test_r29_topic_board.py::253-266; backend/tests/test_r29_topic_board.py::288-297",
+   "related_tests": [
+    "backend/tests/test_r29_topic_board.py"
+   ],
+   "related_code": "backend/src/agent/interactive/board_store.py",
+   "tests": "backend/tests/test_r29_topic_board.py",
+   "coverage_limits": "E2仅证所测 resolve/ensure 与 HTTP GET 拒绝路径；不等同所有写入/推送/导入/后台入口的无默认板保证。",
+   "assessment_basis": "S2 直读 test_r29_topic_board.py:209-245,253-266,288-297 的直接异常/HTTP状态/零行断言；仅静态。",
+   "evidence": "S2 定向：仅静态读取冻结基线测试断言与契约，未运行测试/未启动应用或数据库迁移。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0078；S2 静态断言核对；待独立复核",
+   "recommended_action": "keep",
+   "row_basis": "R1 新发现且不能映射旧ID的原子约束；按可独立失效/保护对象分组，非机械短句计数。",
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 209,
+     "line_end": 228,
+     "verified_behavior": "未知topic_missing与非topic节点(entity/user)在resolve/ensure分别抛TopicNotFound/NotATopic且所有板相关表行数不变",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    },
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 231,
+     "line_end": 245,
+     "verified_behavior": "HTTP未知404/非topic409，boards与topic_boards为0",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    },
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 253,
+     "line_end": 266,
+     "verified_behavior": "ensure首次不创建DEFAULT_BOARD_ID",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    },
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 288,
+     "line_end": 297,
+     "verified_behavior": "未绑定话题只读解析boardId为空不创建",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    }
+   ],
+   "test_state_basis": "static_assertion_read_not_executed",
+   "source_excerpts": [],
+   "conflicts": ""
+  },
+  {
+   "rule_id": "R0078-05",
+   "record_type": "rule",
+   "parent_rule_id": "R0078",
+   "count_as_independent_rule": true,
+   "legacy_rule_ids": [],
+   "category": "topics-multi-board",
+   "subject": "同话题普通对话与互动对话共享同一讨论记录",
+   "requirement": "同话题的普通对话与互动对话共享同一讨论记录；互动消息仍按原 boardId 归属，服务端以 turn.board_topic_id 关联话题，不新建第二份消息；该共享行为不由并发绑定/旧板测试证明。",
+   "sources": [
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 12,
+     "line_end": 14
+    },
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 99,
+     "line_end": 100
+    }
+   ],
+   "source_paths": "docs/multi-board-20261207-contract.md",
+   "line_start": 12,
+   "line_end": 14,
+   "scope": "话题与多互动板",
+   "audience": "仓库开发/编码智能体或评审",
+   "source_document_status": "current-contract",
+   "source_recommended_action": "retain_current_text",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity": "active",
+   "validity_basis": "冻结基线中现行源文本明确，且有对应实现/正式规范路径线索；具体保护由B静态评估。",
+   "implementation_status": "code",
+   "enforcement_level": "E1",
+   "automation_feasibility": "partial",
+   "test_state": "clue_only_not_run",
+   "enforcement_mechanism": "契约/架构声明互动消息用既有turn.board_topic_id关联话题、不新建第二份消息；相关前端组件说明普通/互动共用MessageStream；未核完整聚合/持久层及双入口读回",
+   "execution_path": "",
+   "related_tests": [],
+   "related_code": "backend/src/agent/interactive/board_store.py",
+   "tests": "",
+   "coverage_limits": "E1仅静态条款与相邻组件/归属线索；无直接「两模式读同一讨论记录」的独立断言已核，不得用并发/旧板/话题切换测试代替，不升E2。",
+   "assessment_basis": "S2 核对多板契约§0/§2.4/架构§23明确共享讨论记录；仅见相关测试静态线索（board_topic_id 归属/共用 MessageStream），未见普通与互动两入口同话题读同一记录的定向完整行为断言；未运行。",
+   "evidence": "S2 定向：仅静态读契约/架构与相邻归属测试线索；无直接共享讨论记录行为断言已核，保持E1。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0078；S2 静态断言核对；待独立复核",
+   "recommended_action": "keep",
+   "row_basis": "R1 新发现且不能映射旧ID的原子约束；按可独立失效/保护对象分组，非机械短句计数。",
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [],
+   "test_state_basis": "static_contract_and_adjacent_clue_only_not_run",
+   "source_excerpts": [],
+   "conflicts": ""
+  },
+  {
+   "rule_id": "R0078-06",
+   "record_type": "rule",
+   "parent_rule_id": "R0078",
+   "count_as_independent_rule": true,
+   "legacy_rule_ids": [],
+   "category": "topics-multi-board",
+   "subject": "既有未绑定互动板不被自动推断归属或自动绑定",
+   "requirement": "已有未绑定互动板原样保留，不推断归属、不自动绑给当前/请求话题；往未绑定旧板保存时带 topicId 只放行不认领，话题解析应走自己的新绑定板，不在未知/新话题时落默认板。",
+   "sources": [
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 10,
+     "line_end": 14
+    },
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 67,
+     "line_end": 75
+    },
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 82,
+     "line_end": 86
+    }
+   ],
+   "source_paths": "docs/multi-board-20261207-contract.md",
+   "line_start": 10,
+   "line_end": 14,
+   "scope": "话题与多互动板",
+   "audience": "仓库开发/编码智能体或评审",
+   "source_document_status": "current-contract",
+   "source_recommended_action": "retain_current_text",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity": "active",
+   "validity_basis": "冻结基线中现行源文本明确，且有对应实现/正式规范路径线索；具体保护由B静态评估。",
+   "implementation_status": "code",
+   "enforcement_level": "E2",
+   "automation_feasibility": "partial",
+   "test_state": "assertions_inspected_not_run",
+   "enforcement_mechanism": "board_store.board_topic_conflict 对已绑定带异话题返回原因、带空兼容放行；未绑定板放行不写绑定；HTTP PUT 入口核对但未绑定不推断；旧板保留测试走真实FastAPI客户端/临时sqlite",
+   "execution_path": "backend/tests/test_r29_topic_board.py::371-385; backend/tests/test_r29_topic_board.py::448-491",
+   "related_tests": [
+    "backend/tests/test_r29_topic_board.py"
+   ],
+   "related_code": "backend/src/agent/interactive/board_store.py",
+   "tests": "backend/tests/test_r29_topic_board.py",
+   "coverage_limits": "E2只证存储层冲突核对、HTTP PUT输入路径与GET解析的未绑定不认领；不证 POST submissions/intents/其他写入全入口、前端路径或真实旧数据迁移；本规则不证原内容/版本逐字保留（见R0078-07）。",
+   "assessment_basis": "S2 直读 test_r29_topic_board.py:371-385,448-491（冲突原因/未绑定放行/旧板不绑和解析新板）及多板契约§2.2-2.3；仅静态。",
+   "evidence": "S2 定向：仅静态读取冻结基线测试断言与契约，未运行测试/未启动应用或数据库迁移。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0078；S2 静态断言核对；待独立复核",
+   "recommended_action": "keep",
+   "row_basis": "R1 新发现且不能映射旧ID的原子约束；按可独立失效/保护对象分组，非机械短句计数。",
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 371,
+     "line_end": 385,
+     "verified_behavior": "board_topic_conflict：已绑定板带别话题返回含双方id冲突原因；带空话题兼容放行不推断；未绑定/不存在板放行不推断",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    },
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 448,
+     "line_end": 491,
+     "verified_behavior": "旧未绑定LEGACY_BOARD先存卡，话题A的resolve获不同boardId=确定性新板；旧板仍topic_of_board=None、seq及卡原样；旧客户端带topicId往旧板PUT被放行但仍不绑定且topic_boards=1/boards=2",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    }
+   ],
+   "test_state_basis": "static_assertion_read_not_executed",
+   "source_excerpts": [],
+   "conflicts": ""
+  },
+  {
+   "rule_id": "R0078-07",
+   "record_type": "rule",
+   "parent_rule_id": "R0078",
+   "count_as_independent_rule": true,
+   "legacy_rule_ids": [],
+   "category": "topics-multi-board",
+   "subject": "原有未绑定互动板的内容与已保存版本原样保留",
+   "requirement": "原有未绑定互动板原样保留，不拆分、不清空；已完成保存的卡内容/卡身份及 seq 版本在解析/旧客户端写入路径保持；仅不推断归属不等同于内容/版本保留。",
+   "sources": [
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 10,
+     "line_end": 14
+    },
+    {
+     "path": "docs/multi-board-20261207-contract.md",
+     "line_start": 67,
+     "line_end": 74
+    }
+   ],
+   "source_paths": "docs/multi-board-20261207-contract.md",
+   "line_start": 10,
+   "line_end": 14,
+   "scope": "话题与多互动板",
+   "audience": "仓库开发/编码智能体或评审",
+   "source_document_status": "current-contract",
+   "source_recommended_action": "retain_current_text",
+   "rule_recommended_action": "retain_or_migrate",
+   "validity": "active",
+   "validity_basis": "冻结基线中现行源文本明确，且有对应实现/正式规范路径线索；具体保护由B静态评估。",
+   "implementation_status": "code",
+   "enforcement_level": "E2",
+   "automation_feasibility": "partial",
+   "test_state": "assertions_inspected_not_run",
+   "enforcement_mechanism": "board_store.save_board/load_board 保存读取内容及seq；旧板保留集成测试在解析新板及允许的PUT后比对 seq/card id/topic_of_board",
+   "execution_path": "backend/tests/test_r29_topic_board.py::451-476; backend/tests/test_r29_topic_board.py::478-491",
+   "related_tests": [
+    "backend/tests/test_r29_topic_board.py"
+   ],
+   "related_code": "backend/src/agent/interactive/board_store.py",
+   "tests": "backend/tests/test_r29_topic_board.py",
+   "coverage_limits": "E2只证旧未绑定板在GET解析/随后带topicId PUT路径的内容card与seq不丢、不绑；不扩大为所有话题切换/草稿/快照/并发写入全路径正确，切换测试另R0082等不代替本断言。",
+   "assessment_basis": "S2 直读 test_r29_topic_board.py:451-491（旧板先存内容/seq，解析与再次保存后 load 对比）与多板契约§0；仅静态。",
+   "evidence": "S2 定向：仅静态读取冻结基线测试断言与契约，未运行测试/未启动应用或数据库迁移。",
+   "confidence": "medium",
+   "reviewer": "Lead S1 拆分自原 R0078；S2 静态断言核对；待独立复核",
+   "recommended_action": "keep",
+   "row_basis": "R1 新发现且不能映射旧ID的原子约束；按可独立失效/保护对象分组，非机械短句计数。",
+   "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
+   "enforcement_level_initial_old_matrix": null,
+   "assessment_status": "lead_s1_s2_correction_pending_independent_review",
+   "assertion_evidence": [
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 451,
+     "line_end": 476,
+     "verified_behavior": "先保存LEGACY_BOARD含card_legacy；话题A解析新板后load_board(LEGACY_BOARD)：topic_of_board=None、loaded.seq==saved.seq、cards id列表仍含card_legacy",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    },
+    {
+     "path": "backend/tests/test_r29_topic_board.py",
+     "line_start": 478,
+     "line_end": 491,
+     "verified_behavior": "随后对旧板带topicId的PUT成功但旧板仍未绑定；未自动绑定且原板计数保留",
+     "inspected_commit": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+     "execution": "static_read_not_run"
+    }
+   ],
+   "test_state_basis": "static_assertion_read_not_executed",
+   "source_excerpts": [],
+   "conflicts": ""
   },
   {
    "rule_id": "R0079",
@@ -7312,8 +8485,8 @@
    "related_tests": [],
    "related_code": "backend/src/agent/api/interactive_store.py; backend/src/agent/interactive/board_store.py",
    "tests": "",
-   "coverage_limits": "未读断言/运行，带topicId写入全部路径/零写入/空兼容/解析不返整板只文档与名称，不判E2",
-   "assessment_basis": "Lead读契约源、文件名/names，B未逐测试；E1",
+   "coverage_limits": "未读断言/运行，带topicId写入全部路径/零写入/空兼容/解析不返整板只文档与名称，不判E2；S2整理：仅契约§2.2-2.3/架构§23与后端api/interactive_store/board_store/test_r29_topic_board名称线索，未登记为已验证断言，E1不变。",
+   "assessment_basis": "Lead读契约源、文件名/names，B未逐测试；E1；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -7323,7 +8496,13 @@
    "_r1_key": "topic-write-ownership-check",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/api/interactive_store.py",
+    "backend/src/agent/interactive/board_store.py"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0080",
@@ -7366,8 +8545,8 @@
    "related_tests": [],
    "related_code": "frontend/src/stores/interactive.ts; frontend/src/services/interactive.ts",
    "tests": "",
-   "coverage_limits": "未读断言/运行，未证全迟到响应/多板缓存/代次隔离及真实目标草稿，E1",
-   "assessment_basis": "Lead实际列测试名/契约，B未读体；非E2",
+   "coverage_limits": "未读断言/运行，未证全迟到响应/多板缓存/代次隔离及真实目标草稿，E1；S2整理：仅前端store/service与r29-topic-board/board-switch/views interactive target测试名线索，未定位明确测试文件/断言，E1不变。",
+   "assessment_basis": "Lead实际列测试名/契约，B未读体；非E2；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -7377,7 +8556,13 @@
    "_r1_key": "topic-front-stale-isolation",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/stores/interactive.ts",
+    "frontend/src/services/interactive.ts"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0081",
@@ -7490,8 +8675,8 @@
    "related_tests": [],
    "related_code": "frontend/src/composables/useBoardTopicTransition.ts; frontend/src/components/interactive/v2/BoardTopicTransition.vue",
    "tests": "",
-   "coverage_limits": "叠加不可交互/RAF清理/preduced motion/等待目标预载/不写几何仅文档/测试名未读，不运行，E1",
-   "assessment_basis": "Lead实际文件/names/架构1208-10，未读测试体",
+   "coverage_limits": "叠加不可交互/RAF清理/preduced motion/等待目标预载/不写几何仅文档/测试名未读，不运行，E1；S2整理：仅r29-board-transition/views switch测试名及组件路径线索，未定位具体测试文件/断言，E1不变。",
+   "assessment_basis": "Lead实际文件/names/架构1208-10，未读测试体；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -7501,7 +8686,13 @@
    "_r1_key": "topic-transition-noninteractive-fallback",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/composables/useBoardTopicTransition.ts",
+    "frontend/src/components/interactive/v2/BoardTopicTransition.vue"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0083",
@@ -8026,8 +9217,8 @@
    "related_tests": [],
    "related_code": "frontend/src/stores/interactive.ts; backend/src/agent/interactive/models.py",
    "tests": "",
-   "coverage_limits": "只读部分源码与tests名未运行，新规则作为独立原子范围从revision/hidden兼容拆出，所有前后端投影同规则未全断言核，E1",
-   "assessment_basis": "D读models关键行，旧C部分测试静态/Lead读规则；不称E2",
+   "coverage_limits": "只读部分源码与tests名未运行，新规则作为独立原子范围从revision/hidden兼容拆出，所有前后端投影同规则未全断言核，E1；S2整理：仅models参与投影/前端交互测试名线索，未定位明确测试文件路径；相关实现路径由已有related_code恢复。",
+   "assessment_basis": "D读models关键行，旧C部分测试静态/Lead读规则；不称E2；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -8037,7 +9228,13 @@
    "_r1_key": "card-participation-selection-independent",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/stores/interactive.ts",
+    "backend/src/agent/interactive/models.py"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0092",
@@ -8264,14 +9461,16 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "interactive/board_tools.py/understanding/context服务存在，test_r29 testnames trusted_turn_and_this_turn_read_versions/test_r29_acceptance_context真实名；契约版本固定读时",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "backend/tests/test_r29_acceptance_context.py",
+   "related_tests": [
+    "backend/tests/test_r29_acceptance_context.py"
+   ],
    "related_code": "backend/src/agent/interactive/board_tools.py; backend/src/agent/services/context.py",
-   "tests": "",
+   "tests": "backend/tests/test_r29_acceptance_context.py",
    "coverage_limits": "未读具体断言/运行，所有引用/历史上下文授权范围/版本不越权未证全面；E1",
-   "assessment_basis": "Lead读§3.4/17.3与实际名，B只模块名，未运行",
+   "assessment_basis": "Lead读§3.4/17.3与实际名，B只模块名，未运行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -8281,7 +9480,13 @@
    "_r1_key": "card-model-reference-authorized-version",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/interactive/board_tools.py",
+    "backend/src/agent/services/context.py"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0096",
@@ -8329,8 +9534,8 @@
    "related_tests": [],
    "related_code": "frontend/src/stores/interactive.ts; frontend/src/interactive/drafts.ts",
    "tests": "",
-   "coverage_limits": "未读断言体/运行，回执基线/版本吸收保留新候选/取消影响确认版本记账/影响确认真实scope复杂不全，E1",
-   "assessment_basis": "Lead读契约§13/§12与实际文件/测试名、旧C相关静态线索；不E2",
+   "coverage_limits": "未读断言体/运行，回执基线/版本吸收保留新候选/取消影响确认版本记账/影响确认真实scope复杂不全，E1；S2整理：仅store/drafts与草稿/保存测试名线索，未定位明确测试文件路径；实现路径由已有related_code恢复，E1不变。",
+   "assessment_basis": "Lead读契约§13/§12与实际文件/测试名、旧C相关静态线索；不E2；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -8340,7 +9545,13 @@
    "_r1_key": "smart-card-move-resize-content-draft-isolation",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/stores/interactive.ts",
+    "frontend/src/interactive/drafts.ts"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0097",
@@ -8388,8 +9599,8 @@
    "related_tests": [],
    "related_code": "frontend/src/components/interactive/CardDraftHint.vue; frontend/src/stores/interactive.ts",
    "tests": "",
-   "coverage_limits": "未读断言/运行，失败提示/并发旧回执不串稿/冲突用户选择完整覆盖未证，E1",
-   "assessment_basis": "Lead读契约条文/实际文件/测试名；未运行，旧C未专项",
+   "coverage_limits": "未读断言/运行，失败提示/并发旧回执不串稿/冲突用户选择完整覆盖未证，E1；S2整理：仅CardDraftHint/store与草稿测试名线索，未定位明确测试文件路径；实现路径由已有related_code恢复，E1不变。",
+   "assessment_basis": "Lead读契约条文/实际文件/测试名；未运行，旧C未专项；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -8399,7 +9610,13 @@
    "_r1_key": "smart-card-draft-failure-conflict-never-silent",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/components/interactive/CardDraftHint.vue",
+    "frontend/src/stores/interactive.ts"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0098",
@@ -8442,8 +9659,8 @@
    "related_tests": [],
    "related_code": "backend/src/agent/interactive/intent_service.py",
    "tests": "",
-   "coverage_limits": "未读断言/运行，服务端核受影响任务/新增运行409 stale/前端重确认/无自动绕过需集成验证，E1",
-   "assessment_basis": "Lead读§13.4实际组件、纠正此前不存在路径；E1非E2",
+   "coverage_limits": "未读断言/运行，服务端核受影响任务/新增运行409 stale/前端重确认/无自动绕过需集成验证，E1；S2整理：仅intent_service/ImpactConfirmLayer路径与契约§13.4及测试名线索，未定位明确测试文件/断言，E1不变。",
+   "assessment_basis": "Lead读§13.4实际组件、纠正此前不存在路径；E1非E2；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -8453,7 +9670,12 @@
    "_r1_key": "smart-board-impact-confirmation-real-scope",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/interactive/intent_service.py"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0099",
@@ -8496,8 +9718,8 @@
    "related_tests": [],
    "related_code": "frontend/src/components/interactive/v2/InteractiveConversation.vue",
    "tests": "",
-   "coverage_limits": "未读完整断言/运行真实发送/草稿竞争/悬浮与对话共享单写者，旧ChatDock路径不存在已改v2实组件；E1",
-   "assessment_basis": "Lead实际组件/规范/旧C测试名，未运行",
+   "coverage_limits": "未读完整断言/运行真实发送/草稿竞争/悬浮与对话共享单写者，旧ChatDock路径不存在已改v2实组件；E1；S2整理：仅InteractiveConversation.vue/session与规范§8.3/§9.4及旧测试名线索，未定位明确测试文件/已读断言，E1不变。",
+   "assessment_basis": "Lead实际组件/规范/旧C测试名，未运行；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -8507,7 +9729,12 @@
    "_r1_key": "smart-board-chat-submission-independent-draft",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/components/interactive/v2/InteractiveConversation.vue"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0100",
@@ -8608,8 +9835,8 @@
    "related_tests": [],
    "related_code": "frontend/src/interactive/geometry.ts; backend/src/agent/interactive/board_tools.py",
    "tests": "",
-   "coverage_limits": "真实所有新建入口/默认参数/同源执行断言语义未读透/运行；规范明确但保护不全，E1",
-   "assessment_basis": "Lead读§17.4/geometry实际文件与name，旧C未读全；未运行",
+   "coverage_limits": "真实所有新建入口/默认参数/同源执行断言语义未读透/运行；规范明确但保护不全，E1；S2整理：仅geometry/board_tools路径、规范§17.4与测试名线索，未定位具体测试文件/断言，E1不变。",
+   "assessment_basis": "Lead读§17.4/geometry实际文件与name，旧C未读全；未运行；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -8619,7 +9846,13 @@
    "_r1_key": "smart-new-card-placement-preview-same-source",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/interactive/geometry.ts",
+    "backend/src/agent/interactive/board_tools.py"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0102",
@@ -8657,8 +9890,8 @@
    "related_tests": [],
    "related_code": "backend/src/agent/interactive/board_tools.py; backend/src/agent/interactive/execution.py",
    "tests": "",
-   "coverage_limits": "未读对应单独断言/运行，不把契约文字/工具存在当保护；外扩其他自动排版上限语言需判断；E1",
-   "assessment_basis": "Lead读§17.4与实际代码/测试名，无执行",
+   "coverage_limits": "未读对应单独断言/运行，不把契约文字/工具存在当保护；外扩其他自动排版上限语言需判断；E1；S2整理：仅工具/execution路径、契约§17.4与测试名线索，未单列具体断言，E1不变。",
+   "assessment_basis": "Lead读§17.4与实际代码/测试名，无执行；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -8668,7 +9901,13 @@
    "_r1_key": "smart-order-vs-arrange-not-misreport",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/interactive/board_tools.py",
+    "backend/src/agent/interactive/execution.py"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0103",
@@ -8706,8 +9945,8 @@
    "related_tests": [],
    "related_code": "backend/src/agent/interactive/execution.py; backend/src/agent/interactive/understanding.py; frontend/src/interactive/approval.ts",
    "tests": "",
-   "coverage_limits": "契约不是断言；未逐读拒绝分支实现或运行，防重复创建/合法新对象与下次读取权限边界可能不全，E1",
-   "assessment_basis": "Lead读§17.5与production路径，旧C无实际；未运行",
+   "coverage_limits": "契约不是断言；未逐读拒绝分支实现或运行，防重复创建/合法新对象与下次读取权限边界可能不全，E1；S2整理：仅understanding/execution/approval路径、契约§17.5与测试名线索，未定位具体测试文件/断言，E1不变。",
+   "assessment_basis": "Lead读§17.5与production路径，旧C无实际；未运行；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -8717,7 +9956,14 @@
    "_r1_key": "smart-batch-temp-reference-lifecycle",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/interactive/execution.py",
+    "backend/src/agent/interactive/understanding.py",
+    "frontend/src/interactive/approval.ts"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0104",
@@ -8755,8 +10001,8 @@
    "related_tests": [],
    "related_code": "frontend/src/interactive/approval.ts; frontend/src/stores/unifiedApprovals.ts",
    "tests": "",
-   "coverage_limits": "未读具体断言/运行，同秒禁止/不可恢复各自成批/刷新资格/用户开合保持未全证，仅E1",
-   "assessment_basis": "Lead读§9.2-3/前端实际路径，旧C名称局部；未运行",
+   "coverage_limits": "未读具体断言/运行，同秒禁止/不可恢复各自成批/刷新资格/用户开合保持未全证，仅E1；S2整理：仅approval.ts/unifiedApprovals路径、契约§9.2-9.3与旧C测试名线索，未定位明确测试文件/断言，E1不变。",
+   "assessment_basis": "Lead读§9.2-3/前端实际路径，旧C名称局部；未运行；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -8766,7 +10012,13 @@
    "_r1_key": "smart-batch-proof-and-terminal-retention",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/interactive/approval.ts",
+    "frontend/src/stores/unifiedApprovals.ts"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0105",
@@ -8878,8 +10130,8 @@
    "related_tests": [],
    "related_code": "frontend/src/interactive/render/cardLod.ts; frontend/src/composables/useBoardRenderPlan.ts",
    "tests": "",
-   "coverage_limits": "未运行或逐断言，不回写业务字段/不新全局令牌/颜色已有令牌等有些间接测试，不能判E2全；E1",
-   "assessment_basis": "Lead读phase3b contract/架构/实际生产+旧C names；静态未运行",
+   "coverage_limits": "未运行或逐断言，不回写业务字段/不新全局令牌/颜色已有令牌等有些间接测试，不能判E2全；E1；S2整理：仅cardLod/useBoardRenderPlan路径及phase3b/zoom/phase4a1 style测试名线索，未定位具体断言，E1不变。",
+   "assessment_basis": "Lead读phase3b contract/架构/实际生产+旧C names；静态未运行；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -8889,7 +10141,13 @@
    "_r1_key": "render-viewport-zoom-does-not-write-business",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "frontend/src/interactive/render/cardLod.ts",
+    "frontend/src/composables/useBoardRenderPlan.ts"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0107",
@@ -9273,14 +10531,16 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "D/B读security/engine.py(AuthorizationEngine/set_mode)、modes.py/recheck实际；旧C列test_authorization_engine测试名只名",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "backend/tests/test_authorization_engine.py",
+   "related_tests": [
+    "backend/tests/test_authorization_engine.py"
+   ],
    "related_code": "backend/src/agent/security/engine.py",
-   "tests": "",
+   "tests": "backend/tests/test_authorization_engine.py",
    "coverage_limits": "模式分支断言/全工具入口/只有用户提高权限未读断言或运行，实际代码存在不足E2，E1",
-   "assessment_basis": "B读部分真实文件名/测试名（未体），Lead读H13；未运行",
+   "assessment_basis": "B读部分真实文件名/测试名（未体），Lead读H13；未运行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -9290,7 +10550,12 @@
    "_r1_key": "auth-three-modes-only-user-expands",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/security/engine.py"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0114",
@@ -9327,14 +10592,17 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "security/engine.py/requirements.py/requirement_limits.py实际，H13用户禁止优先明确，旧B tests test_r9h_limits/authorization_engine名称线索",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "backend/tests/test_r9h_limits.py; backend/tests/test_authorization_engine.py",
+   "related_tests": [
+    "backend/tests/test_r9h_limits.py",
+    "backend/tests/test_authorization_engine.py"
+   ],
    "related_code": "backend/src/agent/security/engine.py",
-   "tests": "",
+   "tests": "backend/tests/test_r9h_limits.py;backend/tests/test_authorization_engine.py",
    "coverage_limits": "未读撤回/要求版本/旧绑定继承断言/运行；后端口头/规则声明不等于防范所有入口，E1",
-   "assessment_basis": "B实际文件名+测试名，Lead读H13；静态未运行",
+   "assessment_basis": "B实际文件名+测试名，Lead读H13；静态未运行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -9344,7 +10612,12 @@
    "_r1_key": "auth-known-user-prohibition-precedence",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/security/engine.py"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0115",
@@ -9381,14 +10654,18 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "security/review.py/engine.py/tools/approved_operations.py实际，旧名test_r9f_review/test_approval_binding/test_authorization_engine存在；H13结构化事实绑定规则",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "backend/tests/test_r9f_review.py; backend/tests/test_approval_binding.py; backend/tests/test_authorization_engine.py",
+   "related_tests": [
+    "backend/tests/test_r9f_review.py",
+    "backend/tests/test_approval_binding.py",
+    "backend/tests/test_authorization_engine.py"
+   ],
    "related_code": "backend/src/agent/security/review.py",
-   "tests": "",
+   "tests": "backend/tests/test_r9f_review.py;backend/tests/test_approval_binding.py;backend/tests/test_authorization_engine.py",
    "coverage_limits": "未逐读全部语义+后端核事实断言/运行，关键词/后缀旧路移除、内容/条件/版本绑定/人工模型语义交接需模型/人工，E1",
-   "assessment_basis": "B列真实文件名/测试名，Lead读H13-2；未运行",
+   "assessment_basis": "B列真实文件名/测试名，Lead读H13-2；未运行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -9398,7 +10675,12 @@
    "_r1_key": "auth-real-requirement-binding-no-keyword",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/security/review.py"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0116",
@@ -9435,14 +10717,17 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "security/recheck.py/engine.py/tools/security_gate.py实际，旧测试名test_r9h13_d_approval/r9f_approved_replay等，H13-C先读授权",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "backend/tests/test_r9h13_d_approval.py; backend/tests/test_r9f_approved_replay.py",
+   "related_tests": [
+    "backend/tests/test_r9h13_d_approval.py",
+    "backend/tests/test_r9f_approved_replay.py"
+   ],
    "related_code": "backend/src/agent/security/recheck.py",
-   "tests": "",
+   "tests": "backend/tests/test_r9h13_d_approval.py;backend/tests/test_r9f_approved_replay.py",
    "coverage_limits": "未核实际读取先核/零正文读取/程序shebang/补丁/写回不绕禁止断言或运行；名称不足，E1",
-   "assessment_basis": "B提取测试名/Lead读H13-C，无测试运行",
+   "assessment_basis": "B提取测试名/Lead读H13-C，无测试运行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -9452,7 +10737,12 @@
    "_r1_key": "auth-read-permission-before-content",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/security/recheck.py"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0117",
@@ -9489,14 +10779,17 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "security/internal_data.py/internal_data_identity.py及tools/approved_operations实际，旧B测试名test_approved_operations/internal三确认/r9h13_d_approval存在；H13-E",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "backend/tests/test_approved_operations.py; backend/tests/test_r9h13_d_approval.py",
+   "related_tests": [
+    "backend/tests/test_approved_operations.py",
+    "backend/tests/test_r9h13_d_approval.py"
+   ],
    "related_code": "backend/src/agent/security/internal_data.py",
-   "tests": "",
+   "tests": "backend/tests/test_approved_operations.py;backend/tests/test_r9h13_d_approval.py",
    "coverage_limits": "未读每条后端真实影响/阶段三确认/批量历史错记录/正常受控写例外断言或运行，不据名E2",
-   "assessment_basis": "B旧测试名，Lead读H13-E及实际模块存在；未运行",
+   "assessment_basis": "B旧测试名，Lead读H13-E及实际模块存在；未运行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -9506,7 +10799,12 @@
    "_r1_key": "auth-internal-maintenance-three-backend-confirmations",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/security/internal_data.py"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0118",
@@ -9543,14 +10841,17 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "security/engine.py/requirement_limits.py实际，旧名test_r9h13_e_subagent/test_authorization_engine subagent不可扩权；H13-H六条",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "backend/tests/test_r9h13_e_subagent.py; backend/tests/test_authorization_engine.py",
+   "related_tests": [
+    "backend/tests/test_r9h13_e_subagent.py",
+    "backend/tests/test_authorization_engine.py"
+   ],
    "related_code": "backend/src/agent/security/engine.py",
-   "tests": "",
+   "tests": "backend/tests/test_r9h13_e_subagent.py;backend/tests/test_authorization_engine.py",
    "coverage_limits": "未读有效授权子范围读/撤销/复合操作/父委托断言或运行，结构权限需集成，不名证E2，E1",
-   "assessment_basis": "Lead读H13-H/B测试名/实际模块；未执行",
+   "assessment_basis": "Lead读H13-H/B测试名/实际模块；未执行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -9560,7 +10861,12 @@
    "_r1_key": "auth-subagent-scope-necessary-subset",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/security/engine.py"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0119",
@@ -9597,14 +10903,17 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "security/deletion.py实际存在，test_fs_delete_recycle/test_approved_operations名含回收/失败保留/永久确认；H13普通删除默认回收",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "backend/tests/test_fs_delete_recycle.py; backend/tests/test_approved_operations.py",
+   "related_tests": [
+    "backend/tests/test_fs_delete_recycle.py",
+    "backend/tests/test_approved_operations.py"
+   ],
    "related_code": "backend/src/agent/security/deletion.py",
-   "tests": "",
+   "tests": "backend/tests/test_fs_delete_recycle.py;backend/tests/test_approved_operations.py",
    "coverage_limits": "未读具体断言/不运行，回收永久模式/链接/失败保留需安全测试；不能由名/存在证E2",
-   "assessment_basis": "Lead读H13/实际名，未运行，也未真实删文件",
+   "assessment_basis": "Lead读H13/实际名，未运行，也未真实删文件；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -9614,7 +10923,12 @@
    "_r1_key": "auth-delete-recycle-and-permanent-mode",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/security/deletion.py"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0120",
@@ -9651,14 +10965,17 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "security/recheck.py/engine.py/tools/approved_operations实际，旧测试名test_r9h13_d_approval/test_r9f_approved_replay有payload变更/硬链接/内容/重核名，H13-D及额外E",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "backend/tests/test_r9h13_d_approval.py; backend/tests/test_r9f_approved_replay.py",
+   "related_tests": [
+    "backend/tests/test_r9h13_d_approval.py",
+    "backend/tests/test_r9f_approved_replay.py"
+   ],
    "related_code": "backend/src/agent/security/recheck.py",
-   "tests": "",
+   "tests": "backend/tests/test_r9h13_d_approval.py;backend/tests/test_r9f_approved_replay.py",
    "coverage_limits": "未读各断言或运行，实际最终目标/参数脚本/目录影响完整性/摘要缓存更新所有入口覆盖复杂，E1",
-   "assessment_basis": "Lead读H13-D/E+B测试名，无运行",
+   "assessment_basis": "Lead读H13-D/E+B测试名，无运行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -9668,7 +10985,12 @@
    "_r1_key": "auth-approval-content-and-target-binding",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/security/recheck.py"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0121",
@@ -9875,14 +11197,16 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "services/context.py/retrieval.py/affinity.py实际和旧C静态读上下文只读/Retriever单入口、memory_selector_wiring等测试名线索；架构§4.4实际条款",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "backend/tests/test_memory_selector_wiring.py",
+   "related_tests": [
+    "backend/tests/test_memory_selector_wiring.py"
+   ],
    "related_code": "backend/src/agent/services/context.py; backend/src/agent/services/retrieval.py; backend/src/agent/services/affinity.py",
-   "tests": "",
+   "tests": "backend/tests/test_memory_selector_wiring.py",
    "coverage_limits": "未读权重/排序/不缩水/无缓存实际断言或运行，不能由生产模块名证全E2，E1",
-   "assessment_basis": "旧C提services/Lead读架构§4.4与B路径名；未运行",
+   "assessment_basis": "旧C提services/Lead读架构§4.4与B路径名；未运行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "evidence": "R1 补充审查：实际读取指定源契约并摘录要求；related_tests 仅为静态线索，不代表完整断言保护，B复核。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；来源与代码线索静态实读，B/D/E独立复核",
@@ -9892,7 +11216,14 @@
    "_r1_key": "context-engine-readonly-and-single-authority",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/services/context.py",
+    "backend/src/agent/services/retrieval.py",
+    "backend/src/agent/services/affinity.py"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0125",
@@ -10031,14 +11362,16 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "knowledge/lifecycle.py/evidence.py/inject.py/tools/knowledge_propose/services/knowledge_approval实际，test_knowledge_approval_api names审批/版本，refactor§6.1-2要求审批和真实证据",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "backend/tests/test_knowledge_approval_api.py",
+   "related_tests": [
+    "backend/tests/test_knowledge_approval_api.py"
+   ],
    "related_code": "backend/src/agent/services/knowledge_approval.py",
-   "tests": "",
+   "tests": "backend/tests/test_knowledge_approval_api.py",
    "coverage_limits": "未逐读工具/审批断言/不运行，主/后台不同门槛/待审批不进注入/证据真实/不qio inferred凭自述需行为，E1",
-   "assessment_basis": "B实际模块/测试名，Lead读refactor规则，未运行",
+   "assessment_basis": "B实际模块/测试名，Lead读refactor规则，未运行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "evidence": "R1补充审查实际读冻结正式源，旧轮产品规则已对照现行架构/测试线索；静态线索未运行，B独立评估实际保护与可行性。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；B/D/E后续独立复核",
@@ -10047,7 +11380,12 @@
    "conflicts": "",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/services/knowledge_approval.py"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0128",
@@ -10134,14 +11472,16 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "memory/rolling.py/fragment.py/summary.py、services/context实际，test_memory.py14条摘要滚动/校验降级名，refactor§5有覆盖/不重注入/原文保留规则",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "backend/tests/test_memory.py",
+   "related_tests": [
+    "backend/tests/test_memory.py"
+   ],
    "related_code": "backend/src/agent/memory/limits.py; backend/src/agent/services/context.py; backend/src/agent/memory",
-   "tests": "",
+   "tests": "backend/tests/test_memory.py",
    "coverage_limits": "本轮未读真实消息覆盖/输入版本/重新注入断言，测试名可能只字数/单元摘要，不证系统行为E2",
-   "assessment_basis": "B实际路径/名，Lead读§5，未运行",
+   "assessment_basis": "B实际路径/名，Lead读§5，未运行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "evidence": "R1补充审查实际读冻结正式源，旧轮产品规则已对照现行架构/测试线索；静态线索未运行，B独立评估实际保护与可行性。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；B/D/E后续独立复核",
@@ -10150,7 +11490,13 @@
    "conflicts": "",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/memory/limits.py",
+    "backend/src/agent/services/context.py"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0130",
@@ -10198,8 +11544,8 @@
    "related_tests": [],
    "related_code": "backend/src/agent/interactive/intent_service.py",
    "tests": "",
-   "coverage_limits": "未读更细授权目标/成本影响版本快照或测试断言/不运行；缺后端程序账本与实体范围全路径证；E1",
-   "assessment_basis": "Lead读refactor§13.4/实际服务与旧C，未运行",
+   "coverage_limits": "未读更细授权目标/成本影响版本快照或测试断言/不运行；缺后端程序账本与实体范围全路径证；E1；S2整理：仅intent_service路径、契约/旧C测试名线索，未定位明确测试文件/断言，E1不变。",
+   "assessment_basis": "Lead读refactor§13.4/实际服务与旧C，未运行；S2仅从已有related_code恢复实现位置，未发现可验证测试路径，等级保持E1。",
    "evidence": "R1补充审查实际读冻结正式源，旧轮产品规则已对照现行架构/测试线索；静态线索未运行，B独立评估实际保护与可行性。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；B/D/E后续独立复核",
@@ -10208,7 +11554,12 @@
    "conflicts": "",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/interactive/intent_service.py"
+   ],
+   "test_state_basis": "no_verified_specific_test_path_from_existing_evidence",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0131",
@@ -10245,14 +11596,16 @@
    "implementation_status": "code",
    "enforcement_level": "E1",
    "automation_feasibility": "partial",
-   "test_state": "inspected_not_run",
+   "test_state": "test_file_clue_not_assertions_read",
    "enforcement_mechanism": "maintenance/scheduler.py/changes.py实际，test_m12_maintenance/test_qio038_manual_knowledge_maintenance等名，refactor§12.3生效变化(chain/version)幂等/维持来源隔离",
-   "execution_path": "",
-   "related_tests": [],
+   "execution_path": "backend/tests/test_m12_maintenance.py",
+   "related_tests": [
+    "backend/tests/test_m12_maintenance.py"
+   ],
    "related_code": "backend/src/agent/maintenance/scheduler.py; backend/src/agent/maintenance/changes.py",
-   "tests": "",
+   "tests": "backend/tests/test_m12_maintenance.py",
    "coverage_limits": "本轮未读完整断言/运行，并发原子claim/维护来源不计数/合并源身份不丢复杂，名称/代码不足E2，E1",
-   "assessment_basis": "B旧实际模块/名，Lead读refactor§12，未运行",
+   "assessment_basis": "B旧实际模块/名，Lead读refactor§12，未运行；S2仅整理既有线索：测试文件路径来自本记录已有机制描述，未读断言未运行，等级保持E1。",
    "evidence": "R1补充审查实际读冻结正式源，旧轮产品规则已对照现行架构/测试线索；静态线索未运行，B独立评估实际保护与可行性。",
    "confidence": "medium",
    "reviewer": "Lead接管R1；B/D/E后续独立复核",
@@ -10261,7 +11614,13 @@
    "conflicts": "",
    "review_basis_best_effort": "Lead接管R2（Agent B读取真实models/service/store/geometry等源码后异常/未落盘；Agent B未运行、也未完成全部165条）。Lead基于实际源码/测试断言与旧C静态证据补全估计；不是Agent B最终具名结论，须Agent E独立复核。",
    "enforcement_level_initial_old_matrix": null,
-   "assessment_status": "lead_best_effort_after_E2_round1"
+   "assessment_status": "lead_s2_targeted_evidence_triage_pending_independent_review",
+   "implementation_paths_from_related_code": [
+    "backend/src/agent/maintenance/scheduler.py",
+    "backend/src/agent/maintenance/changes.py"
+   ],
+   "test_state_basis": "path_from_existing_record_text_only_not_run",
+   "s2_evidence_triage": "existing_fields_only_no_repo_research"
   },
   {
    "rule_id": "R0132",

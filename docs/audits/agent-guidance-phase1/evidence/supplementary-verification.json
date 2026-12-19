@@ -1,86 +1,176 @@
 {
-  "schema": "qio-R1-R5-supplementary-verification-v1",
+  "schema": "qio-R1-R5-supplementary-verification-v1-S1-S4-closeout",
   "baseline": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
   "review_start_commit": "bc26e017d5438689d89f1f99f6cfec21906e870b",
   "kind": "Lightweight audit-only static/generated validation, not product tests or app/model pass claims.",
   "actual_commands": [
     {
-      "command": "r15_generate.py --repo-root audit",
-      "result": "exit0 GENERATED; only audit file writes; Lead"
+      "command": "python -B scripts/r15_generate.py --repo-root . (run from review worktree root)",
+      "result": "generated canonical audit outputs; exit0; final generation recorded as gen_final",
+      "kind": "audit data generation"
     },
     {
-      "command": "r15_generate.py --check --repo-root audit",
-      "result": "GENERATOR_CHECK PASS exit0; Lead"
+      "command": "python -B scripts/r15_generate.py --check --repo-root .",
+      "result": "CHECK PASS / GENERATOR_CHECK PASS exit0 via r15_validate.py final",
+      "kind": "generator reproducibility"
     },
     {
-      "command": "consistency_audit.py",
-      "result": "PASS exit0; 5.54s sample; Lead"
+      "command": "python -B scripts/consistency_audit.py",
+      "result": "PASS formal consistency: 189 records/175 independent/175 matrix rows/6015 coverage/492 docs/233 screened/22 conflicts; exit0 (formal_final)",
+      "kind": "formal bidirectional checks"
     },
     {
-      "command": "r15_validate.py --selftest",
-      "result": "exit0 10 synthetic negative micro-cases rejected; Lead"
+      "command": "python -B scripts/r15_validate.py --selftest",
+      "result": "20 formal in-memory negative injections rejected by expected reasons; original+restored positive PASS; exit0 (selftest_final)",
+      "kind": "formal negative injection"
     },
     {
-      "command": "r15_validate.py",
-      "result": "DATA plus GENERATOR_CHECK PASS exit0; 54.3s sample; Lead"
+      "command": "python -B scripts/r15_validate.py",
+      "result": "DATA + GENERATOR_CHECK PASS exit0; final generator check",
+      "kind": "formal checks + check-only regeneration"
     }
   ],
   "selftest_negative": {
-    "kind": "audit in-memory negative micro-cases; not application tests",
-    "total": 10,
-    "rejected": 10,
+    "kind": "formal in-memory negative injection via consistency_audit.run_checks; not application tests",
+    "total": 20,
+    "rejected": 20,
     "cases": [
       {
         "case": "重复规则编号",
         "observed": "REJECT",
-        "reason": "AssertionError: duplicate rule_id"
+        "reason": "Reject: 重复 rule_id: ['R0001']",
+        "reason_matched": "重复 rule_id"
       },
       {
         "case": "不存在父规则",
         "observed": "REJECT",
-        "reason": "AssertionError: unresolved parent"
+        "reason": "Reject: 不存在的父规则 R9999",
+        "reason_matched": "不存在的父规则"
       },
       {
         "case": "父子规则循环",
         "observed": "REJECT",
-        "reason": "AssertionError: parent cycle"
+        "reason": "Reject: 父子关系循环 R0044",
+        "reason_matched": "父子关系循环"
       },
       {
         "case": "父子规则重复计数",
         "observed": "REJECT",
-        "reason": "AssertionError: parent-child duplicate independent count: parent no longer group"
+        "reason": "Reject: 父子记录重复计入独立统计 ['R0044']",
+        "reason_matched": "父子记录重复计入独立统计"
       },
       {
-        "case": "分类值不合法",
+        "case": "非法分类值",
         "observed": "REJECT",
-        "reason": "AssertionError: bad category"
+        "reason": "Reject: 非法有效性 R0044-01",
+        "reason_matched": "非法有效性"
       },
       {
-        "case": "有效规则缺失保护评估及原因",
+        "case": "有效规则缺少评估依据",
         "observed": "REJECT",
-        "reason": "AssertionError: reason missing"
+        "reason": "Reject: 有效规则缺失保护评估或具体原因 R0044-01",
+        "reason_matched": "缺失保护评估或具体原因"
       },
       {
-        "case": "归档历史文件的有效规则被遗漏",
+        "case": "仅documents.csv删除R0120关联",
         "observed": "REJECT",
-        "reason": "AssertionError: 归档历史文件中的有效规则被遗漏"
+        "reason": "Reject: documents.csv 缺少有效规则关联 docs/r9h13-contract.md: ['R0120']",
+        "reason_matched": "documents.csv 缺少有效规则关联 docs/r9h13-contract.md: ['R0120']"
       },
       {
-        "case": "规则表与矩阵结论冲突",
+        "case": "仅file-coverage.csv删除R0120关联",
         "observed": "REJECT",
-        "reason": "AssertionError: matrix differs"
+        "reason": "Reject: file-coverage.csv 缺少有效规则关联 docs/r9h13-contract.md: ['R0120']",
+        "reason_matched": "file-coverage.csv 缺少有效规则关联 docs/r9h13-contract.md"
       },
       {
-        "case": "汇总数字与实际数据不一致",
+        "case": "两份清单同时删除R0120关联",
         "observed": "REJECT",
-        "reason": "AssertionError: summary differs"
+        "reason": "Reject: documents.csv 缺少有效规则关联 docs/r9h13-contract.md: ['R0120']",
+        "reason_matched": "缺少有效规则关联"
       },
       {
-        "case": "引用不存在文件或行号",
+        "case": "删除一个原始规则编号",
         "observed": "REJECT",
-        "reason": "AssertionError: source row out of bounds"
+        "reason": "Reject: 原始规则编号丢失：['R0066']",
+        "reason_matched": "原始规则编号丢失"
+      },
+      {
+        "case": "删除必须保留的原始文档统计字段",
+        "observed": "REJECT",
+        "reason": "Reject: documents.csv 缺少原始文档统计字段 AGENTS.md chars",
+        "reason_matched": "缺少原始文档统计字段"
+      },
+      {
+        "case": "改写原始文档统计值",
+        "observed": "REJECT",
+        "reason": "Reject: documents.csv 原始统计被改写/丢失 AGENTS.md chars",
+        "reason_matched": "原始统计被改写/丢失"
+      },
+      {
+        "case": "两份覆盖清单出现未经解释的关联差异(单侧加无来源编号)",
+        "observed": "REJECT",
+        "reason": "Reject: documents.csv 出现无来源解释的关联 docs/r9h13-contract.md: ['R0006']",
+        "reason_matched": "出现无来源解释的关联"
+      },
+      {
+        "case": "来源清单出现无来源解释的规则编号",
+        "observed": "REJECT",
+        "reason": "Reject: file-coverage.csv 出现无来源解释的关联 .github/workflows/ci.yml: ['R0120']",
+        "reason_matched": "出现无来源解释的关联"
+      },
+      {
+        "case": "文档关联不存在的规则编号",
+        "observed": "REJECT",
+        "reason": "Reject: documents.csv 关联不存在的规则编号 docs/r9h13-contract.md:R9999",
+        "reason_matched": "关联不存在的规则编号"
+      },
+      {
+        "case": "规则表与保护矩阵不一致",
+        "observed": "REJECT",
+        "reason": "Reject: 矩阵/规则冲突 R0044-01 enforcement_level E0 E1",
+        "reason_matched": "矩阵/规则冲突"
+      },
+      {
+        "case": "汇总统计与真实记录不一致",
+        "observed": "REJECT",
+        "reason": "Reject: 有效性汇总不符",
+        "reason_matched": "有效性汇总不符"
+      },
+      {
+        "case": "来源文件或行号无效",
+        "observed": "REJECT",
+        "reason": "Reject: 来源行号越界或区间倒置 R0113 docs/r9h13-contract.md",
+        "reason_matched": "来源行号越界"
+      },
+      {
+        "case": "R0092父级错误参与独立冲突统计",
+        "observed": "REJECT",
+        "reason": "Reject: 汇总独立冲突归属不符，应为 ['R0006']",
+        "reason_matched": "汇总独立冲突归属不符"
+      },
+      {
+        "case": "冲突父组R0092错误参与独立统计",
+        "observed": "REJECT",
+        "reason": "Reject: 父子记录重复计入独立统计 ['R0092']",
+        "reason_matched": "父子记录重复计入独立统计"
       }
-    ]
+    ],
+    "positive": {
+      "original_data": "PASS",
+      "restored_copy_after_negative_suite": "PASS",
+      "historical_doc_current_active_rule_ids": [
+        "R0113",
+        "R0114",
+        "R0115",
+        "R0116",
+        "R0117",
+        "R0118",
+        "R0119",
+        "R0120"
+      ],
+      "historical_doc_current_active_rule_count": 8
+    }
   },
   "coverage": {
     "tracked_files": 6015,
@@ -130,15 +220,15 @@
     "audit_only_new_scope_not_in_original_counts": true
   },
   "current_distributions": {
-    "record_count": 174,
+    "record_count": 189,
     "record_types": {
-      "rule": 162,
-      "group": 8,
+      "rule": 175,
+      "group": 10,
       "alias": 4
     },
-    "independent_rules": 162,
+    "independent_rules": 175,
     "validity": {
-      "active": 142,
+      "active": 155,
       "superseded": 16,
       "obsolete": 2,
       "temporary": 0,
@@ -147,26 +237,26 @@
     },
     "active_enforcement": {
       "E3": 0,
-      "E2": 22,
-      "E1": 98,
+      "E2": 31,
+      "E1": 99,
       "E0": 20,
-      "U": 2,
+      "U": 5,
       "NA": 0
     },
     "active_feasibility": {
       "full": 3,
-      "partial": 114,
+      "partial": 124,
       "judgment": 23,
-      "unknown": 2,
+      "unknown": 5,
       "not_applicable": 0
     },
     "validity_x_enforcement": {
       "active": {
         "E3": 0,
-        "E2": 22,
-        "E1": 98,
+        "E2": 31,
+        "E1": 99,
         "E0": 20,
-        "U": 2,
+        "U": 5,
         "NA": 0
       },
       "superseded": {
@@ -211,13 +301,464 @@
       }
     },
     "direct_rule_source_files": 37,
-    "source_ranges": 323
+    "source_ranges": 343,
+    "active_direct_rule_source_files": 32,
+    "r1_authored_leaf_rule_count": 64,
+    "all_rule_enforcement_counts": {
+      "E3": 0,
+      "E2": 31,
+      "E1": 99,
+      "E0": 21,
+      "U": 6,
+      "NA": 18
+    },
+    "automation_feasibility_all_rule_counts": {
+      "full": 3,
+      "partial": 124,
+      "judgment": 24,
+      "unknown": 6,
+      "not_applicable": 18
+    }
   },
   "limits": [
-    "No pytest/Vitest/vue-tsc/E2E/build/CI/model/realDB/app started.",
-    "Lead takeover best-effort static assessments; A-D artifacts incomplete. Remaining independent reverify/signoff status only in review/independent-review.md; not implied by this file.",
-    "Resource snapshots not exact process-tree attribution; whole-machine CPU target not demonstrated; no hard Job Object.",
-    "R1 screening all 233 content-purposed; designated 12 read in depth, shallow exceptions possible."
+    "No product pytest/Vitest/vue-tsc/E2E/build/CI/model/realDB/app/production code run. Static test/implementation reads only for S2; zero product test pass claims.",
+    "S1–S4 is single-agent serial audit-only closeout; no subagents, browsers, QIO app, services, builds, dependencies, performance tests.",
+    "Resource numbers from transient BelowNormal wrapper per launched child; not whole-machine CPU attribution; no hard JobObject; other tasks not inspected/affected intentionally.",
+    "Historical E2 independent sign-off applies to prior delivery; S1–S4 corrections not independently re-signed and no new independent review was launched."
   ],
-  "conclusion": "The audit checks are reproducible and match machine output; this does not prove full product protection. Independent signoff only in review/independent-review.md; this is the Lead mechanical summary updated after E2 round1 corrections."
+  "conclusion": "S1–S4 completed in audit directory only: canonical data regenerated, formal checker and injection selftest now share run_checks(AuditInputs); product/runtime protection not proven by these static audit changes.",
+  "prior_phase_before_S1_S4": {
+    "evidence_commit": "3371b2a22f8a7cd4d5bcac01344210f6a803028a",
+    "record_count": 174,
+    "independent_rules": 162,
+    "validity": {
+      "active": 142,
+      "conflicting": 1,
+      "uncertain": 1,
+      "superseded": 16,
+      "obsolete": 2,
+      "temporary": 0
+    },
+    "active_enforcement": {
+      "E3": 0,
+      "E2": 22,
+      "E1": 98,
+      "E0": 20,
+      "U": 2,
+      "NA": 0
+    },
+    "E1_missing_both_related_tests_and_execution_path": 42,
+    "lost_original_document_fields": 15,
+    "formal_checker_rejected_R0120_link_removal": false
+  },
+  "actual_commands_s1_s4": [
+    {
+      "command": "python -B scripts/r15_generate.py --repo-root . (run from review worktree root)",
+      "result": "generated canonical audit outputs; exit0; final generation recorded as gen_final",
+      "kind": "audit data generation"
+    },
+    {
+      "command": "python -B scripts/r15_generate.py --check --repo-root .",
+      "result": "CHECK PASS / GENERATOR_CHECK PASS exit0 via r15_validate.py final",
+      "kind": "generator reproducibility"
+    },
+    {
+      "command": "python -B scripts/consistency_audit.py",
+      "result": "PASS formal consistency: 189 records/175 independent/175 matrix rows/6015 coverage/492 docs/233 screened/22 conflicts; exit0 (formal_final)",
+      "kind": "formal bidirectional checks"
+    },
+    {
+      "command": "python -B scripts/r15_validate.py --selftest",
+      "result": "20 formal in-memory negative injections rejected by expected reasons; original+restored positive PASS; exit0 (selftest_final)",
+      "kind": "formal negative injection"
+    },
+    {
+      "command": "python -B scripts/r15_validate.py",
+      "result": "DATA + GENERATOR_CHECK PASS exit0; final generator check",
+      "kind": "formal checks + check-only regeneration"
+    }
+  ],
+  "history_note": "Earlier supplementary-verification contents were R1-R5 historical delivery; current_distributions/coverage/selftest_negative are S1-S4 updated from canonical generated files + real selftest output. Historical independent sign-off text stays in review/independent-review.md, not re-signed by this closeout.",
+  "s1_s4_result": {
+    "S1": {
+      "R0046_parent": "group；children R0046-01..08",
+      "R0078_parent": "group；children R0078-01..07",
+      "records_added_by_s1_splits": 15,
+      "child_levels": {
+        "R0046-01": "U",
+        "R0046-02": "U",
+        "R0046-03": "U",
+        "R0046-04": "E1",
+        "R0046-05": "E1",
+        "R0046-06": "E1",
+        "R0046-07": "U",
+        "R0046-08": "E1",
+        "R0078-01": "E2",
+        "R0078-02": "E2",
+        "R0078-03": "E2",
+        "R0078-04": "E2",
+        "R0078-05": "E1",
+        "R0078-06": "E2",
+        "R0078-07": "E2"
+      },
+      "no_other_rules_split": true
+    },
+    "S2": {
+      "direct_assertion_evidence_records": [
+        "R0028-08",
+        "R0028-09",
+        "R0028-10",
+        "R0028-11",
+        "R0046-04",
+        "R0078-01",
+        "R0078-02",
+        "R0078-03",
+        "R0078-04",
+        "R0078-06",
+        "R0078-07"
+      ],
+      "R0028_upgraded_to_E2": [
+        "R0028-09",
+        "R0028-10",
+        "R0028-11"
+      ],
+      "R0028-08_kept": "E1",
+      "R0078_child_E2": [
+        "R0078-01",
+        "R0078-02",
+        "R0078-03",
+        "R0078-04",
+        "R0078-06",
+        "R0078-07"
+      ],
+      "R0078-05_kept": "E1（无直接共享讨论记录行为断言已核）",
+      "original_42_missing_both_now": [
+        "R0016",
+        "R0044-02",
+        "R0044-03",
+        "R0044-04",
+        "R0044-05",
+        "R0044-10",
+        "R0079",
+        "R0080",
+        "R0082",
+        "R0091",
+        "R0096",
+        "R0097",
+        "R0098",
+        "R0099",
+        "R0101",
+        "R0102",
+        "R0103",
+        "R0104",
+        "R0106",
+        "R0130"
+      ],
+      "all_test_execution": "static_read_not_run; no pytest/Vitest executed this round",
+      "level_changes": {
+        "S2_only_upgrades": [
+          "R0028-09",
+          "R0028-10",
+          "R0028-11"
+        ],
+        "from": {
+          "R0028-09": "E1",
+          "R0028-10": "E1",
+          "R0028-11": "E1"
+        },
+        "to": "E2"
+      }
+    },
+    "S3": {
+      "independent_conflicting_rule_ids": [
+        "R0006"
+      ],
+      "conflicting_group_ids": [
+        "R0092"
+      ],
+      "restored_original_document_fields": 15,
+      "documents_path_count": 492,
+      "git_blob_bytes_sum": 8292930,
+      "docs_columns": 29,
+      "prior_phase_independent_conflict_attribution": "wrongly explained R0092 as independent conflict; actual data has R0006 rule/conflicting, R0092 group/conflicting not counted, R0092-01 active",
+      "screening_disposition_rows_preserved": 233
+    },
+    "S4": {
+      "formal_checker_entry": "scripts/consistency_audit.py::run_checks(AuditInputs)",
+      "selftest_calls_same_formal_entry": true,
+      "negative_cases_total": 20,
+      "negative_cases_rejected": 20,
+      "positive_original_and_restore": "PASS",
+      "empty_placeholder_functions_removed_or_implemented": [
+        "assert_legacy_all_preserved implemented against PH1 original rule ids",
+        "assert_git_scope_and_generated_reproducible removed; existing r15_generate.py --check used, not duplicated"
+      ],
+      "formal_R0120_removal_rejected_in": "documents.csv, file-coverage.csv, both (separate in-memory cases)"
+    }
+  },
+  "resource_measurements": {
+    "formal_final": {
+      "name": "formal_final",
+      "exit_code": 0,
+      "wall_seconds": 5.514,
+      "cpu_seconds": 0.828,
+      "peak_working_set_bytes": 37367808,
+      "peak_working_set_mb": 35.6,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/consistency_audit.py"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_final.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_final.err"
+    },
+    "formal_once": {
+      "name": "formal_once",
+      "exit_code": 1,
+      "wall_seconds": 5.212,
+      "cpu_seconds": 0.469,
+      "peak_working_set_bytes": 36904960,
+      "peak_working_set_mb": 35.2,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/consistency_audit.py"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once.err"
+    },
+    "formal_once2": {
+      "name": "formal_once2",
+      "exit_code": 1,
+      "wall_seconds": 5.129,
+      "cpu_seconds": 0.422,
+      "peak_working_set_bytes": 37142528,
+      "peak_working_set_mb": 35.4,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/consistency_audit.py"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once2.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once2.err"
+    },
+    "formal_once3": {
+      "name": "formal_once3",
+      "exit_code": 1,
+      "wall_seconds": 5.318,
+      "cpu_seconds": 0.625,
+      "peak_working_set_bytes": 37126144,
+      "peak_working_set_mb": 35.4,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/consistency_audit.py"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once3.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once3.err"
+    },
+    "formal_once4": {
+      "name": "formal_once4",
+      "exit_code": 1,
+      "wall_seconds": 5.396,
+      "cpu_seconds": 0.75,
+      "peak_working_set_bytes": 37031936,
+      "peak_working_set_mb": 35.3,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/consistency_audit.py"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once4.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once4.err"
+    },
+    "formal_once5": {
+      "name": "formal_once5",
+      "exit_code": 1,
+      "wall_seconds": 5.576,
+      "cpu_seconds": 0.719,
+      "peak_working_set_bytes": 36999168,
+      "peak_working_set_mb": 35.3,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/consistency_audit.py"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once5.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once5.err"
+    },
+    "formal_once6": {
+      "name": "formal_once6",
+      "exit_code": 1,
+      "wall_seconds": 5.492,
+      "cpu_seconds": 0.75,
+      "peak_working_set_bytes": 37793792,
+      "peak_working_set_mb": 36.0,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/consistency_audit.py"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once6.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once6.err"
+    },
+    "formal_once7": {
+      "name": "formal_once7",
+      "exit_code": 0,
+      "wall_seconds": 5.446,
+      "cpu_seconds": 0.703,
+      "peak_working_set_bytes": 37363712,
+      "peak_working_set_mb": 35.6,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/consistency_audit.py"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once7.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\formal_once7.err"
+    },
+    "gen_apply": {
+      "name": "gen_apply",
+      "exit_code": 0,
+      "wall_seconds": 46.878,
+      "cpu_seconds": 2.031,
+      "peak_working_set_bytes": 42188800,
+      "peak_working_set_mb": 40.2,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/r15_generate.py",
+        "--repo-root",
+        "."
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\gen_apply.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\gen_apply.err"
+    },
+    "gen_apply2": {
+      "name": "gen_apply2",
+      "exit_code": 0,
+      "wall_seconds": 46.016,
+      "cpu_seconds": 2.141,
+      "peak_working_set_bytes": 43700224,
+      "peak_working_set_mb": 41.7,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/r15_generate.py",
+        "--repo-root",
+        "."
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\gen_apply2.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\gen_apply2.err"
+    },
+    "gen_final": {
+      "name": "gen_final",
+      "exit_code": 0,
+      "wall_seconds": 30.512,
+      "cpu_seconds": 1.219,
+      "peak_working_set_bytes": 37015552,
+      "peak_working_set_mb": 35.3,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/r15_generate.py",
+        "--repo-root",
+        "."
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\gen_final.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\gen_final.err"
+    },
+    "s1s2_apply": {
+      "name": "s1s2_apply",
+      "exit_code": 0,
+      "wall_seconds": 0.216,
+      "cpu_seconds": 0.125,
+      "peak_working_set_bytes": 19558400,
+      "peak_working_set_mb": 18.7,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/_work/lead/s1_s2_apply.py"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\s1s2_apply.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\s1s2_apply.err"
+    },
+    "selftest": {
+      "name": "selftest",
+      "exit_code": 0,
+      "wall_seconds": 11.182,
+      "cpu_seconds": 6.172,
+      "peak_working_set_bytes": 42983424,
+      "peak_working_set_mb": 41.0,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/r15_validate.py",
+        "--selftest"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\selftest.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\selftest.err"
+    },
+    "selftest_final": {
+      "name": "selftest_final",
+      "exit_code": 0,
+      "wall_seconds": 11.256,
+      "cpu_seconds": 6.391,
+      "peak_working_set_bytes": 42856448,
+      "peak_working_set_mb": 40.9,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/r15_validate.py",
+        "--selftest"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\selftest_final.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\selftest_final.err"
+    },
+    "validate_final": {
+      "name": "validate_final",
+      "exit_code": 0,
+      "wall_seconds": 51.833,
+      "cpu_seconds": 0.922,
+      "peak_working_set_bytes": 37310464,
+      "peak_working_set_mb": 35.6,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/r15_validate.py"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\validate_final.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\validate_final.err"
+    }
+  }
 }
