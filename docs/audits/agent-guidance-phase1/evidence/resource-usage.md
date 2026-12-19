@@ -15,6 +15,7 @@
 ## 2. 并发及调整
 
 - Lead 统一调度，无子智能体再派生。A/B/C 第一轮并行，但资源上限3个/CPU密集1个/测试1个/worker1个；A最终inactive后D/E也被同时唤醒，出现短暂4个子智能体活跃，超出默认3并发上限，Lead随后要求二者暂停并压缩。D后来只读不落盘（主因脚本编写失败），其任务Lead接管；E先只交部分基线与manifest，经重新唤醒续交实验方案。必须如实记录协调超限/未全完成阶段，而不是说每个阶段都严格达标。未启动构建或应用。
+- 观测边界：性能工作树开审约14:21 clean；并行任务使该工作树在15:36仅观察到一个修改文件+未跟踪测试，16:05只读看到三个修改文件（含 `frontend/src/interactive/render/boardImageResourcePool.ts`、`frontend/src/services/attachments.ts`、`frontend/src/services/backend.ts`）及新增未跟踪的 `phase4a1-fix-r6-late-terminal.test.ts`（后续数可能变），是别的任务活动，非本审查写入、不可归因；本审查不读其未提交内容、不改它或停它进程，不代表它全程clean，冻结的origin HEAD在最后查询仍为7ca389f0。
 - 全部生产/现有跟踪文件只读：目标独立 worktree 冻结审查工作树（git status仅?? docs/audits/），不改原开发检出或性能任务 worktree。性能/记录进程仅检查状态，不停止外部进程；Lead只终止自己启动的过久聚焦探针（命令没有有效结果，随后轻量扫描替代；此是自己启动的审查进程，不是其他任务进程）。
 - 多条工具重试为命令/脚本语法/错误路径；没有安装或修改全局环境；只对子进程设置 OMP_NUM_THREADS=1、OPENBLAS_NUM_THREADS=1、MKL_NUM_THREADS=1、NUMEXPR_NUM_THREADS=1、PYTHONDONTWRITEBYTECODE=1。系统的Python312/已有pytest被用于C合成测试；未复用其他分支venv。Python3.10环境离线tokenizers可用（本地已有）；tokenizer缓存仅写审计_work并从提交去除。
 

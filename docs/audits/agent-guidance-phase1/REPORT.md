@@ -58,9 +58,9 @@ QIO 同时存在有效的开发规范、仍在生效的技术契约，以及不�
 
 ## 四、关键证据与后续建议（不实施）
 
-**规则清点：** [inventory/rules.jsonl ](inventory/rules.jsonl) / [rules.csv ](inventory/rules.csv) 是权威规则表，字段包含来源行、有效性/实现、保护等级、建议等；A初稿的原始分级留在seed/规则源供追溯。C主审的[enforcement-matrix.csv ](inventory/enforcement-matrix.csv)含82个主题证据行及82行之外单列的5个跨领域审计key（计入82），`rating_definition`和边界列给出等级的真实范围；[C报告](findings/automation-coverage.md) 保留评审原始统计并注明Lead最终归一。证据文件/行号、列出精确范围比复述全文更适合后续使用。
+**规则清点：** [inventory/rules.jsonl](inventory/rules.jsonl) / [rules.csv](inventory/rules.csv) 是权威规则表，字段包含来源行、有效性/实现、保护等级、建议等；A初稿的原始分级留在seed/规则源供追溯。C主审的[enforcement-matrix.csv](inventory/enforcement-matrix.csv)含82个主题证据行：77行带R编号（同规则可多主题/归档）＋5行独立跨领域 `AUDIT-C6-*` 主题（末尾核验为71个不同键、66条canonical规则）。`rating_definition`和边界列给出等级的真实范围；[C报告](findings/automation-coverage.md) 保留评审原始统计并注明Lead最终归一。证据文件/行号、列出精确范围比复述全文更适合后续使用。
 
-**冲突分类：** [document-code-conflicts.md] 与 [conflicts.jsonl ](inventory/conflicts.jsonl) 共 **19条主题记录**（含静态核对一致/范围提示，不能把19当19个产品bug）。高风险证据集中在聚焦根/函数注释/设计旧版本，以及 _IML F1/F2仍被现行引用、F4旧语义被 participation 取代三组主题（JSON severity=high 记录按每条证据分别计数）。其余重点包括全量验证范围与定向误读、旧协作文件、术语旧工具、architecture重复§23/空间缓存新共享池漏记、status P132过时检查点。区分有意的后撤设计、代码/说明未同步、版本范围差异和无法确定的业务规则。**不默认所有新代码就是业务正确**；如 _IML F4 新实现覆盖旧说明，应确认业务预期后归档旧文；`participation`变化不由本轮重写。
+**冲突分类：** [document-code-conflicts.md](findings/document-code-conflicts.md) 与 [conflicts.jsonl](inventory/conflicts.jsonl) 共 **19条主题记录**（含静态核对一致/范围提示，不能把19当19个产品bug）。高风险证据集中在聚焦根/函数注释/设计旧版本，以及 _IML F1/F2仍被现行引用、F4旧语义被 participation 取代三组主题（JSON severity=high 记录按每条证据分别计数）。其余重点包括全量验证范围与定向误读、旧协作文件、术语旧工具、architecture重复§23/空间缓存新共享池漏记、status P132过时检查点。区分有意的后撤设计、代码/说明未同步、版本范围差异和无法确定的业务规则。**不默认所有新代码就是业务正确**；如 _IML F4 新实现覆盖旧说明，应确认业务预期后归档旧文；`participation`变化不由本轮重写。
 
 **自动化方案（具体见[C覆盖报告](findings/automation-coverage.md)和矩阵建议列）：** 优先扩展已有检查器/测试而非新增一套CI。迁移用可复用的全1..94基线规范化有序golden＋运行时装配最终MIGRATIONS值校验，允许合法尾部追加，不把合法的历史断号判错，并做红绿注入；视觉守卫按新增/改动UI的实心颜色sink补充，保留遮罩alpha、合法token定义、SDF/PBR shader、图片像素例外，普通卡/轻量渲染仍共享样式来源，不能为检查恢大量DOM；术语同步从文档抽取到受控prompt常量/接线做窄校验，并增加按对象/行为负例，不能全局强制note同义或把整本文档注入；安全保持中心脱敏/审批原则与必要测试，同时审新sink与真实隔离边界。详细推荐位置、误报、证明、成本/本地与CI见报告。
 
@@ -89,6 +89,6 @@ QIO 同时存在有效的开发规范、仍在生效的技术契约，以及不�
 
 [实施路线图 ](implementation-roadmap.md)给出六个阶段的目标/文件函数、依赖顺序、风险/回退/定向验收/与性能优化任务冲突边界，不在本轮实施。下一步先由负责人确认业务口径：是否接受2.6/2.9后撤仍为视觉标准；participation是否完全取代旧checked可见性；追问应何时统一ask_user/保留旧兼容；U的领域规则是否仍需长期保留；哪些历史文件必须在根入口，谁拥有现行规则。根和术语改动先由负责人决定，不自动把审查建议当授权。
 
-原始基线与实验：[baseline.json ](baseline/baseline.json)记录SHA、版本、大小/内容摘要、工具与历史性能证据界限、后续变量；[ablation-plan.md ](experiment/ablation-plan.md)及同目录任务选择/评分方案明确 A=当前原指令、B=精简全局+按需领域规范、C=最小全局不附领域规范，统一共同隐藏验收/工具/模型/环境/资源，不把C当隐藏验收。图片资源与术语/话题切换是代表历史任务；18次仅为计划规模，**执行0次**，本轮没调用任何付费模型，也没有实际消融收益。评分35/20/15/10/10/10，关键安全/权限/数据完整性门槛和否决规则见rubric；小样本探索不能删除低频重要规则。
+原始基线与实验：[baseline.json](baseline/baseline.json)记录SHA、版本、大小/内容摘要、工具与历史性能证据界限、后续变量；[ablation-plan.md](experiment/ablation-plan.md)及同目录任务选择/评分方案明确 A=当前原指令、B=精简全局+按需领域规范、C=最小全局不附领域规范，统一共同隐藏验收/工具/模型/环境/资源，不把C当隐藏验收。图片资源与术语/话题切换是代表历史任务；18次仅为计划规模，**执行0次**，本轮没调用任何付费模型，也没有实际消融收益。评分35/20/15/10/10/10，关键安全/权限/数据完整性门槛和否决规则见rubric；小样本探索不能删除低频重要规则。
 
-**独立验收和限制见 [review/independent-review.md ](review/independent-review.md)**，最终应以F复核和Lead处置为准。已知限制：A历史条款按主题提炼，不是逐条历史全文穷举；全492文档只做了全量统计/分类，未全量逐篇复核语义；C主要审核心规则而非全仓全部模块测试，迁移等未跑真实DB行为；本报告中的动态证据只有离线合成/轻量既有检查；未触发CI、无远程运行台账证明。当前性能优化工作目录未改；审查时点之后新增远程提交仅需在交付前只读比较影响范围，不切换冻结基线。
+**独立验收与限制见 [review/independent-review.md](review/independent-review.md)**。Agent F 完成首轮复核并指出链接、旧计数、隐私清理和探针预期标注等问题，Lead 已修正并自验；F 后续只读复审确认了核心数据和主要清理，但**未给出修后独立终签**，本交付也不宣称验收全绿。已知限制：A历史条款按主题提炼，不是逐条历史全文穷举；全492文档只做了全量统计/分类，未全量逐篇复核语义；C主要审核心规则而非全仓全部模块测试，迁移等未跑真实DB行为；本报告中的动态证据只有离线合成/轻量既有检查；未触发CI、无远程运行台账证明。审查未对性能优化工作目录写入或停止对方进程；并行性能任务在审查期间逐步出现未提交源码/测试变更（例如16:05只读观察到 `backend.ts`、`boardImageResourcePool.ts`、`attachments.ts` 修改及未跟踪r6测试），不能声称对方全程clean或归因于本审查；本审查worktree和冻结SHA内容不受影响。交付前只读检查origin性能分支HEAD仍为冻结SHA。
