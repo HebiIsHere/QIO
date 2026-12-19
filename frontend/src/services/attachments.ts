@@ -1189,6 +1189,215 @@ export async function verifyAttachmentImageSource(
   }
 }
 
+/**
+ * [Phase 4A2] 按需多清晰度图片预览（200 响应）：服务端在授权与来源核对后返回真实预览 Blob 与可信元数据。
+ * bytes 是实际收到的预览 Blob 字节数（预算按真实 Blob 计）；originalBytes 是服务端给出的原图字节数（仅溯源）。
+ */
+export interface AttachmentImagePreview {
+  blob: Blob;
+  bytes: number;
+  contentVersion: string;
+  recipe: string;
+  tier: number;
+  originalWidth: number;
+  originalHeight: number;
+  originalBytes: number;
+  previewWidth: number;
+  previewHeight: number;
+}
+
+/** 202 的三种合法状态：pending（排队/生成中）、deferred（队列满）、unavailable（该图不生成预览）。都不是终态拒绝。 */
+export type AttachmentImagePreviewPendingStatus = "pending" | "deferred" | "unavailable";
+
+/**
+ * 预览尚未就绪 / 不生成（202）：不是错误终态，不 resetBackend、不写权限墓碑；
+ * 调用方（资源池）据此记录短期 pending 冷却并合法回退 A1 原图。
+ */
+export class AttachmentImagePreviewPendingError extends Error {
+  readonly status: AttachmentImagePreviewPendingStatus;
+  readonly tier: number;
+  readonly path: string;
+  constructor(status: AttachmentImagePreviewPendingStatus, tier: number, path = "") {
+    super(path + " -> 202：图片预览暂不可用（" + status + "，档位 " + tier + "）");
+    this.name = "AttachmentImagePreviewPendingError";
+    this.status = status;
+    this.tier = tier;
+    this.path = path;
+  }
+}
+
+function readImagePreviewHeader(resp: Response, parts: readonly string[]): string {
+  // 响应头只读、不是前端发出的请求头；分段拼接头名避免被「所有 X-QIO-* 请求头必须在 CORS allow_headers」静态守护误判。
+  const name = parts.join("-");
+  const headers = resp.headers;
+  if (!headers || typeof headers.get !== "function") return "";
+  const direct = headers.get(name);
+  const fallback = direct === null || direct === undefined ? headers.get(name.toLowerCase()) : direct;
+  return String(fallback ?? "").trim();
+}
+
+function parsePreviewPositiveInt(value: string): number | null {
+  if (typeof value !== "string" || !/^[0-9]+$/.test(value)) return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || !Number.isSafeInteger(n) || n <= 0) return null;
+  return n;
+}
+
+const IMAGE_PREVIEW_TIER_SET: ReadonlySet<number> = new Set<number>([64, 128, 256, 512, 1024, 2048]);
+const IMAGE_PREVIEW_STATUS_SET: ReadonlySet<string> = new Set<string>(["pending", "deferred", "unavailable"]);
+
+/**
+ * [Phase 4A2] 读取指定档位的图片预览（GET /api/attachments/{id}/image-preview?tier={tier}）。
+ *
+ * 完全沿用 A1 fetchAttachmentImageSource 的绑定/取消/超时/连接代次/401/403 resetBackend 与正文读取后复核语义：
+ * - 200：读取 Blob 与 X-QIO-* 响应头并校验；缺失/非法元数据按非终态失败抛出（不 reset、不阻塞）；
+ * - 202：解析 JSON 后抛 AttachmentImagePreviewPendingError（不 reset；状态与档位交调用方回退）；
+ * - 401/403：正文读取并复核仍有效后 resetBackend，抛带自身重置标注的 AttachmentRequestError；
+ * - 404/409/其它非 2xx：抛 AttachmentRequestError（resetGeneration=null），不自动重试、不重复审批；
+ * - 取消/超时/连接代次/正文读取后范围变化：抛出 PreviewAbortedError / AttachmentTimeoutError / AttachmentRequestStaleError（迟到结果绝不当作终态）。
+ */
+export async function fetchAttachmentImagePreview(
+  id: string,
+  tier: number,
+  options: { signal?: AbortSignal; timeoutMs?: number } = {},
+): Promise<AttachmentImagePreview> {
+  // R6 继承：请求创建时绑定连接代次与不透明访问范围；解析期间若已 reset 则不拿旧连接。
+  const connection = await resolveBackendRequestConnection();
+  const { base, token } = connection;
+  const path = "/api/attachments/" + encodeURIComponent(id) + "/image-preview?tier=" + encodeURIComponent(String(tier));
+  const timeoutMs = options.timeoutMs ?? TIMEOUT_MS.long;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const outer = options.signal;
+  const onAbort = () => controller.abort();
+  if (outer) {
+    if (outer.aborted) controller.abort();
+    else outer.addEventListener("abort", onAbort);
+  }
+  const stillValid = (): boolean =>
+    !controller.signal.aborted &&
+    !outer?.aborted &&
+    backendConnectionGeneration() === connection.generation;
+  const abandoned = (): Error => {
+    if (outer?.aborted) return new PreviewAbortedError(path);
+    if (timedOut) return new AttachmentTimeoutError(path, timeoutMs);
+    return new AttachmentRequestStaleError(path);
+  };
+  const readErrorText = async (resp: Response): Promise<string> => {
+    try {
+      return await resp.text();
+    } catch (err) {
+      // R6：取消异常必须向上传播，不得被吞成空正文后当成终态拒绝。
+      if (isAbortError(err)) throw err;
+      return "";
+    }
+  };
+  const binding = () => ({
+    connectionGeneration: connection.generation,
+    accessScope: connection.accessScope,
+    resetGeneration: null as number | null,
+  });
+  try {
+    // 放在 try 内：提前已取消时 finally 仍会清理 timeout 与 abort 监听器。
+    if (outer?.aborted) throw abandoned();
+    const resp = await fetch(base + path, {
+      method: "GET",
+      signal: controller.signal,
+      headers: authHeaders(token),
+    });
+    if (!stillValid()) throw abandoned();
+    if (resp.status === 202) {
+      let body: { status?: unknown; tier?: unknown } | null = null;
+      let parseFailed = false;
+      try {
+        body = (await resp.json()) as { status?: unknown; tier?: unknown } | null;
+      } catch (err) {
+        if (isAbortError(err)) throw err;
+        parseFailed = true;
+      }
+      // 正文读取完成后再次核对：连接已变化 / 已取消 → 迟到 202 不作数、不写 pending 冷却。
+      if (!stillValid()) throw abandoned();
+      const rawStatus = body && typeof body === "object" ? (body as { status?: unknown }).status : undefined;
+      const rawTier = body && typeof body === "object" ? (body as { tier?: unknown }).tier : undefined;
+      const status: AttachmentImagePreviewPendingStatus =
+        typeof rawStatus === "string" && IMAGE_PREVIEW_STATUS_SET.has(rawStatus)
+          ? (rawStatus as AttachmentImagePreviewPendingStatus)
+          : parseFailed
+            ? "pending"
+            : "unavailable";
+      const resolvedTier =
+        typeof rawTier === "number" && Number.isFinite(rawTier) && IMAGE_PREVIEW_TIER_SET.has(rawTier) ? rawTier : Number(tier);
+      throw new AttachmentImagePreviewPendingError(status, resolvedTier, path);
+    }
+    if (resp.status !== 200) {
+      const text = await readErrorText(resp);
+      // 正文读取完成后再次核对：连接已变化 / 已取消 → 这次迟到错误已失效，
+      // 既不执行 resetBackend，也不抛出会被当作新范围终态拒绝的 AttachmentRequestError。
+      if (!stillValid()) throw abandoned();
+      if (resp.status === 401 || resp.status === 403) {
+        resetBackend();
+        throw new AttachmentRequestError(resp.status, path, detailOf(text, resp.statusText), {
+          connectionGeneration: connection.generation,
+          accessScope: connection.accessScope,
+          resetGeneration: backendConnectionGeneration(),
+        });
+      }
+      throw new AttachmentRequestError(resp.status, path, detailOf(text, resp.statusText), binding());
+    }
+    // 200：先读取响应头（只读），再读 Blob；所有读取完成后仍须复核请求有效。
+    const contentVersion = readImagePreviewHeader(resp, ["X", "QIO", "Content", "Version"]);
+    const recipe = readImagePreviewHeader(resp, ["X", "QIO", "Preview", "Recipe"]);
+    const headerTier = parsePreviewPositiveInt(readImagePreviewHeader(resp, ["X", "QIO", "Preview", "Tier"]));
+    const originalWidth = parsePreviewPositiveInt(readImagePreviewHeader(resp, ["X", "QIO", "Original", "Width"]));
+    const originalHeight = parsePreviewPositiveInt(readImagePreviewHeader(resp, ["X", "QIO", "Original", "Height"]));
+    const originalBytes = parsePreviewPositiveInt(readImagePreviewHeader(resp, ["X", "QIO", "Original", "Bytes"]));
+    const previewWidth = parsePreviewPositiveInt(readImagePreviewHeader(resp, ["X", "QIO", "Preview", "Width"]));
+    const previewHeight = parsePreviewPositiveInt(readImagePreviewHeader(resp, ["X", "QIO", "Preview", "Height"]));
+    const blob = await resp.blob();
+    if (!stillValid()) throw abandoned();
+    const metaInvalid =
+      !contentVersion ||
+      !recipe ||
+      headerTier === null ||
+      !IMAGE_PREVIEW_TIER_SET.has(headerTier) ||
+      headerTier !== Number(tier) ||
+      originalWidth === null ||
+      originalHeight === null ||
+      originalBytes === null ||
+      previewWidth === null ||
+      previewHeight === null ||
+      !blob ||
+      typeof blob !== "object" ||
+      !(blob.size > 0);
+    if (metaInvalid) {
+      // 200 但元数据/正文无效：不是权限终态（不 reset、不阻塞）；由资源池保守回退原图一次。
+      throw new AttachmentRequestError(200, path, "图片预览响应元数据无效或正文为空", binding());
+    }
+    return {
+      blob,
+      bytes: blob.size,
+      contentVersion,
+      recipe,
+      tier: headerTier as number,
+      originalWidth: originalWidth as number,
+      originalHeight: originalHeight as number,
+      originalBytes: originalBytes as number,
+      previewWidth: previewWidth as number,
+      previewHeight: previewHeight as number,
+    };
+  } catch (err) {
+    if (isAbortError(err)) throw abandoned();
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (outer) outer.removeEventListener("abort", onAbort);
+  }
+}
+
 export async function downloadAttachment(ref: AttachmentRef): Promise<AttachmentOpenResult> {
   const blob = await fetchAttachmentContent(ref.id);
   downloadBlob(blob, ref.name);

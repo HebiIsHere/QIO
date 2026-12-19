@@ -14,7 +14,7 @@ import { textDetail, textureHeight, type CardRenderTier } from "./cardLod";
 import type { CardVisualRegion, TextTextureLine } from "./textTexture";
 
 export interface LiteImageProvider {
-  getForCard(input: { boardId: string; card: BoardCard; displayWidthCss: number; dpr: number; visible: boolean; priority?: "visible" | "buffer" }): CanvasImageSource | null;
+  getForCard(input: { boardId: string; card: BoardCard; displayWidthCss: number; displayHeightCss?: number; dpr: number; visible: boolean; originalWidth?: number; originalHeight?: number; priority?: "visible" | "buffer" }): CanvasImageSource | null;
   subscribe(listener: () => void): () => void;
 }
 
@@ -292,7 +292,7 @@ function drawCard(
   const highlighted = options.highlightId === card.id;
   const hidden = Boolean(snapshot.hidden || card.hidden);
   const image = options.images && snapshot.image
-    ? safeImageFor(options.images, { boardId: options.boardId, card, displayWidthCss: w * scale, dpr, visible: true })
+    ? safeImageFor(options.images, { boardId: options.boardId, card, displayWidthCss: w * scale, displayHeightCss: h * scale, dpr, visible: true })
     : null;
   const regions = resolveVisualRegions(snapshot);
   const lines = snapshot.lines ?? [];
@@ -465,7 +465,7 @@ function drawLine(ctx: CanvasRenderingContext2D, line: TextTextureLine, tokens: 
 
 function safeImageFor(
   images: Pick<LiteImageProvider, "getForCard">,
-  input: { boardId: string; card: BoardCard; displayWidthCss: number; dpr: number; visible: boolean },
+  input: { boardId: string; card: BoardCard; displayWidthCss: number; displayHeightCss?: number; dpr: number; visible: boolean; originalWidth?: number; originalHeight?: number },
 ): CanvasImageSource | null {
   try {
     const source = images.getForCard({ ...input, priority: "visible" });

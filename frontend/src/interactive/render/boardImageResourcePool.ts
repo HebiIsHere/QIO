@@ -21,7 +21,23 @@
  *
  * 共享的是同一个 Blob 引用：不为分发复制 arrayBuffer / Uint8Array / new Blob。
  * 每个显示组件各自创建、各自撤销自己的 Object URL。
+ *
+ * [Phase 4A2] 按需多清晰度预览表示：
+ *   - 原图键/预览键严格分离：预览键 = boardId|accessScope|attachmentId|preview|tier（编码后），同键并发合并，
+ *     不同档位不同条目；purpose='detail' 永远原图路径，不命中预览缓存；
+ *   - purpose='cover'|'lite' 且 allowPreview !== false：优先按 preferredTier 或 computeImageResolution 选档；
+ *     useOriginalFallback / 非法输入 / allowPreview=false → A1 原图路径（lease 形状保持 A1 兼容）；
+ *   - 预览 202（pending/deferred/unavailable）与普通非终态失败/200 元数据无效：记录该预览键 pending 冷却
+ *     （默认 3s），本次合法回退原图一次（复用 A1 并发合并/预算/阻塞），冷却期间直接回退原图；
+ *   - 401/403/404/409 终态拒绝绝不回退原图：按 A1 语义阻塞整个附件，失效原图+全部预览+在途；
+ *   - 预算共享 64 MiB / 128 条 LRU；活跃租约保护；预览与原图共用同一 entries 表与淘汰逻辑；
+ *   - invalidateAttachment 清该附件所有表示（原图+预览+在途+pending 冷却）；普通 LRU 只淘汰被选中的条目；
+ *   - R1–R7 连接代次 / scope / 请求代次 / 取消 / 迟到成功与失败隔离全部继承（预览读取与校验同样检查）。
  */
+
+import type { AttachmentImagePreview } from "../../services/attachments";
+import type { ThumbnailTier } from "./thumbnailCache";
+import { computeImageResolution, IMAGE_RESOLUTION_TIERS } from "./imageResolution";
 
 export const BOARD_IMAGE_SOURCE_BUDGET = 64 * 1024 * 1024;
 export const BOARD_IMAGE_SOURCE_MAX_ENTRIES = 128;
@@ -29,6 +45,9 @@ export const BOARD_IMAGE_MAX_CONCURRENT_READS = 2;
 export const BOARD_IMAGE_HANDOFF_GRACE_MS = 150;
 export const BOARD_IMAGE_REUSE_FRESH_MS = 300;
 export const BOARD_IMAGE_MAX_CONCURRENT_VERIFICATIONS = 2;
+
+/** [Phase 4A2] 预览 202（pending/deferred/unavailable）后的默认 pending 冷却时长（毫秒）；冷却期间直接回退原图。 */
+export const BOARD_IMAGE_PREVIEW_PENDING_COOLDOWN_MS = 3000;
 
 export type BoardImagePurpose = "cover" | "lite" | "detail";
 export type BoardImagePriority = "interactive" | "visible" | "buffer";
@@ -77,7 +96,25 @@ export interface AcquireBoardImageOptions {
   revalidate?: boolean;
   /** 显式重试：不复用现有条目，重新读取原始内容（不清 blocked，调用方应先 retryAttachment）。 */
   forceRefresh?: boolean;
+  // ---- [Phase 4A2] 可选：按需预览档位选择；全部缺省时完全沿用 A1 原图路径（旧调用不变）。 ----
+  /** 卡片显示盒宽度（CSS 像素）。 */
+  displayWidthCss?: number;
+  /** 卡片显示盒高度（CSS 像素）。 */
+  displayHeightCss?: number;
+  /** 设备像素比；缺省/非法时按 1 保守计算。 */
+  dpr?: number;
+  /** 已知原图真实尺寸（正数）；缺省时保守按 max(displayW, displayH) × dpr 估需求。 */
+  originalWidth?: number;
+  originalHeight?: number;
+  /** 默认允许（!== false 时在尺寸提示充足的前提下走预览）；显式 false 永远走原图。 */
+  allowPreview?: boolean;
+  /** 组件按迟滞/当前档位明确指定的预览档位；给出时优先于 computeImageResolution。 */
+  preferredTier?: ThumbnailTier;
 }
+
+export type BoardImageRepresentation =
+  | { kind: "original" }
+  | { kind: "preview"; tier: ThumbnailTier; recipe?: string };
 
 export interface BoardImageLease {
   readonly identity: BoardImageIdentity;
@@ -85,6 +122,17 @@ export interface BoardImageLease {
   readonly bytes: number;
   readonly contentVersion: string;
   readonly invalidated: boolean;
+  /** [Phase 4A2] 本租约表示：原图（A1 字段与行为不变）或某个预览档位。 */
+  readonly representation?: BoardImageRepresentation;
+  /** [Phase 4A2] 仅预览租约：原图真实尺寸与字节数（服务端可信头；不代表本租约 Blob）。 */
+  readonly originalWidth?: number;
+  readonly originalHeight?: number;
+  readonly originalBytes?: number;
+  /** [Phase 4A2] 仅预览租约：实际预览像素尺寸。 */
+  readonly previewWidth?: number;
+  readonly previewHeight?: number;
+  /** [Phase 4A2] 仅预览租约：服务端预览生成配方版本。 */
+  readonly recipe?: string;
   release(): void;
   subscribeInvalidated(cb: (reason: BoardImageInvalidationReason) => void): () => void;
 }
@@ -128,6 +176,19 @@ export interface BoardImagePoolStats {
   released: number;
   staleDiscarded: number;
   cancelledRequests: number;
+  // ---- [Phase 4A2] 预览表示独立计数；预算/active/entries 为原图与预览共享合计（见上） ----
+  /** 实际启动的预览读取请求数（不含同键并发加入与 pending 冷却期间的回退）。 */
+  previewReads: number;
+  /** 预览读取实际收到的 Blob 字节合计。 */
+  previewBytesRead: number;
+  /** 预览条目直接复用（新鲜窗口 / verify 通过）次数。 */
+  previewHits: number;
+  /** 同键加入已有预览读取 / 校验的消费者数。 */
+  previewCoalescedJoins: number;
+  /** 本应走预览的 cover/lite 请求最终回退原图路径的次数（pending/deferred/unavailable、冷却期、非终态失败）。 */
+  previewFallbacks: number;
+  /** 当前仍处于 pending/deferred/unavailable 冷却期的预览键数量。 */
+  previewPending: number;
 }
 
 export interface CreateBoardImageResourcePoolOptions {
@@ -139,6 +200,10 @@ export interface CreateBoardImageResourcePoolOptions {
   fetchContent?: (attachmentId: string, options: { signal: AbortSignal }) => Promise<BoardImageFetchedContent | Blob>;
   /** 授权后的内容版本确认；默认懒加载 verifyAttachmentImageSource。 */
   verifyContent?: (attachmentId: string, expectedVersion: string, options: { signal: AbortSignal }) => Promise<BoardImageVerification>;
+  /** [Phase 4A2] 按档位读取预览；默认懒加载 fetchAttachmentImagePreview。 */
+  fetchPreview?: (attachmentId: string, tier: ThumbnailTier, options: { signal: AbortSignal }) => Promise<AttachmentImagePreview>;
+  /** [Phase 4A2] 预览 202 后的 pending 冷却时长（毫秒）；默认 3000。 */
+  previewPendingCooldownMs?: number;
   budgetBytes?: number;
   maxEntries?: number;
   maxConcurrentReads?: number;
@@ -207,6 +272,14 @@ export class BoardImagePoolClosedError extends BoardImagePoolError {
   }
 }
 
+/** [Phase 4A2] 单个消费者自己的字节上限；预览租约按真实预览 Blob 字节判限（不拿原图字节冒充）。 */
+export class BoardImagePreviewSizeLimitError extends BoardImageSizeLimitError {
+  constructor(bytes: number, limit: number) {
+    super(bytes, limit);
+    this.name = "BoardImagePreviewSizeLimitError";
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 内部类型与纯辅助
 // ---------------------------------------------------------------------------
@@ -219,6 +292,17 @@ interface ResourceBase {
   contentVersion: string;
   references: number;
   invalidated: boolean;
+  // ---- [Phase 4A2] 表示信息：原图条目全部为 null / undefined（形状与 A1 一致）；预览条目携带元数据。 ----
+  representation: BoardImageRepresentation | null;
+  preview?: {
+    tier: ThumbnailTier;
+    recipe: string;
+    originalWidth: number;
+    originalHeight: number;
+    originalBytes: number;
+    previewWidth: number;
+    previewHeight: number;
+  };
 }
 
 interface Entry extends ResourceBase {
@@ -245,6 +329,19 @@ interface TransientResource extends ResourceBase {
 
 type Resource = Entry | TransientResource;
 
+/** [Phase 4A2] 预览读取产出：与普通 fetch 结果同形，附加服务端预览元数据与档位。 */
+interface PreviewFetchedContent {
+  blob: Blob;
+  contentVersion: string;
+  recipe: string;
+  tier: ThumbnailTier;
+  originalWidth: number;
+  originalHeight: number;
+  originalBytes: number;
+  previewWidth: number;
+  previewHeight: number;
+}
+
 interface Waiter {
   readonly id: symbol;
   readonly priority: BoardImagePriority;
@@ -254,7 +351,7 @@ interface Waiter {
   readonly resolve: (lease: BoardImageLease) => void;
   readonly reject: (error: unknown) => void;
   settled: boolean;
-  op: RequestOp | VerifyOp | null;
+  op: RequestOp | VerifyOp | PreviewRequestOp | null;
   abortListener: (() => void) | null;
 }
 
@@ -282,6 +379,27 @@ interface RequestOp {
   scopeError?: unknown;
 }
 
+/** [Phase 4A2] 预览读取操作：独立于原图 inflight Map（键空间严格分离），同键并发合并。 */
+interface PreviewRequestOp {
+  readonly kind: "preview";
+  readonly seq: number;
+  readonly key: string;
+  readonly boardId: string;
+  readonly attachmentId: string;
+  readonly accessScope: string;
+  readonly generation: number;
+  readonly tier: ThumbnailTier;
+  readonly controller: AbortController;
+  readonly waiters: Map<symbol, Waiter>;
+  state: RequestState;
+  priority: BoardImagePriority;
+  graceTimer: unknown;
+  hasGraceTimer: boolean;
+  scopeReset?: boolean;
+  connectionResetAt?: number;
+  scopeError?: unknown;
+}
+
 type VerifyState = "queued" | "running" | "done" | "cancelled";
 
 interface VerifyOp {
@@ -291,6 +409,8 @@ interface VerifyOp {
   readonly attachmentId: string;
   readonly generation: number;
   readonly entry: Entry;
+  /** [Phase 4A2] 复用校验总是对原条目 contentVersion 走 /content?verify=1；原图/预览同规则，仅用于计数区分。 */
+  readonly isPreview: boolean;
   readonly controller: AbortController;
   readonly waiters: Map<symbol, Waiter>;
   state: VerifyState;
@@ -307,6 +427,10 @@ interface BlockedRecord {
   reason: BoardImageInvalidationReason;
   error: unknown;
 }
+
+/** [Phase 4A2] 内部回退信号：预览读取遇到非终态失败 / 202 pending 时，让顶层 acquire 改走一次 A1 原图路径。 */
+const PREVIEW_FALLBACK = Symbol("boardImagePreviewFallback");
+const ORIGINAL_REPRESENTATION: BoardImageRepresentation = Object.freeze({ kind: "original" });
 
 function positiveInt(value: unknown, fallback: number): number {
   const n = typeof value === "number" ? value : Number(value);
@@ -423,6 +547,19 @@ function encodeKey(boardId: string, accessScope: string, attachmentId: string): 
   return enc(boardId) + "\u001f" + enc(accessScope) + "\u001f" + enc(attachmentId);
 }
 
+/** [Phase 4A2] 预览键：与 A1 原图键在同一编码空间但固定多两段（preview|tier），绝不与原图键碰撞。 */
+function encodePreviewKey(boardId: string, accessScope: string, attachmentId: string, tier: ThumbnailTier): string {
+  return encodeKey(boardId, accessScope, attachmentId) + "\u001fpreview\u001f" + String(tier);
+}
+
+/** 预览键末尾的档位；原图键返回 null（键空间严格分离，不靠条目字段猜测）。 */
+function previewKeyTierOf(key: string): ThumbnailTier | null {
+  const at = key.lastIndexOf("\u001fpreview\u001f");
+  if (at < 0) return null;
+  const value = Number(key.slice(at + 9));
+  return (IMAGE_RESOLUTION_TIERS as readonly number[]).includes(value) ? (value as ThumbnailTier) : null;
+}
+
 function blobLike(value: unknown): value is Blob {
   if (!value || typeof value !== "object") return false;
   const b = value as { size?: unknown; slice?: unknown; type?: unknown };
@@ -476,6 +613,21 @@ async function defaultResolveAccessScope(): Promise<string> {
   return "default";
 }
 
+/** [Phase 4A2] 默认预览读取：懒加载 fetchAttachmentImagePreview，并复核连接代次与请求 signal。 */
+async function defaultFetchPreview(
+  attachmentId: string,
+  tier: ThumbnailTier,
+  options: { signal: AbortSignal },
+): Promise<AttachmentImagePreview> {
+  const mod = (await import("../../services/attachments")) as unknown as Record<string, unknown>;
+  const fn = mod.fetchAttachmentImagePreview;
+  if (typeof fn !== "function") throw new BoardImagePoolError("当前环境缺少图片预览读取入口", "unavailable");
+  const out: unknown = await (fn as (id: string, t: number, o: { signal?: AbortSignal }) => Promise<unknown>)(attachmentId, tier, {
+    signal: options.signal,
+  });
+  return out as AttachmentImagePreview;
+}
+
 // ---------------------------------------------------------------------------
 // 工厂
 // ---------------------------------------------------------------------------
@@ -495,11 +647,19 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
   const fetchContent = typeof opts.fetchContent === "function" ? opts.fetchContent : defaultFetchContent;
   const verifyContent = typeof opts.verifyContent === "function" ? opts.verifyContent : defaultVerifyContent;
   const resolveAccessScope = typeof opts.resolveAccessScope === "function" ? opts.resolveAccessScope : defaultResolveAccessScope;
+  const fetchPreview = typeof opts.fetchPreview === "function" ? opts.fetchPreview : defaultFetchPreview;
+  const previewPendingCooldownMs = nonNegative(opts.previewPendingCooldownMs, BOARD_IMAGE_PREVIEW_PENDING_COOLDOWN_MS);
 
   const entries = new Map<string, Entry>();
   const detached = new Set<Entry>();
   const transientResources = new Set<TransientResource>();
   const inflight = new Map<string, RequestOp>();
+  /** [Phase 4A2] 预览在途读取（键空间含 preview|tier，与原图 inflight 分离）。 */
+  const previewInflight = new Map<string, PreviewRequestOp>();
+  /** [Phase 4A2] 预览键 → pending/deferred/unavailable 冷却到期时间（原始毫秒时间戳）；不进入 blocked 终态。 */
+  const previewPendingUntil = new Map<string, number>();
+  /** [Phase 4A2] 预览冷却键 → 所属附件 id（用于精确按附件清除，不误伤其它附件）。 */
+  const previewPendingOwners = new Map<string, string>();
   const verifyQueue: VerifyOp[] = [];
   const blocked = new Map<string, BlockedRecord>();
   const liveLeases = new Set<LeaseImpl>();
@@ -514,10 +674,13 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
   let connectionResetEpoch = 0;
   let activeScope: string | null = null;
   let activeReads = 0;
+  /** [Phase 4A2] 预览读取独立并发槽（不与原图读取槽互相占用；共享内存预算与条目上限）。 */
+  let activePreviewReads = 0;
   let activeVerifications = 0;
   let requestSeq = 0;
   let touchSeq = 0;
   let pumpScheduled = false;
+  let previewPumpScheduled = false;
   let verifyPumpScheduled = false;
 
   let hits = 0;
@@ -535,12 +698,165 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
   let released = 0;
   let staleDiscarded = 0;
   let cancelledRequests = 0;
+  let previewReads = 0;
+  let previewBytesRead = 0;
+  let previewHits = 0;
+  let previewCoalescedJoins = 0;
+  let previewFallbacks = 0;
+  /** [Phase 4A2] 预览读取底层失败（202 / 网络 / 5xx / 200 元数据无效）次数；回退原图另计 previewFallbacks。 */
+  let previewFailuresTotal = 0;
   let overBudgetEvents = 0;
   let overBudgetPeakActiveBytes = 0;
   let overBudgetState = false;
 
   function assertActive(): void {
     if (disposed) throw new BoardImagePoolClosedError();
+  }
+
+  // -------------------------------------------------------------------------
+  // [Phase 4A2] 预览纯辅助：档位/提示收敛、元数据校验、pending 冷却
+  // -------------------------------------------------------------------------
+
+  function prunePreviewPending(): void {
+    if (previewPendingUntil.size === 0) return;
+    const t = now();
+    for (const [key, until] of previewPendingUntil) {
+      if (!(t < until)) {
+        previewPendingUntil.delete(key);
+        previewPendingOwners.delete(key);
+      }
+    }
+  }
+
+  function isPreviewPending(key: string): boolean {
+    prunePreviewPending();
+    return previewPendingUntil.has(key);
+  }
+
+  function markPreviewPending(key: string, attachmentId: string): void {
+    prunePreviewPending();
+    if (previewPendingCooldownMs > 0) {
+      previewPendingUntil.set(key, now() + previewPendingCooldownMs);
+      previewPendingOwners.set(key, attachmentId);
+    } else {
+      previewPendingUntil.delete(key);
+      previewPendingOwners.delete(key);
+    }
+  }
+
+  function previewPendingCount(): number {
+    prunePreviewPending();
+    return previewPendingUntil.size;
+  }
+
+  function clearPreviewPending(key?: string): void {
+    if (key === undefined) {
+      previewPendingUntil.clear();
+      previewPendingOwners.clear();
+    } else {
+      previewPendingUntil.delete(key);
+      previewPendingOwners.delete(key);
+    }
+  }
+
+  /** [Phase 4A2] 只清目标附件的 pending 冷却（按 owner 精确匹配；不清其它附件）。 */
+  function clearPreviewPendingForAttachment(attachmentId: string): boolean {
+    let changed = false;
+    for (const [key, owner] of [...previewPendingOwners]) {
+      if (owner !== attachmentId) continue;
+      previewPendingOwners.delete(key);
+      previewPendingUntil.delete(key);
+      changed = true;
+    }
+    // 兜底：冷却到期清理后 owner 表已无记录，但键仍可能残留（正常 prune 会成对清理）。
+    return changed;
+  }
+
+  function normalizeTier(value: unknown): ThumbnailTier | null {
+    return typeof value === "number" && (IMAGE_RESOLUTION_TIERS as readonly number[]).includes(value) ? (value as ThumbnailTier) : null;
+  }
+
+  /**
+   * 解析本次 cover/lite 请求是否走预览、目标档位。
+   * - purpose='detail'、allowPreview=false、无任何尺寸提示的旧调用 → null（A1 原图路径，lease 形状不变）；
+   * - preferredTier 合法且 allowPreview 未禁止：直接采用该档（迟滞/当前档位由组件决定）；
+   * - 否则 computeImageResolution({purpose:'cover'|'lite', ...})：useOriginalFallback 或非法 → null；
+   * - preferredTier 显式给出但非法、且无有效尺寸提示 → null（非法输入不产生预览请求）。
+   */
+  function resolvePreviewTarget(options: AcquireBoardImageOptions): { tier: ThumbnailTier; recipeHint: string } | null {
+    if (options.purpose !== "cover" && options.purpose !== "lite") return null;
+    if (options.allowPreview === false) return null;
+    const preferred = options.preferredTier === undefined ? null : normalizeTier(options.preferredTier);
+    if (options.preferredTier !== undefined && preferred === null) return null;
+    const hasWidth = typeof options.displayWidthCss === "number" && Number.isFinite(options.displayWidthCss) && options.displayWidthCss > 0;
+    const hasHeight = typeof options.displayHeightCss === "number" && Number.isFinite(options.displayHeightCss) && options.displayHeightCss > 0;
+    // 契约：requiredPixels > 2048（或 purpose=detail）走原图回退；preferredTier 是组件的迟滞建议，
+    // 但仍不能绕过「需求超过最大档 / 显式 NaN / 非有限显示需求」的保守回退。
+    if (preferred !== null) {
+      const origW = options.originalWidth;
+      const origH = options.originalHeight;
+      const origKnown = typeof origW === "number" && Number.isFinite(origW) && origW > 0 && typeof origH === "number" && Number.isFinite(origH) && origH > 0;
+      // 原图本身最大边 <= 指定档位：后端不会生成冗余预览，直接走原图回退（不发起注定 202 unavailable 的请求）。
+      if (origKnown && Math.max(origW as number, origH as number) <= preferred) return null;
+      if (hasWidth || hasHeight) {
+        // 用与契约相同的像素需求公式：需求 > 2048（或溢出 / 非法）→ 原图回退，preferredTier 不能绕过该保护。
+        const probe = computeImageResolution({
+          purpose: options.purpose,
+          displayWidthCss: Number(options.displayWidthCss),
+          displayHeightCss: Number(options.displayHeightCss),
+          dpr: Number(options.dpr),
+          originalWidth: origKnown ? origW : undefined,
+          originalHeight: origKnown ? origH : undefined,
+          currentTier: preferred,
+        });
+        if (!(probe.requiredPixels <= 2048)) return null;
+      }
+      return { tier: preferred, recipeHint: "" };
+    }
+    const hasOriginal =
+      typeof options.originalWidth === "number" && Number.isFinite(options.originalWidth) && options.originalWidth > 0 &&
+      typeof options.originalHeight === "number" && Number.isFinite(options.originalHeight) && options.originalHeight > 0;
+    if (!hasWidth && !hasHeight && !hasOriginal) return null;
+    const decision = computeImageResolution({
+      purpose: options.purpose,
+      displayWidthCss: Number(options.displayWidthCss),
+      displayHeightCss: Number(options.displayHeightCss),
+      dpr: Number(options.dpr),
+      originalWidth: options.originalWidth,
+      originalHeight: options.originalHeight,
+      ...(options.preferredTier !== undefined ? { currentTier: options.preferredTier } : {}),
+    });
+    if (decision.useOriginalFallback) return null;
+    const tier = normalizeTier(decision.tier);
+    if (tier === null) return null;
+    return { tier, recipeHint: "" };
+  }
+
+  function previewMetaOf(preview: unknown, requestedTier: ThumbnailTier): PreviewFetchedContent | null {
+    if (!preview || typeof preview !== "object") return null;
+    const p = preview as Partial<AttachmentImagePreview> & { blob?: unknown; bytes?: unknown };
+    if (!blobLike(p.blob)) return null;
+    const blob = p.blob;
+    if (!(blob.size > 0)) return null;
+    const contentVersion = typeof p.contentVersion === "string" ? p.contentVersion.trim() : "";
+    const recipe = typeof p.recipe === "string" ? p.recipe.trim() : "";
+    const posInt = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : null);
+    const tier = normalizeTier(p.tier);
+    const originalWidth = posInt(p.originalWidth);
+    const originalHeight = posInt(p.originalHeight);
+    const originalBytes = posInt(p.originalBytes);
+    const previewWidth = posInt(p.previewWidth);
+    const previewHeight = posInt(p.previewHeight);
+    if (!contentVersion || !recipe || tier === null || tier !== requestedTier) return null;
+    if (originalWidth === null || originalHeight === null || originalBytes === null || previewWidth === null || previewHeight === null) return null;
+    return { blob, contentVersion, recipe, tier, originalWidth, originalHeight, originalBytes, previewWidth, previewHeight };
+  }
+
+  function previewPendingError(err: unknown): { status: string; tier: number } | null {
+    if (!err || typeof err !== "object") return null;
+    const bag = err as { name?: unknown; status?: unknown; tier?: unknown };
+    if (bag.name !== "AttachmentImagePreviewPendingError") return null;
+    return { status: String(bag.status ?? ""), tier: typeof bag.tier === "number" ? bag.tier : Number.NaN };
   }
 
   // -------------------------------------------------------------------------
@@ -570,6 +886,28 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     }
     get contentVersion(): string {
       return this.resource.contentVersion;
+    }
+    get representation(): BoardImageRepresentation {
+      // 原图（含 A1 旧路径与 detail）始终 kind='original'；预览租约携带 tier 与 recipe。
+      return this.resource.representation ?? ORIGINAL_REPRESENTATION;
+    }
+    get originalWidth(): number | undefined {
+      return this.resource.preview?.originalWidth;
+    }
+    get originalHeight(): number | undefined {
+      return this.resource.preview?.originalHeight;
+    }
+    get originalBytes(): number | undefined {
+      return this.resource.preview?.originalBytes;
+    }
+    get previewWidth(): number | undefined {
+      return this.resource.preview?.previewWidth;
+    }
+    get previewHeight(): number | undefined {
+      return this.resource.preview?.previewHeight;
+    }
+    get recipe(): string | undefined {
+      return this.resource.preview?.recipe;
     }
     release(): void {
       releaseLease(this);
@@ -733,7 +1071,7 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     waiter.reject(error);
   }
 
-  function rejectAll(op: RequestOp | VerifyOp, error: unknown): void {
+  function rejectAll(op: RequestOp | VerifyOp | PreviewRequestOp, error: unknown): void {
     const list = [...op.waiters.values()];
     op.waiters.clear();
     for (const waiter of list) settleReject(waiter, error);
@@ -743,7 +1081,13 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     for (const waiter of waiters) {
       if (waiter.settled) continue;
       if (waiter.sizeLimitBytes !== null && resource.bytes > waiter.sizeLimitBytes) {
-        settleReject(waiter, new BoardImageSizeLimitError(resource.bytes, waiter.sizeLimitBytes));
+        // [Phase 4A2] 预览租约超限时用预览超限类型（仍是 BoardImageSizeLimitError 子类，bytes/limit 为真实预览 Blob 值）。
+        settleReject(
+          waiter,
+          resource.preview
+            ? new BoardImagePreviewSizeLimitError(resource.bytes, waiter.sizeLimitBytes)
+            : new BoardImageSizeLimitError(resource.bytes, waiter.sizeLimitBytes),
+        );
         continue;
       }
       const lease = createLease(resource, requestedIdentity(waiter));
@@ -970,9 +1314,13 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     req.graceTimer = handle;
   }
 
-  function onWaiterLeft(op: RequestOp | VerifyOp): void {
+  function onWaiterLeft(op: RequestOp | VerifyOp | PreviewRequestOp): void {
     if (op.kind === "verify") {
       if (op.waiters.size === 0) cancelVerification(op, abortError());
+      return;
+    }
+    if (op.kind === "preview") {
+      if (op.waiters.size === 0) schedulePreviewGrace(op);
       return;
     }
     if (op.waiters.size === 0) scheduleGrace(op);
@@ -1059,10 +1407,14 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
         lastUsedAt: now(),
         touchSeq: ++touchSeq,
         verification: null,
+        representation: null,
       };
       const old = entries.get(req.key);
       if (old && old !== entry) {
-        if (old.verification) cancelVerification(old.verification, invalidationError("changed", old.attachmentId));
+        if (old.verification) {
+          cancelVerification(old.verification, invalidationError("changed", old.attachmentId));
+          old.verification = null;
+        }
         entries.delete(old.key);
         old.invalidated = true;
         if (old.references > 0) detached.add(old);
@@ -1082,6 +1434,7 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
         attachmentId: req.attachmentId,
         accessScope: req.accessScope,
         generation: req.generation,
+        representation: null,
       };
       transientResources.add(transient);
       resource = transient;
@@ -1158,6 +1511,361 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
   // -------------------------------------------------------------------------
   // 校验（verify）
   // -------------------------------------------------------------------------
+  // -------------------------------------------------------------------------
+  // [Phase 4A2] 预览读取（独立 inflight 通道，继承 R1–R7 与 A1 读取规则）
+  // -------------------------------------------------------------------------
+
+  function clearPreviewGrace(op: PreviewRequestOp): void {
+    if (!op.hasGraceTimer) return;
+    op.hasGraceTimer = false;
+    const handle = op.graceTimer;
+    op.graceTimer = null;
+    try {
+      cancelTimer(handle);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function schedulePreviewGrace(op: PreviewRequestOp): void {
+    if (disposed || op.hasGraceTimer) return;
+    if (op.state !== "queued" && op.state !== "reading") return;
+    op.hasGraceTimer = true;
+    const handle = scheduleTimer(() => {
+      if (!op.hasGraceTimer) return;
+      op.hasGraceTimer = false;
+      op.graceTimer = null;
+      if (disposed || (op.state !== "queued" && op.state !== "reading")) return;
+      if (op.waiters.size > 0) return;
+      if (op.generation !== generation || previewInflight.get(op.key) !== op) return;
+      op.state = "cancelled";
+      previewInflight.delete(op.key);
+      handoffCancelled += 1;
+      cancelledRequests += 1;
+      try {
+        op.controller.abort();
+      } catch {
+        /* ignore */
+      }
+      pumpPreviewReads();
+    }, handoffGraceMs);
+    op.graceTimer = handle;
+  }
+
+  function schedulePumpPreviewReads(): void {
+    if (disposed || previewPumpScheduled) return;
+    previewPumpScheduled = true;
+    void Promise.resolve().then(() => {
+      previewPumpScheduled = false;
+      pumpPreviewReads();
+    });
+  }
+
+  function pumpPreviewReads(): void {
+    if (disposed) return;
+    while (activePreviewReads < maxConcurrentReads) {
+      const queued: PreviewRequestOp[] = [];
+      for (const req of previewInflight.values()) {
+        if (req.state === "queued" && req.generation === generation && req.waiters.size > 0) queued.push(req);
+      }
+      if (queued.length === 0) break;
+      queued.sort((a, b) => RANK[a.priority] - RANK[b.priority] || a.seq - b.seq);
+      beginPreviewRequest(queued[0]);
+    }
+  }
+
+  function isStalePreviewRequest(req: PreviewRequestOp): boolean {
+    return disposed || req.generation !== generation || req.state === "cancelled" || previewInflight.get(req.key) !== req;
+  }
+
+  function cancelPreviewRequest(req: PreviewRequestOp, error: unknown, options: { holdForTerminal?: boolean } = {}): void {
+    if (req.state === "cancelled" || req.state === "done" || req.state === "failed") return;
+    req.state = "cancelled";
+    clearPreviewGrace(req);
+    if (previewInflight.get(req.key) === req) previewInflight.delete(req.key);
+    try {
+      req.controller.abort();
+    } catch {
+      /* ignore */
+    }
+    if (options.holdForTerminal) {
+      // 同 A1：运行中的真实底层 Promise 尚未结算 → 保留 waiter 至结算；下一 macrotask 安全网以 scope 错误收尾。
+      setTimeout(() => {
+        if (req.waiters.size > 0) rejectAll(req, invalidationError("scope", req.attachmentId));
+      }, 0);
+    } else {
+      rejectAll(req, error);
+    }
+    if (!disposed) pumpPreviewReads();
+  }
+
+  function beginPreviewRequest(req: PreviewRequestOp): void {
+    req.state = "reading";
+    activePreviewReads += 1;
+    previewReads += 1;
+    const controller = req.controller;
+    void (async () => {
+      try {
+        const out: unknown = await fetchPreview(req.attachmentId, req.tier, { signal: controller.signal });
+        if (isStalePreviewRequest(req)) {
+          staleDiscarded += 1;
+          // 旧 scope / 取消 / 迟到成功：绝不发布预览字节；仍有等待者时以 scope 错误收尾。
+          if (req.waiters.size > 0) rejectAll(req, invalidationError("scope", req.attachmentId));
+          return;
+        }
+        const meta = previewMetaOf(out, req.tier);
+        if (!meta) {
+          // 200 但元数据/正文无效：不是权限终态；按非终态失败处理 → 等待者回退原图一次。
+          failPreviewNonTerminal(req, new BoardImagePoolError("图片预览响应无效", "preview_invalid"));
+          return;
+        }
+        completePreviewRequest(req, meta);
+      } catch (error) {
+        // R6：只有「此请求自身触发的真实 401/403/409 拒绝」才可阻塞；迟到/其它连接重置造成的一律按失效丢弃。
+        const ownDenial =
+          req.scopeReset === true &&
+          req.connectionResetAt !== undefined &&
+          req.connectionResetAt === connectionResetEpoch &&
+          !disposed &&
+          isOwnTerminalDenial(error, req.accessScope);
+        if (ownDenial) {
+          const classified = classifyTerminalError(error);
+          if (classified.terminal && classified.reason) {
+            rejectAll(req, error);
+            invalidateAttachmentInternal(req.attachmentId, { reason: classified.reason, block: true, error, emit: true });
+          }
+          staleDiscarded += 1;
+          return;
+        }
+        if (isStalePreviewRequest(req)) {
+          staleDiscarded += 1;
+          return;
+        }
+        const pending = previewPendingError(error);
+        if (pending) {
+          // 202 pending/deferred/unavailable：不是终态错误；记录该键冷却（即使此刻无等待者也不阻塞）。
+          markPreviewPending(req.key, req.attachmentId);
+          previewFailuresTotal += 1;
+          failPreviewFallback(req);
+          return;
+        }
+        const classified = classifyTerminalError(error);
+        if (classified.terminal && classified.reason) {
+          // 401/403/404/409 明确拒绝：绝无回退原图，按 A1 终态阻塞整个附件并失效所有表示。
+          previewFailuresTotal += 1;
+          rejectAll(req, error);
+          invalidateAttachmentInternal(req.attachmentId, { reason: classified.reason, block: true, error, emit: true });
+          return;
+        }
+        if (isAbortName(error)) {
+          // 调用方取消 / 超时：由等待者各自的 abort/timeout 语义处理；取消不是失败、不回退。
+          failPreviewAbort(req, error);
+          return;
+        }
+        // 网络 / 5xx / 200 元数据无效等非终态失败：保守回退原图一次。
+        previewFailuresTotal += 1;
+        failPreviewNonTerminal(req, error);
+      } finally {
+        // 运行中旧 scope 请求落定后，仍未结算的等待者回退到 scope 取消错误（成功旧字节已在 isStale 丢弃）。
+        if (req.scopeError !== undefined && req.waiters.size > 0) rejectAll(req, req.scopeError);
+        activePreviewReads = Math.max(0, activePreviewReads - 1);
+        if (!disposed) pumpPreviewReads();
+      }
+    })();
+  }
+
+  function failPreviewAbort(req: PreviewRequestOp, error: unknown): void {
+    req.state = "failed";
+    clearPreviewGrace(req);
+    if (previewInflight.get(req.key) === req) previewInflight.delete(req.key);
+    rejectAll(req, error);
+    if (!disposed) pumpPreviewReads();
+  }
+
+  /** 非终态失败：当前键进入短暂 pending 冷却，以免每次重试都重复发起注定失败的预览请求；等待者合法回退原图。 */
+  function failPreviewNonTerminal(req: PreviewRequestOp, _error: unknown): void {
+    req.state = "failed";
+    clearPreviewGrace(req);
+    if (previewInflight.get(req.key) === req) previewInflight.delete(req.key);
+    markPreviewPending(req.key, req.attachmentId);
+    rejectAll(req, PREVIEW_FALLBACK);
+    if (!disposed) pumpPreviewReads();
+  }
+
+  /** 202：记录 pending 冷却，等待者回退原图一次（不把 pending 当终态阻塞）。 */
+  function failPreviewFallback(req: PreviewRequestOp): void {
+    req.state = "failed";
+    clearPreviewGrace(req);
+    if (previewInflight.get(req.key) === req) previewInflight.delete(req.key);
+    rejectAll(req, PREVIEW_FALLBACK);
+    if (!disposed) pumpPreviewReads();
+  }
+
+  function completePreviewRequest(req: PreviewRequestOp, meta: PreviewFetchedContent): void {
+    req.state = "done";
+    clearPreviewGrace(req);
+    if (previewInflight.get(req.key) === req) previewInflight.delete(req.key);
+    const actualBytes = meta.blob.size;
+    previewBytesRead += actualBytes;
+    const waiters = [...req.waiters.values()];
+    req.waiters.clear();
+    for (const waiter of waiters) waiter.op = null;
+    const accepted = waiters.filter((waiter) => {
+      if (waiter.settled) return false;
+      if (waiter.sizeLimitBytes !== null && actualBytes > waiter.sizeLimitBytes) {
+        settleReject(waiter, new BoardImagePreviewSizeLimitError(actualBytes, waiter.sizeLimitBytes));
+        return false;
+      }
+      return true;
+    });
+    const retainable =
+      meta.contentVersion.length > 0 &&
+      actualBytes <= budgetBytes &&
+      maxEntries > 0 &&
+      req.generation === generation &&
+      !disposed &&
+      accepted.length > 0;
+    const previewInfo = {
+      tier: meta.tier,
+      recipe: meta.recipe,
+      originalWidth: meta.originalWidth,
+      originalHeight: meta.originalHeight,
+      originalBytes: meta.originalBytes,
+      previewWidth: meta.previewWidth,
+      previewHeight: meta.previewHeight,
+    };
+    const representation: BoardImageRepresentation = { kind: "preview", tier: meta.tier, recipe: meta.recipe };
+    let resource: Resource | null = null;
+    if (retainable) {
+      const entry: Entry = {
+        transient: false,
+        blob: meta.blob,
+        bytes: actualBytes,
+        contentVersion: meta.contentVersion,
+        references: 0,
+        invalidated: false,
+        key: req.key,
+        boardId: req.boardId,
+        attachmentId: req.attachmentId,
+        accessScope: req.accessScope,
+        generation: req.generation,
+        createdAt: now(),
+        verifiedAt: now(),
+        lastUsedAt: now(),
+        touchSeq: ++touchSeq,
+        verification: null,
+        representation,
+        preview: previewInfo,
+      };
+      const old = entries.get(req.key);
+      if (old && old !== entry) {
+        if (old.verification) {
+          cancelVerification(old.verification, invalidationError("changed", old.attachmentId));
+          old.verification = null;
+        }
+        entries.delete(old.key);
+        old.invalidated = true;
+        if (old.references > 0) detached.add(old);
+        invalidations += 1;
+      }
+      entries.set(req.key, entry);
+      resource = entry;
+    } else if (accepted.length > 0) {
+      const transient: TransientResource = {
+        transient: true,
+        blob: meta.blob,
+        bytes: actualBytes,
+        contentVersion: meta.contentVersion,
+        references: 0,
+        invalidated: false,
+        boardId: req.boardId,
+        attachmentId: req.attachmentId,
+        accessScope: req.accessScope,
+        generation: req.generation,
+        representation,
+        preview: previewInfo,
+      };
+      transientResources.add(transient);
+      resource = transient;
+    }
+    if (resource) {
+      const res = resource;
+      grantWaiters(accepted, res, () => ({ boardId: req.boardId, attachmentId: req.attachmentId }));
+      if (res.transient && res.references <= 0) transientResources.delete(res as TransientResource);
+    }
+    trimInternal();
+    if (!disposed) pumpPreviewReads();
+  }
+
+  function routeWaitersToPreviewFetch(
+    key: string,
+    boardId: string,
+    attachmentId: string,
+    accessScope: string,
+    requestGeneration: number,
+    tier: ThumbnailTier,
+    waiters: Waiter[],
+  ): PreviewRequestOp | null {
+    // 等待者在同步广播期间已被取消/退订时不得创建无人读取的孤儿请求（同 A1）。
+    const liveWaiters = waiters.filter((waiter) => !waiter.settled);
+    if (liveWaiters.length === 0) return null;
+    waiters = liveWaiters;
+    const existing = previewInflight.get(key);
+    if (existing && (existing.state === "queued" || existing.state === "reading") && existing.generation === requestGeneration && existing.boardId === boardId && existing.tier === tier) {
+      for (const waiter of waiters) {
+        if (waiter.settled) continue;
+        const join = existing.waiters.size > 0;
+        existing.waiters.set(waiter.id, waiter);
+        waiter.op = existing;
+        if (join) {
+          coalescedJoins += 1;
+          previewCoalescedJoins += 1;
+        }
+        if (RANK[waiter.priority] < RANK[existing.priority]) existing.priority = waiter.priority;
+      }
+      clearPreviewGrace(existing);
+      if (existing.state === "queued") schedulePumpPreviewReads();
+      return existing;
+    }
+    if (existing) {
+      existing.state = "cancelled";
+      clearPreviewGrace(existing);
+      previewInflight.delete(key);
+    }
+    const req: PreviewRequestOp = {
+      kind: "preview",
+      seq: ++requestSeq,
+      key,
+      boardId,
+      attachmentId,
+      accessScope,
+      generation: requestGeneration,
+      tier,
+      controller: new AbortController(),
+      waiters: new Map(),
+      state: "queued",
+      priority: "buffer",
+      graceTimer: null,
+      hasGraceTimer: false,
+    };
+    previewInflight.set(key, req);
+    misses += 1;
+    for (const waiter of waiters) {
+      if (waiter.settled) continue;
+      const join = req.waiters.size > 0;
+      req.waiters.set(waiter.id, waiter);
+      waiter.op = req;
+      if (join) {
+        coalescedJoins += 1;
+        previewCoalescedJoins += 1;
+      }
+      if (RANK[waiter.priority] < RANK[req.priority]) req.priority = waiter.priority;
+    }
+    schedulePumpPreviewReads();
+    return req;
+  }
+
+
 
   function schedulePumpVerify(): void {
     if (disposed || verifyPumpScheduled) return;
@@ -1230,12 +1938,18 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
           const eligible = waiters.filter((waiter) => {
             if (waiter.settled) return false;
             if (waiter.sizeLimitBytes !== null && entry.bytes > waiter.sizeLimitBytes) {
-              settleReject(waiter, new BoardImageSizeLimitError(entry.bytes, waiter.sizeLimitBytes));
+              settleReject(
+                waiter,
+                op.isPreview || entry.representation?.kind === "preview"
+                  ? new BoardImagePreviewSizeLimitError(entry.bytes, waiter.sizeLimitBytes)
+                  : new BoardImageSizeLimitError(entry.bytes, waiter.sizeLimitBytes),
+              );
               return false;
             }
             return true;
           });
           hits += eligible.length;
+          if (op.isPreview) previewHits += eligible.length;
           grantWaiters(eligible, entry, () => ({ boardId: entry.boardId, attachmentId: entry.attachmentId }));
           trimInternal();
           return;
@@ -1255,7 +1969,11 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
           for (const waiter of waiters) settleReject(waiter, error);
           return;
         }
-        const rerouted = routeWaitersToFetch(op.key, op.boardId, op.attachmentId, entry.accessScope, op.generation, waiters);
+        // [Phase 4A2] 预览条目经 verify 发现内容变化：旧预览条目已退役并广播 changed，等待者转去按同一档位重取预览
+        // （版本变化淘汰重取）；若该档位新内容不可生成预览，重取会走 202 → 合法回退原图。原图条目保持 A1 重读原图。
+        const rerouted = (op.isPreview || entry.representation?.kind === "preview") && previewKeyTierOf(op.key) !== null
+          ? routeWaitersToPreviewFetch(op.key, op.boardId, op.attachmentId, entry.accessScope, op.generation, previewKeyTierOf(op.key) as ThumbnailTier, waiters)
+          : routeWaitersToFetch(op.key, op.boardId, op.attachmentId, entry.accessScope, op.generation, waiters);
         if (!rerouted) {
           // 广播期间所有等待者被取消（例如同步 changed → 调度器取消旧 job）：同步收尾它们，不留悬挂 Promise。
           for (const waiter of waiters) settleReject(waiter, invalidationError("scope"));
@@ -1325,13 +2043,16 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     if (op.waiters.size > 0) rejectAll(op, error);
   }
 
-  function joinOrCreateVerification(entry: Entry, waiter: Waiter): void {
+  function joinOrCreateVerification(entry: Entry, waiter: Waiter, isPreview = false): void {
     const existing = entry.verification;
     if (existing && existing.state !== "cancelled" && existing.state !== "done") {
       const join = existing.waiters.size > 0;
       existing.waiters.set(waiter.id, waiter);
       waiter.op = existing;
-      if (join) coalescedJoins += 1;
+      if (join) {
+        coalescedJoins += 1;
+        if (existing.isPreview || entry.representation?.kind === "preview") previewCoalescedJoins += 1;
+      }
       if (existing.state === "queued") schedulePumpVerify();
       return;
     }
@@ -1342,6 +2063,7 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
       attachmentId: entry.attachmentId,
       generation: entry.generation,
       entry,
+      isPreview: isPreview || entry.representation?.kind === "preview",
       controller: new AbortController(),
       waiters: new Map([[waiter.id, waiter]]),
       state: "queued",
@@ -1379,9 +2101,14 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     } else {
       if (blocked.delete(attachmentId)) changed = true;
     }
-    // 取消该附件的校验（按 op 去重，含排队中的）
+    // [Phase 4A2] 同时清除本附件全部预览键的 pending 冷却（不影响其它附件）。
+    if (clearPreviewPendingForAttachment(attachmentId)) changed = true;
+    // 取消该附件的校验（按 op 去重，含排队中的；原图与预览条目一视同仁）
     const ops = new Set<VerifyOp>();
     for (const entry of entries.values()) {
+      if (entry.attachmentId === attachmentId && entry.verification) ops.add(entry.verification);
+    }
+    for (const entry of detached) {
       if (entry.attachmentId === attachmentId && entry.verification) ops.add(entry.verification);
     }
     for (const op of verifyQueue) if (op.attachmentId === attachmentId) ops.add(op);
@@ -1395,18 +2122,26 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
       retireEntry(entry, inv.reason, false);
       changed = true;
     }
-    // 取消在途读取
+    // 取消在途读取（原图 + 本附件全部预览档位）
     for (const req of [...inflight.values()]) {
       if (req.attachmentId !== attachmentId) continue;
       cancelRequest(req, inv.error);
       changed = true;
     }
-    // 通知所有活跃租约（含已脱离缓存但仍显示的旧资源 / 瞬时共享）
+    for (const req of [...previewInflight.values()]) {
+      if (req.attachmentId !== attachmentId) continue;
+      cancelPreviewRequest(req, inv.error);
+      changed = true;
+    }
+    // 通知所有活跃租约（含已脱离缓存但仍显示的旧资源 / 瞬时共享；原图与预览一视同仁）
     notifyLeases(attachmentId, inv.reason);
     // 显式失效 / 终态 / window 事件无论池内是否还有条目、墓碑、在途、租约都向外发一次。
     if (inv.emit) emitInvalidated(attachmentId, inv.reason, "attachment");
     trimInternal();
-    if (!disposed) pumpReads();
+    if (!disposed) {
+      pumpReads();
+      pumpPreviewReads();
+    }
   }
 
   function invalidateAllInternal(
@@ -1425,6 +2160,8 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     // 保留当前认证域已确认的终态墓碑，避免另一个附件的拒绝触发 reset 把先前 A 的 auth/missing/approval 抹掉。
     // 真正的 accessScope 变更（ensureScope）、显式 invalidateAll、board/dispose 仍清空全部墓碑。
     if (!options.preserveBlocked) blocked.clear();
+    // [Phase 4A2] 整板/范围/连接重置：预览 pending 冷却全部清除（pending 从不是终态墓碑）。
+    clearPreviewPending();
     const ops = new Set<VerifyOp>();
     for (const entry of entries.values()) if (entry.verification) ops.add(entry.verification);
     for (const entry of detached) if (entry.verification) ops.add(entry.verification);
@@ -1455,6 +2192,15 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
         if (req.state === "reading") req.scopeError = error;
       }
       cancelRequest(req, error, { holdForTerminal: scopeReset && req.state === "reading" });
+    }
+    // [Phase 4A2] 预览在途读取与 R1–R7 完全同规则：scope/连接重置标注后 hold，迟到终态由 beginPreviewRequest 归因。
+    for (const req of [...previewInflight.values()]) {
+      if (scopeReset) {
+        req.scopeReset = true;
+        if (connectionReset) req.connectionResetAt = connectionResetEpoch;
+        if (req.state === "reading") req.scopeError = error;
+      }
+      cancelPreviewRequest(req, error, { holdForTerminal: scopeReset && req.state === "reading" });
     }
     transientResources.clear();
     for (const lease of [...liveLeases]) {
@@ -1569,6 +2315,7 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
       const forceRevalidate = options.revalidate === true || options.purpose === "detail";
       if (!forceRevalidate && now() - entry.verifiedAt <= reuseFreshMs) {
         hits += 1;
+        if (entry.representation?.kind === "preview") previewHits += 1;
         return createLease(entry, { ...requested, boardId, attachmentId });
       }
       const waiter = createWaiter(options);
@@ -1587,6 +2334,67 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     return waiter.promise;
   }
 
+  // -------------------------------------------------------------------------
+  // acquire（预览通道，锁内同步决策）：预览键与原图键严格分离、各自串行锁。
+  // 返回 PREVIEW_FALLBACK 表示本次应合法回退 A1 原图路径一次。
+  // -------------------------------------------------------------------------
+
+  function acquirePreviewLocked(
+    previewKey: string,
+    boardId: string,
+    scope: string,
+    attachmentId: string,
+    requested: BoardImageIdentity,
+    options: AcquireBoardImageOptions,
+    tier: ThumbnailTier,
+  ): BoardImageLease | typeof PREVIEW_FALLBACK | Promise<BoardImageLease | typeof PREVIEW_FALLBACK> {
+    assertActive();
+    if (activeScope !== scope) throw invalidationError("scope");
+    if (options.signal?.aborted) throw abortError();
+    const blockedRecord = blocked.get(attachmentId);
+    // 附件已被终态阻塞（auth/missing/approval）：预览请求同样不得触网，按 A1 语义直接抛出墓碑错误。
+    if (blockedRecord) throw blockedRecord.error;
+    // pending 冷却期间直接回退原图；不写墓碑、不阻塞后续显式重试或冷却到期后的新预览请求。
+    if (isPreviewPending(previewKey)) return PREVIEW_FALLBACK;
+    const myGeneration = generation;
+    let entry = entries.get(previewKey);
+    if (entry && (entry.invalidated || entry.generation !== myGeneration)) {
+      entries.delete(entry.key);
+      if (entry.references > 0) detached.add(entry);
+      entry = undefined;
+    }
+    if (entry && options.forceRefresh === true) {
+      if (entry.verification) {
+        cancelVerification(entry.verification, invalidationError("changed", attachmentId));
+        entry.verification = null;
+      }
+      retireEntry(entry, "changed", false, { invalidate: false });
+      entry = undefined;
+    }
+    if (entry) {
+      const limit = typeof options.sizeLimitBytes === "number" && Number.isFinite(options.sizeLimitBytes) && options.sizeLimitBytes >= 0 ? options.sizeLimitBytes : null;
+      if (limit !== null && entry.bytes > limit) throw new BoardImagePreviewSizeLimitError(entry.bytes, limit);
+      // 显式 revalidate 或超过新鲜窗口：走 A1 同一 verifyContent（/content?verify=1）；成功则更新 verifiedAt 复用。
+      if (options.revalidate !== true && now() - entry.verifiedAt <= reuseFreshMs) {
+        hits += 1;
+        previewHits += 1;
+        return createLease(entry, { ...requested, boardId, attachmentId });
+      }
+      const waiter = createWaiter(options);
+      bindAbort(waiter);
+      joinOrCreateVerification(entry, waiter, true);
+      return waiter.promise;
+    }
+    const waiter = createWaiter(options);
+    bindAbort(waiter);
+    if (options.signal?.aborted) {
+      settleReject(waiter, abortError());
+      return waiter.promise;
+    }
+    const tracked = routeWaitersToPreviewFetch(previewKey, boardId, attachmentId, scope, myGeneration, tier, [waiter]);
+    if (!tracked && !waiter.settled) settleReject(waiter, new BoardImagePoolError("图片预览请求已取消", "cancelled"));
+    return waiter.promise;
+  }
   async function acquire(options: AcquireBoardImageOptions): Promise<BoardImageLease> {
     assertActive();
     if (!options || typeof options !== "object") throw new BoardImagePoolError("图片请求参数无效", "invalid_options");
@@ -1611,6 +2419,31 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     assertActive();
     ensureScope(effectiveScope);
     const key = encodeKey(boardId, effectiveScope, attachmentId);
+    // [Phase 4A2] purpose=detail 永远原图（A1 路径 + revalidate），不命中预览缓存。
+    const previewTarget = resolvePreviewTarget(options);
+    if (previewTarget) {
+      const tier = previewTarget.tier;
+      const previewKey = encodePreviewKey(boardId, effectiveScope, attachmentId, tier);
+      // 预览键使用独立锁命名空间（避免与同附件原图 acquire 互相串行/重入）；回退原图时再走 A1 原图锁。
+      let attempt: BoardImageLease | typeof PREVIEW_FALLBACK | Promise<BoardImageLease | typeof PREVIEW_FALLBACK>;
+      try {
+        attempt = await withKeyLock("preview\u001f" + previewKey, () =>
+          acquirePreviewLocked(previewKey, boardId, effectiveScope, attachmentId, identity, options, tier),
+        );
+      } catch (error) {
+        if (error !== PREVIEW_FALLBACK) throw error;
+        attempt = PREVIEW_FALLBACK;
+      }
+      if (attempt !== PREVIEW_FALLBACK) return attempt as BoardImageLease;
+      // 预览 202 pending/deferred/unavailable、冷却期、非终态失败 / 200 元数据无效：本次调用合法回退原图一次。
+      previewFallbacks += 1;
+      if (options.signal?.aborted) throw abortError();
+      // 回退原图前再次核对连接代次：预览异步期间若连接已重置，不得拿旧 range 继续请求原图。
+      if (disposed) throw new BoardImagePoolClosedError();
+      assertActive();
+      if (activeScope !== effectiveScope) { activeScope = effectiveScope; ensureScope(effectiveScope); }
+      return await withKeyLock(key, () => acquireLocked(key, boardId, effectiveScope, attachmentId, identity, options));
+    }
     return await withKeyLock(key, () => acquireLocked(key, boardId, effectiveScope, attachmentId, identity, options));
   }
 
@@ -1691,7 +2524,9 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
       if (disposed) return;
       const id = typeof attachmentId === "string" ? attachmentId.trim() : "";
       if (!id) return;
-      // 仅清存在的 blocked 墓碑；不改 generation、不失效条目/租约、不取消在途正确新请求。
+      // 仅清存在的 blocked 墓碑与 pending 冷却；不改 generation、不失效条目/租约、不取消在途正确新请求。
+      // [Phase 4A2] 重试同时清该附件全部预览键的 pending 冷却，下一次 cover/lite 请求才会再次尝试预览。
+      clearPreviewPendingForAttachment(id);
       if (blocked.delete(id)) emitRecovered(id);
     },
 
@@ -1740,6 +2575,12 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
         released,
         staleDiscarded,
         cancelledRequests,
+        previewReads,
+        previewBytesRead,
+        previewHits,
+        previewCoalescedJoins,
+        previewFallbacks,
+        previewPending: previewPendingCount(),
       };
     },
 
@@ -1776,6 +2617,14 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
         req.state = "cancelled";
       }
       inflight.clear();
+      // [Phase 4A2] 预览在途与 pending 冷却一并释放；已挂起的等待者由 cancelPreviewRequest 收尾。
+      for (const req of [...previewInflight.values()]) cancelPreviewRequest(req, error);
+      for (const req of previewInflight.values()) {
+        clearPreviewGrace(req);
+        req.state = "cancelled";
+      }
+      previewInflight.clear();
+      clearPreviewPending();
       for (const entry of entries.values()) {
         entry.invalidated = true;
         if (entry.verification) entry.verification = null;

@@ -28,6 +28,7 @@ import {
   thumbnailTierFor,
 } from "./thumbnailCache";
 import type { ThumbnailCacheKey, ThumbnailLease, ThumbnailResource, ThumbnailStats, ThumbnailTier } from "./thumbnailCache";
+import { computeImageResolution } from "./imageResolution";
 
 export type ThumbnailPriority = "visible" | "buffer";
 
@@ -43,6 +44,9 @@ export interface ThumbnailSourceRequest {
   sizeLimitBytes: number;
   /** provider.refresh() 触发的重试：允许 BoardCanvas 先 pool.retryAttachment(attachmentId) 再 acquire。 */
   refresh?: boolean;
+  /** [Phase 4A2] 本次 lite 取源的建议预览档位（仅当调用方提供新高度/原图尺寸输入时出现）；
+   *  BoardCanvas 将其作为 preferredTier 透传给 pool.acquire；旧调用不带此字段，保持 A1 请求形状。 */
+  tier?: ThumbnailTier;
 }
 
 export type AcquireThumbnailSourceFn = (request: ThumbnailSourceRequest) => Promise<BoardImageLease>;
@@ -51,13 +55,18 @@ export interface ThumbnailProviderRequest {
   boardId: string;
   card: BoardCard;
   displayWidthCss: number;
+  /** [Phase 4A2] 可选：卡片显示盒高度（CSS 像素）；提供时按 computeImageResolution 选档。 */
+  displayHeightCss?: number;
   dpr: number;
   visible: boolean;
   priority?: ThumbnailPriority;
+  /** [Phase 4A2] 可选：已知原图真实尺寸；提供时按 computeImageResolution 选档。 */
+  originalWidth?: number;
+  originalHeight?: number;
 }
 
 export interface LiteImageProvider {
-  getForCard(input: { boardId: string; card: BoardCard; displayWidthCss: number; dpr: number; visible: boolean; priority?: ThumbnailPriority }): CanvasImageSource | null;
+  getForCard(input: { boardId: string; card: BoardCard; displayWidthCss: number; displayHeightCss?: number; dpr: number; visible: boolean; originalWidth?: number; originalHeight?: number; priority?: ThumbnailPriority }): CanvasImageSource | null;
   subscribe(listener: () => void): () => void;
 }
 
@@ -274,6 +283,10 @@ interface CardState {
   key: ThumbnailCacheKey;
   keyStr: string;
   displayWidthCss: number;
+  /** [Phase 4A2] 本卡当前选中的档位（新输入用 computeImageResolution，旧输入用 thumbnailTierFor）。 */
+  tier: ThumbnailTier;
+  /** [Phase 4A2] 仅当 getForCard 使用新输入选档时记录建议档位；旧输入为 undefined（保持 A1 请求 shape）。 */
+  tierHint?: ThumbnailTier;
   dpr: number;
   visible: boolean;
   priority: ThumbnailPriority;
@@ -299,6 +312,8 @@ interface Job {
   sourceLeasePreReleased?: boolean;
   /** [Phase 4A1] 由 refresh() 触发的重试任务：acquireSource 收到 refresh:true。 */
   refresh?: boolean;
+  /** [Phase 4A2] 仅新输入选档的任务：sourceRequest.tier 建议档位（旧任务无此字段以保持旧请求 shape）。 */
+  tier?: ThumbnailTier;
 }
 
 function keyPrefix(boardId: string, attachmentId: string, attachmentVersion: string): string {
@@ -459,6 +474,8 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
           signal: controller.signal,
           sizeLimitBytes: job.sizeLimit,
           ...(job.refresh ? { refresh: true } : {}),
+          // [Phase 4A2] 仅当任务来自带高度/原图尺寸的新输入时附带 tier，旧调用请求对象形状不变。
+          ...(job.tier !== undefined ? { tier: job.tier } : {}),
         };
         request = Promise.resolve(acquireSource(sourceRequest));
       } catch (error) {
@@ -764,6 +781,7 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
       sizeLimit: cs.sizeLimit,
       sourceLease: null,
       ...(refreshNow ? { refresh: true } : {}),
+      ...(cs.tierHint !== undefined ? { tier: cs.tierHint } : {}),
     };
     jobs.set(cs.keyStr, job);
     rememberAttachmentVersion(cs.boardId, cs.key.attachmentId, cs.key.attachmentVersion);
@@ -824,7 +842,26 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
       }
 
       const version = identity.attachmentVersion;
-      const tier = thumbnailTierFor(Number(input.displayWidthCss), Number(input.dpr), identity.sourceWidth) as ThumbnailTier;
+      // [Phase 4A2] 新输入（displayHeightCss / originalWidth / originalHeight 任一为有限数）→ computeImageResolution；
+      // 旧调用无新输入 → 完全保留 thumbnailTierFor 语义与请求形状。
+      const hasNewResolutionInput =
+        (typeof input.displayHeightCss === "number" && Number.isFinite(input.displayHeightCss)) ||
+        (typeof input.originalWidth === "number" && Number.isFinite(input.originalWidth)) ||
+        (typeof input.originalHeight === "number" && Number.isFinite(input.originalHeight));
+      const decision = hasNewResolutionInput
+        ? computeImageResolution({
+            purpose: "lite",
+            displayWidthCss: Number(input.displayWidthCss),
+            displayHeightCss: Number(input.displayHeightCss),
+            dpr: Number(input.dpr),
+            originalWidth: typeof input.originalWidth === "number" ? input.originalWidth : undefined,
+            originalHeight: typeof input.originalHeight === "number" ? input.originalHeight : undefined,
+          })
+        : null;
+      const tier = (decision ? decision.tier : thumbnailTierFor(Number(input.displayWidthCss), Number(input.dpr), identity.sourceWidth)) as ThumbnailTier;
+      // [Phase 4A2] 仅当新输入决策为「可走预览」时才附带 preferredTier 建议；useOriginalFallback 时不带 tier 提示，
+      // 由池按 A1 原图路径处理（避免把 max 档 2048 误当成强制预览档）。解码仍用到档位作为最长边盒子。
+      const tierHint = decision && !decision.useOriginalFallback ? decision.tier : undefined;
       const key: ThumbnailCacheKey = { boardId, attachmentId: identity.attachmentId, attachmentVersion: version, resolutionTier: tier };
       const keyStr = thumbnailCacheKey(key);
       const sizeLimit = maxBytesOption !== null ? Math.min(maxBytesOption, identity.plan.imageSizeLimitBytes) : identity.plan.imageSizeLimitBytes;
@@ -849,6 +886,8 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
       }
       if (cs) {
         cs.displayWidthCss = Number(input.displayWidthCss);
+        cs.tier = tier;
+        cs.tierHint = tierHint;
         cs.dpr = Number(input.dpr);
         cs.visible = input.visible === true;
         cs.priority = input.priority === "visible" || input.visible === true ? "visible" : "buffer";
@@ -868,7 +907,9 @@ export function createThumbnailProvider(options: CreateThumbnailProviderOptions 
       }
       const fresh: CardState = {
         id: card.id, boardId, boardGeneration: generation, key, keyStr,
-        displayWidthCss: Number(input.displayWidthCss), dpr: Number(input.dpr),
+        displayWidthCss: Number(input.displayWidthCss), tier,
+        ...(tierHint !== undefined ? { tierHint } : {}),
+        dpr: Number(input.dpr),
         visible: input.visible === true,
         priority: input.priority === "visible" || input.visible === true ? "visible" : "buffer",
         lease: null, waiting: false, sizeLimit,
