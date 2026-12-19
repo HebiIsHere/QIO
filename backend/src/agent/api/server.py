@@ -640,6 +640,55 @@ def create_app(
         # 在 yield（应用可服务）之前完成：迁移与请求并发会改变「历史行/新行」的归类，
         # 造成同一行在请求处理中途被迁移改写。迁移本身幂等、行数有限，启动期执行一次。
         await _run_attachment_migration_once()
+        # Phase 4A2：派生图片预览缓存启动清理（仅缓存目录：.tmp-*、旧 recipe、无附件条目、孤儿、
+        # 超限 LRU）。只初始化全量清理一次：不扫描/读取原始材料、不为历史附件生成任何预览。
+        # 放后台小任务，不阻塞启动；SQL 读 id 在事件循环线程，磁盘清理在 to_thread。
+        _preview_cleanup_task: asyncio.Task | None = None
+        try:
+            _existing_ids = {
+                str(row[0]) for row in ctx.conn.execute("SELECT id FROM attachments").fetchall()
+            }
+
+            async def _cleanup_image_preview_cache() -> None:
+                try:
+                    cache_obj = getattr(app.state, "image_preview_cache", None) or getattr(
+                        ctx, "image_preview_cache", None
+                    )
+                    if cache_obj is not None and hasattr(cache_obj, "cleanup_on_startup"):
+                        summary = await asyncio.to_thread(
+                            cache_obj.cleanup_on_startup, _existing_ids
+                        )
+                        if isinstance(summary, dict) and any(
+                            int(summary.get(key, 0) or 0) > 0
+                            for key in (
+                                "temp_cleaned",
+                                "old_recipe_removed",
+                                "no_attachment_removed",
+                                "orphans_removed",
+                                "evicted",
+                            )
+                        ):
+                            logging.getLogger(__name__).info(
+                                "image preview cache cleaned: %s", summary
+                            )
+                except Exception:  # noqa: BLE001 - 缓存清理失败不能影响启动/请求
+                    logging.getLogger(__name__).warning(
+                        "image preview cache cleanup failed", exc_info=True
+                    )
+
+            _preview_cleanup_task = asyncio.create_task(_cleanup_image_preview_cache())
+            _preview_cleanup_task.add_done_callback(
+                lambda task: None
+                if task.cancelled() or task.exception() is None
+                else logging.getLogger(__name__).warning(
+                    "image preview cache cleanup task failed: %s", type(task.exception()).__name__
+                )
+            )
+        except Exception:  # noqa: BLE001 - 清理安排失败不影响启动
+            _preview_cleanup_task = None
+            logging.getLogger(__name__).warning(
+                "image preview cache cleanup scheduling failed", exc_info=True
+            )
         hb_log = logging.getLogger(__name__)
         heartbeat_stop = asyncio.Event()
 
@@ -674,6 +723,30 @@ def create_app(
                 report = await shutdown.aclose_for_lifespan(ctx)
             except Exception:  # noqa: BLE001 - 关闭失败不能阻止退出
                 logging.getLogger(__name__).warning("app context close failed", exc_info=True)
+            # Phase 4A2：先在事件循环里撤掉未完成的预取/启动清理小任务，再关闭预览调度器
+            # （拒绝新任务、撤出排队、等运行中纯计算结束、缓存索引落盘）。必须在关闭 DB 之前，
+            # 因为等待运行中任务的期间，收尾核对已全部完成；调度器本身不在 worker 里碰 DB。
+            for _pending_prefetch in list(_prefetch_tasks):
+                if not _pending_prefetch.done():
+                    _pending_prefetch.cancel()
+            if _preview_cleanup_task is not None and not _preview_cleanup_task.done():
+                _preview_cleanup_task.cancel()
+            for _pending_prefetch in list(_prefetch_tasks):
+                with contextlib.suppress(BaseException):
+                    await _pending_prefetch
+            if _preview_cleanup_task is not None:
+                with contextlib.suppress(BaseException):
+                    await _preview_cleanup_task
+            try:
+                _preview_scheduler = getattr(app.state, "image_preview_scheduler", None) or getattr(
+                    ctx, "image_preview_scheduler", None
+                )
+                if _preview_scheduler is not None and hasattr(_preview_scheduler, "close"):
+                    await _preview_scheduler.close()
+            except Exception:  # noqa: BLE001 - 关闭失败不能阻止退出
+                logging.getLogger(__name__).warning(
+                    "image preview scheduler close failed", exc_info=True
+                )
             # Phase 4A1 R3：内容摘要专用有界执行器随应用关闭收口（已排队任务撤出，
             # 已在线程里跑的纯文件摘要等其自然结束，绝不在 worker 持 DB/服务对象）。
             try:
@@ -753,6 +826,44 @@ def create_app(
     attachments = AttachmentService(conn, settings.data_dir)
     ctx.attachments = attachments
     ctx.services.register("attachments", attachments)
+    # Phase 4A2：派生图片预览缓存（<data_dir>/cache/image-previews/）+ 单 worker 后台生成调度器。
+    # 只缓存派生预览、不复制原图、不碰 attachments 表；测试可替换 app.state / ctx 上的同名属性。
+    from agent.services import image_preview_scheduler as _image_preview_services
+
+    _ip_cache, _ip_scheduler = _image_preview_services.build_image_preview_services(
+        app,
+        data_dir=settings.data_dir,
+        attachments=attachments,
+    )
+    ctx.image_preview_cache = _ip_cache
+    ctx.image_preview_scheduler = _ip_scheduler
+    _prefetch_tasks: set[asyncio.Task] = set()
+
+    def _schedule_preview_prefetch(attachment_id: str) -> None:
+        """上传/登记 ready 后的低优先级预取：后台小任务，不拖慢响应；不建审批（见 prefetch 规则）。"""
+        try:
+            task = asyncio.create_task(
+                _image_preview_services.prefetch_image_preview(app, attachment_id)
+            )
+        except RuntimeError:  # 没有运行中的事件循环：不预取（请求外无合法入队时机）
+            return
+        _prefetch_tasks.add(task)
+
+        def _done(finished: asyncio.Task) -> None:
+            _prefetch_tasks.discard(finished)
+            if finished.cancelled():
+                return
+            exc = finished.exception()
+            if exc is not None:
+                logging.getLogger(__name__).debug(
+                    "image preview prefetch task ended with error: %s", type(exc).__name__
+                )
+
+        task.add_done_callback(_done)
+
+    def _invalidate_preview(attachment_id: str) -> None:
+        """删除/重定位/重试/清理边界：取消生成 + 清派生缓存（幂等、永不抛）。"""
+        _image_preview_services.invalidate_image_preview(app, attachment_id)
     # 2026-12-12：材料副本从用户工作区搬回应用数据目录（<data_dir>/materials/）。
     # 旧库升级时在这里搬家一次；已是新布局时是空操作。搬不动不拖垮启动。
     try:
@@ -791,7 +902,18 @@ def create_app(
         # 只信任 QIO 自己的 WebView origin；开发模式额外允许本机 dev server。
         # Phase 4A1：只**暴露**响应头 X-QIO-Content-Version 给受信任 origin 的前端读取
         # （JS 读自定义响应头必须先在这里 expose；不放宽任何请求头 / 方法 / 来源）。
-        expose_headers=["X-QIO-Content-Version"],
+        # Phase 4A2：按需多清晰度图片预览的响应头（只暴露给受信任 origin 的前端脚本读取；
+        # 精确追加 7 个新头，Content-Version 既有保留；不动 allow_origins/methods/headers）。
+        expose_headers=[
+            "X-QIO-Content-Version",
+            "X-QIO-Preview-Recipe",
+            "X-QIO-Preview-Tier",
+            "X-QIO-Original-Width",
+            "X-QIO-Original-Height",
+            "X-QIO-Original-Bytes",
+            "X-QIO-Preview-Width",
+            "X-QIO-Preview-Height",
+        ],
         allow_origins=list(settings.allowed_origins),
         allow_origin_regex=DEV_ORIGIN_REGEX if settings.dev_insecure else None,
         allow_credentials=False,
@@ -1860,6 +1982,9 @@ def create_app(
             )
         except AttachmentError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        # Phase 4A2：源引用登记后已是 ready；仅在当前网关策略明确允许读取（不会产生待审批）时
+        # 低优先级预取 tier=512（restricted 不主动读取/不建审批，由首次覆盖请求按授权结果入队）。
+        _schedule_preview_prefetch(att.id)
         return {"ok": True, "attachment": attachments.payload(att, check=False)}
 
 
@@ -2190,6 +2315,9 @@ def create_app(
                 raise HTTPException(status_code=404, detail="上传期间附件已被移除")
             if outcome.state == DISK_CANCELLED:
                 raise HTTPException(status_code=409, detail=outcome.error or "上传已取消")
+            # Phase 4A2：上传成功且 ready 后才低优先级预取 tier=512（restricted 不预取、不建审批）。
+            if str(getattr(applied, "state", "") or "") == "ready":
+                _schedule_preview_prefetch(applied.id)
             return {"ok": True, "attachment": attachments.payload(applied, check=False)}
         finally:
             job.close()
@@ -2377,6 +2505,8 @@ def create_app(
         current = attachments.get(attachment_id, check=False)
         if current is None:
             raise HTTPException(status_code=404, detail="没有这个附件")
+        # Phase 4A2：重定位前先取消在途预览生成（迟到结果不得落到新位置/新内容上）。
+        _invalidate_preview(attachment_id)
         if attachments.is_source_ref(current):
             try:
                 att = attachments.relocate_reference(
@@ -2395,12 +2525,15 @@ def create_app(
                 ) from exc
             except AttachmentError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
+            # 重定位成功：源路径/身份可能已变，清掉这次操作前/期间可能写入的派生预览。
+            _invalidate_preview(attachment_id)
             return {"ok": True, "attachment": attachments.payload(att, check=False)}
         try:
             att = attachments.plan_relocate(attachment_id, str(body.get("source_path") or ""))
         except AttachmentError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         if att.state == "prepared":
+            _invalidate_preview(att.id)
             _schedule_prepare(att.id)
         return {"ok": True, "attachment": attachments.payload(att, check=False)}
 
@@ -2418,10 +2551,13 @@ def create_app(
                     "请重新上传（retry 不适用）"
                 ),
             )
+        # Phase 4A2：重试前取消在途预览生成并失效该附件的派生预览（内容/位置可能变化）。
+        _invalidate_preview(att.id)
         # F24：先登记「已受理且正在准备」，再调度 —— 否则响应里只有上次的 missing/failed，
         # 界面会把它当最终失败而停止等待（副本其实正在重新复制）。
         attachments.mark_preparing_for_retry(att.id)
         _schedule_prepare(att.id)
+        _invalidate_preview(att.id)
         return {"ok": True, "attachment": attachments.payload(att, check=False)}
 
     @app.delete("/api/attachments/{attachment_id}")
@@ -2435,16 +2571,21 @@ def create_app(
         abort_jobs_for(
             attachment_id, "附件已被移除，上传取消；没有保存任何数据"
         )
+        # Phase 4A2：删除引用时先取消在途预览生成并失效派生缓存；删除成功后再清一次，
+        # 防止取消与删除之间的迟到写入。绝不碰源文件/原始材料。
+        _invalidate_preview(attachment_id)
         current = attachments.get(attachment_id, check=False)
         if current is not None and not attachments.is_source_ref(current):
             # 历史记录：旧行为（只清理 QIO 管理目录下的旧副本，用户原文件不动）
             legacy = attachments.delete(attachment_id)
             if not legacy["removed"]:
                 raise HTTPException(status_code=404, detail="没有这个附件")
+            _invalidate_preview(attachment_id)
             return {"ok": True, **legacy}
         result = attachments.remove_reference(attachment_id)
         if not result["removed"]:
             raise HTTPException(status_code=404, detail="没有这个附件")
+        _invalidate_preview(attachment_id)
         body = {"ok": True, **result}
         # 兼容字段：新语义永远不删文件，deleted_copy 恒为 None
         body.setdefault("deleted_copy", result.get("deleted_legacy_copy"))
@@ -4499,6 +4640,9 @@ def create_app(
             attachment_migration.mark_cleanup_candidate_state(
                 ctx.conn, attachment_id, state
             )
+            # Phase 4A2：材料已回收/删除的附件，其派生预览缓存与在途生成一并失效（只清缓存目录）。
+            if item.get("ok"):
+                _invalidate_preview(attachment_id)
         return outcome
 
     # -- maintenance -------------------------------------------------------
