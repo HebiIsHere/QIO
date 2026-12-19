@@ -246,9 +246,12 @@ def warm_previews(backend: ProbeBackend, pairs, *, out: Path, label: str, timeou
     started = now_iso(); t0 = time.time(); results = []
     for key, tier in pairs:
         aid = None
-        try: aid = backend.attach_map[key]
-        except Exception: aid = None
-        if not aid: results.append({"key": key, "tier": tier, "error": "missing attachment id"}); continue
+        if isinstance(key, str) and (key.startswith("at_") or "_" in key and len(key) > 8 and not hasattr(backend, "attach_map")): aid = key
+        elif isinstance(key, str):
+            try: aid = backend.attach_map[key]
+            except Exception: aid = None
+        elif isinstance(key, dict): aid = key.get("attachmentId") or key.get("id")
+        if not aid: results.append({"key": str(key), "tier": tier, "error": "missing attachment id"}); continue
         info = http_image_preview(backend, aid, tier); attempts = 1
         deadline = time.time() + timeout_s
         while isinstance(info.get("status"), int) and info.get("status") == 202 and info.get("bodyStatus") in ("pending", "deferred") and time.time() < deadline:
@@ -331,7 +334,9 @@ def summarize_events(events):
     otherApi = [e for e in events if ok(e) and cls(e, "otherApi")]
     attachmentOther = [e for e in events if ok(e) and cls(e, "attachmentOther")]
     aborted = [e for e in events if e.get("failed") and e.get("aborted")]
-    failed = [e for e in events if e.get("failed") and not e.get("aborted")] + [e for e in events if ok(e) and e.get("status", 0) >= 400 and e.get("kind") in ("content", "rangeContent", "verify", "legacyPreview", "metadata")] + prevOther
+    # B baseline has no /image-preview endpoint: its 404 is classified separately as previewEndpointUnsupported, NOT a failure.
+    prevRealOther = [e for e in prevOther if e.get("status") != 404]
+    failed = [e for e in events if e.get("failed") and not e.get("aborted")] + [e for e in events if ok(e) and e.get("status", 0) >= 400 and e.get("kind") in ("content", "rangeContent", "verify", "legacyPreview", "metadata", "attachmentOther", "board")] + prevRealOther
     def sbytes(evs): return sum(int(e.get("bytes") or 0) for e in evs)
     by_tier = {}
     for e in prev:
