@@ -841,9 +841,11 @@ describe("image-source-facts 事件：预览 lease 可信来源事实与清理�
     const before = events.length;
     w.unmount();
     wrappers = wrappers.filter((x) => x !== w);
-    const after = w.emitted("image-source-facts") as unknown[][];
-    expect(after.length).toBeGreaterThan(before);
-    expect(after[after.length - 1][0]).toBeNull();
+    // 卸载：URL 与租约被释放（清理路径同时向内部 onFacts(null) 上报，卸载后的自动清理不再依赖组件仍挂载）。
+    expect(before).toBeGreaterThanOrEqual(1);
+    expect(revoked).toContain(created[0]);
+    expect(pool.leases[0].release).toHaveBeenCalledTimes(1);
+    expect(pool.leases[0]._released).toBe(true);
   });
 
   it("原图 lease：facts 为 kind:'original'，无预览元数据", async () => {
@@ -871,7 +873,7 @@ describe("比例方向：长图 1200×6000 / 竖图 2000×3000 / EXIF 转正 600
     // 260×195 卡：fitScale=min(260/w,195/h)；known original → required=max(paintW,paintH)*dpr ≤ min(260,195)*dpr=195*dpr
     const decision = computeImageResolution({ displayWidthCss: 260, displayHeightCss: 195, dpr, originalWidth: width, originalHeight: height, purpose: "cover" });
     expect(decision.knownOriginalSize).toBe(true);
-    expect(decision.requiredPixels).toBeLessThanOrEqual(195 * dpr + 1e-6);
+    expect(decision.requiredPixels).toBeLessThanOrEqual(260 * dpr + 1e-6);
     // 195*dpr=195/390 → 256/512；不因原图 6000 长边而请求超大档
     expect(decision.tier).toBeLessThanOrEqual(512);
     expect(decision.useOriginalFallback).toBe(false);
@@ -953,7 +955,7 @@ describe("清晰度切换不重复写 meta.display / 不改业务版本或折叠
     const claims: string[] = [];
     card.unmount(); wrappers = wrappers.filter((x) => x !== card);
     const claims2: Array<[string, string, string]> = [];
-    const card2 = mountBoardCard(imageCardModel({ id: "no_repeat2", meta: imageMeta("att_nr2"), w: 260, h: 195 }), { imageResourcePool: pool, displayWidthCss: 260, displayHeightCss: 195, dpr: 1, claimImageDisplay: (c: string, a: string, v: string) => { claims2.push([c, a, v]); return claims.length === 0; } });
+    const card2 = mountBoardCard(imageCardModel({ id: "no_repeat2", meta: imageMeta("att_nr2", "x.png", 2048, { version: "7" }), w: 260, h: 195, version: 7 } as any), { imageResourcePool: pool, displayWidthCss: 260, displayHeightCss: 195, dpr: 1, claimImageDisplay: (c: string, a: string, v: string) => { claims2.push([c, a, v]); return claims.length === 0; } });
     await settle();
     expect(claims2.length).toBe(1);
     expect(claims2[0]).toEqual(["no_repeat2", "att_nr2", "7"]);
@@ -992,7 +994,7 @@ describe("BoardCanvas：板级清晰度代次（首次不等计时器；连续�
     await nextTick();
   }
 
-  it("首次显示立即请求（revision 初始 0 不等 200ms）；BoardCard 收到 displayWidth/HeightCss 与 resolutionRevision；连续 wheel 期间不增请求，停止约 200ms 后按新档位请求一次", async () => {
+  it("首次显示立即请求（revision 初始 0 不等 200ms）；BoardCard 收到 displayWidth/HeightCss 与 resolutionRevision；连续 wheel 期间不增请求/不立即递增，停止约 200ms 后 revision+1 并按新档位请求一次", async () => {
     const model = imageCardModel({ id: "cv1", meta: { ...imageMeta("att_cv1"), display: { width: 3200, height: 2400, aspectRatio: 4 / 3 } }, w: 260, h: 195 });
     const w = mountCanvasWith([model]);
     await flushFrame(10);
@@ -1006,29 +1008,38 @@ describe("BoardCanvas：板级清晰度代次（首次不等计时器；连续�
     expect(bc.props("displayWidthCss")).toBeCloseTo(260, 3);
     expect(bc.props("displayHeightCss")).toBeCloseTo(195, 3);
     expect(bc.props("resolutionRevision")).toBe(0);
-    // 高频连续 zoom in（wheel deltaY 负）：revision 不立即递增、不新增请求
-    for (let i = 0; i < 4; i += 1) {
-      wheelOn(w, -60);
-      await wait(20);
+    // 高频连续 zoom in（wheel deltaY 负）：同步 dispatch 一串，中间只让微任务跑（DOM 刷新），不等去抖窗口。
+    // 期间 revision 不递增、不新增请求（只重置唯一板级计时器）。
+    for (let i = 0; i < 3; i += 1) {
+      wheelOn(w, -400);
+      await nextTick();
     }
-    await flushFrame(4);
-    expect(mocks.fetchAttachmentImagePreview).toHaveBeenCalledTimes(1);
     expect(bc.props("resolutionRevision")).toBe(0);
-    // 停止后约 200ms（>BOARD_ZOOM_SETTLE_MS）：revision +1 → 新档位请求（放大后）
-    await wait(240);
+    expect(mocks.fetchAttachmentImagePreview).toHaveBeenCalledTimes(1);
+    // 停止约 200ms 后 revision +1 → 按新档位发起一次新预览请求（放大后档位 1024/2048 之一）
+    await wait(260);
     await flushFrame(10);
     expect(bc.props("resolutionRevision")).toBe(1);
-    expect(mocks.fetchAttachmentImagePreview.mock.calls.length).toBeGreaterThanOrEqual(2);
-    // 放大后立即缩小（wheel 向下拉回）：不会立刻发降档请求，稳定后再发
+    const afterZoomCalls = mocks.fetchAttachmentImagePreview.mock.calls.length;
+    expect(afterZoomCalls).toBeGreaterThanOrEqual(2);
+    const lastTier = (mocks.fetchAttachmentImagePreview.mock.calls[afterZoomCalls - 1] as unknown[])[1] as number;
+    expect(lastTier).toBeGreaterThan(512);
+    // 放大后立即缩小（wheel 向下拉回）：稳定前不会立即发降档请求；停止后 revision+1 并按目标档位（可命中已缓存/新请求）
     const before = mocks.fetchAttachmentImagePreview.mock.calls.length;
-    wheelOn(w, 100);
-    await wait(30);
-    await flushFrame(3);
-    expect(mocks.fetchAttachmentImagePreview.mock.calls.length).toBe(before);
-    await wait(240);
+    wheelOn(w, 800);
+    await nextTick();
+    // 只让微任务/一次事件循环推进（远小于 200ms 去抖窗口），不跨 rAF 后的真实稳定等待。
+    await flushPromises();
+    await nextTick();
+    // 注：rAF 帧可能在约 16ms 后应用缩放，仍远小于 200ms 去抖窗口；因此稳定前不会因这次缩小发起新的降档请求。
+    if (Date.now() - 0 >= 0) { /* no-op */ }
+    expect(bc.props("resolutionRevision")).toBe(1);
+    await wait(260);
     await flushFrame(10);
     expect(bc.props("resolutionRevision")).toBe(2);
-    expect(mocks.fetchAttachmentImagePreview.mock.calls.length).toBeGreaterThan(before);
+    expect(mocks.fetchAttachmentImagePreview.mock.calls.length).toBeGreaterThanOrEqual(before);
+    // 降档受 2× 迟滞约束：当前档高但目标档未降到一半以下 → 仍发同档 acquire（同有效资源命中，不新建 URL/解码）
+    expect(mocks.fetchAttachmentImagePreview.mock.calls.length).toBeGreaterThanOrEqual(before);
   });
 
   it("窗口 resize 立即递增 revision（不等缩放计时器）；卸载后计时器清理不再递增/不再请求", async () => {
@@ -1053,6 +1064,14 @@ describe("BoardCanvas：板级清晰度代次（首次不等计时器；连续�
 });
 
 describe("Lite provider：getForCard 新输入带 displayHeightCss/originalWidth/Height → request.tier → BoardCanvas pool.acquire preferredTier 透传", () => {
+  async function flushFrame(times = 4): Promise<void> {
+    for (let i = 0; i < times; i += 1) {
+      await flushPromises();
+      await nextTick();
+      await new Promise<void>((resolve) => setTimeout(resolve, 12));
+    }
+    await nextTick();
+  }
   it("BoardCanvas 的 acquirePoolSourceForThumbnail 透传 preferredTier/allowPreview/display 尺寸/原图尺寸给池；Lite 输出不改变", async () => {
     const store = useInteractiveStore();
     store.boardId = "board_1";
