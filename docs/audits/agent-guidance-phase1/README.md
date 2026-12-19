@@ -1,24 +1,43 @@
-# QIO 开发指引与自动化约束审查：第一阶段交付索引
+# QIO 开发指引与自动化约束审查：第一阶段交付索引（R1–R5 补充审查后）
 
-**基线**：`7ca389f0506fe84f60d8b94fe630a7404df64c25`（`perf/qio-038-phase4a1` 的已推送最新性能成果，`main` 为其祖先）；**审查分支**：`audit/qio-agent-guidance-phase1`，独立 worktree。本轮仅审查、统计、验证和制定方案，不实施整改、不修改已有文档/代码/测试/依赖或配置、不运行全量测试/构建/CI/模型、未启动QIO/浏览器、没有正式消融运行。
+**唯一现行统计**来自 [rules.jsonl](inventory/rules.jsonl) 与 [enforcement-summary.json](evidence/enforcement-summary.json)，由 [r15_generate.py](scripts/r15_generate.py) 从 [rules_revision_seed.json](scripts/rules_revision_seed.json) 生成。旧版 b`c26e017` 的 66/82/J 分析只作为已标记历史快照（Git 可查、[baseline.json](baseline/baseline.json) 内 `phase1v1_snapshot`）；新旧口径不可直接比较。
 
-从 **[REPORT.md](REPORT.md)** 阅读最终汇报（项目负责人视图，含核心结论/删除与保留建议/成本边界/未解决事项）。其他文件为可追溯数据。
+- **冻结业务审查基线**：`7ca389f0506fe84f60d8b94fe630a7404df64c25`（`perf/qio-038-phase4a1` 已推送快照；只读知识基线，未改、未合入性能更新）。
+- **原审查起始提交 / 原分支**：`bc26e017d5438689d89f1f99f6cfec21906e870b`，`audit/qio-agent-guidance-phase1`，原独立 worktree。只允许修改此目录；不进入第二阶段实施，不改生产/项目规范/测试/依赖/CI。
+- **本轮结论边界**：[Agent E 独立验收](review/independent-review.md) 为准；本轮由未参与取证的 Agent E2 独立复核并签署（旧Agent E未完成签署，旧记录保留作历史）、完整保留上轮历史；最终状态与限制以该文件的追加章节为准，Lead不代签。
 
-## 交付文件
+## 当前正式交付
 
-- [REPORT.md](REPORT.md)：项目负责人最终报告；[implementation-roadmap.md](implementation-roadmap.md)：后续阶段 S2–S6、目标/涉及位置/验收/限制。
-- **inventory/**：[rules.jsonl](inventory/rules.jsonl)与 [rules.csv](inventory/rules.csv)是66条规则权威表（R0001–R0066；有效性/实现/保护/建议分别列出）。[file-coverage.csv](inventory/file-coverage.csv)是6015条跟踪文件全覆盖；[documents.csv](inventory/documents.csv)是492篇Markdown的实际统计。[document-references.csv](inventory/document-references.csv)为按行去重的静态提及/AST字面量关系，不是运行时证明。[conflicts.jsonl](inventory/conflicts.jsonl)为19条文档—代码主题发现，其中有核对一致/限制，不等于19个产品缺陷。[enforcement-matrix.csv](inventory/enforcement-matrix.csv)82个证据行，66条canonical规则＋5个跨领域C6审计主题（AUDIT-C6-*，计入82但不增规则）；按范围读，不能按行数或U推为通过。
-- **findings/**：[document-code-conflicts.md](findings/document-code-conflicts.md)、[automation-coverage.md](findings/automation-coverage.md)、[document-structure.md](findings/document-structure.md)、[status-split-analysis.md](findings/status-split-analysis.md)、[context-cost-analysis.md](findings/context-cost-analysis.md)。
-- **baseline/**：[baseline.json](baseline/baseline.json)、[instruction-manifest.csv](baseline/instruction-manifest.csv)（22份实际规则来源/配置文件的物理入口与哈希，不是22份注入指南；详情另见 [rules-index.csv](baseline/rules-index.csv)）。
-- **experiment/**：[ablation-plan.md](experiment/ablation-plan.md)、[task-selection.md](experiment/task-selection.md)、[scoring-rubric.md](experiment/scoring-rubric.md)。均是预注册方案，本轮执行0次、付费调用0。
-- **evidence/**：[targeted-verification.md](evidence/targeted-verification.md)、[resource-usage.md](evidence/resource-usage.md)与结构统计/估计/隔离探针JSON（包括失败的早期调试记录及其解释，不混为仓库已具备的约束）。
-- **review/**：[independent-review.md](review/independent-review.md)由未参与初始取证的Agent F独立复核，处置状态以该文件最后更新为准。
-- **scripts/**：可审计复现脚本；全部是独立审计工具，未接入生产/测试/CI。默认仅标准库，部分明确列出已有Python环境、离线tiktoken能力；脚本不联网、不读秘密/真实DB/应用数据。以冻结SHA/索引为输入，报告内相对路径。`_work/`不属于提交内容。
+| 内容 | 入口 | 口径 |
+|---|---|---|
+| 项目负责人报告 | [REPORT.md](REPORT.md) | R1–R5 处理、当前唯一统计、建议与未决事项 |
+| 后续方案（未实施） | [implementation-roadmap.md](implementation-roadmap.md) | 第二阶段分步方案；不授权本轮改文/改代码 |
+| 规则权威机器清单 | [rules.jsonl](inventory/rules.jsonl)、[rules.csv](inventory/rules.csv)、[rules-summary.json](inventory/rules-summary.json) | **174 条记录＝162 独立 rule＋8 不计数 group＋4 不计数 alias**；R0001–R0066 旧号全保留、新 R0067–R0132。保护矩阵每独立规则一行（162）。 |
+| 保护/可行性/交叉汇总 | [enforcement-summary.json](evidence/enforcement-summary.json)、[enforcement-matrix.csv](inventory/enforcement-matrix.csv) | 有效性、自动化保护、可行性三个独立维度；parent/alias不重复计数，AUDIT-C6-* 只是审查主题，不进独立统计。 |
+| 来源与覆盖 | [documents.csv](inventory/documents.csv)、[file-coverage.csv](inventory/file-coverage.csv)、[contract-screening.jsonl](evidence/contract-screening.jsonl)、[rule-lineage.csv](inventory/rule-lineage.csv) | 6015 跟踪文件与 492 Markdown 为冻结原仓库；此前 233 仅索引 Markdown 全量处置/理由；本审新文件不计入原仓库规模。 |
+| 发现与有效性问题 | [document-code-conflicts.md](findings/document-code-conflicts.md)、[conflicts.jsonl](inventory/conflicts.jsonl)、[document-structure.md](findings/document-structure.md)、[automation-coverage.md](findings/automation-coverage.md)、[status-split-analysis.md](findings/status-split-analysis.md)、[context-cost-analysis.md](findings/context-cost-analysis.md) | 22 条冲突/范围记录（19旧主题更新＋3补审）；先读自动化报告：E 级并非覆盖率估计。 |
+| 基线与复现 | [baseline.json](baseline/baseline.json)、[rules-index.csv](baseline/rules-index.csv)、[instruction-manifest.csv](baseline/instruction-manifest.csv)；[r15_generate.py](scripts/r15_generate.py)、[r15_definitions.json](scripts/r15_definitions.json)、[r15_validate.py](scripts/r15_validate.py)、[consistency_audit.py](scripts/consistency_audit.py) | 冻结 Git 内容 VS 工作树：Git blob 规范 LF，Windows工作树 CRLF 可按文件字节差识别；规则源行号用冻结 Git 基线。 |
+| 定向证据、资源、隔离 | [targeted-verification.md](evidence/targeted-verification.md)、[supplementary-verification.json](evidence/supplementary-verification.json)、[resource-usage.md](evidence/resource-usage.md)、[deliverable-manifest.json](evidence/deliverable-manifest.json) | 本轮仅轻量格式/来源/生成回放/合成负例/范围检查；无全套业务测试运行。 |
+| 独立验收 | [independent-review.md](review/independent-review.md) | 保留上轮历史；本轮首轮发现与复签见文首状态。 |
+| 预注册消融方案 | [ablation-plan.md](experiment/ablation-plan.md)、[task-selection.md](experiment/task-selection.md)、[scoring-rubric.md](experiment/scoring-rubric.md) | 仅设计，未执行；未调用真实模型/付费测量；不能从审查宣称收益。 |
 
-## 数据口径与复现
+## 当前唯一口径
 
-- 基线文件以冻结提交的 Git blob 与 `git ls-files` 为准；byte/char/line按工作树读取口径区分CRLF与Git blob；tokens是本地tiktoken估算，不是实际模型消耗。数字核对由 [consistency_audit.py](scripts/consistency_audit.py)；结构和引用可运行 [document_structure_audit.py](scripts/document_structure_audit.py)重新生成（需要审计 `_work/tracked-index.json`（可由 [tracked_index.py](scripts/tracked_index.py)重新生成到 `_work/`）。如重建索引请保存至审计_work，不写仓库任何旧文件。生成脚本只写本审计目录，验证先在冻结worktree检查。
+| 指标 | 数值 |
+|---|---:|
+| 全记录 / 独立规则 / 不计数父组 / 别名 | 174 / 162 / 8 / 4 |
+| 全部独立规则有效性：active / conflicting / uncertain / superseded / obsolete / temporary | 142 / 1 / 1 / 16 / 2 / 0 |
+| 有效规则自动化保护：E2 / E1 / E0 / U / E3 / NA | **22 / 98 / 20 / 2 / 0 / 0** |
+| 有效规则可行性：full / partial / judgment / unknown | 3 / 114 / 23 / 2 |
+| 直接规则来源文件（含证据/代码/配置） | 37（active 来源 32；新增规则涉及 10 个筛选来源） |
+| 原 233 仅索引 Markdown 处置 | 233 全处理；仍 indexed-not-reviewed 0；10份文件映射有新增规则；其他均用途识别/说明排除，不称逐篇全文精读 |
 
-- 主要定向验证：静态脚本实际结果与隔离实验在 targeted/evidence 文档。复现可读脚本args与运行方式。Lead相关脚本的顺序：原始A seed -> `agent_a_inventory.py` -> `lead_patch_template.py`（只规整审计表，保留structured sources）-> `agent_c_enforcement_matrix.py --repo .`（复核 C 原稿和独立审计主题）-> `lead_patch_template.py` -> `lead_baseline_finalize.py`；无需按此重做即可阅读结果。不要用旧 `lead-docs-injection.json` 的初版错误fixture作为检测证据；权威隔离对照为 `lead-docs-injection-v2.json`，早期未完成的错误尝试保留只用于方法失败追溯。
+**解释**：E2=已有真实保护但缺口；E1=相关机制/测试线索尚未充分证明；E0=针对性检查当前未发现有效保护；U=证据不足，并非零保护；E3=0是未证实充分完整自动覆盖，不是无任何测试。旧 J 已逐条迁至可行性判断与保护等级，不再充当保护等级。可行性 partial 表示可部分自动验证但当前无足够保护，仍须人工/模型部分判断与补充验证。
 
-- 规则统计与溯源：66条为独立核查单元（历史条款按主题分组提炼），不是搜索命中；有效性互斥计数45/18/2/1，其中active含仍需修正的revisit项；自动化按最适用证据汇总16 E2/3 E1/20 J/27 U，均不等同全仓全覆盖。按用户优先级，核心冲突/可误导回归P0–P1、冗余和文档成本P2、历史整理P3。建议删除/改写/归档仅是后续计划，**第一阶段不实施**。
+## 口径、复现与范围
+
+- 机器清单唯一 canonical 为 [rules.jsonl](inventory/rules.jsonl)，CSV为查看副本；保护矩阵、汇总、基线索引由同一生成输入派生；[consistency_audit.py](scripts/consistency_audit.py) 校验唯一键、父子/别名、来源范围、矩阵 join、汇总等。`r15_validate.py --selftest` 合成10类错误负例，均被拒绝；不是产品测试。
+- 复现目录：【生成/校验】从审查worktree根运行 `python -B docs/audits/agent-guidance-phase1/scripts/r15_generate.py --check --repo-root .`；【一致性】从审查子目录运行 `python -B scripts/consistency_audit.py`；【负例/合并校验】从任意目录运行 `python -B <审查根>/scripts/r15_validate.py`，默认工作树根为审查根，`--selftest`仅合成内存负例、不是产品/端到端验证。它不联网/启动QIO/pytest/Vitest/模型。种子来自 Lead 接管 A–D 的草稿，**不是** A–D 独立完成并签核的结论；独立验收须实际复核。
+- 审查目录外零修改；`_work/` 为未提交草稿/缓存/资源采样，纳入提交范围之前排除；[deliverable-manifest.json](evidence/deliverable-manifest.json) 使用字节/文件口径哈希，不 hash自身。旧输出由 Git `bc26e017` 追溯，不覆盖历史。
+- 规则来源是生产/正式文档的冻结 Git 行号，不把审查新增文件当生产证据；项目状态/历史验收/日期不直接等同规则活性。未验证的模型/UI/真DB/性能等未写成通过，实验执行0次。
+- **过程透明**：第一/第二批高峰同时活跃子智能体最多2个；多位仅调研未及时落盘，Lead 停止/接管后整合，未完成 A–D 各自独立交付；E 独立复核实核；不伪称全部子代理已签署。详见资源与验收记录。

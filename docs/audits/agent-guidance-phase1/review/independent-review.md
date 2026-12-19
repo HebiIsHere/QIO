@@ -1,3 +1,100 @@
+# Agent E2 — R5 独立补充验收签署（阶段一）
+
+> **本轮补充审查验收状态：agent-e2 独立复核通过，同意在明示限制下结束第一阶段并允许有条件推进第二阶段（不在本轮实施）。** 这是针对阶段一审查交付物及其静态证据自洽性的签署，**不是产品全量测试、安全认证、零缺陷或完成第二阶段**。签署快照：候选工作树 HEAD `bc26e017d5438689d89f1f99f6cfec21906e870b` + 审查子目录未提交交付修改；branch `audit/qio-agent-guidance-phase1`。业务只读基线 `7ca389f0506fe84f60d8b94fe630a7404df64c25`。**此段由 agent-e2 亲写；Lead 不代签。最终提交后的只读复核另见本人追加章节，提交前本签是“候选签署”，不能冒充提交后复核已做。**
+
+## E2-0. 身份、范围与结论
+
+- **独立验收人 agent-e2**：未参与 A–D 或 Lead 起草、未派生任何子智能体；首次落盘在 `_work/agent-e2/round1-review.md`，Lead 修正并重生成后由本人复核/签署。A–D 多位只调研未落盘，Lead 接管并整合，E2 **不伪称 A–D 均已签核**。此前 Agent E 未交付独立终签，上轮 Agent F 仅部分复核且原文明确未终签；本签是新增的独立验收，不是代签、追认或覆盖历史。
+- **允许的写范围**：本人只写 `_work/agent-e2/` 草稿/统计脚本/哈希与明确授权的本文件；未提交、未推送、未修改正式报告/权威数据/业务规范、源码、测试、CI，未进入第二阶段实施；未运行全量产品套件/UI/模型/全量扫描，未读取或写入真实密钥。
+- **实际测试快照**：原 HEAD `bc26e017…`，分支同上，暂存区空；对 bc26e017 的 tracked diff 和非审计 untracked 均为 0，只改/增阶段一审计目录。修正后候选尚未形成最终提交 SHA，故本签以实际文件 SHA-256 清单 `_work/agent-e2/signed-candidate-hashes.txt` 固定内容；旧 HEAD 的 Git blob 仅作历史，提交 SHA 由 Lead 提交后我另行只读复核。最终签署段写入前候选的关键变化：supplementary 实际 hash `19669a1e4bbe884e5a21c393e2750e0fb45fbf04517ce0c1dc7dedfe92b9d4e8`、targeted `60e50b115fdbf837846f25eddb61afb14f94b9e1056d229fdb15e2e1fcf34b8f`、README `50237249b229f50a1a18cc5aff40a602c37117da8c79b55e3cc266c57c86c44b`、REPORT `3c30b7d94d682d23023e03489084ef49daffdd6538ac674698da4df77855a75d`；权威保护/可行性未改。
+- **同意与否**：在 E2-6 明示条件下**同意结束阶段一审查复审并提交本阶段交付；允许有条件推进第二阶段**，仅限使用本审 roadmap 规划下一步保护/验证与规范修订，不授权未经审的源码/规范变更、不授权擅改冲突、不授权重跑全量或调真实模型。阶段一“独立验收签署完成”和“产品已全面受保护”是两件事：后者未获证，E3=0。
+
+## E2-1. 证据强度、实际操作与可复现结果
+
+本人真实只读运行（不把 Lead 自验或 A–D 草稿当本轮实测）；完整哈希清单 `_work/agent-e2/signed-candidate-hashes.txt` 是候选时刻快照，正式文件以最终提交为准。
+
+| 实际操作/CWD | 结果 | 证据含义与边界 |
+|---|---|---|
+| cwd=审查子目录，`python -B scripts/consistency_audit.py`（修正前后均复跑） | 最终候选 PASS exit0；174 records、174 unique IDs、162 independent、162 matrix rows；6015 tracked coverage、492 Markdown、233 screened；22 conflicts，references resolve。 | 内部数据一致性、唯一键/矩阵/范围/引用；不是产品行为或整套叙述自动证明。 |
+| cwd=审查 worktree 根，`python -B docs/audits/agent-guidance-phase1/scripts/r15_generate.py --check --repo-root .` | 修正后最终候选 **exit0，CHECK PASS**；重算 active 142，all E3 0/E2 22/E1 98/E0 21/U 3/NA 18；active E3 0/E2 22/E1 98/E0 20/U 2/NA 0；active feasibility full 3/partial 114/judgment 23/unknown 2；与磁盘字节一致。 | 种子→103输出链可重放、无漂移；不证明语义/行为全真。 |
+| 同命令早前 cwd=审查子目录且 `--repo-root .` | 我首次调用 exit1 `AssertionError (R0002-01, …/p1b-v2-visual-guards.test.ts)`，因 `.` 是审查子目录而非仓库根；git ls-tree 基线证明该文件确有。改到正确 cwd/根后通过。 | 调用参数错误，排除误报；README 已分列 cwd，不计为交付缺陷。 |
+| 自写 `_work/agent-e2/e2_audit.py`、`e2_coverage_check.py` 独立重算 | `rules.jsonl` 174条=rule162+group8+alias4且唯一174；162 matrix行与规则等级/可行性全匹配；seed.rules==JSONL；CSV 174用 `utf-8-sig` 读，ID顺序同JSONL；全部 rule+group sources 共340、其中 rule 323，37来源320余项逐基线范围通过；全部 `related_tests` 经独立脚本检查无缺件且均在冻结基线（missing=0；未逐条验证断言行为）；screening 233唯一、10带规则映射、各类处置 rationale/decision非空；documents 492 Markdown、仅索引剩0；coverage 6015唯一路径与冻结 Git ls-tree（-z解析中文）集合完全一致。 | 独立确认官方数字、matrix不再行级重复计数、父项不重复、覆盖不是仅文件名凑数；全量产品语义未验。 |
+| 任意目录 `python -B scripts/r15_validate.py --selftest`（cwd=审查子目录，脚本以 `__file__` 导航） | exit0；JSON kind=`audit in-memory negative micro-cases; not application tests`，total=10/rejected=10 declared REJECT。 | 合成微负例，非产品测试、非端到端 injector；部分手工构造/硬编码负例（missing_parent/cycle/refbad 等），**不作仓库已有门禁会自动抓到同错或零漏洞的证明**。 |
+
+独立脑算/对账关键分布（与三层权威输出一致）：
+
+- 全 162 独立规则：active142、conflicting1、uncertain1、superseded16、obsolete2、temporary0。NA18 只属 superseded16+obsolete2；不把历史归档算作有效保护分母。
+- active142：E2 **22**、E1 **98**、E0 **20**、U **2**、E3 **0**、NA0。全规则：E3 0/E2 22/E1 98/E0 21/U 3/NA 18。判断级别来自 Lead 对最佳可得静态证据的评估，**E2仅实际有限保护、E1未充分证明、E0非产品无测试；E3=0为未证实充分自动保护，不是无测试**。
+- active可行性（修正后）：full **3**（唯一为 R0050-02 E2、R0051-01 E2、R0028-08 E1）、partial **114**、judgment **23**、unknown **2**、NA0。交叉表：E0×judgment20；E2×partial20、E2×full2；E1×partial94、E1×judgment3、E1×full1；U×unknown2。无未计入/重复父子。
+- 来源/筛选：规则直接来源37（含生产/测试/配置）；323个 raw rule-source行项全部在冻结基线有效（组记录另有17项非rule来源，不是保护证据）；233仅索引全 screen：10映射到新增规则、其余用途识别/排除；**不是233篇均逐篇全文精读，更不是全库492或6015文件逐行验证**。67→132新增65条是统计单元/审查范围变化，不直接算由不保护变保护。
+
+## E2-2. R1–R5 逐项独立结果（不是凭 Lead 声称）
+
+| 项 | agent-e2复核结论及证据/限制 |
+|---|---|
+| **R1 补充范围/新规则** | **通过（交付自洽、有限抽核）**。实际读 `rules.csv/jsonl`指定新增项R0067/R0069/R0074/R0078/R0079/R0081/R0082/R0084/R0101/R0106/R0117/R0121等记录；233筛查状态/理由存在、10有映射、233 条筛查均有状态/理由，其中 10 条映射到新规则；6015 条覆盖经自算。源文件体抽读：`docs/ask-user-contract-20261212.md`条款、`docs/multi-board-20261207-contract.md`、`docs/interactive-mode-contract.md:1330-1347`、`docs/topic-unify-20261111-contract.md:130-166`、`docs/performance/phase3b-contract.md:6-11`、`docs/r9h13-contract.md:142-153`；R0067模型限制实际源；R0069 HTTP门禁体；R0074 recovery示例断言；R0081前端store首组断言；R0084命令契约/对应test名。R0067/78/79/81/82/84/101/106/117/121主要**只核规则记录/来源/实现线索，未逐条读全断言或运行**，E1保守不称充分保护。新增项无垃圾占位证据可确认；名称存在不等于全部行为证明。 |
+| **R2 维度/统计** | **通过（数字与口径）**。独立重算+实际脚本均支持 active142/E分布/可行性3/114/23/2；旧66只历史，不能直接比较；NA18不参与active；生成器不再从父/别名重复计。R0002-01原full口径矛盾被E2指出并下调partial；定义改为输入契约封闭/可枚举可完全判定，**不保证现有实现全验或产品全覆盖**。R0050-02/R0051-01 full仅可完全判定的窄输入纯函数及对应真实断言支持；R0028-08是可行性full但E1待实证，不能当已有保护。 |
+| **R3 去重/拆分/旧号** | **通过（结构层）**。174记录类型计数组，162独立、8group/4alias不另计；原66号保留可由seed/lineage/旧快照追溯；R0002-01合并颜色令牌核心来源、R0092-01保留活跃兼容子项与冲突父项分离、R0050/51拆出纯函数/边界与默认落点等。不同实现/测试可独立失效的合理颗粒度在本轮抽核内；不是证明每条语义互斥/完全不可再合并。历史 `baseline/rules-index.csv` 旧行标注历史；当前以rules与matrix为准。 |
+| **R4 归档/冲突与活性区分** | **通过（抽核，非全量法规裁决）**。父`R0092` conflicting (E0)：旧checked/hidden语义与现行参与范围迁移/双写有冲突；独立`R0092-01` E1 active，实读 `backend/src/agent/interactive/models.py:294-376`确有hidden强excluded、缺有效participation旧字段推导、旧file included/text-reply继承checked/code-url excluded和selectable_cards实际调用；这是遗留兼容边界，不等旧规范全废或已运行测试。当前根`AGENTS.md`颜色2.25 vs 实际 `usePlanetScene.ts:43,862,915` focus2.6/planet2.9及旧docstring/注释，与B/Lead记载冲突吻合，不把旧值当验收；是否需规范更新留维护，未改任何原文。对上下段R0092兼容镜像的更广逐行核对与R4全部历史条款活性未独立全审，交付将未决披露。 |
+| **R5 补充验证与治理** | **有条件通过**。首轮四项处理见E2-3，并第二轮抓到supplementary残留后重核；仅验证本轮实际命令/抽样/证据口径与提交前范围，没有把历史E/F或Lead自验冒充独立验证。R5的签批/修正/提交后只读复核由本文件与最终追加证明，Lead负责实际提交推送，不代签。A–D未落盘/接管透明，工作量及CPU/资源限制沿用Lead观测而非本人全时段测量。 |
+
+## E2-3. 实际抽样（≥15 条，含断言体、范围与等级合理性）
+
+下列ID本人实际读取过规则记录（19条）；标“断言体/代码”项还实读真实源/测试，未标者仅核对条目/线索，不写成已实读断言。未执行任何 pytest/Vitest/项目入口，测试体仅静态检查其是否支持相应证据等级。
+
+| ID（级别/可行性） | 本轮实际读到的证据与判断 |
+|---|---|
+| R0002-01（E2/partial，已修正） | `p1b-v2-visual-guards.test.ts:23-44`实读6个v2源码字符串not.toMatch hex/rgb/hsl及具体token存在；`settings-visual.test.ts:110-115`仅设置CSS文本硬编码断言。E2有真静态保护，不涵盖CSS回退/SVG/Canvas/WebGL/所有新组件；首轮full有口径张力→Lead下调partial、报告full3/partial114；**修正后合理**。 |
+| R0050-02（E2/full） | `geometry.ts:62-67,101-112`与`geometry.test.ts:26-46`实读：180×96/1600×1200，clamp极值/坏值/不接收viewport参数、size三个值；E2合理，full限于确定性纯函数输入域，不代表全部UI/后端入口一定经此。 |
+| R0051-01（E2/full） | `geometry.test.ts:57-95`实际断言邻卡数组未改、确定性相同返回、无相交、尺寸保持；`geometry.ts:1-17,28-67,126-154`返回新对象/正常算术，不读DOM/store。纯函数局部E2合理；全调用者/外部副作用不在本轮运行证明，full按修正定义为可完整程序判定，不称产品全覆盖。 |
+| R0051-02（E2/partial） | `geometry.test.ts:98-140`实读四向bounded边界−gap、固定边和others保持，起点重叠:153-160返回原desired并reason bounded；`geometry.ts:184-199`与边界语义相符；多邻卡封死/调用者提示/所有入口未全读，partial合理。 |
+| R0051-03（E2/partial） | `geometry.test.ts:49-95`实读不重叠保持reason ok；重叠确定性findFreeSlot、无相交/others不变/尺寸恒定；`geometry.ts:127-154`失败返回reason overlap、不挤别人。无全空位/所有QIO及UI入口覆盖，partial合理。 |
+| R0067（E1/partial） | 实读`questions/models.py:51-52,115-126,251-286,317-373`：MAX_QUESTIONS5/MAX_OPTIONS8、kind限text/choice、1..5与选项2..8及非空答案检查。E1因未逐运行完整API/模型链路，未把真实存在过誉为E2全保。 |
+| R0069（E2/partial） | 实读`test_ask_user_integration_gate.py:66-75,86-185`，`test_questions_api.py`检验名；实际断言 `status_code == 409`、`detail.error == question_pending`、`pending is True`、`reason` 为非空字符串、响应不含 `turn_id`，并检验 resend 与板提交门禁。E2有HTTP后端实际断言基础；前端跨页/重连/并发边界未验，不判全保。 |
+| R0074（E2/partial） | 实读`test_questions_recovery.py:120-168,190-197`：recover回收waiting并继续门禁、starting续作转failed/interrupted retryable、二次recover幂等；前端测试名`questions-integration-store.spec.ts:166-175`重连仍pending。只证静态断言子集，RESYNC失帧/真实SQLite全链路未运行，partial合理。 |
+| R0019（E2/partial） | 读`trace/redact.py:296-331,479-485`命中统一redact_any与LogRecordFactory设置，说明真实出口；自身限定不保证新增直接LogRecord/fallback等，E2部分保护保守，非全sink安全认证。未读真实密钥或运行合成测试。 |
+| R0092-01（E1/partial） | 实读`models.py:294-376`实际hidden override、旧participation推导、file included/text/reply受旧checked、code/url excluded；无有效participation时按旧规则。仅静态，写入双向镜像/全测试边界未独立验证，E1非充分合理；规范冲突待维护不擅改。 |
+| R0081（E1/partial） | 现行源`multi-board-20261207-contract.md`转场审批段与`architecture.md:1206-1210`对应；`r29-board-switch.test.ts:72-118`读到仅accepted正确origin后awaiting-authority、缺身份不登记/不第二条、消费一次和nav_version匹配断言线索。受旧来源重复已被Lead去重为4项有效range；其他拒绝/过期/全失败路径未逐断言，E1保守。 |
+| R0078（E1/partial） | 记录/现行多板契约§2及架构1190-1196、`board_store.py`真实ensure/读写与topic绑定测试名线索；并发收敛同一board/不猜旧未绑定行为未运行/逐断言，判E1合理，不把函数存在升E2。 |
+| R0079（E1/partial） | 仅记录与契约§2.2-2.3/架构，对照后端入口文件线索；冲突409/零写/兼容语义未逐全部断言体，related_tests空，E1合理，未称实际全入口覆盖。 |
+| R0082（E1/partial） | 契约230-264/架构1206-1210与useBoardTopicTransition/BoardTopicTransition真实文件线索；暗降级、RAF清理、阻止交互未逐断言，related_tests空，E1保守。 |
+| R0084（E1/partial） | 实读`topic-unify-20261111-contract.md:130-166`两版本各自推进/重放及转换表；`test_r16_b_nav_commands.py`同名冲突无写、cancel重放/幂等等实际断言标题，规范与实现/测试线索吻合，但未运行或逐条核全表，E1。 |
+| R0101（E1/partial） | 实读现行交互最终契约§17.4 `:1330-1347`：省略x/y不(0,0)、尺寸默认reply320×240/text260×170、夹限、相对摆放程序决定、预览执行同源；源规定真实，测试体未读，E1合理不夸大。 |
+| R0106（E1/partial） | 实读performance冻结契约`:6-11` 缩放仅渲染层级、不回写业务/标题/阈值，颜色token且不改正常外观；归一作长期不变量、旧临时具体阈值不永久化有依据；E1仅线索不定全保护。 |
+| R0117（E1/partial） | 实读`docs/r9h13-contract.md:142-153`真实影响对象、后端不信任调用方次数、提交/批准/恢复/执行核实际阶段、历史错误不算、批量子代理边界；实现/审批测试仅线索，未运行/全读，E1合理且不得擅删确认。 |
+| R0121（E1/partial） | 读`test_release_gate_history.py`多个真实断言：首次append traceable、失败增量报告等；这些是历史release gate记录自测子集，不是检验任意新增长期护栏都红绿/不skip的全自动门禁。E1合理非充分保护。 |
+
+另有实际读取源 `geometry.ts`、`usePlanetScene.ts`、`models.py`、`board_store.py`命中上下文、`redact.py`、上述契约行；未逐行审完超长源/全部相关测试。抽样支持可复核的真实性，不证明未抽样本同样正确或所有静态结论已实证。
+
+## E2-4. 首轮与第二轮发现的处置核验
+
+| 发现（均由独立验收人指出，Lead修复，不互相代签） | 最终候选核验 |
+|---|---|
+| **E2-R1-01 待签/角色含混**：README:7/21、REPORT:3、rules-summary、enforcement-summary、baseline及targeted旧“E独立”表述。 | **已解决到本轮所核范围**：rules-summary seed_provenance、enforcement assessment_authority/reviewer_status改为E2 round1/以review独立签为准；README:7/REPORT:3明示旧E未签、E2新签，targeted:1/15明示E2实际命令/抽样归agent-e2而非旧E/F。仍保留“未签前不完成”为历史一般声明无碍；本文件是最终独立签署。 |
+| **E2-R1-02 R0002-01 full类型口径**：部分文本正则不能称任意实现全验。 | **已解决**：当前seed & rules.jsonl中R0002-01=active/E2/**partial**，自动化可行性 full从4→3、partial113→114；definitions.full改为输入契约封闭/可穷举的确定性可完整判定，不等现实现全覆盖；REPORT表full3且E分布不变，sum+enforcement/README/manifs一致。保留E2是真静态保护但未全验的限度。 |
+| **E2-R1-03 复现cwd** | **已解决文档**：README:40区分生成/校验从worktree根、一致性从审查子目录、validate任意cwd用自身路径；本人实际正确cwd均exit0，首次误调用不呈报交付失败。 |
+| **E2-R1-04 合成selftest被过度解释** | **已受控**：实跑selftest10/10声明REJECT exit0，targeted:10明确内存手工微负例非产品/端到端注入；本签不据它声称产品全部漏洞可检测或任意语义正确。 |
+| **E2第二轮：supplementary current与authority冲突** | **已修并实核**：最终候选`current_distributions.active_feasibility.full=3 partial=114 judgment=23 unknown=2 NA=0`、`source_ranges=323`、rules37、active142/E22不变；limits[1]明确仅Lead静态接管状态不声称独立签；结论声明仅Lead机械摘要、签以review为准。核验supp hash=19669a1e…与targeted=60e50b11…均实际计算相符。 |
+| **归属/重复范围及其他小残留** | targeted:15改为E2实核并披露旧E未交付/F未终签；R0081来源4项去重，336→实际323 rule ranges（340含8group 17项）；本人独立自算323=总计340−17，37来源、tests实际无缺。**不声称其它非阻断瑕疵不存在**；有意留下的历史快照/旧注释不作为当前标准。 |
+
+## E2-5. 剩余限制与未验证（不能宣称全量通过或零缺陷）
+
+1. **静态/机械化验收，不是业务测试执行**：未运行pytest/Vitest/vue-tsc/构建/E2E/CI/产品UI/真实模型/真实DB/性能/迁移升级/全库扫描；未启QIO或访问真实凭据。测试断言只是被实读，不表示我运行它们；不确认其它Agent（C/D/Lead）运行过任何产品tests，也未拿其计数当我的结果。
+2. **E级只是Lead据可得证据的静态评估，不是保护覆盖率**：E1 98占active多数，许多仅源码/测试名称/限定断言线索，尚需补证；E2 22为部分实际保护，有范围/触发/未知分支缺口；E0 20是针对性未发现，不等于完全无保护；U2不猜；E3=0不宣称已有充分自动保护。可行性 full 3 条仅对封闭输入的可行性，不是已自动全覆盖；judgment仍需人/模型判断。
+3. **非全量独立复核**：只独立复算机器清单/统计/来源/覆盖/生成一致并实抽样19条记录与约本轮数十源/断言片段；未逐条读完162规则的全部实现/测试、所有历史R4语义裁决或全部R1筛查全文；Lead的BPE估算、资源采样、其它探针/导航等第三方证据未重新实测，不能当我的通过证书。R1 233用途识别不等于全文逐篇精读。
+4. **未决业务/规范风险不因签署消失**：R0092父活跃冲突与兼容字段待规范维护；根AGENTS/RADII旧2.25对现行2.6已确证但未修正式规范；其他R0/U/历史活性和真实UI/安全/数据风险归后续；签署只审核阶段一已正确披露，不批准修改或声明全部解决。
+5. **过程透明**：A–D多位草稿/交付未齐，Lead接管整合并应用E2意见，不伪称全员签署；历史F原文保留未终签，历史E未独立终签。没有独立的工作时长/CPU全时归因证明；本轮仅由我短只读统计/抽样。
+6. **提交前/提交后分离**：本签固定候选内容哈希，不能替实际提交SHA背书；正式commit（不应包含`_work/`，不改变候选正式文件）由Lead完成，提交后须经我另行只读核对提交SHA/差异范围/正式文件hash及是否有未审变化。若Lead提交前有实质改动，本签署失效重新核。
+
+## E2-6. 同意结束阶段一及第二阶段准入条件
+
+**同意结束阶段一（独立审查/补审交付）的有条件签署；允许进入第二阶段规划与小范围补保护，不在本轮实施。** 条件为：(a) 最终提交只包含已核阶段一审计产出，不包含`_work/`草稿/临时缓存，不改业务文件，正式交付哈希与候选一致；(b) 第二阶段需另行按roadmap范围/变更审，规范旧2.25和R0092冲突由维护流程明确，不自作主张删兼容字段/自动化等级提高；(c) 延续“E1待实证、E2有限、E3=0”的披露，任何新门禁须真实红绿验证且不得混淆可行性full/已有保护；(d) 任何实质新增/改动走增量独立复核，不以本签覆盖新工作；AI/人调用的限制和资源保障按Lead报告保留。
+
+**最终候选签署：agent-e2（独立验收代理），2026-12-19。提交后只读复核与最终定稿由本人在下方追加，不改变历史原文。**
+
+---
+
+# 历史原文开始（以下原文件正文完整保留；所述旧E/F等均为历史，不属本轮agent-e2签署）
 # Agent F — 独立验收与交叉复核（首轮，未终签）
 
 > 状态：**首轮发现已落盘，等待 Lead 处置后复核**。F 未参与初始规则清点或前期取证，不派生其他智能体；未推送、未提交，未修改任何正式报告、生产/测试/文档文件。F 只写本文件与 `_work/f/` 草稿。

@@ -1,12 +1,15 @@
 {
-  "schema": "qio-guidance-audit-phase1-baseline-v0.2-by-agent-e",
+  "schema": "qio-guidance-audit-R1-R5-baseline-v3",
   "authoritative_sources": {
-    "baseline_jsonl": "inventory/rules.jsonl",
-    "baseline_rules_csv": "inventory/rules.csv",
+    "rules_jsonl": "inventory/rules.jsonl",
+    "rules_csv": "inventory/rules.csv",
+    "enforcement_matrix": "inventory/enforcement-matrix.csv",
     "enforcement": "evidence/enforcement-summary.json",
     "file_coverage": "inventory/file-coverage.csv",
-    "tracked_index": "_work/tracked-index.json",
-    "note": "rules.jsonl字段为准；C的enforcement_level是初审修订，不能把A的E0/U/U等字段盲信为保护；本轮E仅只读复核，不重跑测试。"
+    "rule_lineage": "inventory/rule-lineage.csv",
+    "screening": "evidence/contract-screening.jsonl",
+    "generated_by": "scripts/r15_generate.py",
+    "generator_seed": "scripts/rules_revision_seed.json"
   },
   "frozen_baseline": {
     "source_dev_branch": "perf/qio-038-phase4a1",
@@ -22,43 +25,60 @@
   },
   "counts": {
     "tracked_files": 6015,
-    "rule_total": 66,
+    "rule_total": 162,
     "rules_validity": {
-      "active": 45,
+      "active": 142,
+      "superseded": 16,
+      "obsolete": 2,
+      "temporary": 0,
       "conflicting": 1,
-      "superseded": 18,
-      "obsolete": 2
+      "uncertain": 1
     },
-    "rule_source_files_in_rules_jsonl": 22,
+    "rule_source_files_in_rules_jsonl": 37,
     "source_kind_files": {
       "md": 19,
       "ts": 2,
       "json": 1
     },
     "enforcement_rule_level_final": {
-      "U": 27,
-      "E2": 16,
-      "E1": 3,
-      "J": 20
+      "E3": 0,
+      "E2": 22,
+      "E1": 98,
+      "E0": 21,
+      "U": 3,
+      "NA": 18
     },
     "recommended_actions": {
-      "keep": 34,
-      "automate": 8,
-      "investigate": 1,
-      "simplify": 2,
-      "archive": 21
+      "keep": 129,
+      "automate_remaining_gaps": 8,
+      "investigate": 4,
+      "simplify": 3,
+      "archive": 18
     },
     "instruction_manifest_rows": 22,
-    "instruction_manifest_note": "Physical provenance/candidate guidance files; full 66 rule index separate at baseline/rules-index.csv. Not all 22 are injected agent instructions.",
-    "rules_index_rows": 66,
-    "rules_index_note": "Rule index includes A initial enforcement plus appended canonical final columns. Initial values not protection evidence.",
-    "enforcement_c_rows_stage2": {
-      "E2": 23,
-      "E1": 9,
-      "J": 22,
-      "U": 28
+    "rules_index_rows": 105,
+    "rule_legacy_original": 66,
+    "canonical_record_total": 174,
+    "groups_not_counted": 8,
+    "aliases_not_counted": 4,
+    "direct_rule_source_files_original_snapshot": 22,
+    "active_enforcement_level_final": {
+      "E3": 0,
+      "E2": 22,
+      "E1": 98,
+      "E0": 20,
+      "U": 2,
+      "NA": 0
     },
-    "enforcement_note": "Final rule-level Lead synthesis from applicable reviewer evidence rows in enforcement-matrix.csv; not affirmative all-rows coverage. E3=0; E0 not affirmatively assigned in v2 because uncertified rules classified U. E1/E2 types per user taxonomy. Old A initial grades remain in A seed; C review raw lines remain matrix rows with cross-cutting themes separated."
+    "active_feasibility_final": {
+      "full": 3,
+      "partial": 114,
+      "judgment": 23,
+      "unknown": 2,
+      "not_applicable": 0
+    },
+    "rules_index_note": "legacy66 origin is lineage traced; initial validity/level historical not protection; final fields canonical generated.",
+    "instruction_manifest_note": "physical old 22 entry snapshot; new source files separately tracked."
   },
   "git_evidence": [
     {
@@ -241,5 +261,32 @@
     "rules.jsonl": "e06d2fe33546e160df39018a0af36bb24131a50bce05207ab9070b960b24b6fc",
     "enforcement-matrix.csv": "9f2668196d9d3f44b99ce6ae8c9e49b2fa3c9228c410accb87b4941f0121f9e9"
   },
-  "baseline_source_artifacts_never_edited": true
+  "baseline_source_artifacts_never_edited": true,
+  "phase1v1_snapshot": {
+    "commit": "bc26e017d5438689d89f1f99f6cfec21906e870b",
+    "rules": 66,
+    "validity": {
+      "active": 45,
+      "superseded": 18,
+      "obsolete": 2,
+      "temporary": 0,
+      "conflicting": 1,
+      "uncertain": 0
+    },
+    "levels": {
+      "E0": 0,
+      "E1": 3,
+      "E2": 16,
+      "E3": 0,
+      "J": 20,
+      "U": 27
+    },
+    "active_U": 25,
+    "direct_source_files": 22,
+    "indexed_only_markdown": 233
+  },
+  "phase1v1_note": "bc26e017 old outputs preserved in Git, only historical marked snapshot.",
+  "reviewer_status": {
+    "independent_review": "E2 round1 corrections applied; final independent signature and frozen hash in review/independent-review.md"
+  }
 }

@@ -1,0 +1,223 @@
+{
+  "schema": "qio-R1-R5-supplementary-verification-v1",
+  "baseline": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+  "review_start_commit": "bc26e017d5438689d89f1f99f6cfec21906e870b",
+  "kind": "Lightweight audit-only static/generated validation, not product tests or app/model pass claims.",
+  "actual_commands": [
+    {
+      "command": "r15_generate.py --repo-root audit",
+      "result": "exit0 GENERATED; only audit file writes; Lead"
+    },
+    {
+      "command": "r15_generate.py --check --repo-root audit",
+      "result": "GENERATOR_CHECK PASS exit0; Lead"
+    },
+    {
+      "command": "consistency_audit.py",
+      "result": "PASS exit0; 5.54s sample; Lead"
+    },
+    {
+      "command": "r15_validate.py --selftest",
+      "result": "exit0 10 synthetic negative micro-cases rejected; Lead"
+    },
+    {
+      "command": "r15_validate.py",
+      "result": "DATA plus GENERATOR_CHECK PASS exit0; 54.3s sample; Lead"
+    }
+  ],
+  "selftest_negative": {
+    "kind": "audit in-memory negative micro-cases; not application tests",
+    "total": 10,
+    "rejected": 10,
+    "cases": [
+      {
+        "case": "重复规则编号",
+        "observed": "REJECT",
+        "reason": "AssertionError: duplicate rule_id"
+      },
+      {
+        "case": "不存在父规则",
+        "observed": "REJECT",
+        "reason": "AssertionError: unresolved parent"
+      },
+      {
+        "case": "父子规则循环",
+        "observed": "REJECT",
+        "reason": "AssertionError: parent cycle"
+      },
+      {
+        "case": "父子规则重复计数",
+        "observed": "REJECT",
+        "reason": "AssertionError: parent-child duplicate independent count: parent no longer group"
+      },
+      {
+        "case": "分类值不合法",
+        "observed": "REJECT",
+        "reason": "AssertionError: bad category"
+      },
+      {
+        "case": "有效规则缺失保护评估及原因",
+        "observed": "REJECT",
+        "reason": "AssertionError: reason missing"
+      },
+      {
+        "case": "归档历史文件的有效规则被遗漏",
+        "observed": "REJECT",
+        "reason": "AssertionError: 归档历史文件中的有效规则被遗漏"
+      },
+      {
+        "case": "规则表与矩阵结论冲突",
+        "observed": "REJECT",
+        "reason": "AssertionError: matrix differs"
+      },
+      {
+        "case": "汇总数字与实际数据不一致",
+        "observed": "REJECT",
+        "reason": "AssertionError: summary differs"
+      },
+      {
+        "case": "引用不存在文件或行号",
+        "observed": "REJECT",
+        "reason": "AssertionError: source row out of bounds"
+      }
+    ]
+  },
+  "coverage": {
+    "tracked_files": 6015,
+    "original_markdown_documents": 492,
+    "indexed_only_before": 233,
+    "indexed_only_after": 0,
+    "screen_rows": 233,
+    "screen_unique_paths": 233,
+    "screen_with_new_rule_ids": 10,
+    "decision_counts": {
+      "excluded-test-fixture-prose": 1,
+      "excluded-evaluation-metrics-and-procedure": 3,
+      "reviewed-current-contract": 5,
+      "excluded-backlog-followup-or-retrospective": 9,
+      "excluded-merge-or-verification-evidence": 12,
+      "reviewed-round-contract-no-new-atomic-rule": 2,
+      "excluded-release-and-visual-evidence": 17,
+      "reviewed-round-contract-superseded-details": 3,
+      "excluded-verification-evidence": 11,
+      "excluded-failure-reproduction-evidence": 2,
+      "excluded-merge-preparation-record": 1,
+      "excluded-review-evidence": 1,
+      "reviewed-implementation-audit-evidence": 7,
+      "reviewed-compatibility-evidence-with-current-contracts": 1,
+      "reviewed-purpose-identified-no-new-rule": 6,
+      "excluded-plan-proposal-implementation-record": 53,
+      "reviewed-task-contract-active-data-rules": 1,
+      "reviewed-historical-r9-round-record-revised-by-h13": 25,
+      "excluded-superseded-details-authorization-context": 1,
+      "excluded-merge-evidence-not-rule-source": 1,
+      "excluded-merge-evidence-no-independent-current-rule": 1,
+      "excluded-superseded-details-retain-object-facts-context": 1,
+      "excluded-superseded-conclusions-partial-current-preserved": 1,
+      "excluded-root-cause-record-not-new-rule": 1,
+      "reviewed-historical-round-contract-with-valid-current-security-rules": 1,
+      "excluded-development-notes": 3,
+      "reviewed-design-spec-historical-or-referenced": 16,
+      "reviewed-historical-topic-round-record-revised-or-unified": 11,
+      "reviewed-superseded-clauses-current-v2-rules": 1,
+      "reviewed-superseded-implementation-current-model-judgment": 1,
+      "reviewed-current-contract-with-v2-delta": 1,
+      "reviewed-current-code-local-readme-extracted-or-covered": 2,
+      "reviewed-license-purpose-no-dev-rule": 1,
+      "excluded-test-script-and-acceptance-evidence": 30
+    },
+    "conflicts_current": 22,
+    "audit_only_new_scope_not_in_original_counts": true
+  },
+  "current_distributions": {
+    "record_count": 174,
+    "record_types": {
+      "rule": 162,
+      "group": 8,
+      "alias": 4
+    },
+    "independent_rules": 162,
+    "validity": {
+      "active": 142,
+      "superseded": 16,
+      "obsolete": 2,
+      "temporary": 0,
+      "conflicting": 1,
+      "uncertain": 1
+    },
+    "active_enforcement": {
+      "E3": 0,
+      "E2": 22,
+      "E1": 98,
+      "E0": 20,
+      "U": 2,
+      "NA": 0
+    },
+    "active_feasibility": {
+      "full": 3,
+      "partial": 114,
+      "judgment": 23,
+      "unknown": 2,
+      "not_applicable": 0
+    },
+    "validity_x_enforcement": {
+      "active": {
+        "E3": 0,
+        "E2": 22,
+        "E1": 98,
+        "E0": 20,
+        "U": 2,
+        "NA": 0
+      },
+      "superseded": {
+        "E3": 0,
+        "E2": 0,
+        "E1": 0,
+        "E0": 0,
+        "U": 0,
+        "NA": 16
+      },
+      "obsolete": {
+        "E3": 0,
+        "E2": 0,
+        "E1": 0,
+        "E0": 0,
+        "U": 0,
+        "NA": 2
+      },
+      "temporary": {
+        "E3": 0,
+        "E2": 0,
+        "E1": 0,
+        "E0": 0,
+        "U": 0,
+        "NA": 0
+      },
+      "conflicting": {
+        "E3": 0,
+        "E2": 0,
+        "E1": 0,
+        "E0": 1,
+        "U": 0,
+        "NA": 0
+      },
+      "uncertain": {
+        "E3": 0,
+        "E2": 0,
+        "E1": 0,
+        "E0": 0,
+        "U": 1,
+        "NA": 0
+      }
+    },
+    "direct_rule_source_files": 37,
+    "source_ranges": 323
+  },
+  "limits": [
+    "No pytest/Vitest/vue-tsc/E2E/build/CI/model/realDB/app started.",
+    "Lead takeover best-effort static assessments; A-D artifacts incomplete. Remaining independent reverify/signoff status only in review/independent-review.md; not implied by this file.",
+    "Resource snapshots not exact process-tree attribution; whole-machine CPU target not demonstrated; no hard Job Object.",
+    "R1 screening all 233 content-purposed; designated 12 read in depth, shallow exceptions possible."
+  ],
+  "conclusion": "The audit checks are reproducible and match machine output; this does not prove full product protection. Independent signoff only in review/independent-review.md; this is the Lead mechanical summary updated after E2 round1 corrections."
+}

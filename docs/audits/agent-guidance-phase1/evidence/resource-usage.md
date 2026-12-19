@@ -1,39 +1,24 @@
-# 资源使用与验证边界
+# 资源使用、采样范围与过程限制（R1–R5补充审查）
 
-基线 `7ca389f0506fe84f60d8b94fe630a7404df64c25`。这是点采样及工具回传耗时，不是受控 benchmark、连续 CPU%或占用归因。没有为本轮启动应用、浏览器、服务、CI runner、模型或安装。
+基线 7ca389f0，原审查起始 bc26e017；本文件记补充审查，不覆盖上一轮原记录（旧值从Git查）。本轮实际采用只读静态、单次低优先级、短进程和有限扫描；**没有实施进程树硬CPU/内存JobObject限制**，工具族采样非本轮完整子树资源监控、不是性能基准。峰值/过程超限如实列，不拿整机负载归因给本任务。
 
-## 1. 实际测量
+## 1. 开工与整机采样
 
-| 时间（2026-12-19 本地时区） | 可用物理内存 | 采样信息 |
-|---|---:|---|
-| 开始前 14:21（Start-Sampled） | 15,582.1 MB，总32,253.4 MB，16逻辑核 | WMI LoadPercentage=18%；按WorkingSet排序主要进程为 HnPCAIService（1,504.1 MB）、Memory Compression、chrome、Weixin、DeepSeek Harness 等。未查到活动的 python/node/cargo/pytest/qio 进程，其他任务的工作目录状态干净。不是证明系统绝对空闲：服务/浏览器已有负载。 |
-| 中途 14:31 / 14:38 / 14:46 / 14:55等 | 13,461.4 / 14,594.3 / 16,378.4 MB 点采样 | LoadPercentage有的采样24–26%，不能当本轮贡献，也不作CPU达标证明。 |
-| 收尾 15:35:56 | 16,378.4 MB可用，LoadPercentage=26 | 历史高CPU进程是既有服务等，无活动 python/node/cargo/pytest/qio 进程；没有测持续整机增量或每子智能体RSS，未能证明“本轮<20%整机CPU/小于2GB新增”全时达标。资源主要通过单进程、只读、限制范围控制。 |
+- 开工首个点2026-12-19 17:45 Asia/Shanghai：整机总32,253.4 MB，可用15,591 MB（Win32_OperatingSystem.FreePhysicalMemory/1024约15,591 MB，总32,253.4 MB），逻辑核16，Win32_Processor LoadPercentage 20%；已是共享工作机（服务、浏览器、DeepSeek Harness等有占用）。只读看已有进程，未查到审查/性能优化CPU密集测试在跑；另有任务典型worktree输出见后，不读其内容/未停、未切换。
+- 低优先级自限：Lead每次PowerShell自己的进程设置BelowNormal，Python/Git/RG为子进程继承；仅给数字认证子进程OMP/OPENBLAS/MKL/NUMEXPR_NUM_THREADS=1，Python用-B禁写字节缓存到生产；临时工具仅写到 _work。未改整机环境、全局配置、其他任务优先级，不安装依赖、不变更共享缓存/构建产物。工具调度中是多处调度等待，不是连续计算。
+- 资源点用自己写 _work/lead/resource_sampler_v2.ps1 以自身BelowNormal约10秒一次；只读整机LoadPercentage/FreePhysicalMemory并按进程名(python/pythonw/powershell/pwsh/git/rg/node)列累计CPU秒与WorkingSet，不精确到审查子进程后代归属、非本轮独立数值且可能包含同机其他node/python/git等非审查工作。初版按命令行过滤时自己进程匹配问题使本轮工具行全0（有记录resource-samples.csv，**误报0，不采用**）；改为明确命名族的统计后v2用于本报告。停下自己job pwsh-01e0等之后结束，原采样job自己kill，未操作别进程。
 
-这些 LoadPercentage、FreePhysicalMemory 是操作系统瞬时字段；采样本轮的不确定频率。未测本轮进程的独立峰值、CPU秒、模型实际用量或性能指标。
+## 2. 实测样本（v2，277次10秒样本，17:54:56~21:05:56）
 
-## 2. 并发及调整
+- 整机LoadPercentage范围2–80%，平均约33.6%，**部分点>10%目标**（受其他服务/共享环境及本任务突发短命令混合，不能归因于本任务持续CPU，也不能证明全程≤10%）。整机可用内存最低点约13,187 MB（32,253 MB总），趋势随工作机波动；未观察到本审查导致OOM/超1 GB总量迹象，但不能保证独立进程树峰值。
+- 采样按名族聚合的工具行（含非本审node/python可能）：至少一个工具族的样本166次/277。**单点峰值活动进程数6**（20:51:29, 工具族WS合计599.46 MB、累计CPU秒合计9.59）。**单点最高累计CPU秒15.86秒**是单个rg同名族（20:30:14, WS仅6.22MB；归属可能本审或外部同名进程，不能当本轮CPU秒归属）；本轮实际审查命令多为数秒内小Python/git，采样本身见过最多3个受审相关短进程，不能精确归因族峰。工具族单点WS合计最高599.46 MB＜1 GB粗目标。**未测持续每10秒增量CPU%、完整后代、全时峰值内存/累计真实CPU秒**，报告只能给可取得样本而非正式性能/强制每例低于预算证明。
+- 按用户限制：实际最大活跃子智能体**2个**（启动批次同行并dispatch，前批回报前不启动下一批；最终会话记录A+C高峰2，B+D高峰2，之后E单1，从无2上exceed）。CPU密集最多同一时刻1个明显计算且绝大多数单次短；本轮测试进程0、测试worker0、浏览器0、QIO实例0、开发服务0、构建0、安装0、CI0、真实模型0。启动多调用只重试语法/路径/缺缓存文件等工具命令，不是产品测试。
 
-- Lead 统一调度，无子智能体再派生。A/B/C 第一轮并行，但资源上限3个/CPU密集1个/测试1个/worker1个；A最终inactive后D/E也被同时唤醒，出现短暂4个子智能体活跃，超出默认3并发上限，Lead随后要求二者暂停并压缩。D后来只读不落盘（主因脚本编写失败），其任务Lead接管；E先只交部分基线与manifest，经重新唤醒续交实验方案。必须如实记录协调超限/未全完成阶段，而不是说每个阶段都严格达标。未启动构建或应用。
-- 观测边界：性能工作树开审约14:21 clean；并行任务使该工作树在15:36仅观察到一个修改文件+未跟踪测试，16:05只读看到三个修改文件（含 `frontend/src/interactive/render/boardImageResourcePool.ts`、`frontend/src/services/attachments.ts`、`frontend/src/services/backend.ts`）及新增未跟踪的 `phase4a1-fix-r6-late-terminal.test.ts`（后续数可能变），是别的任务活动，非本审查写入、不可归因；本审查不读其未提交内容、不改它或停它进程，不代表它全程clean，冻结的origin HEAD在最后查询仍为7ca389f0。
-- 全部生产/现有跟踪文件只读：目标独立 worktree 冻结审查工作树（git status仅?? docs/audits/），不改原开发检出或性能任务 worktree。性能/记录进程仅检查状态，不停止外部进程；Lead只终止自己启动的过久聚焦探针（命令没有有效结果，随后轻量扫描替代；此是自己启动的审查进程，不是其他任务进程）。
-- 多条工具重试为命令/脚本语法/错误路径；没有安装或修改全局环境；只对子进程设置 OMP_NUM_THREADS=1、OPENBLAS_NUM_THREADS=1、MKL_NUM_THREADS=1、NUMEXPR_NUM_THREADS=1、PYTHONDONTWRITEBYTECODE=1。系统的Python312/已有pytest被用于C合成测试；未复用其他分支venv。Python3.10环境离线tokenizers可用（本地已有）；tokenizer缓存仅写审计_work并从提交去除。
+## 3. 其他工作与性能任务只读边界
 
-## 3. 实际运行（主要原始证据见 targeted-verification.md 与 evidence JSON）
+- 不执行/切换其他worktree；唯一读git refs开头(origin perf/frozen branch)只校验祖先/基线冻结，没拉入/合/变基性能分支，不读其后续未提交业务内容。期间看到其他worktree及独立命令（如带别的workdir的只读状态）活动属其他任务，Lead没有启动/停止它们；不与本轮资源归属混淆。未验证他人性能测量是否正当时，本审仅有轻量静态/生成，不是正式测量。报告不声称别人工作树全程clean，也未证实本轮零影响；只确认本审未故意操作其端口/数据库/服务/文件。冻结SHA内容与审查起始相同。
+- 结束前自己采样job已停，后仅余已停止子进程记录；本审计未提交 _work/. 日志/缓存/采样不入commit。实际执行验证见targeted/补充证据；不存在全量pytest/Vitest/E2E/vue-tsc/构建/模型调用/正式消融。
 
-| 项目 | 结果 | 限制 |
-|---|---|---|
-| check_docs / --selftest | exit0；141 milestones dict / 6日期合成 | 当前检查保真的范围窄；不是全历史控制验证 |
-| licenses check_third_party / --selftest | exit0；916锁组件、920声明、42许可；7/7隔离场景 | 声明/清单覆盖断言有范围；未证明全部依赖合规/完整notice正文，自测仅隔离fixture |
-| verify_workflow_contract / --selftest | exit0；171断言；30checks/0failed | 只验证YAML契约，不执行CI或业务 |
-| C授权Python离线pytest：test_terminology_prompts.py | 11 passed（pytest 5.88s，外层6.77s）；先前错workdir exit4 | 只字符串/常量/装配；不证明模型语义 |
-| C授权Python离线pytest：test_trace_redact.py + test_log_redaction_forms.py | 43 passed（pytest 0.84s，外层1.48s） | 合成键/日志；真实路径/网络不测 |
-| Lead只读 import agent.storage.schema和内存copy mutation | SCHEMA_VERSION=94, COMPENSATION_VERSION=94，89条；合法追加95比较基线通过、篡改/删除/重排示例被临时断言发现 | 本轮临时校验，未运行现有pytest的迁移行为；不写DB，不是新增生产保护 |
-| Lead隔离check_docs mutation（v2最终） | 对照exit0；反引号坏链接、999个测试两个负例exit1（预期1）；未反引号链接、清单外新文档、术语标记移除、重复旧2.25、非标准三文档状态文本=exit0（预期0）；单行CI命令同前缀改名 exit0 但预期1 **未检出**；参见v2 JSON的expected_exit_explained | 不是完整规则、未接入CI；不能把exit0或“预期未命中”写成保护通过；旧 `lead-docs-injection.json`是坏fixture调试无效，不用于结论。 |
-| 资源实际采样/offline BPE估计 | 见context报告/JSON | 不产生真实推理使用量 |
+## 4. 资源结论
 
-未执行全量pytest/Vitest/E2E/构建、未触发CI或PR、未调用付费/真实模型。GitHub Actions实际运行台账已在最终提交后使用已有登录会话只读查询：`gh run list --repo HebiIsHere/QIO --branch audit/qio-agent-guidance-phase1 --limit 20 --json …` 返回 `[]`、exit0；`gh api repos/HebiIsHere/QIO/actions/runs?branch=audit%2Fqio-agent-guidance-phase1&per_page=100` 返回 `total_count=0`，并对 `75e6c979…`、`b63f9c69…` 两次 `gh run list --commit …` 各返回 `[]`。这是对运行记录的观察，不证明分支保护/以后不跑；没触发CI、PR或改配置。
-
-## 4. 审查产物清理规则
-
-最终提交仅明确选定的新审计目录文档/CSV/JSONL/可复现无联网脚本；排除 `_work/`（临时索引/缓存/底稿）、大临时JSON/report全文重复、任何本地用户路径秘密等。结论引用相对冻结worktree路径或Git命令，无需本地绝对路径。基线统计脚本可重算；生成这些脚本不等于修改仓库生产。
+同时活跃代理峰值2达标；CPU密集字节/worker/服务/构建等0符合本轮最小化；**整机10%持续目标未能证实达标**（点峰80%、平均33.6%包含整机/外部任务，无硬限制），工作集族峰<1GB但无独立峰值归属。若E要求更严可列为持续限制，而非伪称完全满足。实际进程采用方法已如实交代。
