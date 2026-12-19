@@ -1,0 +1,3723 @@
+{
+  "generatedAt": "2026-12-20T01:29:06.088+08:00",
+  "sourceRaw": "D:\\qio-dev\\QIO_Phase4A2_Acceptance\\probe-formal-2\\raw.json",
+  "sourceBackgroundGenerationCost": "D:\\qio-dev\\worktrees\\qio-p4a2-lead\\docs\\performance\\phase4a2-data\\background-generation-cost.json",
+  "observedRuntime": {
+    "probePython": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+    "backendHookPython": "3.12.10",
+    "note": "Formal probe/backends ran under the system Python 3.12.10 (Pillow 12.2.0, fastapi 0.136.3, uvicorn 0.48.0): phase4a2_probe.py passes python=sys.executable to ProbeBackend. The A2 venv (Python 3.11.16, Pillow 13.0.0, fastapi 0.141.1, uvicorn 0.52.4) was NOT used by the formal probe run."
+  },
+  "memorySnapshots": {
+    "B": {
+      "jsHeapUsedBytesMin": 9657992,
+      "jsHeapUsedBytesMax": 26417368,
+      "backendProcessTreeRssBytesMin": 174440448,
+      "backendProcessTreeRssBytesMax": 176508928,
+      "domNodesMin": 892,
+      "domNodesMax": 3409
+    },
+    "T": {
+      "jsHeapUsedBytesMin": 12778536,
+      "jsHeapUsedBytesMax": 41155324,
+      "backendProcessTreeRssBytesMin": 146350080,
+      "backendProcessTreeRssBytesMax": 187731968,
+      "domNodesMin": 938,
+      "domNodesMax": 4998
+    }
+  },
+  "note": "Derived read-only from raw.json + background-generation-cost.json; performance-B/T/summary JSONs untouched (F-verified). B backend is intentionally not instrumented (hook_dir=None): all hook-derived fields for B are null = not observed, not zero. T hook fields are window observations (sample window ends at ready+0.2s); background generation continues after the window and is measured separately in background-generation-cost.json.",
+  "cacheBudget": {
+    "diskMaxBytes": 268435456,
+    "observedMaxEntries": 24,
+    "observedMaxBytes": 312234,
+    "evictionsObservedSum": 0,
+    "evictionsTriggered": false,
+    "note": "Real-browser fixtures (8x2.43MB originals ~19.4MB; previews <=312,234B) are far below the 64MiB pool / 256MiB disk budgets; LRU eviction was NOT triggered in the real browser and is covered by targeted unit tests with injected small budgets."
+  },
+  "hookCoverage": {
+    "T": {
+      "formalSamples": 15,
+      "hookAvailable": 14,
+      "missing": [
+        {
+          "scenario": "B",
+          "round": 2,
+          "orderIndex": 5,
+          "note": "no hook stats (backend not instrumented or not yet written)"
+        }
+      ],
+      "note": "T backend is instrumented via runtime-only sitecustomize hook; one formal sample (B round 2) has hook available=false (stats.T.json read returned no data at that moment; likely a transient stats-file race during same-port backend restart). Its hook-derived fields are null and medians for hook-derived metrics in scenario B are over 2 observed samples, not 3."
+    },
+    "B": {
+      "formalSamples": 15,
+      "hookAvailable": 0,
+      "note": "B backend (5996e4a4) is intentionally not instrumented (no A2 preview modules); B hook-derived fields are null = not observed, not zero. B network/timing/decode evidence comes from real browser events."
+    }
+  },
+  "sseAndCancelled": {
+    "sseReconnects": 0,
+    "failedRequests": 0,
+    "cancelledRequests": 67,
+    "sseTeardownAbortsInCancelled": 32,
+    "attachmentAbortsInCancelled": 35,
+    "note": "All aborted requests in raw abortedDetails are either /api/events SSE teardown aborts (net::ERR_ABORTED when the previous document is replaced by about:blank) or, in E, aborted /content?verify=1 requests during zoom tier switches. They are counted in cancelledRequests, not failedRequests. sseReconnects counts only non-aborted failed /api/events requests (0 in this run). failedDetails is empty in all samples."
+  },
+  "backgroundGeneration": {
+    "generatedAt": "2026-12-20T00:51:06.902+08:00",
+    "note": "real T background generation cost after first cache-miss 202; measured separately from first-paint timing; cache emptied and T backend restarted before each scenario; preview polling via real HTTP to 200; backend hook observes generate/probe/digest/source bytes; no production changes",
+    "results": [
+      {
+        "scenario": "A-empty",
+        "openToReadyMs": 667.04,
+        "genAllDoneAfterClickMs": 988.92,
+        "genAllDoneAfterReadyMs": 321.88,
+        "allPreviews200": true,
+        "pollCount": 2,
+        "previewGenerationCount": 1,
+        "generationDurationMsTotal": 172.0,
+        "generationDurationMsMax": 172.0,
+        "generationDurationsMs": [
+          172.0
+        ],
+        "generationPreviewBytesTotal": 21938,
+        "peakConcurrentGenerationsFromProcess": 1,
+        "sourceReadBytes": 4866244,
+        "digestReadBytes": 9732488,
+        "digestCalls": 4,
+        "digestCallsCaptureBytesTrue": 2,
+        "digestCallsVerifyOnly": 2,
+        "schedulerStatsDelta": {
+          "generations_started": 1,
+          "generations_completed": 1,
+          "generations_failed": 0,
+          "generations_cancelled": 0,
+          "merged": 1,
+          "deferred": 0,
+          "cache_writes": 1,
+          "late_discarded": 0,
+          "version_changed": 0,
+          "digest_calls": 1,
+          "digest_busy": 0,
+          "probe_failed": 0,
+          "unavailable": 0
+        },
+        "cacheAfter": {
+          "entries": 1,
+          "bytes": 21938,
+          "max_bytes": 268435456,
+          "hits": 0,
+          "misses": 2,
+          "evictions": 0,
+          "stores": 1,
+          "touches": 0,
+          "temp_cleaned": 0
+        },
+        "snapshotByOrigin": {
+          "content-route": {
+            "calls": 1,
+            "captureBytesCalls": 1,
+            "verifyCalls": 0,
+            "payloadBytes": 2433122,
+            "outcomesNone": 0
+          },
+          "preview-route": {
+            "calls": 1,
+            "captureBytesCalls": 0,
+            "verifyCalls": 1,
+            "payloadBytes": 0,
+            "outcomesNone": 0
+          },
+          "scheduler": {
+            "calls": 2,
+            "captureBytesCalls": 1,
+            "verifyCalls": 1,
+            "payloadBytes": 2433122,
+            "outcomesNone": 0
+          }
+        }
+      },
+      {
+        "scenario": "B",
+        "openToReadyMs": 1743.96,
+        "genAllDoneAfterClickMs": 2811.66,
+        "genAllDoneAfterReadyMs": 1067.69,
+        "allPreviews200": true,
+        "pollCount": 2,
+        "previewGenerationCount": 8,
+        "generationDurationMsTotal": 1235.0,
+        "generationDurationMsMax": 172.0,
+        "generationDurationsMs": [
+          156.0,
+          141.0,
+          141.0,
+          156.0,
+          172.0,
+          157.0,
+          156.0,
+          156.0
+        ],
+        "generationPreviewBytesTotal": 205017,
+        "peakConcurrentGenerationsFromProcess": 1,
+        "sourceReadBytes": 38826602,
+        "digestReadBytes": 92205543,
+        "digestCalls": 38,
+        "digestCallsCaptureBytesTrue": 16,
+        "digestCallsVerifyOnly": 22,
+        "schedulerStatsDelta": {
+          "generations_started": 8,
+          "generations_completed": 8,
+          "generations_failed": 0,
+          "generations_cancelled": 0,
+          "merged": 2,
+          "deferred": 0,
+          "cache_writes": 8,
+          "late_discarded": 0,
+          "version_changed": 0,
+          "digest_calls": 8,
+          "digest_busy": 0,
+          "probe_failed": 0,
+          "unavailable": 0
+        },
+        "cacheAfter": {
+          "entries": 8,
+          "bytes": 205017,
+          "max_bytes": 268435456,
+          "hits": 12,
+          "misses": 10,
+          "evictions": 0,
+          "stores": 8,
+          "touches": 12,
+          "temp_cleaned": 0
+        },
+        "snapshotByOrigin": {
+          "content-route": {
+            "calls": 8,
+            "captureBytesCalls": 8,
+            "verifyCalls": 0,
+            "payloadBytes": 19413301,
+            "outcomesNone": 0
+          },
+          "preview-route": {
+            "calls": 14,
+            "captureBytesCalls": 0,
+            "verifyCalls": 14,
+            "payloadBytes": 0,
+            "outcomesNone": 0
+          },
+          "scheduler": {
+            "calls": 16,
+            "captureBytesCalls": 8,
+            "verifyCalls": 8,
+            "payloadBytes": 19413301,
+            "outcomesNone": 0
+          }
+        }
+      }
+    ]
+  },
+  "perScenario": {
+    "A-empty": {
+      "B": {
+        "formal": [
+          {
+            "round": 1,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19464976,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 15411224,
+            "domNodes": 977,
+            "backendRssBytes": 174440448,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 2,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19464976,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 14611792,
+            "domNodes": 960,
+            "backendRssBytes": 174907392,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 3,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19464976,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 20274836,
+            "domNodes": 1991,
+            "backendRssBytes": 174907392,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ],
+        "warmup": [
+          {
+            "round": 0,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19464976,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 27050716,
+            "domNodes": 1613,
+            "backendRssBytes": 174133248,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ]
+      },
+      "T": {
+        "formal": [
+          {
+            "round": 1,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 1,
+            "generationDurationMsTotalInWindow": 156.0,
+            "sourceReadBytesInWindow": 4866244,
+            "digestReadBytesInWindow": 7299366,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 1,
+              "generations_completed": 1,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 1,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 1,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 0,
+              "misses": 1,
+              "evictions": 0,
+              "stores": 1,
+              "invalidations": 0,
+              "touches": 0,
+              "read_errors": 0,
+              "storesDoneTotal": 1
+            },
+            "cacheAfter": {
+              "entries": 1,
+              "bytes": 21938,
+              "max_bytes": 268435456,
+              "hits": 0,
+              "misses": 1,
+              "evictions": 0,
+              "stores": 1,
+              "touches": 0,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19464976,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 27871964,
+            "domNodes": 1742,
+            "backendRssBytes": 146747392,
+            "cancelledRequests": 0,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 0,
+              "sseTeardownAborts": 0,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 2,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 4866244,
+            "digestReadBytesInWindow": 4866244,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 1,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 1,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 0,
+              "misses": 1,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 0,
+              "read_errors": 0,
+              "storesDoneTotal": 0
+            },
+            "cacheAfter": {
+              "entries": 0,
+              "bytes": 0,
+              "max_bytes": 268435456,
+              "hits": 0,
+              "misses": 1,
+              "evictions": 0,
+              "stores": 0,
+              "touches": 0,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19464976,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 12778536,
+            "domNodes": 938,
+            "backendRssBytes": 146350080,
+            "cancelledRequests": 0,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 0,
+              "sseTeardownAborts": 0,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 3,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 4866244,
+            "digestReadBytesInWindow": 4866244,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 1,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 1,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 0,
+              "misses": 1,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 0,
+              "read_errors": 0,
+              "storesDoneTotal": 0
+            },
+            "cacheAfter": {
+              "entries": 0,
+              "bytes": 0,
+              "max_bytes": 268435456,
+              "hits": 0,
+              "misses": 1,
+              "evictions": 0,
+              "stores": 0,
+              "touches": 0,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19464976,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 27504564,
+            "domNodes": 1899,
+            "backendRssBytes": 146653184,
+            "cancelledRequests": 0,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 0,
+              "sseTeardownAborts": 0,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ],
+        "warmup": [
+          {
+            "round": 0,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 4866244,
+            "digestReadBytesInWindow": 4866244,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": null,
+              "generations_completed": null,
+              "generations_failed": null,
+              "generations_cancelled": null,
+              "merged": null,
+              "deferred": null,
+              "cache_writes": null,
+              "late_discarded": null,
+              "version_changed": null,
+              "digest_calls": null,
+              "digest_busy": null,
+              "probe_failed": null,
+              "unavailable": null
+            },
+            "cacheStatsDelta": {
+              "hits": null,
+              "misses": null,
+              "evictions": null,
+              "stores": null,
+              "invalidations": null,
+              "touches": null,
+              "read_errors": null,
+              "storesDoneTotal": 0
+            },
+            "cacheAfter": {
+              "entries": 0,
+              "bytes": 0,
+              "max_bytes": 268435456,
+              "hits": 0,
+              "misses": 1,
+              "evictions": 0,
+              "stores": 0,
+              "touches": 0,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19464976,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 15219768,
+            "domNodes": 1353,
+            "backendRssBytes": 146939904,
+            "cancelledRequests": 0,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 0,
+              "sseTeardownAborts": 0,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ]
+      }
+    },
+    "A-ready": {
+      "B": {
+        "formal": [
+          {
+            "round": 1,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19464976,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 13523220,
+            "domNodes": 965,
+            "backendRssBytes": 175030272,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 2,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19464976,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 9657992,
+            "domNodes": 892,
+            "backendRssBytes": 174981120,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 3,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19464976,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 17138364,
+            "domNodes": 1926,
+            "backendRssBytes": 174981120,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ],
+        "warmup": [
+          {
+            "round": 0,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19464976,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 30080500,
+            "domNodes": 2909,
+            "backendRssBytes": 174956544,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ]
+      },
+      "T": {
+        "formal": [
+          {
+            "round": 1,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 0,
+            "digestReadBytesInWindow": 2433122,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 0,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 0,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 1,
+              "misses": 0,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 2,
+              "read_errors": 0,
+              "storesDoneTotal": 1
+            },
+            "cacheAfter": {
+              "entries": 1,
+              "bytes": 21938,
+              "max_bytes": 268435456,
+              "hits": 4,
+              "misses": 1,
+              "evictions": 0,
+              "stores": 1,
+              "touches": 4,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 175504,
+              "createdLargeBlobGe1MB": 0,
+              "createdSmallBlobLt1MB": 8
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 0,
+              "decodesMaxDimLe1024": 9,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 35048336,
+            "domNodes": 3962,
+            "backendRssBytes": 146980864,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 1,
+              "uniqueContentTierPairs": 1,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 2,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 0,
+            "digestReadBytesInWindow": 2433122,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 0,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 0,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 1,
+              "misses": 0,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 1,
+              "read_errors": 0,
+              "storesDoneTotal": 1
+            },
+            "cacheAfter": {
+              "entries": 1,
+              "bytes": 21938,
+              "max_bytes": 268435456,
+              "hits": 6,
+              "misses": 1,
+              "evictions": 0,
+              "stores": 1,
+              "touches": 6,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 175504,
+              "createdLargeBlobGe1MB": 0,
+              "createdSmallBlobLt1MB": 8
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 0,
+              "decodesMaxDimLe1024": 9,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 41155324,
+            "domNodes": 4998,
+            "backendRssBytes": 146997248,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 1,
+              "uniqueContentTierPairs": 1,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 3,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 0,
+            "digestReadBytesInWindow": 2433122,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 0,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 0,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 1,
+              "misses": 0,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 1,
+              "read_errors": 0,
+              "storesDoneTotal": 1
+            },
+            "cacheAfter": {
+              "entries": 1,
+              "bytes": 21938,
+              "max_bytes": 268435456,
+              "hits": 8,
+              "misses": 1,
+              "evictions": 0,
+              "stores": 1,
+              "touches": 8,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 175504,
+              "createdLargeBlobGe1MB": 0,
+              "createdSmallBlobLt1MB": 8
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 0,
+              "decodesMaxDimLe1024": 9,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 19770568,
+            "domNodes": 978,
+            "backendRssBytes": 147070976,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 1,
+              "uniqueContentTierPairs": 1,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ],
+        "warmup": [
+          {
+            "round": 0,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 0,
+            "digestReadBytesInWindow": 2433122,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 0,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 0,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 1,
+              "misses": 0,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 1,
+              "read_errors": 0,
+              "storesDoneTotal": 1
+            },
+            "cacheAfter": {
+              "entries": 1,
+              "bytes": 21938,
+              "max_bytes": 268435456,
+              "hits": 2,
+              "misses": 1,
+              "evictions": 0,
+              "stores": 1,
+              "touches": 2,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 175504,
+              "createdLargeBlobGe1MB": 0,
+              "createdSmallBlobLt1MB": 8
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 0,
+              "decodesMaxDimLe1024": 9,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 30177808,
+            "domNodes": 2928,
+            "backendRssBytes": 146911232,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 1,
+              "uniqueContentTierPairs": 1,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ]
+      }
+    },
+    "B": {
+      "B": {
+        "formal": [
+          {
+            "round": 1,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 20569172,
+            "domNodes": 1494,
+            "backendRssBytes": 175087616,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 2,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 19337304,
+            "domNodes": 1494,
+            "backendRssBytes": 175140864,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 3,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 10973240,
+            "domNodes": 1412,
+            "backendRssBytes": 175243264,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ],
+        "warmup": [
+          {
+            "round": 0,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 27923976,
+            "domNodes": 3478,
+            "backendRssBytes": 175026176,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ]
+      },
+      "T": {
+        "formal": [
+          {
+            "round": 1,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 3,
+            "generationDurationMsTotalInWindow": 516.0,
+            "sourceReadBytesInWindow": 38826602,
+            "digestReadBytesInWindow": 46107870,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 8,
+              "generations_completed": 3,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 3,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 8,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 0,
+              "misses": 8,
+              "evictions": 0,
+              "stores": 3,
+              "invalidations": 0,
+              "touches": 0,
+              "read_errors": 0,
+              "storesDoneTotal": 3
+            },
+            "cacheAfter": {
+              "entries": 3,
+              "bytes": 73373,
+              "max_bytes": 268435456,
+              "hits": 0,
+              "misses": 8,
+              "evictions": 0,
+              "stores": 3,
+              "touches": 0,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 32728840,
+            "domNodes": 2894,
+            "backendRssBytes": 158101504,
+            "cancelledRequests": 0,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 0,
+              "sseTeardownAborts": 0,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 2,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 18567328,
+            "domNodes": 1471,
+            "backendRssBytes": 187731968,
+            "cancelledRequests": 0,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 0,
+              "sseTeardownAborts": 0,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 3,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 5,
+            "generationDurationMsTotalInWindow": 890.0,
+            "sourceReadBytesInWindow": 38826602,
+            "digestReadBytesInWindow": 50943772,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 8,
+              "generations_completed": 4,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 4,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 8,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 0,
+              "misses": 8,
+              "evictions": 0,
+              "stores": 4,
+              "invalidations": 0,
+              "touches": 0,
+              "read_errors": 0,
+              "storesDoneTotal": 4
+            },
+            "cacheAfter": {
+              "entries": 4,
+              "bytes": 100406,
+              "max_bytes": 268435456,
+              "hits": 0,
+              "misses": 8,
+              "evictions": 0,
+              "stores": 4,
+              "touches": 0,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 20283076,
+            "domNodes": 1478,
+            "backendRssBytes": 185577472,
+            "cancelledRequests": 0,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 0,
+              "sseTeardownAborts": 0,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ],
+        "warmup": [
+          {
+            "round": 0,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 4,
+            "generationDurationMsTotalInWindow": 719.0,
+            "sourceReadBytesInWindow": 38826602,
+            "digestReadBytesInWindow": 48528102,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 8,
+              "generations_completed": 3,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 3,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 8,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 0,
+              "misses": 8,
+              "evictions": 0,
+              "stores": 3,
+              "invalidations": 0,
+              "touches": 0,
+              "read_errors": 0,
+              "storesDoneTotal": 3
+            },
+            "cacheAfter": {
+              "entries": 3,
+              "bytes": 73373,
+              "max_bytes": 268435456,
+              "hits": 0,
+              "misses": 8,
+              "evictions": 0,
+              "stores": 3,
+              "touches": 0,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 12284396,
+            "domNodes": 1418,
+            "backendRssBytes": 175624192,
+            "cancelledRequests": 0,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 0,
+              "sseTeardownAborts": 0,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ]
+      }
+    },
+    "C": {
+      "B": {
+        "formal": [
+          {
+            "round": 1,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 20055328,
+            "domNodes": 2965,
+            "backendRssBytes": 175738880,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 2,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 18158208,
+            "domNodes": 1480,
+            "backendRssBytes": 175738880,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 3,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 11168288,
+            "domNodes": 1418,
+            "backendRssBytes": 175751168,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ],
+        "warmup": [
+          {
+            "round": 0,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 8,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 8,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 11205756,
+            "domNodes": 1418,
+            "backendRssBytes": 175566848,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ]
+      },
+      "T": {
+        "formal": [
+          {
+            "round": 1,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 0,
+            "digestReadBytesInWindow": 19413301,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 0,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 0,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 8,
+              "misses": 0,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 9,
+              "read_errors": 0,
+              "storesDoneTotal": 8
+            },
+            "cacheAfter": {
+              "entries": 8,
+              "bytes": 205017,
+              "max_bytes": 268435456,
+              "hits": 32,
+              "misses": 8,
+              "evictions": 0,
+              "stores": 8,
+              "touches": 32,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 205017,
+              "createdLargeBlobGe1MB": 0,
+              "createdSmallBlobLt1MB": 8
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 0,
+              "decodesMaxDimLe1024": 9,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 35665588,
+            "domNodes": 4577,
+            "backendRssBytes": 147734528,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 8,
+              "uniqueContentTierPairs": 8,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 2,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 0,
+            "digestReadBytesInWindow": 19413301,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 0,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 0,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 8,
+              "misses": 0,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 8,
+              "read_errors": 0,
+              "storesDoneTotal": 8
+            },
+            "cacheAfter": {
+              "entries": 8,
+              "bytes": 205017,
+              "max_bytes": 268435456,
+              "hits": 48,
+              "misses": 8,
+              "evictions": 0,
+              "stores": 8,
+              "touches": 48,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 205017,
+              "createdLargeBlobGe1MB": 0,
+              "createdSmallBlobLt1MB": 8
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 0,
+              "decodesMaxDimLe1024": 9,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 17456592,
+            "domNodes": 1431,
+            "backendRssBytes": 147759104,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 8,
+              "uniqueContentTierPairs": 8,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 3,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 0,
+            "digestReadBytesInWindow": 19413301,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 0,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 0,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 8,
+              "misses": 0,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 8,
+              "read_errors": 0,
+              "storesDoneTotal": 8
+            },
+            "cacheAfter": {
+              "entries": 8,
+              "bytes": 205017,
+              "max_bytes": 268435456,
+              "hits": 64,
+              "misses": 8,
+              "evictions": 0,
+              "stores": 8,
+              "touches": 64,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 205017,
+              "createdLargeBlobGe1MB": 0,
+              "createdSmallBlobLt1MB": 8
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 0,
+              "decodesMaxDimLe1024": 9,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 19257232,
+            "domNodes": 1491,
+            "backendRssBytes": 147795968,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 8,
+              "uniqueContentTierPairs": 8,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ],
+        "warmup": [
+          {
+            "round": 0,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 0,
+            "digestReadBytesInWindow": 19413301,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 0,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 0,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 8,
+              "misses": 0,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 8,
+              "read_errors": 0,
+              "storesDoneTotal": 8
+            },
+            "cacheAfter": {
+              "entries": 8,
+              "bytes": 205017,
+              "max_bytes": 268435456,
+              "hits": 16,
+              "misses": 8,
+              "evictions": 0,
+              "stores": 8,
+              "touches": 16,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 8,
+              "revoked": 0,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 205017,
+              "createdLargeBlobGe1MB": 0,
+              "createdSmallBlobLt1MB": 8
+            },
+            "decodedTotals": {
+              "elementDecodes": 9,
+              "elementDecodedWithDims": 9,
+              "decodesMaxDimGt1024": 0,
+              "decodesMaxDimLe1024": 9,
+              "bitmapDecodes": 0,
+              "imageDecodeCount": 9
+            },
+            "createImageBitmap": {
+              "calls": 0,
+              "ok": 0,
+              "failed": 0,
+              "outputs": [],
+              "inputSizes": []
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 30894452,
+            "domNodes": 3026,
+            "backendRssBytes": 147628032,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 8,
+              "uniqueContentTierPairs": 8,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ]
+      }
+    },
+    "E": {
+      "B": {
+        "formal": [
+          {
+            "round": 1,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 24,
+              "revoked": 16,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 24,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 25,
+              "elementDecodedWithDims": 25,
+              "decodesMaxDimGt1024": 24,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 12,
+              "imageDecodeCount": 37
+            },
+            "createImageBitmap": {
+              "calls": 12,
+              "ok": 12,
+              "failed": 0,
+              "outputs": [
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400"
+              ],
+              "inputSizes": [
+                2433122,
+                2423201,
+                2433122,
+                2423201,
+                2424945,
+                2420232,
+                2435169,
+                2415670,
+                2433540,
+                2427422,
+                2424945,
+                2420232
+              ]
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 15472516,
+            "domNodes": 2354,
+            "backendRssBytes": 175960064,
+            "cancelledRequests": 3,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 3,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 2,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [
+                "verify"
+              ],
+              "attachmentAbortErrors": [
+                "net::ERR_ABORTED"
+              ]
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 2,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 24,
+              "revoked": 16,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 24,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 25,
+              "elementDecodedWithDims": 25,
+              "decodesMaxDimGt1024": 24,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 12,
+              "imageDecodeCount": 37
+            },
+            "createImageBitmap": {
+              "calls": 12,
+              "ok": 12,
+              "failed": 0,
+              "outputs": [
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400"
+              ],
+              "inputSizes": [
+                2433122,
+                2423201,
+                2433122,
+                2423201,
+                2424945,
+                2420232,
+                2415670,
+                2435169,
+                2433540,
+                2427422,
+                2433122,
+                2423201
+              ]
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 26417368,
+            "domNodes": 3409,
+            "backendRssBytes": 176414720,
+            "cancelledRequests": 3,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 3,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 2,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [
+                "verify"
+              ],
+              "attachmentAbortErrors": [
+                "net::ERR_ABORTED"
+              ]
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          },
+          {
+            "round": 3,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 24,
+              "revoked": 16,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 24,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 25,
+              "elementDecodedWithDims": 25,
+              "decodesMaxDimGt1024": 24,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 14,
+              "imageDecodeCount": 39
+            },
+            "createImageBitmap": {
+              "calls": 14,
+              "ok": 14,
+              "failed": 0,
+              "outputs": [
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400"
+              ],
+              "inputSizes": [
+                2433122,
+                2423201,
+                2433122,
+                2423201,
+                2424945,
+                2420232,
+                2415670,
+                2435169,
+                2433540,
+                2427422,
+                2423201,
+                2424945,
+                2420232,
+                2415670
+              ]
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 22740680,
+            "domNodes": 2363,
+            "backendRssBytes": 176508928,
+            "cancelledRequests": 1,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 1,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 0,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [],
+              "attachmentAbortErrors": []
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ],
+        "warmup": [
+          {
+            "round": 0,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": false,
+            "hookNote": "no hook stats (backend not instrumented or not yet written)",
+            "previewGenerationCountInWindow": null,
+            "generationDurationMsTotalInWindow": null,
+            "sourceReadBytesInWindow": null,
+            "digestReadBytesInWindow": null,
+            "peakConcurrentGenerationsFromProcess": null,
+            "schedulerStatsDelta": null,
+            "cacheStatsDelta": null,
+            "cacheAfter": null,
+            "objectUrls": {
+              "created": 24,
+              "revoked": 16,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 19413301,
+              "createdLargeBlobGe1MB": 24,
+              "createdSmallBlobLt1MB": 0
+            },
+            "decodedTotals": {
+              "elementDecodes": 25,
+              "elementDecodedWithDims": 25,
+              "decodesMaxDimGt1024": 24,
+              "decodesMaxDimLe1024": 1,
+              "bitmapDecodes": 12,
+              "imageDecodeCount": 37
+            },
+            "createImageBitmap": {
+              "calls": 12,
+              "ok": 12,
+              "failed": 0,
+              "outputs": [
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400",
+                "3200x2400"
+              ],
+              "inputSizes": [
+                2433122,
+                2423201,
+                2433122,
+                2423201,
+                2424945,
+                2420232,
+                2415670,
+                2435169,
+                2427422,
+                2433540,
+                2433122,
+                2423201
+              ]
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 23056516,
+            "domNodes": 2360,
+            "backendRssBytes": 175763456,
+            "cancelledRequests": 3,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 3,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 2,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [
+                "verify"
+              ],
+              "attachmentAbortErrors": [
+                "net::ERR_ABORTED"
+              ]
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 0,
+              "uniqueContentTierPairs": 0,
+              "duplicateReads": 0,
+              "duplicates": []
+            }
+          }
+        ]
+      },
+      "T": {
+        "formal": [
+          {
+            "round": 1,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 0,
+            "digestReadBytesInWindow": 101888389,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 0,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 0,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 24,
+              "misses": 0,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 25,
+              "read_errors": 0,
+              "storesDoneTotal": 24
+            },
+            "cacheAfter": {
+              "entries": 24,
+              "bytes": 312234,
+              "max_bytes": 268435456,
+              "hits": 162,
+              "misses": 38,
+              "evictions": 0,
+              "stores": 24,
+              "touches": 162,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 26,
+              "revoked": 18,
+              "active": 8,
+              "peakActive": 9,
+              "activeBytes": 205017,
+              "createdLargeBlobGe1MB": 0,
+              "createdSmallBlobLt1MB": 26
+            },
+            "decodedTotals": {
+              "elementDecodes": 29,
+              "elementDecodedWithDims": 29,
+              "decodesMaxDimGt1024": 0,
+              "decodesMaxDimLe1024": 29,
+              "bitmapDecodes": 11,
+              "imageDecodeCount": 40
+            },
+            "createImageBitmap": {
+              "calls": 11,
+              "ok": 11,
+              "failed": 0,
+              "outputs": [
+                "128x96",
+                "128x96",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "128x96"
+              ],
+              "inputSizes": [
+                3277,
+                3932,
+                7727,
+                9356,
+                9620,
+                10079,
+                10190,
+                9363,
+                10026,
+                9094,
+                4129
+              ]
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 25071508,
+            "domNodes": 3408,
+            "backendRssBytes": 148529152,
+            "cancelledRequests": 8,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 8,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 7,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [
+                "verify"
+              ],
+              "attachmentAbortErrors": [
+                "net::ERR_ABORTED"
+              ]
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 24,
+              "uniqueContentTierPairs": 21,
+              "duplicateReads": 3,
+              "duplicates": [
+                {
+                  "path": "/api/attachments/att_8465a9e4403f/image-preview",
+                  "tier": "256",
+                  "count": 2
+                },
+                {
+                  "path": "/api/attachments/att_be5c4210bc03/image-preview",
+                  "tier": "256",
+                  "count": 2
+                },
+                {
+                  "path": "/api/attachments/att_427fc07e4641/image-preview",
+                  "tier": "128",
+                  "count": 2
+                }
+              ]
+            }
+          },
+          {
+            "round": 2,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 0,
+            "digestReadBytesInWindow": 121302788,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 0,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 0,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 25,
+              "misses": 0,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 25,
+              "read_errors": 0,
+              "storesDoneTotal": 24
+            },
+            "cacheAfter": {
+              "entries": 24,
+              "bytes": 312234,
+              "max_bytes": 268435456,
+              "hits": 211,
+              "misses": 38,
+              "evictions": 0,
+              "stores": 24,
+              "touches": 211,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 26,
+              "revoked": 18,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 205017,
+              "createdLargeBlobGe1MB": 0,
+              "createdSmallBlobLt1MB": 26
+            },
+            "decodedTotals": {
+              "elementDecodes": 29,
+              "elementDecodedWithDims": 29,
+              "decodesMaxDimGt1024": 0,
+              "decodesMaxDimLe1024": 29,
+              "bitmapDecodes": 11,
+              "imageDecodeCount": 40
+            },
+            "createImageBitmap": {
+              "calls": 11,
+              "ok": 11,
+              "failed": 0,
+              "outputs": [
+                "128x96",
+                "128x96",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "128x96"
+              ],
+              "inputSizes": [
+                3277,
+                3932,
+                7727,
+                9356,
+                9620,
+                10079,
+                10190,
+                9363,
+                10026,
+                9094,
+                4173
+              ]
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 22495808,
+            "domNodes": 3402,
+            "backendRssBytes": 148828160,
+            "cancelledRequests": 9,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 9,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 8,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [
+                "verify"
+              ],
+              "attachmentAbortErrors": [
+                "net::ERR_ABORTED"
+              ]
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 25,
+              "uniqueContentTierPairs": 21,
+              "duplicateReads": 4,
+              "duplicates": [
+                {
+                  "path": "/api/attachments/att_8465a9e4403f/image-preview",
+                  "tier": "256",
+                  "count": 2
+                },
+                {
+                  "path": "/api/attachments/att_be5c4210bc03/image-preview",
+                  "tier": "256",
+                  "count": 2
+                },
+                {
+                  "path": "/api/attachments/att_427fc07e4641/image-preview",
+                  "tier": "128",
+                  "count": 2
+                },
+                {
+                  "path": "/api/attachments/att_ab119e437fea/image-preview",
+                  "tier": "128",
+                  "count": 2
+                }
+              ]
+            }
+          },
+          {
+            "round": 3,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 0,
+            "digestReadBytesInWindow": 97061762,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 0,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 0,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 25,
+              "misses": 0,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 25,
+              "read_errors": 0,
+              "storesDoneTotal": 24
+            },
+            "cacheAfter": {
+              "entries": 24,
+              "bytes": 312234,
+              "max_bytes": 268435456,
+              "hits": 259,
+              "misses": 38,
+              "evictions": 0,
+              "stores": 24,
+              "touches": 259,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 25,
+              "revoked": 17,
+              "active": 8,
+              "peakActive": 9,
+              "activeBytes": 205017,
+              "createdLargeBlobGe1MB": 0,
+              "createdSmallBlobLt1MB": 25
+            },
+            "decodedTotals": {
+              "elementDecodes": 27,
+              "elementDecodedWithDims": 27,
+              "decodesMaxDimGt1024": 0,
+              "decodesMaxDimLe1024": 27,
+              "bitmapDecodes": 10,
+              "imageDecodeCount": 37
+            },
+            "createImageBitmap": {
+              "calls": 10,
+              "ok": 10,
+              "failed": 0,
+              "outputs": [
+                "128x96",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "128x96"
+              ],
+              "inputSizes": [
+                3277,
+                7727,
+                9356,
+                9620,
+                10079,
+                10190,
+                9363,
+                10026,
+                9094,
+                4129
+              ]
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 25273952,
+            "domNodes": 3418,
+            "backendRssBytes": 149471232,
+            "cancelledRequests": 8,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 8,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 7,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [
+                "verify"
+              ],
+              "attachmentAbortErrors": [
+                "net::ERR_ABORTED"
+              ]
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 24,
+              "uniqueContentTierPairs": 20,
+              "duplicateReads": 4,
+              "duplicates": [
+                {
+                  "path": "/api/attachments/att_8465a9e4403f/image-preview",
+                  "tier": "256",
+                  "count": 2
+                },
+                {
+                  "path": "/api/attachments/att_be5c4210bc03/image-preview",
+                  "tier": "256",
+                  "count": 2
+                },
+                {
+                  "path": "/api/attachments/att_be5c4210bc03/image-preview",
+                  "tier": "128",
+                  "count": 2
+                },
+                {
+                  "path": "/api/attachments/att_427fc07e4641/image-preview",
+                  "tier": "128",
+                  "count": 2
+                }
+              ]
+            }
+          }
+        ],
+        "warmup": [
+          {
+            "round": 0,
+            "valid": true,
+            "invalidReasons": [],
+            "hookAvailable": true,
+            "hookNote": null,
+            "previewGenerationCountInWindow": 0,
+            "generationDurationMsTotalInWindow": 0,
+            "sourceReadBytesInWindow": 0,
+            "digestReadBytesInWindow": 121300768,
+            "peakConcurrentGenerationsFromProcess": 1,
+            "schedulerStatsDelta": {
+              "generations_started": 0,
+              "generations_completed": 0,
+              "generations_failed": 0,
+              "generations_cancelled": 0,
+              "merged": 0,
+              "deferred": 0,
+              "cache_writes": 0,
+              "late_discarded": 0,
+              "version_changed": 0,
+              "digest_calls": 0,
+              "digest_busy": 0,
+              "probe_failed": 0,
+              "unavailable": 0
+            },
+            "cacheStatsDelta": {
+              "hits": 26,
+              "misses": 0,
+              "evictions": 0,
+              "stores": 0,
+              "invalidations": 0,
+              "touches": 27,
+              "read_errors": 0,
+              "storesDoneTotal": 24
+            },
+            "cacheAfter": {
+              "entries": 24,
+              "bytes": 312234,
+              "max_bytes": 268435456,
+              "hits": 114,
+              "misses": 38,
+              "evictions": 0,
+              "stores": 24,
+              "touches": 114,
+              "temp_cleaned": 0
+            },
+            "objectUrls": {
+              "created": 26,
+              "revoked": 18,
+              "active": 8,
+              "peakActive": 8,
+              "activeBytes": 205017,
+              "createdLargeBlobGe1MB": 0,
+              "createdSmallBlobLt1MB": 26
+            },
+            "decodedTotals": {
+              "elementDecodes": 29,
+              "elementDecodedWithDims": 29,
+              "decodesMaxDimGt1024": 0,
+              "decodesMaxDimLe1024": 29,
+              "bitmapDecodes": 13,
+              "imageDecodeCount": 42
+            },
+            "createImageBitmap": {
+              "calls": 13,
+              "ok": 13,
+              "failed": 0,
+              "outputs": [
+                "128x96",
+                "128x96",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "256x192",
+                "128x96",
+                "128x96",
+                "128x96"
+              ],
+              "inputSizes": [
+                3277,
+                3932,
+                7727,
+                9356,
+                9620,
+                10079,
+                10190,
+                9363,
+                10026,
+                9094,
+                4129,
+                4173,
+                4262
+              ]
+            },
+            "domImgCount": 9,
+            "domBlobImgCount": 8,
+            "jsHeapUsedBytes": 30152908,
+            "domNodes": 4819,
+            "backendRssBytes": 148406272,
+            "cancelledRequests": 8,
+            "sseReconnects": 0,
+            "failedRequests": 0,
+            "previewEndpointUnsupported": 0,
+            "abortedBreakdown": {
+              "total": 8,
+              "sseTeardownAborts": 1,
+              "attachmentAborts": 7,
+              "otherAborts": 0,
+              "attachmentAbortKinds": [
+                "verify"
+              ],
+              "attachmentAbortErrors": [
+                "net::ERR_ABORTED"
+              ]
+            },
+            "previewDownloadUniqueness": {
+              "preview200Reads": 26,
+              "uniqueContentTierPairs": 22,
+              "duplicateReads": 4,
+              "duplicates": [
+                {
+                  "path": "/api/attachments/att_8465a9e4403f/image-preview",
+                  "tier": "256",
+                  "count": 2
+                },
+                {
+                  "path": "/api/attachments/att_be5c4210bc03/image-preview",
+                  "tier": "256",
+                  "count": 2
+                },
+                {
+                  "path": "/api/attachments/att_427fc07e4641/image-preview",
+                  "tier": "128",
+                  "count": 2
+                },
+                {
+                  "path": "/api/attachments/att_ab119e437fea/image-preview",
+                  "tier": "128",
+                  "count": 2
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "limitations": [
+    "No per-sample system CPU / available-memory load samples exist in raw.json: the planned CPU>70% / available<4GiB invalidation rule was NOT instrumented in the formal run. valid=true covers functional checks only (images ready, failedRequests=0, boardWrites=0).",
+    "T hook window ends at ready+0.2s; previewGenerationCount/generationDurationMsTotal/sourceReadBytes/digestReadBytes in formal rows are in-window observations, not full background-generation cost. Use backgroundGeneration (separate run) for full cost.",
+    "peakConcurrentGenerations in performance-summary.json maps to peakConcurrentGenerationsFromProcess (process-lifetime generatePeak from hook, 1 for T); the in-window sampler peak is not populated (peaksInWindow sampleCount=0).",
+    "B has no hook; B digest/source/generation fields are null (not zero).",
+    "B-T round 2 hook is missing (available=false); hook-derived medians for scenario B are over 2 of 3 formal samples.",
+    "E T round 1 has one verify response (1,017B) counted in sample total but outside the per-step windows (total verify 12 vs step sum 11); sample total is authoritative.",
+    "E warm-up is asymmetric: T warms 512/256/128 previews via real HTTP outside timing; B has no preview endpoint/cache and no warm-up.",
+    "Browser decode counts include one non-card page image (640x478 http) and are event counts, not pixels/bytes; use decodesMaxDimGt1024/decodesMaxDimLe1024, cover naturalWidth/Height and createImageBitmap outputs for decode-size evidence.",
+    "Memory snapshots (JS heap, DOM nodes, backend process-tree RSS) exist in raw.json per sample but were not carried into the compact performance JSONs; RSS is process-tree sum, not exclusive app memory.",
+    "Screenshots: 8 PNGs (B/T x normal, lite-zoomout, restored, detail-long); detail-long click did not open detail (detailInfo null; image visually identical to normal). No dedicated transparent/EXIF/long-portrait/text-lines/detail-original screenshots.",
+    "D/F/G/H real-browser performance scenarios were not collected; only A-empty/A-ready/B/C/E (40 samples)."
+  ]
+}

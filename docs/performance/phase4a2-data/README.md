@@ -1,194 +1,214 @@
-# Phase 4A2 按需多清晰度图片预览 — 测量方案、B/T 实测与资源证据（冻结草案 v1）
+# Phase 4A2 按需多清晰度图片预览 — 测量方案、B/T 实测与资源证据（最终版）
 
-本目录是 QIO 0.3.8 Phase 4A2 的 B/T 真实浏览器实测、截图与生命周期证据。
-主报告见 [phase4a2.md](../phase4a2.md)（Lead 撰写），独立复核见 [independent-review.md](independent-review.md)（Agent F 撰写）。
-本文件先冻结测量方案，再在正式采集后补入结果、逐样本数据、限制与复跑命令。
+本目录是 QIO 0.3.8 Phase 4A2 的 B/T 真实浏览器实测、截图与生命周期证据。主报告见 [phase4a2.md](../phase4a2.md)（Lead 撰写），独立复核见 [independent-review.md](independent-review.md)（Agent F 撰写）。本文件先冻结测量方案，再记录正式实采结果、口径、限制与复跑命令；最终版由 Agent E 在 Lead 实采后核对补全（2026-12-20）。
 
-## 1. 结论摘要（待正式采集后填写）
+## 1. 结论摘要（实采后）
 
-- 状态：**方案与探针编写阶段**；尚未构建 T 前端 dist，尚未运行正式样本。本文件中的“待填”项在 T 冻结并实采后更新。
+- **实采范围**：`A-empty`、`A-ready`、`B`、`C`、`E` 五个场景；每版本每场景 1 预热 + 3 正式，共 **40 样本**（B/T 各 20），**40/40 valid=true**（功能有效性：图像就绪、`failedRequests=0`、`boardWrites=0`；见 §6 有效性口径）。全部正式样本 `failedRequests=0`、`boardWrites=0`、`metadataReads=0`、`sseReconnects=0`。
+- **硬性传输/读取/解码目标（达成）**：已有预览时 T 不读完整原图（A-ready/C/E `fullContentReads` 0 vs B 1/8/8）；图片总传输 A-ready 2,433,122→21,938 B（**−99.10%**）、C 19,413,301→205,017 B（**−98.94%**）、E 19,415,561→322,813 B（**−98.34%**），均超过 ≥70% 最低目标与 ≥85% 理想目标；E 两轮缩放 T 新增完整原图读取 **0**（≤12 且目标 0）；T 的 `decodesMaxDimGt1024`（解码最大边 >1024）在 A-ready/C/E 为 **0**，B 为 8/8/24；E 的 `createImageBitmap` 输出 B 全为 3200×2400，T 仅 128×96/256×192。
+- **体验时间目标（未达，如实记录）**：首次无预览打开 A-empty B→T 504.41→718.38 ms（**+42.42%**）、B 首次 1,030.47→1,444.85 ms（**+40.21%**），超过 ≤+10% 目标；已有预览就绪 A-ready 610.54→608.87 ms（**−0.27%**）、C 1,149.28→1,040.68 ms（**−9.45%**）、E 放大恢复 852.13→814.74 ms（**−4.39%**），均不足 ≥25% 降幅目标。E 缩小 Lite 就绪改善（out1 −35.67%、out2 −36.66%），zoomIn1 −27.62%。
+- **后台生成成本（独立补测）**：A-empty 首次 202 后生成 1 个 512 预览 172 ms，全部预览真实 HTTP 200 距点击 988.92 ms；B 首次空缓存 8 张不同高清生成 8 个 512 预览合计 1,235 ms（单张 141–172 ms）、自动合并 2 次、并发峰值 1、0 失败，全部 200 距点击 2,811.66 ms。首次显示走原图回退，不被后台生成阻塞；生成/源读取成本真实存在，见 §8。
+- **未达/未验证（不得宣称达成）**：① E 两轮缩放 T 存在同一附件同档位预览重复下载（每样本 24–25 次 200，仅 20–21 个唯一 `(path,tier)` 对，重复 3–4 次；生成未重复，服务端缓存命中）——硬性⑥“不得同一内容同一档位重复生成和下载”在 E 未完全满足；② D（平移返回）、F（连续快速缩放）、G（长图详情往返性能）、H（约 100 卡压力与资源释放）未做真实浏览器正式采集；③ 截图 04-detail-long 实际未打开详情（`detailInfo=null`，画面与 normal 相同），无独立透明/EXIF/长图竖图/文字细线/详情原图截图；④ 正式 raw 无系统 CPU/可用内存采样，计划中的 CPU>70%/可用<4GiB 无效规则未落地；⑤ B 无后端 hook；T 的 B 场景第 2 轮 hook 缺失；⑥ 真实浏览器未触发 LRU 淘汰；⑦ 未做 Tauri/PyInstaller 重打包、NSIS、60 分钟耐久、全量测试/CI、真实模型调用。
+- **环境更正**：正式 probe 与隔离后端实际运行在**系统 Python 3.12.10（Pillow 12.2.0、fastapi 0.136.3、uvicorn 0.48.0）**，因为 `phase4a2_probe.py` 向 `ProbeBackend` 传 `python=sys.executable`；A2 venv（Python 3.11.16、Pillow 13.0.0、fastapi 0.141.1、uvicorn 0.52.4）**未被正式 probe 使用**。见 `cache-lifecycle.json` 的 `observedRuntime`。
 
-## 2. 版本管理（B / T / H）
+## 2. 版本与构建身份
 
 - **B 基线**：`5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f`（A1 已验收生产，分支 `perf/qio-038-phase4a1`）。
-  - 前端 dist：复用 `D:\qio-dev\QIO_Phase4A2_Acceptance\build\dist-B-5996e4a4`（由 Lead 批准在独占窗口构建一次）。
-    实测 429 files / 20,155,181 B / 树哈希 `2fe7e10ee6e311ab82005854159bd25176ae5ee9245c7060416462433596a6fb`（算法见 §4）。**不重复构建**。
-  - 后端源码：`D:\qio-dev\worktrees\qio-p4a1-lead\backend\src`（HEAD 干净，恰为 `5996e4a4`），独立 uvicorn 进程、独立临时数据目录、独立端口。
-  - 注意：`QIO_Phase4A1_Acceptance\build\dist-B`（429 / 20,114,318 B / `015b13e3…`）对应 Phase 3B 基线 `6cf0415e`，不是 `5996e4a4`，**不用于本轮**。
-- **T 候选**：A2 最终生产提交（实施/修复定稿后由 Lead 冻结并给出哈希；其后仅测试/文档）。
-  - 前端 dist：冻结后由 Agent E 在独占窗口用共享 `D:\qio-dev\worktrees\qio-p4a2-lead\frontend\node_modules` 一次性 `npx vue-tsc --noEmit` + `npx vite build` 得到 `D:\qio-dev\QIO_Phase4A2_Acceptance\build\dist-T-<tsha>`；记录文件数/字节/树哈希；同版本不二次构建。
-  - 后端源码：`D:\qio-dev\worktrees\qio-p4a2-lead\backend\src`（冻结提交），用 A2 共享 venv（`backend\.venv\Scripts\python.exe`，3.11.16 + Pillow），独立临时数据目录/缓存/数据库/端口。
-- **H 最终文档提交**：README/JSON/截图定稿后的提交，记录于 `build-identity.json` 的 `finalDocsCommitH`；不含生产改动。
-- **B/T 严格匹配**：B 只用 B dist + B 5996e4a4 后端；T 只用 T dist + T 冻结后端。**禁止共用新版后端冒充 B**；两者各自独立数据目录与端口，不同时运行、不共享 SQLite/缓存。
-- **测量顺序资源纪律**：同一时间全局仅一个高资源任务（浏览器采集 / 生产构建 / 大批夹具生成 / 后端性能采集）。每次启动前检查本机 CPU/内存/进程并向 Lead 申请独占窗口；结束后停止自身进程。
+  - 前端 dist：`D:\qio-dev\QIO_Phase4A2_Acceptance\build\dist-B-5996e4a4`，实测 429 files / 20,155,181 B / 树哈希 `2fe7e10ee6e311ab82005854159bd25176ae5ee9245c7060416462433596a6fb`；不重复构建。
+  - 后端源码：`D:\qio-dev\worktrees\qio-p4a1-lead\backend\src`（5996e4a4），独立 uvicorn 进程、独立临时数据目录、独立端口。
+  - 注意：`QIO_Phase4A1_Acceptance\build\dist-B`（`015b13e3…`）对应 Phase 3B 基线 `6cf0415e`，不是 `5996e4a4`，不用于本轮。
+- **T 生产**：最后生产提交 `e70f0dc2`（后端）；前端组件生产最后提交 `179c1f49`（仅测试类型修正之前的生产 `b82e9f36`）；T dist 唯一构建自源码树 `f9bccfb4`。
+  - 前端 dist：`D:\qio-dev\QIO_Phase4A2_Acceptance\build\dist-T-f9bccfb4`，实测 429 files / 20,179,940 B / 树哈希 `28262d81b54d903e04c01f73c222a1e3455c977f7f884024cfdd8ad9053ab369`；`index.html` SHA256 `3BF03F2A0A84B46CBAE4812836964BE252664B5179EE6DB32DB2BDFDB5685F19`。
+  - 后端源码：`D:\qio-dev\worktrees\qio-p4a2-lead\backend\src`。
+  - 生产源码冻结核对：`git diff e70f0dc2..HEAD -- backend/src frontend/src frontend/index.html frontend/package.json` 仅测试文件（`frontend/src/**/__tests__/*`）；`2f33d3d3`/`3fe6b6e0`/`4f122004`/`5def1ea2`/`2dee0587` 及后续文档提交不改生产源码。
+- **H 最终文档提交**：本 README、`cache-lifecycle.json` 与脚本补全后的提交（见 `git log`）；不含生产改动。
+- **B/T 严格匹配**：B 只用 B dist + B 5996e4a4 后端；T 只用 T dist + T 生产后端；各自独立数据目录、缓存、端口，未共用新版后端冒充 B。
 
-## 3. 实验环境（待正式采集核对）
+## 3. 实验环境与观测机制（实际）
 
-- Windows x64；探针 Python：系统 `C:\Users\zxy\AppData\Local\Programs\Python\Python312\python.exe`（3.12，Pillow 12.2.0 / Playwright 1.60.0 / psutil 7.2.2 / numpy 2.4.5）。
-- 浏览器：本机 Microsoft Edge `159.0.4402.55`，Playwright `chromium.launch(executable_path=msedge.exe, headless=True)`，独立临时 profile。
-- 视口 1656×1026 CSS px、DPR 1（与 A1 可比；实测 `.board-viewport` 约 1600×900）。
+- Windows x64；探针 Python：系统 `C:\Users\zxy\AppData\Local\Programs\Python\Python312\python.exe`（3.12.10；Pillow 12.2.0 / Playwright 1.60.0 / psutil 7.2.2 / numpy 2.4.5）。隔离后端由 `ProbeBackend(..., python=sys.executable)` 启动，实际同为系统 Python 3.12.10（Pillow 12.2.0、fastapi 0.136.3、uvicorn 0.48.0）；`hook-stats/stats.T.json` 的 `python` 字段为 `3.12.10`。
+- 浏览器：Microsoft Edge `159.0.4402.55`，Playwright `chromium.launch(executable_path=msedge.exe, headless=True)`，独立临时 profile；视口 1656×1026 CSS px、DPR 1。
 - 隔离真实 uvicorn 后端 + 临时 SQLite + 真实上传接口写入的合成夹具；`QIO_DEV_INSECURE=1` 仅本机 harness 传输（与 A1 相同）；无真实模型、无外网。
-- 后端独立观察：在探针临时目录生成启动 wrapper（不写入仓库/生产代码），通过 `QIO_P4A2_HOOK_DIR` + `sitecustomize.py` 仅在隔离后端进程内运行时 monkeypatch 包装（不改生产文件、不持久化调试接口）：
-  - 包装 `agent.services.image_preview.generate_image_preview`（若实际导出名/位置不同按最终落盘对齐）：记录真实调用次数、开始/结束单调时间、源字节数、tier、结果输出字节数、异常、并发峰值；
-  - 包装 `agent.services.attachments.resolve_verified_image_snapshot`、`agent.services.file_identity.digest_open_file` 及底层 IO 打开：记录每次请求/verify/后台生成导致的内容读取调用、读取字节（源/digest）、完整捕获 vs 仅摘要、并发/峰值；
-  - 读取缓存/调度器 `stats()/snapshot()`（`image_preview_cache.ImagePreviewCache`、`image_preview_scheduler.ImagePreviewScheduler` 最终落盘类名/方法名以实际为准），再与浏览器网络事件交叉核对。
-  - 口径说明：`verify=1` 的 HTTP 响应很小，但后端若要确认内容版本仍须读取摘要（`digestReadBytes`），**不把 verify 当作零读盘**；Range 普通读取按 A1 R7 不摘要素材（实测单列）。
+- **后端 hook（仅 T）**：探针临时目录生成 `hook-inject/sitecustomize.py`（内容为 `phase4a2_instrument.HOOK_SITECUSTOMIZE_SRC`），经 `PYTHONPATH` + `QIO_P4A2_HOOK_DIR` + `QIO_P4A2_HOOK_ROLE=T` 仅在隔离 T 后端进程内运行时 monkeypatch：包装 `agent.services.image_preview.generate_image_preview`/`probe_image_source`、`AttachmentService.resolve_verified_image_snapshot`、`file_identity.digest_open_file` 与 `attachments` 模块引用、`image_preview_scheduler.build_image_preview_services`；0.1 s 采样写 `hook-stats/stats.T.json`。不改生产文件、不持久化调试接口。
+- **B 无后端 hook（有意不插桩）**：`phase4a2_probe.py` 对 B 传 `hook_dir=None`；B 为旧生产代码，无 A2 预览缓存/生成模块。因此 B 的 `previewGenerationCount`/`generationDurationMs*`/`peakConcurrentGenerations`/`sourceReadBytes`/`digestReadBytes`/`previewGenerationFailures`/`schedulerStatsDelta`/`cacheStatsDelta`/`cacheAfter` 在 `performance-B.json` 中为 **null = 未观测，不是 0**；B 的读取/传输/解码/时间证据全部来自真实浏览器网络与 observer。
+- **浏览器只读 observer**：`page.add_init_script` 注入 `OBSERVER_INIT_JS_TEMPLATE`（仅探针 harness）：包装 `URL.createObjectURL/revokeObjectURL`、`createImageBitmap`、`HTMLImageElement.prototype.decode`、img load/error、rAF；`window.__p42.snapshot()` 输出 `objectUrls`、`createImageBitmap`、`elementDecodes`、`decodedTotals`（`decodesMaxDimGt1024`/`decodesMaxDimLe1024`/`bitmapDecodes`/`imageDecodeCount`）。`elementDecodes` 含 1 张页面标志图（http 640×478），故 A/B/C 两版 `elementDecodes` 均约 9；**不能直接用 `imageDecodeCount` 总数比较解码量**，应看 `decodesMaxDimGt1024`、封面 `naturalWidth/Height`、`createImageBitmap.outputs` 与 `previewByTier`。
+- **网络观测**：Playwright `request/response/requestfailed` 仅记录 loopback 到该后端端口的真实 HTTP；`summarize_events` 分类 `content`（`/content` 非 verify 非 Range 200）、`rangeContent`、`verify`（`/content?verify=1`）、`imagePreview`（`/image-preview`）、`legacyPreview`、`metadata`、`attachmentOther`、`board`、`otherApi`。`totalImageTransferBytes` = 上述附件相关响应字节（含 202 JSON、verify JSON、404 等），不含静态资源与 `/api/events` SSE。
+- **系统负载采样未落地**：正式 raw 的样本键不含 `load`/`cpu`/`availableBytes`；`LoadSampler` 未被 `phase4a2_probe.py` 调用。计划中的“CPU>70% 或可用内存<4GiB 标记无效并补测”规则**未在本次正式采集中执行**；`valid=true` 仅代表功能有效性（图像就绪、`failedRequests=0`、`boardWrites=0`）。
 
-## 4. 构建身份与哈希
+## 4. 场景与实采范围
 
-- 树哈希算法：`sha256(concat(relpath + NUL + sha256(file) + newline))`，文件按相对路径排序（POSIX 分隔）。
-- 每个版本记录 dist 文件数/字节/树哈希、`index.html` 摘要、后端源码 `git rev-parse HEAD`（及工作树是否干净/差异摘要）、后端 venv Python/关键包版本、启动命令、数据目录布局。
-- 探针启动时校验静态服务器返回的 `index.html` 与 dist 目录字节一致，并在每个样本记录 `version`/`distTreeSha256`/`backendCommit`。
+夹具（`scripts/phase4a2_fixtures.py` 生成，高清夹具与缓存不入库，仅提交脚本与摘要）：8 张不同 3200×2400 JPEG（seed 4100+i、noise 9000+i，左上角各自独有索引色带，每张约 2.42–2.43 MB）、portrait 2000×3000 JPEG、long 1200×6000 JPEG、transparent 1800×1200 RGBA PNG、exif-rotate 1800×1200（EXIF Orientation=6，显示 1200×1800，四色块+黑箭头）、text-sheet 1600×1200 PNG、lines-thin 1600×1200 透明细线 PNG、small-400 400×300 PNG。真实上传走 `POST /api/attachments/upload`。
 
-## 5. 场景（任务十五 15.4 / A2 契约）
-
-夹具（`scripts/phase4a2_fixtures.py` 生成，高清夹具与缓存不入库，仅提交脚本与摘要）：8 张不同 3200×2400 JPEG（seed 4100+i、noise 9000+i，左上角各自独有索引色带）、portrait 2000×3000 JPEG、long 1200×6000 JPEG、transparent 1800×1200 RGBA PNG、exif-rotate 1800×1200（EXIF Orientation=6，显示 1200×1800，四色块+黑箭头）、text-sheet 1600×1200 文字/细线 PNG、lines-thin 1600×1200 透明细线 PNG、small-400 400×300 PNG（≤档 → 202 unavailable 回退原图）。真实上传走 `POST /api/attachments/upload`。
-
-| 场景 | 板面与卡尺寸 | 操作与计时 |
+| 场景 | 板面与操作 | 实采状态 |
 | --- | --- | --- |
-| **A-empty** 同图八卡·首次空派生缓存 | 8 张 260×195 同引用 `photo-01`（或由 4×2 布局）；无任何已生成预览 | 真实点击互动入口 → 8 卡就绪；首次预览 202 → 回退原图一次、后台生成 512。记录读取/传输/生成。 |
-| **A-ready** 同图八卡·已有 512 预览 | 同 A-empty；512 预览已预热 | 真实打开；8 卡全部显示预览；传输与就绪时间对比 B。 |
-| **B** 八张不同高清·首次空派生缓存 | 8 张不同 3200×2400，260×195，4×2 全部首屏可见 | 每样本前清空 T `cache/image-previews` 并重启 T 后端（内存索引清空）；确认 B 无派生缓存；真实打开 → 8 卡就绪（预览 202 回退原图 + 后台各自生成 512）。 |
-| **C** 八张不同高清·再次打开（新前端页面与池） | 同 B；所需 512 预览已预热（真实 GET `/image-preview?tier=512` 轮询 200，不计时） | 每次样本新文档 `about:blank→应用`（新 JS realm/新池）；真实打开；8 卡显示 512 预览，B 对应场景为 B 场景（无预览端点/无预览）再次打开作对照。 |
-| **D** 平移离开真实卸载再返回 | 8 张不同 260×195（两行）+ 下方文字填充卡使板面可滚动平移 | 真实指针上拖约 700 CSS px 使第一行 4 卡卸载；等待；再真实下拖返回；记录返回新增完整原图读取/verify/预览读取与就绪时间。 |
-| **E** 两轮缩放 100%→约 29%→100% | 8 张不同 260×195 + 文字填充；512/128 预览已预热 | 真实滚轮缩小到 ≈0.29（Lite 轻量层用 128 档解码绘制）→ 放大回 1.0 → 再缩 → 再放；记录各阶段图片传输、浏览器解码（createImageBitmap/Image）计数与就绪。 |
-| **F** 连续快速缩放临界往返 | 8 张不同 260×195 + 文字填充；512/256 预览已预热 | 真实滚轮/连续快速往返跨过缩放稳定与档位临界（如 1.0↔约 0.72/0.55/0.42/0.29，间隔 <200ms 与恰过 200ms 的组合），观察请求合并/取消/迟到结果不覆盖、无空白闪烁；记录传输与取消并在稳定后采样。 |
-| **G** 1200×6000 长图正常封面与完整详情（+竖图/透明/EXIF/文字/线条/小图夹具） | 长图卡约 140×700（极端比例、未自动详情）显示兜底眼睛；竖图 120×180；透明/EXIF/文字/线条/小图固定卡 | 真实点击长图眼睛打开详情 → 详情原图 1200×6000 全分辨率；关闭/重开/恢复；分别核对透明 PNG alpha 背景、EXIF 方向转正、长图/竖图比例、小图 unavailable 回退原图、文字/线条清晰度；记录各步图片接口与解码尺寸。 |
-| **H** 约 100 张混合卡压力与资源释放 | 约 100 卡：16 图片卡（8 附件×2 引用）+ 长/竖/透明/EXIF/文字/线条/小图 + 约 80 文字/Markdown/代码卡 | 单次较重；真实打开、平移、滚轮缩放、详情、删除一张重复引用卡后另一引用仍显示；记录 decoder/URL/lease/池统计/后端 RSS/生成峰值/缓存淘汰（若夹具低于预算则如实记录“未触发”）。 |
+| **A-empty** 同图八卡·首次空派生缓存 | 8 张 260×195 同引用 `img01`（4×2 全可见）；T 每样本前清空 `cache/image-previews` 并同端口重启后端；真实点击互动入口 → 8 卡就绪；首次预览 202 → 回退原图一次、后台生成 512。 | 已采（B/T 各 1 预热 + 3 正式） |
+| **A-ready** 同图八卡·已有 512 预览 | 同 A-empty；T 正式前用真实 HTTP `GET /image-preview?tier=512` 预热至 200（不计时）；B 无预览端点/缓存。 | 已采（各 4） |
+| **B** 八张不同高清·首次空派生缓存 | 8 张不同 3200×2400 各 260×195（4×2）；T 每样本前清空派生缓存并重启后端；首次 8 张预览均 202 pending → 回退原图；后台生成 8 个 512。 | 已采（各 4） |
+| **C** 八张不同高清·已有 512 预览（重开新页面） | 同 B 布局；T 正式前预热 8 张 512；每样本新文档 `about:blank→应用 URL`。 | 已采（各 4） |
+| **E** 两轮缩放 100%→约 29%→100% | 8 张不同 260×195 + 12 张文字填充卡；T 预热 512/256/128 三档 ×8；真实 `mouse.wheel` 两轮缩小到 Lite 再放大恢复；记录每阶段就绪、网络、解码、verify。 | 已采（各 4） |
+| **D** 平移离开再返回 | 真实拖拽使首行卡卸载再返回；目标额外完整原图读取=0。 | **未采**（时间/资源不足） |
+| **F** 连续快速缩放临界往返 | 快速 wheel 跨档位、无闪烁/帧时间。 | **未采** |
+| **G** 长图/竖图/透明/EXIF/文字/细线/详情原图 | 真实点击兜底眼睛打开长图详情并关闭。 | **未采**（仅截图脚本含特殊夹具，详情点击未成功，见 §10） |
+| **H** 约 100 卡压力与资源释放 | 混合 100+ 卡、平移/缩放/详情/删除引用/卸载。 | **未采** |
 
-## 6. 阈值（按 Lead 冻结重述的任务十六原文要点，不得倒推）
+## 5. 冻结阈值（原文要点，不得倒推）
 
-### 6.1 A 硬性目标
+**A 硬性**：①已有合适预览的普通卡片不得默认读取全部高清原图；②同图八卡同档只产生一次有效图片内容读取，预览未命中时完整原图读取最多一次；③已有有效预览的八张高清普通显示，图片实际传输总量相比 B 至少降 70%（理想 ≥85%）；④同 A1 夹具/预算内平移返回额外完整原图读取=0；⑤两轮缩放往返不破坏 A1 累计完整读取≤12，已有足够预览标准缩放场景目标 0 次新增完整原图读取；⑥不得同一内容同一档位重复生成和下载；⑦缓存/租约/任务/连接生命周期正确；⑧不得新业务数据写入或视觉回归。
 
-1. 已有合适预览的普通卡片**不得默认读取全部高清原图**。
-2. 同图八卡同档只产生**一次**有效图片内容读取；预览未命中时完整原图读取**最多一次**。
-3. 已有有效预览的八张高清普通显示，**图片实际传输总量**相比 B 至少降 **70%**（理想 **≥85%**）。
-4. 同 A1 夹具/预算内平移返回额外完整原图读取 = **0**。
-5. 两轮缩放往返不破坏 A1 累计完整读取 **≤12** 目标；已有足够预览的标准缩放场景目标 **0 次新增完整原图读取**。
-6. **不得同一内容同一档位重复生成和下载**。
-7. 缓存/租约/任务/连接生命周期正确。
-8. 不得新业务数据写入或视觉回归。
+**B 体验**：①已有预览时八图全部就绪时间目标相比 B 降≥25%；②首次无预览打开全部图片就绪时间中位数原则上不比 B 增加>10%；③连续缩放流畅度无可重复明显退化；④后台生成不明显影响输入延迟/主线程阻塞/持续高资源；⑤浏览器/后端总内存可解释降低且检查生成峰值；⑥确实减少前端完整高清位图解码数量，不只减 HTTP 字节。
 
-### 6.2 B 体验目标
+## 6. 样本、有效性与口径
 
-1. 已有预览时八图全部就绪时间目标相比 B 降 **≥25%**。
-2. 首次无预览打开全部图片就绪时间中位数原则上不比 B 增加 **>10%**。
-3. 连续缩放流畅度无可重复明显退化。
-4. 后台生成不明显影响输入延迟/主线程阻塞/持续高资源。
-5. 浏览器/后端总内存可解释降低且检查生成峰值。
-6. 确实减少前端完整高清位图解码数量，不只减 HTTP 字节。
+- **样本规则**：每场景每版本 1 预热 + 3 正式；顺序 `B warm → T warm → B1 → T1 → T2 → B2 → B3 → T3`；预热不计中位数。每样本新文档 `about:blank→应用 URL`；板面状态经真实 `PUT /api/interactive/boards/{id}/state` 重置（topic-bound `tb_…` 板）；正式样本内 `boardWrites=0`。
+- **首次生成场景（A-empty、B）**：T 每样本前 `about:blank` → 清空 `data_dir/cache/image-previews` → 同端口重启 T 后端（清内存索引/调度器）→ 重新导航；B 无派生缓存。**A-ready/C/E**：T 正式前用真实 HTTP 预热所需档位（A-ready 512；C 512；E 512/256/128）至 200，不计时；B 无预览端点/缓存，无预热。
+- **valid 口径**：`valid=true` 由探针功能检查决定（8 张预期封面就绪、`failedRequests=0`、`boardWrites=0`）；**未包含**系统 CPU/可用内存阈值（未采样）。40/40 valid 仅代表功能有效。
+- **`failedRequests` / `cancelledRequests` / `sseReconnects`**：`failedRequests` 统计非中止的失败请求及附件/板面 API 的 ≥400 响应（B 的 `/image-preview` 404 单列 `previewEndpointUnsupported`，不计失败；本 run B 前端未请求该端点）。`cancelledRequests` 统计 `requestfailed` 且 `aborted` 的请求：raw `abortedDetails` 显示全部为 ①`/api/events` SSE 在旧文档被 `about:blank` 替换时的 `net::ERR_ABORTED`（32 次，每样本 0 或 1 次）与 ②E 缩放切档时被中止的 `/content?verify=1`（35 次）；**不是**图片读取失败。`sseReconnects` 单列非中止的 `/api/events` 失败（本 run 全部 0），不计入 `failedRequests`。该分类合理：SSE 是长连接事件流，其页面卸载中止/自动重连不属于图片/内容 API 失败；但 `sseReconnects=0` 不能读作“没有 SSE 中止”，实际 SSE 中止在 `cancelledRequests` 中，且 `failedRequests=0` 仅覆盖图片/内容/板面 API 域。`failedDetails` 全部为空。
+- **T hook 窗口口径**：正式样本的 hook 是样本窗内观察（窗口截至图像就绪 + 0.2 s）；后台生成在首屏就绪后继续，因此 `previewGenerationCount`/`generationDurationMsTotal`/`sourceReadBytes`/`digestReadBytes` 是**窗内部分观察**，不是完整生成成本。完整成本见 `background-generation-cost.json`（§8）。A-empty T 正式窗内生成 r1=1（156 ms）、r2/r3=0（已 started=1 但未完成）；B T 正式窗内 r1=3（516 ms）、r3=5（890 ms）、r2 hook 缺失；A-ready/C/E T 窗内生成 0（预热已完成）。
+- **B-T r2 hook 缺失**：`B` 场景 T 第 2 轮（orderIndex 5）的 `steps.initial.hook = {"available": false, "note": "no hook stats (backend not instrumented or not yet written)"}`；该样本网络/时间/解码数据完整且 valid=true，但 hook 派生字段为 null。因此 `performance-T.json` 中 B 场景的 hook 派生中位数（`previewGenerationCount` 4.0、`generationDurationMsTotal` 703.0、`sourceReadBytes` 38,826,602、`digestReadBytes` 48,525,821、`peakConcurrentGenerations` 1.0、`previewGenerationFailures` 0.0）实际只基于 r1/r3 **2 个观测**（不是 3 个）；`n.formalValid=3` 是样本有效性计数，不是每个 hook 指标的有效 n。`cache-lifecycle.json` 的 `hookCoverage` 记录 T 正式 15 样本中 14 个 hook 可用、缺失 1 个。
+- **`peakConcurrentGenerations` 字段**：`performance-summary.json` 中该值映射自 `peakConcurrentGenerationsFromProcess`（hook 进程级 `generatePeak`，T 为 1；B 为 null）。`hook_delta` 的窗内采样峰值未填充（`peaksInWindow.sampleCount=0`，因 hook 采样器只保留进程级 peaks 与最新 live，未保存逐样本序列）；窗内并发以 `schedulerStatsDelta`/`generationEvents` 与 gen-cost 的 `generatePeak=1` 为证。不要把该字段读作“窗内生成峰值”。
+- **`sourceReadBytes` / `digestReadBytes`**：`digestReadBytes` = hook 观察到的成功 `digest_open_file` 字节总和（含 `capture_bytes=True` 的完整捕获与 `verify=True` 的仅摘要读取）；`sourceReadBytes` = 其中 `capture_bytes=True` 的完整源捕获字节。`verify=1` 的 HTTP 响应很小，但后端仍真实读盘做摘要，**不把 verify 当零读盘**。E T 的 `verifyReads`（浏览器 `/content?verify=1` 200 数）与 `digestCalls`（hook 摘要调用数，含 `/image-preview` 命中路径的 verify）不同：E T r1 网络 verify 12 次，hook digestCalls 42 次（40–50），digestReadBytes 中位 101,888,389 B（约 97.2 MiB；范围 97,061,762–121,302,788 B）。
+- **E 预热不对称**：T 预热 512/256/128 三档 ×8（真实 HTTP，不计时）；B 无预览端点/缓存、无预热。E T 正式样本 `previewGenerationCount=0`、`sourceReadBytes=0`、`generationDurationMsTotal=0` 是预热后的预期结果，不代表首次生成零成本。
+- **E T r1 verify 边界**：r1 总 `verifyReads=12`，但分阶段窗口合计 11；1 个 verify 响应（1,017 B）落在阶段窗口外、计入样本总传输。样本总 `network` 为权威值。
+- **B 无 hook 观察说明**：B 的 `previewGenerationCount` 等为 null（未观测，不是 0）；B 的 `digestReadBytes`/`sourceReadBytes` 未观测；B 的 `verifyReads`（E 为 20）是旧 A1 路径真实 `/content?verify=1` 请求。B 的完整原图读取/传输/解码/时间由浏览器真实事件与 observer 给出。
 
-> 说明：以上仅复述 Lead 提供的冻结要点；探针与汇总只如实记录观测值与是否满足，不调整阈值。
+## 7. 实测结果（正式 n=3 中位数；逐样本原值见 `performance-B.json` / `performance-T.json`）
 
-## 7. 样本与有效性规则
+| 场景 | 指标 | B 中位 | T 中位 | 变化 / 目标 |
+| --- | --- | ---: | ---: | --- |
+| A-empty | openToReadyMs | 504.41 | 718.38 | **+42.42%**（首次目标 ≤+10% **未达**） |
+| A-empty | 完整原图读取/字节 | 1 / 2,433,122 | 1 / 2,433,122 | 0%（首次合法回退原图一次；T 另有 1 个 202 pending） |
+| A-empty | 预览 200 / 202 pending | 0 / 0 | 0 / 1 | 后台生成 1（见 §8） |
+| A-empty | 图片总传输字节 | 2,433,122 | 2,433,153 | +31 B（+0.001%，202 JSON） |
+| A-ready | openToReadyMs | 610.54 | 608.87 | −0.27%（目标 ≥−25% **未达**） |
+| A-ready | 完整原图读取/字节 | 1 / 2,433,122 | 0 / 0 | −100%（硬性①达成） |
+| A-ready | 预览 200 读取/字节 | 0 / 0 | 1 / 21,938 | 8 卡共享同一 512 预览一次（硬性②达成） |
+| A-ready | 图片总传输字节 | 2,433,122 | 21,938 | **−99.10%**（≥70%/≥85% 达成） |
+| A-ready | 摘要读取 digestReadBytes（T hook） | —（B 未插桩） | 2,433,122 | 命中前 verify 一次真实摘要；非零读盘 |
+| B 首次空缓存 | openToReadyMs | 1,030.47 | 1,444.85 | **+40.21%**（首次目标 ≤+10% **未达**） |
+| B 首次空缓存 | 完整原图读取/字节 | 8 / 19,413,301 | 8 / 19,413,301 | 0%（首屏 8 张预览均 202 pending 后回退原图） |
+| B 首次空缓存 | 预览 200 / 202 pending | 0 / 0 | 0 / 8 | 8 张不同图各 1 个 pending |
+| B 首次空缓存 | 图片总传输字节 | 19,413,301 | 19,413,549 | +248 B（+0.001%） |
+| C 已有预览 | openToReadyMs | 1,149.28 | 1,040.68 | −9.45%（目标 ≥−25% **未达**） |
+| C 已有预览 | 完整原图读取/字节 | 8 / 19,413,301 | 0 / 0 | −100%（硬性①达成） |
+| C 已有预览 | 预览 200 读取/字节 | 0 / 0 | 8 / 205,017 | 8 张不同图各 1 次 512；总传输 **−98.94%**（硬性③达成，≥85% 理想达成） |
+| C 已有预览 | 摘要读取 digestReadBytes（T hook） | — | 19,413,301 | 8 次命中前 verify 摘要（8×2.43 MB） |
+| E 两轮缩放 | openToReadyMs | 1,256.17 | 1,021.00 | −18.72%（目标 ≥−25% **未达**） |
+| E 两轮缩放 | 完整原图读取/字节 | 8 / 19,413,301 | 0 / 0 | −100%（新增 0、累计 0 ≤12；硬性⑤达成） |
+| E 两轮缩放 | 预览 200 读取/字节 | 0 / 0 | 24 / 321,457 | 总传输 19,415,561→322,813（**−98.34%**；硬性③达成） |
+| E 两轮缩放 | verify 读取 | 20 | 12 | −40%（B 为 A1 原图校验；T 为 `/content?verify=1`） |
+| E 两轮缩放 | 缩小 Lite 就绪 out1 / out2 | 381.62 / 342.03 ms | 245.50 / 216.63 ms | −35.67% / −36.66%（改善） |
+| E 两轮缩放 | 放大恢复 zoomIn1 / zoomIn2（zoomReturn） | 992.91 / 852.13 ms | 718.66 / 814.74 ms | −27.62% / −4.39%（zoomReturn 不足 ≥25%，无显著退化） |
+| E 两轮缩放 | 原图解码（p42 分类） | elementDecodes 25/25/25，其中 >1024 为 24/24/24；bitmapDecodes 12/12/14，输出全为 3200×2400 | elementDecodes 29/29/27，其中 >1024 为 **0/0/0**；bitmapDecodes 11/11/10，输出仅 128×96、256×192 | 高清位图解码显著减少（硬性⑥达成；口径见 §9） |
 
-- **主场景 A-empty、A-ready、B、C**：每版本 1 预热 + 3 正式；顺序 `B warm → T warm → B1 → T1 → T2 → B2 → B3 → T3`（交替，防止漂移/顺序偏置；A1 同序列）。
-- **定向场景 D、E、F、G**：每版本各至少 1 次（T 与 B 均测；按资源窗口可追加）；**H** 单次（较重，按窗口运行）。
-- **首次生成场景（A-empty、B）**：T 每个样本（含预热）前清空 T `backend-data/cache/image-previews/`（实测确认空）并重启 T 后端进程清内存索引与调度器；确认 B 数据目录不存在派生预览目录/文件（B 后端无该功能，每样本前同样断言）。样本起始缓存初态记入样本与汇总（`cacheInitial`）。
-- **已有预览场景（A-ready、C、D、E、F、G、H）**：正式计时前用真实 HTTP `GET /api/attachments/{id}/image-preview?tier=<T>` 重复轮询直到 200 并核对 `previewWidth/Height`，使该场景所需档位在浏览器侧“未测量时间”内完成且缓存命中；记录哪些附件/档位已预热（`previewWarmState`）。B 对同一请求返回 404（无该端点），不计为失败，也不影响 B 原图读取；B 等待同一夹具的上传/准备完成以对齐初态。该预热不计时，不混入样本。
-- **每样本记录**：orderIndex、scenario、version、warmup/round、起止时间、有效性与原因、原始计时、原始网络事件汇总、逐请求明细（可紧凑）、解码计数、后端观察、内存/进程快照、缓存初态/结束态、板面状态摘要。
-- **统计**：逐样本原始值 + 中位数（n=正式有效样本数）+ 变化百分比 `(T-B)/B*100%`；不包装显著性（不做显著性宣称）。
-- **无效与补测**：样本期间系统 CPU >70%、可用内存 <4 GiB 或出现 20% 级别异常抖动（如采样发现资源争用/其它高负载任务/后台进程介入），标记为无效并整样本补测；预热不计入中位数；每样本保存原始值，不删除无效记录（在汇总中列明原因）。
-- **页面/池重置**：每个样本 `about:blank → 应用 URL /#/ ` 新文档（新 JS realm，模块级资源池清空），样本内不刷新不重启浏览器/上下文；后端板面状态用 PUT 重置（不计时）。首次生成场景额外重启 T 后端。
+补充：
+- **A-ready/C/E 的 T 预览命中**：A-ready 1 次 200（512×384，21,938 B）由 8 卡共享；C 8 次 200（8×512，205,017 B）；E 24–25 次 200（512:8、256:10、128:6–7；r1 24 次/321,457 B、r2 25 次/325,630 B、r3 24 次/321,127 B）。
+- **E T 重复下载（硬性⑥未完全达成）**：E T 正式样本 `previewReads` 24/25/24，但唯一 `(path,tier)` 对仅 21/21/20，重复 3/4/4 次（如 r1：`att_…e4403f` 256 两次、`att_…10bc03` 256 两次、`att_…7e4641` 128 两次）。同一附件同档位预览被重复下载；服务端未重复生成（E 窗内生成 0，缓存命中），但“不得重复下载”未满足。A-ready（1 次/1 唯一）、C（8 次/8 唯一）、B（8 个 pending 唯一）无重复。详见 `cache-lifecycle.json` 的 `previewDownloadUniqueness`。
+- **B 首次空缓存**：T 首屏 8 张预览均 202 pending 后回退原图，故首屏仍解码 8 张 3200×2400（与 B 相同），后台生成完成后才缓存预览；首次打开时间变慢（+40.21%）。
+- **E B 的 verify/取消**：B E `verifyReads` 21/20/20（中位 20），`cancelledRequests` 3/3/1（1 个 SSE 中止 + 2/2/0 个 verify 中止）；T E `verifyReads` 12/17/9（中位 12），`cancelledRequests` 8/9/8（1 个 SSE 中止 + 7/8/7 个 verify 中止）。中止不计入 `failedRequests`。
 
-## 8. 指标与观测口径
+## 8. 后台生成成本（`background-generation-cost.json`，样本外独立实测 T）
 
-浏览器侧（Playwright 网络事件，独立于应用计数器，统计后端端口的全部 `/api/attachments/...` 与板面接口）：
-- `fullContentReads` / `fullContentBytes`：`GET /api/attachments/{id}/content`（无 `verify`、无 Range 响应 200）次数与字节。
-- `rangeContentReads` / `rangeContentBytes`：带 Range 头或 206 响应（单列）。
-- `verifyReads` / `verifyBytes`：`GET .../content?verify=1`（任意状态；另记 statuses/unchanged）。
-- `previewReads` / `previewBytes` / `previewPending`：`GET .../image-preview?tier=T`，200 次数/真实响应字节（含每个 202 pending/deferred/unavailable 计数；分别按档位/202 状态细分）。
-- `legacyPreviewReads` / `legacyPreviewBytes`：旧 `/preview` JSON 接口（与 A2 新 `/image-preview` 分开）。
-- `metadataReads`：`GET /api/attachments/{id}`（单数，不含预览）；`otherImageReads`：其他附件/图片相关路径。
-- `totalImageTransferBytes`：上述所有图片相关响应（content 完整/Range/verify + image-preview 200/202 + /preview + metadata）实际字节之和；流式响应以实际读取的 body 长度计（或 Content-Length）。
-- `previewGenerationCount`：浏览器收到的 `image-preview?tier=T` **200 不同 (attachmentId,tier) 唯一命中**（以及后端观察的真实生成次数）；生成耗时/源读取/摘要读取由后端 hook 独立给出（见 §3）。
-- `cancelledRequests`：`requestfailed` 且为 abort/cancel 类；`failedRequests`：其他失败或 ≥400（B 对 `/image-preview` 的 404 单独归类为 `previewEndpointUnsupported`，不计失败；探针传输 `QIO_DEV_INSECURE=1`）。
-- `boardWrites`：板面状态 PUT/PATCH 等写入次数；样本前后业务摘要对比 `noExtraBoardWrite` / `sameBusinessStateAsReset`。
-- **浏览器解码**：页面加载前注入只读 observer（Playwright `add_init_script`，不改生产文件）：包装 `window.createImageBitmap`（记录入参 Blob/尺寸/返回 bitmap 的 width×height、耗时、成功/失败；用于封面与 Lite 缩略图解码）、`HTMLImageElement.prototype.decode` 与 `new Image()`/`img.onload` 路径、`URL.createObjectURL/revokeObjectURL`（按 Blob 类型/大小分类、活跃数、按组件/调用栈要点归类为原始负载/预览/其他）、`ImageBitmap.prototype.close`；DOM 查询 `img[data-im="card-cover-img"]`/`img[data-im="card-image-detail-img"]` 的 `naturalWidth/naturalHeight`、`src` blob 数、`dataset`；结合卡片 `meta.display`、卡尺寸、详情自然尺寸、像素/颜色/alpha/方向采样确认封面实际使用的是 512×384 等预览而非 3200×2400 原图；Lite 画布按卡区域采样图像颜色证据。
-- **资源与生命周期**：`URL.createObjectURL/revokeObjectURL` 计数与未释放数、DOM img/ObjectURL 数、CDP `Runtime.getHeapUsage` / `Memory.getDOMCounters` / `Performance.getMetrics`、浏览器进程树 RSS 与后端进程树 RSS（psutil 求和，注明非独占）、池/调度器/缓存 stats（后端 hook/诊断；前端不暴露生产全局统计时，以网络事件+DOM+decoder observer+blob/URL 计数间接推导，并用单元测试覆盖内部淘汰等）。
-- **无空白/闪烁/低清迟到覆盖**：样本关键阶段用 `requestAnimationFrame` 连续采样可见图片卡的 `<img>` 状态（src/blob、naturalWidth/Height、是否已解码、当前渲染 src 与尺寸）、`img.complete`、可见像素/颜色摘要（canvas 采样或截图对比），记录是否出现空 src/自然尺寸 0/黑帧/回退原图后再覆盖；快速缩放 F 重点记录每次状态切换的时序与最终稳定态。
+独立脚本 `phase4a2_gen_cost.py`（同样运行于系统 Python 3.12.10 / Pillow 12.2.0）在清空 T 派生缓存并重启后端后，真实打开 A-empty/B 场景，首屏就绪后继续用真实 HTTP 轮询 `/image-preview?tier=512` 至全部 200，同时由 hook 记录完整生成/摘要/源读取成本：
 
-## 9. 截图
+| 场景 | 生成数 | 单张耗时 | 合计耗时 | 合并/失败/峰值 | 全部 200 距点击 | 距首屏就绪 | 源读取 | 摘要读取（digestCalls） | 缓存结果 |
+| --- | ---: | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
+| A-empty | 1 | 172 ms | 172 ms | merged 1 / 0 失败 / peak 1 | 988.92 ms（openToReady 667.04 ms） | +321.88 ms | 4,866,244 B | 9,732,488 B（4 次） | entries 1 / 21,938 B |
+| B | 8 | 141–172 ms（[156,141,141,156,172,157,156,156]） | 1,235 ms | merged 2 / 0 失败 / peak 1 | 2,811.66 ms（openToReady 1,743.96 ms） | +1,067.69 ms | 38,826,602 B | 92,205,543 B（38 次） | entries 8 / 205,017 B；hits 12 / misses 10 / stores 8 |
 
-`screenshots/` 至少 8 类（B/T 相同夹具/卡尺寸/缩放/视口，脱敏：仅合成夹具、无令牌/路径/个人数据）：普通高清卡（B 原图 vs T 预览）、缩小后 Lite、放大恢复、透明背景、EXIF 旋转、长图/竖图、详情完整原图、文字/细线条图；文件名含版本与阶段，并记录尺寸/哈希/说明于 `screenshot-manifest.json`（或环境 JSON）。不提交高清夹具、完整缓存、原始日志、token。
+- 该补测为独立单次运行，`openToReadyMs`（667.04 / 1,743.96）与正式 3 次中位（718.38 / 1,444.85）不同，不混用；生成耗时/源读取/摘要读取/合并/峰值来自完整生命周期 hook 窗口。
+- 正式样本窗内 hook 只观察到部分生成（A-empty r1 1 个 156 ms；B r1 3 个 516 ms、r3 5 个 890 ms；r2 hook 缺失），故正式 `performance-T.json` 的 `previewGenerationCount` 中位（A-empty 0、B 4.0）**不是**完整生成数；完整生成数见上表（A-empty 1、B 8）。
+- 首次无预览打开时，T 的显示路径是 202 合法回退原图（不被后台生成阻塞）；后台生成/源读取成本真实存在，不能写成“首次无预览没有后台生成/读源成本”。
 
-## 10. 产物清单
+## 9. 解码、资源与缓存生命周期（`cache-lifecycle.json`）
 
-| 文件 | 内容 |
-| --- | --- |
-| `scripts/phase4a2_fixtures.py` | 确定性合成夹具生成（只提交脚本/摘要） |
-| `scripts/phase4a2_probe.py` | 真实 Edge + 隔离真实 B/T 后端探针（A–H；网络/解码/进度/后端 hook/截图/资源） |
-| `scripts/phase4a2_summarize.py` | 从 raw.json 生成紧凑逐样本 JSON、中位数、汇总与环境/构建/生命周期 JSON |
-| `performance-B.json` / `performance-T.json` | 每版本逐样本原始指标/中位数/预热/H 与定向样本 |
-| `performance-summary.json` | B/T 中位数对照、变化百分比、目标对照、逐样本 |
-| `environment.json` | 机器/浏览器/视口/夹具/上传/样本顺序/口径/限制 |
-| `build-identity.json` | B/T 提交、dist 树哈希/文件数/字节、后端源码与 venv、H |
-| `cache-lifecycle.json` | 缓存初态/命中/淘汰/生成峰值/URL/Blob/租约占位与未触发项说明 |
-| `screenshots/` | 8 类关键截图 + 清单 |
+- **解码证据（真实浏览器 observer）**：
+  - A-ready/C：B `decodesMaxDimGt1024=8`（8 张 3200×2400 封面）+ 1 张页面标志图（640×478，≤1024）；T `decodesMaxDimGt1024=0`、`decodesMaxDimLe1024=9`（8 张 512×384 封面 + 标志图）。两版 `elementDecodes` 均 9、`imageDecodeCount` 均 9，但解码尺寸完全不同。
+  - A-empty/B：T 首屏回退原图，故 T 与 B 均 `decodesMaxDimGt1024=8`；这是首次无预览的合法回退，不是“已有预览仍解码原图”。
+  - E：B `elementDecodes` 25/25/25（其中 >1024 为 24/24/24），`createImageBitmap` 12/12/14 次、输出全为 3200×2400（输入为 2.4 MB 原图 Blob）；T `elementDecodes` 29/29/27（>1024 为 0/0/0，全部 ≤1024），`createImageBitmap` 11/11/10 次、输出仅 128×96 与 256×192（输入为 3–10 KB 预览 Blob）。T 的 `imageDecodeCount` 总数（40/40/37）与 B（37/37/39）相近，但高清位图解码从 B 的 24 个 3200×2400 + 12–14 个 3200×2400 bitmap 降为 0；**减少的是解码尺寸/高清位图数量，不是解码调用总数**。
+  - 截图对（13 图，含特殊夹具）：B normal `decodesMaxDimGt1024=28`、T normal `0`（`screenshot-manifest.json` 的 `info.p42Decode`）。
+- **ObjectURL/Blob 生命周期**：A-ready B 创建 8 个 blob URL（active 8、peakActive 8、activeBytes 19,464,976 B，8 个 ≥1 MB）；T 创建 8 个（active 8、activeBytes 175,504 B，8 个 <1 MB）。C B activeBytes 19,413,301 B vs T 205,017 B。A/B/C 样本结束时 `revoked=0`（页面仍显示 8 张封面，URL 仍被使用）；未观察到泄漏证据，但页面卸载后的 revoke 计数未记录（新文档替换后旧 realm 不可读）。
+- **缓存驻留（T hook `cacheAfter`）**：A-ready entries 1 / 21,938 B；C entries 8 / 205,017 B；E entries 24 / 312,234 B（512/256/128 ×8）；A-empty r1 entries 1 / 21,938 B（r2/r3 窗内 entries 0，生成在窗后完成）；B r1 entries 3 / 73,373 B、r3 entries 4 / 100,406 B（r2 hook 缺失）。均远低于 256 MiB 磁盘上限（`max_bytes=268,435,456`）。
+- **淘汰未触发**：真实浏览器夹具（8×2.43 MB 原图约 19.4 MB、预览 ≤0.31 MB）低于 64 MiB 池预算/128 条与 256 MiB 磁盘预算；`cacheStatsDelta.evictions` 观测全为 0，`evictionsTriggered=false`。LRU 淘汰/损坏/原子性由定向单元测试注入小预算覆盖，**不是**真实浏览器实测。
+- **内存快照（raw `memory`，已汇总到 `cache-lifecycle.json`）**：正式样本 JS heap used B 9.2–25.2 MB、T 12.2–39.2 MB；DOM 节点 B 892–3,409、T 938–4,998；后端进程树 RSS B 166.4–168.3 MB、T 139.6–179.0 MB（进程树求和，非独占；含共享/临时波动）。T 的 JS heap 反而更高、RSS 区间重叠，**不能宣称总内存显著降低**；可解释的结构性降低是封面/ Lite 解码位图尺寸（见上）。
+- **租约/池内部统计未暴露**：真实浏览器未读取前端池内部 `previewHits/previewCoalescedJoins/evictions/released` 等计数器（生产代码无调试接口）；生命周期证据来自网络、缓存 hook、ObjectURL/解码 observer 与定向单元测试。
 
-原始 `raw.json`、后端 SQLite、合成高清夹具、浏览器 profile、启动 wrapper 与运行日志保存在本机忽略目录 `D:\qio-dev\QIO_Phase4A2_Acceptance\probe-*`，不提交仓库。
+## 10. 截图（`screenshots/` + `screenshot-manifest.json`）
 
-## 11. 复跑命令（正式采集后按实际参数补全）
+- 共 8 张 PNG（B/T 各 4，1656×1026，DPR 1，合成夹具，无真实用户数据/令牌）：`B-01-normal.png`、`T-01-normal.png`、`B-02-lite-zoomout.png`、`T-02-lite-zoomout.png`、`B-03-restored.png`、`T-03-restored.png`、`B-04-detail-long.png`、`T-04-detail-long.png`。
+- 截图板面含 8 张普通高清 + portrait、long、transparent、exif、text、lines 特殊夹具（13 张图卡）。`01-normal`：B 封面 3200×2400、T 封面 512×384（`screenshot-manifest.json` 的 `info.sampleImgs`）；`02-lite-zoomout`：两版 Lite 均绘制 14 张图卡、DOM 图卡 0；`03-restored`：两版封面恢复完整（`restoredOk=true`）。
+- **重要更正**：`04-detail-long` 的 `detailInfo` 为 `null`（B/T 均如此），画面与 `01-normal` 相同——截图脚本未成功打开长图详情（未找到/未点中兜底眼睛按钮），**没有**详情原图截图。`screenshot-manifest.json` 的 `note` 中“detail-long clicks fallback eye”与事实不符。
+- **覆盖缺口**：无独立透明背景、EXIF 旋转、长图/竖图、文字/细线、详情完整原图的专项截图；这些夹具仅出现在 normal/lite/restored 整板截图中（透明/EXIF/文字/细线在整板可见，但无放大对照与像素级断言）。截图仅作定性视觉参考，未做像素 diff。
+
+## 11. 目标对照（A 硬性 / B 体验）
+
+| 目标 | 结果 | 判定 |
+| --- | --- | --- |
+| A① 已有预览普通卡不默认读全量原图 | A-ready/C/E T `fullContentReads=0` vs B 1/8/8 | **达成** |
+| A② 同图八卡同档一次有效读取；未命中完整原图≤1 | A-ready T 预览 200=1（8 卡共享）；A-empty T 完整原图=1、pending=1 | **达成** |
+| A③ 已有预览八图传输降 ≥70%（理想 ≥85%） | A-ready −99.10%；C −98.94%；E −98.34% | **达成**（含理想） |
+| A④ 平移返回额外完整原图读取=0 | D 未采 | **未验证** |
+| A⑤ 两轮缩放累计完整读取≤12、已有预览目标 0 | E T 0（B 8） | **达成** |
+| A⑥ 不得同一内容同档重复生成和下载 | 生成未重复（E 窗内 0；gen-cost 合并 2）；但 E T 同附件同档预览重复下载 3–4 次/样本（24–25 次 200，20–21 唯一对） | **未完全达成**（下载重复；A-ready/C/B 无重复） |
+| A⑦ 缓存/租约/任务/连接生命周期正确 | 缓存 entries/hits/misses/stores、URL 创建/活跃、无失败请求、无淘汰；池内部租约统计未暴露；真实浏览器未触发淘汰 | **部分验证**（单元测试覆盖；真实浏览器未全量验证） |
+| A⑧ 不写新业务数据、无视觉回归 | `boardWrites=0`、`metadataReads=0`；截图 normal/lite/restored 定性一致；无像素 diff；详情截图未打开 | **部分验证**（无业务写入有据；视觉仅定性） |
+| B① 已有预览八图就绪降 ≥25% | A-ready −0.27%；C −9.45%；E open −18.72%；E zoomReturn −4.39% | **未达** |
+| B② 首次无预览打开增幅 ≤+10% | A-empty +42.42%；B +40.21% | **未达** |
+| B③ 连续缩放流畅度无可重复明显退化 | E Lite 就绪 −35.67%/−36.66%、zoomIn1 −27.62%、zoomIn2 −4.39%；未采 rAF 帧时间/长任务 | **部分验证**（阶段就绪无退化；帧级流畅度未测） |
+| B④ 后台生成不明显影响输入延迟/主线程/持续高资源 | gen-cost 峰值 1、合并 2、0 失败；未测输入延迟/主线程阻塞/持续 CPU | **部分验证** |
+| B⑤ 浏览器/后端总内存可解释降低并检查生成峰值 | 生成峰值 1；raw 内存快照 T heap 更高、RSS 区间重叠；无独占内存测量 | **未证实显著降低**（仅结构性解码尺寸降低） |
+| B⑥ 确实减少前端完整高清位图解码数量 | A-ready/C T `decodesMaxDimGt1024=0` vs B 8；E T 0 vs B 24（element）+ bitmap 输出 128×96/256×192 vs 3200×2400 | **达成** |
+
+## 12. 限制与未验证边界
+
+- **体验时间目标未达**：A-empty +42.42%、B 首次 +40.21%（超过 ≤+10%）；A-ready −0.27%、C −9.45%、E 放大恢复 −4.39%（不足 ≥25%）。传输/完整读取/高清解码硬性目标达成；体验时间目标不能宣称达成。
+- **真实浏览器性能未覆盖**：D/F/G/H 未做正式采集（时间/资源不足）；仅由定向/独立单元测试与截图对部分覆盖。G 的详情原图、透明/EXIF/长图竖图/文字线条无真实浏览器性能数据；截图 `04-detail-long` 未打开详情。
+- **A⑥ 重复下载**：E T 两轮缩放中同一附件同档位预览被重复下载（3–4 次/样本）；服务端未重复生成。该硬性目标在 E 未完全满足，需在最终结论中如实列出（不能宣称全部硬性目标达成）。
+- **系统负载未采样**：raw 无 CPU/可用内存样本；计划中的 CPU>70%/可用<4GiB 无效规则未执行；`valid=true` 仅功能有效。
+- **B 无 hook；T B 场景 r2 hook 缺失**：B 的 hook 派生字段为 null（未观测，不是 0）；T B 场景 hook 派生中位数基于 2/3 样本。`peakConcurrentGenerations` 为进程级 `generatePeak`（1），不是窗内峰值。
+- **hook 窗口**：正式样本 hook 截至 ready+0.2 s；后台生成继续到窗后，正式 `previewGenerationCount`/`generationDurationMsTotal`/`sourceReadBytes`/`digestReadBytes` 是窗内部分观察；完整成本见 `background-generation-cost.json`。
+- **E 预热不对称与 r1 verify 边界**：T 预热 512/256/128；B 无预热；E T r1 总 verify 12 而阶段合计 11（1 个 1,017 B 响应在阶段窗外）。
+- **解码口径**：`elementDecodes` 含 1 张页面标志图（640×478）；`imageDecodeCount` 总数两版相近，不能直接用总数比较；以 `decodesMaxDimGt1024`、封面 naturalWidth/Height、`createImageBitmap.outputs`、`previewByTier` 为证。
+- **内存**：raw 有 JS heap/DOM/后端进程树 RSS 快照，但未进入紧凑 performance JSON（已汇总到 `cache-lifecycle.json`）；RSS 为进程树求和、非独占；T heap 更高、RSS 区间重叠，不能宣称总内存显著降低。
+- **缓存淘汰未触发**：真实浏览器夹具低于预算；LRU 淘汰/损坏/原子性由定向单元测试注入小预算覆盖。池内部租约/命中统计未暴露。
+- **截图**：8 张仅覆盖 normal/lite/restored 三种状态（04-detail-long 未打开详情，与 normal 相同）；无独立透明/EXIF/长图竖图/文字细线/详情原图截图；无像素 diff。
+- **样本量**：每场景 3 个正式中位、Windows 共享桌面短时；不做统计学显著性结论；外部负载/热缓存可能影响绝对值，均保留逐样本原值。
+- **未做**：Windows Tauri Release 重打包/实机验收（未重建 sidecar/PyInstaller；Pillow 在 onefile 打包中的实际收集与运行未实测）、NSIS 安装包/安装升级、macOS/Linux、真实多用户/网络故障注入、60 分钟耐久、真实模型调用、全量测试/CI。
+- **环境**：正式 probe/后端实际用系统 Python 3.12.10 + Pillow 12.2.0（非 A2 venv 3.11.16 + Pillow 13.0.0）；若需验证 venv/Pillow 13 行为需用 venv 重跑（本轮未做）。
+- **summarize 已知字段缺口（未改数据，保持 F 复算一致）**：`phase4a2_summarize.py` 的 `sample_metrics` 对 E 读取 `s.get("p42")`，但 E 的 p42 在 `memory.p42`，故 `performance-B/T.json` 的 E 行缺 `elementDecodes`/`imageDecodeCount`/`decodesMaxDimGt1024` 等解码字段；`originalScaleDecoded`/`previewScaleDecoded` 为旧键名（observer 实际输出 `decodesMaxDimGt1024`/`decodesMaxDimLe1024`），恒为 null；`peakConcurrentGenerations` 映射自 `peakConcurrentGenerationsFromProcess`；`hookAvailable`/缺失样本、`cancelledRequests` 的 SSE/附件中止拆分、内存快照未进入紧凑行。为不破坏 F 已完成的 778 项/658 项复算，本轮**未重生成** `performance-B/T.json`/`performance-summary.json`/`environment.json`/`build-identity.json`；上述缺口由本 README 与新增 `cache-lifecycle.json` 补充说明。后续若重跑 summarize，建议修正 E p42 来源、改用新解码键名并标注 hook 覆盖 n。
+
+## 13. 产物清单
+
+- 本文件 `README.md`；主报告 `../phase4a2.md`；独立复核 `independent-review.md`（F）。
+- `performance-B.json`、`performance-T.json`（逐样本 formal/warmup 紧凑行 + rawSamples + medians + n；F 复算一致）、`performance-summary.json`（comparison/thresholds；F 复算一致）、`environment.json`、`build-identity.json`。
+- `background-generation-cost.json`（后台生成成本补测）、`cache-lifecycle.json`（缓存/URL/解码/内存/hook 覆盖/SSE 与取消拆分/重复下载；由 `scripts/phase4a2_cache_lifecycle.py` 从 raw + gen-cost 只读生成）、`screenshot-manifest.json`、`screenshots/`（8 PNG）。
+- 脚本：`scripts/phase4a2_fixtures.py`、`phase4a2_instrument.py`、`phase4a2_runtime.py`、`phase4a2_probe.py`、`phase4a2_summarize.py`、`phase4a2_gen_cost.py`、`phase4a2_screenshots.py`、`phase4a2_cache_lifecycle.py`、`phase4a2_independent_checks.py`（F）。
+- 本地忽略目录（不入库）：`D:\qio-dev\QIO_Phase4A2_Acceptance\probe-formal-2\`（raw.json、fixtures、backend-data、hook-stats、logs、warm-*.json）、`gen-cost-1\`、`shots-1\`。
+
+## 14. 复跑命令
 
 ```powershell
-# 1) 生成夹具（仅首次/换目录时；高资源任务，需独占窗口）
-& C:\Users\zxy\AppData\Local\Programs\Python\Python312\python.exe docs/performance/phase4a2-data/scripts/phase4a2_fixtures.py --out D:\qio-dev\QIO_Phase4A2_Acceptance\probe\fixtures
-# 2) 真实浏览器 B/T 探针（需先准备 dist-B / dist-T；高资源任务，独占窗口）
-& C:\Users\zxy\AppData\Local\Programs\Python\Python312\python.exe docs/performance/phase4a2-data/scripts/phase4a2_probe.py --out D:\qio-dev\QIO_Phase4A2_Acceptance\probe --mode formal --scenarios A-empty,A-ready,B,C,D,E,F,G,H ...
-# 3) 生成紧凑证据
-& C:\Users\zxy\AppData\Local\Programs\Python\Python312\python.exe docs/performance/phase4a2-data/scripts/phase4a2_summarize.py --raw D:\qio-dev\QIO_Phase4A2_Acceptance\probe\raw.json --out docs/performance/phase4a2-data ...
+$py = "C:\Users\zxy\AppData\Local\Programs\Python\Python312\python.exe"  # 正式 run 实际使用的系统 Python 3.12.10（Pillow 12.2.0）
+$data = "D:\qio-dev\worktrees\qio-p4a2-lead\docs\performance\phase4a2-data"
+$out  = "D:\qio-dev\QIO_Phase4A2_Acceptance\probe-formal-2"
+
+# 1) 正式 B/T 采集（A-empty/A-ready/B/C/E；每版本每场景 1 预热 + 3 正式；约 3 分钟）
+& $py "$data\scripts\phase4a2_probe.py" --formal --scenarios A-empty,A-ready,B,C,E --out $out
+# 2) 汇总（生成 performance-B/T.json、performance-summary.json、environment.json、build-identity.json）
+& $py "$data\scripts\phase4a2_summarize.py" --raw "$out\raw.json" --out $data --label formal-2
+# 3) 后台生成成本补测（独立单次；写 gen-cost-1\gen-cost.json，再复制为 background-generation-cost.json）
+& $py "$data\scripts\phase4a2_gen_cost.py"
+# 4) 截图（B/T 各 normal/lite/restored/detail-long；注意 detail-long 实际未打开详情）
+& $py "$data\scripts\phase4a2_screenshots.py"
+# 5) 缓存/解码/资源生命周期证据（只读 raw + background-generation-cost.json）
+& $py "$data\scripts\phase4a2_cache_lifecycle.py" --raw "$out\raw.json" --gen-cost "$data\background-generation-cost.json" --out $data
+# 6) F 独立复算（应 exit 0、0 不一致）
+& $py "$data\scripts\phase4a2_independent_checks.py" recompute --data-dir $data
 ```
 
-## 12. 限制与未验证（实采后补全）
+说明：`phase4a2_probe.py` 的 `--out` 默认是 `probe-core-1`，正式 run 用 `--out ...\probe-formal-2`；`phase4a2_gen_cost.py`/`phase4a2_screenshots.py` 的输出目录为脚本内常量（`gen-cost-1`/`shots-1`）。重跑前确认无残留 uvicorn/Edge 进程；正式 run 需独占窗口。
 
-- 方案/探针冻结时 T 生产代码尚未全部落盘；最终后端 hook 包装点、stats 字段、T 构建身份以实际落盘对齐后更新。
-- 本机为单机共享桌面，CPU/内存采样为整机粗粒度；RSS 为进程树求和，非应用独占内存；不宣称显著性或 60 分钟耐久。
-- 夹具总量若低于缓存预算，真实浏览器中缓存淘汰不触发，如实记录为未触发（由定向单元测试覆盖）。
+## 15. 施工边界与提交
 
----
-（v1 冻结：2026-12-19，方案先行；结果待 T 冻结后正式采集填入。）
-
-
----
-
-## 13. 正式实测结果（2026-12-20 补录，Lead 正式采集 + Agent F 独立复算）
-
-正式 raw：`D:\qio-dev\QIO_Phase4A2_Acceptance\probe-formal-2\raw.json`（40 样本：A-empty/A-ready/B/C/E × B/T × 1 预热 + 3 正式；40/40 valid；B/T 交替顺序 `B warm → T warm → B1 → T1 → T2 → B2 → B3 → T3`）。已提交数据：`performance-B.json`、`performance-T.json`、`performance-summary.json`、`environment.json`、`build-identity.json`、`background-generation-cost.json`、`screenshot-manifest.json` 与 `screenshots/`（B/T 各 4 张）。F 独立复算 raw→紧凑 JSON→summary 778 项 0 不一致、`recompute` exit 0，见 `independent-review.md` §7。
-
-| 场景 | 指标 | B 中位 | T 中位 | 变化 | 目标 |
-| --- | --- | ---: | ---: | ---: | --- |
-| A-empty | openToReadyMs | 504.41 | 718.38 | +42.42% | ≤+10% 未达 |
-| A-empty | 完整读取/字节 | 1 / 2,433,122 | 1 / 2,433,122 | 0% | 首次回退原图一次，后台生成 1（+202 pending 1） |
-| A-empty | 图片总传输 | 2,433,122 | 2,433,153 | +31 B | — |
-| A-ready | 完整读取/字节 | 1 / 2,433,122 | 0 / 0 | −100% | 硬性1 达成 |
-| A-ready | 预览读取/字节 | 0 / 0 | 1 / 21,938 | 从无到 1 次 | 8 卡共享同档一次 |
-| A-ready | 总传输 | 2,433,122 | 21,938 | −99.10% | ≥70%/≥85% 达成 |
-| A-ready | openToReadyMs | 610.54 | 608.87 | −0.27% | ≥25% 降幅未达 |
-| B 首次空缓存 | 完整读取/字节 | 8 / 19,413,301 | 8 / 19,413,301 | 0% | 首屏 8 张预览 202 pending 后回退原图 |
-| B 首次空缓存 | 总传输 | 19,413,301 | 19,413,549 | +248 B | — |
-| B 首次空缓存 | openToReadyMs | 1,030.47 | 1,444.85 | +40.21% | ≤+10% 未达 |
-| C 已有预览 | 完整读取/字节 | 8 / 19,413,301 | 0 / 0 | −100% | 达成 |
-| C 已有预览 | 预览 200/字节 | 0 / 0 | 8 / 205,017 | −98.94% 总传输 | ≥70%/≥85% 达成 |
-| C 已有预览 | openToReadyMs | 1,149.28 | 1,040.68 | −9.45% | ≥25% 降幅未达 |
-| E 两轮缩放 | 完整读取/字节 | 8 / 19,413,301 | 0 / 0 | −100% | 新增0/累计≤12 达成 |
-| E 两轮缩放 | 预览 200/字节 | 0 / 0 | 24 / 321,457 | 总传输 −98.34% | 达成 |
-| E 两轮缩放 | verify 读取 | 20 | 12 | −40% | — |
-| E 两轮缩放 | zoomReturnReadyMs | 852.13 | 814.74 | −4.39% | ≥25% 未达，无退化 |
-| E 两轮缩放 | Lite 缩小就绪（out1/out2） | 393.52 / 342.03 | 243.21 / 216.63 | −38.2% / −36.7% | 改善 |
-| E 两轮缩放 | 原图解码（T normal 样本 p42 分类） | 含 3200×2400 解码 | 0 张 3200×2400（均 ≤1024） | 高清解码显著减少 | 达成（口径见 §14） |
-
-所有正式样本 `failedRequests=0`、`boardWrites=0`，无 `metadataReads`（正式样本内；页面启动期接口除外）。A-ready/C/E 在 T 侧均先用真实 HTTP 预热所需档位（512/256/128）再进行计时，正式样本仅统计 200 命中与必要 verify；B 无预览端点、无派生缓存。
-
-**后台生成成本（`background-generation-cost.json`，样本外独立实测 T）**：A-empty 首次 202 后后台生成 1 个 512 预览：生成耗时 172 ms，从点击到全部预览真实 HTTP 200 约 988.92 ms（后台完成在图片就绪之后）；B 首次空缓存 8 张不同高清：生成耗时合计 1235 ms（单张约 141–188 ms）、自动合并 2 次、并发峰值 1、0 失败，从点击到 8 个预览全部 200 约 2811.66 ms。摘要/源读取由 hook 独立记录：A-empty 源读取 4,866,244 B、摘要读取 9,732,488 B；B 源读取 38,826,602 B、摘要读取 92,205,543 B（这是后台生成一次性成本；后续命中仍需每次 verify 摘要）。
-
-**截图**：`screenshots/B-01-normal.png`、`T-01-normal.png`、`B-02-lite-zoomout.png`、`T-02-lite-zoomout.png`、`B-03-restored.png`、`T-03-restored.png`、`B-04-detail-long.png`、`T-04-detail-long.png`（B/T 同夹具/视口 1656×1026/DPR 1/卡片 260×195；合成夹具、无真实用户数据/令牌）。截图对中 B 普通封面 3200×2400，T 封面 512×384；B normal p42 `decodesMaxDimGt1024=28`，T normal 为 0；两版 Lite 均绘制 14 张图卡、DOM 图卡 0；恢复后两版封面完整；长图详情原图正常。
-
-## 14. 实测限制与未验证边界（最终）
-- **体验时间目标未达**：A-empty +42.42%、B 首次 +40.21%（超过 ≤+10%）；A-ready −0.27%、C −9.45%、E 放大恢复 −4.39%（不足 ≥25%）。传输/完整读取/高清解码硬性目标已达成；体验时间目标不能宣称达成。
-- **真实浏览器性能未覆盖场景**：D（平移离开再返回真实卸载）、F（连续快速缩放临界往返）、G（长图详情往返性能）、H（约 100 卡压力与资源释放）未做真实浏览器正式采集（时间/资源不足）；仅由定向/独立单元测试（F-C9、F-C3 等）与截图对部分覆盖。G 的详情原图、切换/透明/EXIF/长图竖图/文字线条由测试/截图对验证，但非完整 G 性能测量。
-- **未做 Windows Tauri Release 重打包/实机验收**：未重建 sidecar/PyInstaller，Pillow 13.0.0 在 onefile 打包中的实际收集与运行未实测（仅验证 pyproject/uv.lock/许可证/Pillow 在共享 venv 中可用；PyInstaller 通常自动收集 `PIL._imaging` 二进制扩展，但需后续实机确认）。未做 NSIS 安装包、安装升级、macOS/Linux、真实多用户/网络故障注入、60 分钟耐久、真实模型调用。
-- **样本量**：每场景 3 个正式中位、Windows 共享桌面短时；不做统计学显著性结论；外部负载/热缓存可能影响绝对值，均保留逐样本原值。B 无后端 hook（旧生产源码无 A2 模块），后端生成/摘要观测仅 T 可用；B 网络统计来自浏览器真实事件。
-- **E 剖析口径**：p42 元素解码总数包含页面标志图并在整个浏览器页面生命周期内累计（A/B/C 中两版均约 9）；精确按档位解码量以 `previewByTier`/封面 naturalWidth/截图 p42 分类及 T `decodesMaxDimGt1024=0` 为证，不能直接用 p42 `imageDecodeCount` 总数比较两版。T 的 E 正式样本在预热后命中 512/256/128 已有预览，故 hook 样本窗内生成 0、源读取 0，命中 verify 摘要读取约 97 MiB；首次生成成本已用 `background-generation-cost.json` 单列。后端口径中 verify 小响应 ≠ 零读盘（digest 字节真实计入）。
-- **缓存淘汰**：真实浏览器夹具（8×2.43 MB 原图约 19.4 MB、预览 <0.4 MB）低于 64 MiB/256 MiB 上限，未触发真实浏览器 LRU 淘汰；由定向单元测试注入小预算覆盖。H 压力与约 100 卡资源释放未采集。
-- **施工边界**：E 原计划由 Agent E 完成正式探针，但其 probe 主体长时间未落盘，Lead 接管基于 E 的 `phase4a2_runtime.py`/`phase4a2_instrument.py` 编写并运行 `phase4a2_probe.py`/`phase4a2_summarize.py`/`phase4a2_gen_cost.py`/`phase4a2_screenshots.py`；E 的 `README.md` 前半部分（§1–§12）仍为方案冻结态，本文件 §13–§14 为最终实采结果与限制，二者合并阅读。已停止的探测进程和本轮自建的残留 uvicorn 已清理；原始 raw/夹具/完整缓存保存在本机忽略目录，未入库。
+- 本目录由 Agent E 负责；正式 probe/summarize/gen-cost/screenshots 由 Lead 接管基于 E 的 `phase4a2_runtime.py`/`phase4a2_instrument.py` 编写并运行；F 独立复核。E 在实采后核对数据、补全本 README 与 `cache-lifecycle.json`/`phase4a2_cache_lifecycle.py`，未改生产代码、未改 F 已复算的 performance JSON。
+- 所有提交带 `[skip ci]`；不 push（由 Lead 决定）；未改 CI/版本/DB 迁移/模型/视觉样式/package.json。
 - 以上实测仅代表本机隔离环境与本轮采集时间；最终生产 T 源码 e70f0dc2（前端 dist 源码树 f9bccfb4、后端 e70f0dc2）在正式采集后未再改动生产文件。
