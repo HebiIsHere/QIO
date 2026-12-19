@@ -26,6 +26,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import re
@@ -223,10 +224,16 @@ class ImagePreviewScheduler:
         self._inflight: dict[tuple[str, int], _GenerationJob] = {}
         # 已提交到专用线程池（运行中）的 job，用于 close 等待
         self._running: dict[tuple[str, int], _GenerationJob] = {}
-        # (附件, tier) -> (until, reason, retryable)
-        self._failure_cooldown: dict[tuple[str, int], tuple[float, str, bool]] = {}
-        # 其附件当前活跃 generation（cancel/invalidate 后旧 job 的结果必须丢弃）
-        self._generation_counter: dict[str, int] = {}
+        # 后台“准备”任务（事件循环侧 await A1 摘要 + 提交线程池）：不阻塞 HTTP 请求；
+        # id(job) -> asyncio.Task；close 会撤出/等待它们，绝不让任务在 loop 关闭后还写缓存。
+        self._prepare_tasks: dict[int, asyncio.Task] = {}
+        self._last_prepare_task: asyncio.Task | None = None
+        # (附件, tier) -> (until, reason) 仅生成类失败使用冷却
+        self._failure_cooldown: dict[tuple[str, int], tuple[float, str]] = {}
+        # (附件, tier) -> (reason, at) 暂态失败（不冷却，下次显式请求可重试）
+        self._last_transient: dict[tuple[str, int], tuple[str, float]] = {}
+        # (附件, tier) 当前活跃 generation（cancel/invalidate 后旧 job 的结果必须丢弃）
+        self._generation_counter: dict[tuple[str, int], int] = {}
         self._closed = False
         self._closing = False
         self._workers = 0
@@ -250,7 +257,7 @@ class ImagePreviewScheduler:
             "digest_failed": 0,
             "probe_failed": 0,
             "unavailable": 0,
-            "closed": 0,
+            "close_calls": 0,
             "merged_running": 0,
         }
 
@@ -271,9 +278,10 @@ class ImagePreviewScheduler:
         except Exception:  # noqa: BLE001
             return time.monotonic()
 
-    def _next_generation_locked(self, attachment_id: str) -> int:
-        value = int(self._generation_counter.get(attachment_id, 0)) + 1
-        self._generation_counter[attachment_id] = value
+    def _next_generation_locked(self, attachment_id: str, tier: int) -> int:
+        key = (str(attachment_id), int(tier))
+        value = int(self._generation_counter.get(key, 0)) + 1
+        self._generation_counter[key] = value
         return value
 
     # ------------------------------------------------------------------ 摘要紧张检测
@@ -331,7 +339,16 @@ class ImagePreviewScheduler:
         with self._lock:
             if not aid:
                 return {"queued": 0, "running": 0}
-            self._next_generation_locked(aid)
+            # 提升该附件所有档位/key 的 generation：任何在途旧 job 的回写都判为迟到。
+            bumped: set[tuple[str, int]] = set()
+            for key in list(self._generation_counter.keys()):
+                if key[0] == aid:
+                    self._generation_counter[key] = int(self._generation_counter.get(key, 0)) + 1
+                    bumped.add(key)
+            for key in list(self._inflight.keys()):
+                if key[0] == aid and key not in bumped:
+                    self._generation_counter[key] = int(self._generation_counter.get(key, 0)) + 1
+                    bumped.add(key)
             queued = 0
             running = 0
             for key, job in list(self._inflight.items()):
@@ -345,9 +362,21 @@ class ImagePreviewScheduler:
                     self._counters["cancelled_queued"] += 1
                     self._counters["generations_cancelled"] += 1
                     self._failure_cooldown.pop(key, None)
+                    self._last_transient.pop(key, None)
+                    if job.future is not None:
+                        try:
+                            job.future.cancel()
+                        except Exception:  # noqa: BLE001
+                            pass
                 else:
                     running += 1
                     self._counters["cancelled_running"] += 1
+            # 生命周期边界（删除/重定位/重试/失效）之后是全新状态：该附件所有档位的失败冷却与
+            # 暂态记录一并清除，允许下一次显式请求重新尝试（仍然每次最多一次、不自旋）。
+            for key in [k for k in list(self._failure_cooldown.keys()) if k[0] == aid]:
+                self._failure_cooldown.pop(key, None)
+            for key in [k for k in list(self._last_transient.keys()) if k[0] == aid]:
+                self._last_transient.pop(key, None)
             if queued or running:
                 self._counters["invalidated"] += 1
             self._cond.notify_all()
@@ -372,10 +401,12 @@ class ImagePreviewScheduler:
 
     def _snapshot_locked(self) -> dict:
         active = len(self._running)
+        preparing = sum(1 for job in self._inflight.values() if job.state == "preparing")
         queued = len(self._inflight) - active
         stats: dict[str, Any] = {
             "active_generations": active,
             "queued": queued,
+            "preparing": preparing,
             "in_flight": len(self._inflight),
             "queue_limit": self.queue_limit,
             "max_workers": self.max_workers,
@@ -383,6 +414,7 @@ class ImagePreviewScheduler:
             "closed": bool(self._closed or self._closing),
             "accepting": not (self._closed or self._closing),
             "workers_started": len(self._running),
+            "prepare_tasks": len(self._prepare_tasks),
             "recipe_version": self._recipe_version,
         }
         stats.update({key: int(value) for key, value in self._counters.items()})
@@ -400,9 +432,18 @@ class ImagePreviewScheduler:
                 for key, job in sorted(self._inflight.items(), key=lambda item: (item[0][0], item[0][1]))
             ]
             out["cooldown_entries"] = len(self._failure_cooldown)
+            out["transient_entries"] = len(self._last_transient)
             return out
 
     # ------------------------------------------------------------------ 工作线程：纯计算
+
+    def _emit_worker_outcome(self, job: _GenerationJob, outcome: _WorkerOutcome) -> None:
+        try:
+            job.loop.call_soon_threadsafe(self._on_worker_done, outcome)
+        except Exception:  # noqa: BLE001 - loop 已关闭（关闭/退出竞态）：结果丢弃
+            logger.debug("image preview worker outcome after loop closed; result discarded")
+            with self._lock:
+                self._cond.notify_all()
 
     def _run_in_worker(self, job: _GenerationJob, payload: bytes, source_hint: str) -> _WorkerOutcome:
         """专用线程池里执行的唯一计算函数：纯计算；绝不碰 DB/服务对象/asyncio。"""
@@ -508,13 +549,44 @@ class ImagePreviewScheduler:
 
     def _worker_entry(self, job: _GenerationJob, payload: bytes, source_hint: str) -> None:
         """线程池入口：登记运行态 → 纯计算 → loop.call_soon_threadsafe 回传事件循环。"""
+        if job.cancel_event.is_set() or job.state == "cancelled":
+            # 排队期间已被取消：直接回传取消结果，不登记运行态、不触碰任何计算。
+            self._emit_worker_outcome(
+                job,
+                _WorkerOutcome(
+                    job=job,
+                    ok=False,
+                    cancelled=True,
+                    failure_reason="cancelled",
+                    retryable=False,
+                    error_type="cancelled",
+                ),
+            )
+            return
         with self._lock:
-            job.state = "running"
-            job.started_ns = int(time.monotonic() * 1_000_000_000)
-            key = (job.attachment_id, job.tier)
-            self._running[key] = job
-            self._workers += 1
-            self._cond.notify_all()
+            if job.cancel_event.is_set() or job.state == "cancelled":
+                cancelled_early = True
+            else:
+                cancelled_early = False
+                job.state = "running"
+                job.started_ns = int(time.monotonic() * 1_000_000_000)
+                key = (job.attachment_id, job.tier)
+                self._running[key] = job
+                self._workers += 1
+                self._cond.notify_all()
+        if cancelled_early:
+            self._emit_worker_outcome(
+                job,
+                _WorkerOutcome(
+                    job=job,
+                    ok=False,
+                    cancelled=True,
+                    failure_reason="cancelled",
+                    retryable=False,
+                    error_type="cancelled",
+                ),
+            )
+            return
         try:
             try:
                 outcome = self._run_in_worker(job, payload, source_hint)
@@ -559,11 +631,9 @@ class ImagePreviewScheduler:
         now = self._now()
         cooldown = self._failure_cooldown.get(key)
         if cooldown is not None:
-            until, reason, retryable = cooldown
+            until, reason = cooldown
             if now < until:
-                if retryable:
-                    self._counters["deferred"] += 1
-                    return "deferred", None
+                # 冷却期内不再触发生成：请求直接得到 unavailable + 上次失败的安全原因码
                 self._counters["unavailable"] += 1
                 return "unavailable", None
             self._failure_cooldown.pop(key, None)
@@ -571,7 +641,14 @@ class ImagePreviewScheduler:
         if len(self._inflight) >= self.max_workers + self.queue_limit:
             self._counters["deferred"] += 1
             return "deferred", None
-        generation = self._next_generation_locked(attachment_id)
+        # 前台摘要优先：申请摘要前先看 A1 有界执行器是否紧张（admitted 满 / active 满且有排队 /
+        # active+queued 超阈值）→ 立即让路 deferred（不占摘要槽、不排队等待、不阻塞 HTTP）。
+        tight, _snap = self._digest_tight()
+        if tight:
+            self._counters["digest_busy"] += 1
+            self._counters["deferred"] += 1
+            return "digest_busy", None
+        generation = self._next_generation_locked(attachment_id, tier)
         job = _GenerationJob(
             attachment_id=attachment_id,
             tier=tier,
@@ -593,17 +670,28 @@ class ImagePreviewScheduler:
         path: Any,
         media_type_hint: str = "",
         prefetch: bool = False,
+        wait: bool = False,
     ) -> dict:
         """请求（或在途合并）一次后台生成。由路由/预取钩子在授权通过后调用。
 
-        返回 dict: {"status": "pending"|"deferred"|"unavailable", "tier": T, 可选 "reason", "merged"}。
-        永不抛业务异常给 HTTP 层；摘要读取/生成失败都被安全收敛为状态。
+        关键语义（Phase 4A2 修复）：**默认立即返回**，绝不等待源摘要/生成：
+          * 新任务：同步占位后立刻把"取快照 + 提交专用线程池"作为后台 asyncio 任务启动，
+            返回 {"status": "pending", "tier": T}；HTTP 首次 202 不因完整摘要而阻塞。
+          * 合并：返回 {"status": "pending", "tier": T, "merged": True}。
+          * 容量满：{"status": "deferred", "tier": T}。
+          * 生成类失败冷却期内：{"status": "unavailable", "tier": T, "reason": <安全短码>}。
+        后台准备任务属于调度器（不属于请求）：请求断开后任务继续，直到完成/取消/关闭；
+        调度器 cancel_attachment/close 会撤出准备中任务并置取消事件。
+
+        wait=True 仅用于测试/诊断：等待该 job 离开准备阶段（完成/失败/取消）后再返回；
+        生产路由不使用。
         """
         aid = str(attachment_id or "")
         try:
             tier_value = int(tier)
         except (TypeError, ValueError):
             return {"status": "deferred", "tier": 0, "reason": "invalid_tier"}
+        task: asyncio.Task | None = None
         with self._lock:
             if self._closed or self._closing:
                 return {"status": "deferred", "tier": tier_value, "reason": "shutting_down"}
@@ -618,108 +706,144 @@ class ImagePreviewScheduler:
                 if cooldown is not None:
                     reason = cooldown[1]
                 return {"status": "unavailable", "tier": tier_value, "reason": reason}
+            if decision == "digest_busy":
+                return {"status": "deferred", "tier": tier_value, "reason": "digest_busy"}
             assert job is not None
-        try:
-            return await self._prepare_and_submit(job, path=path, media_type_hint=media_type_hint)
-        except asyncio.CancelledError:
-            # 外层取消（请求断开/应用关闭）：撤出准备中 job，释放占位；已在跑的由 worker 结束回收
-            with self._lock:
-                if job.state == "preparing":
-                    job.state = "cancelled"
-                    job.cancel_event.set()
-                    key = (aid, tier_value)
-                    if self._inflight.get(key) is job:
-                        self._inflight.pop(key, None)
-                    self._counters["cancelled_queued"] += 1
-                    self._counters["generations_cancelled"] += 1
-                    self._cond.notify_all()
-            raise
+            # 后台准备任务：属于调度器，不随 HTTP 请求生命周期取消。
+            loop = job.loop
+            task = loop.create_task(
+                self._prepare_and_submit(job, path=path, media_type_hint=media_type_hint)
+            )
+            self._prepare_tasks[id(job)] = task
+            task.add_done_callback(self._on_prepare_task_done)
+        # 锁外立即返回 pending：_prepare_and_submit 第一个 await 前的代码在下一 tick 才运行。
+        if wait:
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                # 调用方取消等待：后台任务属于调度器，继续运行（不撤出）。
+                pass
+            return {"status": "pending", "tier": tier_value}
+        return {"status": "pending", "tier": tier_value}
 
-    async def _prepare_and_submit(self, job: _GenerationJob, *, path: Any, media_type_hint: str) -> dict:
-        """事件循环侧：取同一快照 bytes+version（A1 有界摘要执行器），再交给专用线程池。"""
+    def _on_prepare_task_done(self, task: asyncio.Task) -> None:
+        """后台准备任务收尾：记录异常/清理登记（绝不让异常无人取走）。"""
+        # 按 task 身份移除登记（后台任务不携带外部闭包/服务对象）
+        with self._lock:
+            for key, value in list(self._prepare_tasks.items()):
+                if value is task:
+                    self._prepare_tasks.pop(key, None)
+            self._last_prepare_task = task
+            self._cond.notify_all()
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            logger.warning(
+                "image preview prepare task failed: %s", type(exc).__name__
+            )
+
+    async def _prepare_and_submit(self, job: _GenerationJob, *, path: Any, media_type_hint: str) -> None:
+        """后台任务（事件循环侧）：取同一快照 bytes+version（A1 有界摘要执行器），再交给专用线程池。
+
+        不阻塞 HTTP 请求；取消/关闭时由 cancel_attachment/close 置取消事件并撤出（见 _withdraw_preparing）。
+        摘要紧张时按 digest_tight/retry 策略让路（deferred 记录，不占前台摘要槽）。
+        """
         aid = job.attachment_id
         tier_value = job.tier
         attachments = self.attachments
-        if attachments is None:
-            with self._lock:
-                self._fail_job_locked(job, "service_unavailable", retryable=True)
-            return {"status": "unavailable", "tier": tier_value, "reason": "service_unavailable"}
-
-        snapshot = None
-        attempts = 1 + self._digest_retry_attempts
-        for attempt in range(attempts):
-            if job.cancel_event.is_set() or self._job_is_stale(job):
-                break
-            tight, _snap = self._digest_tight()
-            if tight:
+        try:
+            if attachments is None:
                 with self._lock:
-                    self._counters["digest_busy"] += 1
+                    self._fail_job_locked(job, "service_unavailable", retryable=True)
+                return
+
+            snapshot = None
+            attempts = 1 + self._digest_retry_attempts
+            for attempt in range(attempts):
+                if job.cancel_event.is_set() or self._job_is_stale(job):
+                    break
+                tight, _snap = self._digest_tight()
+                if tight:
+                    with self._lock:
+                        self._counters["digest_busy"] += 1
+                    if attempt < attempts - 1:
+                        with self._lock:
+                            self._counters["digest_retry"] += 1
+                        await asyncio.sleep(self._digest_retry_delay_s)
+                        continue
+                    with self._lock:
+                        self._fail_job_locked(job, "digest_busy", retryable=True)
+                    return
+                with self._lock:
+                    self._counters["digest_calls"] += 1
+                try:
+                    snapshot = await attachments.resolve_verified_image_snapshot(
+                        aid,
+                        path=path,
+                        capture_bytes=True,
+                        verify=False,
+                    )
+                except asyncio.CancelledError:
+                    # 后台任务被取消（只在 close 撤出时）：按取消收敛，不向外泄漏异常。
+                    with self._lock:
+                        self._finish_cancelled(job)
+                    return
+                except Exception:  # noqa: BLE001 - 摘要失败/超额 → 不写缓存，不重试（最多一次）
+                    snapshot = None
+                if snapshot is not None:
+                    break
+                if job.cancel_event.is_set() or self._job_is_stale(job):
+                    break
                 if attempt < attempts - 1:
                     with self._lock:
                         self._counters["digest_retry"] += 1
-                    try:
-                        await asyncio.sleep(self._digest_retry_delay_s)
-                    finally:
-                        pass
                     continue
-                with self._lock:
-                    self._fail_job_locked(job, "digest_busy", retryable=True)
-                return {"status": "deferred", "tier": tier_value, "reason": "digest_busy"}
-            with self._lock:
-                self._counters["digest_calls"] += 1
-            try:
-                snapshot = await attachments.resolve_verified_image_snapshot(
-                    aid,
-                    path=path,
-                    capture_bytes=True,
-                    verify=False,
-                )
-            except asyncio.CancelledError:
-                raise
-            except Exception:  # noqa: BLE001 - 摘要失败/超额 → 不写缓存，不重试（最多一次）
-                snapshot = None
-            if snapshot is not None:
-                break
-            # None：可能只是摘要执行器满载/取消/失败；只有当前仍未被取消且还有预算时才重试一次
             if job.cancel_event.is_set() or self._job_is_stale(job):
-                break
-            if attempt < attempts - 1:
                 with self._lock:
-                    self._counters["digest_retry"] += 1
-                continue
-        if job.cancel_event.is_set() or self._job_is_stale(job):
+                    self._finish_cancelled(job)
+                return
+            if snapshot is None:
+                with self._lock:
+                    self._counters["digest_failed"] += 1
+                    self._fail_job_locked(job, "digest_failed", retryable=True)
+                return
+            payload = getattr(snapshot, "payload_bytes", None)
+            version = str(getattr(snapshot, "version", "") or "")
+            if not isinstance(payload, (bytes, bytearray, memoryview)) or not payload or not version:
+                with self._lock:
+                    self._counters["digest_failed"] += 1
+                    self._fail_job_locked(job, "digest_failed", retryable=True)
+                return
+            frozen = bytes(payload)
+            with self._lock:
+                if job.cancel_event.is_set() or self._job_is_stale(job) or job.state != "preparing":
+                    self._finish_cancelled(job)
+                    return
+                job.content_version = version
+                job.source_hint = str(media_type_hint or "")
+                job.state = "queued"
+                try:
+                    job.future = self._pool.submit(self._worker_entry, job, frozen, job.source_hint)
+                except RuntimeError:
+                    # 线程池已关闭（close 竞态）：撤出并收敛，不写缓存。
+                    self._finish_cancelled(job)
+                    return
+        except asyncio.CancelledError:
             with self._lock:
                 self._finish_cancelled(job)
-            return {"status": "deferred", "tier": tier_value, "reason": "cancelled"}
-        if snapshot is None:
+            raise
+        except Exception:  # noqa: BLE001 - 后台任务任何意外：保守失败、不写长期缓存、不抛给无人 await 的 task
             with self._lock:
-                self._counters["digest_failed"] += 1
-                self._fail_job_locked(job, "digest_failed", retryable=True)
-            return {"status": "deferred", "tier": tier_value, "reason": "digest_failed"}
-        payload = getattr(snapshot, "payload_bytes", None)
-        version = str(getattr(snapshot, "version", "") or "")
-        if not isinstance(payload, (bytes, bytearray, memoryview)) or not payload or not version:
-            with self._lock:
-                self._counters["digest_failed"] += 1
-                self._fail_job_locked(job, "digest_failed", retryable=True)
-            return {"status": "deferred", "tier": tier_value, "reason": "digest_failed"}
-        frozen = bytes(payload)
-        with self._lock:
-            if job.cancel_event.is_set() or self._job_is_stale(job) or job.state != "preparing":
-                self._finish_cancelled(job)
-                return {"status": "deferred", "tier": tier_value, "reason": "cancelled"}
-            job.content_version = version
-            job.source_hint = str(media_type_hint or "")
-            job.state = "queued"
-            job.future = self._pool.submit(self._worker_entry, job, frozen, job.source_hint)
-        return {"status": "pending", "tier": tier_value}
+                if self._inflight.get((job.attachment_id, job.tier)) is job and job.state in ("preparing", "queued"):
+                    self._fail_job_locked(job, "prepare_failed", retryable=True)
 
     # ------------------------------------------------------------------ 事件循环：完成/失败回传
 
     def _job_is_stale(self, job: _GenerationJob) -> bool:
         with self._lock:
-            latest = int(self._generation_counter.get(job.attachment_id, 0))
-            if job.generation != latest:
+            latest = self._generation_counter.get((job.attachment_id, job.tier))
+            if latest is not None and job.generation != int(latest):
                 return True
             current = self._inflight.get((job.attachment_id, job.tier))
             return current is not job
@@ -743,12 +867,14 @@ class ImagePreviewScheduler:
             self._running.pop(key, None)
         job.state = "failed"
         self._counters["generations_failed"] += 1
-        if self._failure_cooldown_s > 0 or retryable:
-            self._failure_cooldown[key] = (
-                self._now() + self._failure_cooldown_s,
-                safe_reason(reason),
-                bool(retryable),
-            )
+        safe = safe_reason(reason)
+        if retryable:
+            # 摘要紧张/版本变化/摘要失败等暂态：不设长冷却，下次显式请求可重试（每次最多尝试一次，
+            # 不自旋）；仅记录最近暂态原因供诊断。
+            self._last_transient[key] = (safe, self._now())
+        elif self._failure_cooldown_s > 0:
+            # 生成类失败：冷却期内同键显式请求返回 202 unavailable + 安全 reason，不重复触发生成。
+            self._failure_cooldown[key] = (self._now() + self._failure_cooldown_s, safe)
         self._cond.notify_all()
 
     def _on_worker_done(self, outcome: _WorkerOutcome) -> None:
@@ -952,16 +1078,33 @@ class ImagePreviewScheduler:
             if self._closed:
                 return
             self._closing = True
+            prepare_tasks: list[asyncio.Task] = []
             for job in list(self._inflight.values()):
                 job.cancel_event.set()
                 if job.state in ("queued", "preparing"):
+                    if job.state == "preparing":
+                        task = self._prepare_tasks.get(id(job))
+                        if task is not None and not task.done():
+                            prepare_tasks.append(task)
                     job.state = "cancelled"
                     self._inflight.pop((job.attachment_id, job.tier), None)
                     self._counters["cancelled_queued"] += 1
                     self._counters["generations_cancelled"] += 1
+                    if job.future is not None:
+                        try:
+                            job.future.cancel()
+                        except Exception:  # noqa: BLE001
+                            pass
                 else:
                     self._counters["cancelled_running"] += 1
             self._cond.notify_all()
+        # 撤出仍 await 摘要/准备中的后台任务（它们已收到取消事件；cancel 促使其尽快返回；
+        # 摘要线程本身不可强停，但其结果会被丢弃、绝不写缓存）。
+        for task in prepare_tasks:
+            task.cancel()
+        for task in prepare_tasks:
+            with contextlib.suppress(BaseException):
+                await task
         try:
             await asyncio.to_thread(self._join_running)
         except Exception:  # noqa: BLE001
@@ -970,9 +1113,10 @@ class ImagePreviewScheduler:
             with self._lock:
                 self._running.clear()
                 self._inflight.clear()
+                self._prepare_tasks.clear()
                 self._closed = True
                 self._closing = False
-                self._counters["closed"] += 1
+                self._counters["close_calls"] += 1
                 self._cond.notify_all()
             try:
                 await asyncio.to_thread(self._pool.shutdown, wait=False, cancel_futures=True)
@@ -1027,7 +1171,11 @@ def services_of(app: Any) -> tuple[Any | None, ImagePreviewScheduler | None]:
     scheduler = getattr(state, "image_preview_scheduler", None) if state is not None else None
     if scheduler is None and ctx is not None:
         scheduler = getattr(ctx, "image_preview_scheduler", None)
-    if not isinstance(scheduler, ImagePreviewScheduler):
+    if scheduler is not None and not (
+        callable(getattr(scheduler, "request_generation", None))
+        or callable(getattr(scheduler, "cancel_attachment", None))
+        or callable(getattr(scheduler, "close", None))
+    ):
         scheduler = None
     return cache, scheduler
 
@@ -1085,10 +1233,11 @@ def invalidate_image_preview(app: Any, attachment_id: str) -> dict:
         return result
     try:
         cache, scheduler = services_of(app)
-        if scheduler is not None:
+        if scheduler is not None and callable(getattr(scheduler, "cancel_attachment", None)):
             cancelled = scheduler.cancel_attachment(aid)
-            result["cancelled_queued"] = int(cancelled.get("queued", 0) or 0)
-            result["cancelled_running"] = int(cancelled.get("running", 0) or 0)
+            if isinstance(cancelled, dict):
+                result["cancelled_queued"] = int(cancelled.get("queued", 0) or 0)
+                result["cancelled_running"] = int(cancelled.get("running", 0) or 0)
             if cache is None:
                 cache = getattr(scheduler, "cache", None)
         if cache is not None:
@@ -1134,7 +1283,7 @@ async def prefetch_image_preview(app: Any, attachment_id: str, *, tier: int | No
                 cache, scheduler = services_of(app)
             except Exception:  # noqa: BLE001
                 return "skipped:no_scheduler"
-        if scheduler is None or scheduler.closed:
+        if scheduler is None or bool(getattr(scheduler, "closed", False)):
             return "skipped:no_scheduler"
         ctx = getattr(app.state, "ctx", None)
         from agent.services import attachment_access
