@@ -98,9 +98,9 @@
     },
     {
       "path": "evidence/resource-usage.md",
-      "bytes_disk": 8307,
-      "bytes_lf_normalized": 8307,
-      "sha256_lf_normalized": "8d50aabcd983fb00f68cada899bf406771385749ccdba0feb820c57479317b71",
+      "bytes_disk": 8439,
+      "bytes_lf_normalized": 8439,
+      "sha256_lf_normalized": "ce09e35050b9a463c8689230f8fbe1495a2c56ca801a5b94ca0e9424b4bc8d22",
       "line_endings": "LF"
     },
     {
@@ -112,16 +112,16 @@
     },
     {
       "path": "evidence/supplementary-verification.json",
-      "bytes_disk": 26927,
-      "bytes_lf_normalized": 26163,
-      "sha256_lf_normalized": "39daf563c2bea3f0768b369c259d02b382b6f29035f4f8010b6a7f0217b599f0",
+      "bytes_disk": 29414,
+      "bytes_lf_normalized": 28589,
+      "sha256_lf_normalized": "b6ec4d52a4ef31096639edcc453cd36a5f4f52fced541252f743c40e4386c2ae",
       "line_endings": "CRLF"
     },
     {
       "path": "evidence/targeted-verification.md",
-      "bytes_disk": 11470,
-      "bytes_lf_normalized": 11427,
-      "sha256_lf_normalized": "f861716ddd5bf7e0c9976e9de79f0dfb50b5db682ffc25b00ff355387621e3d9",
+      "bytes_disk": 11578,
+      "bytes_lf_normalized": 11535,
+      "sha256_lf_normalized": "bf5b8c8ad514fe1a1f4e831b67daa534b0a67b7fc5f8e8c7fc7e6d8ac3966b81",
       "line_endings": "CRLF"
     },
     {
@@ -266,9 +266,9 @@
     },
     {
       "path": "REPORT.md",
-      "bytes_disk": 13785,
-      "bytes_lf_normalized": 13785,
-      "sha256_lf_normalized": "f8fec116478ecce1a9315685bb23cc983b76a18d906a148a5308a99efd386001",
+      "bytes_disk": 13962,
+      "bytes_lf_normalized": 13962,
+      "sha256_lf_normalized": "890e54429b06ed310fd6e50a2e1f5a45eb76222c3d03d7750252896e0742d565",
       "line_endings": "LF"
     },
     {

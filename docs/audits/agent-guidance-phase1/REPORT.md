@@ -65,4 +65,4 @@
 
 ## 5. 独立验收、资源与禁止范围
 
-见[S1–S4收尾验证](evidence/targeted-verification.md)、[资源](evidence/resource-usage.md)、[独立验收历史记录](review/independent-review.md)。历史轮Lead/E2静态检查、生成/一致性/合成负例见各自记录；S1–S4本轮只跑审计生成、生成复现、JSON/JSONL/CSV一致性、字段恢复核对、10类错误注入+10类回归共20条内存负例与正例/恢复正例（同一正式run_checks）。不跑产品测试、全量pytest/Vitest、类型检查、E2E、构建、性能、模型或CI。本轮单智能体串行、无子代理/浏览器/服务/构建；每个审计子进程BelowNormal、资源未越预算，详情与限制见资源记录。未操作其他worktree或分支，未验证他人性能测量是否在运行，因此不声称对其他任务绝对零影响。
+见[S1–S4收尾验证](evidence/targeted-verification.md)、[资源](evidence/resource-usage.md)、[独立验收历史记录](review/independent-review.md)。历史轮Lead/E2静态检查、生成/一致性/合成负例见各自记录；S1–S4本轮只跑审计生成、生成复现、JSON/JSONL/CSV一致性、字段恢复核对、10类错误注入+10类回归共20条内存负例与正例/恢复正例（同一正式run_checks）。不跑产品测试、全量pytest/Vitest、类型检查、E2E、构建、性能、模型或CI。本轮单智能体串行、无子代理/浏览器/服务/构建；审计子进程BelowNormal；本轮包装实测18个审计子进程单进程峰值13.4–41.7 MB、合计CPU约31.7秒，未见超512MB目标或持续CPU占用程序；未精确测得新增整机CPU占比，不声称≤5%已证明，详情与限制见资源记录。未操作其他worktree或分支，未验证他人性能测量是否在运行，因此不声称对其他任务绝对零影响。

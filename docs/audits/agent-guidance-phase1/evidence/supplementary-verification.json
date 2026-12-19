@@ -363,18 +363,18 @@
       "kind": "generator reproducibility"
     },
     {
-      "command": "python -B scripts/consistency_audit.py",
-      "result": "PASS formal consistency: 189 records/175 independent/175 matrix rows/6015 coverage/492 docs/233 screened/22 conflicts; exit0 (formal_final)",
-      "kind": "formal bidirectional checks"
-    },
-    {
-      "command": "python -B scripts/r15_validate.py --selftest",
-      "result": "20 formal in-memory negative injections rejected by expected reasons; original+restored positive PASS; exit0 (selftest_final)",
+      "command": "python -B scripts/r15_validate.py --selftest (final closeout run with UTF-8 capture)",
+      "result": "exit0; 20/20 formal Reject with matched reasons; original and restored copies PASS; 40.5MB peak WS, 6.438s child CPU",
       "kind": "formal negative injection"
     },
     {
-      "command": "python -B scripts/r15_validate.py",
-      "result": "DATA + GENERATOR_CHECK PASS exit0; final generator check",
+      "command": "python -B scripts/consistency_audit.py (post-manifest refresh / final)",
+      "result": "PASS formal consistency exit0; 189 records/175 independent; all bidirectional links resolve",
+      "kind": "formal bidirectional checks"
+    },
+    {
+      "command": "python -B scripts/r15_validate.py (post resource text fix before second audit-only commit)",
+      "result": "DATA + CHECK PASS + GENERATOR_CHECK PASS; exit0; see resource/validate_final and final commit content",
       "kind": "formal checks + check-only regeneration"
     }
   ],
@@ -725,6 +725,24 @@
       "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\selftest.txt",
       "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\selftest.err"
     },
+    "selftest_closeout_utf8": {
+      "name": "selftest_closeout_utf8",
+      "exit_code": 0,
+      "wall_seconds": 11.33,
+      "cpu_seconds": 6.438,
+      "peak_working_set_bytes": 42504192,
+      "peak_working_set_mb": 40.5,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/r15_validate.py",
+        "--selftest"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\selftest_closeout_utf8.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\selftest_closeout_utf8.err"
+    },
     "selftest_final": {
       "name": "selftest_final",
       "exit_code": 0,
@@ -743,6 +761,40 @@
       "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\selftest_final.txt",
       "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\selftest_final.err"
     },
+    "supp_closeout": {
+      "name": "supp_closeout",
+      "exit_code": 0,
+      "wall_seconds": 0.204,
+      "cpu_seconds": 0.109,
+      "peak_working_set_bytes": 14012416,
+      "peak_working_set_mb": 13.4,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/_work/lead/make_supp_closeout.py"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\supp_closeout.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\supp_closeout.err"
+    },
+    "validate_closeout": {
+      "name": "validate_closeout",
+      "exit_code": 0,
+      "wall_seconds": 50.533,
+      "cpu_seconds": 0.922,
+      "peak_working_set_bytes": 37552128,
+      "peak_working_set_mb": 35.8,
+      "priority": "BELOW_NORMAL_PRIORITY_CLASS",
+      "command": [
+        "-B",
+        "-X",
+        "utf8",
+        "docs/audits/agent-guidance-phase1/scripts/r15_validate.py"
+      ],
+      "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\validate_closeout.txt",
+      "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\validate_closeout.err"
+    },
     "validate_final": {
       "name": "validate_final",
       "exit_code": 0,
@@ -760,5 +812,14 @@
       "stdout_log": "agent-guidance-phase1\\_work\\lead\\resource\\validate_final.txt",
       "stderr_log": "agent-guidance-phase1\\_work\\lead\\resource\\validate_final.err"
     }
+  },
+  "resource_measurement_summary": {
+    "measured_child_process_launches": 18,
+    "sum_child_cpu_seconds": 31.736,
+    "min_peak_working_set_mb": 13.4,
+    "max_peak_working_set_mb": 41.7,
+    "whole_machine_added_cpu_percent_measured": false,
+    "hard_job_object": false,
+    "note": "Transient wrapper only measured its own BelowNormal child; not whole-machine load or exact added CPU share. Failed development runs included honestly in resource table; final validation passed."
   }
 }
