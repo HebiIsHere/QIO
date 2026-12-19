@@ -31,7 +31,22 @@ import { vQioTip } from "../../composables/useQioTip";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { fetchAttachmentContent, isDesktopShell, openAttachment } from "../../services/attachments";
 import type { AttachmentOpenResult, AttachmentRef } from "../../services/attachments";
-import { createPreviewImageState, IMAGE_PREVIEW_MAX_BYTES } from "../../interactive/attachmentPreview";
+import {
+  createPooledPreviewImageState,
+  createPreviewImageState,
+  decodeImageObjectUrl as decodePreviewObjectUrl,
+  IMAGE_PREVIEW_MAX_BYTES,
+  type ImageSourceFacts,
+  type PreviewImageRepresentation,
+  type PreviewImageTarget,
+  type PooledPreviewAcquireOptions,
+} from "../../interactive/attachmentPreview";
+import {
+  computeImageResolution,
+  nextTierWithHysteresis,
+} from "../../interactive/render/imageResolution";
+import type { ThumbnailTier } from "../../interactive/render/thumbnailCache";
+import { readImageDisplay } from "../../interactive/renderers/imageDisplay";
 import { attachmentPreviewPlan } from "../../interactive/attachmentPreview";
 import type { CardKind, BoardCard } from "../../interactive/types";
 import type { LiteImageProvider, ThumbnailPriority, ThumbnailProvider } from "../../interactive/render/attachmentScheduler";
@@ -76,6 +91,10 @@ const props = withDefaults(
     imageProvider?: SharedImageProvider;
     /** 图片当前在屏幕上的显示宽度（CSS px，默认 260）——档位 = width × dpr。 */
     displayWidthCss?: number;
+    /** [Phase 4A2] 图片当前在屏幕上的显示盒高度（CSS px）；配合宽度/原图尺寸计算目标档位。 */
+    displayHeightCss?: number;
+    /** [Phase 4A2] 板级清晰度代次：缩放稳定 / 窗口与 DPR 变化时递增，触发池化封面重选档位（同有效资源不重新解码）。 */
+    resolutionRevision?: number;
     /** 设备像素比（默认 1）。 */
     dpr?: number;
     /** opt-in 时显式附件版本（覆盖 meta.file.version），如时间戳；缺省用卡片自身版本。 */
@@ -88,11 +107,15 @@ const props = withDefaults(
      */
     imageResourcePool?: BoardImageResourcePool | undefined;
   }>(),
-  { meta: null, cardId: "", open: undefined, compact: false, variant: "default", desc: "", boardId: "", imageProvider: undefined, displayWidthCss: 260, dpr: 1, attachmentVersion: undefined, imageResourcePool: undefined },
+  { meta: null, cardId: "", open: undefined, compact: false, variant: "default", desc: "", boardId: "", imageProvider: undefined, displayWidthCss: 260, displayHeightCss: undefined, resolutionRevision: 0, dpr: 1, attachmentVersion: undefined, imageResourcePool: undefined },
 );
 
 /** 「重新关联」：封面变体里的失败入口，交给卡片用既有 pickAttachment 处理（组件不自己选文件）。 */
-const emit = defineEmits<{ (e: "relink-attachment"): void }>();
+const emit = defineEmits<{
+  (e: "relink-attachment"): void;
+  /** [Phase 4A2] 池化租约成为当前显示来源时上报可信来源事实（预览档位 / 原图尺寸 / 内容版本 / 配方）；清理时上报 null。 */
+  (e: "image-source-facts", payload: ImageSourceFacts | null): void;
+}>();
 
 /** 附件只认 kind="file"：图片是文件卡的附件，不再是独立卡片类型。 */
 const attachKind = computed<"file" | null>(() => (props.kind === "file" ? "file" : null));
@@ -216,9 +239,12 @@ const sharedImage = computed<{ source: CanvasImageSource; width: number; height:
       boardId: boardKey.value,
       card,
       displayWidthCss: Number.isFinite(width) && width > 0 ? width : 260,
+      displayHeightCss: displayHeightForCard(),
       dpr: Number.isFinite(ratio) && ratio > 0 ? ratio : 1,
       visible: true,
       priority,
+      originalWidth: originalDisplaySize()?.width,
+      originalHeight: originalDisplaySize()?.height,
     });
   } catch {
     return null;
@@ -259,6 +285,45 @@ const thumb = ref<HTMLImageElement | null>(null);
 /** 封面变体的图片（与缩略图共用同一条 blob 通道与生命周期：同一时刻只持有一个 URL） */
 const coverImg = ref<HTMLImageElement | null>(null);
 const previewTick = ref(0);
+function displayHeightForCard(): number | undefined {
+  const raw = Number(props.displayHeightCss);
+  return Number.isFinite(raw) && raw > 0 ? raw : undefined;
+}
+/** 原图真实显示尺寸：只从卡片 meta.display 的合法正整数读取（不猜、不读预览 DOM 像素）。 */
+function originalDisplaySize(): { width: number; height: number } | null {
+  const display = readImageDisplay((props.meta ?? null) as Record<string, unknown> | null);
+  return display ? { width: display.width, height: display.height } : null;
+}
+/** 目标档位（不含迟滞；纯按当前显示盒 / dpr / 原图尺寸计算）。 */
+function targetResolution(): { tier: ThumbnailTier; useOriginalFallback: boolean; knownOriginalSize: boolean } {
+  const widthRaw = Number(props.displayWidthCss);
+  const heightRaw = Number(props.displayHeightCss);
+  const dprRaw = Number(props.dpr);
+  const original = originalDisplaySize();
+  const decision = computeImageResolution({
+    displayWidthCss: widthRaw,
+    displayHeightCss: Number.isFinite(heightRaw) && heightRaw > 0 ? heightRaw : 0,
+    dpr: Number.isFinite(dprRaw) && dprRaw > 0 ? dprRaw : 1,
+    originalWidth: original?.width,
+    originalHeight: original?.height,
+    purpose: "cover",
+  });
+  return { tier: decision.tier, useOriginalFallback: decision.useOriginalFallback, knownOriginalSize: decision.knownOriginalSize };
+}
+/** 迟滞后的期望档位：持有旧预览租约时降档只在 2× 迟滞满足后发生；升档立即；原图回退由池按同样规则合法处理。 */
+function preferredTierWithHysteresis(): ThumbnailTier | undefined {
+  const decision = targetResolution();
+  if (decision.useOriginalFallback) return undefined;
+  const active = poolPreview.activeRepresentation(poolSourceKey());
+  if (active && active.kind === "preview") return nextTierWithHysteresis(active.tier as ThumbnailTier, decision.tier);
+  return decision.tier;
+}
+/** 当前有效的期望表示（用于同有效资源命中不重取 / 不重新解码）。 */
+function effectiveTarget(): PreviewImageTarget {
+  const decision = targetResolution();
+  if (decision.useOriginalFallback) return { kind: "original" };
+  return { kind: "preview", tier: preferredTierWithHysteresis() ?? decision.tier };
+}
 /**
  * 解码失败只可能是 <img> 的 error 事件（字节拿到了，但浏览器解不开）。
  * 声明在 preview 的 watch 之前：schedulePreview() 每一代都会把它复位（immediate watch 先跑）。
@@ -286,7 +351,7 @@ const previewImage = createPreviewImageState({
  * 与 legacy 的 previewImage 是两个独立状态机：不用池时绝不碰 acquireContent；用池时绝不 fetch。
  * 这里不 import pool 值、只 import type：acquire 走 props.imageResourcePool.acquire。
  */
-const poolPreview = createPreviewImageState({
+const poolPreview = createPooledPreviewImageState({
   acquireContent: (options) => {
     const pool = props.imageResourcePool;
     if (!pool) throw new Error("图片资源池不可用");
@@ -302,14 +367,33 @@ const poolPreview = createPreviewImageState({
       revalidate: options.revalidate === true,
       forceRefresh: options.forceRefresh === true,
       sizeLimitBytes: options.sizeLimitBytes,
+      displayWidthCss: options.displayWidthCss,
+      displayHeightCss: options.displayHeightCss,
+      dpr: options.dpr,
+      originalWidth: options.originalWidth,
+      originalHeight: options.originalHeight,
+      allowPreview: options.allowPreview,
+      preferredTier: options.preferredTier,
     });
   },
+  decode: (objectUrl) => decodePreviewObjectUrl(objectUrl),
   clearUrl: () => {
     if (thumb.value) thumb.value.removeAttribute("src");
     if (coverImg.value) coverImg.value.removeAttribute("src");
   },
   onUpdate: () => {
     previewTick.value += 1;
+  },
+  onFacts: (facts) => {
+    // 清理 / 无图 / 换附件时显式上报 null；成为 active 时上报可信来源事实（原图 / 预览档位+配方+原图尺寸）。
+    emit("image-source-facts", facts);
+  },
+  afterSwap: async (objectUrl) => {
+    // 新图已接管显示：等模板把新 URL 绑定到 <img> 并完成本轮渲染（下一 tick）后再释放旧 URL / 旧租约。
+    await nextTick();
+    const img = props.variant === "cover" ? coverImg.value : thumb.value;
+    if (img && objectUrl && img.getAttribute("src") !== objectUrl) img.setAttribute("src", objectUrl);
+    await nextTick();
   },
 });
 
@@ -369,6 +453,94 @@ watch(
   { immediate: true },
 );
 
+/**
+ * [Phase 4A2] 显示需求 / 原图尺寸 / DPR / 板级清晰度代次变化：只在池化封面路径触发重选（保留旧合法 active 图）。
+ * 与 previewKey 分开：previewKey 的源身份变化（换附件 / 换池 / 重试）走硬清理；这里的清晰度变化走无闪烁切换。
+ */
+const resolutionTrigger = computed(() => {
+  const display = originalDisplaySize();
+  return [
+    props.displayWidthCss,
+    props.displayHeightCss,
+    props.dpr,
+    props.resolutionRevision,
+    display?.width ?? 0,
+    display?.height ?? 0,
+  ].join("|");
+});
+watch(resolutionTrigger, () => {
+  if (!pooledPreview.value || sharedImageCard.value) return;
+  if (!plan.value.imagePreviewable || !plan.value.attachmentId) return;
+  reschedulePooledForResolution();
+});
+/** 同有效资源命中由 poolPreview.start 的 effectiveTarget 判断短路，不重新 acquire / 解码。 */
+function reschedulePooledForResolution(): void {
+  poolPreview.start(attachmentRef(), {
+    sizeBytes: plan.value.sizeBytes,
+    sizeLimitBytes: plan.value.imageSizeLimitBytes || IMAGE_PREVIEW_MAX_BYTES,
+  }, pooledStartOptions(false));
+}
+/** 池化封面 start 选项：来源 token / 尺寸 / 原图尺寸 / 目标档位 / 最终确认。 */
+function poolSourceKey(): string {
+  return plan.value.attachmentId + "|pool#" + poolEpoch.value + "|r" + retryNonce.value;
+}
+function pooledStartOptions(forceRefresh: boolean): {
+  sourceKey: string;
+  forceRefresh: boolean;
+  retainActive: boolean;
+  effectiveTarget: PreviewImageTarget;
+  confirm: () => boolean;
+  acquire: Omit<PooledPreviewAcquireOptions, "attachmentId" | "purpose" | "priority" | "signal" | "sizeLimitBytes" | "forceRefresh" | "revalidate">;
+} {
+  const original = originalDisplaySize();
+  const widthRaw = Number(props.displayWidthCss);
+  const dprRaw = Number(props.dpr);
+  // [Phase 4A2] 只有调用方显式提供显示高度（板面实时卡片尺寸）时才启用按需预览；
+  // 旧 A1 调用（只传宽度 / 完全不传尺寸）保持 A1 原图请求形状，不发起任何预览请求。
+  const hasA2Sizing = displayHeightForCard() !== undefined;
+  const preferred = hasA2Sizing ? preferredTierWithHysteresis() : undefined;
+  const sourceKey = poolSourceKey();
+  if (!hasA2Sizing) {
+    return {
+      sourceKey,
+      forceRefresh,
+      retainActive: !forceRefresh,
+      effectiveTarget: { kind: "original" },
+      confirm: () =>
+        pooledPreview.value &&
+        !sharedImageCard.value &&
+        plan.value.imagePreviewable &&
+        Boolean(plan.value.attachmentId) &&
+        plan.value.attachmentId === attachmentRef().id &&
+        poolSourceKey() === sourceKey,
+      acquire: {},
+    };
+  }
+  const target = effectiveTarget();
+  return {
+    sourceKey,
+    forceRefresh,
+    retainActive: !forceRefresh,
+    effectiveTarget: target,
+    confirm: () =>
+      pooledPreview.value &&
+      !sharedImageCard.value &&
+      plan.value.imagePreviewable &&
+      Boolean(plan.value.attachmentId) &&
+      plan.value.attachmentId === attachmentRef().id &&
+      poolSourceKey() === sourceKey,
+    acquire: {
+      displayWidthCss: Number.isFinite(widthRaw) && widthRaw > 0 ? widthRaw : undefined,
+      displayHeightCss: displayHeightForCard(),
+      dpr: Number.isFinite(dprRaw) && dprRaw > 0 ? dprRaw : 1,
+      originalWidth: original?.width,
+      originalHeight: original?.height,
+      allowPreview: true,
+      preferredTier: preferred,
+    },
+  };
+}
+
 function schedulePreview(): void {
   // 每一代预览都从「没有解码失败」开始：换了附件 / 重试之后旧结论作废
   decodeFailed.value = false;
@@ -396,7 +568,9 @@ function schedulePreview(): void {
     // 不带 revalidate：正常封面复用允许池按 reuseFreshMs 的新鲜窗口直接命中（不额外发 verify）。
     const forceRefresh = pendingForceRefresh;
     pendingForceRefresh = false;
-    poolPreview.start(attachmentRef(), budget, { forceRefresh });
+    // 显式重试：retryNonce 已改变来源 token → 状态机硬清理旧图并按新代次强制向服务端确认；
+    // 普通状态变更（同来源 token）：保留旧合法 active，按新目标档位无闪烁切换。
+    poolPreview.start(attachmentRef(), budget, pooledStartOptions(forceRefresh));
     return;
   }
   // 无池 / 旧 opt-in 未命中的既有路径：逐字保留原行为（fetchAttachmentContent + 自有 blob URL）。

@@ -31,6 +31,7 @@ import {
 } from "./materials";
 import { isExecutableName, isViewableName } from "../services/attachments";
 import type { CardKind } from "./types";
+import type { ThumbnailTier } from "./render/thumbnailCache";
 
 /**
  * 缩略图字节上限：超过就不发起 fetch。
@@ -318,6 +319,14 @@ export interface PreviewImageLeaseLike {
   readonly blob: Blob;
   readonly bytes: number;
   readonly invalidated: boolean;
+  /** Phase 4A2：池给出的可信内容版本与表示（旧形状的假租约可以不带）。 */
+  readonly contentVersion?: string;
+  readonly representation?: { kind: "original" } | { kind: "preview"; tier: number; recipe?: string };
+  readonly originalWidth?: number;
+  readonly originalHeight?: number;
+  readonly previewWidth?: number;
+  readonly previewHeight?: number;
+  readonly recipe?: string;
   release(): void;
   subscribeInvalidated?(cb: (reason: string) => void): () => void;
 }
@@ -716,6 +725,691 @@ export function createPreviewImageState(deps: {
     start,
     pooled() {
       return Boolean(deps.acquireContent);
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// [Phase 4A2] 池化封面：无闪烁清晰度切换状态机
+//
+// 与 legacy 的 createPreviewImageState 分开：legacy 路径保持原有行为；池化路径在
+// 「同一来源的清晰度重选」时保留旧合法 active 图（activeLease/activeUrl），新档位先进入
+// pending（pendingLease/pendingUrl）：真实解码成功 → 再次确认身份/代次 → 原子切换显示来源 →
+// 新图接管显示后再释放旧 URL 与旧租约。附件切换/失效/卸载/换池立即清理 active 与 pending。
+// 每个 Object URL 与租约只在 disposeEntry 里 revoke/release 一次（cleaned 幂等标记）。
+// ---------------------------------------------------------------------------
+
+/** 组件发出的图片来源事实（image-source-facts）。 */
+export type PreviewImageRepresentation =
+  | { kind: "original" }
+  | { kind: "preview"; tier: number; recipe?: string };
+
+export interface ImageSourceFacts {
+  attachmentId: string;
+  contentVersion: string;
+  representation: PreviewImageRepresentation;
+  originalWidth?: number;
+  originalHeight?: number;
+  previewWidth?: number;
+  previewHeight?: number;
+  recipe?: string;
+}
+
+export interface PooledPreviewAcquireOptions extends PreviewImageAcquireOptions {
+  displayWidthCss?: number;
+  displayHeightCss?: number;
+  dpr?: number;
+  originalWidth?: number;
+  originalHeight?: number;
+  allowPreview?: boolean;
+  preferredTier?: ThumbnailTier;
+}
+
+/** 期望的有效表示：与当前 active 表示一致时直接复用，不重复 acquire / 解码。 */
+export type PreviewImageTarget = { kind: "original" } | { kind: "preview"; tier: number };
+
+export interface PooledPreviewStartOptions extends PreviewImageStartOptions {
+  /** 来源 token（附件 + 路径 + 池代次 + 重试代次）；变化即硬清理旧图。 */
+  sourceKey: string;
+  /** 旧图解码失败等场景不允许保留旧 active。 */
+  retainActive?: boolean;
+  /** 本次 acquire 追加的 A2 参数（尺寸 / 原图尺寸 / allowPreview / preferredTier）。 */
+  acquire?: Omit<
+    PooledPreviewAcquireOptions,
+    "attachmentId" | "purpose" | "priority" | "signal" | "sizeLimitBytes" | "forceRefresh" | "revalidate"
+  >;
+  effectiveTarget?: PreviewImageTarget;
+  /** 原子切换前的最终确认（当前卡片/附件/版本/池代次/未卸载）。返回 false 则丢弃 pending。 */
+  confirm?: () => boolean;
+}
+
+export interface PreviewPooledImageState extends PreviewImageState {
+  start(ref: AttachmentRef, budget: PreviewImageStartBudget, options?: PooledPreviewStartOptions): void;
+  /** 指定来源 token 当前有效的 active 表示；来源不一致 / 无 active 返回 null。 */
+  activeRepresentation(sourceKey?: string): PreviewImageRepresentation | null;
+}
+
+function safeRevokeObjectUrl(url: string | null): void {
+  if (!url) return;
+  try {
+    URL.revokeObjectURL(url);
+  } catch {
+    /* 已经释放过 / 环境不支持：释放失败不影响清理 */
+  }
+}
+
+function releaseLeaseSafely(lease: PreviewImageLeaseLike | null): void {
+  if (!lease) return;
+  try {
+    lease.release();
+  } catch {
+    /* release 幂等；失败不打断清理 */
+  }
+}
+
+function positivePixel(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 && Math.round(value) === value ? value : undefined;
+}
+
+function representationOfLease(lease: PreviewImageLeaseLike): PreviewImageRepresentation {
+  const raw = lease.representation as unknown;
+  if (raw && typeof raw === "object" && (raw as { kind?: unknown }).kind === "preview") {
+    const bag = raw as { tier?: unknown; recipe?: unknown };
+    if (typeof bag.tier === "number" && Number.isFinite(bag.tier) && bag.tier > 0) {
+      const recipe = typeof bag.recipe === "string" && bag.recipe
+        ? bag.recipe
+        : (typeof lease.recipe === "string" && lease.recipe ? lease.recipe : undefined);
+      return recipe ? { kind: "preview", tier: bag.tier, recipe } : { kind: "preview", tier: bag.tier };
+    }
+  }
+  return { kind: "original" };
+}
+
+function factsForLease(attachmentId: string, lease: PreviewImageLeaseLike, representation: PreviewImageRepresentation): ImageSourceFacts {
+  const contentVersion = typeof lease.contentVersion === "string" ? lease.contentVersion : "";
+  if (representation.kind === "preview") {
+    const facts: ImageSourceFacts = {
+      attachmentId,
+      contentVersion,
+      representation: representation.recipe
+        ? { kind: "preview", tier: representation.tier, recipe: representation.recipe }
+        : { kind: "preview", tier: representation.tier },
+    };
+    const originalWidth = positivePixel(lease.originalWidth);
+    const originalHeight = positivePixel(lease.originalHeight);
+    const previewWidth = positivePixel(lease.previewWidth);
+    const previewHeight = positivePixel(lease.previewHeight);
+    if (originalWidth !== undefined) facts.originalWidth = originalWidth;
+    if (originalHeight !== undefined) facts.originalHeight = originalHeight;
+    if (previewWidth !== undefined) facts.previewWidth = previewWidth;
+    if (previewHeight !== undefined) facts.previewHeight = previewHeight;
+    const recipe = typeof lease.recipe === "string" && lease.recipe ? lease.recipe : representation.recipe;
+    if (recipe) facts.recipe = recipe;
+    return facts;
+  }
+  return { attachmentId, contentVersion, representation: { kind: "original" } };
+}
+
+function targetMatchesRepresentation(current: PreviewImageRepresentation, target: PreviewImageTarget): boolean {
+  if (target.kind === "original") return current.kind === "original";
+  return current.kind === "preview" && current.tier === target.tier;
+}
+
+/**
+ * 真实解码一个 Object URL：优先用 new Image() + decode()；无 decode 的旧浏览器退回 onload/onerror。
+ * jsdom 测试通过替换全局 Image 控制 decode 的完成 / 失败；首次加载不经过这里（保持 A1 立即绑定行为）。
+ */
+export function decodeImageObjectUrl(objectUrl: string): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    if (typeof Image === "undefined") {
+      resolve(true);
+      return;
+    }
+    let image: HTMLImageElement;
+    try {
+      image = new Image();
+    } catch {
+      resolve(false);
+      return;
+    }
+    let done = false;
+    const finish = (ok: boolean) => {
+      if (done) return;
+      done = true;
+      try {
+        image.onload = null;
+        image.onerror = null;
+      } catch {
+        /* 只读实现 */
+      }
+      resolve(ok);
+    };
+    image.onload = () => {
+      if (typeof image.decode === "function") {
+        Promise.resolve().then(() => image.decode()).then(
+          () => finish(true),
+          () => finish(false),
+        );
+      } else {
+        finish(true);
+      }
+    };
+    image.onerror = () => finish(false);
+    try {
+      image.src = objectUrl;
+    } catch {
+      finish(false);
+      return;
+    }
+    if (typeof image.decode === "function") {
+      // 浏览器 decode() 会等待该 src 真正解码完成（仅创建 URL / 挂 src 不算解码完成）。
+      Promise.resolve().then(() => image.decode()).then(
+        () => finish(true),
+        () => finish(false),
+      );
+    }
+  });
+}
+
+type PooledEntry = {
+  lease: PreviewImageLeaseLike | null;
+  bytes: number;
+  url: string | null;
+  unsubscribe: (() => void) | null;
+  cleaned: boolean;
+  invalidated: boolean;
+  sourceKey: string;
+  representation: PreviewImageRepresentation;
+  facts: ImageSourceFacts;
+};
+
+export function createPooledPreviewImageState(deps: {
+  acquireContent: (options: PooledPreviewAcquireOptions) => Promise<PreviewImageLeaseLike>;
+  decode?: (objectUrl: string) => Promise<boolean>;
+  clearUrl?(): void;
+  onUpdate?(): void;
+  /** 当前 active 接管显示 / 清空时通知（null = 当前无可信图片来源）。 */
+  onFacts?: (facts: ImageSourceFacts | null) => void;
+  /** 新图绑定到 <img> 之后的确认（组件里是 nextTick 链）；解析后才释放旧 URL / 旧租约。 */
+  afterSwap?: (objectUrl: string) => Promise<void> | void;
+}): PreviewPooledImageState {
+  let seq = 0;
+  let loading = false;
+  let error: string | null = null;
+  let active: PooledEntry | null = null;
+  let pending: PooledEntry | null = null;
+  const retiring: PooledEntry[] = [];
+  let controller: AbortController | null = null;
+
+  function emitFacts(facts: ImageSourceFacts | null): void {
+    try {
+      deps.onFacts?.(facts);
+    } catch {
+      /* 订阅方异常不影响图片状态机 */
+    }
+  }
+
+  function abortPendingController(): void {
+    const current = controller;
+    controller = null;
+    if (!current) return;
+    try {
+      current.abort();
+    } catch {
+      /* 已中止 */
+    }
+  }
+
+  /** 每个 entry 的唯一释放点：退订 → revoke URL → release 租约；cleaned 保证恰好一次。 */
+  function disposeEntry(entry: PooledEntry | null): void {
+    if (!entry || entry.cleaned) return;
+    entry.cleaned = true;
+    const unsubscribe = entry.unsubscribe;
+    entry.unsubscribe = null;
+    if (unsubscribe) {
+      try {
+        unsubscribe();
+      } catch {
+        /* 已释放的订阅 */
+      }
+    }
+    const url = entry.url;
+    entry.url = null;
+    safeRevokeObjectUrl(url);
+    const lease = entry.lease;
+    entry.lease = null;
+    releaseLeaseSafely(lease);
+  }
+
+  function activeUsable(): boolean {
+    return Boolean(active && !active.cleaned && !active.invalidated && active.url && active.lease && !active.lease.invalidated);
+  }
+
+  function handleActiveInvalidated(entry: PooledEntry): void {
+    if (active !== entry) {
+      // 回调在接管之前同步到达：只清理这一项，由接管路径再决定错误状态。
+      disposeEntry(entry);
+      return;
+    }
+    // 附件删除 / 权限失效 / 来源失效：立即停用旧图并释放全部 active / pending URL 与租约。
+    seq += 1;
+    abortPendingController();
+    active = null;
+    if (pending) {
+      const doomedPending = pending;
+      pending = null;
+      disposeEntry(doomedPending);
+    }
+    for (const old of retiring.splice(0)) disposeEntry(old);
+    disposeEntry(entry);
+    loading = false;
+    error = PREVIEW_IMAGE_INVALIDATED_MESSAGE;
+    emitFacts(null);
+    deps.clearUrl?.();
+    deps.onUpdate?.();
+  }
+
+  function handleEntryInvalidated(entry: PooledEntry): void {
+    if (entry.cleaned) return;
+    entry.invalidated = true;
+    if (pending === entry) {
+      pending = null;
+      disposeEntry(entry);
+      loading = false;
+      if (!activeUsable()) {
+        if (active && !active.cleaned) {
+          // active 也失效但回调未处理：按 active 失效收口（清理全部并显示可读错误）。
+          handleActiveInvalidated(active);
+          return;
+        }
+        error = PREVIEW_IMAGE_INVALIDATED_MESSAGE;
+        emitFacts(null);
+        deps.clearUrl?.();
+      }
+      deps.onUpdate?.();
+      return;
+    }
+    if (active === entry) {
+      handleActiveInvalidated(entry);
+      return;
+    }
+    const index = retiring.indexOf(entry);
+    if (index >= 0) {
+      retiring.splice(index, 1);
+      disposeEntry(entry);
+    }
+  }
+
+  function attachInvalidation(entry: PooledEntry): void {
+    const lease = entry.lease;
+    if (!lease || typeof lease.subscribeInvalidated !== "function") return;
+    let firedSynchronously = false;
+    try {
+      const unsubscribe = lease.subscribeInvalidated(() => {
+        firedSynchronously = true;
+        entry.invalidated = true;
+        handleEntryInvalidated(entry);
+      });
+      entry.unsubscribe = typeof unsubscribe === "function" ? unsubscribe : null;
+    } catch {
+      entry.unsubscribe = null;
+    }
+    if (firedSynchronously) entry.invalidated = true;
+  }
+
+  function overLimitMessage(bytes: number, limit: number, generated: boolean): string {
+    if (generated) {
+      return "这个文件实际 " + humanSize(bytes) + " 超过缩略图上限 " + humanSize(limit) +
+        "：已停止生成缩略图并释放已读入的字节（可以打开或下载副本）";
+    }
+    return "这个文件实际 " + humanSize(bytes) + " 超过缩略图上限 " + humanSize(limit) +
+      "：不生成缩略图，避免为了看一眼把整张位图读进内存（可以打开或下载副本）";
+  }
+
+  function failCurrent(errorMessage: string, budgetError: boolean): void {
+    // 未进入 pending 的失败（acquire 拒绝 / 无效租约 / size / URL 失败）。
+    loading = false;
+    if (activeUsable()) {
+      // 旧图仍合法：保留旧图不空白、不显示错误。
+      error = null;
+      deps.onUpdate?.();
+      return;
+    }
+    error = errorMessage;
+    emitFacts(null);
+    deps.clearUrl?.();
+    void budgetError;
+    deps.onUpdate?.();
+  }
+
+  function handleRequestError(mine: number, err: unknown): void {
+    if (mine !== seq) return; // 旧代次 / 已被取代 / 已卸载：忽略（租约由迟到成功分支归还）
+    controller = null;
+    if (isAbortName(err)) {
+      // 消费者取消：不写错误文案；若此时已无旧图则保持 loading=false 的静默。
+      loading = false;
+      deps.onUpdate?.();
+      return;
+    }
+    // 池按消费者字节上限在发租约前拒绝（例如真实字节超限 / 预览 Blob 超限）：沿用 A1 既有「不生成缩略图」文案。
+    if (err && typeof err === "object") {
+      const bag = err as { code?: unknown; name?: unknown; bytes?: unknown; limit?: unknown };
+      if ((bag.code === "size_limit" || bag.name === "BoardImageSizeLimitError" || bag.name === "BoardImagePreviewSizeLimitError") &&
+          typeof bag.bytes === "number" && typeof bag.limit === "number") {
+        const message = "这个文件实际 " + humanSize(bag.bytes) + " 超过缩略图上限 " + humanSize(bag.limit) +
+          "：不生成缩略图，避免为了看一眼把整张位图读进内存（可以打开或下载副本）";
+        failCurrent(message, true);
+        return;
+      }
+    }
+    const readable = err instanceof Error ? err.message : String(err);
+    failCurrent(readable, false);
+  }
+
+  function handleLease(
+    mine: number,
+    attachmentId: string,
+    sourceKey: string,
+    lease: PreviewImageLeaseLike | null,
+    budget: PreviewImageStartBudget,
+    confirm: (() => boolean) | undefined,
+    desiredTarget: PreviewImageTarget | undefined,
+  ): void {
+    if (controller && mine === seq) controller = null;
+    if (mine !== seq) {
+      releaseLeaseSafely(lease);
+      return;
+    }
+    if (!lease || typeof lease !== "object" || typeof lease.release !== "function") {
+      handleRequestError(mine, new Error("图片租约无效"));
+      return;
+    }
+    if (lease.invalidated) {
+      releaseLeaseSafely(lease);
+      loading = false;
+      if (activeUsable()) {
+        error = null;
+        deps.onUpdate?.();
+        return;
+      }
+      error = PREVIEW_IMAGE_INVALIDATED_MESSAGE;
+      emitFacts(null);
+      deps.clearUrl?.();
+      deps.onUpdate?.();
+      return;
+    }
+    const rawBytes = Number(lease.bytes);
+    const realBytes = Number.isFinite(rawBytes) ? rawBytes : (lease.blob ? lease.blob.size : 0);
+    if (realBytes > budget.sizeLimitBytes) {
+      releaseLeaseSafely(lease);
+      const message = overLimitMessage(realBytes, budget.sizeLimitBytes, true);
+      if (activeUsable()) {
+        error = null;
+        loading = false;
+        deps.onUpdate?.();
+      } else {
+        failCurrent(message, true);
+      }
+      return;
+    }
+    const representation = representationOfLease(lease);
+    const keepOld = activeUsable();
+    if (keepOld && representation.kind === "original" && desiredTarget?.kind === "preview") {
+      // 预览 202 pending / 非终态失败后池合法回退原图：旧预览仍合法时保留旧图（不降级、不闪烁），
+      // 归还本次回退租约；等下一次稳定 revision / 重试时再按池规则重试预览。
+      releaseLeaseSafely(lease);
+      loading = false;
+      error = null;
+      deps.onUpdate?.();
+      return;
+    }
+    if (keepOld && active && targetMatchesRepresentation(active.representation, representation as PreviewImageTarget)) {
+      // 同有效资源命中（例如回退原图仍是同一个原图）：不重复建 URL / 解码 / 切换，直接归还新租约。
+      releaseLeaseSafely(lease);
+      loading = false;
+      error = null;
+      deps.onUpdate?.();
+      return;
+    }
+    const create = (URL as unknown as { createObjectURL?: (value: Blob) => string }).createObjectURL;
+    if (typeof create !== "function") {
+      releaseLeaseSafely(lease);
+      failCurrent("这个环境不支持 Blob 缩略图（可以打开或下载副本）", false);
+      return;
+    }
+    let objectUrl: string;
+    try {
+      objectUrl = create(lease.blob);
+    } catch (err) {
+      releaseLeaseSafely(lease);
+      failCurrent(err instanceof Error ? err.message : String(err), false);
+      return;
+    }
+    if (mine !== seq) {
+      safeRevokeObjectUrl(objectUrl);
+      releaseLeaseSafely(lease);
+      return;
+    }
+    const entry: PooledEntry = {
+      lease,
+      bytes: realBytes,
+      url: objectUrl,
+      unsubscribe: null,
+      cleaned: false,
+      invalidated: false,
+      sourceKey,
+      representation,
+      facts: factsForLease(attachmentId, lease, representation),
+    };
+    if (keepOld) {
+      // 升/降档请求：旧合法 active 继续显示；新 URL/租约先作为 pending，解码完成并确认后才切换。
+      pending = entry;
+      attachInvalidation(entry);
+      if (entry.invalidated || entry.cleaned || pending !== entry) return;
+      const decode = deps.decode ?? decodeImageObjectUrl;
+      let decoded: Promise<boolean>;
+      try {
+        decoded = Promise.resolve(decode(objectUrl));
+      } catch {
+        decoded = Promise.resolve(false);
+      }
+      void decoded.then(
+        (ok) => handleDecoded(mine, entry, ok === true, confirm),
+        () => handleDecoded(mine, entry, false, confirm),
+      );
+      return;
+    }
+    // 首次加载 / 无旧合法图：保持 A1 行为，租约到达立即成为 active 并显示（不经过解码门）。
+    if (active && active !== entry) {
+      const stale = active;
+      active = null;
+      disposeEntry(stale);
+    }
+    for (const old of retiring.splice(0)) disposeEntry(old);
+    active = entry;
+    attachInvalidation(entry);
+    if (entry.invalidated || entry.cleaned || active !== entry) return;
+    loading = false;
+    error = null;
+    emitFacts(entry.facts);
+    deps.onUpdate?.();
+  }
+
+  function handleDecoded(mine: number, entry: PooledEntry, ok: boolean, confirm?: () => boolean): void {
+    if (entry.cleaned) return; // 已被取代 / 失效 / 卸载清理：资源已经释放
+    if (mine !== seq || pending !== entry) {
+      if (active !== entry) disposeEntry(entry);
+      return;
+    }
+    if (entry.invalidated || entry.lease?.invalidated) {
+      pending = null;
+      disposeEntry(entry);
+      loading = false;
+      if (!activeUsable()) {
+        error = PREVIEW_IMAGE_INVALIDATED_MESSAGE;
+        emitFacts(null);
+        deps.clearUrl?.();
+      }
+      deps.onUpdate?.();
+      return;
+    }
+    if (!ok) {
+      // 新档位解不开：丢弃 pending 的 URL 与租约，旧合法 active 继续显示（不空白、不报错）。
+      pending = null;
+      disposeEntry(entry);
+      loading = false;
+      if (!activeUsable()) {
+        error = "这张图片解不开：文件可能已损坏，或它不是真正的图片";
+        emitFacts(null);
+        deps.clearUrl?.();
+      }
+      deps.onUpdate?.();
+      return;
+    }
+    // 原子切换前最终确认：当前卡片 / 附件 / 版本 / 池代次 / 未卸载（由组件注入）。
+    if (typeof confirm === "function") {
+      let valid = false;
+      try {
+        valid = confirm() === true;
+      } catch {
+        valid = false;
+      }
+      if (!valid) {
+        if (pending === entry) {
+          pending = null;
+          disposeEntry(entry);
+        }
+        return;
+      }
+    }
+    if (mine !== seq || pending !== entry) return;
+    const old = active;
+    pending = null;
+    active = entry;
+    if (old && old !== entry) retiring.push(old);
+    loading = false;
+    error = null;
+    emitFacts(entry.facts);
+    deps.onUpdate?.();
+    // 新 URL 已通过状态更新绑定到 <img>；等组件确认接管（nextTick）后再释放旧 URL / 旧租约。
+    void (async () => {
+      try {
+        await deps.afterSwap?.(entry.url ?? "");
+      } catch {
+        /* 接管确认失败也仍需释放旧资源 */
+      }
+      if (old && old !== entry) {
+        const index = retiring.indexOf(old);
+        if (index >= 0) {
+          retiring.splice(index, 1);
+          disposeEntry(old);
+        }
+      }
+    })();
+  }
+
+  function start(ref: AttachmentRef, budget: PreviewImageStartBudget, options?: PooledPreviewStartOptions): void {
+    const sourceKey = typeof options?.sourceKey === "string" ? options.sourceKey : ref.id;
+    const retainRequested = options?.retainActive !== false;
+    const keepActive = retainRequested && activeUsable() && Boolean(active && active.sourceKey === sourceKey);
+    const mine = ++seq;
+    abortPendingController();
+    if (pending) {
+      const doomedPending = pending;
+      pending = null;
+      disposeEntry(doomedPending);
+    }
+    if (!keepActive) {
+      if (active) {
+        const old = active;
+        active = null;
+        disposeEntry(old);
+      }
+      for (const old of retiring.splice(0)) disposeEntry(old);
+      loading = false;
+      error = null;
+      emitFacts(null);
+      deps.clearUrl?.();
+    } else {
+      error = null;
+    }
+    const size = typeof budget.sizeBytes === "number" ? budget.sizeBytes : null;
+    if (size !== null && size > budget.sizeLimitBytes) {
+      // 超出预算不发起新请求；有旧合法图则继续显示旧图，否则如实说明原因。
+      if (!activeUsable()) {
+        loading = false;
+        error = overLimitMessage(size, budget.sizeLimitBytes, false);
+      }
+      deps.onUpdate?.();
+      return;
+    }
+    const abort = new AbortController();
+    controller = abort;
+    loading = !keepActive;
+    deps.onUpdate?.();
+    const acquireOptions: PooledPreviewAcquireOptions = {
+      ...(options?.acquire ?? {}),
+      attachmentId: ref.id,
+      purpose: "cover",
+      priority: "visible",
+      signal: abort.signal,
+      forceRefresh: options?.forceRefresh === true,
+      revalidate: options?.forceRefresh === true,
+      sizeLimitBytes: budget.sizeLimitBytes,
+    };
+    let request: Promise<PreviewImageLeaseLike>;
+    try {
+      request = Promise.resolve(deps.acquireContent(acquireOptions));
+    } catch (err) {
+      handleRequestError(mine, err);
+      return;
+    }
+    void request.then(
+      (lease) => handleLease(mine, ref.id, sourceKey, lease, budget, options?.confirm, options?.effectiveTarget),
+      (err) => handleRequestError(mine, err),
+    );
+  }
+
+  function release(): void {
+    seq += 1;
+    abortPendingController();
+    if (pending) {
+      const doomedPending = pending;
+      pending = null;
+      disposeEntry(doomedPending);
+    }
+    if (active) {
+      const old = active;
+      active = null;
+      disposeEntry(old);
+    }
+    for (const old of retiring.splice(0)) disposeEntry(old);
+    loading = false;
+    error = null;
+    emitFacts(null);
+    deps.clearUrl?.();
+    deps.onUpdate?.();
+  }
+
+  return {
+    start,
+    release,
+    loading() {
+      return activeUsable() ? false : loading;
+    },
+    url() {
+      return active && !active.cleaned && !active.invalidated ? active.url : null;
+    },
+    error() {
+      return activeUsable() ? null : error;
+    },
+    pooled() {
+      return true;
+    },
+    activeRepresentation(sourceKey?: string) {
+      if (!active || active.cleaned || active.invalidated) return null;
+      if (sourceKey !== undefined && active.sourceKey !== sourceKey) return null;
+      return active.representation;
     },
   };
 }

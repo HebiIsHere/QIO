@@ -140,6 +140,9 @@ import { createWheelZoomQueue } from "../../interactive/render/wheelZoomQueue";
 import { useBoardRenderPlan } from "../../composables/useBoardRenderPlan";
 import { createThumbnailProvider, type ThumbnailProvider } from "../../interactive/render/attachmentScheduler";
 import type { ThumbnailSourceRequest } from "../../interactive/render/attachmentScheduler";
+import { BOARD_ZOOM_SETTLE_MS } from "../../interactive/render/imageResolution";
+import { readImageDisplay } from "../../interactive/renderers/imageDisplay";
+import { cardAttachmentId } from "../../interactive/materials";
 import {
   createBoardImageResourcePool,
   type BoardImageInvalidationReason,
@@ -360,6 +363,71 @@ let imageReceipts = createImageDisplayReceiptLedger(currentBoardId.value);
 const thumbnailProvider = shallowRef<ThumbnailProvider | null>(null);
 /** [Phase 4A1] 与缩略图调度器同生命周期的共享原图资源池（每板一个；先建池，再建 provider）。 */
 const imageResourcePool = shallowRef<BoardImageResourcePool | null>(null);
+/**
+ * [Phase 4A2] 板级图片清晰度代次：只在「连续缩放停止约 200ms / 窗口与 DPR 变化 / 板面重建」时递增。
+ * 首次显示保持 0，不等计时器；所有卡片共享同一个板级去抖计时器与 DPR 监听，不每卡建计时器。
+ */
+const imageResolutionRevision = ref(0);
+let imageResolutionTimer: ReturnType<typeof setTimeout> | null = null;
+let dprMediaQuery: MediaQueryList | null = null;
+let dprChangeListener: (() => void) | null = null;
+/** 首次挂载后的板面重建 / 切板才递增 revision；首次显示保持初始 0、立即请求，不等去抖计时器。 */
+let boardRenderStarted = false;
+function clearImageResolutionTimer(): void {
+  if (imageResolutionTimer !== null) {
+    clearTimeout(imageResolutionTimer);
+    imageResolutionTimer = null;
+  }
+}
+/** 立即让所有卡片按新的显示需求重选档位（窗口 resize / DPR 变化 / 板面重建）。 */
+function bumpImageResolutionRevision(): void {
+  clearImageResolutionTimer();
+  imageResolutionRevision.value += 1;
+}
+/** 板级唯一的 DPR 监听：分辨率变化 → 立即让卡片重选档位；无 matchMedia 的环境由 resize 兜底。 */
+function detachDprWatcher(): void {
+  const query = dprMediaQuery;
+  const listener = dprChangeListener;
+  dprMediaQuery = null;
+  dprChangeListener = null;
+  if (!query || !listener) return;
+  try {
+    if (typeof query.removeEventListener === "function") query.removeEventListener("change", listener);
+    else if (typeof (query as unknown as { removeListener?: (cb: () => void) => void }).removeListener === "function") {
+      (query as unknown as { removeListener: (cb: () => void) => void }).removeListener(listener);
+    }
+  } catch { /* 已失效的监听器 */ }
+}
+function attachDprWatcher(): void {
+  detachDprWatcher();
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+  try {
+    const ratio = currentDpr();
+    const query = window.matchMedia("(resolution: " + ratio + "dppx)");
+    const listener = () => {
+      // 先重新挂上新比率的监听（DPR 可多次变化），再让板面所有卡片立即重选档位。
+      attachDprWatcher();
+      imageResolutionRevision.value += 1;
+    };
+    dprMediaQuery = query;
+    dprChangeListener = listener;
+    if (typeof query.addEventListener === "function") query.addEventListener("change", listener);
+    else if (typeof (query as unknown as { addListener?: (cb: () => void) => void }).addListener === "function") {
+      (query as unknown as { addListener: (cb: () => void) => void }).addListener(listener);
+    }
+  } catch {
+    dprMediaQuery = null;
+    dprChangeListener = null;
+  }
+}
+/** 连续缩放期间只重置同一个板级计时器；停止约 200ms 后才递增一次 revision。 */
+function scheduleImageResolutionSettle(): void {
+  clearImageResolutionTimer();
+  imageResolutionTimer = setTimeout(() => {
+    imageResolutionTimer = null;
+    imageResolutionRevision.value += 1;
+  }, BOARD_ZOOM_SETTLE_MS);
+}
 let unsubscribePoolInvalidation: (() => void) | null = null;
 /** [修复轮 R1/R4] 显式重试移除了池内墓碑时，只解除对应附件的调度器阻塞（不清全板/不刷新其它附件）。 */
 let unsubscribePoolRecovery: (() => void) | null = null;
@@ -411,6 +479,27 @@ function acquirePoolSourceForThumbnail(pool: BoardImageResourcePool, request: Th
   if (request.refresh) {
     try { pool.retryAttachment(request.attachmentId); } catch { /* 池已释放：交由 acquire 报错 */ }
   }
+  // [Phase 4A2] lite 取源同样走按需预览：把 provider 选出的目标档位 / 板面显示高度 / 原图真实尺寸透传给池；
+  // 旧调用没有这些字段时不带（保持 A1 请求形状）。池负责 pending/unavailable/终态拒绝的回退与阻塞语义。
+  const raw = request as ThumbnailSourceRequest & {
+    displayWidthCss?: number; displayHeightCss?: number; dpr?: number; originalWidth?: number; originalHeight?: number;
+  };
+  // provider 的取源请求只带展示身份；尺寸由本板当前渲染的同附件卡片（同一缩放比例）补齐。
+  const card = liveCards.value.find((item) => cardAttachmentId(item.meta, item.kind) === request.attachmentId) ?? null;
+  const cardDisplay = readImageDisplay((card?.meta ?? null) as Record<string, unknown> | null);
+  const extra: Record<string, unknown> = { allowPreview: true };
+  if (card) {
+    extra.displayWidthCss = card.w * scaleSafe.value;
+    extra.displayHeightCss = card.h * scaleSafe.value;
+    extra.dpr = currentDpr();
+    if (cardDisplay) { extra.originalWidth = cardDisplay.width; extra.originalHeight = cardDisplay.height; }
+  }
+  if (typeof raw.displayWidthCss === "number" && Number.isFinite(raw.displayWidthCss) && raw.displayWidthCss > 0) extra.displayWidthCss = raw.displayWidthCss;
+  if (typeof raw.displayHeightCss === "number" && Number.isFinite(raw.displayHeightCss) && raw.displayHeightCss > 0) extra.displayHeightCss = raw.displayHeightCss;
+  if (typeof raw.dpr === "number" && Number.isFinite(raw.dpr) && raw.dpr > 0) extra.dpr = raw.dpr;
+  if (typeof raw.originalWidth === "number" && Number.isFinite(raw.originalWidth) && raw.originalWidth > 0) extra.originalWidth = raw.originalWidth;
+  if (typeof raw.originalHeight === "number" && Number.isFinite(raw.originalHeight) && raw.originalHeight > 0) extra.originalHeight = raw.originalHeight;
+  if (request.tier) extra.preferredTier = request.tier;
   return pool.acquire({
     identity: { boardId: request.boardId, attachmentId: request.attachmentId },
     purpose: "lite",
@@ -418,11 +507,16 @@ function acquirePoolSourceForThumbnail(pool: BoardImageResourcePool, request: Th
     signal: request.signal,
     // [修复轮 R2] 调度器的实际上限透传给池：lite 消费者同样按自己的字节上限拒绝/不保留。
     sizeLimitBytes: request.sizeLimitBytes,
+    ...(extra as object),
   });
 }
 function resetBoardScopedRenderResources(boardId: string): void {
   wheelZoomQueue.flush();
   wheelZoomQueue.cancel();
+  // [Phase 4A2] 切板 / 重建：取消板级清晰度去抖与旧 DPR 监听；旧代次请求结果由各卡与池的旧代次/卸载清理隔离。
+  clearImageResolutionTimer();
+  detachDprWatcher();
+  if (boardRenderStarted) imageResolutionRevision.value += 1;
   // [Phase 4A1] 先退订旧池的失效监听；旧 provider 先于旧池释放（provider 归还全部租约/任务后池再收口）。
   releasePoolInvalidationSubscription();
   const oldProvider = thumbnailProvider.value;
@@ -893,6 +987,8 @@ const stageTick = ref(0);
 function onWindowResize(): void {
   stageTick.value += 1;
   boardViewport.refresh();
+  // [Phase 4A2] 窗口尺寸变化会改变各卡的显示盒 → 立即让板面卡片重选预览档位（单次 revision，不每卡监听）。
+  imageResolutionRevision.value += 1;
   // 窗口尺寸变化会改变可视区与宿主几何：重新测量一次
   requestPlacement();
 }
@@ -1057,6 +1153,15 @@ watch(
  * 画布没挂载时提交侧如实拿 null，绝不编造一个 scale。缩放只是查看方式，不构成新意图。
  */
 watch(scaleSafe, (scale) => publishBoardScale(scale), { immediate: true });
+// [Phase 4A2] 板级集中缩放稳定：连续 wheel / 缩放只重置同一个计时器，停止约 200ms 后才递增 revision；
+// 首次挂载（immediate watch 之前）不安排计时器，初始 revision 0 立即请求。
+watch(
+  scaleSafe,
+  () => {
+    if (!boardRenderStarted) return;
+    scheduleImageResolutionSettle();
+  },
+);
 
 /**
  * 某张卡这一帧画在哪：**正式矩形就是唯一权威**（F1，恒等映射）。
@@ -4815,6 +4920,8 @@ function onPanViewRequest(event: Event): void {
 
 onMounted(() => {
   resetBoardScopedRenderResources(currentBoardId.value);
+  boardRenderStarted = true;
+  attachDprWatcher();
   // 滚轮要 preventDefault（否则浏览器会把页面也滚走），所以显式用非被动监听
   viewportEl.value?.addEventListener("wheel", onWheel, { passive: false });
   window.addEventListener("keydown", onKeyDown);
@@ -4852,6 +4959,10 @@ onMounted(() => {
 */
 
 onBeforeUnmount(() => {
+  boardRenderStarted = false;
+  // [Phase 4A2] 卸载：取消板级清晰度去抖计时器与 DPR 监听，旧代次请求不再进入本实例。
+  clearImageResolutionTimer();
+  detachDprWatcher();
   if (layoutFallbackFrame !== null && typeof cancelAnimationFrame === "function") {
     try { cancelAnimationFrame(layoutFallbackFrame); } catch { /* ignore */ }
   }
@@ -5047,6 +5158,8 @@ onBeforeUnmount(() => {
             :image-provider="thumbnailProvider ?? undefined"
             :image-resource-pool="imageResourcePool ?? undefined"
             :display-width-css="card.w * scaleSafe"
+            :display-height-css="card.h * scaleSafe"
+            :resolution-revision="imageResolutionRevision"
             :dpr="currentDpr()"
             :selected-ids="selection"
             :claim-image-display="claimImageDisplay"

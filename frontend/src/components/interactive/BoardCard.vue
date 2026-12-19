@@ -86,6 +86,7 @@ import {
 import {
   decodeDisplayMeta,
   imageDetailHint,
+  isDecodedPixel,
   readImageDisplay,
   writeImageDisplay,
 } from "../../interactive/renderers/imageDisplay";
@@ -101,6 +102,7 @@ import CardDraftHint from "./CardDraftHint.vue";
 import CardAttachmentPreview from "./CardAttachmentPreview.vue";
 import FileCardMaterialPanel from "./FileCardMaterialPanel.vue";
 import { attachmentPreviewPlan, attachmentRefForPreview } from "../../interactive/attachmentPreview";
+import type { ImageSourceFacts } from "../../interactive/attachmentPreview";
 import { materialTypeLabel } from "../../interactive/previewPlan";
 import { isDesktopShell } from "../../services/attachments";
 import TextCardEditor from "../../interactive/TextCardEditor.vue";
@@ -165,13 +167,17 @@ const props = withDefaults(
      */
     imageResourcePool?: BoardImageResourcePool | undefined;
     displayWidthCss?: number;
+    /** [Phase 4A2] 卡片在屏幕上的显示高度（CSS px），用于按需预览档位计算；转发给封面预览。 */
+    displayHeightCss?: number;
+    /** [Phase 4A2] 板级清晰度代次（缩放稳定 / 窗口与 DPR 变化）；转发给封面预览触发重选档位。 */
+    resolutionRevision?: number;
     dpr?: number;
     attachmentVersion?: string | number;
     selectedIds?: readonly string[];
     claimImageDisplay?: (cardId: string, attachmentId: string, attachmentVersion: string) => boolean;
     boardViewState?: { get(cardId: string): BoardViewStateEntry | undefined; ensure(cardId: string): BoardViewStateEntry };
   }>(),
-  { toolbarHost: null, toolbarVisible: true, toolbarPositions: () => [], boardId: "", imageResourcePool: undefined, claimImageDisplay: undefined, boardViewState: undefined },
+  { toolbarHost: null, toolbarVisible: true, toolbarPositions: () => [], boardId: "", imageResourcePool: undefined, displayWidthCss: 260, displayHeightCss: undefined, resolutionRevision: 0, dpr: 1, claimImageDisplay: undefined, boardViewState: undefined },
 );
 
 /** 生产工具栏逐按钮落位：位置由 BoardCanvas 按卡片实时宽高计算。 */
@@ -763,6 +769,31 @@ const readingScroll = useReadingScrollPosition({
  * 不因为重复渲染 / 版本未回执而反复写板面、反复把用户尺寸重置成默认值。
  */
 const writtenDisplayKeys = new Set<string>();
+/**
+ * [Phase 4A2] 封面当前显示来源的事实（由 CardAttachmentPreview 的 image-source-facts 上报）：
+ * 预览档位租约只携带可信的原图真实尺寸与内容版本 —— meta.display 必须用 originalWidth/Height，
+ * 绝不读预览 <img> 的 naturalWidth/Height；原图 lease / 无 facts 的 legacy 路径继续读真实解码像素。
+ */
+const coverSourceFacts = ref<ImageSourceFacts | null>(null);
+function onImageSourceFacts(payload: ImageSourceFacts | null): void {
+  if (!payload || typeof payload !== "object") {
+    coverSourceFacts.value = null;
+    return;
+  }
+  const currentId = cardAttachmentId(props.card.meta, props.card.kind);
+  // 只接受当前卡片附件的来源事实（迟到的旧附件事实绝不写入当前卡）。
+  if (!payload.attachmentId || payload.attachmentId !== currentId) return;
+  coverSourceFacts.value = {
+    attachmentId: payload.attachmentId,
+    contentVersion: typeof payload.contentVersion === "string" ? payload.contentVersion : "",
+    representation: payload.representation,
+    originalWidth: payload.originalWidth,
+    originalHeight: payload.originalHeight,
+    previewWidth: payload.previewWidth,
+    previewHeight: payload.previewHeight,
+    recipe: payload.recipe,
+  };
+}
 
 function imageDisplayKey(): string {
   const meta = (props.card.meta ?? {}) as Record<string, unknown>;
@@ -786,15 +817,29 @@ function imageDisplayKey(): string {
  */
 function captureCoverDisplay(): void {
   if (!attachmentIsImage.value || imageDisplay.value) return;
-  const img = cardEl.value?.querySelector<HTMLImageElement>('img[data-im="card-cover-img"]') ?? null;
-  if (!img) return;
-  const width = img.naturalWidth;
-  const height = img.naturalHeight;
+  const currentAttachment = cardAttachmentId(props.card.meta, props.card.kind);
+  const facts = coverSourceFacts.value;
+  let width: number;
+  let height: number;
+  if (facts && facts.representation && facts.representation.kind === "preview") {
+    // 预览路径：只用可信 facts 的原图真实尺寸（正正整数、附件匹配、内容版本可核对）；无法确认不写。
+    if (!currentAttachment || facts.attachmentId !== currentAttachment) return;
+    if (facts.originalWidth === undefined || facts.originalHeight === undefined) return;
+    if (!isDecodedPixel(facts.originalWidth) || !isDecodedPixel(facts.originalHeight)) return;
+    width = facts.originalWidth;
+    height = facts.originalHeight;
+  } else {
+    // 原图路径（kind==='original'）或无 facts 的 legacy 路径：沿用 A1 从封面真实解码像素取值。
+    const img = cardEl.value?.querySelector<HTMLImageElement>('img[data-im="card-cover-img"]') ?? null;
+    if (!img) return;
+    width = img.naturalWidth;
+    height = img.naturalHeight;
+  }
   const display = decodeDisplayMeta(width, height);
   if (!display) return; // 还没解码完 / 解码失败：不写任何值
   const key = imageDisplayKey();
   if (writtenDisplayKeys.has(key)) return;
-  const attachmentId = cardAttachmentId(props.card.meta, props.card.kind);
+  const attachmentId = currentAttachment;
   const version = String((((props.card.meta ?? {}) as Record<string, unknown>).file as Record<string, unknown> | undefined)?.version ?? "");
   if (props.claimImageDisplay && !props.claimImageDisplay(props.card.id, attachmentId, String(props.attachmentVersion ?? (version || props.card.version || "")))) return;
   const nextMeta = writeImageDisplay((props.card.meta ?? {}) as Record<string, unknown>, display);
@@ -829,6 +874,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   cardEl.value?.removeEventListener("load", onCoverImgLoad, true);
+  coverSourceFacts.value = null;
   // Persist the current reading position before the card DOM goes away (handoff to lite,
   // pan out of the mount buffer, board exit), then release every host reference.
   readingScroll.dispose();
@@ -843,10 +889,22 @@ watch(
   ],
   async () => {
     if (!imageDetailAvailable.value) imageDetailOpen.value = false;
+    // 换附件 / 换卡：上一来源的尺寸事实作废，绝不留到新附件上。
+    coverSourceFacts.value = null;
     await nextTick();
     measureCoverIfReady();
   },
   { immediate: true },
+);
+// 池化封面拿到可信来源事实（尤其是预览租约的原图真实尺寸）后，按事实记录 meta.display；
+// 同一身份（卡 + 附件 id + 版本）只写一次，清晰度切换 / 同图重选不重复发出 patch。
+watch(
+  coverSourceFacts,
+  async () => {
+    await nextTick();
+    captureCoverDisplay();
+  },
+  { flush: "post" },
 );
 watch(
   () => props.card.folded,
@@ -1955,6 +2013,11 @@ watch(
       :meta="card.meta"
       :card-id="card.id"
       :image-resource-pool="imageResourcePool ?? undefined"
+      :display-width-css="displayWidthCss ?? card.w"
+      :display-height-css="displayHeightCss ?? card.h"
+      :resolution-revision="resolutionRevision ?? 0"
+      :dpr="dpr ?? 1"
+      @image-source-facts="onImageSourceFacts"
       @relink-attachment="pickAttachment"
     />
     <!--
@@ -2362,6 +2425,11 @@ watch(
             :card-id="card.id"
             :compact="displayState === 'reading'"
             :image-resource-pool="imageResourcePool ?? undefined"
+            :display-width-css="displayWidthCss ?? card.w"
+            :display-height-css="displayHeightCss ?? card.h"
+            :resolution-revision="resolutionRevision ?? 0"
+            :dpr="dpr ?? 1"
+            @image-source-facts="onImageSourceFacts"
           />
 
           <!--
