@@ -204,13 +204,12 @@ type FakePool = ReturnType<typeof fakePool>;
 let created: string[];
 let revoked: string[];
 let createdBlobs: Blob[];
-type DecodeRecord = { src: string; resolve: (ok: boolean) => void; reject: (err?: unknown) => void; settled: boolean };
+type DecodeRecord = { src: string; promise?: Promise<boolean>; resolve: (ok: boolean) => void; reject: (err?: unknown) => void; settled: boolean };
 let decodeGate: { mode: "auto" | "manual"; failNext?: boolean };
 let decodeCalls: DecodeRecord[];
 let originalImage: typeof Image | undefined;
 
 class FakeImage {
-  src = "";
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
   complete = false;
@@ -235,11 +234,11 @@ class FakeImage {
   get src() { return this._src; }
   private _src = "";
   decode(): Promise<void> {
-    if (this.rec) return this.rec.promise as unknown as Promise<void>;
+    if (this.rec && this.rec.promise) return this.rec.promise.then(() => undefined);
     let resolve!: (ok: boolean) => void;
     let reject!: (err?: unknown) => void;
     const promise = new Promise<boolean>((res, rej) => { resolve = res; reject = rej; });
-    const rec: DecodeRecord = { src: this._src, settled: false, resolve: (ok) => { if (ok) resolve(true); else reject(new Error("decode failed")); }, reject };
+    const rec: DecodeRecord = { src: this._src, promise, settled: false, resolve: (ok) => { if (ok) resolve(true); else reject(new Error("decode failed")); }, reject };
     decodeCalls.push(rec);
     this.rec = rec;
     if (decodeGate.mode === "auto") {
