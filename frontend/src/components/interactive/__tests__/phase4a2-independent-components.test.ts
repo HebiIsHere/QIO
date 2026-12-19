@@ -232,7 +232,9 @@ describe("Phase 4A2 独立验收（F）— 真实 BoardCanvas → 真实池 → 
     await flush(14);
     if (typeof coverSrc("ok") !== "string") console.error("F_C4_DIAG2", JSON.stringify({ src: coverSrc("ok"), calls: imagePreviewCalls.map((c) => c.id + ":" + c.tier), content: contentCalls.map((c) => c.id), created: createdUrls.map((u) => u.url) }));
     expect(String(coverSrc("ok"))).toMatch(/^blob:qio-f-/);
-    expect(imagePreviewCalls.filter((c) => c.id === "att_403").length).toBe(1, "被阻塞附件不得被另一附件的加载重新触发");
+    // 被阻塞附件不得被另一附件的加载重新触发
+    const blockedCalls = imagePreviewCalls.filter((c) => c.id === "att_403").length;
+    expect(blockedCalls).toBe(1);
     expect(contentCalls.filter((c) => c.id === "att_403").length).toBe(0);
   });
   it("F-C5 404 / 409 pending_approval 同类终态：无回退、无重复审批、另一附件不受影响", async () => {
