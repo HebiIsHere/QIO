@@ -1343,6 +1343,13 @@ export function createPooledPreviewImageState(deps: {
       deps.onUpdate?.();
       return;
     }
+    if (keepActive && active && options?.effectiveTarget && targetMatchesRepresentation(active.representation, options.effectiveTarget)) {
+      // 同有效资源命中（清晰度代次变化但目标档位/表示未变）：不重新 acquire、不重新解码、不重建 URL。
+      loading = false;
+      error = null;
+      deps.onUpdate?.();
+      return;
+    }
     const abort = new AbortController();
     controller = abort;
     loading = !keepActive;
