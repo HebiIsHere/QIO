@@ -30,7 +30,7 @@ IMAGE_PREVIEW_RECIPE_VERSION: str = "pil-png-opt-jpeg-q85-exif-transpose-longest
 
 #: 解码前允许的最大源像素总数（低于 Pillow 默认解压炸弹阈值，不依赖关闭保护）。
 IMAGE_PREVIEW_MAX_SOURCE_PIXELS: int = 50_000_000
-#: 解码前按模式估算的源位图内存上限（RGBA 4 字节/像素 × 40M = 160MB）。
+#: 解码前按模式估算的源位图内存上限（RGBA 4 字节/像素 × 50M = 200MB；本上限 160 MiB 更保守）。
 IMAGE_PREVIEW_MAX_DECODE_BYTES: int = 160 * 1024 * 1024  # 160 MiB
 #: 源字节上限（与前端 A1 的 24,000,000 字节上限一致）。
 IMAGE_PREVIEW_MAX_BYTES: int = 24_000_000
@@ -39,7 +39,7 @@ IMAGE_PREVIEW_MAX_PAYLOAD_BYTES: int = 24_000_000
 #: 不透明照片类输出 JPEG 的质量。
 IMAGE_PREVIEW_JPEG_QUALITY: int = 85
 
-#: 不透明非 JPEG 位图在缩放后颜色数不超过它时保持 PNG（文字/线条/图标/截图清晰无伪影），
+#: 不透明非 JPEG 位图在源图有界采样颜色数不超过它时保持 PNG（文字/线条/图标/截图清晰无伪影），
 #: 超过时按照片处理输出 JPEG。
 IMAGE_PREVIEW_PNG_MAX_COLORS: int = 4096
 
