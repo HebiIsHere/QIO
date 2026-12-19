@@ -182,3 +182,11 @@
 - 前端新回归 `phase4a1-fix-r6-late-terminal.test.ts`：完整读取与 verify 各四种状态码（401/403/404/409）的旧错误正文迟到、错误正文读取期间连接重置/调用方 abort、正常授权拒绝 401/403（真实请求自身触发 reset）、显式重试恢复、资源池 `scopeReset` 边界与超时路径；与既有 A1/修复轮定向文件一起运行全绿，`vue-tsc --noEmit` exit 0。
 - 后端新回归 `test_phase4a1_final_r7_range.py` 与既有 `test_preview_api.py` Range 测试全绿（完整 200、`bytes=0-3`/`bytes=-4`/`bytes=4-` 206、越界 416、源引用/历史副本/非图片附件、快照捕获与 verify JSON、权限拒绝）；既有 Phase 4A1 后端定向文件一起运行全绿。
 - 本轮不运行全量测试、不触发 CI、不重测性能、不打包 Windows、不实机验收、不修改原测试预期、不改视觉/其他功能、不启动 A2、不合并 main。证据与命令记录见 [final-fix-round/README.md](phase4a1-data/final-fix-round/README.md)。
+
+## 11. 最终单项修复：R7 Range 内容版本一致性（2026-12-19，开工 HEAD=`4e6e47903c76765f6b8231daa63b36f6d113ab1e`）
+
+本轮只修 R7 残留的内容版本一致性，不改 R6、不改前端。`attachment_content()` 原先对 Range 请求仍先计算完整图片摘要并附带 `X-QIO-Content-Version`，随后由 `FileResponse` 重新打开路径读取；若文件在摘要之后、实际读取之前变化，新字节会带旧版本头（源引用/历史副本的 206 与 If-Range 回退 200 四种场景）。
+
+- **修复**：在现有来源核对、统一授权与审批判断完成之后，`backend/src/agent/api/server.py` 对携带 `Range` 的普通请求直接返回 `FileResponse`，跳过完整图片摘要计算和内存快照捕获，不返回 `X-QIO-Content-Version`（包括 `If-Range` 不匹配回退完整 200）；框架原有 206/416/多段/If-Range/Accept-Ranges/Content-Range/Content-Length 与安全响应头保持不变。无 `Range` 的完整图片 GET 继续用同一句柄可信快照绑定版本；`verify=1` 仍返回 JSON、忽略 `Range` 不影响摘要/确认语义。
+- **前端确认**：共享原图路径 `fetchAttachmentImageSource` 只发无 Range 的普通 GET 并读取版本头；缩略图默认回退 `fetchAttachmentBytes` 同样不发 Range；前端无 Range 请求头依赖，因此不改前端。
+- **定向回归**：`test_phase4a1_final_r7_range.py` 更新为 Range 不带版本头，并新增源引用/历史副本 ×（Range 206、If-Range 回退 200）四种「FileResponse 实际读取前文件同长度改写」场景，验证响应不携带旧版本、字节为新文件内容、Range 不调用完整图片摘要/快照；`test_preview_api.py` 原有 Range 测试保持不变并通过。与既有 Phase 4A1 后端定向文件一批运行 114 passed / 0 failed（JUnit tests=114, failures=0, errors=0, skipped=0）。未运行全量测试、CI、性能重测、Windows 打包或实机验收；未修改前端/视觉、未启动 A2、未合并 main。

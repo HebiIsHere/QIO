@@ -2294,26 +2294,34 @@ def create_app(
         # 事件循环只持有不可变事实（id/路径/模式）编排；不把 service/DB/att 传进线程。
         # 失败/取消/计算期间变化/超额都保守返回空版本；普通 GET 仍返回完整兼容字节。
         is_verify = str(verify or "") == "1"
-        # 普通读取（含带 Range 的局部读取）一律遵循 FileResponse 的 Accept-Ranges 兼容语义；
-        # verify JSON 与完整图片快照仍保持各自既有响应形态。
-        range_header = str(request.headers.get("range") or "").strip() if not is_verify else ""
+        media_type = INLINE_SAFE_SUFFIXES.get(suffix, "application/octet-stream")
+        # R7 最终：verify JSON 永远走版本确认，不受 Range 影响；普通请求只要携带 Range（含 If-Range
+        # 不匹配后由框架回退完整 200），就在原有来源/权限/审批核对之后直接交给 FileResponse。
+        # 这里跳过完整图片摘要计算与内存快照捕获，响应不附带 X-QIO-Content-Version，避免摘要完成
+        # 后、FileResponse 实际读取前文件变化时把旧版本标到新字节上。
+        range_header = "" if is_verify else str(request.headers.get("range") or "").strip()
+        if range_header:
+            return FileResponse(
+                path,
+                media_type=media_type,
+                filename=name,
+                headers=headers,
+            )
         version = ""
         versioned_bytes: bytes | None = None
         if suffix in DEFAULT_IMAGE_CONTENT_SUFFIXES:
             # 源引用/历史副本统一：当下真实内容摘要 + 当前文件身份/生命周期事实。
-            # R7：只有无 Range 的完整读取才捕获完整内容快照（供版本绑定发送）；
-            # 局部 Range 请求不捕获完整 bytes，由后续 FileResponse 按原机制分段读取，
-            # 但版本仍按当下真实内容与身份计算，作为可信响应头返回。
+            # 无 Range 的完整 GET 捕获同一句柄不可变快照；verify 只确认摘要、不捕获 bytes。
             try:
                 outcome = await attachments.resolve_verified_image_snapshot(
                     attachment_id,
                     path=path,
-                    capture_bytes=not is_verify and not range_header,
+                    capture_bytes=not is_verify,
                     verify=is_verify,
                 )
                 if outcome is not None:
                     version = str(outcome.version or "")
-                    if not is_verify and not range_header:
+                    if not is_verify:
                         versioned_bytes = outcome.payload_bytes
             except asyncio.CancelledError:
                 # 等待被取消：不把迟到结果当成版本（GET 字节仍按兼容路径返回）。
@@ -2332,21 +2340,10 @@ def create_app(
                 },
                 headers=body_headers,
             )
-        media_type = INLINE_SAFE_SUFFIXES.get(suffix, "application/octet-stream")
-        if version:
-            # R7：版本仍来自授权后的异步摘要（局部 Range 也一样），但带 Range 的普通请求必须交给
-            # FileResponse 处理 206/416/多段与 If-Range；不得用 Response(content=快照) 绕过。
-            headers["X-QIO-Content-Version"] = version
-        if range_header:
-            return FileResponse(
-                path,
-                media_type=media_type,
-                filename=name,
-                headers=headers,
-            )
         if version and versioned_bytes is not None:
             # R5：digest 与返回字节严格来自同一句柄的同一份不可变快照，不再按路径重开。
-            # R7：完整读取保留同一内容快照与版本绑定，并显式保留原有 FileResponse 的 Accept-Ranges 兼容头。
+            # R7：无 Range 完整 GET 保留同一内容快照与版本绑定，并显式保留原有 FileResponse 的 Accept-Ranges 兼容头。
+            headers["X-QIO-Content-Version"] = version
             headers.setdefault("Accept-Ranges", "bytes")
             disposition_name = quote(str(name))
             headers["Content-Disposition"] = (

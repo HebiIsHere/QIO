@@ -15,6 +15,8 @@
 
 最后核对：2026-12-19（**0.3.8 Phase 4A1 最终修复轮 R6–R7 完成**：分支 `perf/qio-038-phase4a1`，开工远端 HEAD=`7ca389f0506fe84f60d8b94fe630a7404df64c25`，最终提交 H 见推送后 `git log`。R6：旧请求绑定创建时的连接代次与不透明访问范围，在异步请求与响应正文读取完成后复核有效性；`resp.text().catch(() => "")` 不再吞取消异常；连接重置/取消后的迟到终态按失效丢弃（不再次 `resetBackend`、不写 blocked、不撤销新租约或新缓存、不广播新通知）；资源池 `beginRequest`/`beginVerification` 仅在错误带完整自身重置绑定且重置纪元未再前进时接受 401/403（409 仅带完整自身绑定）终态，正常授权拒绝与显式重试恢复保留。R7：带 Range 的普通 `/content` 请求在原有权限与来源核对后优先复用 `FileResponse` 分段读取，保留 206/416/多段/`Accept-Ranges`/`Content-Range`/`Content-Length`；局部请求不捕获完整图片内存快照但仍用异步摘要版本头；完整图片读取保留同一句柄快照与版本绑定，verify JSON、权限校验与安全响应头不变。定向回归：前端 R6 新文件、原 A1 与修复轮定向文件全绿，`vue-tsc --noEmit` exit 0；后端 R7 新文件、原 `test_preview_api.py` Range 测试及既有 A1 后端定向文件全绿。未运行全量测试/CI、未重测性能/打包/实机、未进入 A2、未合并 main。证据见[最终修复记录](performance/phase4a1.md)与[说明](performance/phase4a1-data/final-fix-round/README.md)。）
 
+最后核对：2026-12-19（**0.3.8 Phase 4A1 最终单项修复完成（R7 版本一致性）**：分支 `perf/qio-038-phase4a1`，开工远端 HEAD=`4e6e47903c76765f6b8231daa63b36f6d113ab1e`，最终提交 H 见推送后 `git log`。只改 `backend/src/agent/api/server.py`：完成现有来源/权限/审批核对后，带 `Range` 的普通请求（含 `If-Range` 不匹配回退完整 200）直接交给 `FileResponse`，跳过完整图片摘要计算与内存快照捕获，响应不返回 `X-QIO-Content-Version`，同时保留框架 206/416/多段/`If-Range`/`Accept-Ranges`/`Content-Range`/安全响应头；无 `Range` 的完整图片 GET 继续使用同一句柄可信快照，版本与返回字节严格对应；`verify=1` 仍按原 JSON 语义且不受 Range 头影响。确认前端共享原图路径不发 Range、不依赖 Range 响应版本头；R6 未改。定向回归：新增/更新 `test_phase4a1_final_r7_range.py` 覆盖四种迟变场景、Range 不调用摘要/快照、If-Range/多段/416、完整 GET/verify/权限，和 `test_preview_api.py` 等后端定向批次全绿；未运行全量/CI、未改前端/视觉、未重测性能/未打包/未启动 A2/未合并 main。证据见[phase4a1.md](performance/phase4a1.md) §11 与[最终单项修复说明](performance/phase4a1-data/final-fix-round/README.md)。）
+
 ### P131 — 互动板视口裁剪、动态细节与大规模板面性能（2026-12-17）
 - **Status：** completed
 
