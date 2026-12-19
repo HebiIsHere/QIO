@@ -12,7 +12,13 @@
  * 3. 失败/变化/丢失都如实显示并保留重试，不假装成功。
  */
 
-import { authHeaders, resetBackend, resolveBackend } from "./backend";
+import {
+  authHeaders,
+  backendConnectionGeneration,
+  resetBackend,
+  resolveBackend,
+  resolveBackendRequestConnection,
+} from "./backend";
 
 /**
  * 超时口径与 api.ts 保持一致（这里不 import api.ts：既有组件测试会把
@@ -22,14 +28,35 @@ const TIMEOUT_MS = { read: 15_000, write: 20_000, long: 90_000 } as const;
 
 /** 附件请求错误：带上状态码，调用方才能区分「没权限」与「真的坏了」。 */
 export class AttachmentRequestError extends Error {
+  /** 创建该请求时的连接代次与不透明访问范围（仅用于判断迟到的授权拒绝是否仍属于当前请求）。 */
+  readonly connectionGeneration?: number;
+  readonly accessScope?: string;
+  /** 仅当本次请求自身触发 resetBackend 后的连接代次；其它原因的重置 / 404 / 409 为 null。 */
+  readonly resetGeneration: number | null;
   constructor(
     readonly status: number,
     readonly path: string,
     detail: string,
+    binding?: { connectionGeneration?: number; accessScope?: string; resetGeneration?: number | null },
   ) {
     super(status === 401 || status === 403 ? path + " -> " + status + "：本机 API 拒绝了这次请求" : path + " -> " + status + "：" + detail);
     this.name = "AttachmentRequestError";
+    this.connectionGeneration = binding?.connectionGeneration;
+    this.accessScope = binding?.accessScope;
+    this.resetGeneration = binding?.resetGeneration ?? null;
   }
+}
+
+/** 请求创建后连接代次 / 访问范围 / 取消已变化，迟到结果被丢弃（不是新的终态拒绝）。 */
+export class AttachmentRequestStaleError extends Error {
+  constructor(readonly path: string) {
+    super(path + " 的请求已失效（连接或访问范围已变化），迟到结果已丢弃");
+    this.name = "AttachmentRequestStaleError";
+  }
+}
+
+function isAbortError(err: unknown): boolean {
+  return Boolean(err) && typeof err === "object" && (err as { name?: unknown }).name === "AbortError";
 }
 
 /** 请求超时（已取消）：如实说「没有响应」，由调用方决定是否重试。 */
@@ -1002,39 +1029,77 @@ export async function fetchAttachmentImageSource(
   id: string,
   options: { signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<AttachmentImageSource> {
-  const { base, token } = await resolveBackend();
+  // R6：在创建时绑定连接代次与不透明访问范围；解析期间若已 reset 则不会拿到旧连接。
+  const connection = await resolveBackendRequestConnection();
+  const { base, token } = connection;
   const path = "/api/attachments/" + encodeURIComponent(id) + "/content";
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS.long;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   const outer = options.signal;
   const onAbort = () => controller.abort();
   if (outer) {
     if (outer.aborted) controller.abort();
     else outer.addEventListener("abort", onAbort);
   }
+  const stillValid = (): boolean =>
+    !controller.signal.aborted &&
+    !outer?.aborted &&
+    backendConnectionGeneration() === connection.generation;
+  const abandoned = (): Error => {
+    if (outer?.aborted) return new PreviewAbortedError(path);
+    if (timedOut) return new AttachmentTimeoutError(path, timeoutMs);
+    return new AttachmentRequestStaleError(path);
+  };
   try {
+    // 放在 try 内：提前已取消时 finally 仍会清理 timeout 与 abort 监听器。
+    if (outer?.aborted) throw abandoned();
     const resp = await fetch(base + path, {
       method: "GET",
       signal: controller.signal,
       headers: authHeaders(token),
     });
+    if (!stillValid()) throw abandoned();
     if (!resp.ok) {
-      const text = await resp.text().catch(() => "");
-      if (resp.status === 401 || resp.status === 403) resetBackend();
-      throw new AttachmentRequestError(resp.status, path, detailOf(text, resp.statusText));
+      // R6：取消异常必须向上传播（不得被 catch(() => "") 吞成空正文后当成终态拒绝）；
+      // 其余正文读取失败仍可按状态码处理。
+      let text: string;
+      try {
+        text = await resp.text();
+      } catch (err) {
+        if (isAbortError(err)) throw err;
+        text = "";
+      }
+      // 正文读取完成后再次核对：连接已变化 / 请求已取消 → 这次迟到错误已失效，
+      // 既不执行 resetBackend，也不抛出会被当作新范围终态拒绝的 AttachmentRequestError。
+      if (!stillValid()) throw abandoned();
+      if (resp.status === 401 || resp.status === 403) {
+        resetBackend();
+        throw new AttachmentRequestError(resp.status, path, detailOf(text, resp.statusText), {
+          connectionGeneration: connection.generation,
+          accessScope: connection.accessScope,
+          resetGeneration: backendConnectionGeneration(),
+        });
+      }
+      throw new AttachmentRequestError(resp.status, path, detailOf(text, resp.statusText), {
+        connectionGeneration: connection.generation,
+        accessScope: connection.accessScope,
+        resetGeneration: null,
+      });
     }
     // 响应头名分段拼接：这是**响应**头（只读），不是前端发的请求头；避免被「前端所有 X-QIO-* 请求头都须在
     // CORS allow_headers」的枚举守护误判为请求头而要求放宽 allow_headers。
     const versionHeader = ["X", "QIO", "Content", "Version"].join("-");
     const contentVersion = String(resp.headers?.get?.(versionHeader) ?? "").trim();
     const blob = await resp.blob();
+    if (!stillValid()) throw abandoned();
     return { blob, bytes: blob.size, contentVersion };
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      if (outer?.aborted) throw new PreviewAbortedError(path);
-      throw new AttachmentTimeoutError(path, timeoutMs);
-    }
+    if (isAbortError(err)) throw abandoned();
     throw err;
   } finally {
     clearTimeout(timer);
@@ -1051,39 +1116,72 @@ export async function verifyAttachmentImageSource(
   expectedVersion: string,
   options: { signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<{ unchanged: boolean; contentVersion: string }> {
-  const { base, token } = await resolveBackend();
+  // R6：verify 与完整读取同样绑定创建时的连接代次与访问范围。
+  const connection = await resolveBackendRequestConnection();
+  const { base, token } = connection;
   const basePath = "/api/attachments/" + encodeURIComponent(id) + "/content";
   const path = basePath + "?verify=1&expected=" + encodeURIComponent(String(expectedVersion ?? ""));
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS.long;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   const outer = options.signal;
   const onAbort = () => controller.abort();
   if (outer) {
     if (outer.aborted) controller.abort();
     else outer.addEventListener("abort", onAbort);
   }
+  const stillValid = (): boolean =>
+    !controller.signal.aborted &&
+    !outer?.aborted &&
+    backendConnectionGeneration() === connection.generation;
+  const abandoned = (): Error => {
+    if (outer?.aborted) return new PreviewAbortedError(path);
+    if (timedOut) return new AttachmentTimeoutError(basePath, timeoutMs);
+    return new AttachmentRequestStaleError(path);
+  };
   try {
+    if (outer?.aborted) throw abandoned();
     const resp = await fetch(base + path, {
       method: "GET",
       signal: controller.signal,
       headers: authHeaders(token),
     });
+    if (!stillValid()) throw abandoned();
     if (!resp.ok) {
-      const text = await resp.text().catch(() => "");
-      if (resp.status === 401 || resp.status === 403) resetBackend();
-      throw new AttachmentRequestError(resp.status, basePath, detailOf(text, resp.statusText));
+      let text: string;
+      try {
+        text = await resp.text();
+      } catch (err) {
+        if (isAbortError(err)) throw err;
+        text = "";
+      }
+      if (!stillValid()) throw abandoned();
+      if (resp.status === 401 || resp.status === 403) {
+        resetBackend();
+        throw new AttachmentRequestError(resp.status, basePath, detailOf(text, resp.statusText), {
+          connectionGeneration: connection.generation,
+          accessScope: connection.accessScope,
+          resetGeneration: backendConnectionGeneration(),
+        });
+      }
+      throw new AttachmentRequestError(resp.status, basePath, detailOf(text, resp.statusText), {
+        connectionGeneration: connection.generation,
+        accessScope: connection.accessScope,
+        resetGeneration: null,
+      });
     }
     const body = (await resp.json()) as { unchanged?: unknown; content_version?: unknown };
+    if (!stillValid()) throw abandoned();
     return {
       unchanged: body?.unchanged === true,
       contentVersion: typeof body?.content_version === "string" ? body.content_version : "",
     };
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      if (outer?.aborted) throw new PreviewAbortedError(path);
-      throw new AttachmentTimeoutError(basePath, timeoutMs);
-    }
+    if (isAbortError(err)) throw abandoned();
     throw err;
   } finally {
     clearTimeout(timer);
@@ -1884,5 +1982,3 @@ export async function deleteBoardPreviewPosition(
     encodeURIComponent(cardId);
   return previewRequest<{ ok: boolean; deleted: boolean }>(path, { method: "DELETE" }, options);
 }
-
-

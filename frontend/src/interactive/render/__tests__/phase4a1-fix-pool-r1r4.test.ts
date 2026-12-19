@@ -31,7 +31,7 @@ import {
   type ThumbnailProviderRequest,
   type ThumbnailSourceRequest,
 } from "../attachmentScheduler";
-import { resetBackend, resolveAttachmentAccessScope } from "../../../services/backend";
+import { backendConnectionGeneration, resetBackend, resolveAttachmentAccessScope } from "../../../services/backend";
 import { ThumbnailCache, type ThumbnailResource } from "../thumbnailCache";
 import type { BoardCard } from "../../types";
 
@@ -122,6 +122,12 @@ function errorWithStatus(status: number, message = "HTTP " + status): Error {
     name: "AttachmentRequestError",
     ...(status === 409 ? { code: "pending_approval", detail: "需要用户批准" } : {}),
   });
+}
+
+/** R6 夹具：模拟真实附件服务在请求自身触发 401/403 前绑定的「创建时连接代次 + 不透明访问范围」。 */
+async function captureTerminalResetBoundary(): Promise<{ accessScope: string; connectionGeneration: number }> {
+  const accessScope = await resolveAttachmentAccessScope();
+  return { accessScope, connectionGeneration: backendConnectionGeneration() };
 }
 
 // ---------------------------------------------------------------------------
@@ -1358,13 +1364,20 @@ describe("R4×R1 真实 401/403 顺序：reset 先派发整 scope，同一拒绝
       expect(h.fetchCalls[0].signal.aborted).toBe(false);
       expect(h.events).toEqual([]);
 
-      // 与真实服务完全同序：收到非 OK 响应且为 401/403 → 先同步 resetBackend()，再 throw。
+      // 与真实服务完全同序：收到非 OK 响应且为 401/403 → 当前请求自身先同步 resetBackend()，再 throw。
+      // R6：抛出的 AttachmentRequestError 由真实服务标注创建时的连接代次/不透明范围与本次自身重置代次。
+      const scopeBeforeFirstReset = await resolveAttachmentAccessScope();
+      const generationBeforeFirstReset = backendConnectionGeneration();
       resetBackend();
       // reset 同步派发 scope 事件 → 调度器立即重置（不能只清池）。
       expect(h.events).toEqual([{ attachmentId: "", reason: "scope", target: "scope" }]);
       expect(h.pool.stats()).toMatchObject({ entries: 0, inflight: 0, verifying: 0, blocked: 0 });
       expect(h.provider.getStats()).toMatchObject({ entries: 0, pinned: 0, blocked: 0 });
-      const authError = errorWithStatus(status, "HTTP " + status + " unauthorized/forbidden");
+      const authError = Object.assign(errorWithStatus(status, "HTTP " + status + " unauthorized/forbidden"), {
+        connectionGeneration: generationBeforeFirstReset,
+        accessScope: scopeBeforeFirstReset,
+        resetGeneration: backendConnectionGeneration(),
+      });
       h.fetchCalls[0].deferred.reject(authError);
       await flush();
       // 池等待者拿到的必须是原始错误（status/message 供 UI 可读），不是 scope 错误。
@@ -1428,12 +1441,19 @@ describe("R4×R1 真实 401/403 顺序：reset 先派发整 scope，同一拒绝
       await flush();
       expect(h.verifyCalls).toHaveLength(1);
       const detailVerifySignal = h.verifyCalls[0].signal;
+      // R6：第二次也是当前 detail verify 请求自身触发的 401/403 → 带自身重置绑定。
+      const scopeBeforeSecondReset = await resolveAttachmentAccessScope();
+      const generationBeforeSecondReset = backendConnectionGeneration();
       resetBackend();
       expect(detailVerifySignal.aborted).toBe(true);
       expect(rOk.closed).toBe(1);
       expect(h.provider.getStats()).toMatchObject({ entries: 0, pinned: 0, blocked: 0 });
       expect(h.pool.stats()).toMatchObject({ entries: 0, verifying: 0, blocked: 0 });
-      const againError = errorWithStatus(status === 401 ? 403 : 401, "second terminal " + status);
+      const againError = Object.assign(errorWithStatus(status === 401 ? 403 : 401, "second terminal " + status), {
+        connectionGeneration: generationBeforeSecondReset,
+        accessScope: scopeBeforeSecondReset,
+        resetGeneration: backendConnectionGeneration(),
+      });
       h.verifyCalls[0].deferred.reject(againError);
       await flush();
       const detailResult = await detailOutcome;
@@ -1491,6 +1511,9 @@ describe("R4×R1 真实 401/403 顺序：reset 先派发整 scope，同一拒绝
     expect(h.verifyCalls).toHaveLength(2);
     const vA = h.verifyCalls.find((c) => c.id === "attA")!;
     const vB = h.verifyCalls.find((c) => c.id === "attB")!;
+    // R6：本用例的 403 是 attA 的 verify 请求自身触发的权限拒绝（真实服务会在 throw 前绑定重置代次/范围）。
+    const scopeBeforeVerifyReset = await resolveAttachmentAccessScope();
+    const generationBeforeVerifyReset = backendConnectionGeneration();
     resetBackend();
     expect(vA.signal.aborted).toBe(true);
     expect(vB.signal.aborted).toBe(true);
@@ -1500,7 +1523,11 @@ describe("R4×R1 真实 401/403 顺序：reset 先派发整 scope，同一拒绝
     expect(leaseB1.invalidated).toBe(true);
     expect(reasonsA).toEqual(["scope"]);
     // reset 时的旧 verify 首先被 reject（按实际顺序；真实服务在 reset 后同步 throw），仍应记 auth。
-    const errA = errorWithStatus(403, "verify forbidden A");
+    const errA = Object.assign(errorWithStatus(403, "verify forbidden A"), {
+      connectionGeneration: generationBeforeVerifyReset,
+      accessScope: scopeBeforeVerifyReset,
+      resetGeneration: backendConnectionGeneration(),
+    });
     vA.deferred.reject(errA);
     await flush();
     expect((await verifyAOutcome).ok).toBe(false);
@@ -1565,8 +1592,16 @@ describe("R1×R4 不同附件真实终态互不干扰（reset 保留已确认阻
       await flush();
       expect(h.fetchCalls).toHaveLength(1);
       expect(h.fetchCalls[0].id).toBe("attA");
-      const errA = errorWithStatus(fetchCodes[0], "terminal A " + fetchCodes[0]);
+      // R6：A 自身的终态拒绝由真实服务在 reset 之后标注创建代次与访问范围（当前 A 请求自身触发的 reset）。
+      // 必须同步完成「取范围/代次 → reset → 带绑定 throw」的完整顺序：不能用 await，否则在途 A 请求会先看到 reset，
+      // 被当作外部连接重置的迟到结果（本用例要模拟的是 A 自身触发的拒绝）。
+      const boundaryA = await captureTerminalResetBoundary();
       resetBackend();
+      const errA = Object.assign(errorWithStatus(fetchCodes[0], "terminal A " + fetchCodes[0]), {
+        connectionGeneration: boundaryA.connectionGeneration,
+        accessScope: boundaryA.accessScope,
+        resetGeneration: backendConnectionGeneration(),
+      });
       h.fetchCalls[0].deferred.reject(errA);
       await flush();
       const directAResult = await directA;
@@ -1595,8 +1630,14 @@ describe("R1×R4 不同附件真实终态互不干扰（reset 保留已确认阻
       expect(h.fetchCalls).toHaveLength(2);
       expect(h.fetchCalls[1].id).toBe("attB");
       expect(h.fetchCalls[1].signal.aborted).toBe(false);
-      const errB = errorWithStatus(fetchCodes[1], "terminal B " + fetchCodes[1]);
+      // R6：B 自己的终态拒绝同样由其自身触发的 reset 标注（此时 A 的旧墓碑来自已被该认证域确认的第一次拒绝）。
+      const boundaryB = await captureTerminalResetBoundary();
       resetBackend();
+      const errB = Object.assign(errorWithStatus(fetchCodes[1], "terminal B " + fetchCodes[1]), {
+        connectionGeneration: boundaryB.connectionGeneration,
+        accessScope: boundaryB.accessScope,
+        resetGeneration: backendConnectionGeneration(),
+      });
       h.fetchCalls[1].deferred.reject(errB);
       await flush();
       const directBResult = await directB;

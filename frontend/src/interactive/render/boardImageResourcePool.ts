@@ -15,6 +15,9 @@
  *   - 超出预算先淘汰无可复用消费者的 LRU 条目；仍在使用的资源绝不提前释放，真实记录超预算；
  *   - 单个消费者取消只移除该消费者；全部消费者离开后保留 handoffGraceMs 交接窗口，再中止底层读取；
  *   - 请求、校验、旧代次返回都按 generation / inflight 身份核对，旧结果绝不写回（R08/R13）。
+ *   - [最终修复 R6] 请求绑定创建时的连接代次与访问范围；范围重置后只有「本次请求自身触发的
+ *     401/403 权限拒绝」（服务层在错误上标注了连接代次/不透明范围/自身重置代次）才可记 blocked
+ *     并广播；其它原因导致的连接重置会使旧请求的迟到终态按失效丢弃（不 reset、不阻塞、不撤销新租约）。
  *
  * 共享的是同一个 Blob 引用：不为分发复制 arrayBuffer / Uint8Array / new Blob。
  * 每个显示组件各自创建、各自撤销自己的 Object URL。
@@ -273,6 +276,8 @@ interface RequestOp {
   hasGraceTimer: boolean;
   /** 因范围切换被取消：后续若收到可归类的终态拒绝，仍需对新范围保守记录 blocked。 */
   scopeReset?: boolean;
+  /** 本次取消是否由真实连接重置（qio:backend-connection-reset）造成，及其重置纪元；仅自身触发的权限拒绝可沿用。 */
+  connectionResetAt?: number;
   /** 范围取消时的回退错误：运行中的底层 Promise 结算后，对仍未结算等待者用它收尾。 */
   scopeError?: unknown;
 }
@@ -292,6 +297,8 @@ interface VerifyOp {
   hasSlot: boolean;
   /** 因范围切换被取消的校验：迟到的可归类终态拒绝仍按新范围保守阻塞。 */
   scopeReset?: boolean;
+  /** 同 RequestOp：只有真实连接重置纪元匹配、且错误标注为本次校验自身触发的权限拒绝才可阻塞。 */
+  connectionResetAt?: number;
   /** 范围取消时的回退错误：运行中的 verify Promise 结算后，对仍未结算等待者用它收尾。 */
   scopeError?: unknown;
 }
@@ -356,6 +363,31 @@ function classifyTerminalError(err: unknown): { terminal: boolean; reason?: Boar
   }
   if (code === "pending_approval") return { terminal: true, reason: "approval" };
   return { terminal: false };
+}
+
+/**
+ * R6：错误是否来自「本次请求自身触发的权限拒绝」。
+ *
+ * 真实服务只在请求绑定的连接代次仍等于当前代次、且该请求自己调用 resetBackend() 之后才这样标注；
+ * 其它原因导致的连接重置后迟到的 401/403/404/409（或取消带来的 AbortError）不带此证据，必须按失效丢弃。
+ * 不信任任意 status 字段：要求 AttachmentRequestError 的绑定事实完整，且访问范围与创建该操作时一致。
+ * 409（等待批准）只有在带完整「本次自身重置」绑定时才通过（真实服务 409 不重置、resetGeneration=null）。
+ */
+function isOwnTerminalDenial(error: unknown, opAccessScope: string): boolean {
+  if (!error || typeof error !== "object") return false;
+  const bag = error as {
+    name?: unknown;
+    connectionGeneration?: unknown;
+    resetGeneration?: unknown;
+    accessScope?: unknown;
+  };
+  if (bag.name !== "AttachmentRequestError") return false;
+  const status = errorStatus(error);
+  if (status !== 401 && status !== 403 && status !== 409) return false;
+  if (typeof bag.connectionGeneration !== "number" || typeof bag.resetGeneration !== "number") return false;
+  if (!Number.isFinite(bag.connectionGeneration) || !Number.isFinite(bag.resetGeneration)) return false;
+  if (bag.resetGeneration <= bag.connectionGeneration) return false;
+  return typeof bag.accessScope === "string" && bag.accessScope.length > 0 && bag.accessScope === opAccessScope;
 }
 
 function invalidationError(reason: BoardImageInvalidationReason, attachmentId?: string): BoardImagePoolError {
@@ -478,6 +510,8 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
 
   let disposed = false;
   let generation = 0;
+  /** 仅真实连接重置递增：取消请求时记下纪元，迟到错误只有在纪元未再前进时才可能是自身触发的拒绝。 */
+  let connectionResetEpoch = 0;
   let activeScope: string | null = null;
   let activeReads = 0;
   let activeVerifications = 0;
@@ -865,24 +899,28 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
         }
         completeRequest(req, rawBlob, version);
       } catch (error) {
-        // 真实服务在 HTTP 401/403 时先 resetBackend()（同步范围失效）再 throw：
-        // 必须先于通用 stale 分支归因：普通旧代次字节绝不发布；但这次由范围重置直接造成、可明确归类的
-        // 终态拒绝仍须对新范围保守写入 blocked 并广播附件级终态事件（两层再次阻塞）。
-        if (req.scopeReset && !disposed) {
+        // R6：真实服务只在「请求自身仍有效 → resetBackend() → 带绑定标注抛 AttachmentRequestError(401/403)」时
+        // 才提供自身拒绝的证据。其它原因导致的连接重置、范围切换或取消后迟到的终态错误不是有效授权拒绝：
+        // 按失效丢弃，不执行 resetBackend、不写 blocked、不广播，不撤销新范围里的任何条目/租约。
+        const ownDenial =
+          req.scopeReset === true &&
+          req.connectionResetAt !== undefined &&
+          req.connectionResetAt === connectionResetEpoch &&
+          !disposed &&
+          isOwnTerminalDenial(error, req.accessScope);
+        if (ownDenial) {
           const classified = classifyTerminalError(error);
           if (classified.terminal && classified.reason) {
             // 等待者拿到真实终态拒绝（保留 status / 原始 message 供 UI 可读展示）。
             rejectAll(req, error);
             invalidateAttachmentInternal(req.attachmentId, { reason: classified.reason, block: true, error, emit: true });
-          } else if (req.waiters.size > 0) {
-            // scopeReset 引起的非终态（取消/Abort/瞬时）等待者明确结算，不悬挂。
-            rejectAll(req, invalidationError("scope", req.attachmentId));
           }
           staleDiscarded += 1;
           return;
         }
         if (isStaleRequest(req)) {
           staleDiscarded += 1;
+          // 迟到的失效结果：等待者由 finally 的 scopeError 回退（或在取消时已结算），不会悬挂。
           return;
         }
         failRequest(req, error);
@@ -1223,14 +1261,18 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
           for (const waiter of waiters) settleReject(waiter, invalidationError("scope"));
         }
       } catch (error) {
-        // 先于通用 stale 归因 scope reset 后的真实终态（同 fetch；保留原始 status/错误对象）。
-        if (op.scopeReset && !disposed) {
+        // R6：同 fetch —— 只有本校验自身触发、且其后没有再次重置的 401/403 才是真实有效的授权拒绝。
+        const ownDenial =
+          op.scopeReset === true &&
+          op.connectionResetAt !== undefined &&
+          op.connectionResetAt === connectionResetEpoch &&
+          !disposed &&
+          isOwnTerminalDenial(error, entry.accessScope);
+        if (ownDenial) {
           const classifiedTerminal = classifyTerminalError(error);
           if (classifiedTerminal.terminal && classifiedTerminal.reason) {
             rejectAll(op, error);
             invalidateAttachmentInternal(op.attachmentId, { reason: classifiedTerminal.reason, block: true, error, emit: true });
-          } else if (op.waiters.size > 0) {
-            rejectAll(op, invalidationError("scope", op.attachmentId));
           }
           staleDiscarded += 1;
           return;
@@ -1367,10 +1409,18 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     if (!disposed) pumpReads();
   }
 
-  function invalidateAllInternal(reason: BoardImageInvalidationReason, error: unknown, emit: boolean, options: { preserveBlocked?: boolean } = {}): void {
+  function invalidateAllInternal(
+    reason: BoardImageInvalidationReason,
+    error: unknown,
+    emit: boolean,
+    options: { preserveBlocked?: boolean; connectionReset?: boolean } = {},
+  ): void {
     generation += 1;
-    // 范围切换引发的取消：迟到的可归类终态拒绝仍对新范围保守记录 blocked；普通迟到字节仍丢弃。
+    // 范围切换 / 连接重置引发的取消：迟到字节一律丢弃；终态拒绝只有在「真实连接重置纪元匹配 +
+    // 错误由该请求自身重置标注」时才会被 beginRequest / beginVerification 接受。
     const scopeReset = reason === "scope";
+    const connectionReset = scopeReset && options.connectionReset === true;
+    if (connectionReset) connectionResetEpoch += 1;
     // [修复轮 R1×R4] 后端连接重建（401/403 的 resetBackend 或纯重连）不是用户显式 retry：
     // 保留当前认证域已确认的终态墓碑，避免另一个附件的拒绝触发 reset 把先前 A 的 auth/missing/approval 抹掉。
     // 真正的 accessScope 变更（ensureScope）、显式 invalidateAll、board/dispose 仍清空全部墓碑。
@@ -1382,6 +1432,7 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     for (const op of [...ops]) {
       if (scopeReset) {
         op.scopeReset = true;
+        if (connectionReset) op.connectionResetAt = connectionResetEpoch;
         if (op.hasSlot && op.state === "running") op.scopeError = error;
       }
       cancelVerification(op, error, { holdForTerminal: scopeReset && op.state === "running" && op.hasSlot });
@@ -1399,6 +1450,7 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     for (const req of [...inflight.values()]) {
       if (scopeReset) {
         req.scopeReset = true;
+        if (connectionReset) req.connectionResetAt = connectionResetEpoch;
         // 只有正在执行且有真实底层 Promise 的请求才 hold；QUEUED（未开始）直接 scope 拒绝。
         if (req.state === "reading") req.scopeError = error;
       }
@@ -1586,7 +1638,8 @@ export function createBoardImageResourcePool(options: CreateBoardImageResourcePo
     if (disposed) return;
     // 后端 resetBackend() 同步派发：同一轮内清旧 scope 的缓存/在途/租约；资源立即失效、等下一次原图重建。
     // 已确认的终态墓碑保留（直到显式 retryAttachment(id) 或真正的 scope 变更），不自动绕过安全拒绝。
-    invalidateAllInternal("scope", invalidationError("scope"), true, { preserveBlocked: true });
+    // R6：明确标记为「真实连接重置」，供 beginRequest / beginVerification 区分自身触发的权限拒绝。
+    invalidateAllInternal("scope", invalidationError("scope"), true, { preserveBlocked: true, connectionReset: true });
     activeScope = null;
   };
   const listenWindow = opts.listenWindowEvents !== false;

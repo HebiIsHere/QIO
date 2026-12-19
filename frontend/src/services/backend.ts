@@ -116,6 +116,48 @@ let cached: Promise<BackendInfo> | null = null;
 /** 连接代次：`resetBackend()` 之后，之前发起的旧解析不得再写回缓存。 */
 let generation = 0;
 
+/** 当前连接代次（只读、同步）：请求创建时绑定它，迟到结果据此判断是否仍属于当前连接。 */
+export function backendConnectionGeneration(): number {
+  return generation;
+}
+
+/** 用连接事实（base + token + 创建时代次）单向混合出的不透明访问范围指纹；绝不包含原始令牌。 */
+function accessScopeFingerprint(info: Pick<BackendInfo, "base" | "token">, generationAt: number): string {
+  const input = info.base + "\u001f" + info.token + "\u001f" + generationAt;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i += 1) {
+    const c = input.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ c, 0x85ebca6b) >>> 0;
+  }
+  return "scope:" + (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0") + ":" + generationAt.toString(36);
+}
+
+/** 一次附件 HTTP 请求在创建时绑定的连接事实：代次用于判断结果是否迟到，范围用于确认权限拒绝属于哪个访问范围。 */
+export interface BackendRequestConnection {
+  base: string;
+  token: string;
+  generation: number;
+  accessScope: string;
+}
+
+/**
+ * 解析并绑定「本次请求创建时」的连接代次与不透明访问范围。
+ * 解析期间发生 resetBackend 时 resolveBackend 已拒绝旧结果；这里再核对一次代次，避免把旧连接的令牌当新连接使用。
+ */
+export async function resolveBackendRequestConnection(): Promise<BackendRequestConnection> {
+  const startedAt = generation;
+  const info = await resolveBackend();
+  if (generation !== startedAt) throw new BackendConnectionChangedError();
+  return {
+    base: info.base,
+    token: info.token,
+    generation: startedAt,
+    accessScope: accessScopeFingerprint(info, startedAt),
+  };
+}
+
 export function resolveBackend(): Promise<BackendInfo> {
   if (cached) return cached;
   const startedAt = generation;
@@ -159,15 +201,7 @@ export function resetBackend(): void {
 export async function resolveAttachmentAccessScope(): Promise<string> {
   const info = await resolveBackend();
   const generationAt = generation;
-  const input = info.base + "\u001f" + info.token + "\u001f" + generationAt;
-  let h1 = 0x811c9dc5;
-  let h2 = 0x9e3779b9;
-  for (let i = 0; i < input.length; i += 1) {
-    const c = input.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
-    h2 = Math.imul(h2 ^ c, 0x85ebca6b) >>> 0;
-  }
-  return "scope:" + (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0") + ":" + generationAt.toString(36);
+  return accessScopeFingerprint(info, generationAt);
 }
 
 /** 只在真的有令牌时才带认证头，不伪造。 */

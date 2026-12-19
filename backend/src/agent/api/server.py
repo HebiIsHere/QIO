@@ -2222,7 +2222,7 @@ def create_app(
         return {"ok": True, "attachment": attachments.payload(att)}
 
     @app.get("/api/attachments/{attachment_id}/content")
-    async def attachment_content(attachment_id: str, verify: str = "", expected: str = ""):
+    async def attachment_content(request: Request, attachment_id: str, verify: str = "", expected: str = ""):
         """打开/下载一个附件：读取入口统一走 resolve_source（契约 §6.2）。
 
         Phase 4A1：?verify=1&expected=<不透明版本> 是**经过同一授权与来源核对之后**的
@@ -2294,20 +2294,26 @@ def create_app(
         # 事件循环只持有不可变事实（id/路径/模式）编排；不把 service/DB/att 传进线程。
         # 失败/取消/计算期间变化/超额都保守返回空版本；普通 GET 仍返回完整兼容字节。
         is_verify = str(verify or "") == "1"
+        # 普通读取（含带 Range 的局部读取）一律遵循 FileResponse 的 Accept-Ranges 兼容语义；
+        # verify JSON 与完整图片快照仍保持各自既有响应形态。
+        range_header = str(request.headers.get("range") or "").strip() if not is_verify else ""
         version = ""
         versioned_bytes: bytes | None = None
         if suffix in DEFAULT_IMAGE_CONTENT_SUFFIXES:
             # 源引用/历史副本统一：当下真实内容摘要 + 当前文件身份/生命周期事实。
+            # R7：只有无 Range 的完整读取才捕获完整内容快照（供版本绑定发送）；
+            # 局部 Range 请求不捕获完整 bytes，由后续 FileResponse 按原机制分段读取，
+            # 但版本仍按当下真实内容与身份计算，作为可信响应头返回。
             try:
                 outcome = await attachments.resolve_verified_image_snapshot(
                     attachment_id,
                     path=path,
-                    capture_bytes=not is_verify,
+                    capture_bytes=not is_verify and not range_header,
                     verify=is_verify,
                 )
                 if outcome is not None:
                     version = str(outcome.version or "")
-                    if not is_verify:
+                    if not is_verify and not range_header:
                         versioned_bytes = outcome.payload_bytes
             except asyncio.CancelledError:
                 # 等待被取消：不把迟到结果当成版本（GET 字节仍按兼容路径返回）。
@@ -2327,9 +2333,21 @@ def create_app(
                 headers=body_headers,
             )
         media_type = INLINE_SAFE_SUFFIXES.get(suffix, "application/octet-stream")
+        if version:
+            # R7：版本仍来自授权后的异步摘要（局部 Range 也一样），但带 Range 的普通请求必须交给
+            # FileResponse 处理 206/416/多段与 If-Range；不得用 Response(content=快照) 绕过。
+            headers["X-QIO-Content-Version"] = version
+        if range_header:
+            return FileResponse(
+                path,
+                media_type=media_type,
+                filename=name,
+                headers=headers,
+            )
         if version and versioned_bytes is not None:
             # R5：digest 与返回字节严格来自同一句柄的同一份不可变快照，不再按路径重开。
-            headers["X-QIO-Content-Version"] = version
+            # R7：完整读取保留同一内容快照与版本绑定，并显式保留原有 FileResponse 的 Accept-Ranges 兼容头。
+            headers.setdefault("Accept-Ranges", "bytes")
             disposition_name = quote(str(name))
             headers["Content-Disposition"] = (
                 f"attachment; filename*=utf-8''{disposition_name}"

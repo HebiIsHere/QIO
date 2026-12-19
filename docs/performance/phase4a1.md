@@ -167,3 +167,18 @@
 完整数据、逐样本、命令与限制见 [fix-round/README.md](phase4a1-data/fix-round/README.md)、[performance-B-to-T.json](phase4a1-data/fix-round/performance-B-to-T.json)、[performance-S-to-T.json](phase4a1-data/fix-round/performance-S-to-T.json)、[backend-benchmark-summary.json](phase4a1-data/fix-round/backend-benchmark-summary.json)、[desktop-summary.json](phase4a1-data/fix-round/desktop-summary.json)、[targeted-desktop-summary.json](phase4a1-data/fix-round/targeted-desktop-summary.json) 与 [independent-review.md](phase4a1-data/fix-round/independent-review.md)。
 
 未运行全量前端/后端测试、CI、60 分钟耐久、NSIS 安装包/升级、真实模型调用；未合并 main、未创建 Release、未修改版本号/更新源/依赖/迁移/样式。浏览器探针共用 T 后端，不能当完整后端对比；D 独立 raw 审计因缺逐样本 backend identity 返回 exit 3（identity_missing 19），保留为限制；S 后端 32 MiB 基准不完整；S/T 基准有 harness setup SQLite 线程警告；T get-burst 12 并发中 2 个按准入上限保守空版本（符合设计，非失败）。D 独立复核另指出：T4 `ownedTree` 采集有 `'Process' object has no attribute 'info'` 缺口，不能宣称完整进程树/内存取证无缺口；定向桌面摘要无网络计数，只能证明真实桌面 UI 状态；B/C/D raw 为窗口汇总而非逐请求事件重放，abort/failed 明细不足；R3 基准无内存结论。详见 [independent-review.md](phase4a1-data/fix-round/independent-review.md)。
+
+## 10. 最终修复轮 R6–R7（2026-12-19，开工 HEAD=`7ca389f0506fe84f60d8b94fe630a7404df64c25`）
+
+本轮从远端 `7ca389f0506fe84f60d8b94fe630a7404df64c25` 继续，只修复 R6（旧请求迟到终态污染新访问范围）与 R7（/content Range 分段读取回归），不进入 A2。
+
+### 10.1 修复结果
+
+- **R6（前端）**：`services/backend.ts` 新增 `backendConnectionGeneration()`、`resolveBackendRequestConnection()`（创建时绑定 base/token/连接代次与不透明访问范围指纹，不暴露原始令牌）；`services/attachments.ts` 完整读取 `fetchAttachmentImageSource` 与 `verifyAttachmentImageSource` 都绑定创建时连接，在请求响应到达、错误正文读取/正常正文（blob/json）完成后复核未取消且连接代次未变；错误正文读取不再用 `.catch(() => "")` 吞 `AbortError`；`AttachmentRequestError` 携带 `connectionGeneration` / `accessScope` / `resetGeneration`（仅 401/403 且为当前有效请求自身触发时非 null），新增 `AttachmentRequestStaleError`；失效请求不执行 `resetBackend`、不写 blocked、不撤销新租约或缓存、不发新通知。`boardImageResourcePool.ts`：`onBackendConnectionReset` 标记真实连接重置纪元；`beginRequest` / `beginVerification` 不再对 `scopeReset` 无条件接受终态，只有 401/403（以及带完整自身重置绑定的 409）且错误由该操作自身重置标注、访问范围与创建时一致、其后未再发生连接重置才写入 blocked 并广播；其它迟到错误按 stale 丢弃，等待者通过 `scopeError` 回退正常结束，槽位与资源在 `finally` 归还。
+- **R7（后端）**：`backend/src/agent/api/server.py` 的 `attachment_content()` 在原有来源/授权核对之后识别 Range：带 Range 的普通读取不捕获完整 bytes（`capture_bytes=False`）但仍 await 异步摘要得到版本头，随后交给原 `FileResponse` 处理单段/多段/416/If-Range 与 `Accept-Ranges`/`Content-Range`/`Content-Length`；无 Range 的完整图片读取仍捕获同一句柄不可变快照并绑定版本（保留 `Accept-Ranges: bytes` 兼容头），verify JSON、异步摘要、权限校验与现有安全响应头不变，非图片附件继续走 `FileResponse`。
+
+### 10.2 定向回归与限制
+
+- 前端新回归 `phase4a1-fix-r6-late-terminal.test.ts`：完整读取与 verify 各四种状态码（401/403/404/409）的旧错误正文迟到、错误正文读取期间连接重置/调用方 abort、正常授权拒绝 401/403（真实请求自身触发 reset）、显式重试恢复、资源池 `scopeReset` 边界与超时路径；与既有 A1/修复轮定向文件一起运行全绿，`vue-tsc --noEmit` exit 0。
+- 后端新回归 `test_phase4a1_final_r7_range.py` 与既有 `test_preview_api.py` Range 测试全绿（完整 200、`bytes=0-3`/`bytes=-4`/`bytes=4-` 206、越界 416、源引用/历史副本/非图片附件、快照捕获与 verify JSON、权限拒绝）；既有 Phase 4A1 后端定向文件一起运行全绿。
+- 本轮不运行全量测试、不触发 CI、不重测性能、不打包 Windows、不实机验收、不修改原测试预期、不改视觉/其他功能、不启动 A2、不合并 main。证据与命令记录见 [final-fix-round/README.md](phase4a1-data/final-fix-round/README.md)。
