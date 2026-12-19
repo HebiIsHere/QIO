@@ -32,7 +32,7 @@
 | Lead隔离check_docs mutation（v2最终） | 对照exit0；反引号坏链接、999个测试两个负例exit1（预期1）；未反引号链接、清单外新文档、术语标记移除、重复旧2.25、非标准三文档状态文本=exit0（预期0）；单行CI命令同前缀改名 exit0 但预期1 **未检出**；参见v2 JSON的expected_exit_explained | 不是完整规则、未接入CI；不能把exit0或“预期未命中”写成保护通过；旧 `lead-docs-injection.json`是坏fixture调试无效，不用于结论。 |
 | 资源实际采样/offline BPE估计 | 见context报告/JSON | 不产生真实推理使用量 |
 
-未执行全量pytest/Vitest/E2E/构建、未触发CI或PR、未调用付费/真实模型。未查GitHub Actions实际运行台账或分支保护设置：因未接GH凭据且不得联网调用/CI；只基于冻结YAML及静态验证，提交用 `[skip ci]` 预计不启动push workflow，但最终是否0 run需外部只读查询且不在本轮无证据的声明中。
+未执行全量pytest/Vitest/E2E/构建、未触发CI或PR、未调用付费/真实模型。GitHub Actions实际运行台账已在最终提交后使用已有登录会话只读查询：`gh run list --repo HebiIsHere/QIO --branch audit/qio-agent-guidance-phase1 --limit 20 --json …` 返回 `[]`、exit0；`gh api repos/HebiIsHere/QIO/actions/runs?branch=audit%2Fqio-agent-guidance-phase1&per_page=100` 返回 `total_count=0`，并对 `75e6c979…`、`b63f9c69…` 两次 `gh run list --commit …` 各返回 `[]`。这是对运行记录的观察，不证明分支保护/以后不跑；没触发CI、PR或改配置。
 
 ## 4. 审查产物清理规则
 

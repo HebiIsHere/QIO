@@ -59,8 +59,8 @@
     },
     {
       "path": "evidence/resource-usage.md",
-      "bytes": 6167,
-      "sha256": "f2727596c328830bb2b038a0cf0924bfeda451497801f15e7b96d7f048461ec1"
+      "bytes": 6415,
+      "sha256": "c6d4de349f487ddd957118cc5f8cdf7feaf34716aafacf9112d75a5a5673abb7"
     },
     {
       "path": "evidence/status-structure.json",
