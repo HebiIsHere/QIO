@@ -1,0 +1,20 @@
+{
+  "kind": "Lead in-memory text probe only; not repo guard",
+  "baseline": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+  "unmodified": {
+    "starts": 1,
+    "ends": 1,
+    "ordered": true,
+    "nonempty": true
+  },
+  "mutated_end_marker": {
+    "starts": 1,
+    "ends": 0,
+    "ordered": false,
+    "nonempty": false
+  },
+  "production_source_contains_exact_doc_marker_literal": false,
+  "production_reader_of_marker": "none located; prompt constants remain literal Python and are not changed by this probe",
+  "limitations": "No production checker reads this doc. No model call. Probe regex not inserted in check_docs.",
+  "note": "Production check_docs is text of OTHER_DOCS only; coverage does not include Terminology. Synthetic probe does not reflect an actual repository regression gate."
+}

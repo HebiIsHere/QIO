@@ -1,0 +1,242 @@
+{
+  "baseline": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+  "path": "docs/status.md",
+  "bytes": 1155029,
+  "characters": 612703,
+  "lines": 6901,
+  "newlines_lf": 6901,
+  "millestone_headings": 150,
+  "heading_counts": {
+    "M": 13,
+    "P": 137
+  },
+  "status_lines": 151,
+  "parsed_dict": 141,
+  "parsed_status_counts": {
+    "completed": 101,
+    "partial": 40
+  },
+  "duplicate_heading_ids": {
+    "P73": [
+      [
+        5742,
+        "### P73 — 对话页 v2：对话工作台（2026-10-22）"
+      ],
+      [
+        5833,
+        "### P73 — R9 统一授权 / 源文件引用 / 桌面关闭与退出（2026-10-22）"
+      ]
+    ],
+    "P112": [
+      [
+        6505,
+        "### P112 — 0.3.2 PM 记录/反馈组：#12 / #57 / #68 / #69 / #91（2026-11-13）"
+      ],
+      [
+        6512,
+        "### P112 — 设置页逐项复核修复（2026-11-12 第十轮）"
+      ]
+    ],
+    "P114": [
+      [
+        6553,
+        "### P114 — v0.3.3 CI 回归修复（首屏板面规范化 / 陈旧断言 / Linux 窗口层隔离）（2026-11-16）"
+      ],
+      [
+        6716,
+        "### P114 — 模型拆分 M1：安装包去模型 + 内容寻址模型包（2026-11-30）"
+      ]
+    ],
+    "P115": [
+      [
+        6562,
+        "### P115 — 凭据厂商新增 Command Code / OpenCode，区分套餐与 API 调用（2026-11-17）"
+      ],
+      [
+        6730,
+        "### P115 — 模型包下载器与首启安装（2026-12-01）"
+      ]
+    ],
+    "P116": [
+      [
+        6576,
+        "### P116 — v0.3.4 发布（2026-11-17）"
+      ],
+      [
+        6743,
+        "### P116 — 增量更新 M3a-1：清单 v2、验签与 staging 下载（2026-12-01）"
+      ]
+    ],
+    "P117": [
+      [
+        6587,
+        "### P117 — 互动模式底部操作区重做（常驻把手 / 线框弧长揭示 / 玻璃面板 / 工具栏 rail）（2026-11-17）"
+      ],
+      [
+        6755,
+        "### P117 — 增量更新 M3a-2：替换/回滚/自愈 + qio-update-helper（2026-12-01）"
+      ]
+    ],
+    "P118": [
+      [
+        6601,
+        "### P118 — 互动底部操作区动效修订：线框出现/消失同速非线性 + 消息随把手同步/下沉虚化（2026-11-22）"
+      ],
+      [
+        6772,
+        "### P118 — 增量更新发布流水线：清单 v2 生成、独立签名与上传（2026-12-01）"
+      ]
+    ],
+    "P119": [
+      [
+        6617,
+        "### P119 — 互动底部操作区：消息/滚动条溢到边框外修复 + 操作行左右对齐与右侧按钮统一（2026-11-22）"
+      ],
+      [
+        6784,
+        "### P119 — 增量更新 M3b：FastCDC 补丁的生成与应用（2026-12-01）"
+      ]
+    ],
+    "P120": [
+      [
+        6631,
+        "### P120 — 互动底部操作区：左右按钮组再向内收，外缘落进输入胶囊两端半圆（2026-11-23）"
+      ],
+      [
+        6799,
+        "### P120 — 增量更新受控端到端（本地 HTTP + 一次性密钥，未发布）（2026-12-01）"
+      ]
+    ]
+  },
+  "collisions": [
+    {
+      "milestone": "P73",
+      "old": "completed",
+      "new": "partial",
+      "line": 5835
+    },
+    {
+      "milestone": "P114",
+      "old": "completed",
+      "new": "completed",
+      "line": 6718
+    },
+    {
+      "milestone": "P115",
+      "old": "completed",
+      "new": "completed",
+      "line": 6732
+    },
+    {
+      "milestone": "P116",
+      "old": "completed",
+      "new": "partial",
+      "line": 6745
+    },
+    {
+      "milestone": "P117",
+      "old": "completed",
+      "new": "partial",
+      "line": 6757
+    },
+    {
+      "milestone": "P118",
+      "old": "completed",
+      "new": "partial",
+      "line": 6774
+    },
+    {
+      "milestone": "P119",
+      "old": "completed",
+      "new": "completed",
+      "line": 6786
+    },
+    {
+      "milestone": "P120",
+      "old": "completed",
+      "new": "completed",
+      "line": 6801
+    }
+  ],
+  "heading_missing_status_or_overwritten": [],
+  "orphan_status_at_end": [
+    [
+      4485,
+      "partial",
+      "- **Status：** partial"
+    ],
+    [
+      6531,
+      "completed",
+      "- **Status：** completed"
+    ]
+  ],
+  "last_checked_occurrences": 136,
+  "first_last_checked": {
+    "line": 12,
+    "col": 1,
+    "text": "最后核对：2026-12-19（**0.3.8 Phase 4A1 图片资源共享验收完成**：交付分支 `perf/qio-038-phase4a1`，基线 B=`6cf0415ed1be449a15841e0572394e5133f96cc9`，生产提交 T=`a66a6863"
+  },
+  "last_checked_lines": 136,
+  "date_literal_count": 470,
+  "latest_reachable_date": {
+    "date": "2026-12-19",
+    "line": 14
+  },
+  "h2_p37_context_lines": [
+    {
+      "line": 4479,
+      "text": ""
+    },
+    {
+      "line": 4480,
+      "text": ""
+    },
+    {
+      "line": 4481,
+      "text": "---"
+    },
+    {
+      "line": 4482,
+      "text": ""
+    },
+    {
+      "line": 4483,
+      "text": "## P37 — 统一文字卡 · 持续许可 · 卡片内真实预览 · 多媒体对话（2026-10-12）"
+    },
+    {
+      "line": 4484,
+      "text": ""
+    },
+    {
+      "line": 4485,
+      "text": "- **Status：** partial"
+    },
+    {
+      "line": 4486,
+      "text": "- **基线：** 标签 `v0.2.1` = `65cdd7e3759fe44e12c6802a0cf41777bfc2e086`（远端与本地 SHA 一致，未改用 main）。集成分支 `feat/unified-cards-media-preview-021`；契约基提交 `dacc7cb`。五路并行（共享内容模型 / 统一文字卡与迁移与持续许可 / 真实文件预览 / 多媒体聊天 / 临时布"
+    },
+    {
+      "line": 4487,
+      "text": "- **契约：** `docs/superpowers/plans/2026-10-12-unified-cards-media-preview-contract.md`（冻结接口与数据形状）、`docs/superpowers/plans/2026-10-12-unified-cards-media-preview-plan.md`（方案 / 分工 / 验证清单）；互动语义见 `docs/int"
+    },
+    {
+      "line": 4488,
+      "text": ""
+    }
+  ],
+  "h3_5030_5040_context": [
+    {
+      "line": 6512,
+      "text": "### P112 — 设置页逐项复核修复（2026-11-12 第十轮）"
+    },
+    {
+      "line": 6514,
+      "text": "- **Status：** partial（Windows 实装安装/更新时序、真实 Tauri 桌面窗口层待核对）"
+    },
+    {
+      "line": 6531,
+      "text": "- **Status：** completed"
+    }
+  ]
+}

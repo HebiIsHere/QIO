@@ -1,0 +1,245 @@
+{
+  "schema": "qio-guidance-audit-phase1-baseline-v0.2-by-agent-e",
+  "authoritative_sources": {
+    "baseline_jsonl": "inventory/rules.jsonl",
+    "baseline_rules_csv": "inventory/rules.csv",
+    "enforcement": "evidence/enforcement-summary.json",
+    "file_coverage": "inventory/file-coverage.csv",
+    "tracked_index": "_work/tracked-index.json",
+    "note": "rules.jsonl字段为准；C的enforcement_level是初审修订，不能把A的E0/U/U等字段盲信为保护；本轮E仅只读复核，不重跑测试。"
+  },
+  "frozen_baseline": {
+    "source_dev_branch": "perf/qio-038-phase4a1",
+    "independent_audit_branch": "audit/qio-agent-guidance-phase1",
+    "baseline_sha": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+    "audit_date": "2026-12-19",
+    "version_roots": {
+      "backend_pyproject": "0.3.8",
+      "frontend_package": "0.3.8",
+      "root_package": "1.0.0"
+    },
+    "status": "静态只读冻结；不运行正式消融、无模型调用、无构建/测试运行"
+  },
+  "counts": {
+    "tracked_files": 6015,
+    "rule_total": 66,
+    "rules_validity": {
+      "active": 45,
+      "conflicting": 1,
+      "superseded": 18,
+      "obsolete": 2
+    },
+    "rule_source_files_in_rules_jsonl": 22,
+    "source_kind_files": {
+      "md": 19,
+      "ts": 2,
+      "json": 1
+    },
+    "enforcement_rule_level_final": {
+      "U": 27,
+      "E2": 16,
+      "E1": 3,
+      "J": 20
+    },
+    "recommended_actions": {
+      "keep": 34,
+      "automate": 8,
+      "investigate": 1,
+      "simplify": 2,
+      "archive": 21
+    },
+    "instruction_manifest_rows": 22,
+    "instruction_manifest_note": "Physical provenance/candidate guidance files; full 66 rule index separate at baseline/rules-index.csv. Not all 22 are injected agent instructions.",
+    "rules_index_rows": 66,
+    "rules_index_note": "Rule index includes A initial enforcement plus appended canonical final columns. Initial values not protection evidence.",
+    "enforcement_c_rows_stage2": {
+      "E2": 23,
+      "E1": 9,
+      "J": 22,
+      "U": 28
+    },
+    "enforcement_note": "Final rule-level Lead synthesis from applicable reviewer evidence rows in enforcement-matrix.csv; not affirmative all-rows coverage. E3=0; E0 not affirmatively assigned in v2 because uncertified rules classified U. E1/E2 types per user taxonomy. Old A initial grades remain in A seed; C review raw lines remain matrix rows with cross-cutting themes separated."
+  },
+  "git_evidence": [
+    {
+      "id": "S",
+      "sha": "a66a6863fa9d790d3299c9facc76405265ea3521",
+      "date": "2026-12-19T02:30:58+08:00",
+      "meaning": "A1原始生产提交；之后93252575测试与d49adaef文档"
+    },
+    {
+      "id": "remote_pre_fix",
+      "sha": "d49adaef19534e49247862d240143b2145dd48da",
+      "date": "2026-12-19T02:38:46+08:00",
+      "meaning": "R1-R5修复前的文档提交，0efb1a67父提交"
+    },
+    {
+      "id": "T_fix",
+      "sha": "0efb1a67f7272aa30b5eea6140c204f139b7fbae",
+      "date": "2026-12-19T05:58:47+08:00",
+      "meaning": "实际代码修复T，d49adaef->0efb1a67且一提交间距、23个路径；仅3后端+6前端生产/接线，其他测试/脚本/方案"
+    },
+    {
+      "id": "H_frozen",
+      "sha": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+      "date": "2026-12-19T07:18:59+08:00",
+      "meaning": "冻结报告文档，父0efb1a67"
+    },
+    {
+      "id": "release_tag_v0.3.8",
+      "sha": "d28f042fe5c4d94478bd214182806c09a981200f",
+      "date": "2026-12-08T21:02:07+08:00",
+      "meaning": "release tag；非当前性能尖端"
+    },
+    {
+      "id": "terminology_doc_intro",
+      "sha": "75424127",
+      "meaning": "AGENTS入口+docs/QIO-Terminology.md+architecture，对应规则R0010等；与d2b104e2非父子（ancestor exit1），不编造线性链"
+    },
+    {
+      "id": "terminology_prompt",
+      "sha": "d2b104e2e0c16f079a9fa6255e9c4ab8bfd26a0e",
+      "meaning": "集中提示词术语d2，测试test_terminology_prompts.py；d2->dc388c06已证实祖先"
+    },
+    {
+      "id": "terminology_materials",
+      "sha": "dc388c06a6d0cad4e691a4da1162e30152d4d717",
+      "meaning": "逐卡引用说明/读卡依据/话题阶段/入口，10路径，接续d2"
+    },
+    {
+      "id": "terminology_receipt",
+      "sha": "9a5fadcb32920edf0f451a24f57469588dde27f7",
+      "meaning": "逐卡引用回执按读取版本分别返回，接续dc388c06"
+    },
+    {
+      "id": "terminology_merge_receipt",
+      "sha": "6c8da6ca0092010fa7edd44e09b96c9a81b4ea86",
+      "meaning": "引用的references/card_ids混用去重，接续9a5fadcb；与HEAD同历史可达"
+    }
+  ],
+  "test_evidence_names_at_baseline": [
+    {
+      "path": "backend/tests/test_phase4a1_image_content_version.py",
+      "count_note": "git show实测 def test_ 起始候选7+参数化共15条定义候选；报告56 passed覆盖含其他文件",
+      "examples": [
+        "test_verify_version_expected_semantics_and_no_content_bytes",
+        "test_authorization_order_and_no_version_leak_before_allow",
+        "test_source_reference_version_tracks_real_content_and_identity"
+      ]
+    },
+    {
+      "path": "backend/tests/test_phase4a1_fix_runtime.py",
+      "examples": [
+        "test_digest_worker_thread_and_light_requests_progress",
+        "test_concurrent_verify_peak_two_and_total_admitted_eight",
+        "test_cancel_running_digest_keeps_slot_until_worker_finishes_then_recovers",
+        "test_legacy_copy_same_length_in_place_tamper_with_restored_mtime_changes_token"
+      ],
+      "report": "R1-R5报告11 passed；本E未执行"
+    },
+    {
+      "path": "backend/tests/test_phase4a1_fix_independent.py",
+      "examples": [
+        "test_r5_copy_uses_actual_current_digest_when_tampered_in_place_same_size_same_mtime",
+        "test_r3_source_digest_does_not_block_event_loop_and_reuses_one_server",
+        "test_r3r5_cors_expose_only_version_no_loosening_and_nosniff"
+      ],
+      "report": "报告D后端12 passed；本E未执行"
+    },
+    {
+      "path": "frontend/src/interactive/render/__tests__/phase4a1-fix-pool-r1r4.test.ts",
+      "examples": [
+        "verify unchanged=false：只广播一次附件级 changed、旧租约 changed，等待者重新读到新内容",
+        "retryAttachment 仅在实际移除存在的 blocked 墓碑时同步广播 recovered 一次"
+      ],
+      "report": "报告A新池/调度器矩阵100 tests包含相关文件；本E未执行"
+    },
+    {
+      "path": "frontend/src/components/interactive/__tests__/phase4a1-fix-r1r2.test.ts",
+      "examples": [
+        "401 封面被拒绝后不自动恢复；真实池/调度器两层保持 blocked；点重试后新 scope 恢复；再次 401 仍同样阻塞",
+        "it.each([403, 404, 409]) 详情终态→显示错误/重试→不自动恢复→显式重试恢复"
+      ],
+      "report": "报告B真实BoardCanvas矩阵12 tests；本E未执行"
+    },
+    {
+      "path": "backend/tests/test_terminology_prompts.py",
+      "examples": [
+        "test_core_defines_modes_and_message_area_without_the_handle",
+        "test_message_area_handle_is_defined_only_in_interactive_policy",
+        "test_standard_terms_live_in_their_designated_constants"
+      ],
+      "report": "规则文本/ C记录11 passed；非全UI术语保证"
+    },
+    {
+      "path": "backend/tests/test_terminology_materials.py",
+      "examples": [
+        "test_submission_message_names_text_card_body_and_submission_note",
+        "test_materials_keep_text_card_body_and_source_file_apart",
+        "test_unreadable_source_keeps_user_note_but_not_as_body",
+        "test_reference_same_content_versions_keep_separate_receipts"
+      ],
+      "changed_last": "6c8da6ca"
+    }
+  ],
+  "report_records": {
+    "primary_reports": [
+      "docs/performance/phase4a1.md",
+      "docs/performance/phase4a1-data/README.md",
+      "docs/performance/phase4a1-data/fix-round/README.md",
+      "docs/performance/phase4a1-data/fix-round/independent-review.md"
+    ],
+    "supported": [
+      "Risk: 真实Edge+隔离后端B/T网络读取次数/字节/verify/就绪延迟；桌面UI/短时内存；定向单元组件测试与受控摘要基准"
+    ],
+    "unknown_or_unsupported": [
+      "真实模型/LLM tokens/推理版本未知，不能造模型记录；无用于盲评的CPU/内存归因；R3 peak_rss为空；桌面RSS非独占",
+      "浏览器探针共用T后端，S/T版本匹配只R3受控基准",
+      "B/C/D raw是窗口汇总不是逐请求明细；T4 ownedTree Process.info缺口",
+      "upgrade2 C-B中位41/T verify24-25不沿用旧40/24；R3 S/T各一条SQLite警告"
+    ]
+  },
+  "environment_observed_at_agent_e": {
+    "tool_versions": {
+      "git": "2.54.0.windows.1",
+      "node": "v24.11.1",
+      "npm": "11.6.2",
+      "pnpm": "11.24.0",
+      "uv": "0.12.13",
+      "cargo": "1.99.1",
+      "rustc": "1.99.1",
+      "python_path": "3.10.7",
+      "pwsh": "5.1.26100.10248"
+    },
+    "os": "Windows x64 NT 10.0.26300.0",
+    "limits": [
+      "一次性PATH只读版本检测非依赖验证，不提权不改配置；无应用/服务/进程启动",
+      "模型实际版本未知"
+    ],
+    "报告环境": "性能报告另记Windows/Edge headless 159/Node v24.11.1/探针Python3.12；此非当前模型环境；不宣称本轮实测性能"
+  },
+  "experiment": {
+    "formal_ablation_runs_planned": 18,
+    "executed": 0,
+    "groups": {
+      "A": "当前原始指令：原始AGENTS与可用原指引，无B/C改写",
+      "B": "精简全局+按需领域指引",
+      "C": "最小全局指引，无额外领域指引"
+    },
+    "blind": {
+      "hidden_acceptance_common_to_all": "同一组隐藏验收对所有A/B/C共同不可见；不是C分组；C不是无历史答案组",
+      "automation_common": "共同自动约束/审计/环境，因子层单独预注册不能冒充实验组"
+    }
+  },
+  "canonical_sources": [
+    "../inventory/rules.jsonl",
+    "../inventory/enforcement-matrix.csv",
+    "../inventory/file-coverage.csv"
+  ],
+  "source_artifact_sha256": {
+    "AGENTS.md": "265bbdc58e2148da86aa549424c8f9d75b84da78f97a18b86f6d632696ec73a0",
+    "rules.jsonl": "e06d2fe33546e160df39018a0af36bb24131a50bce05207ab9070b960b24b6fc",
+    "enforcement-matrix.csv": "9f2668196d9d3f44b99ce6ae8c9e49b2fa3c9228c410accb87b4941f0121f9e9"
+  },
+  "baseline_source_artifacts_never_edited": true
+}

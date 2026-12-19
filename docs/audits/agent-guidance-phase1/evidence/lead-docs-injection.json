@@ -1,0 +1,64 @@
+{
+  "kind": "Lead isolated temporary copies using existing check_docs subprocess; no install, no CI, no tracked-doc mutation",
+  "baseline": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+  "probe_root": "Removed after run; only single audit _work dir created by this script",
+  "results": {
+    "unmodified_same_checker_subprocess": {
+      "establishment": "existing checker run against isolated temp subset of exact checked docs plus only readable literal referenced targets, no install/network/CI",
+      "result": {
+        "exit": 0,
+        "summary": "文档一致性检查通过（141 个里程碑条目）"
+      }
+    },
+    "missing_referenced_doc": {
+      "result": {
+        "exit": 0,
+        "summary": "文档一致性检查通过（141 个里程碑条目）"
+      },
+      "injected": "inline path ref to missing doc"
+    },
+    "stale_hardcoded_numbers": {
+      "result": {
+        "exit": 1,
+        "summary": "文档一致性检查未通过：\n  - docs\\frontend-design.md:214：出现会过期的硬编码数字 「999 个测试」；改成指向代码或命令"
+      },
+      "injected": "999 个测试事件数 in checked doc"
+    },
+    "remove_terminology_model_end_marker": {
+      "result": {
+        "exit": 0,
+        "summary": "文档一致性检查通过（141 个里程碑条目）"
+      },
+      "injection_in": "docs/QIO-Terminology.md (not among check_docs OTHER_DOCS)",
+      "effective_injection": false,
+      "meaning": "Unchanged control run; to separately test direct synthetic inputs requires extending checker; do not mislabel same control output as negative detection"
+    },
+    "stale_focus_not_in_checked_docs": {
+      "result": {
+        "exit": 0,
+        "summary": "文档一致性检查通过（141 个里程碑条目）"
+      },
+      "injection_in": "AGENTS.md focus 2.25 already present; checker does not parse this value",
+      "effective_injection": false,
+      "meaning": "Unchanged control run; to separately test direct synthetic inputs requires extending checker; do not mislabel same control output as negative detection"
+    },
+    "status_heading_three_way_not_checked": {
+      "result": {
+        "exit": 0,
+        "summary": "文档一致性检查通过（141 个里程碑条目）"
+      },
+      "injected": "text only; no status line/table mutated in this simple probe",
+      "meaning": "Static source read confirms checker does not parse README/architecture **Status:** fields; this is NOT proof a targeted accepted-state mismatch survives the test"
+    },
+    "missing_setup_command": {
+      "result": {
+        "exit": 0,
+        "summary": "文档一致性检查通过（141 个里程碑条目）"
+      },
+      "injected": "renamed setup mention only; all remaining checks may fail"
+    }
+  },
+  "interpretation": "exit!=0 for failed-checker cases is expected detection; same-control exit=0 for unstipulated direct value or out-of-scope marker is no-detect evidence",
+  "limitations": "Negative injection on current passed text may yield multiple errors; we claim only observed exit, not which line unless logged; no edit to production checker. Header extraction differs ONLY in format? same script exactly.",
+  "VALIDITY_WARNING": "INVALID DEBUG FIXTURE: initial outside-checker path copy made control fail with unrelated missing-path reports; do not use its exit codes for rule enforcement. Use lead-docs-injection-v2.json exact-checker control. Raw results preserved solely for audit trail."
+}

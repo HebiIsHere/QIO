@@ -1,0 +1,89 @@
+{
+  "kind": "Lead temporary-copy validation; not a repo guard; existing check_docs.py exact",
+  "baseline": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+  "method": "Hardlink mirror of untouched tracked files plus isolated audit-temp-only edits/new file; no source change; cleanup asserted under audit _work; earlier probe errors separately preserved",
+  "results": [
+    {
+      "name": "isolated_unmodified_control",
+      "result": {
+        "exit": 0,
+        "output": "文档一致性检查通过（141 个里程碑条目）"
+      },
+      "expected_exit": 0
+    },
+    {
+      "name": "missing_link_checked_doc",
+      "result": {
+        "exit": 1,
+        "output": "文档一致性检查未通过：\n  - docs\\architecture.md:4：引用不存在的路径 `docs/qio-does-not-exist-probe.md`"
+      },
+      "file": "docs/architecture.md",
+      "expected_exit": 1
+    },
+    {
+      "name": "missing_link_unbackticked",
+      "result": {
+        "exit": 0,
+        "output": "文档一致性检查通过（141 个里程碑条目）"
+      },
+      "file": "docs/architecture.md",
+      "expected_exit": 0
+    },
+    {
+      "name": "stale_hardcoded_numbers",
+      "result": {
+        "exit": 1,
+        "output": "文档一致性检查未通过：\n  - docs\\frontend-design.md:214：出现会过期的硬编码数字 「999 个测试」；改成指向代码或命令"
+      },
+      "file": "docs/frontend-design.md",
+      "expected_exit": 1
+    },
+    {
+      "name": "remove_marker_outside_checker",
+      "result": {
+        "exit": 0,
+        "output": "文档一致性检查通过（141 个里程碑条目）"
+      },
+      "file": "docs/QIO-Terminology.md",
+      "expected_exit": 0
+    },
+    {
+      "name": "stale_focus_already_2p25",
+      "result": {
+        "exit": 0,
+        "output": "文档一致性检查通过（141 个里程碑条目）"
+      },
+      "file": "AGENTS.md",
+      "expected_exit": 0
+    },
+    {
+      "name": "three_way_prose_drift_probe",
+      "result": {
+        "exit": 0,
+        "output": "文档一致性检查通过（141 个里程碑条目）"
+      },
+      "file": "README.md",
+      "expected_exit": 0
+    },
+    {
+      "name": "single_line_ci_command_rename",
+      "result": {
+        "exit": 0,
+        "output": "文档一致性检查通过（141 个里程碑条目）"
+      },
+      "file": "docs/SETUP.md",
+      "expected_exit": 1
+    },
+    {
+      "name": "new_unlisted_docs_file",
+      "result": {
+        "exit": 0,
+        "output": "文档一致性检查通过（141 个里程碑条目）"
+      },
+      "file": "docs/core-ai-probes.md",
+      "expected_exit": 0
+    }
+  ],
+  "expected_exit_explained": "expected_exit is predeclared by Lead; a result != expectation means detector missed/matched unexpectedly. Never treat exit0 as rule protected, exit1 as all coverage. Negative probes expected 1: missing backticked link (observed 1) and hardcoded number (observed 1). Observed 0 no-detect for unbackticked missing link, removed out-of-scope terminology marker, stale focus readme root directive, status drift text, renamed single-line CI command, new unlisted Markdown file. Renamed CI command exit0 likely existing CI command already contained old SETUP spelling matching or CJK exclusion; static check asserts only literal substring, cannot prove no residual old phrase. This is a limitation not a pass. Redirect doc change observed with expected_exit0 correctly expected-no-detect (no red is expected for this no-detect probe).",
+  "limitations": "Each mutation demonstrates only tested boundary; not a complete semantic guarantee. Hardlinks are read-only copies; any edited path is unlinked before writing. Three-way status addition omits actual **Status：** structure and tests only added prose negative; static source confirms no parsing of other-doc full tables. Earlier pre-control checker runs in lead-docs-injection.json invalidated by incomplete mirror and are not evidence."
+}

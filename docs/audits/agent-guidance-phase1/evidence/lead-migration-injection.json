@@ -1,0 +1,179 @@
+{
+  "kind": "Lead copy-only in-memory validator demonstration; NOT existing regression suite",
+  "baseline": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+  "measured_version": 94,
+  "measured_compensation": 94,
+  "migration_count": 89,
+  "numbers": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    55,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94
+  ],
+  "checks_against_mutation": {
+    "baseline": {
+      "hist_pre_94_same_digest": true,
+      "strict_increasing_unique": true,
+      "all_old_versions_present_in_order": true,
+      "max_version_94": true,
+      "schema_94": true,
+      "comp_94": true
+    },
+    "change_statement_25": {
+      "hist_pre_94_same_digest": false,
+      "strict_increasing_unique": true,
+      "all_old_versions_present_in_order": true,
+      "max_version_94": true,
+      "schema_94": true,
+      "comp_94": true
+    },
+    "drop_1": {
+      "hist_pre_94_same_digest": false,
+      "strict_increasing_unique": true,
+      "all_old_versions_present_in_order": false,
+      "max_version_94": true,
+      "schema_94": true,
+      "comp_94": true
+    },
+    "reorder_1_2": {
+      "hist_pre_94_same_digest": false,
+      "strict_increasing_unique": false,
+      "all_old_versions_present_in_order": false,
+      "max_version_94": true,
+      "schema_94": true,
+      "comp_94": true
+    },
+    "append_95_legal": {
+      "hist_pre_94_same_digest": true,
+      "strict_increasing_unique": true,
+      "all_old_versions_present_in_order": true,
+      "max_version_94": false,
+      "schema_94": false,
+      "comp_94": false
+    },
+    "old_number_replaced": {
+      "hist_pre_94_same_digest": false,
+      "strict_increasing_unique": true,
+      "all_old_versions_present_in_order": true,
+      "max_version_94": true,
+      "schema_94": true,
+      "comp_94": true
+    }
+  },
+  "injection_semantics": "digest compares assembled normalized (int version, list[str]) against frozen baseline digest computed during this run; no database; legal append preserves baseline comparison by upto=94; positive demonstration not a claim repo has same permanent guard",
+  "existing_test_prefixes": {
+    "backend/tests/test_migrations_append_only_verify.py": {
+      "existing_frozen_prefix_by_static_test": [
+        25
+      ],
+      "mentions_full_94": false
+    },
+    "backend/tests/test_p1_d_migration_contract.py": {
+      "existing_frozen_prefix_by_static_test": [
+        43
+      ],
+      "mentions_full_94": false
+    },
+    "backend/tests/test_p2_d_migration_append_only.py": {
+      "existing_frozen_prefix_by_static_test": [
+        45
+      ],
+      "mentions_full_94": false
+    },
+    "backend/tests/test_p3_d_migrations.py": {
+      "existing_frozen_prefix_by_static_test": [
+        48
+      ],
+      "mentions_full_94": false
+    }
+  },
+  "limitations": [
+    "not run in real pytest; no database connection/transaction/startup behavior verified",
+    "baseline-derived golden in this script is not production gate or regression test"
+  ]
+}

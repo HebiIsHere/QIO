@@ -1,0 +1,65 @@
+{
+  "purpose": "offline estimates, not actual model usage or tokenizer identity",
+  "tiktoken_version": "0.13.0",
+  "encoding_names": {
+    "cl100k_base": "cl100k_base",
+    "o200k_base": "o200k_base"
+  },
+  "cache_policy": "TIKTOKEN_CACHE_DIR isolated artifact cache; no application data",
+  "results": {
+    "AGENTS.md": {
+      "utf8_bytes": 2299,
+      "chars": 1225,
+      "cl100k_base_tokens": 828,
+      "o200k_base_tokens": 670
+    },
+    "README.md": {
+      "utf8_bytes": 5685,
+      "chars": 2923,
+      "cl100k_base_tokens": 2003,
+      "o200k_base_tokens": 1563
+    },
+    "docs/status.md": {
+      "utf8_bytes": 1148128,
+      "chars": 612703,
+      "cl100k_base_tokens": 415452,
+      "o200k_base_tokens": 336789
+    },
+    "docs/architecture.md": {
+      "utf8_bytes": 110026,
+      "chars": 60141,
+      "cl100k_base_tokens": 38757,
+      "o200k_base_tokens": 31023
+    },
+    "docs/SETUP.md": {
+      "utf8_bytes": 24870,
+      "chars": 14591,
+      "cl100k_base_tokens": 8658,
+      "o200k_base_tokens": 7223
+    },
+    "docs/QIO-Terminology.md": {
+      "utf8_bytes": 24599,
+      "chars": 11209,
+      "cl100k_base_tokens": 8523,
+      "o200k_base_tokens": 6532
+    },
+    "all_markdown_concatenated_for_reference_only": {
+      "utf8_bytes": 8293421,
+      "chars": 5138935,
+      "cl100k_base_tokens": 2925672,
+      "o200k_base_tokens": 2461253
+    },
+    "explicit_global_agents_observation": {
+      "status": "not captured: current DSH system reminder counts are unavailable, not inferred"
+    }
+  },
+  "limitations": [
+    "QIO model tokenizer not identified in this review; BPE estimates may differ from billed tokenizer",
+    "File bytes != injected tokens; repository total not per-task cost",
+    "No real agent traces available; no claim about files actually opened"
+  ],
+  "actual_inference_usage": {
+    "available": false,
+    "reason": "No task runner executions / tokenizer inference records provided; this script estimates static text only."
+  }
+}

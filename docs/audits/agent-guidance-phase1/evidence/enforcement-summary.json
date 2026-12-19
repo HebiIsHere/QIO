@@ -1,0 +1,49 @@
+{
+  "baseline": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+  "taxonomy_version": 2,
+  "rules_total": 66,
+  "rows": 82,
+  "covered_rules": 66,
+  "crosscutting_audit_topics": [
+    "AUDIT-C6-image-content-invalidation",
+    "AUDIT-C6-images-shared-pool",
+    "AUDIT-C6-longterm-performance",
+    "AUDIT-C6-trace-preview-limits",
+    "AUDIT-C6-version-conflict-pagination"
+  ],
+  "levels_by_rows": {
+    "E3": 0,
+    "E2": 23,
+    "E1": 9,
+    "E0": 0,
+    "J": 22,
+    "U": 28
+  },
+  "levels_rule_first_reviewer_row": {
+    "E3": 0,
+    "E2": 15,
+    "E1": 3,
+    "E0": 0,
+    "J": 21,
+    "U": 27
+  },
+  "levels_rule_max_positive": {
+    "E3": 0,
+    "E2": 16,
+    "E1": 3,
+    "E0": 0,
+    "J": 20,
+    "U": 27
+  },
+  "definitions": {
+    "E3": "完整保护：可靠自动化约束且覆盖规则全部并具备明确必要执行路径",
+    "E2": "部分保护：真实约束/检查有效但范围、触发或覆盖不足",
+    "E1": "存在相关代码或测试但尚不足证明保护",
+    "E0": "仅文字约束，未发现自动化执行",
+    "J": "语义、人工判断或证据冲突，不能完全确定性自动化",
+    "U": "证据不足，未核验"
+  },
+  "e3_status": "E3=0 affirmatively established. CI docs/checkers apply to full modified repo but coverage of each normative rule is only partial (e.g third-party checker samples one line for embedded text; docs check only selected docs/metrics), so E2 is correct; no complete rule-level protection proven. This is not because E3 must be a release/continual blocking hook.",
+  "note": "Lead stage2: canonical R0001-R0066 remain A rule list; values here normalize C review grades per user taxonomy. Rows include evidence themes, archives, and five AUDIT-C6 crosscutting topics. C-other-* rows are U unverified, not affirmative zero protection; E1/E2 scope read from rows. Summary raw rows 82 = 77 R-key rows + 5 AUDIT-C6 rows. No new production guard or new canonical rule is implied by AUDIT-C6.",
+  "c6_theme_rows_original_review_themes": 6
+}

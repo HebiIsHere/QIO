@@ -1,0 +1,29 @@
+{
+  "kind": "Lead temporary in-memory regex mutation probe; not production guard",
+  "baseline": "7ca389f0506fe84f60d8b94fe630a7404df64c25",
+  "target_file": "frontend/src/composables/usePlanetScene.ts",
+  "baseline_RADII": {
+    "overview": 5.5,
+    "planet": 2.9,
+    "focus": 2.6
+  },
+  "mutated_RADII": {
+    "overview": 5.5,
+    "planet": 2.9,
+    "focus": 2.25
+  },
+  "baseline_focus_2p6": true,
+  "mutation_focus_2p25_returns_false": true,
+  "direct_site_lines": [
+    43,
+    215,
+    818,
+    854,
+    862,
+    910,
+    915
+  ],
+  "text_contains_old_2p25": true,
+  "production_checker_would_detect": false,
+  "note": "check_docs only patterns numeric test/event counts, not camera constants. This probe is Lead scripting and has not been added to production, tests, or CI."
+}
