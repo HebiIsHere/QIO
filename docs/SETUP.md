@@ -409,7 +409,9 @@ cargo test
 curl http://127.0.0.1:8734/api/health   # -> {"status":"ok"}
 ```
 
-同一条流水线在 CI 上运行，见 `.github/workflows/ci.yml`。
+以上是本地或 CI 各自使用的验证入口，本地验证与远程 CI 分别判断。`ci.yml` 对普通分支 push 和 PR 自动触发；它只按既有配置排除 `fix/pm-*`、`verify/pm-*` 的 push，不排除 PR；还配置了按完整 SHA 锁定 `workflow_dispatch` 的完整矩阵，其可派发条件受 GitHub 对默认分支工作流的要求约束。推送前应核对当前触发条件和已有跳过机制；提交信息 `[skip ci]` 是单次任务按约定使用的跳过方式，已有带该标记的推送未产生运行的记录，但它不是所有提交的默认要求，也不能假定 PR 同样跳过；不得修改共享工作流规避验证。
+
+`.github/workflows/targeted-verify.yml` 仅支持手动 `workflow_dispatch` 触发，按完整 40 位 SHA 与指定筛选项局部补验（筛选为空则不跑对应测试），没有 push/PR 自动触发。它的 `targets=all` 只覆盖该入口列出的单项，不等于完整 CI，不能代替 CI 矩阵或完整安装包 E2E；本轮纯文档任务不手动派发。
 
 ## 9. 常见问题
 
