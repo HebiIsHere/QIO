@@ -1,0 +1,2050 @@
+{
+  "version": "A2",
+  "role": "A2",
+  "untimedDiagnostic": true,
+  "note": "Separate diagnostic after formal runs; diagnostic observer enabled only here; not used in timing.",
+  "steps": {
+    "normal": {
+      "images": [
+        {
+          "id": "s2-img-01",
+          "at": 7285.70000000298,
+          "exists": true,
+          "state": "normal",
+          "cover": true,
+          "cardRect": {
+            "left": 135,
+            "top": 158,
+            "right": 315,
+            "bottom": 293,
+            "width": 180,
+            "height": 135
+          },
+          "viewport": {
+            "left": 28,
+            "top": 98,
+            "right": 1628,
+            "bottom": 998,
+            "width": 1600,
+            "height": 900
+          },
+          "cardIntersectsViewport": true,
+          "img": {
+            "present": true,
+            "complete": true,
+            "naturalWidth": 256,
+            "naturalHeight": 192,
+            "decoded": null,
+            "rectArea": 24300,
+            "visible": 1,
+            "rect": {
+              "left": 135,
+              "top": 158,
+              "right": 315,
+              "bottom": 293,
+              "width": 180,
+              "height": 135,
+              "visible": true,
+              "display": "block",
+              "visibility": "visible",
+              "opacity": 1
+            },
+            "srcKind": "blob",
+            "blobId": null,
+            "blobSize": null,
+            "contentType": ""
+          },
+          "canvas": {
+            "present": false,
+            "width": 0,
+            "height": 0,
+            "rectArea": 0,
+            "visible": false
+          },
+          "ok": true,
+          "viewportVisibleArea": 24300,
+          "viewportVisibleFraction": 1
+        },
+        {
+          "id": "s2-img-02",
+          "at": 7286,
+          "exists": true,
+          "state": "normal",
+          "cover": true,
+          "cardRect": {
+            "left": 431,
+            "top": 158,
+            "right": 611,
+            "bottom": 293,
+            "width": 180,
+            "height": 135
+          },
+          "viewport": {
+            "left": 28,
+            "top": 98,
+            "right": 1628,
+            "bottom": 998,
+            "width": 1600,
+            "height": 900
+          },
+          "cardIntersectsViewport": true,
+          "img": {
+            "present": true,
+            "complete": true,
+            "naturalWidth": 256,
+            "naturalHeight": 192,
+            "decoded": null,
+            "rectArea": 24300,
+            "visible": 1,
+            "rect": {
+              "left": 431,
+              "top": 158,
+              "right": 611,
+              "bottom": 293,
+              "width": 180,
+              "height": 135,
+              "visible": true,
+              "display": "block",
+              "visibility": "visible",
+              "opacity": 1
+            },
+            "srcKind": "blob",
+            "blobId": null,
+            "blobSize": null,
+            "contentType": ""
+          },
+          "canvas": {
+            "present": false,
+            "width": 0,
+            "height": 0,
+            "rectArea": 0,
+            "visible": false
+          },
+          "ok": true,
+          "viewportVisibleArea": 24300,
+          "viewportVisibleFraction": 1
+        },
+        {
+          "id": "s2-img-03",
+          "at": 7286,
+          "exists": true,
+          "state": "normal",
+          "cover": true,
+          "cardRect": {
+            "left": 727,
+            "top": 158,
+            "right": 907,
+            "bottom": 283,
+            "width": 180,
+            "height": 125
+          },
+          "viewport": {
+            "left": 28,
+            "top": 98,
+            "right": 1628,
+            "bottom": 998,
+            "width": 1600,
+            "height": 900
+          },
+          "cardIntersectsViewport": true,
+          "img": {
+            "present": true,
+            "complete": true,
+            "naturalWidth": 256,
+            "naturalHeight": 178,
+            "decoded": null,
+            "rectArea": 22500,
+            "visible": 1,
+            "rect": {
+              "left": 727,
+              "top": 158,
+              "right": 907,
+              "bottom": 283,
+              "width": 180,
+              "height": 125,
+              "visible": true,
+              "display": "block",
+              "visibility": "visible",
+              "opacity": 1
+            },
+            "srcKind": "blob",
+            "blobId": null,
+            "blobSize": null,
+            "contentType": ""
+          },
+          "canvas": {
+            "present": false,
+            "width": 0,
+            "height": 0,
+            "rectArea": 0,
+            "visible": false
+          },
+          "ok": true,
+          "viewportVisibleArea": 22500,
+          "viewportVisibleFraction": 1
+        },
+        {
+          "id": "s2-img-04",
+          "at": 7286.0999999940395,
+          "exists": true,
+          "state": "normal",
+          "cover": true,
+          "cardRect": {
+            "left": 1023,
+            "top": 158,
+            "right": 1203,
+            "bottom": 293,
+            "width": 180,
+            "height": 135
+          },
+          "viewport": {
+            "left": 28,
+            "top": 98,
+            "right": 1628,
+            "bottom": 998,
+            "width": 1600,
+            "height": 900
+          },
+          "cardIntersectsViewport": true,
+          "img": {
+            "present": true,
+            "complete": true,
+            "naturalWidth": 256,
+            "naturalHeight": 192,
+            "decoded": null,
+            "rectArea": 24300,
+            "visible": 1,
+            "rect": {
+              "left": 1023,
+              "top": 158,
+              "right": 1203,
+              "bottom": 293,
+              "width": 180,
+              "height": 135,
+              "visible": true,
+              "display": "block",
+              "visibility": "visible",
+              "opacity": 1
+            },
+            "srcKind": "blob",
+            "blobId": null,
+            "blobSize": null,
+            "contentType": ""
+          },
+          "canvas": {
+            "present": false,
+            "width": 0,
+            "height": 0,
+            "rectArea": 0,
+            "visible": false
+          },
+          "ok": true,
+          "viewportVisibleArea": 24300,
+          "viewportVisibleFraction": 1
+        },
+        {
+          "id": "s2-img-05",
+          "at": 7286.20000000298,
+          "exists": true,
+          "state": "normal",
+          "cover": true,
+          "cardRect": {
+            "left": 135,
+            "top": 348,
+            "right": 315,
+            "bottom": 483,
+            "width": 180,
+            "height": 135
+          },
+          "viewport": {
+            "left": 28,
+            "top": 98,
+            "right": 1628,
+            "bottom": 998,
+            "width": 1600,
+            "height": 900
+          },
+          "cardIntersectsViewport": true,
+          "img": {
+            "present": true,
+            "complete": true,
+            "naturalWidth": 256,
+            "naturalHeight": 192,
+            "decoded": null,
+            "rectArea": 24300,
+            "visible": 1,
+            "rect": {
+              "left": 135,
+              "top": 348,
+              "right": 315,
+              "bottom": 483,
+              "width": 180,
+              "height": 135,
+              "visible": true,
+              "display": "block",
+              "visibility": "visible",
+              "opacity": 1
+            },
+            "srcKind": "blob",
+            "blobId": null,
+            "blobSize": null,
+            "contentType": ""
+          },
+          "canvas": {
+            "present": false,
+            "width": 0,
+            "height": 0,
+            "rectArea": 0,
+            "visible": false
+          },
+          "ok": true,
+          "viewportVisibleArea": 24300,
+          "viewportVisibleFraction": 1
+        },
+        {
+          "id": "s2-img-06",
+          "at": 7286.29999999702,
+          "exists": true,
+          "state": "normal",
+          "cover": true,
+          "cardRect": {
+            "left": 431,
+            "top": 348,
+            "right": 611,
+            "bottom": 483,
+            "width": 180,
+            "height": 135
+          },
+          "viewport": {
+            "left": 28,
+            "top": 98,
+            "right": 1628,
+            "bottom": 998,
+            "width": 1600,
+            "height": 900
+          },
+          "cardIntersectsViewport": true,
+          "img": {
+            "present": true,
+            "complete": true,
+            "naturalWidth": 256,
+            "naturalHeight": 192,
+            "decoded": null,
+            "rectArea": 24300,
+            "visible": 1,
+            "rect": {
+              "left": 431,
+              "top": 348,
+              "right": 611,
+              "bottom": 483,
+              "width": 180,
+              "height": 135,
+              "visible": true,
+              "display": "block",
+              "visibility": "visible",
+              "opacity": 1
+            },
+            "srcKind": "blob",
+            "blobId": null,
+            "blobSize": null,
+            "contentType": ""
+          },
+          "canvas": {
+            "present": false,
+            "width": 0,
+            "height": 0,
+            "rectArea": 0,
+            "visible": false
+          },
+          "ok": true,
+          "viewportVisibleArea": 24300,
+          "viewportVisibleFraction": 1
+        },
+        {
+          "id": "s2-img-07",
+          "at": 7286.5,
+          "exists": true,
+          "state": "normal",
+          "cover": true,
+          "cardRect": {
+            "left": 727,
+            "top": 348,
+            "right": 907,
+            "bottom": 483,
+            "width": 180,
+            "height": 135
+          },
+          "viewport": {
+            "left": 28,
+            "top": 98,
+            "right": 1628,
+            "bottom": 998,
+            "width": 1600,
+            "height": 900
+          },
+          "cardIntersectsViewport": true,
+          "img": {
+            "present": true,
+            "complete": true,
+            "naturalWidth": 256,
+            "naturalHeight": 192,
+            "decoded": null,
+            "rectArea": 24300,
+            "visible": 1,
+            "rect": {
+              "left": 727,
+              "top": 348,
+              "right": 907,
+              "bottom": 483,
+              "width": 180,
+              "height": 135,
+              "visible": true,
+              "display": "block",
+              "visibility": "visible",
+              "opacity": 1
+            },
+            "srcKind": "blob",
+            "blobId": null,
+            "blobSize": null,
+            "contentType": ""
+          },
+          "canvas": {
+            "present": false,
+            "width": 0,
+            "height": 0,
+            "rectArea": 0,
+            "visible": false
+          },
+          "ok": true,
+          "viewportVisibleArea": 24300,
+          "viewportVisibleFraction": 1
+        },
+        {
+          "id": "s2-img-08",
+          "at": 7286.5999999940395,
+          "exists": true,
+          "state": "normal",
+          "cover": true,
+          "cardRect": {
+            "left": 1023,
+            "top": 348,
+            "right": 1203,
+            "bottom": 483,
+            "width": 180,
+            "height": 135
+          },
+          "viewport": {
+            "left": 28,
+            "top": 98,
+            "right": 1628,
+            "bottom": 998,
+            "width": 1600,
+            "height": 900
+          },
+          "cardIntersectsViewport": true,
+          "img": {
+            "present": true,
+            "complete": true,
+            "naturalWidth": 256,
+            "naturalHeight": 192,
+            "decoded": null,
+            "rectArea": 24300,
+            "visible": 1,
+            "rect": {
+              "left": 1023,
+              "top": 348,
+              "right": 1203,
+              "bottom": 483,
+              "width": 180,
+              "height": 135,
+              "visible": true,
+              "display": "block",
+              "visibility": "visible",
+              "opacity": 1
+            },
+            "srcKind": "blob",
+            "blobId": null,
+            "blobSize": null,
+            "contentType": ""
+          },
+          "canvas": {
+            "present": false,
+            "width": 0,
+            "height": 0,
+            "rectArea": 0,
+            "visible": false
+          },
+          "ok": true,
+          "viewportVisibleArea": 24300,
+          "viewportVisibleFraction": 1
+        },
+        {
+          "id": "s2-img-09",
+          "at": 7286.5999999940395,
+          "exists": true,
+          "state": "normal",
+          "cover": true,
+          "cardRect": {
+            "left": 135,
+            "top": 538,
+            "right": 315,
+            "bottom": 663,
+            "width": 180,
+            "height": 125
+          },
+          "viewport": {
+            "left": 28,
+            "top": 98,
+            "right": 1628,
+            "bottom": 998,
+            "width": 1600,
+            "height": 900
+          },
+          "cardIntersectsViewport": true,
+          "img": {
+            "present": true,
+            "complete": true,
+            "naturalWidth": 256,
+            "naturalHeight": 178,
+            "decoded": null,
+            "rectArea": 22500,
+            "visible": 1,
+            "rect": {
+              "left": 135,
+              "top": 538,
+              "right": 315,
+              "bottom": 663,
+              "width": 180,
+              "height": 125,
+              "visible": true,
+              "display": "block",
+              "visibility": "visible",
+              "opacity": 1
+            },
+            "srcKind": "blob",
+            "blobId": null,
+            "blobSize": null,
+            "contentType": ""
+          },
+          "canvas": {
+            "present": false,
+            "width": 0,
+            "height": 0,
+            "rectArea": 0,
+            "visible": false
+          },
+          "ok": true,
+          "viewportVisibleArea": 22500,
+          "viewportVisibleFraction": 1
+        },
+        {
+          "id": "s2-img-10",
+          "at": 7286.70000000298,
+          "exists": true,
+          "state": "normal",
+          "cover": true,
+          "cardRect": {
+            "left": 431,
+            "top": 538,
+            "right": 611,
+            "bottom": 673,
+            "width": 180,
+            "height": 135
+          },
+          "viewport": {
+            "left": 28,
+            "top": 98,
+            "right": 1628,
+            "bottom": 998,
+            "width": 1600,
+            "height": 900
+          },
+          "cardIntersectsViewport": true,
+          "img": {
+            "present": true,
+            "complete": true,
+            "naturalWidth": 256,
+            "naturalHeight": 192,
+            "decoded": null,
+            "rectArea": 24300,
+            "visible": 1,
+            "rect": {
+              "left": 431,
+              "top": 538,
+              "right": 611,
+              "bottom": 673,
+              "width": 180,
+              "height": 135,
+              "visible": true,
+              "display": "block",
+              "visibility": "visible",
+              "opacity": 1
+            },
+            "srcKind": "blob",
+            "blobId": null,
+            "blobSize": null,
+            "contentType": ""
+          },
+          "canvas": {
+            "present": false,
+            "width": 0,
+            "height": 0,
+            "rectArea": 0,
+            "visible": false
+          },
+          "ok": true,
+          "viewportVisibleArea": 24300,
+          "viewportVisibleFraction": 1
+        },
+        {
+          "id": "s2-img-11",
+          "at": 7286.79999999702,
+          "exists": true,
+          "state": "normal",
+          "cover": true,
+          "cardRect": {
+            "left": 727,
+            "top": 538,
+            "right": 907,
+            "bottom": 673,
+            "width": 180,
+            "height": 135
+          },
+          "viewport": {
+            "left": 28,
+            "top": 98,
+            "right": 1628,
+            "bottom": 998,
+            "width": 1600,
+            "height": 900
+          },
+          "cardIntersectsViewport": true,
+          "img": {
+            "present": true,
+            "complete": true,
+            "naturalWidth": 256,
+            "naturalHeight": 192,
+            "decoded": null,
+            "rectArea": 24300,
+            "visible": 1,
+            "rect": {
+              "left": 727,
+              "top": 538,
+              "right": 907,
+              "bottom": 673,
+              "width": 180,
+              "height": 135,
+              "visible": true,
+              "display": "block",
+              "visibility": "visible",
+              "opacity": 1
+            },
+            "srcKind": "blob",
+            "blobId": null,
+            "blobSize": null,
+            "contentType": ""
+          },
+          "canvas": {
+            "present": false,
+            "width": 0,
+            "height": 0,
+            "rectArea": 0,
+            "visible": false
+          },
+          "ok": true,
+          "viewportVisibleArea": 24300,
+          "viewportVisibleFraction": 1
+        },
+        {
+          "id": "s2-img-12",
+          "at": 7286.9000000059605,
+          "exists": true,
+          "state": "normal",
+          "cover": true,
+          "cardRect": {
+            "left": 1023,
+            "top": 538,
+            "right": 1203,
+            "bottom": 673,
+            "width": 180,
+            "height": 135
+          },
+          "viewport": {
+            "left": 28,
+            "top": 98,
+            "right": 1628,
+            "bottom": 998,
+            "width": 1600,
+            "height": 900
+          },
+          "cardIntersectsViewport": true,
+          "img": {
+            "present": true,
+            "complete": true,
+            "naturalWidth": 256,
+            "naturalHeight": 192,
+            "decoded": null,
+            "rectArea": 24300,
+            "visible": 1,
+            "rect": {
+              "left": 1023,
+              "top": 538,
+              "right": 1203,
+              "bottom": 673,
+              "width": 180,
+              "height": 135,
+              "visible": true,
+              "display": "block",
+              "visibility": "visible",
+              "opacity": 1
+            },
+            "srcKind": "blob",
+            "blobId": null,
+            "blobSize": null,
+            "contentType": ""
+          },
+          "canvas": {
+            "present": false,
+            "width": 0,
+            "height": 0,
+            "rectArea": 0,
+            "visible": false
+          },
+          "ok": true,
+          "viewportVisibleArea": 24300,
+          "viewportVisibleFraction": 1
+        }
+      ],
+      "shot": "normal-A2.png",
+      "draws": 0
+    },
+    "lite": {
+      "zoom": {
+        "scale": 0.29,
+        "steps": 3
+      },
+      "lite": {
+        "present": true,
+        "painted": 36,
+        "domCards": 0,
+        "width": 1600,
+        "height": 900,
+        "cssWidth": 1600,
+        "cssHeight": 900,
+        "drawCount": 0,
+        "lastDrawAt": 0,
+        "drawVersion": 0
+      },
+      "canvasDrawTrace": {
+        "available": true,
+        "calls": 0,
+        "items": []
+      },
+      "shot": "lite-A2.png"
+    },
+    "restored": {
+      "zoom": {
+        "scale": 1,
+        "steps": 3
+      },
+      "ready": {
+        "ok": true,
+        "checks": 81,
+        "started": 9107.5,
+        "allComplete": 11658.59999999404,
+        "firstByCard": {
+          "s2-img-01": 9174.2,
+          "s2-img-02": 9758.3,
+          "s2-img-03": 9758.3,
+          "s2-img-04": 9775.9,
+          "s2-img-05": 9913,
+          "s2-img-06": 9991.6,
+          "s2-img-07": 10143.3,
+          "s2-img-08": 10227.5,
+          "s2-img-09": 10802.5,
+          "s2-img-10": 10802.5,
+          "s2-img-11": 10802.5,
+          "s2-img-12": 10802.5,
+          "s2-img-13": 10934.3,
+          "s2-img-14": 10963.4,
+          "s2-img-15": 11184.4,
+          "s2-img-16": 11184.4,
+          "s2-img-17": 11305.2,
+          "s2-img-18": 11364.9,
+          "s2-img-19": 11579,
+          "s2-img-20": 11639.8
+        },
+        "firstValid": 9174.2,
+        "allCompleteValid": 11658.59999999404,
+        "staleTransitions": [
+          {
+            "id": "s2-img-01",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-02",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-03",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-04",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-05",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-06",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-07",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-08",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-09",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-10",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-11",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-12",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-13",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-14",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-15",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-16",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-17",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-18",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-19",
+            "at": 9113
+          },
+          {
+            "id": "s2-img-20",
+            "at": 9113
+          }
+        ],
+        "latest": {
+          "s2-img-01": {
+            "id": "s2-img-01",
+            "at": 9192.90000000596,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 135.00021362304688,
+              "top": 158.00006103515625,
+              "right": 315.0002136230469,
+              "bottom": 293.0000305175781,
+              "width": 180,
+              "height": 134.99996948242188
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24299.994506835938,
+              "visible": 1,
+              "rect": {
+                "left": 135.00021362304688,
+                "top": 158.00006103515625,
+                "right": 315.0002136230469,
+                "bottom": 293.0000305175781,
+                "width": 180,
+                "height": 134.99996948242188,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 24299.994506835938,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-02": {
+            "id": "s2-img-02",
+            "at": 9776,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 431.00018310546875,
+              "top": 158.00006103515625,
+              "right": 611.0001831054688,
+              "bottom": 293.0000305175781,
+              "width": 180,
+              "height": 134.99996948242188
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24299.994506835938,
+              "visible": 1,
+              "rect": {
+                "left": 431.00018310546875,
+                "top": 158.00006103515625,
+                "right": 611.0001831054688,
+                "bottom": 293.0000305175781,
+                "width": 180,
+                "height": 134.99996948242188,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 24299.994506835938,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-03": {
+            "id": "s2-img-03",
+            "at": 9776.59999999404,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 727.0001831054688,
+              "top": 158.00006103515625,
+              "right": 907.0001220703125,
+              "bottom": 283.00006103515625,
+              "width": 179.99993896484375,
+              "height": 125
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 178,
+              "decoded": null,
+              "rectArea": 22499.99237060547,
+              "visible": 1,
+              "rect": {
+                "left": 727.0001831054688,
+                "top": 158.00006103515625,
+                "right": 907.0001220703125,
+                "bottom": 283.00006103515625,
+                "width": 179.99993896484375,
+                "height": 125,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 22499.99237060547,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-04": {
+            "id": "s2-img-04",
+            "at": 9795.20000000298,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 1023.0001220703125,
+              "top": 158.00006103515625,
+              "right": 1203.0001220703125,
+              "bottom": 293.0000305175781,
+              "width": 180,
+              "height": 134.99996948242188
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24299.994506835938,
+              "visible": 1,
+              "rect": {
+                "left": 1023.0001220703125,
+                "top": 158.00006103515625,
+                "right": 1203.0001220703125,
+                "bottom": 293.0000305175781,
+                "width": 180,
+                "height": 134.99996948242188,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 24299.994506835938,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-05": {
+            "id": "s2-img-05",
+            "at": 9932.29999999702,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 135.00021362304688,
+              "top": 348.0000305175781,
+              "right": 315.0002136230469,
+              "bottom": 483,
+              "width": 180,
+              "height": 134.99996948242188
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24299.994506835938,
+              "visible": 1,
+              "rect": {
+                "left": 135.00021362304688,
+                "top": 348.0000305175781,
+                "right": 315.0002136230469,
+                "bottom": 483,
+                "width": 180,
+                "height": 134.99996948242188,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 24299.994506835938,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-06": {
+            "id": "s2-img-06",
+            "at": 10010.29999999702,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 431.00018310546875,
+              "top": 348.0000305175781,
+              "right": 611.0001831054688,
+              "bottom": 483,
+              "width": 180,
+              "height": 134.99996948242188
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24299.994506835938,
+              "visible": 1,
+              "rect": {
+                "left": 431.00018310546875,
+                "top": 348.0000305175781,
+                "right": 611.0001831054688,
+                "bottom": 483,
+                "width": 180,
+                "height": 134.99996948242188,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 24299.994506835938,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-07": {
+            "id": "s2-img-07",
+            "at": 10166.5,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 727.0001831054688,
+              "top": 348.0000305175781,
+              "right": 907.0001220703125,
+              "bottom": 483,
+              "width": 179.99993896484375,
+              "height": 134.99996948242188
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24299.986267091706,
+              "visible": 1,
+              "rect": {
+                "left": 727.0001831054688,
+                "top": 348.0000305175781,
+                "right": 907.0001220703125,
+                "bottom": 483,
+                "width": 179.99993896484375,
+                "height": 134.99996948242188,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 24299.986267091706,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-08": {
+            "id": "s2-img-08",
+            "at": 10246.90000000596,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 1023.0001220703125,
+              "top": 348.0000305175781,
+              "right": 1203.0001220703125,
+              "bottom": 483,
+              "width": 180,
+              "height": 134.99996948242188
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24299.994506835938,
+              "visible": 1,
+              "rect": {
+                "left": 1023.0001220703125,
+                "top": 348.0000305175781,
+                "right": 1203.0001220703125,
+                "bottom": 483,
+                "width": 180,
+                "height": 134.99996948242188,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 24299.994506835938,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-09": {
+            "id": "s2-img-09",
+            "at": 10836.09999999404,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 135.00021362304688,
+              "top": 538,
+              "right": 315.0002136230469,
+              "bottom": 663,
+              "width": 180,
+              "height": 125
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 178,
+              "decoded": null,
+              "rectArea": 22500,
+              "visible": 1,
+              "rect": {
+                "left": 135.00021362304688,
+                "top": 538,
+                "right": 315.0002136230469,
+                "bottom": 663,
+                "width": 180,
+                "height": 125,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 22500,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-10": {
+            "id": "s2-img-10",
+            "at": 10836.29999999702,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 431.00018310546875,
+              "top": 538,
+              "right": 611.0001831054688,
+              "bottom": 673,
+              "width": 180,
+              "height": 135
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24300,
+              "visible": 1,
+              "rect": {
+                "left": 431.00018310546875,
+                "top": 538,
+                "right": 611.0001831054688,
+                "bottom": 673,
+                "width": 180,
+                "height": 135,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 24300,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-11": {
+            "id": "s2-img-11",
+            "at": 10836.29999999702,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 727.0001831054688,
+              "top": 538,
+              "right": 907.0001220703125,
+              "bottom": 673,
+              "width": 179.99993896484375,
+              "height": 135
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24299.991760253906,
+              "visible": 1,
+              "rect": {
+                "left": 727.0001831054688,
+                "top": 538,
+                "right": 907.0001220703125,
+                "bottom": 673,
+                "width": 179.99993896484375,
+                "height": 135,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 24299.991760253906,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-12": {
+            "id": "s2-img-12",
+            "at": 10836.40000000596,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 1023.0001220703125,
+              "top": 538,
+              "right": 1203.0001220703125,
+              "bottom": 673,
+              "width": 180,
+              "height": 135
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24300,
+              "visible": 1,
+              "rect": {
+                "left": 1023.0001220703125,
+                "top": 538,
+                "right": 1203.0001220703125,
+                "bottom": 673,
+                "width": 180,
+                "height": 135,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 24300,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-13": {
+            "id": "s2-img-13",
+            "at": 10963.40000000596,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 135.00021362304688,
+              "top": 728,
+              "right": 315.0002136230469,
+              "bottom": 863,
+              "width": 180,
+              "height": 135
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24300,
+              "visible": 1,
+              "rect": {
+                "left": 135.00021362304688,
+                "top": 728,
+                "right": 315.0002136230469,
+                "bottom": 863,
+                "width": 180,
+                "height": 135,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 24300,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-14": {
+            "id": "s2-img-14",
+            "at": 10981.90000000596,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 431.00018310546875,
+              "top": 728,
+              "right": 611.0001831054688,
+              "bottom": 863,
+              "width": 180,
+              "height": 135
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24300,
+              "visible": 1,
+              "rect": {
+                "left": 431.00018310546875,
+                "top": 728,
+                "right": 611.0001831054688,
+                "bottom": 863,
+                "width": 180,
+                "height": 135,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 24300,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-15": {
+            "id": "s2-img-15",
+            "at": 11226.20000000298,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 727.0001831054688,
+              "top": 728,
+              "right": 907.0001220703125,
+              "bottom": 853,
+              "width": 179.99993896484375,
+              "height": 125
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 178,
+              "decoded": null,
+              "rectArea": 22499.99237060547,
+              "visible": 1,
+              "rect": {
+                "left": 727.0001831054688,
+                "top": 728,
+                "right": 907.0001220703125,
+                "bottom": 853,
+                "width": 179.99993896484375,
+                "height": 125,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 22499.99237060547,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-16": {
+            "id": "s2-img-16",
+            "at": 11226.5,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 1023.0001220703125,
+              "top": 728,
+              "right": 1203.0001220703125,
+              "bottom": 863,
+              "width": 180,
+              "height": 135
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24300,
+              "visible": 1,
+              "rect": {
+                "left": 1023.0001220703125,
+                "top": 728,
+                "right": 1203.0001220703125,
+                "bottom": 863,
+                "width": 180,
+                "height": 135,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 24300,
+            "viewportVisibleFraction": 1
+          },
+          "s2-img-17": {
+            "id": "s2-img-17",
+            "at": 11325.5,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 135.00021362304688,
+              "top": 917.9999389648438,
+              "right": 315.0002136230469,
+              "bottom": 1053,
+              "width": 180,
+              "height": 135.00006103515625
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24300.010986328125,
+              "visible": 1,
+              "rect": {
+                "left": 135.00021362304688,
+                "top": 917.9999389648438,
+                "right": 315.0002136230469,
+                "bottom": 1053,
+                "width": 180,
+                "height": 135.00006103515625,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 14400.010986328125,
+            "viewportVisibleFraction": 0.5925927767863964
+          },
+          "s2-img-18": {
+            "id": "s2-img-18",
+            "at": 11384,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 431.00018310546875,
+              "top": 917.9999389648438,
+              "right": 611.0001831054688,
+              "bottom": 1053,
+              "width": 180,
+              "height": 135.00006103515625
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24300.010986328125,
+              "visible": 1,
+              "rect": {
+                "left": 431.00018310546875,
+                "top": 917.9999389648438,
+                "right": 611.0001831054688,
+                "bottom": 1053,
+                "width": 180,
+                "height": 135.00006103515625,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 14400.010986328125,
+            "viewportVisibleFraction": 0.5925927767863964
+          },
+          "s2-img-19": {
+            "id": "s2-img-19",
+            "at": 11599.59999999404,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 727.0001831054688,
+              "top": 917.9999389648438,
+              "right": 907.0001220703125,
+              "bottom": 1053,
+              "width": 179.99993896484375,
+              "height": 135.00006103515625
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24300.002746578306,
+              "visible": 1,
+              "rect": {
+                "left": 727.0001831054688,
+                "top": 917.9999389648438,
+                "right": 907.0001220703125,
+                "bottom": 1053,
+                "width": 179.99993896484375,
+                "height": 135.00006103515625,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 14400.0061035119,
+            "viewportVisibleFraction": 0.5925927767863964
+          },
+          "s2-img-20": {
+            "id": "s2-img-20",
+            "at": 11658.59999999404,
+            "exists": true,
+            "state": "normal",
+            "cover": true,
+            "cardRect": {
+              "left": 1023.0001220703125,
+              "top": 917.9999389648438,
+              "right": 1203.0001220703125,
+              "bottom": 1053,
+              "width": 180,
+              "height": 135.00006103515625
+            },
+            "viewport": {
+              "left": 28,
+              "top": 98,
+              "right": 1628,
+              "bottom": 998,
+              "width": 1600,
+              "height": 900
+            },
+            "cardIntersectsViewport": true,
+            "img": {
+              "present": true,
+              "complete": true,
+              "naturalWidth": 256,
+              "naturalHeight": 192,
+              "decoded": null,
+              "rectArea": 24300.010986328125,
+              "visible": 1,
+              "rect": {
+                "left": 1023.0001220703125,
+                "top": 917.9999389648438,
+                "right": 1203.0001220703125,
+                "bottom": 1053,
+                "width": 180,
+                "height": 135.00006103515625,
+                "visible": true,
+                "display": "block",
+                "visibility": "visible",
+                "opacity": 1
+              },
+              "srcKind": "blob",
+              "blobId": null,
+              "blobSize": null,
+              "contentType": ""
+            },
+            "canvas": {
+              "present": false,
+              "width": 0,
+              "height": 0,
+              "rectArea": 0,
+              "visible": false
+            },
+            "ok": true,
+            "viewportVisibleArea": 14400.010986328125,
+            "viewportVisibleFraction": 0.5925927767863964
+          }
+        }
+      },
+      "shot": "restored-A2.png"
+    }
+  },
+  "observerIssues": [
+    "cdp-init:CDPSession.send: Protocol error (Memory.enable): 'Memory.enable' wasn't found"
+  ]
+}

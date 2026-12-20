@@ -1,0 +1,157 @@
+{
+  "schema": "qio-phase4a-comparison-environment-v1",
+  "generatedAt": "2026-12-20T17:55:00+08:00",
+  "repository": "HebiIsHere/QIO",
+  "baseline": {
+    "A1": {
+      "branch": "perf/qio-038-phase4a1",
+      "commit": "5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f",
+      "productionDist": "reused verified dist-B-5996e4a4 (429 files)",
+      "backendSource": "worktree qio-p4a1-lead/backend/src at fixed commit"
+    },
+    "A2": {
+      "branch": "perf/qio-038-phase4a2",
+      "commit": "e96bb8c336c53ffaa3dcfeec5f5f144f9744de8f",
+      "lastProductionCommit": "e70f0dc29cf23d801c4107aa44dbb68e974ab388",
+      "productionDist": "reused verified dist-T-f9bccfb4 (429 files); production source identical between f9bccfb4 and e96bb8c3",
+      "backendSource": "worktree qio-p4a2-lead/backend/src at fixed commit"
+    },
+    "comparisonBranch": "perf/qio-038-phase4a-comparison",
+    "comparisonBase": "e96bb8c336c53ffaa3dcfeec5f5f144f9744de8f",
+    "ancestry": "A1 is ancestor of A2; 23 commits between; e70f0dc2..e96bb8c3 changes only tests/docs, no backend/src or frontend/src production files"
+  },
+  "host": {
+    "os": "Microsoft Windows 11 家庭版 中文版 10.0.26300 build 26300",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "architecture": "AMD64",
+    "cpu": "Intel(R) Core(TM) Ultra 9 285H",
+    "physicalCores": 16,
+    "logicalCpus": 16,
+    "maxClockMHz": 2900,
+    "ramBytes": 33820106752,
+    "ramGiB": 31.5,
+    "gpu": "Intel(R) Arc(TM) 140T GPU (16GB), driver 32.0.101.8860; virtual display adapters also present",
+    "displayRefreshHzReported": 120,
+    "displayBounds": "1560x1040 primary (Windows desktop); headless browser viewport independent"
+  },
+  "runtime": {
+    "kind": "Chromium browser real-browser measurement, NOT Windows Tauri/WebView2 desktop measurement",
+    "browser": "Google Chrome 159.0.8154.112 headless via Playwright",
+    "browserExecutable": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+    "playwrightPython": "Playwright sync API with Python 3.12.10",
+    "node": "v24.11.1",
+    "python": "3.12.10",
+    "gpuAcceleration": "not disabled; headless GPU/VRAM usage not reliably measured",
+    "viewportCssPx": [
+      1656,
+      1026
+    ],
+    "dpr": 1,
+    "boardViewportCssPx": [
+      1600,
+      900
+    ],
+    "headless": true,
+    "observedRafMedianMsRange": [
+      8.3,
+      9.7
+    ],
+    "observedRafApproxHzRange": [
+      103,
+      120
+    ],
+    "refreshNote": "rAF cadence observed in headless page; not a hardware screen presentation measurement"
+  },
+  "isolation": {
+    "dataRoot": "isolated runtime directory outside repository; synthetic uploads only",
+    "fixtures": "deterministic synthetic PNG/JPEG generated one at a time; no real user data or credentials",
+    "backend": "real uvicorn app from matching fixed backend source, loopback ephemeral port, QIO_DEV_INSECURE=1 local test token, restricted gateway mode",
+    "database": "fresh isolated SQLite per role; no user QIO data",
+    "osFileCache": "not cleared; Windows file cache state not controlled",
+    "derivedCache": "A2 only: operator cleared only isolated data-A2/cache/image-previews while no document/backend owned it before cold first-open rounds; backend restarted from same source. A1 has no derived preview cache. Warm/trial rounds excluded from formal data."
+  },
+  "uploadPrefetchCheck": {
+    "mode": "restricted",
+    "freshA2Uploads": 175,
+    "derivedPreviewFilesAfterFreshUploads": 0,
+    "evidence": "Formal2/preflight-A2-S6-fresh-cold upload-prefetch-A2.json and raw boundary cacheBefore entries=0; code static: prefetch only when gateway mode explicitly unrestricted",
+    "note": "restricted mode is default in this test; unrestricted prefetch not exercised in formal measurements"
+  },
+  "resourceLimits": {
+    "maxConcurrentHighResourceTasks": 1,
+    "maxTestedQioInstances": 1,
+    "maxTestedBackends": 1,
+    "maxTestedBrowsers": 1,
+    "maxTestedPages": 1,
+    "maxConcurrentScenarios": 1,
+    "maxConcurrentBuilds": 0,
+    "maxFixtureThreads": 1,
+    "memoryBudgetBytes": 4294967296,
+    "memoryBudgetPhysical25PctBytes": 8455026688,
+    "availableMemoryTargetBytes": 4294967296,
+    "cpuBudgetWholeMachinePct": 30,
+    "systemCpuPauseThresholdPct": 80,
+    "observedHighestAllOwnedProcessRssSumBytes": 2315169792,
+    "observedHighestAllOwnedProcessRssSumGiB": 2.156,
+    "observedHighestTestedVersionRssSumBytes": 2132647936,
+    "observedHighestTestedVersionRssSumGiB": 1.986,
+    "observedAvailableMemoryMinGiB": 11.89,
+    "observedSystemCpuMaxPct": 85.1,
+    "observedSystemCpuSamplesOver80Pct": 3,
+    "observedSystemCpuOver80Sustained": false,
+    "observedSwapDeltaBytes": 0,
+    "note": "RSS is sum of owned process working sets including shared pages, not exclusive physical memory; peaks are sampled at 400ms and may miss shorter spikes. System CPU >80% occurred only isolated samples (A2-S3-r1 82.8%, A2-S4-r1 85.1%, A1-S4-r3 77.8% below); no sustained >80% run and no swap; tests continued. GPU/VRAM not measured."
+  },
+  "formalRounds": {
+    "S1": {
+      "A1": 3,
+      "A2": 3
+    },
+    "S2": {
+      "A1": 3,
+      "A2": 3
+    },
+    "S3": {
+      "A1": 2,
+      "A2": 2
+    },
+    "S4": {
+      "A1": 3,
+      "A2": 3
+    },
+    "S5": {
+      "A1": "1 group x 5 cycles",
+      "A2": "1 group x 5 cycles"
+    },
+    "S6": {
+      "A1": 3,
+      "A2": 3
+    }
+  },
+  "order": {
+    "S6": "A1 r1 -> A2 r1 -> A2 r2 -> A1 r2 -> A1 r3 -> A2 r3",
+    "S1": "A1 r1 -> A2 r1 -> A2 r2 -> A1 r2 -> A1 r3 -> A2 r3",
+    "S2": "A1 r1 -> A2 r1 -> A2 r2 -> A1 r2 -> A1 r3 -> A2 r3",
+    "S4": "A1 r1 -> A2 r1 -> A2 r2 -> A1 r2 -> A1 r3 -> A2 r3",
+    "S3": "A1 r1 -> A2 r1 -> A2 r2 -> A1 r2",
+    "S5": "A1 group -> A2 group"
+  },
+  "measurement": {
+    "formalTiming": "one fresh browser process per formal round; real backend; strict per-card DOM image complete/naturalWidth>0/naturalHeight>0/visible/intersects viewport and two rAF confirmations; no forced GC; no screenshots during timed windows",
+    "s4": "rAF interval sampler started only for gesture window; PerformanceObserver(longtask) installed at document boot; real blank-surface pointer drags, wheel zoom, card drag; frame stats pre-aggregated in page",
+    "s5": "same backend and same browser process across five exit/re-entry cycles; fresh document/pool each cycle; no forced GC",
+    "diagnostic": "separate untimed run with screenshots and opt-in Canvas2D drawImage observer; not used in formal timing"
+  },
+  "limitations": [
+    "Chromium headless, not Windows Tauri/WebView2 desktop",
+    "S3 Lite per-image actual drawImage coverage UNVERIFIED: diagnostic trace calls=0 despite painted count; screenshots saved but not proof of every image",
+    "S3 zoom restore strict probe timed out at ~30s because two clipped cards had 0.77% viewport area below 2% threshold; all 16 latest cards ok:true and surface returned scale=1; exact full-ready time UNVERIFIED",
+    "S4 input-to-frame latency and stop-input-to-stable time not reliably captured; UNVERIFIED",
+    "GPU/VRAM and exclusive physical memory not measured; RSS sums include shared pages",
+    "S5 URL lifecycle counters show active=0 after exit, but no address-bar/history/storage URL string probe; leak not proven absent",
+    "S6 absolute times differ from historical due fresh browser process per round and stricter all-card rAF; historical 40% first-open regression not reproduced at same magnitude",
+    "S1/S2/S4/S5 fixture layout was corrected after an initial overlapping text-card defect; only corrected rerun raw data is delivered; earlier trial data excluded",
+    "S3 A2 initial display mixed original and preview sources; not all previews",
+    "S4 drag gesture wall time ~8.5-11.2s due automation overhead, not exactly 3s; continuous pan/zoom windows ~5s each"
+  ]
+}
