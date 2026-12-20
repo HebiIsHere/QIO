@@ -1,10 +1,10 @@
-evidence paths checked: 85 missing: []
+evidence paths checked: 92 missing: []
 test-family patterns (not individual evidence paths): ['frontend/src/interactive/render/__tests__/phase3b-*.test.ts']
-validity {'V1': 21, 'V2': 14, 'V3': 2, 'V4': 7, 'V5': 8, 'V6': 1, 'V7': 10, 'V8': 3}
-implementation_status {'I1': 11, 'I2': 21, 'I5': 9, 'I6': 2, 'I7': 17, 'I8': 6}
-priority {'P0': 1, 'P1': 17, 'P2': 42, 'P3': 6}
-I3 = 0
-I4 = 0
-test groups: 12 conflict records: 11 owner: 21 dynamic: 46 perf: 10
-audit markdown documents checked: 14 missing relative links: []
-DOCUMENT_VALIDATION_OK
+validity: {'V1': 25, 'V2': 14, 'V3': 2, 'V4': 11, 'V5': 5, 'V6': 1, 'V7': 9, 'V8': 3}
+implementation: {'I1': 14, 'I2': 21, 'I5': 9, 'I6': 2, 'I7': 18, 'I8': 6}
+priority: {'P0': 2, 'P1': 17, 'P2': 45, 'P3': 6}
+reviewed rows: 57 classes: {'FULL': 21, 'KEYWORD_ONLY': 6, 'SECTION': 14, 'TARGETED': 16} FULL named paths: 21 non-FULL rows: 36
+all 21 original/closeout FULL rows match 1..actual BASE n; original agent breadth claims retained as non-FULL
+audit markdown documents checked: 15 missing relative links: []
+write scope tracked/untracked only allowed directory; scalar quantities not added across units
+CLOSEOUT_VALIDATION_OK
