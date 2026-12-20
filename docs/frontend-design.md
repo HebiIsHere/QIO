@@ -1,8 +1,27 @@
-# 前端设计（星球架构）
+# 前端设计记录与现行星球维护说明
 
-版本：v1（2026-08-03，用户逐点确认）；带日期的修订见下文。
-前置约束：docs/frontend-requirements.md（硬要求）
-后端基准：docs/architecture.md
+> **文档定位（2026-12-21 起）：** 下半部是 2026-08-03 v1（原题《前端设计（星球架构）》）及带日期的修订，是历史设计记录，默认仅供查阅，不再是当前前端设计入口。今后开发的正式依据见 [产品设计原则](product/design-principles.md)；产品术语、结构与真实状态分别见 [QIO 产品术语规范](QIO-Terminology.md)、[架构文档](architecture.md) 与 [当前进度](status.md)。旧稿中的两页结构、顶部技术状态条、旧悬浮球、独立聊天窗或 Dock、旧设置分区、旧视觉参数与动画、旧评审和分工等都不再是现行强制要求；旧稿自己声明的“正式”“必须”不恢复全局效力。
+>
+> 仍有效的安全、无障碍与保护要求由正式设计原则承接，阅读与输入保护的限定引用见 [产品设计原则的“现行阅读与输入保护”](product/design-principles.md#现行阅读与输入保护限定引用)。下方旧稿原文保留作历史依据与替换对照，不代表全部已废止。特别是旧相机距离 2.25 与旧整屏卸载回退只是历史，不得据此回退现版。
+
+## 现行维护说明：星球稳定实现
+
+本节针对当前星球实现，是日常维护约束，不是永久冻结的最终视觉设计。它不表示旧稿其他章节恢复效力。数值与细节以当前源码和对应星球专项为准；当前稳定符号如下。
+
+- **透明球与融合环结构。** 当前星球保持透明球体与内粗外细的三层 SDF 融合环，融合轮廓由真实话题点的场计算，不为复刻旧外观另加水波或装饰结构。半宽设计常量是 `frontend/src/planet/topicData.ts` 的 `LEVEL_HW`，渲染使用 `frontend/src/planet/planetShader.ts` 的融合环着色器与相关 uniform；适配入口见 `frontend/src/planet/sdfRings.ts` 及 `levelField` / `smin`。设计半宽不是任意缩放下固定的屏幕宽度。
+- **屏幕尺寸补偿。** 融合环按球体屏幕尺寸补偿：`frontend/src/views/PlanetView.vue` 的 `ringTargetWidthFor` 按当前球体屏幕直径计算目标屏幕宽度；`frontend/src/composables/usePlanetScene.ts` 的 `setRingScreenWidth`、`applyRingWidthCompensation` 在渲染前按当时画布几何计算 `uWidthScale`。缩放、展开、画布尺寸变化时环宽必须跟当前几何更新，不能拿旧倍数或旧固定像素冒充现行实现。当前数值与上下限只以源码为准，不把局部参数推广成全站规则。
+- **相机距离与聚焦保护。** 当前相机距离取 `frontend/src/composables/usePlanetScene.ts` 的 `RADII`（`overview` / `planet` / `focus`），聚焦后球体应完整显示并保留必要留白。不得按旧稿的 2.25 回退，也不把当前 `RADII` 的数值说成未来永久不可协商。`PlanetView.vue` 与 `usePlanetScene.ts` 的展开、聚焦和回收路径仍要保用户看懂空间连续、可中断、不把球裁掉，交互不被动画事件卡住。
+- **减少动态与降级。** 当前分享同一份动效偏好的符号包括 `frontend/src/utils/motion.ts` 的 `prefersReducedMotion`、`usePlanetScene.ts` 的 `prefersReducedMotion` / `motionDuration` 与 `html[data-motion]`，以及 `frontend/src/styles/base.css` 的 reduced 规则。减少动态时保留状态文字与必要的短过渡，去掉大幅位移、缩放、旋转等位移过程，业务状态、焦点和可操作性不能依赖动画完成；不能把旧稿的全归零当现行，也不把任一历史时长当新默认。WebGL 不可用或场景未就绪时，现有降级仍须不崩、真实说明并保留进入星球管理或话题列表的可发现路径（含 `PlanetOrb` 2D 代替与 `PlanetView.vue` 的降级入口及焦点交接）；不能用旧整屏回退取代当前降级。
+- **交互与无障碍。** 当前稳定入口、点击、拖拽、缩放、键盘选择、选中与悬停的区分、焦点可见与归还、命中范围、加载失败的原因与重试、主题切换等保护要继续。`frontend/src/styles/tokens.css` 是当前令牌来源，现版设计颜色使用语义令牌 `var(--*)`，禁止硬编码绕过；字体三角色继续保留：标题/话题用衬线，正文用无衬线，数据/时间/密钥用等宽；保留人工设计判断、主题与语义可读。这些是当前实现与维护约束，不永久冻结具体色值、字体栈、圆角或时长。具体新的材质与动效参数由 [产品设计原则](product/design-principles.md) 所述独立视觉设计系统最终决定，普通维护不顺手固化新版外观。
+- **演进边界。** 上述 SDF、相机、环宽补偿与降级是当前实现的有界维护约束；获得明确授权的重新设计可以调整它们，但须同步维护说明与检验并保留交互、兼容与无障碍。更未来的真三维线条、区域反馈或局部凹陷仍是探索方向，未经批准不替代现版，也不标作已废止。
+
+以下是历史原文；遇到与上述现行维护或正式规范冲突处，以现行依据与当前源码为准。
+
+---
+
+## 历史原文与阶段修订
+
+版本：v1（2026-08-03，当时逐点确认）；带日期的修订见下文，均属相应阶段的记录。当时的前置硬要求见 [前端硬要求历史稿](frontend-requirements.md)，后端当时基准见 [架构文档](architecture.md)。
 
 ## 1. 页面结构（2 页）
 
@@ -126,8 +145,7 @@
 
 ## 11. v3 修订（2026-09-15，第四阶段：视觉统一 / 交互收口 / 动效语言）
 
-完整规范：`docs/superpowers/specs/2026-09-15-visual-language-phase4-design.md`。
-本节只写「改了什么」，避免同一套规则两处维护。
+当时的完整阶段稿：`docs/superpowers/specs/2026-09-15-visual-language-phase4-design.md`。本节是当时对 v1 的修订记录，不再是现行动效、材质或组件规范；长期方向与未决范围见 [产品设计原则](product/design-principles.md)。
 
 ### 11.1 动效语言：三层
 
@@ -232,4 +250,3 @@ WebGL 画布本身是透明的（`alpha: true`、不设 `scene.background`），
    不裁切、不省略、不横向滚动；普通对话与互动对话共用同一份适配逻辑。
 6. 视觉令牌：滚动指示条的尺寸、颜色、圆角、淡出时长全部来自 `frontend/src/styles/tokens.css`
    的 `--scroll-*` 一组令牌，组件里不写裸值。
-

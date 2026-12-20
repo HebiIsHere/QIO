@@ -38,7 +38,9 @@ Agent 可以在对话中创建自己的工具，与内置工具并列注册，�
 | 分层结构、并发契约、沙箱安全契约 | [`docs/architecture.md`](docs/architecture.md) |
 | 最近一次验收结果与遗留问题 | [`docs/release-qualification.md`](docs/release-qualification.md) |
 | 安装与运行 | [`docs/SETUP.md`](docs/SETUP.md) |
-| 前端设计规范与组件 | [`docs/frontend-design.md`](docs/frontend-design.md)、[`docs/frontend-components.md`](docs/frontend-components.md) |
+| 现行产品规范与设计决策 | [产品规范入口](docs/product/README.md)、[负责人决策记录](docs/product/decisions.md)、[设计原则](docs/product/design-principles.md) |
+| 前端设计的历史资料（现行星球维护见设计原则所指章节） | [`docs/frontend-design.md`](docs/frontend-design.md)、[`docs/frontend-components.md`](docs/frontend-components.md) |
+| 设置保存、互动板授权与历史材料边界 | [设置保存](docs/product/settings-behavior.md)、[授权](docs/product/board-access-and-authorization.md)、[历史材料与记忆](docs/product/historical-materials-and-memory.md) |
 | 协作约定（含 AI 助手约定） | [`AGENTS.md`](AGENTS.md) |
 
 ## 运行
@@ -69,7 +71,7 @@ npm ci
 npm run tauri dev
 ```
 
-测试：
+常用开发命令示例（全量入口、完整矩阵与旧迁移等验证以 [SETUP 的验证章节](docs/SETUP.md#8-验证) 为准，不把本段当作发布或完整验收命令）：
 
 ```
 cd backend
@@ -80,10 +82,10 @@ npm ci
 npm test
 ```
 
-一键拉起后端 + 前端：`python scripts/e2e_up.py`（关闭用 `scripts/e2e_down.py`）。
+本地联调参考：`python scripts/e2e_up.py`（关闭用 `scripts/e2e_down.py`）；实际启动前查 SETUP 及当前任务的隔离要求，不擅重启其他任务实例。
 
 CI（`.github/workflows/ci.yml`）在 push / PR 上跑：后端 Python 3.11 与 3.12 全量测试、
-前端类型检查 + 测试 + 构建、Rust `cargo check`；不需要任何真实 API Key。
+前端类型检查 + 测试 + 构建、Rust `cargo check`；不需要任何真实 API Key。常规自动化与默认回归使用模拟模型；用户正常使用时按真实配置调用，经授权的专项真实实测另按 [模型调用与验证边界](docs/SETUP.md#模型调用与验证边界) 执行。
 
 ## 技术栈
 

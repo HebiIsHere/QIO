@@ -1,7 +1,7 @@
 # QIO 架构文档
 
 版本：v0.9（Turn Runtime / Trace / 预算 / 能力安全重构后，2026-09-12）
-实现进度与已知限制看 `docs/status.md`；产品、界面部件、互动板字段与话题操作的标准名看 `docs/QIO-Terminology.md`；本文只描述**结构与契约**。
+实现进度与已知限制看 `docs/status.md`；产品、界面部件、互动板字段与话题操作的标准名看 `docs/QIO-Terminology.md`；本文主要描述**实际结构与契约**。产品目标、设计原则与负责人已确认的要求见 [现行产品规范](product/README.md) 和 [决策记录](product/decisions.md)，不能由本文的当前实现反推产品目标已经实现。
 
 ---
 
@@ -522,7 +522,7 @@ backend/evals/*.jsonl  →  agent/eval/run.py  →  指标 JSON  →  与 backen
 
 ## 11. 环境与验证
 
-准确的安装与运行命令以 `docs/SETUP.md` 和 `.github/workflows/ci.yml` 为准（两者必须一致）。日常改动后的验证至少包括：
+准确的安装与运行命令以 `docs/SETUP.md` 和 `.github/workflows/ci.yml` 为准（两者须一致）。下面是历史概览，不替代 SETUP 的完整入口、发布闸门与按范围选择的验证。常规自动化测试和日常回归默认使用模拟模型，不能据此禁止正常产品按真实配置调用或把真实专项实测纳入默认 CI；授权、费用、数据及验证结论的边界见 [模型调用与验证边界](SETUP.md#模型调用与验证边界)。现用命令概览：
 
 ```powershell
 # 文档一致性（里程碑状态、被引用的路径与命令、硬编码数字）
@@ -1201,13 +1201,16 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
   消息历史/片段接口只附轻量 `cardRefs`（refId/archiveId/cardId/version/title/kind/availability）；
   `GET /api/fragments/{id}/messages?card_id=` 在 SQL 中按真实整话题分页过滤。模型侧只有第 13 个板面工具
   `reference_board_cards`，身份来自 `interactive.runtime` 可信上下文，服务端校验消息/板/卡/版本/参与范围。
-  历史卡片进入上下文走 `services/context.py` 的 `card_references` 块（只读、有界），当前版参与状态仍由
-  既有可见范围规则决定。
+  历史卡片进入上下文走 `services/context.py` 的 `card_references` 块（原为只读、有界），当前版参与状态仍由
+  既有可见范围规则决定。归档、引用条目的只读或保留不等于 QIO 当前获准重新读取其完整内容；[Q012 的读时权限目标](product/historical-materials-and-memory.md)要求不能用历史完整原件或独立副本绕开限制。这里记录的是既有结构，尚不足以证明历史读取、重试和副本清理的全部边界已与目标对齐。
 - **前端身份与转场**：`stores/boardSwitch` 只登记「已批准的操作身份」，`events.ts` 只在
   `acceptPositionState` 接受且 `origin=topic_operation` 时消费一次；转场组件
   `BoardTopicTransition.vue` 以 `[data-im="interactive-stage"]` 为几何来源，临时挂载同一个
   `usePlanetScene`（不新建常驻场景），三段 800/920/800ms，主轨迹非线性，减少动态/无 WebGL/投影失败
   降级为同位置即时切换；导航权威始终是 session/events，动效只展示。
+
+<a id="23-统一提问ask_user与待答门禁2026-12-12"></a>
+<a id="统一提问ask_user与待答门禁"></a>
 
 ## 24. 统一提问（ask_user）与待答状态（2026-12-12）
 
@@ -1239,10 +1242,9 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
   modalArbiter（审批优先），×/Esc/稍后回答同一 collapse，草稿按组与题保存；Composer
   与互动提交区共用 `sendBlockedReason`/`submitBlockedReason`，全局只有一个「回答问题」入口。
 - **兼容边界**：旧 `board_waiting` 读取接口仍返回历史记录供展示，不迁移到 `question_groups`；旧 `board_wait_for_input` 仍注册为互动板工具，可继续写入旧等待记录，但两者都不属于当前推荐主提问路径，也不走统一问题状态、门禁和答案续作。板上普通聊天不再因存在旧等待记录而自动续作原提交；显式续作、统一提问的续作各自按其绑定处理。执行轮提问的 group.delivery 以 plan 记录并由活跃认领还原。
-- **当前参与范围与授权边界**：现行提交参与以 `participation` 字段为依据；`hidden=true` 与遗留 `code`／`url` 卡仍强制排除，`participation` 缺失或不合法时才按其余旧数据规则推算，`hidden` 与旧勾选入口仍做兼容镜像写入。取消纳入只改变交付范围，不影响用户查看、编辑和保存；QIO 的提交轮读取以程序绑定的冻结快照为据，快照缺失须明确失败，不回退到当前板面。纳入不是任意修改授权：已确认意图的写卡工具另核对有效授权快照、`allowed_actions` 与 `write_card_ids`；查看许可不等于编辑许可。授权失效由服务端的意图版本、授权快照与工具范围检查判断，不把当前参与字段直接当作任意写入授权。**已知实现边界（本轮静态核对，未改代码、未跑产品测试）**：授权在提案或更新时检查范围可见性，写入时 `board_update_card`／`board_move_card` 按既有授权、`write_card_ids`、允许动作和版本检查；`_authorization_valid` 核对意图状态与授权版本，卡片后来取消纳入或隐藏本身不会自动失效旧写入授权。因此交付范围的变化与已确认写入授权如何联动仍是待处理的设计差异，不能把现状写成「取消纳入会自动撤销写权限」。
-
-<a id="23-统一提问ask_user与待答门禁2026-12-12"></a>
-<a id="统一提问ask_user与待答门禁"></a>
+- **当前参与范围与授权边界**：现行提交参与以 `participation` 字段为依据；`hidden=true` 与遗留 `code`／`url` 卡仍强制排除，`participation` 缺失或不合法时才按其余旧数据规则推算，`hidden` 与旧勾选入口仍做兼容镜像写入。取消纳入只改变交付范围，不影响用户查看、编辑和保存；QIO 的提交轮读取以程序绑定的冻结快照为据，快照缺失须明确失败，不回退到当前板面。
+- **当前授权检查不是撤销联动**：纳入不是任意修改授权，查看许可也不等于编辑许可。已确认意图的写卡工具核对有效授权快照、`allowed_actions` 与 `write_card_ids`：`_validate_scope` 在提案或更新时检查可见性，`_authorization_valid` 与 `_authorization_gate` 核对意图状态、旧授权及版本；`authorize_operation` 核动作范围并保幂等，`begin_operation` 写操作账本，`board_update_card`／`board_move_card` 的目标须在旧写范围内，并须满足 `check_expected_versions`／写事务 CAS 的对象版本约束。`_card_signature` 含参与状态，参与变化可能使旧版本的写入被拒绝，但对象 CAS 只防旧版本冲突，不等于撤回授权；撤回写入授权和重新纳入后不得复用旧许可、恢复路径须重新核对等目标见 [互动板材料访问与任务授权](product/board-access-and-authorization.md)。
+- **已知实现边界（静态核对，未改代码、未动态验证）**：取消纳入或隐藏本身未使旧写入授权自动失效；`recover_intent` 对暂停、失败或部分完成的意图仍可能在旧授权被判定有效时恢复 `approved` 并推进授权版本，未见因当前参与变化重新确认。因此上述产品目标尚未证明完整落地；这是静态部分控制差距，不表示已经没有授权检查，也不是已复现的越权事故。对象版本、授权版本、动作范围及冻结快照各自的作用仍保留，后续独立验证与开发登记见 [实现差距与后续事项](product/implementation-gaps.md)。取消纳入/隐藏不删除本人卡片和历史，历史归档保留也不再推导 QIO 可继续使用受限原始材料的当前许可，读时权限及源副本边界见 [历史材料与记忆边界](product/historical-materials-and-memory.md)。
 
 > 标题兼容定位：此前标题「统一提问（ask_user）与待答门禁（2026-12-12）」的原 GitHub 自动锚点为 `#23-统一提问ask_user与待答门禁2026-12-12`，上述兼容锚点保留旧链接的定位目标；无编号锚点和现行标题见 §24。
 
