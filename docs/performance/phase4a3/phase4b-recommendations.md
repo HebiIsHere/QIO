@@ -1,10 +1,12 @@
 # 第四阶段 B 开发建议（仅建议，不实施）
 
-> 依据 4A3 正式实测与独立复核重定，不沿用旧候选清单；本轮零生产优化。B 是下一步候选项，需用户决定范围后才能开发。完整证据及任务/文件来源见 REPORT.md、scripts/、data/、independent-review.md。证据等级：CONFIRMED=有实际测量确认现象及主要原因；OBSERVED=观察到问题但主因未完整确认；HYPOTHESIS=仅有代码分析/间接证据；UNVERIFIED。
+> **收尾更正入口**：[closeout-corrections.md](closeout-corrections.md)。R1 请求计时、R2 旧解码观测、R3 旧监控只建议不实际停止、R4 S1 真实选择 T6Select=665.5 ms（T6Pan UNVERIFIED）已修订。**本文历史“B2 P2/0.12–0.33 s/10%–30%”预期撤回，B2 降 RESEARCH，只剩 B1 历史 P1 候选；不实施任何 B 工作。**
+> 依据 4A3 历史实测与独立复核重定（已按 R1–R4 加收尾说明）；历史轮零生产优化。B 是下一步候选项，需用户决定范围后才能开发。完整证据及任务/文件来源见 REPORT.md、scripts/、data/、independent-review.md。证据等级：CONFIRMED=有实际测量确认现象及主要原因；OBSERVED=观察到问题但主因未完整确认；HYPOTHESIS=仅有代码分析/间接证据；UNVERIFIED。
 
 ## 0. 结论
-- **唯一建议进入 4B 并优先开发：QIO-A3-B1**（Lite/普通跨阈值长帧，P1）。现象 CONFIRMED，主因 OBSERVED（到阈值跨越/普通卡批量卸载重挂载、轻量 Canvas 重绘、图片重新显示组合，尚未精细拆份）。
-- **可小范围作为第二项：QIO-A3-B2**（首开默认板前置读取）P2；请求时间线 OBSERVED，收益/具体因果 HYPOTHESIS，应小规模实验/开发前后同条件测。
+- **只保留 QIO-A3-B1 作为 P1 候选，等待用户验收**（历史 S2 连续操作 Lite/普通阈值切换长帧与等待）。历史现象有实际测量、主因 OBSERVED/细分未确认；本轮未重新运行或实施；旧低资源门限披露限制可信度，结论不改成精确用户感知秒数。
+- **QIO-A3-B2 默认板先读由 P2 降为 RESEARCH（无开发建议）**：请求序 OBSERVED；实际目标请求 tDone−t0 中位 S1 7.7/S2 12.2ms、全范围6.6–22.0ms，不能再将200–300ms视为读取慢。旧收益0.12–0.33s/10–30%撤回；当前业务正确性约束、可省环节/来源和合理上限证据不足。B2 不进入 4B 开发，不再做原型。R4 真实选择已早于新被动 T8，图片不阻塞该操作。
+- **QIO-A3-R2（B4）：首开请求完成后到画布挂载的等待待归因，仅记录现象，不开发不排查。**
 - **QIO-A3-R1（B3）仅 RESEARCH**：高频输入帧降级/停止输入后懒加载长帧先做只读、受控输入频率复测 + 短时 trace 归因，不能直接排期。
 - **QIO-A3-R2** 简化版前端解码/驻留：仅 RESEARCH/DEFER；当前不开发。
 - REJECT：恢复完整 A2、新派生预览磁盘缓存/Pillow/调度器/多档状态机、为“反复完整读取”另造缓存层/后台服务、大架构重写；本轮无证据。
@@ -30,22 +32,22 @@
 ### QIO-A3-B2 — 首次打开先读默认板全套再读取当前话题目标板
 | 项 | 内容 |
 |---|---|
-| 问题编号 | QIO-A3-B2 |
-| 用户现象 | 点击互动模式后约 0.71–0.72s才看到首批卡片、约1.05–1.14s图片全部完成；先发生了一整套默认/旧板状态的读取，之后才真正发起当前话题目标板的数据请求。用户感受到的是等待（接入互动前0.4s左右请求/渲染安排）。 |
-| 证据等级 | **请求时间线 OBSERVED；原因及可提前量 HYPOTHESIS（未实施原型）** |
-| 当前性能 | S1/S2 三轮 T1 中位 315.2/337.3ms，T2 468.4/487.0ms，T3 711.5/718.9ms，T5 712.9/719.9ms，T8 1052.3/1136.8ms，T9 1343.8/1357.8ms。T1→T2约0.12–0.22s；T2→T3本地后端返回约0.24–0.30s（S1 248.2/243.1/218.9；S2 255.1/297.4/231.9）；默认板 /boards/board_default/state 先发（T1后约15–50ms）及默认板 visible-range/intents/intent-views/understanding/executions全套；约T1+110–170ms后才 /interactive/topics/{topic}/board→boards list→目标state。 |
-| 主要原因 | InteractiveView.vue:844 onMounted 先 void store.load()，store/interactive load() 默认 board_default（ref boardId=board_default），串行 await refreshBoardFromServer/visible-range/intents/intent-views/understanding/executions；pending完成后再 subscribeTopicSession; session.currentTopicId来自Conversation历史加载异步，故首次话题绑定与目标板读被推迟。可见是调度顺序/当前话题未优先造成的等待，UI等w而不止后端快慢（安全/内容校验不是此排序唯一理由）。具体后端返回占比应可做开发前后对比。 |
-| 建议优化 | P2 小范围：在首启时若当前话题已就绪（含 history settled 时）先 resolveTopicBoard/selectBoard/load 目标板，默认板占位加载及与目标首次屏幕无强依赖的子请求延后/取消；可并行 store 子请求但必须保持当前板代次/迟到响应丢弃/选择/保存版本语义；默认板只在无话题时作为fallback；不改API/后端/DB；只优化调用时机与去重，不重做状态机。 |
-| 预计修改范围 | frontend/src/views/InteractiveView.vue、frontend/src/stores/interactive.ts（load/selectTopicBoard 排序或前置解析，可能复用/guard已有代次），可能 session.ts 就绪观察不修改协议；改动需最小。 |
-| 技术风险 | 中：topic 尚未就绪/迟到响应竞态、target topic绑定失败、保存草稿/两套板状态相互写、用户切话题快速往返、URL直达互动页、无话题/旧客户端回退；必须有代次和错误保持原状保护，不能用延迟截图遮产品。 |
-| 预期收益 | 从测试时间看理论最多省去/叠掩等待 0.12–0.33s 量级（T1→T2的排序部分+后端返回之一部分，不能直接相加承诺）；对普通日常首屏约0.71s可操作，潜在10–30%量级，实际受话题就绪/backend热态/缓存影响，未测。避免默认板整套不必要的初始读取。非 P1。 |
-| 验收方式 | 同 A1夹具S0/S1/S2/S4（+空默认板/无话题失败/历史未就绪/快速切话题），请求时间线证实目标board GET早发且默认板不必要请求0次、无重复state GET；T1/T2/T3/T5/T8/T9同条件前后、无跨板附件、无原始校验丢失、保存/切板竞态用例通过；T3/T5不得退化、无闪错板；小型定向回归可，不跑全量。 |
-| 开发优先级 | **P2 — 可小范围入4B但不先于B1；也可先原型验证再决定** |
+| 问题编号 | QIO-A3-B2（收尾修订：历史设定不再有效） |
+| 用户现象 | 历史 T5 约0.713/0.720s是首批卡片出现，不是实际可操作；旧 T8 1.052/1.137s 用当时主动 decode 阈值得出且有 R2 限制，既不等于必须等到图片全部加载也不证明图片阻塞操作。默认板先读、后解析当前话题目标板是旧正式请求序。收尾新 S1 真实选择状态在665.5ms已生效，T8被动826.0ms−选择160.5ms；T6Pan未测。 |
+| 证据等级 | **旧请求序列 OBSERVED；R1纠正请求读取很快；旧收益假设被撤回。当前 RESEARCH，无实施收益证明。** |
+| 当前性能（经R1更正） | R1 复算目标 state GET 的 tDone−t0（真实请求完成−发起）逐轮 S1 7.7/8.3/7.5ms、S2 12.2/17.0/12.1ms、S0 7.5/6.6、S3 22.0/12.5；真实 T3=tDone−T0中位 S1 476.6/S2 499.1ms（旧711.5/718.9mark只是发现）。旧 T1→T2 span 中位 S1 159.8/S2 150.1ms（完整调度/解析/发起，不是纯读取）；默认板6个GET历史全链 S1 71.0/S2 70.1ms、约T1后67/62ms才发 default state、约T1后143/150ms才发 topic-board；早先 T1+15–50ms 说法以这一raw重算为准。旧 T4−请求tDone 234.9/242.9ms **待归因**，新 r3 318.3ms亦不能归任何Vue/后端/可消除。旧 T5/T7/T8/T9 不是当前操作的直接证据，新 S1 真实选择状态 T6Select−T0=665.5ms、−T6Input=32.1ms、T8−T6Select=160.5ms；T6Pan UNVERIFIED。 |
+| 主要原因 | A1 源码：InteractiveView.vue:844 onMounted 先 void store.load() 默认 board_default，再 then 内 subscribeTopicSession；store load 按 await 顺序 state/visible-range/intents/intent-views/understanding/executions；之后 topic解析/list→选板→目标load（历史请求序相符）。**当前 click 进入时目标 topic 绑定尚未由这个会话订阅确认**（不能假定已就绪）；默认板及子读取可能参与初始界面/保存上下文，业务必需性和延迟边界未逐项确认。真实目标要求请求已很快，不能把全前置时延归为读该板冗余或安全校验必需。 |
+| 建议优化 | **不开发，只 RESEARCH**。若未来另有证据与授权，才评估在话题绑定、保存代次明确后能否减少重复默认初始化或延后不影响首批真实可操作的必要工作；必须保留真实当前话题、迟到响应丢弃、保存上下文/无话题回退语义，不能只凭旧预期或隐藏状态实现。目前不提供实施计划/不做原型。 |
+| 预计修改范围 | **本轮不修改**。历史提及 frontend/src/views/InteractiveView.vue/stores/interactive.ts 仅定位机制，不是已批准开发范围；不进入 B2 实现。 |
+| 技术风险 | 高不确定性：当前话题就绪/迟到响应/切板/保存上下文/回退等；不能把隐藏语义风险换抖动，本轮不试不实施。 |
+| 预期收益 | **原0.12–0.33s及10%–30%预期撤回，不沿用，也没有新的可靠可省上限**。真实target state GET仅6.6–22.0ms，不足以支持读取慢的旧解释；R4真实选择已665.5ms早于被动全图可见约160.5ms，旧T5非实际可操作；默认板6项全链历史70–76ms是占用观察而非可省收益。 |
+| 验收方式 | 尚不进入开发；将来如另批研究，需先证明话题就绪/业务必需、固定同一A1夹具同条件比较、真实操作/图片是否阻塞与目标板读取/待归因分离、保存/切板不退化并遵守资源上限。本轮不新增实验/全量测试。 |
+| 开发优先级 | **RESEARCH — 收尾从 P2 降级，不以开发为目标；B1 仍是唯一 P1 历史候选** |
 
 ### QIO-A3-B3（RESEARCH） — 高密度输入下帧间隔/停止输入后长帧先归因
 | 项 | 内容 |
 |---|---|
-| 问题编号 | QIO-A3-R1 |
+| 问题编号 | QIO-A3-B3（别名 QIO-A3-R1） |
 | 用户现象 | 实际指连续高密度拖动/平移或快速缩放（特别是按真实高频发指针）时部分帧超过体验阈值；输入停止后图片懒加载到达前仍可能停顿。正式一般输入没有确认此。 |
 | 证据等级 | **OBSERVED 现象仅高频补充；主要原因 HYPOTHESIS；普通用户影响 UNVERIFIED** |
 | 当前性能 | 高频CDP非正式：S2 平移 P50 27.8–34.7ms、P95 48.7ms、Max48.9–69.5、>33.3 54–74帧、无>50; 连续缩放P95 34.8–48.7、>33.3 26–28帧、Max41.8–48.6；同输入纯页P50 6.9/P95 7.1；恢复停止输入后2.6s P50 6.9/P95 7.2/Max55.6/>33.3 8帧/2个52ms LongTask，末尾8张content GET。正式低密Playwright同板 P50 6.9/P95 7.1/Max14–21（pan）、21（zoom）无问题。 |

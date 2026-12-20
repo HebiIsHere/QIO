@@ -161,6 +161,7 @@ class MonitorThread(threading.Thread):
         thresholds: Optional[Dict[str, Any]] = None,
         exit_on_exceedance: bool = False,
         on_exceedance: Optional[Callable[[Dict[str, Any]], None]] = None,
+        on_sample: Optional[Callable[[Dict[str, Any]], None]] = None,
         prepare_on_construct: bool = True,
         thread_name: str = "qio-a3-resource-monitor",
         daemon: bool = True,
@@ -185,6 +186,10 @@ class MonitorThread(threading.Thread):
         self.duration_s = float(duration_s) if duration_s is not None else None
         self.exit_on_exceedance = bool(exit_on_exceedance)
         self.on_exceedance = on_exceedance
+        self.on_sample = on_sample
+        # A long round's automatic halt must be enforceable by the executor; it
+        # must not stop sampling immediately on the first advisory. Explicit
+        # exit_on_exceedance is advisory-only CLI behavior and not used here.
 
         if measurement_pid is None and embedded:
             measurement_pid = os.getpid()
@@ -212,6 +217,7 @@ class MonitorThread(threading.Thread):
             raise ValueError("阈值字节数必须为正")
 
         self._stop_event = threading.Event()
+        self._stop_after_current = False
         self._stop_reason: Optional[str] = None
         self._summary: Optional[Dict[str, Any]] = None
         self._error: Optional[str] = None
@@ -256,6 +262,22 @@ class MonitorThread(threading.Thread):
         if self._stop_reason is None:
             self._stop_reason = str(reason)
         self._stop_event.set()
+
+    def request_stop_after_sample(self, reason: str = "abort_requested") -> None:
+        """For a guard-aborted round: stop at the next sample boundary, not mid-write."""
+        if self._stop_reason is None:
+            self._stop_reason = str(reason)
+        self._stop_after_current = True
+
+    def interrupt_for_guard(self, guard: Any, timeout_s: float = 2.0) -> Dict[str, Any]:
+        """Observe the next scheduled callback before ending; never invent a halt."""
+        import time as _time
+        deadline = _time.monotonic() + timeout_s
+        while _time.monotonic() < deadline and not guard.aborted and self.is_alive():
+            self._stop_event.wait(0.02)
+        # A latched halt was delivered by the guard on an already-written sample.
+        # An external stop request remains the explicit round teardown path.
+        return guard.report()
 
     def force_stop_alias(self, reason: str = "stop_requested") -> None:
         self.request_stop(reason)
@@ -377,6 +399,10 @@ class MonitorThread(threading.Thread):
                 now_mono = time.monotonic()
                 late_by = max(0.0, now_mono - target)
                 self._sample(seq, now_mono, target, late_by)
+                if self._stop_after_current and self._stop_reason is None:
+                    self._stop_reason = "guard_abort"
+                    self._stop_event.set()
+                    break
                 if self._stop_reason is None and self.duration_s is not None and (time.monotonic() - self._started_mono) >= self.duration_s:
                     self._stop_reason = "duration"
                     self._stop_event.set()
@@ -644,6 +670,15 @@ class MonitorThread(threading.Thread):
         self._write_jsonl(sample)
         if new_exceedances:
             self._write_abort_file(seq, elapsed, wall_now, new_exceedances)
+        # Executors consume every raw sample via ResourceGuard.observe; a stale
+        # heuristic advisory alone does not stop an active round. The callback
+        # runs outside the sampler's output path and after the sample is flushed.
+        if self.on_sample is not None:
+            try:
+                self.on_sample(sample)
+            except Exception as exc:
+                self._agg.setdefault("sample_callback_errors", []).append(type(exc).__name__ + ": " + str(exc))
+        if new_exceedances or (self.exit_on_exceedance and sample.get("flags")):
             if self.exit_on_exceedance and not self._stop_event.is_set():
                 if self._stop_reason is None:
                     self._stop_reason = "exceedance"
@@ -1431,6 +1466,7 @@ class MonitorThread(threading.Thread):
             "hard_exceedance_count": hard_count,
             "heuristic_exceedance_count": heuristic_count,
             "abort_triggered": bool(exceedances),
+            "sample_callback_errors": list(a.get("sample_callback_errors", []))[:8],
             "halt_recommended": bool(exceedances),
             "flag_sample_counts": dict(a.get("flag_sample_counts", {})),
             "system_cpu_max_above_streak": a.get("system_cpu_max_above_streak", 0),

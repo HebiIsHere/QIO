@@ -189,3 +189,14 @@
 ---
 
 *独立复核写入：Agent E，`docs/performance/phase4a3/independent-review.md`。方法/工具：静态阅读 + Python标准库算术，没有重跑浏览器/后端/测试；所有衍生数值仅为本报告复算。*
+
+
+---
+
+## 收尾追加更正说明（单智能体修订；非原独立审查者重新完成审查）
+
+以上是原独立审查者（Agent E，见其署名）当时对历史 4A3 原始数据与初版报告的审查，保留不改冒充其重新审查。以下是本轮 4A3 轻量收尾的单智能体追加说明，应与 [closeout-corrections.md](closeout-corrections.md) 同读；它不是对原独立审查者结论的反向改写或新独立验收认证。
+
+- **R1/R2（原审查对原始证据的信任边界）**：原审查看到旧 T2→T3 mark 和 T7/T8 `decode()` resolved 判据，但未确认 T3 mark 丢失显式 `tDone` 参数、未确认旧测量探针自身反复调用 `decode()`。同一目标请求真实 `tDone−t0` 重算 S0–S3 中位 7.05/7.7/12.2/17.25 ms；请求完成后到首次画布挂载采样 234.9/242.9 ms（新 S1/r3 318.3 ms）仅待归因。原审查 §类别列的 B2 P2/0.12–0.33 s/10%–30% 预期和“默认板固定成本、操作约0.71s/T6未测”等判断，包入本轮更正：B2 降为 RESEARCH，不再沿用收益；T5/旧T8不是实际最早可操作时间。旧 T7/T8 数据保留但受探测干扰，不能全归生产/当与被动新条件等价的换算；原审查中历史T7/T8统计分母/range保持，并限制在旧主动decode口径，不与新值混算。
+- **R4 补测事实（不是独立复核）**：`data/closeout/S1/r3/opening.json` 是本轮唯一在正常 `VALID_RESOURCE_GUARD_OK` 统计内、同一浏览器时钟下的新 S1 选择轮；`T0=3004.8`、`T6Input=3638.2`（真实 CDP 输入，pointerdown isTrusted）、`T6Select=3670.3`（对真实文字卡选中状态观察，之后初始化完成未被覆盖），`T6Select−T0=665.5 ms`、`T6Select−T6Input=32.1 ms`；同轮被动 T7/T8=670.6/826.0 ms，故 T7−T6Select=5.1、T8−T6Select=160.5 ms。**真实按压/选择状变先于被动全部图片条件；不能说完整 press/release/click 结束于T8前或软件理论最早时刻。** 新被动一轮 raw-only 观测 826.0→851.9，值为按新口径同浏览器加载/可见，不是精确最终 decode/合成/呈现；新 T6Pan/R4 最早平移未测（UNVERIFIED），旧独立 T8 后可操作诊断仅历史证据。无新 S2/S3/S4 性能实测。
+- **R3 执行器与历史可信度**：历史 `recommend_halt` 没有由执行器自动暂停，新增 ResourceGuard/GuardedPage 验证为模拟/单回调小自检（12 passed），未把模拟或本轮单轮选择当成全量或生产压力验证；失效 INVALID_RESOURCE_LIMIT（真实试验中由新守卫一度过宽的采样迟到规则生成）与测量驱动错误均留 invalid 目录，不进普通统计；R4 新实测有执行器连续任务CPU>25%预算的1个样本，未持续5次，无自动中止，不写成全程低于25%。旧低于6 GiB的样本不可声称遵循资源门限；旧低门槛统计的可信度受披露，见更正R3/R4与原始monitor summary/raw。B1 原连续操作 S2 结论保留P1候选（未做生产改动/不实施），B2 RESEARCH，B3 RESEARCH，B4仅记录待归因；完整A2停、简化A2暂缓。

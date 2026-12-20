@@ -10,10 +10,78 @@ import phase4a3_layouts as L
 import phase4a3_actions as A
 import phase4a3_runner_core as C
 import resource_monitor as rm
+import resource_guard as rg
 from playwright.sync_api import sync_playwright
 
 log = C.log
 SCENARIO_ROUNDS = {"S0": 2, "S1": 3, "S2": 3, "S3": 2}
+class RoundResourceGuard(rg.ResourceGuard):
+    """Formal-runner adapter to existing MonitorThread; no duplicate resource sampler."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._monitor = None
+
+    def check_during_round(self):
+        if self.aborted and self._monitor is not None:
+            try: self._monitor.request_stop_after_sample("resource_guard_abort")
+            except Exception: pass
+        return super().check_during_round()
+
+    heartbeat = check_during_round
+
+
+def registered_pids(guard):
+    """PIDs this executor launched and registered; never arbitrary user Chrome/python instances."""
+    return sorted({int(m["pid"]) for m in guard.report().get("ownedRegistered", [])})
+
+
+def guard_closer(label, fn):
+    def close():
+        try: fn()
+        except Exception: pass
+    return (label, close)
+
+
+def start_guarded_monitor(guard, env, out, frame=None, browser=None, ctx=None, page=None):
+    """One existing MonitorThread feeds this round's guard; close order is monitor, browser/backend."""
+    guard.register_process(env.be.proc.pid, "isolated-backend")
+    guard.register_owned_descendants("round-browser-or-driver")
+    mon = rm.MonitorThread(root_pids=[env.be.proc.pid], pids=registered_pids(guard) or [env.be.proc.pid], exclude_pids=[os.getpid()], measurement_pid=os.getpid(), embedded=True, interval_s=guard.interval_s, thresholds=guard.monitor_thresholds(), out_path=str(out / "monitor.jsonl"), summary_path=str(out / "monitor-summary.json"), abort_file=str(out / "monitor-abort.json"))
+    guard.attach_monitor(mon)
+    guard._monitor = mon
+    guard.observe_launched(mon)
+    if frame is not None and browser is not None and ctx is not None and page is not None:
+        raw_page = page._page if isinstance(page, rg.GuardedPage) else page
+        guard.register_cleanup(*guard_closer("owned-playwright-frame-if-any", frame.close))
+        guard.register_cleanup(*guard_closer("owned-playwright-page", raw_page.close))
+        guard.register_cleanup(*guard_closer("owned-playwright-context", ctx.close))
+        guard.register_cleanup(*guard_closer("owned-playwright-browser", browser.close))
+        guard.register_cleanup(*guard_closer("owned-isolated-backend-static-fake", env.stop))
+    return mon
+
+
+def record_guard_result(round_doc, guard, out, archive_label=None):
+    """Classify solely from guard state; invalid attempts are kept outside normal r* paths."""
+    report = guard.report()
+    h.write_json(out / "resource-guard.json", report)
+    round_doc["resourceGuard"] = report
+    outcome = report.get("outcome")
+    if report.get("invalidSample") or outcome == rg.INVALID:
+        round_doc["valid"] = False
+        round_doc["sampleClassification"] = rg.INVALID
+        reason = rg.INVALID + ":" + ",".join(str(r.get("code")) for r in report.get("abortReasons", []))
+        if reason not in round_doc["invalidReasons"]: round_doc["invalidReasons"].append(reason)
+        if archive_label:
+            archive = rg.archive_invalid_attempt(out, archive_label)
+            if archive: round_doc["invalidArchive"] = archive
+    elif outcome == rg.VALID:
+        round_doc["sampleClassification"] = rg.VALID
+    elif outcome == rg.BLOCKED:
+        round_doc["sampleClassification"] = rg.BLOCKED
+    elif outcome == rg.UNVERIFIED:
+        round_doc["sampleClassification"] = rg.UNVERIFIED
+    return report
+
 
 
 def snap_nodes(page, env, out, tag, extra_meta=None):
@@ -34,35 +102,42 @@ def round_s0(page, env, out, round_doc, mon):
     res = {}
     nav = C.goto_conversation(page, env)
     round_doc["navigation"] = nav
+    guard = getattr(page, "_guard", None)
+    if guard: guard.check_during_round()
+    nav = C.goto_conversation(page, env)
+    round_doc["navigation"] = nav
     page.wait_for_timeout(350)
     m0 = snap_nodes(page, env, out, "M0-conversation")
     res["M0"] = m0
-    # opening click
     op = open_measure(page, env, out, "S0-initial", "opening")
     res["opening"] = strip_opening(op)
     page.wait_for_timeout(300)
-    m1 = snap_nodes(page, env, out, "M1-initial"); res["M1"] = m1
-    # light real pan on blank and observe transform
+    m1 = snap_nodes(page, env, out, "M1-initial")
+    res["M1"] = m1
+    if guard: guard.check_during_round()
     sv0 = A.read_state_view(page)
     pan = A.blank_pan(page, 48, 32, steps=4, duration_ms=160)
+    if guard: guard.check_during_round()
     page.wait_for_timeout(200)
     sv1 = A.read_state_view(page)
     res["lightPan"] = {"drag": pan, "before": sv0, "after": sv1, "deltaTx": round(sv1["tx"] - sv0["tx"], 2), "deltaTy": round(sv1["ty"] - sv0["ty"], 2)}
-    # idle wait ~1.6s
     w0 = time.time(); page.wait_for_timeout(1600); w1 = time.time()
     res["idle"] = {"startWall": w0, "endWall": w1, "wallMs": round((w1 - w0) * 1000, 2)}
-    m1b = snap_nodes(page, env, out, "M1b-after-pan-idle"); res["M1b"] = m1b
-    # return to conversation via real product mode switch
+    m1b = snap_nodes(page, env, out, "M1b-after-pan-idle")
+    res["M1b"] = m1b
     t = time.time()
     pt, _ = C.click_mode(page, C.CONV_SEL)
     try:
         page.wait_for_function("() => !document.querySelector('.board-viewport')", timeout=8000)
         exited = True
+    except rg.ResourceLimitAbort:
+        raise
     except Exception as ex:
         exited = False; res["exitError"] = str(ex)[:200]
     res["exit"] = {"clickPoint": pt, "clickWall": t, "removedAfterWall": time.time(), "ok": exited}
     page.wait_for_timeout(400)
-    m9 = snap_nodes(page, env, out, "M9-after-exit"); res["M9"] = m9
+    m9 = snap_nodes(page, env, out, "M9-after-exit")
+    res["M9"] = m9
     res["openingValidation"] = None
     return res
 
@@ -119,6 +194,8 @@ def validate_opening(env, page, op, res, round_doc, extra=None):
 
 def round_s1s2s3(sc, page, env, out, round_doc, mon):
     res = {}
+    guard = getattr(page, "_guard", None)
+    if guard: guard.check_during_round()
     # ---------- conversation bootstrap settled (M0)
     nav = C.goto_conversation(page, env)
     round_doc["navigation"] = nav
@@ -163,16 +240,20 @@ def round_s1s2s3(sc, page, env, out, round_doc, mon):
         res["regionReturn"] = {"pan": back, "view": svb, "visibleImageIds": vis_img_b, "imageReady": compact_ready(rb), "domCards": vsb["totalCards"]}
 
     # ---------- continuous operations suite (S2 & S3) or S1 no suite
+    if guard: guard.check_during_round()
     if sc in ("S2", "S3"):
-        res["gestures"] = C.run_gesture_suite(page, env, out)
+        res["gestures"] = C.run_gesture_suite(page, env, out, guard=guard)
+        if guard: guard.check_during_round()
         m8 = snap_nodes(page, env, out, "M8-stable"); res["M8"] = m8
         page.wait_for_timeout(300)
         m8b = snap_nodes(page, env, out, "M8b-stable"); res["M8b"] = m8b
     # ---------- S1 exit and re-enter (normal switch, same document)
+    if guard: guard.check_during_round()
     if sc == "S1":
         res["exitBeforeReenter"] = exit_to_conversation(page)
         page.wait_for_timeout(500)
         res["M9-after-exit"] = snap_nodes(page, env, out, "M9-after-exit")
+        if guard: guard.check_during_round()
         res["reenter"] = reenter_same_document(page, env, out, "reenter", "reenter")
         page.wait_for_timeout(120)
         res["M10-after-reenter"] = snap_nodes(page, env, out, "M10-after-reenter")
@@ -201,6 +282,8 @@ def exit_to_conversation(page):
     pt, _ = C.click_mode(page, C.CONV_SEL)
     try:
         page.wait_for_function("() => !document.querySelector('.board-viewport')", timeout=8000); ok = True
+    except rg.ResourceLimitAbort:
+        raise
     except Exception as ex:
         ok = False
     return {"clickPoint": pt, "clickWall": t, "removedWall": time.time(), "ok": ok}
@@ -209,7 +292,10 @@ def exit_to_conversation(page):
 def reenter_same_document(page, env, out, label, pfx):
     # We are in conversation mode in same document; reset opening probe fresh (keeps config) then click interactive
     page.wait_for_timeout(350)
+    guard = getattr(page, "_guard", None)
+    if guard: guard.check_during_round()
     r = C.enter_measure(page, env, out, label, pfx=pfx)
+    if guard: guard.check_during_round()
     snap = json.loads(Path(r["snapshotPath"]).read_text(encoding="utf-8"))
     reqs = snap.get("requests", [])
     contents = [x for x in reqs if x.get("kind") == "attachment-content" and not x.get("verify")]
@@ -227,106 +313,144 @@ def round_s4(pw, env, out, round_doc, mon):
     pass
 
 
-def run_s4_group(args, run_dir, result_dir):
-    out = Path(result_dir) / "S4"; out.mkdir(parents=True, exist_ok=True)
-    env = C.ScenarioEnv("S4", args.dist, args.src, Path(run_dir), Path(result_dir), sys.executable)
+def admit_for_launch(guard):
+    """One admission per attempt; refusal allocates no browser/backend and writes no r<N> stats."""
+    report = guard.before_round()
+    if report.get("phase") == "measuring" and not report.get("aborted") and not report.get("invalidSample"):
+        return report, True
+    # A new overall attempt begins only when this attempt is refused/aborted before launch.
+    # Keep the refusal in history; do not silently retry an invalid preflight.
+    return report, False
+
+
+def write_blocked_round(result_dir, sc, round_i, report):
+    blocked = Path(result_dir) / "invalid-resource-limit" / sc / ("r%d-%s" % (round_i, report.get("outcome", "BLOCKED")))
+    blocked.mkdir(parents=True, exist_ok=True)
+    doc = {"scenario": sc, "round": round_i, "valid": False, "sampleClassification": report.get("outcome", "BLOCKED"), "invalidReasons": ["resource-guard-start-blocked"], "errors": [], "started": False, "resourceGuard": report}
+    h.write_json(blocked / "resource-guard.json", report); h.write_json(blocked / "round.json", doc)
+    return doc
+
+
+def run_s4_group(args, run_dir, result_dir, guard=None):
+    out = Path(result_dir) / "S4"
+    guard = guard or rg.ResourceGuard()
     round_doc = {"scenario": "S4", "group": 1, "version": "A1", "baseline": C.A1_SHA, "startedAt": h.now_iso(), "valid": False, "invalidReasons": [], "errors": [], "cycles": []}
-    # First S4 attempt reused S2's live data dir and env.prepare uploaded a second set of attachments (wrong expected ids).
-    # Formal S4 now starts from a fresh isolated clone seeded with the identical deterministic S2 fixture/layout
-    # (same script, seed, layout); no attachment reupload into an existing DB.
-    reuse = False
-    env.prepare(reset=True); round_doc["dataDirReusedFromS2"] = reuse; round_doc["seed"] = env.seed_doc; h.write_json(out / "seed.json", env.seed_doc)
+    pre, admitted = admit_for_launch(guard)
+    if not admitted:
+        doc = write_blocked_round(result_dir, "S4", 1, pre)
+        log("[resource-guard] S4 round NOT started:", pre.get("outcome"), [r.get("code") for r in pre.get("abortReasons", [])])
+        try: guard.finish()
+        except Exception: pass
+        return doc
+    out.mkdir(parents=True, exist_ok=True)
+    env = C.ScenarioEnv("S4", args.dist, args.src, Path(run_dir), Path(result_dir), sys.executable)
     t_round0 = time.time(); mon = None; br = None
+    round_doc["seed"] = None; h.write_json(out / "round.json", round_doc)
     try:
+        env.prepare(reset=True); round_doc["dataDirReusedFromS2"] = False; round_doc["seed"] = env.seed_doc; h.write_json(out / "seed.json", env.seed_doc)
         with sync_playwright() as pw:
-            br, ctx, page, errs = C.new_page(pw, env, out)
-            import psutil
-            me = psutil.Process(os.getpid()); desc = me.children(recursive=True)
-            chrome_pids = [p.pid for p in desc if p.name().lower() in ("chrome.exe", "chromium.exe", "headless_shell.exe")]
-            other_pids = [p.pid for p in desc if p.pid not in chrome_pids and "python" not in p.name().lower() and p.name().lower() not in ("conhost.exe",)]
-            mon = rm.MonitorThread(root_pids=[env.be.proc.pid], pids=chrome_pids + other_pids, exclude_pids=[os.getpid()], measurement_pid=os.getpid(), embedded=True, interval_s=0.4, out_path=str(out / "monitor.jsonl"), summary_path=str(out / "monitor-summary.json"), abort_file=str(out / "monitor-abort.json"))
-            mon.start()
-            round_doc["monitorPidsAtStart"] = {"backend": env.be.proc.pid, "chrome": len(chrome_pids), "other_driver": len(other_pids)}
+            br, ctx, raw_page, errs = C.new_page(pw, env, out)
+            guard.register_process(env.be.proc.pid, "isolated-backend"); guard.register_owned_descendants("round-browser-or-driver")
+            mon = rm.MonitorThread(root_pids=[env.be.proc.pid], pids=registered_pids(guard), exclude_pids=[os.getpid()], measurement_pid=os.getpid(), embedded=True, interval_s=guard.interval_s, thresholds=guard.monitor_thresholds(), out_path=str(out / "monitor.jsonl"), summary_path=str(out / "monitor-summary.json"), abort_file=str(out / "monitor-abort.json"))
+            guard.attach_monitor(mon); guard._monitor = mon; guard.observe_launched(mon)
+            guard.register_cleanup(*guard_closer("owned-playwright-page", raw_page.close))
+            guard.register_cleanup(*guard_closer("owned-playwright-context", ctx.close))
+            guard.register_cleanup(*guard_closer("owned-playwright-browser", br.close))
+            guard.register_cleanup(*guard_closer("owned-isolated-backend-static-fake", env.stop))
+            mon.start(); guard.check_during_round()
+            page = rg.GuardedPage(raw_page, guard)
+            round_doc["monitorPidsAtStart"] = {"backend": env.be.proc.pid, "ownership": "only this run launched backend/Playwright driver/Chrome processes"}
             nav = C.goto_conversation(page, env); round_doc["navigation"] = nav; page.wait_for_timeout(400)
             round_doc["M0"] = snap_nodes(page, env, out, "M0-conversation")
             for cycle in (1, 2, 3):
+                guard.check_during_round()
                 cy = {"cycle": cycle, "phase": "entering"}
-                # opening probe reset per cycle
-                if cycle == 1:
-                    op = C.enter_measure(page, env, out, "S4-cycle1", pfx="opening-cycle1")
-                else:
-                    # per-cycle separate snapshot file prefix
-                    op = C.enter_measure(page, env, out, "S4-cycle%d" % cycle, pfx="opening-cycle%d" % cycle)
+                op = C.enter_measure(page, env, out, "S4-cycle%d" % cycle, pfx="opening-cycle%d" % cycle)
+                guard.check_during_round()
                 cy["opening"] = strip_opening(op)
                 snap = json.loads(Path(op["snapshotPath"]).read_text(encoding="utf-8"))
                 reqs = snap.get("requests", []); cont = [r for r in reqs if r.get("kind") == "attachment-content" and not r.get("verify")]
                 exp = set(env.layout["expectedVisibleImageAttachments"]); obs = set(r.get("attachmentId") for r in cont if r.get("attachmentId"))
-                cy["valid"] = bool("T8" in op["marks"] and "T9" in op["marks"] and not (obs - exp) and obs == exp)
+                cy["valid"] = bool(op["marks"].get("T8", {}).get("detail", {}).get("activeDecode") is False and "T8" in op["marks"] and "T9" in op["marks"] and not (obs - exp) and obs == exp)
                 cy["openingReqSummary"] = {"contentCount": len(cont), "contentBytes": sum(int(r.get("bytes") or 0) for r in cont), "unexpected": sorted(obs - exp), "missing": sorted(exp - obs)}
-                page.wait_for_timeout(100)
-                cy["M_in"] = snap_nodes(page, env, out, "M%d-initial" % cycle)
-                # pan to next region (y=-1180), wait target images ready
-                pan1 = C.pan_to_ty(page, -1180.0, max_drags=20, duration_ms=150)
+                page.wait_for_timeout(100); cy["M_in"] = snap_nodes(page, env, out, "M%d-initial" % cycle)
+                guard.check_during_round(); pan1 = C.pan_to_ty(page, -1180.0, max_drags=20, duration_ms=150); guard.check_during_round()
                 page.wait_for_timeout(100)
                 dom = A.view_dom_info(page); vis_img = [c["id"] for c in dom["cards"] if c.get("visible") and c.get("cover")]
                 rdy = C.wait_visible_ready(page, vis_img, 25000) if vis_img else {"ok": True}
                 cy["region"] = {"pan": pan1, "visibleImageIds": vis_img, "ready": compact_ready(rdy), "view": A.read_state_view(page)}
-                page.wait_for_timeout(100)
-                cy["M_browse"] = snap_nodes(page, env, out, "M%d-browse" % cycle)
-                # return to initial
-                pan2 = C.pan_to_ty(page, 0.0, max_drags=20, duration_ms=150)
-                page.wait_for_timeout(100)
-                cy["return"] = {"pan": pan2, "view": A.read_state_view(page)}
-                # exit via actual product switch, same document
-                ex = exit_to_conversation(page); cy["exit"] = ex
-                # fixed wait after exit: records at +0.5s and +3.5s (last cycle extended to ~8s)
-                w0 = time.time(); page.wait_for_timeout(500)
-                cy["M9-after-exit-0.5s"] = snap_nodes(page, env, out, "M%d-exit-0.5s" % cycle)
-                wait2 = 3000 if cycle < 3 else 7000
-                page.wait_for_timeout(wait2)
+                page.wait_for_timeout(100); cy["M_browse"] = snap_nodes(page, env, out, "M%d-browse" % cycle)
+                guard.check_during_round(); pan2 = C.pan_to_ty(page, 0.0, max_drags=20, duration_ms=150); guard.check_during_round()
+                page.wait_for_timeout(100); cy["return"] = {"pan": pan2, "view": A.read_state_view(page)}
+                guard.check_during_round(); ex = exit_to_conversation(page); cy["exit"] = ex; guard.check_during_round()
+                w0 = time.time(); page.wait_for_timeout(500); cy["M9-after-exit-0.5s"] = snap_nodes(page, env, out, "M%d-exit-0.5s" % cycle)
+                wait2 = 3000 if cycle < 3 else 7000; page.wait_for_timeout(wait2)
                 cy["M10-after-exit-%dms" % (500 + wait2)] = snap_nodes(page, env, out, "M%d-exit-%dms" % (cycle, 500 + wait2))
-                cy["phase"] = "done"; cy["exitSettleWallMs"] = round((time.time() - w0) * 1000, 1)
-                round_doc["cycles"].append(cy)
+                guard.check_during_round(); cy["phase"] = "done"; cy["exitSettleWallMs"] = round((time.time() - w0) * 1000, 1)
+                round_doc["cycles"].append(cy); round_doc["cyclesStarted"] = len(round_doc["cycles"])
                 log("[S4 cycle]", cycle, "T8", op["relativeMs"].get("T8"), "T9", op["relativeMs"].get("T9"), "content", len(cont), "ok", cy["valid"])
                 if not cy["valid"]: round_doc["invalidReasons"].append("cycle%d:opening-invalid" % cycle)
             round_doc["pageErrors"] = errs[:20]
-            try: br.close()
-            except Exception: pass
     except BaseException as ex:
-        round_doc["errors"].append(str(ex)[:600]); round_doc["traceback"] = traceback.format_exc()[-3500:]; log("[ERROR] S4", traceback.format_exc()[-1500:])
+        guard.end_attempt(error=str(ex)[:300]); round_doc["errors"].append(str(ex)[:600]); round_doc["traceback"] = traceback.format_exc()[-3500:]
+        if isinstance(ex, rg.ResourceLimitAbort): round_doc["resourceAbort"] = str(ex); round_doc["sampleClassification"] = rg.INVALID; round_doc["valid"] = False
+        log("[ERROR] S4", traceback.format_exc()[-1500:])
     finally:
+        ms_out = None
         try:
-            if mon:
-                mon.request_stop("s4_complete"); mon.join(timeout=10); ms = mon.summary
-                if ms:
-                    round_doc["monitorSummary"] = {k: ms.get(k) for k in ("sample_count", "duration_s", "interval_s", "status", "exceedances", "hard_exceedance_count", "heuristic_exceedance_count")}
-                    round_doc["monitorSummaryFull"] = ms
+            if mon is not None:
+                mon.request_stop("s4_complete"); mon.join(timeout=8); ms_out = mon.summary
+                if ms_out:
+                    round_doc["monitorSummary"] = {k: ms_out.get(k) for k in ("sample_count", "duration_s", "interval_s", "status", "exceedances", "hard_exceedance_count", "heuristic_exceedance_count")}
+                    round_doc["monitorSummaryFull"] = ms_out
         except Exception: log("monitor stop err", traceback.format_exc()[-300:])
+        try: round_doc["ownedShutdown"] = guard.shutdown_owned_processes()
+        except Exception: log("guard shutdown err", traceback.format_exc()[-300:])
         try: env.stop()
         except Exception: pass
+        try: guard.end_attempt(error=None if not round_doc.get("errors") else round_doc["errors"][0][:240])
+        except Exception: pass
+        try: guard.finish()
+        except Exception: pass
+        record_guard_result(round_doc, guard, out, "S4-r1")
     round_doc["endedAt"] = h.now_iso(); round_doc["elapsedWallMs"] = round((time.time() - t_round0) * 1000, 1)
-    round_doc["valid"] = len(round_doc["invalidReasons"]) == 0 and len(round_doc["errors"]) == 0 and len(round_doc["cycles"]) == 3
-    h.write_json(out / "round.json", round_doc)
+    if round_doc.get("sampleClassification") != rg.INVALID:
+        round_doc["valid"] = len(round_doc["invalidReasons"]) == 0 and len(round_doc["errors"]) == 0 and len(round_doc["cycles"]) == 3
+    final_path = Path(round_doc.get("invalidArchive", out))
+    h.write_json(final_path / "round.json", round_doc)
     return round_doc
 
 
-def run_round(sc, round_i, args, run_dir, result_dir):
+def run_round(sc, round_i, args, run_dir, result_dir, guard=None):
+    guard = guard or rg.ResourceGuard()
+    round_doc = {"scenario": sc, "round": round_i, "version": "A1", "baseline": C.A1_SHA, "startedAt": h.now_iso(), "valid": False, "invalidReasons": [], "errors": []}
+    t_round0 = time.time(); mon = None; br = None; env = None; env_prepared = False
+    pre, admitted = admit_for_launch(guard)
+    if not admitted:
+        doc = write_blocked_round(result_dir, sc, round_i, pre)
+        log("[resource-guard]", sc, round_i, "round NOT started:", pre.get("outcome"), [r.get("code") for r in pre.get("abortReasons", [])])
+        try: guard.finish()
+        except Exception: pass
+        return doc
     out = Path(result_dir) / sc / ("r%d" % round_i); out.mkdir(parents=True, exist_ok=True)
     env = C.ScenarioEnv(sc, args.dist, args.src, Path(run_dir), Path(result_dir), sys.executable)
-    round_doc = {"scenario": sc, "round": round_i, "version": "A1", "baseline": C.A1_SHA, "startedAt": h.now_iso(), "valid": False, "invalidReasons": [], "errors": []}
-    t_round0 = time.time(); mon = None; br = None
-    env.prepare(reset=True)
-    round_doc["seed"] = env.seed_doc
+    h.write_json(out / "round.json", round_doc); h.write_json(out / "resource-guard.json", guard.report())
     try:
+        env.prepare(reset=True); env_prepared = True; round_doc["seed"] = env.seed_doc
+        guard.register_process(env.be.proc.pid, "isolated-backend"); guard.register_owned_descendants("round-browser-or-driver")
+        guard.check_during_round()
         with sync_playwright() as pw:
-            br, ctx, page, errs = C.new_page(pw, env, out)
-            import psutil
-            me = psutil.Process(os.getpid()); desc = me.children(recursive=True)
-            chrome_pids = [p.pid for p in desc if p.name().lower() in ("chrome.exe", "chromium.exe", "headless_shell.exe")]
-            other_pids = [p.pid for p in desc if p.pid not in chrome_pids and "python" not in p.name().lower() and p.name().lower() not in ("conhost.exe",)]
-            mon = rm.MonitorThread(root_pids=[env.be.proc.pid], pids=chrome_pids + other_pids, exclude_pids=[os.getpid()], measurement_pid=os.getpid(), embedded=True, interval_s=0.4, out_path=str(out / "monitor.jsonl"), summary_path=str(out / "monitor-summary.json"), abort_file=str(out / "monitor-abort.json"))
-            mon.start()
-            round_doc["monitorPidsAtStart"] = {"backend": env.be.proc.pid, "chrome": len(chrome_pids), "other_driver": len(other_pids)}
+            br, ctx, raw_page, errs = C.new_page(pw, env, out)
+            guard.register_owned_descendants("round-browser-or-driver")
+            mon = rm.MonitorThread(root_pids=[env.be.proc.pid], pids=registered_pids(guard), exclude_pids=[os.getpid()], measurement_pid=os.getpid(), embedded=True, interval_s=guard.interval_s, thresholds=guard.monitor_thresholds(), out_path=str(out / "monitor.jsonl"), summary_path=str(out / "monitor-summary.json"), abort_file=str(out / "monitor-abort.json"))
+            guard.attach_monitor(mon); guard._monitor = mon; guard.observe_launched(mon)
+            guard.register_cleanup(*guard_closer("owned-playwright-page", raw_page.close))
+            guard.register_cleanup(*guard_closer("owned-playwright-context", ctx.close))
+            guard.register_cleanup(*guard_closer("owned-playwright-browser", br.close))
+            guard.register_cleanup(*guard_closer("owned-isolated-backend-static-fake", env.stop))
+            mon.start(); guard.check_during_round()
+            page = rg.GuardedPage(raw_page, guard)
+            round_doc["monitorPidsAtStart"] = {"backend": env.be.proc.pid, "ownership": "only this run launched backend/Playwright driver/Chrome processes"}
             round_doc["browserVersion"] = br.version
             if sc == "S0":
                 res = round_s0(page, env, out, round_doc, mon)
@@ -335,32 +459,68 @@ def run_round(sc, round_i, args, run_dir, result_dir):
             else:
                 res = round_s1s2s3(sc, page, env, out, round_doc, mon)
                 round_doc.update(res)
-                round_doc["valid"] = bool(round_doc.get("openingValidation", {}).get("valid"))
+                round_doc["valid"] = bool(round_doc.get("openingValidation", {}).get("valid")) and round_doc["opening"]["marks"].get("T8", {}).get("detail", {}).get("activeDecode") is False
                 if sc == "S1":
                     round_doc["valid"] = round_doc["valid"] and "T8" in res["reenter"]["marks"] and "T9" in res["reenter"]["marks"] and res["reenter"]["reenterValidation"]["valid"]
                 if sc in ("S2", "S3"):
                     imp = round_doc.get("gestures", {})
                     round_doc["segmentsStarted"] = [s["label"] for s in imp.get("segments", [])]
             round_doc["pageErrors"] = errs[:20]
-            try: page.close(); ctx.close()
-            except Exception: pass
-            try: br.close()
-            except Exception: pass
+            guard.check_during_round()
     except BaseException as ex:
-        round_doc["errors"].append(str(ex)[:600]); round_doc["traceback"] = traceback.format_exc()[-3500:]; log("[ERROR]", sc, round_i, traceback.format_exc()[-1500:])
+        guard.end_attempt(error=str(ex)[:300]); round_doc["errors"].append(str(ex)[:600]); round_doc["traceback"] = traceback.format_exc()[-3500:]
+        if isinstance(ex, rg.ResourceLimitAbort):
+            round_doc["resourceAbort"] = str(ex); round_doc["sampleClassification"] = rg.INVALID; round_doc["valid"] = False
+            if mon is not None and guard.aborted:
+                try: mon.request_stop_after_sample("resource_guard_abort")
+                except Exception: pass
+        log("[ERROR]", sc, round_i, traceback.format_exc()[-1500:])
     finally:
         try:
-            if mon:
+            if mon is not None:
                 mon.request_stop("round_complete"); mon.join(timeout=8); ms = mon.summary
                 if ms:
                     round_doc["monitorSummary"] = {k: ms.get(k) for k in ("sample_count", "duration_s", "interval_s", "status", "exceedances", "hard_exceedance_count", "heuristic_exceedance_count")}
                     round_doc["monitorSummaryFull"] = ms
         except Exception: log("monitor stop err", traceback.format_exc()[-300:])
-        try: env.stop()
+        try: round_doc["ownedShutdown"] = guard.shutdown_owned_processes()
+        except Exception: log("guard shutdown err", traceback.format_exc()[-300:])
+        try:
+            if env is not None: env.stop()
         except Exception: pass
+        guard.end_attempt(error=None if not round_doc.get("errors") else round_doc["errors"][0][:240])
+        record_guard_result(round_doc, guard, out, "%s-r%d" % (sc, round_i))
+        guard.finish()
     round_doc["endedAt"] = h.now_iso(); round_doc["elapsedWallMs"] = round((time.time() - t_round0) * 1000, 1)
-    h.write_json(out / "round.json", round_doc)
+    final_path = Path(round_doc.get("invalidArchive", out))
+    h.write_json(final_path / "round.json", round_doc)
+    h.write_json(final_path / "resource-guard.json", guard.report())
     return round_doc
+
+
+def run_with_limited_recovery(guard, attempt_fn, result_dir, label):
+    """Stop -> admit after sustained recovery -> at most one retry for a resource-aborted sample.
+
+    attempt_fn must execute one complete owned attempt with this guard and finish its
+    resource cleanup before returning. Waiting for recovery is outside the timed sample.
+    Failed/invalid attempt remains archived; recovery failure is UNVERIFIED, never normal.
+    """
+    doc = attempt_fn(guard)
+    retries = 0; recovery = None
+    if doc.get("sampleClassification") == rg.INVALID and doc.get("resourceAbort") and guard.outcome == rg.INVALID:
+        recovery = guard.wait_until_recovered()
+        # Recovery is lease-protected and capped (max_recovery_wait_s); never loop on failure.
+        if recovery.get("recovery", {}).get("allowed") and recovery.get("phase") == "recovered":
+            retries = 1
+            retry_out = Path(result_dir) / "invalid-resource-limit" / label
+            retry_out.mkdir(parents=True, exist_ok=True)
+            h.write_json(retry_out / "before-retry-recovery.json", recovery)
+            doc = attempt_fn(guard)
+        else:
+            doc["resourceRecovery"] = recovery
+    if retries:
+        doc["resourceRetriedOnce"] = True
+    return doc
 
 
 def main():
@@ -372,10 +532,11 @@ def main():
     ap.add_argument("--run-dir", default=os.environ.get("A3_RUN", C.RUN_DEFAULT))
     ap.add_argument("--result-dir", default=os.environ.get("A3_RESULT", C.RESULT_DEFAULT))
     a = ap.parse_args()
+    guard = rg.ResourceGuard()
     if a.scenario == "S4" and a.round == 1:
-        doc = run_s4_group(a, a.run_dir, a.result_dir)
+        doc = run_with_limited_recovery(guard, lambda g: run_s4_group(a, a.run_dir, a.result_dir, guard=g), a.result_dir, "S4-group1")
     else:
-        doc = run_round(a.scenario, a.round, a, a.run_dir, a.result_dir)
+        doc = run_with_limited_recovery(guard, lambda g: run_round(a.scenario, a.round, a, a.run_dir, a.result_dir, guard=g), a.result_dir, "%s-r%d" % (a.scenario, a.round))
     log("[done]", a.scenario, a.round, "valid", doc.get("valid"), "reasons", doc.get("invalidReasons"), "errors", doc.get("errors"), "elapsedMs", doc.get("elapsedWallMs"))
     return 0
 

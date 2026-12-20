@@ -1,0 +1,24 @@
+{
+  "schema": "qio-a3-resource-monitor/v1/abort",
+  "generated_at": 1797796502.1611562,
+  "seq": 53,
+  "elapsed_s": 21.938,
+  "recommend_halt": true,
+  "exceedances": [
+    {
+      "type": "exceedance",
+      "schema": "qio-a3-resource-monitor/v1",
+      "code": "monitor_sampling_late_or_contention",
+      "severity": "heuristic",
+      "seq": 53,
+      "elapsed_s": 21.938,
+      "ts": 1797796502.161,
+      "value": 0.738,
+      "threshold": 0.6,
+      "unit": "seconds",
+      "message": "采样线程连续 3 次晚于计划；可能是资源争用，也可能是监控进程自身被调度饥饿/主机睡眠",
+      "recommend_halt": true
+    }
+  ],
+  "note": "仅建议 Lead 中止并复核；采样器不会结束任何被测进程。"
+}

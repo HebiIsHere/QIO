@@ -1,0 +1,2077 @@
+{
+  "schema": "qio-phase4a3-closeout-r4-recompute/v1",
+  "baselineCloseout": "f339ef2cd65b7fab2904625aebd59e83a0b62ffc",
+  "productionBaseline": "5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f",
+  "method": "all statistics and validity checks below from closeout raw opening.json and round.json only. No new launches; do not fill missing cells.",
+  "roundFileInventory": [
+    {
+      "artifactsDir": "S1/r3",
+      "purpose": "earliest-select",
+      "scenario": "S1",
+      "round": 3,
+      "valid": true,
+      "sampleClassification": "VALID_RESOURCE_GUARD_OK",
+      "errors": [],
+      "rawPresent": true,
+      "started": false,
+      "rawFileSha256": "87f61e0c7368e959be2fc84dcb08b3d2cdc8198b2df77dd85ba295efadc621a1",
+      "rawRecordedExportSha256": "ce9789f9ad0c3a931d01479efc3653516af446b93ed8efcb5c98a2b49b637d8a",
+      "resourceOutcome": "VALID_RESOURCE_GUARD_OK",
+      "abortReasons": [],
+      "samplesSeen": 37,
+      "category": "valid-real-input"
+    },
+    {
+      "artifactsDir": "invalid-tooling-attempts/r1-observer-schema",
+      "purpose": "normal-passive",
+      "scenario": "S1",
+      "round": 1,
+      "valid": false,
+      "sampleClassification": "INVALID_OTHER_ERROR",
+      "errors": [
+        "Page.evaluate: TypeError: Cannot read properties of undefined (reading 'slice')\n    at eval (eval at evaluate (:302:30), <anonymous>:1:79)\n    at UtilityScript.evaluate (<anonymous>:309:18)\n    at UtilityScript.<anonymous> (<anonymous>:1:44)"
+      ],
+      "rawPresent": false,
+      "started": true,
+      "resourceOutcome": "INVALID_OTHER_ERROR",
+      "abortReasons": [],
+      "samplesSeen": 10,
+      "category": "measurement-driver-error-not-resource-invalid"
+    },
+    {
+      "artifactsDir": "invalid-tooling-attempts/r1-passive-post-measure-driver-error",
+      "purpose": "normal-passive",
+      "scenario": "S1",
+      "round": 1,
+      "valid": false,
+      "sampleClassification": "INVALID_OTHER_ERROR",
+      "errors": [
+        "cannot access local variable 't8' where it is not associated with a value"
+      ],
+      "rawPresent": true,
+      "started": true,
+      "rawFileSha256": "fbbd2c467597ea170501176086c42b99abc8f54dbc04a7772e5586b97c489cc0",
+      "rawRecordedExportSha256": "b8450fbc0389dd3fac39eebd224722a244175ae4c557e6b232b3b047a4e5f30f",
+      "resourceOutcome": "INVALID_OTHER_ERROR",
+      "abortReasons": [],
+      "samplesSeen": 11,
+      "category": "measurement-driver-error-not-resource-invalid"
+    },
+    {
+      "artifactsDir": "invalid-tooling-attempts/r2-lean-pan-no-verified-point",
+      "purpose": "earliest-pan",
+      "scenario": "S1",
+      "round": 2,
+      "valid": false,
+      "sampleClassification": "INVALID_OTHER_ERROR",
+      "errors": [
+        "no verified blank point for real pan"
+      ],
+      "rawPresent": false,
+      "started": false,
+      "resourceOutcome": "INVALID_OTHER_ERROR",
+      "abortReasons": [],
+      "samplesSeen": 18,
+      "category": "measurement-driver-error-not-resource-invalid"
+    },
+    {
+      "artifactsDir": "invalid-tooling-attempts/r3-lean-page-phase-getter",
+      "purpose": "earliest-select",
+      "scenario": "S1",
+      "round": 3,
+      "valid": false,
+      "sampleClassification": "INVALID_OTHER_ERROR",
+      "errors": [
+        "'Page' object has no attribute 'phase'"
+      ],
+      "rawPresent": false,
+      "started": false,
+      "resourceOutcome": "INVALID_OTHER_ERROR",
+      "abortReasons": [],
+      "samplesSeen": 11,
+      "category": "measurement-driver-error-not-resource-invalid"
+    },
+    {
+      "artifactsDir": "invalid-tooling-attempts/r3-select-diagnostic-tool-error",
+      "purpose": "earliest-select",
+      "scenario": "S1",
+      "round": 3,
+      "valid": true,
+      "sampleClassification": "INVALID_OTHER_ERROR",
+      "errors": [
+        "'autoMarks'"
+      ],
+      "rawPresent": true,
+      "started": false,
+      "rawFileSha256": "22a0b9a39de46aaa180773c32e70d799a34fe42a0f7da6197890843b816da161",
+      "rawRecordedExportSha256": "a3bf6993831819ec2c3ccc57914f61d50b094a853d404e3005e95fb4c3a4c3ea",
+      "resourceOutcome": "INVALID_OTHER_ERROR",
+      "abortReasons": [],
+      "samplesSeen": 17,
+      "category": "measurement-driver-error-not-resource-invalid"
+    },
+    {
+      "artifactsDir": "invalid-tooling-attempts/r3-select-path-selector",
+      "purpose": "earliest-select",
+      "scenario": "S1",
+      "round": 3,
+      "valid": false,
+      "sampleClassification": "INVALID_OTHER_ERROR",
+      "errors": [
+        "Page.evaluate: SyntaxError: Failed to execute 'matches' on 'Element': '[object HTMLElement]' is not a valid selector.\n    at Object.pathOf (eval at evaluate (:302:30), <anonymous>:24:36)\n    at eval (eval at evaluate (:302:30), <anonymous>:18:891)\n    at eval (eval at evaluate (:302:30), <anonymous>:21:3)\n    at UtilityScript.evaluate (<anonymous>:309:18)\n    at UtilityScript.<anonymous> (<anonymous>:1:44)"
+      ],
+      "rawPresent": false,
+      "started": false,
+      "resourceOutcome": "INVALID_OTHER_ERROR",
+      "abortReasons": [],
+      "samplesSeen": 8,
+      "category": "measurement-driver-error-not-resource-invalid"
+    },
+    {
+      "artifactsDir": "invalid-resource-limit/S1/r2-S1-r2",
+      "purpose": "earliest-pan",
+      "scenario": "S1",
+      "round": 2,
+      "valid": false,
+      "sampleClassification": "INVALID_RESOURCE_LIMIT",
+      "errors": [
+        "INVALID_RESOURCE_LIMIT: severe_sampling_contention_sustained"
+      ],
+      "rawPresent": false,
+      "started": true,
+      "resourceOutcome": "INVALID_RESOURCE_LIMIT",
+      "abortReasons": [
+        {
+          "code": "severe_sampling_contention_sustained",
+          "severity": "round-abort",
+          "recommend_halt": true,
+          "seq": 31,
+          "elapsedS": 13.437,
+          "observed": 1037.0,
+          "threshold": 600.0,
+          "unit": "ms_late",
+          "message": "monitor sampling late for consecutive samples; only repeated lateness is a stop condition",
+          "streak": 6,
+          "requiredSamples": 6
+        }
+      ],
+      "samplesSeen": 31,
+      "category": "invalid-resource-limit"
+    },
+    {
+      "artifactsDir": "invalid-resource-limit/S1/r2-S1-r2-8a3425",
+      "purpose": "earliest-pan",
+      "scenario": "S1",
+      "round": 2,
+      "valid": false,
+      "sampleClassification": "INVALID_RESOURCE_LIMIT",
+      "errors": [
+        "INVALID_RESOURCE_LIMIT: severe_sampling_contention_sustained"
+      ],
+      "rawPresent": false,
+      "started": true,
+      "resourceOutcome": "INVALID_RESOURCE_LIMIT",
+      "abortReasons": [
+        {
+          "code": "severe_sampling_contention_sustained",
+          "severity": "round-abort",
+          "recommend_halt": true,
+          "seq": 54,
+          "elapsedS": 22.563,
+          "observed": 963.0,
+          "threshold": 600.0,
+          "unit": "ms_late",
+          "message": "monitor sampling late for consecutive samples; only repeated lateness is a stop condition",
+          "streak": 6,
+          "requiredSamples": 6
+        }
+      ],
+      "samplesSeen": 54,
+      "category": "invalid-resource-limit"
+    },
+    {
+      "artifactsDir": "invalid-resource-limit/S1/r3-S1-r3",
+      "purpose": "earliest-select",
+      "scenario": "S1",
+      "round": 3,
+      "valid": false,
+      "sampleClassification": "INVALID_RESOURCE_LIMIT",
+      "errors": [
+        "INVALID_RESOURCE_LIMIT: severe_sampling_contention_sustained"
+      ],
+      "rawPresent": false,
+      "started": true,
+      "resourceOutcome": "INVALID_RESOURCE_LIMIT",
+      "abortReasons": [
+        {
+          "code": "severe_sampling_contention_sustained",
+          "severity": "round-abort",
+          "recommend_halt": true,
+          "seq": 25,
+          "elapsedS": 11.047,
+          "observed": 1047.0,
+          "threshold": 600.0,
+          "unit": "ms_late",
+          "message": "monitor sampling late for consecutive samples; only repeated lateness is a stop condition",
+          "streak": 6,
+          "requiredSamples": 6
+        }
+      ],
+      "samplesSeen": 25,
+      "category": "invalid-resource-limit"
+    },
+    {
+      "artifactsDir": "invalid-resource-limit/S1/r3-S1-r3-1d7487",
+      "purpose": "earliest-select",
+      "scenario": "S1",
+      "round": 3,
+      "valid": false,
+      "sampleClassification": "INVALID_RESOURCE_LIMIT",
+      "errors": [
+        "INVALID_RESOURCE_LIMIT: severe_sampling_contention_sustained"
+      ],
+      "rawPresent": false,
+      "started": true,
+      "resourceOutcome": "INVALID_RESOURCE_LIMIT",
+      "abortReasons": [
+        {
+          "code": "severe_sampling_contention_sustained",
+          "severity": "round-abort",
+          "recommend_halt": true,
+          "seq": 56,
+          "elapsedS": 23.344,
+          "observed": 944.0,
+          "threshold": 600.0,
+          "unit": "ms_late",
+          "message": "monitor sampling late for consecutive samples; only repeated lateness is a stop condition",
+          "streak": 6,
+          "requiredSamples": 6
+        }
+      ],
+      "samplesSeen": 56,
+      "category": "invalid-resource-limit"
+    }
+  ],
+  "historicalContext": {
+    "requestRecomputeFile": "data/closeout/r1-opening-recompute.json",
+    "requestRecomputeScript": "scripts/closeout_r1_recompute.py",
+    "correctedMedians": {
+      "S0": {
+        "oldReportedT2ToT3Ms": 57.15,
+        "requestDurationMs": 7.05,
+        "correctedT2Ms": 432.95,
+        "correctedT3Ms": 440.0,
+        "t4Ms": 490.15,
+        "t5Ms": null,
+        "postResponseWaitToT4Ms": 50.15,
+        "postResponseWaitToT5Ms": null,
+        "tDiscoveryLagAfterT3Ms": 50.15,
+        "oldT2DiscoveryLagMs": 0.05
+      },
+      "S1": {
+        "oldReportedT2ToT3Ms": 243.1,
+        "requestDurationMs": 7.7,
+        "correctedT2Ms": 468.3,
+        "correctedT3Ms": 476.6,
+        "t4Ms": 711.5,
+        "t5Ms": 712.9,
+        "postResponseWaitToT4Ms": 234.9,
+        "postResponseWaitToT5Ms": 236.3,
+        "tDiscoveryLagAfterT3Ms": 234.9,
+        "oldT2DiscoveryLagMs": 0.1
+      },
+      "S2": {
+        "oldReportedT2ToT3Ms": 255.1,
+        "requestDurationMs": 12.2,
+        "correctedT2Ms": 487.0,
+        "correctedT3Ms": 499.1,
+        "t4Ms": 719.0,
+        "t5Ms": 719.9,
+        "postResponseWaitToT4Ms": 242.9,
+        "postResponseWaitToT5Ms": 245.0,
+        "tDiscoveryLagAfterT3Ms": 242.9,
+        "oldT2DiscoveryLagMs": 0.0
+      },
+      "S3": {
+        "oldReportedT2ToT3Ms": 167.15,
+        "requestDurationMs": 17.25,
+        "correctedT2Ms": 493.2,
+        "correctedT3Ms": 510.45,
+        "t4Ms": 660.45,
+        "t5Ms": 661.2,
+        "postResponseWaitToT4Ms": 150.0,
+        "postResponseWaitToT5Ms": 150.75,
+        "tDiscoveryLagAfterT3Ms": 149.9,
+        "oldT2DiscoveryLagMs": 0.0
+      }
+    },
+    "preTargetDefaultPrefix": {
+      "method": "raw requests only; default chain = six default-board GET kinds from default state issue through executions done, sequential original timeline; not a savings estimate; T1ToT2 includes scheduling, topic-board resolve and board-list",
+      "scenarios": {
+        "S0": {
+          "rounds": [
+            {
+              "round": 1,
+              "rawSha256": "fccf757da645c32cfcb1bf0515f16c19e77e61b3e04e9760dc3a15256ab00874",
+              "T1RelativeT0Ms": 319.9,
+              "T2RelativeT0Ms": 472.9,
+              "T1ToT2SpanMs": 153.0,
+              "T1ToDefaultStateIssueMs": 63.7,
+              "defaultStateRequestDurationMs": 19.5,
+              "defaultChainDurationMs": 69.6,
+              "defaultChainIssueToDone": [
+                {
+                  "kind": "board-state",
+                  "path": "/api/interactive/boards/board_default/state",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 383.6,
+                  "tDoneRelativeT0Ms": 403.1,
+                  "durationMs": 19.5
+                },
+                {
+                  "kind": "visible-range",
+                  "path": "/api/interactive/boards/board_default/visible-range",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 407.8,
+                  "tDoneRelativeT0Ms": 415.2,
+                  "durationMs": 7.4
+                },
+                {
+                  "kind": "intents",
+                  "path": "/api/interactive/boards/board_default/intents",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 415.8,
+                  "tDoneRelativeT0Ms": 424.1,
+                  "durationMs": 8.3
+                },
+                {
+                  "kind": "intent-views",
+                  "path": "/api/interactive/boards/board_default/intent-views",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 426.0,
+                  "tDoneRelativeT0Ms": 432.6,
+                  "durationMs": 6.6
+                },
+                {
+                  "kind": "understanding",
+                  "path": "/api/interactive/boards/board_default/understanding",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 435.0,
+                  "tDoneRelativeT0Ms": 446.5,
+                  "durationMs": 11.5
+                },
+                {
+                  "kind": "executions",
+                  "path": "/api/interactive/boards/board_default/executions",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 447.0,
+                  "tDoneRelativeT0Ms": 453.2,
+                  "durationMs": 6.2
+                }
+              ],
+              "afterDefaultChainUntilT2IssueMs": 19.7,
+              "topicBoardResolveMs": 8.1,
+              "boardListMs": 5.0,
+              "topicBoardResolveStartsAfterT1Ms": 134.9,
+              "T2StartsAfterTopicBoardResolvedMs": 10.0
+            },
+            {
+              "round": 2,
+              "rawSha256": "420222c49a04c246848765c4ec9efe49dca90309e07ff763a4dcbd6e7fbdd48f",
+              "T1RelativeT0Ms": 247.0,
+              "T2RelativeT0Ms": 393.0,
+              "T1ToT2SpanMs": 146.0,
+              "T1ToDefaultStateIssueMs": 56.6,
+              "defaultStateRequestDurationMs": 21.1,
+              "defaultChainDurationMs": 69.8,
+              "defaultChainIssueToDone": [
+                {
+                  "kind": "board-state",
+                  "path": "/api/interactive/boards/board_default/state",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 303.6,
+                  "tDoneRelativeT0Ms": 324.7,
+                  "durationMs": 21.1
+                },
+                {
+                  "kind": "visible-range",
+                  "path": "/api/interactive/boards/board_default/visible-range",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 329.6,
+                  "tDoneRelativeT0Ms": 337.3,
+                  "durationMs": 7.7
+                },
+                {
+                  "kind": "intents",
+                  "path": "/api/interactive/boards/board_default/intents",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 337.8,
+                  "tDoneRelativeT0Ms": 345.1,
+                  "durationMs": 7.3
+                },
+                {
+                  "kind": "intent-views",
+                  "path": "/api/interactive/boards/board_default/intent-views",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 347.1,
+                  "tDoneRelativeT0Ms": 354.4,
+                  "durationMs": 7.3
+                },
+                {
+                  "kind": "understanding",
+                  "path": "/api/interactive/boards/board_default/understanding",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 356.4,
+                  "tDoneRelativeT0Ms": 367.7,
+                  "durationMs": 11.3
+                },
+                {
+                  "kind": "executions",
+                  "path": "/api/interactive/boards/board_default/executions",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 368.1,
+                  "tDoneRelativeT0Ms": 373.4,
+                  "durationMs": 5.3
+                }
+              ],
+              "afterDefaultChainUntilT2IssueMs": 19.6,
+              "topicBoardResolveMs": 7.3,
+              "boardListMs": 6.0,
+              "topicBoardResolveStartsAfterT1Ms": 127.8,
+              "T2StartsAfterTopicBoardResolvedMs": 10.9
+            }
+          ],
+          "medians": {
+            "T1RelativeT0Ms": {
+              "n": 2,
+              "values": [
+                319.9,
+                247.0
+              ],
+              "median": 283.45,
+              "min": 247.0,
+              "max": 319.9
+            },
+            "T2RelativeT0Ms": {
+              "n": 2,
+              "values": [
+                472.9,
+                393.0
+              ],
+              "median": 432.95,
+              "min": 393.0,
+              "max": 472.9
+            },
+            "T1ToT2SpanMs": {
+              "n": 2,
+              "values": [
+                153.0,
+                146.0
+              ],
+              "median": 149.5,
+              "min": 146.0,
+              "max": 153.0
+            },
+            "T1ToDefaultStateIssueMs": {
+              "n": 2,
+              "values": [
+                63.7,
+                56.6
+              ],
+              "median": 60.15,
+              "min": 56.6,
+              "max": 63.7
+            },
+            "defaultStateRequestDurationMs": {
+              "n": 2,
+              "values": [
+                19.5,
+                21.1
+              ],
+              "median": 20.3,
+              "min": 19.5,
+              "max": 21.1
+            },
+            "defaultChainDurationMs": {
+              "n": 2,
+              "values": [
+                69.6,
+                69.8
+              ],
+              "median": 69.7,
+              "min": 69.6,
+              "max": 69.8
+            },
+            "afterDefaultChainUntilT2IssueMs": {
+              "n": 2,
+              "values": [
+                19.7,
+                19.6
+              ],
+              "median": 19.65,
+              "min": 19.6,
+              "max": 19.7
+            }
+          }
+        },
+        "S1": {
+          "rounds": [
+            {
+              "round": 1,
+              "rawSha256": "e08a8bccd18b6fbfc3d509173e5edca815d00c433c33fb9ca60c04a6de1e44af",
+              "T1RelativeT0Ms": 271.3,
+              "T2RelativeT0Ms": 431.1,
+              "T1ToT2SpanMs": 159.8,
+              "T1ToDefaultStateIssueMs": 69.7,
+              "defaultStateRequestDurationMs": 20.9,
+              "defaultChainDurationMs": 71.0,
+              "defaultChainIssueToDone": [
+                {
+                  "kind": "board-state",
+                  "path": "/api/interactive/boards/board_default/state",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 341.0,
+                  "tDoneRelativeT0Ms": 361.9,
+                  "durationMs": 20.9
+                },
+                {
+                  "kind": "visible-range",
+                  "path": "/api/interactive/boards/board_default/visible-range",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 366.6,
+                  "tDoneRelativeT0Ms": 374.2,
+                  "durationMs": 7.6
+                },
+                {
+                  "kind": "intents",
+                  "path": "/api/interactive/boards/board_default/intents",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 374.9,
+                  "tDoneRelativeT0Ms": 383.2,
+                  "durationMs": 8.3
+                },
+                {
+                  "kind": "intent-views",
+                  "path": "/api/interactive/boards/board_default/intent-views",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 385.3,
+                  "tDoneRelativeT0Ms": 392.5,
+                  "durationMs": 7.2
+                },
+                {
+                  "kind": "understanding",
+                  "path": "/api/interactive/boards/board_default/understanding",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 394.3,
+                  "tDoneRelativeT0Ms": 405.2,
+                  "durationMs": 10.9
+                },
+                {
+                  "kind": "executions",
+                  "path": "/api/interactive/boards/board_default/executions",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 405.7,
+                  "tDoneRelativeT0Ms": 412.0,
+                  "durationMs": 6.3
+                }
+              ],
+              "afterDefaultChainUntilT2IssueMs": 19.1,
+              "topicBoardResolveMs": 5.8,
+              "boardListMs": 6.2,
+              "topicBoardResolveStartsAfterT1Ms": 142.6,
+              "T2StartsAfterTopicBoardResolvedMs": 11.4
+            },
+            {
+              "round": 2,
+              "rawSha256": "bd02acad01995437228346c7f3a124d6e3aa52ae837e07dd49e0737a5310af58",
+              "T1RelativeT0Ms": 315.2,
+              "T2RelativeT0Ms": 468.3,
+              "T1ToT2SpanMs": 153.1,
+              "T1ToDefaultStateIssueMs": 66.9,
+              "defaultStateRequestDurationMs": 20.4,
+              "defaultChainDurationMs": 68.0,
+              "defaultChainIssueToDone": [
+                {
+                  "kind": "board-state",
+                  "path": "/api/interactive/boards/board_default/state",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 382.1,
+                  "tDoneRelativeT0Ms": 402.5,
+                  "durationMs": 20.4
+                },
+                {
+                  "kind": "visible-range",
+                  "path": "/api/interactive/boards/board_default/visible-range",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 407.3,
+                  "tDoneRelativeT0Ms": 414.2,
+                  "durationMs": 6.9
+                },
+                {
+                  "kind": "intents",
+                  "path": "/api/interactive/boards/board_default/intents",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 414.7,
+                  "tDoneRelativeT0Ms": 422.9,
+                  "durationMs": 8.2
+                },
+                {
+                  "kind": "intent-views",
+                  "path": "/api/interactive/boards/board_default/intent-views",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 424.6,
+                  "tDoneRelativeT0Ms": 431.3,
+                  "durationMs": 6.7
+                },
+                {
+                  "kind": "understanding",
+                  "path": "/api/interactive/boards/board_default/understanding",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 432.9,
+                  "tDoneRelativeT0Ms": 443.4,
+                  "durationMs": 10.5
+                },
+                {
+                  "kind": "executions",
+                  "path": "/api/interactive/boards/board_default/executions",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 443.8,
+                  "tDoneRelativeT0Ms": 450.1,
+                  "durationMs": 6.3
+                }
+              ],
+              "afterDefaultChainUntilT2IssueMs": 18.2,
+              "topicBoardResolveMs": 6.4,
+              "boardListMs": 5.6,
+              "topicBoardResolveStartsAfterT1Ms": 136.0,
+              "T2StartsAfterTopicBoardResolvedMs": 10.7
+            },
+            {
+              "round": 3,
+              "rawSha256": "dfd99bc49bec4745f78d9912e7ec30676d4e77fd55b5c7fbb8747dcb0d6ebb77",
+              "T1RelativeT0Ms": 403.0,
+              "T2RelativeT0Ms": 564.5,
+              "T1ToT2SpanMs": 161.5,
+              "T1ToDefaultStateIssueMs": 65.9,
+              "defaultStateRequestDurationMs": 27.0,
+              "defaultChainDurationMs": 77.4,
+              "defaultChainIssueToDone": [
+                {
+                  "kind": "board-state",
+                  "path": "/api/interactive/boards/board_default/state",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 468.9,
+                  "tDoneRelativeT0Ms": 495.9,
+                  "durationMs": 27.0
+                },
+                {
+                  "kind": "visible-range",
+                  "path": "/api/interactive/boards/board_default/visible-range",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 500.8,
+                  "tDoneRelativeT0Ms": 508.4,
+                  "durationMs": 7.6
+                },
+                {
+                  "kind": "intents",
+                  "path": "/api/interactive/boards/board_default/intents",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 508.7,
+                  "tDoneRelativeT0Ms": 517.3,
+                  "durationMs": 8.6
+                },
+                {
+                  "kind": "intent-views",
+                  "path": "/api/interactive/boards/board_default/intent-views",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 519.3,
+                  "tDoneRelativeT0Ms": 525.7,
+                  "durationMs": 6.4
+                },
+                {
+                  "kind": "understanding",
+                  "path": "/api/interactive/boards/board_default/understanding",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 527.8,
+                  "tDoneRelativeT0Ms": 538.8,
+                  "durationMs": 11.0
+                },
+                {
+                  "kind": "executions",
+                  "path": "/api/interactive/boards/board_default/executions",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 539.3,
+                  "tDoneRelativeT0Ms": 546.3,
+                  "durationMs": 7.0
+                }
+              ],
+              "afterDefaultChainUntilT2IssueMs": 18.2,
+              "topicBoardResolveMs": 6.1,
+              "boardListMs": 6.1,
+              "topicBoardResolveStartsAfterT1Ms": 144.5,
+              "T2StartsAfterTopicBoardResolvedMs": 10.9
+            }
+          ],
+          "medians": {
+            "T1RelativeT0Ms": {
+              "n": 3,
+              "values": [
+                271.3,
+                315.2,
+                403.0
+              ],
+              "median": 315.2,
+              "min": 271.3,
+              "max": 403.0
+            },
+            "T2RelativeT0Ms": {
+              "n": 3,
+              "values": [
+                431.1,
+                468.3,
+                564.5
+              ],
+              "median": 468.3,
+              "min": 431.1,
+              "max": 564.5
+            },
+            "T1ToT2SpanMs": {
+              "n": 3,
+              "values": [
+                159.8,
+                153.1,
+                161.5
+              ],
+              "median": 159.8,
+              "min": 153.1,
+              "max": 161.5
+            },
+            "T1ToDefaultStateIssueMs": {
+              "n": 3,
+              "values": [
+                69.7,
+                66.9,
+                65.9
+              ],
+              "median": 66.9,
+              "min": 65.9,
+              "max": 69.7
+            },
+            "defaultStateRequestDurationMs": {
+              "n": 3,
+              "values": [
+                20.9,
+                20.4,
+                27.0
+              ],
+              "median": 20.9,
+              "min": 20.4,
+              "max": 27.0
+            },
+            "defaultChainDurationMs": {
+              "n": 3,
+              "values": [
+                71.0,
+                68.0,
+                77.4
+              ],
+              "median": 71.0,
+              "min": 68.0,
+              "max": 77.4
+            },
+            "afterDefaultChainUntilT2IssueMs": {
+              "n": 3,
+              "values": [
+                19.1,
+                18.2,
+                18.2
+              ],
+              "median": 18.2,
+              "min": 18.2,
+              "max": 19.1
+            }
+          }
+        },
+        "S2": {
+          "rounds": [
+            {
+              "round": 1,
+              "rawSha256": "aa70ffd64489207ee2feefc8f33ad8acfaf34903e77640897c9d73e906daf590",
+              "T1RelativeT0Ms": 291.7,
+              "T2RelativeT0Ms": 461.7,
+              "T1ToT2SpanMs": 170.0,
+              "T1ToDefaultStateIssueMs": 65.2,
+              "defaultStateRequestDurationMs": 23.3,
+              "defaultChainDurationMs": 83.4,
+              "defaultChainIssueToDone": [
+                {
+                  "kind": "board-state",
+                  "path": "/api/interactive/boards/board_default/state",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 356.9,
+                  "tDoneRelativeT0Ms": 380.2,
+                  "durationMs": 23.3
+                },
+                {
+                  "kind": "visible-range",
+                  "path": "/api/interactive/boards/board_default/visible-range",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 386.0,
+                  "tDoneRelativeT0Ms": 393.0,
+                  "durationMs": 7.0
+                },
+                {
+                  "kind": "intents",
+                  "path": "/api/interactive/boards/board_default/intents",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 393.4,
+                  "tDoneRelativeT0Ms": 401.1,
+                  "durationMs": 7.7
+                },
+                {
+                  "kind": "intent-views",
+                  "path": "/api/interactive/boards/board_default/intent-views",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 409.0,
+                  "tDoneRelativeT0Ms": 416.0,
+                  "durationMs": 7.0
+                },
+                {
+                  "kind": "understanding",
+                  "path": "/api/interactive/boards/board_default/understanding",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 418.0,
+                  "tDoneRelativeT0Ms": 432.9,
+                  "durationMs": 14.9
+                },
+                {
+                  "kind": "executions",
+                  "path": "/api/interactive/boards/board_default/executions",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 433.7,
+                  "tDoneRelativeT0Ms": 440.3,
+                  "durationMs": 6.6
+                }
+              ],
+              "afterDefaultChainUntilT2IssueMs": 21.4,
+              "topicBoardResolveMs": 6.5,
+              "boardListMs": 7.1,
+              "topicBoardResolveStartsAfterT1Ms": 150.0,
+              "T2StartsAfterTopicBoardResolvedMs": 13.5
+            },
+            {
+              "round": 2,
+              "rawSha256": "11c7f8dba6b9c7536a6dbd237579e9478623ab059148ea866eb451227a457186",
+              "T1RelativeT0Ms": 414.1,
+              "T2RelativeT0Ms": 564.2,
+              "T1ToT2SpanMs": 150.1,
+              "T1ToDefaultStateIssueMs": 62.3,
+              "defaultStateRequestDurationMs": 21.2,
+              "defaultChainDurationMs": 70.1,
+              "defaultChainIssueToDone": [
+                {
+                  "kind": "board-state",
+                  "path": "/api/interactive/boards/board_default/state",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 476.4,
+                  "tDoneRelativeT0Ms": 497.6,
+                  "durationMs": 21.2
+                },
+                {
+                  "kind": "visible-range",
+                  "path": "/api/interactive/boards/board_default/visible-range",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 501.9,
+                  "tDoneRelativeT0Ms": 508.3,
+                  "durationMs": 6.4
+                },
+                {
+                  "kind": "intents",
+                  "path": "/api/interactive/boards/board_default/intents",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 508.7,
+                  "tDoneRelativeT0Ms": 515.9,
+                  "durationMs": 7.2
+                },
+                {
+                  "kind": "intent-views",
+                  "path": "/api/interactive/boards/board_default/intent-views",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 517.7,
+                  "tDoneRelativeT0Ms": 525.4,
+                  "durationMs": 7.7
+                },
+                {
+                  "kind": "understanding",
+                  "path": "/api/interactive/boards/board_default/understanding",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 527.9,
+                  "tDoneRelativeT0Ms": 540.4,
+                  "durationMs": 12.5
+                },
+                {
+                  "kind": "executions",
+                  "path": "/api/interactive/boards/board_default/executions",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 541.0,
+                  "tDoneRelativeT0Ms": 546.5,
+                  "durationMs": 5.5
+                }
+              ],
+              "afterDefaultChainUntilT2IssueMs": 17.7,
+              "topicBoardResolveMs": 6.1,
+              "boardListMs": 5.4,
+              "topicBoardResolveStartsAfterT1Ms": 133.6,
+              "T2StartsAfterTopicBoardResolvedMs": 10.4
+            },
+            {
+              "round": 3,
+              "rawSha256": "ba1f95553844cfff2bf69293810e74b9ae1a10d8430075cc92ec9b47c1388648",
+              "T1RelativeT0Ms": 337.3,
+              "T2RelativeT0Ms": 487.0,
+              "T1ToT2SpanMs": 149.7,
+              "T1ToDefaultStateIssueMs": 62.3,
+              "defaultStateRequestDurationMs": 19.3,
+              "defaultChainDurationMs": 67.5,
+              "defaultChainIssueToDone": [
+                {
+                  "kind": "board-state",
+                  "path": "/api/interactive/boards/board_default/state",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 399.6,
+                  "tDoneRelativeT0Ms": 418.9,
+                  "durationMs": 19.3
+                },
+                {
+                  "kind": "visible-range",
+                  "path": "/api/interactive/boards/board_default/visible-range",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 423.6,
+                  "tDoneRelativeT0Ms": 430.5,
+                  "durationMs": 6.9
+                },
+                {
+                  "kind": "intents",
+                  "path": "/api/interactive/boards/board_default/intents",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 430.9,
+                  "tDoneRelativeT0Ms": 437.7,
+                  "durationMs": 6.8
+                },
+                {
+                  "kind": "intent-views",
+                  "path": "/api/interactive/boards/board_default/intent-views",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 439.6,
+                  "tDoneRelativeT0Ms": 446.9,
+                  "durationMs": 7.3
+                },
+                {
+                  "kind": "understanding",
+                  "path": "/api/interactive/boards/board_default/understanding",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 448.8,
+                  "tDoneRelativeT0Ms": 459.1,
+                  "durationMs": 10.3
+                },
+                {
+                  "kind": "executions",
+                  "path": "/api/interactive/boards/board_default/executions",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 459.6,
+                  "tDoneRelativeT0Ms": 467.1,
+                  "durationMs": 7.5
+                }
+              ],
+              "afterDefaultChainUntilT2IssueMs": 19.9,
+              "topicBoardResolveMs": 7.3,
+              "boardListMs": 5.9,
+              "topicBoardResolveStartsAfterT1Ms": 131.2,
+              "T2StartsAfterTopicBoardResolvedMs": 11.2
+            }
+          ],
+          "medians": {
+            "T1RelativeT0Ms": {
+              "n": 3,
+              "values": [
+                291.7,
+                414.1,
+                337.3
+              ],
+              "median": 337.3,
+              "min": 291.7,
+              "max": 414.1
+            },
+            "T2RelativeT0Ms": {
+              "n": 3,
+              "values": [
+                461.7,
+                564.2,
+                487.0
+              ],
+              "median": 487.0,
+              "min": 461.7,
+              "max": 564.2
+            },
+            "T1ToT2SpanMs": {
+              "n": 3,
+              "values": [
+                170.0,
+                150.1,
+                149.7
+              ],
+              "median": 150.1,
+              "min": 149.7,
+              "max": 170.0
+            },
+            "T1ToDefaultStateIssueMs": {
+              "n": 3,
+              "values": [
+                65.2,
+                62.3,
+                62.3
+              ],
+              "median": 62.3,
+              "min": 62.3,
+              "max": 65.2
+            },
+            "defaultStateRequestDurationMs": {
+              "n": 3,
+              "values": [
+                23.3,
+                21.2,
+                19.3
+              ],
+              "median": 21.2,
+              "min": 19.3,
+              "max": 23.3
+            },
+            "defaultChainDurationMs": {
+              "n": 3,
+              "values": [
+                83.4,
+                70.1,
+                67.5
+              ],
+              "median": 70.1,
+              "min": 67.5,
+              "max": 83.4
+            },
+            "afterDefaultChainUntilT2IssueMs": {
+              "n": 3,
+              "values": [
+                21.4,
+                17.7,
+                19.9
+              ],
+              "median": 19.9,
+              "min": 17.7,
+              "max": 21.4
+            }
+          }
+        },
+        "S3": {
+          "rounds": [
+            {
+              "round": 1,
+              "rawSha256": "c457171461b9e66fd32776a9fd5c8fe6b656a405cd1bee297f5ddabd61a1cc35",
+              "T1RelativeT0Ms": 308.9,
+              "T2RelativeT0Ms": 484.6,
+              "T1ToT2SpanMs": 175.7,
+              "T1ToDefaultStateIssueMs": 72.2,
+              "defaultStateRequestDurationMs": 30.4,
+              "defaultChainDurationMs": 82.5,
+              "defaultChainIssueToDone": [
+                {
+                  "kind": "board-state",
+                  "path": "/api/interactive/boards/board_default/state",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 381.1,
+                  "tDoneRelativeT0Ms": 411.5,
+                  "durationMs": 30.4
+                },
+                {
+                  "kind": "visible-range",
+                  "path": "/api/interactive/boards/board_default/visible-range",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 415.9,
+                  "tDoneRelativeT0Ms": 423.5,
+                  "durationMs": 7.6
+                },
+                {
+                  "kind": "intents",
+                  "path": "/api/interactive/boards/board_default/intents",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 423.9,
+                  "tDoneRelativeT0Ms": 432.8,
+                  "durationMs": 8.9
+                },
+                {
+                  "kind": "intent-views",
+                  "path": "/api/interactive/boards/board_default/intent-views",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 435.8,
+                  "tDoneRelativeT0Ms": 442.8,
+                  "durationMs": 7.0
+                },
+                {
+                  "kind": "understanding",
+                  "path": "/api/interactive/boards/board_default/understanding",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 445.1,
+                  "tDoneRelativeT0Ms": 456.8,
+                  "durationMs": 11.7
+                },
+                {
+                  "kind": "executions",
+                  "path": "/api/interactive/boards/board_default/executions",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 457.1,
+                  "tDoneRelativeT0Ms": 463.6,
+                  "durationMs": 6.5
+                }
+              ],
+              "afterDefaultChainUntilT2IssueMs": 21.0,
+              "topicBoardResolveMs": 6.1,
+              "boardListMs": 8.1,
+              "topicBoardResolveStartsAfterT1Ms": 155.8,
+              "T2StartsAfterTopicBoardResolvedMs": 13.8
+            },
+            {
+              "round": 2,
+              "rawSha256": "6ae70b232d5d4e5fb70fdfbcecbdcbf0a73b9665da248510bed1325de8f0f03c",
+              "T1RelativeT0Ms": 353.9,
+              "T2RelativeT0Ms": 501.8,
+              "T1ToT2SpanMs": 147.9,
+              "T1ToDefaultStateIssueMs": 58.5,
+              "defaultStateRequestDurationMs": 20.7,
+              "defaultChainDurationMs": 68.9,
+              "defaultChainIssueToDone": [
+                {
+                  "kind": "board-state",
+                  "path": "/api/interactive/boards/board_default/state",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 412.4,
+                  "tDoneRelativeT0Ms": 433.1,
+                  "durationMs": 20.7
+                },
+                {
+                  "kind": "visible-range",
+                  "path": "/api/interactive/boards/board_default/visible-range",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 437.8,
+                  "tDoneRelativeT0Ms": 444.1,
+                  "durationMs": 6.3
+                },
+                {
+                  "kind": "intents",
+                  "path": "/api/interactive/boards/board_default/intents",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 444.5,
+                  "tDoneRelativeT0Ms": 451.6,
+                  "durationMs": 7.1
+                },
+                {
+                  "kind": "intent-views",
+                  "path": "/api/interactive/boards/board_default/intent-views",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 453.7,
+                  "tDoneRelativeT0Ms": 460.8,
+                  "durationMs": 7.1
+                },
+                {
+                  "kind": "understanding",
+                  "path": "/api/interactive/boards/board_default/understanding",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 462.6,
+                  "tDoneRelativeT0Ms": 472.9,
+                  "durationMs": 10.3
+                },
+                {
+                  "kind": "executions",
+                  "path": "/api/interactive/boards/board_default/executions",
+                  "method": "GET",
+                  "t0RelativeT0Ms": 473.3,
+                  "tDoneRelativeT0Ms": 481.3,
+                  "durationMs": 8.0
+                }
+              ],
+              "afterDefaultChainUntilT2IssueMs": 20.5,
+              "topicBoardResolveMs": 7.1,
+              "boardListMs": 6.4,
+              "topicBoardResolveStartsAfterT1Ms": 129.1,
+              "T2StartsAfterTopicBoardResolvedMs": 11.7
+            }
+          ],
+          "medians": {
+            "T1RelativeT0Ms": {
+              "n": 2,
+              "values": [
+                308.9,
+                353.9
+              ],
+              "median": 331.4,
+              "min": 308.9,
+              "max": 353.9
+            },
+            "T2RelativeT0Ms": {
+              "n": 2,
+              "values": [
+                484.6,
+                501.8
+              ],
+              "median": 493.2,
+              "min": 484.6,
+              "max": 501.8
+            },
+            "T1ToT2SpanMs": {
+              "n": 2,
+              "values": [
+                175.7,
+                147.9
+              ],
+              "median": 161.8,
+              "min": 147.9,
+              "max": 175.7
+            },
+            "T1ToDefaultStateIssueMs": {
+              "n": 2,
+              "values": [
+                72.2,
+                58.5
+              ],
+              "median": 65.35,
+              "min": 58.5,
+              "max": 72.2
+            },
+            "defaultStateRequestDurationMs": {
+              "n": 2,
+              "values": [
+                30.4,
+                20.7
+              ],
+              "median": 25.55,
+              "min": 20.7,
+              "max": 30.4
+            },
+            "defaultChainDurationMs": {
+              "n": 2,
+              "values": [
+                82.5,
+                68.9
+              ],
+              "median": 75.7,
+              "min": 68.9,
+              "max": 82.5
+            },
+            "afterDefaultChainUntilT2IssueMs": {
+              "n": 2,
+              "values": [
+                21.0,
+                20.5
+              ],
+              "median": 20.75,
+              "min": 20.5,
+              "max": 21.0
+            }
+          }
+        }
+      }
+    },
+    "WARN_historicalR4_probeDifferences": "Historical T7/T8 distinct active decode() resolved criterion; new R4 passive is complete+naturalWidth/height>0+positive rect/intersection/style. Do not mix or infer a speed-up from method difference."
+  },
+  "r4": [
+    {
+      "artifactsDir": "invalid-tooling-attempts/r1-passive-post-measure-driver-error",
+      "rawFileSha256": "fbbd2c467597ea170501176086c42b99abc8f54dbc04a7772e5586b97c489cc0",
+      "wrapperRoundFileSampleClassification": "INVALID_OTHER_ERROR",
+      "wrapperRoundFileValid": false,
+      "wrapperRoundErrors": [
+        "cannot access local variable 't8' where it is not associated with a value"
+      ],
+      "raw": {
+        "t0": 2238.5,
+        "marksMs": {
+          "T0": 0.0,
+          "T1": 148.7,
+          "T2": 315.5,
+          "T3": 325.0,
+          "T4": 607.5,
+          "T5": 608.8,
+          "T7": 609.2,
+          "T8": 851.9,
+          "T9": 1036.6
+        },
+        "rawClock": {
+          "T0": 2238.5,
+          "T1": 2387.2,
+          "T2": 2554,
+          "T3": 2563.5,
+          "T4": 2846,
+          "T5": 2847.3,
+          "T7": 2847.7,
+          "T8": 3090.4,
+          "T9": 3275.1
+        },
+        "targetRequest": {
+          "id": 11,
+          "kind": "board-state",
+          "method": "GET",
+          "boardId": "tb_e7987f484aa5eee2",
+          "t0": 2554,
+          "tResponse": 2562.5,
+          "tDone": 2563.5,
+          "status": 200,
+          "bytes": null,
+          "outcome": "done"
+        },
+        "requestDurationMs": 9.5,
+        "correctedT3Ms": 325.0,
+        "correctedT2Ms": 315.5,
+        "postResponseWaitToT4Ms": 282.5,
+        "t8MinusT4Ms": 244.4,
+        "sameRequestId_T2_T3_TargetRequest": true,
+        "sameTargetBoard_T2_T3_TargetRequest_Config": true,
+        "probeMeasurementMode": "formal-passive-load-and-visibility",
+        "probeDiagnosticEnabled": false,
+        "probeDiagnosticCalls": 0,
+        "T7ActiveDecode": false,
+        "T8ActiveDecode": false,
+        "T7Criteria": "formal passive: HTMLImageElement connected && complete && naturalWidth>0 && naturalHeight>0 && positive rendered rect/visibility/intersection; loaded-and-visible observation only, not final decode/raster/compositing proof; native-img full cards",
+        "T8Criteria": "formal passive: all target native-img cards loaded-and-visible for consecutive rAF samples; not final decode/raster/composite proof",
+        "T8StableFrames": 3,
+        "T8ReadyCount": 8,
+        "targetImageCount": 8,
+        "targets": [
+          "att_cad810aaf6b5",
+          "att_ff13436150a1",
+          "att_63e03e37f1d6",
+          "att_18fe7c6bf679",
+          "att_1bfc76e770fe",
+          "att_cfdbb07371f9",
+          "att_23142e104b9a",
+          "att_5c95994ec673"
+        ]
+      },
+      "evidenceClassification": "RAW_ONLY_OBSERVATION; wrapper round invalid due post-measure driver variable error; passive single-run raw fully readable; not counted as normal resource-guard-valid sample",
+      "rawChecks": {
+        "formalPassiveMode": true,
+        "diagnosticDisabled": true,
+        "probeActiveDecodeCallsZero": true,
+        "T2_T3MatchSameSuccessfulTargetRequest": true,
+        "request_duration_T2_detail_equals_T3_detail": false,
+        "T7Passive": true,
+        "T8Passive": true,
+        "stableThreeFrames": true,
+        "passiveToolCriterionOnly": true
+      },
+      "toolingError": [
+        "cannot access local variable 't8' where it is not associated with a value"
+      ],
+      "postFormalDiagnostic": null
+    },
+    {
+      "artifactsDir": "invalid-tooling-attempts/r3-select-diagnostic-tool-error",
+      "rawFileSha256": "22a0b9a39de46aaa180773c32e70d799a34fe42a0f7da6197890843b816da161",
+      "wrapperRoundFileSampleClassification": "INVALID_OTHER_ERROR",
+      "wrapperRoundFileValid": true,
+      "wrapperRoundErrors": [
+        "'autoMarks'"
+      ],
+      "raw": {
+        "t0": 2768.3,
+        "marksMs": {
+          "T0": 0.0,
+          "T1": 39.8,
+          "T2": 213.1,
+          "T3": 221.5,
+          "T4": 923.3,
+          "T5": 924.7,
+          "T7": 925.0,
+          "T8": 1058.5,
+          "T9": 1232.5
+        },
+        "rawClock": {
+          "T0": 2768.3,
+          "T1": 2808.1,
+          "T2": 2981.4,
+          "T3": 2989.8,
+          "T4": 3691.6,
+          "T5": 3693,
+          "T7": 3693.3,
+          "T8": 3826.8,
+          "T9": 4000.8
+        },
+        "targetRequest": {
+          "id": 11,
+          "kind": "board-state",
+          "method": "GET",
+          "boardId": "tb_342caf3f80fb0956",
+          "t0": 2981.4,
+          "tResponse": 2988.7,
+          "tDone": 2989.8,
+          "status": 200,
+          "bytes": null,
+          "outcome": "done"
+        },
+        "requestDurationMs": 8.4,
+        "correctedT3Ms": 221.5,
+        "correctedT2Ms": 213.1,
+        "postResponseWaitToT4Ms": 701.8,
+        "t8MinusT4Ms": 135.2,
+        "sameRequestId_T2_T3_TargetRequest": true,
+        "sameTargetBoard_T2_T3_TargetRequest_Config": true,
+        "probeMeasurementMode": "formal-passive-load-and-visibility",
+        "probeDiagnosticEnabled": false,
+        "probeDiagnosticCalls": 0,
+        "T7ActiveDecode": false,
+        "T8ActiveDecode": false,
+        "T7Criteria": "formal passive: HTMLImageElement connected && complete && naturalWidth>0 && naturalHeight>0 && positive rendered rect/visibility/intersection; loaded-and-visible observation only, not final decode/raster/compositing proof; native-img full cards",
+        "T8Criteria": "formal passive: all target native-img cards loaded-and-visible for consecutive rAF samples; not final decode/raster/composite proof",
+        "T8StableFrames": 3,
+        "T8ReadyCount": 8,
+        "targetImageCount": 8,
+        "targets": [
+          "att_66e2a0b2d8ca",
+          "att_5c528325e8e4",
+          "att_bd605d565432",
+          "att_7aec0b3f0e9e",
+          "att_cd7a43a49413",
+          "att_863c1db85193",
+          "att_993279dfe08c",
+          "att_cf2820640e03"
+        ]
+      },
+      "evidenceClassification": "INVALID_MEASUREMENT_ATTEMPT_NOT_NORMAL_PERFORMANCE_SAMPLE",
+      "note": "real single click succeeded after T8 relative=1443.700; round.json has legacy fields and no normalized rawCheck schema from final lean driver. Driver-side diagnostic branch closed with KeyError; preserved for audit only, NOT T6 evidence."
+    },
+    {
+      "artifactsDir": "S1/r3",
+      "rawFileSha256": "87f61e0c7368e959be2fc84dcb08b3d2cdc8198b2df77dd85ba295efadc621a1",
+      "wrapperRoundFileSampleClassification": "VALID_RESOURCE_GUARD_OK",
+      "wrapperRoundFileValid": true,
+      "wrapperRoundErrors": [],
+      "raw": {
+        "t0": 3004.8,
+        "marksMs": {
+          "T0": 0.0,
+          "T1": 175.0,
+          "T2": 341.2,
+          "T3": 350.8,
+          "T4": 669.1,
+          "T5": 670.3,
+          "T7": 670.6,
+          "T8": 826.0,
+          "T9": 1112.7
+        },
+        "rawClock": {
+          "T0": 3004.8,
+          "T1": 3179.8,
+          "T2": 3346,
+          "T3": 3355.6,
+          "T4": 3673.9,
+          "T5": 3675.1,
+          "T7": 3675.4,
+          "T8": 3830.8,
+          "T9": 4117.5
+        },
+        "targetRequest": {
+          "id": 11,
+          "kind": "board-state",
+          "method": "GET",
+          "boardId": "tb_522468e22751dc3f",
+          "t0": 3346,
+          "tResponse": 3354.6,
+          "tDone": 3355.6,
+          "status": 200,
+          "bytes": null,
+          "outcome": "done"
+        },
+        "requestDurationMs": 9.6,
+        "correctedT3Ms": 350.8,
+        "correctedT2Ms": 341.2,
+        "postResponseWaitToT4Ms": 318.3,
+        "t8MinusT4Ms": 156.9,
+        "sameRequestId_T2_T3_TargetRequest": true,
+        "sameTargetBoard_T2_T3_TargetRequest_Config": true,
+        "probeMeasurementMode": "formal-passive-load-and-visibility",
+        "probeDiagnosticEnabled": false,
+        "probeDiagnosticCalls": 0,
+        "T7ActiveDecode": false,
+        "T8ActiveDecode": false,
+        "T7Criteria": "formal passive: HTMLImageElement connected && complete && naturalWidth>0 && naturalHeight>0 && positive rendered rect/visibility/intersection; loaded-and-visible observation only, not final decode/raster/compositing proof; native-img full cards",
+        "T8Criteria": "formal passive: all target native-img cards loaded-and-visible for consecutive rAF samples; not final decode/raster/composite proof",
+        "T8StableFrames": 3,
+        "T8ReadyCount": 8,
+        "targetImageCount": 8,
+        "targets": [
+          "att_0a693020a50c",
+          "att_e0274b60baab",
+          "att_7a8e75e2c0eb",
+          "att_4c00d1710c99",
+          "att_036b8f05febb",
+          "att_82aa8b5341e4",
+          "att_17f732fde152",
+          "att_43ddf3af2df0"
+        ]
+      },
+      "evidenceClassification": "VALID_RESOURCE_GUARD_OK",
+      "t6RealInputWitness": {
+        "T6Input": 3638.2,
+        "T6Select": 3670.3,
+        "T6Pan": null,
+        "T6InputRelativeT0Ms": 633.4,
+        "T6SelectRelativeT0Ms": 665.5,
+        "T6SelectMinusT6InputMs": 32.1,
+        "T8MinusT6SelectMs": 160.5,
+        "T7MinusT6SelectMs": 5.1,
+        "realInputAPIs": [
+          "context.new_cdp_session(raw)",
+          "Input.dispatchMouseEvent"
+        ],
+        "inputType": "CDP Input.dispatchMouseEvent mousePressed/mouseReleased",
+        "point": [
+          254,
+          798
+        ],
+        "cardId": "s1-text-01",
+        "hitReadyObservedRelativeT0Ms": 458.9,
+        "inputArmedRelativeT0Ms": 587.8,
+        "selectionChanges": [
+          {
+            "t": 3670.3,
+            "before": [],
+            "after": [
+              "s1-text-01"
+            ],
+            "mutationCount": 18,
+            "firstCardId": "s1-text-01"
+          }
+        ],
+        "trustedPointerEvents": [
+          {
+            "t": 3638.2,
+            "type": "pointerdown",
+            "isTrusted": true,
+            "x": 254,
+            "y": 798,
+            "target": {
+              "tag": "p",
+              "id": "",
+              "cls": "blk blk-paragraph",
+              "dataIm": "card-block-paragraph",
+              "role": null,
+              "card": null
+            },
+            "armedAt": 3592.600000023842
+          },
+          {
+            "t": 3671.9,
+            "type": "mousedown",
+            "isTrusted": true,
+            "x": 254,
+            "y": 798,
+            "target": {
+              "tag": "p",
+              "id": "",
+              "cls": "blk blk-paragraph",
+              "dataIm": "card-block-paragraph",
+              "role": null,
+              "card": null
+            },
+            "armedAt": 3592.600000023842
+          },
+          {
+            "t": 3979.3,
+            "type": "pointerup",
+            "isTrusted": true,
+            "x": 254,
+            "y": 798,
+            "target": {
+              "tag": "p",
+              "id": "",
+              "cls": "blk blk-paragraph",
+              "dataIm": "card-block-paragraph",
+              "role": null,
+              "card": null
+            },
+            "armedAt": 3592.600000023842
+          },
+          {
+            "t": 3985.7,
+            "type": "mouseup",
+            "isTrusted": true,
+            "x": 254,
+            "y": 798,
+            "target": {
+              "tag": "p",
+              "id": "",
+              "cls": "blk blk-paragraph",
+              "dataIm": "card-block-paragraph",
+              "role": null,
+              "card": null
+            },
+            "armedAt": 3592.600000023842
+          },
+          {
+            "t": 3985.8,
+            "type": "click",
+            "isTrusted": true,
+            "x": 254,
+            "y": 798,
+            "target": {
+              "tag": "p",
+              "id": "",
+              "cls": "blk blk-paragraph",
+              "dataIm": "card-block-paragraph",
+              "role": null,
+              "card": null
+            },
+            "armedAt": 3592.600000023842
+          }
+        ],
+        "notOverwrittenAfterInit": true,
+        "persistedSelected": [
+          "s1-text-01"
+        ],
+        "editingCardsAfter": 0,
+        "targetWasInT5": true,
+        "pageErrors": [],
+        "interpretation": "One real CDP trusted mousePressed after hit-test/visibility eligible; selected class changed and stayed after init. This is the first real input witness; selected state was confirmed before T8/T7 passive conditions. This does not mean the full press-release click event completed before T8 or that T6 is the theoretical earliest software-reactable instant."
+      },
+      "rawChecks": {
+        "formalPassiveMode": true,
+        "diagnosticDisabledBeforeFreeze": true,
+        "probeActiveDecodeCallsZeroBeforeFreeze": true,
+        "sameRequestAndBoard": true,
+        "T7Passive": true,
+        "T8Passive": true,
+        "T8StableFrames": 3,
+        "T8ReadyCount": 8
+      },
+      "postFormalDiagnostic": {
+        "calls": 8,
+        "entries": 8,
+        "measurementMode": "diagnostic-active-decode",
+        "enabled": true,
+        "formalRawExportSha256Match": true,
+        "formalRawExportSha256": "ce9789f9ad0c3a931d01479efc3653516af446b93ed8efcb5c98a2b49b637d8a",
+        "formalRawPrettyFileSha256": "87f61e0c7368e959be2fc84dcb08b3d2cdc8198b2df77dd85ba295efadc621a1",
+        "noteOfHashDifference": "rawSnapshotSha256 is hash of the exported in-memory JSON string before pretty-printing; rawFileSha256 is of the committed pretty JSON. Match export hash, not pretty hash.",
+        "diagnosticRawFileSha256": "28cab74381670f7aae63eb65229a6b2e5f5a1d26fa4921fe4d412e3c5853204d"
+      }
+    }
+  ],
+  "r4Inventory": {
+    "totalRoundFiles": 11,
+    "validRealInput": [
+      "S1/r3"
+    ],
+    "rawOnlyPassiveObservationNotNormallyValid": [
+      "invalid-tooling-attempts/r1-passive-post-measure-driver-error"
+    ],
+    "invalidOtherToolingAttempts": [
+      "invalid-tooling-attempts/r1-observer-schema",
+      "invalid-tooling-attempts/r1-passive-post-measure-driver-error",
+      "invalid-tooling-attempts/r2-lean-pan-no-verified-point",
+      "invalid-tooling-attempts/r3-lean-page-phase-getter",
+      "invalid-tooling-attempts/r3-select-diagnostic-tool-error",
+      "invalid-tooling-attempts/r3-select-path-selector"
+    ],
+    "invalidResourceLimited": [
+      {
+        "artifactsDir": "invalid-resource-limit/S1/r2-S1-r2",
+        "purpose": "earliest-pan",
+        "scenario": "S1",
+        "round": 2,
+        "valid": false,
+        "sampleClassification": "INVALID_RESOURCE_LIMIT",
+        "errors": [
+          "INVALID_RESOURCE_LIMIT: severe_sampling_contention_sustained"
+        ],
+        "rawPresent": false,
+        "started": true,
+        "resourceOutcome": "INVALID_RESOURCE_LIMIT",
+        "abortReasons": [
+          {
+            "code": "severe_sampling_contention_sustained",
+            "severity": "round-abort",
+            "recommend_halt": true,
+            "seq": 31,
+            "elapsedS": 13.437,
+            "observed": 1037.0,
+            "threshold": 600.0,
+            "unit": "ms_late",
+            "message": "monitor sampling late for consecutive samples; only repeated lateness is a stop condition",
+            "streak": 6,
+            "requiredSamples": 6
+          }
+        ],
+        "samplesSeen": 31,
+        "category": "invalid-resource-limit"
+      },
+      {
+        "artifactsDir": "invalid-resource-limit/S1/r2-S1-r2-8a3425",
+        "purpose": "earliest-pan",
+        "scenario": "S1",
+        "round": 2,
+        "valid": false,
+        "sampleClassification": "INVALID_RESOURCE_LIMIT",
+        "errors": [
+          "INVALID_RESOURCE_LIMIT: severe_sampling_contention_sustained"
+        ],
+        "rawPresent": false,
+        "started": true,
+        "resourceOutcome": "INVALID_RESOURCE_LIMIT",
+        "abortReasons": [
+          {
+            "code": "severe_sampling_contention_sustained",
+            "severity": "round-abort",
+            "recommend_halt": true,
+            "seq": 54,
+            "elapsedS": 22.563,
+            "observed": 963.0,
+            "threshold": 600.0,
+            "unit": "ms_late",
+            "message": "monitor sampling late for consecutive samples; only repeated lateness is a stop condition",
+            "streak": 6,
+            "requiredSamples": 6
+          }
+        ],
+        "samplesSeen": 54,
+        "category": "invalid-resource-limit"
+      },
+      {
+        "artifactsDir": "invalid-resource-limit/S1/r3-S1-r3",
+        "purpose": "earliest-select",
+        "scenario": "S1",
+        "round": 3,
+        "valid": false,
+        "sampleClassification": "INVALID_RESOURCE_LIMIT",
+        "errors": [
+          "INVALID_RESOURCE_LIMIT: severe_sampling_contention_sustained"
+        ],
+        "rawPresent": false,
+        "started": true,
+        "resourceOutcome": "INVALID_RESOURCE_LIMIT",
+        "abortReasons": [
+          {
+            "code": "severe_sampling_contention_sustained",
+            "severity": "round-abort",
+            "recommend_halt": true,
+            "seq": 25,
+            "elapsedS": 11.047,
+            "observed": 1047.0,
+            "threshold": 600.0,
+            "unit": "ms_late",
+            "message": "monitor sampling late for consecutive samples; only repeated lateness is a stop condition",
+            "streak": 6,
+            "requiredSamples": 6
+          }
+        ],
+        "samplesSeen": 25,
+        "category": "invalid-resource-limit"
+      },
+      {
+        "artifactsDir": "invalid-resource-limit/S1/r3-S1-r3-1d7487",
+        "purpose": "earliest-select",
+        "scenario": "S1",
+        "round": 3,
+        "valid": false,
+        "sampleClassification": "INVALID_RESOURCE_LIMIT",
+        "errors": [
+          "INVALID_RESOURCE_LIMIT: severe_sampling_contention_sustained"
+        ],
+        "rawPresent": false,
+        "started": true,
+        "resourceOutcome": "INVALID_RESOURCE_LIMIT",
+        "abortReasons": [
+          {
+            "code": "severe_sampling_contention_sustained",
+            "severity": "round-abort",
+            "recommend_halt": true,
+            "seq": 56,
+            "elapsedS": 23.344,
+            "observed": 944.0,
+            "threshold": 600.0,
+            "unit": "ms_late",
+            "message": "monitor sampling late for consecutive samples; only repeated lateness is a stop condition",
+            "streak": 6,
+            "requiredSamples": 6
+          }
+        ],
+        "samplesSeen": 56,
+        "category": "invalid-resource-limit"
+      }
+    ],
+    "normalStatsIncluded": [
+      "S1/r3 only"
+    ],
+    "unverified": [
+      "T6Pan",
+      "all-target passive condition for S2 (no new measurement)"
+    ]
+  },
+  "r4Resource": {
+    "allR4MonitorRows": [
+      {
+        "source": "invalid-resource-limit/S1/r2-S1-r2/monitor-summary.json",
+        "samples": 36,
+        "availableMinimumBytes": 10587181056,
+        "systemCpuPeakPercent": 34.9,
+        "ownedRssPeakBytes": 1168461824,
+        "ownedPrivatePeakBytes": 1342152704,
+        "ownedUssPeakBytes": 697696256,
+        "ownedCpuPeakSingleCorePercent": 427.186,
+        "ownedCpuPeakWholeMachinePercent": 26.699,
+        "ownedCpuAvgSingleCorePercent": 41.962,
+        "ownedCpuAvgWholeMachinePercent": 2.623,
+        "measurementPythonPeakRssBytes": 53538816,
+        "processCountPeak": 14,
+        "hardExceedCount": 0,
+        "heuristicExceedCount": 1
+      },
+      {
+        "source": "invalid-resource-limit/S1/r2-S1-r2-8a3425/monitor-summary.json",
+        "samples": 59,
+        "availableMinimumBytes": 10588291072,
+        "systemCpuPeakPercent": 47.4,
+        "ownedRssPeakBytes": 1172717568,
+        "ownedPrivatePeakBytes": 1411366912,
+        "ownedUssPeakBytes": 692834304,
+        "ownedCpuPeakSingleCorePercent": 212.34,
+        "ownedCpuPeakWholeMachinePercent": 13.271,
+        "ownedCpuAvgSingleCorePercent": 32.979,
+        "ownedCpuAvgWholeMachinePercent": 2.061,
+        "measurementPythonPeakRssBytes": 54845440,
+        "processCountPeak": 14,
+        "hardExceedCount": 0,
+        "heuristicExceedCount": 1
+      },
+      {
+        "source": "invalid-resource-limit/S1/r3-S1-r3/monitor-summary.json",
+        "samples": 29,
+        "availableMinimumBytes": 10607898624,
+        "systemCpuPeakPercent": 52.1,
+        "ownedRssPeakBytes": 1175150592,
+        "ownedPrivatePeakBytes": 1357299712,
+        "ownedUssPeakBytes": 711311360,
+        "ownedCpuPeakSingleCorePercent": 377.155,
+        "ownedCpuPeakWholeMachinePercent": 23.572,
+        "ownedCpuAvgSingleCorePercent": 44.974,
+        "ownedCpuAvgWholeMachinePercent": 2.811,
+        "measurementPythonPeakRssBytes": 52785152,
+        "processCountPeak": 14,
+        "hardExceedCount": 0,
+        "heuristicExceedCount": 1
+      },
+      {
+        "source": "invalid-resource-limit/S1/r3-S1-r3-1d7487/monitor-summary.json",
+        "samples": 59,
+        "availableMinimumBytes": 10548903936,
+        "systemCpuPeakPercent": 50.7,
+        "ownedRssPeakBytes": 1174310912,
+        "ownedPrivatePeakBytes": 1396867072,
+        "ownedUssPeakBytes": 704954368,
+        "ownedCpuPeakSingleCorePercent": 315.722,
+        "ownedCpuPeakWholeMachinePercent": 19.733,
+        "ownedCpuAvgSingleCorePercent": 28.02,
+        "ownedCpuAvgWholeMachinePercent": 1.751,
+        "measurementPythonPeakRssBytes": 54767616,
+        "processCountPeak": 14,
+        "hardExceedCount": 0,
+        "heuristicExceedCount": 1
+      },
+      {
+        "source": "invalid-tooling-attempts/r1-observer-schema/monitor-summary.json",
+        "samples": 10,
+        "availableMinimumBytes": 10409336832,
+        "systemCpuPeakPercent": 42.9,
+        "ownedRssPeakBytes": 1127686144,
+        "ownedPrivatePeakBytes": 1332588544,
+        "ownedUssPeakBytes": 685117440,
+        "ownedCpuPeakSingleCorePercent": 100.0,
+        "ownedCpuPeakWholeMachinePercent": 6.25,
+        "ownedCpuAvgSingleCorePercent": 50.831,
+        "ownedCpuAvgWholeMachinePercent": 3.177,
+        "measurementPythonPeakRssBytes": 54751232,
+        "processCountPeak": 10,
+        "hardExceedCount": 0,
+        "heuristicExceedCount": 0
+      },
+      {
+        "source": "invalid-tooling-attempts/r1-passive-post-measure-driver-error/monitor-summary.json",
+        "samples": 11,
+        "availableMinimumBytes": 10327019520,
+        "systemCpuPeakPercent": 29.1,
+        "ownedRssPeakBytes": 1208975360,
+        "ownedPrivatePeakBytes": 1406541824,
+        "ownedUssPeakBytes": 762097664,
+        "ownedCpuPeakSingleCorePercent": 280.942,
+        "ownedCpuPeakWholeMachinePercent": 17.559,
+        "ownedCpuAvgSingleCorePercent": 96.594,
+        "ownedCpuAvgWholeMachinePercent": 6.037,
+        "measurementPythonPeakRssBytes": 54366208,
+        "processCountPeak": 10,
+        "hardExceedCount": 0,
+        "heuristicExceedCount": 0
+      },
+      {
+        "source": "invalid-tooling-attempts/r2-lean-pan-no-verified-point/monitor-summary.json",
+        "samples": 18,
+        "availableMinimumBytes": 10466537472,
+        "systemCpuPeakPercent": 30.0,
+        "ownedRssPeakBytes": 1209896960,
+        "ownedPrivatePeakBytes": 1407381504,
+        "ownedUssPeakBytes": 763879424,
+        "ownedCpuPeakSingleCorePercent": 268.735,
+        "ownedCpuPeakWholeMachinePercent": 16.796,
+        "ownedCpuAvgSingleCorePercent": 67.922,
+        "ownedCpuAvgWholeMachinePercent": 4.245,
+        "measurementPythonPeakRssBytes": 52404224,
+        "processCountPeak": 10,
+        "hardExceedCount": 0,
+        "heuristicExceedCount": 0
+      },
+      {
+        "source": "invalid-tooling-attempts/r3-lean-page-phase-getter/monitor-summary.json",
+        "samples": 11,
+        "availableMinimumBytes": 10366267392,
+        "systemCpuPeakPercent": 31.4,
+        "ownedRssPeakBytes": 1172819968,
+        "ownedPrivatePeakBytes": 1354842112,
+        "ownedUssPeakBytes": 710139904,
+        "ownedCpuPeakSingleCorePercent": 271.739,
+        "ownedCpuPeakWholeMachinePercent": 16.984,
+        "ownedCpuAvgSingleCorePercent": 107.12,
+        "ownedCpuAvgWholeMachinePercent": 6.695,
+        "measurementPythonPeakRssBytes": 53501952,
+        "processCountPeak": 10,
+        "hardExceedCount": 0,
+        "heuristicExceedCount": 0
+      },
+      {
+        "source": "invalid-tooling-attempts/r3-select-diagnostic-tool-error/monitor-summary.json",
+        "samples": 17,
+        "availableMinimumBytes": 10355777536,
+        "systemCpuPeakPercent": 100.0,
+        "ownedRssPeakBytes": 1150705664,
+        "ownedPrivatePeakBytes": 1325568000,
+        "ownedUssPeakBytes": 680910848,
+        "ownedCpuPeakSingleCorePercent": 215.517,
+        "ownedCpuPeakWholeMachinePercent": 13.47,
+        "ownedCpuAvgSingleCorePercent": 82.413,
+        "ownedCpuAvgWholeMachinePercent": 5.151,
+        "measurementPythonPeakRssBytes": 52281344,
+        "processCountPeak": 10,
+        "hardExceedCount": 0,
+        "heuristicExceedCount": 0
+      },
+      {
+        "source": "invalid-tooling-attempts/r3-select-path-selector/monitor-summary.json",
+        "samples": 8,
+        "availableMinimumBytes": 10399969280,
+        "systemCpuPeakPercent": 36.6,
+        "ownedRssPeakBytes": 1119711232,
+        "ownedPrivatePeakBytes": 1334542336,
+        "ownedUssPeakBytes": 698089472,
+        "ownedCpuPeakSingleCorePercent": 327.685,
+        "ownedCpuPeakWholeMachinePercent": 20.48,
+        "ownedCpuAvgSingleCorePercent": 121.204,
+        "ownedCpuAvgWholeMachinePercent": 7.575,
+        "measurementPythonPeakRssBytes": 52211712,
+        "processCountPeak": 10,
+        "hardExceedCount": 0,
+        "heuristicExceedCount": 0
+      },
+      {
+        "source": "S1/r3/monitor-summary.json",
+        "samples": 37,
+        "availableMinimumBytes": 10379931648,
+        "systemCpuPeakPercent": 42.2,
+        "ownedRssPeakBytes": 1291051008,
+        "ownedPrivatePeakBytes": 1323364352,
+        "ownedUssPeakBytes": 682373120,
+        "ownedCpuPeakSingleCorePercent": 423.337,
+        "ownedCpuPeakWholeMachinePercent": 26.459,
+        "ownedCpuAvgSingleCorePercent": 42.45,
+        "ownedCpuAvgWholeMachinePercent": 2.653,
+        "measurementPythonPeakRssBytes": 52592640,
+        "processCountPeak": 14,
+        "hardExceedCount": 0,
+        "heuristicExceedCount": 1
+      }
+    ],
+    "allR4Max": {
+      "monitorSummaries": 11,
+      "samplesSum": 295,
+      "availableMinimumBytesMin": 10607898624,
+      "availableMinimumBytes": 10327019520,
+      "systemCpuPeakPercentMax": 100.0,
+      "ownedRssPeakBytesMax": 1291051008,
+      "ownedPrivatePeakBytesMax": 1411366912,
+      "ownedUssPeakBytesMax": 763879424,
+      "ownedCpuPeakSingleCorePercentMax": 427.186,
+      "ownedCpuPeakWholeMachinePercentMax": 26.699,
+      "ownedCpuAvgSingleCorePercentMax": 121.204,
+      "measurementPythonPeakRssBytesMax": 54845440,
+      "processCountPeakMax": 14
+    },
+    "validFinalR3": {
+      "monitorSummaries": 1,
+      "samplesSum": 37,
+      "availableMinimumBytesMin": 10379931648,
+      "availableMinimumBytes": 10379931648,
+      "systemCpuPeakPercentMax": 42.2,
+      "ownedRssPeakBytesMax": 1291051008,
+      "ownedPrivatePeakBytesMax": 1323364352,
+      "ownedUssPeakBytesMax": 682373120,
+      "ownedCpuPeakSingleCorePercentMax": 423.337,
+      "ownedCpuPeakWholeMachinePercentMax": 26.459,
+      "ownedCpuAvgSingleCorePercentMax": 42.45,
+      "measurementPythonPeakRssBytesMax": 52592640,
+      "processCountPeakMax": 14,
+      "guardStreaks": {
+        "outcome": "VALID_RESOURCE_GUARD_OK",
+        "abortReasons": [],
+        "streakMaxima": {
+          "memoryBelow": 0,
+          "systemCpuOver": 0,
+          "taskCpuOver": 1,
+          "late": 15
+        },
+        "maxima": {
+          "availableMinimumBytes": 10379931648.0,
+          "systemCpuPeakPercent": 42.2,
+          "ownedRssPeakBytes": 1291051008.0,
+          "ownedPrivatePeakBytes": 1323364352.0,
+          "lateByPeakMs": 1237.0,
+          "sampleCount": 37,
+          "ownedCpuPeakSingleCorePercent": 423.337,
+          "ownedCpuPeakWholeMachinePercent": 26.459
+        },
+        "lagDoesNotAloneAbort": true,
+        "sampleValid": true
+      }
+    },
+    "units": {
+      "RSS": "bytes, owned working-set sum (shared pages can be counted more than once); not exclusive physical RAM",
+      "CPU": "systemCpuPeak is whole machine percent; ownedCpuPeakWholeMachinePercent is own CPU/16 cores; ownedCpuPeakSingleCorePercent uses 100=1 logical core and can exceed100"
+    },
+    "inventoryDescription": "All R4 monitor summaries includes invalid resource-limit attempts made under an overbroad provisional sampling-latency-only stop rule (removed after inspection); they remain INVALID and excluded from normal stats. Max including invalid attempts: see allR4Max; final valid r3 separately."
+  },
+  "attemptCounts": {
+    "r4BrowserExecutedAttempts": 11,
+    "r4RawOpeningFiles": 3,
+    "r4ValidResourceGuardRound": 1,
+    "r4InvalidResourceLimitAttempts": 4,
+    "r4ToolingErrorAttempts": 6,
+    "r4PanValidRounds": 0,
+    "r4SelectValidRounds": 1,
+    "r4PassiveRawReadable": 1,
+    "r4NormalStatIncludedRounds": [
+      "S1/r3"
+    ],
+    "note": "Attempts include tooling-error runs before the final selection success; all invalid attempts were preserved in invalid subdirectories. Only S1/r3 is a normal VALID_RESOURCE_GUARD_OK sample. Raw-only passive r1 observation is audit-only; do not count invalid attempts as valid. No new test for B2 or other scenarios."
+  }
+}

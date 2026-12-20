@@ -1,0 +1,152 @@
+{
+  "schema": "qio-phase4a3-closeout-r4-summary/v1",
+  "measuredAt": "2026-12-21T03:55:06.205+08:00",
+  "baseline": "5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f",
+  "dist": "<frozen-A1-dist-B-5996e4a4>",
+  "backend": "<fixed-A1-backend-src>",
+  "layout": "S1",
+  "probeVersion": "4a3-opening-2",
+  "rounds": [
+    {
+      "round": 1,
+      "purpose": "normal-passive",
+      "valid": false,
+      "sampleClassification": "INVALID_OTHER_ERROR",
+      "phase": "settled",
+      "marksMs": {
+        "T0": 0.0,
+        "T1": 148.7,
+        "T2": 315.5,
+        "T3": 325.0,
+        "T4": 607.5,
+        "T5": 608.8,
+        "T7": 609.2,
+        "T8": 851.9,
+        "T9": 1036.6
+      },
+      "request": {
+        "id": 11,
+        "transport": "fetch",
+        "kind": "board-state",
+        "method": "GET",
+        "path": "/api/interactive/boards/tb_e7987f484aa5eee2/state",
+        "verify": false,
+        "boardId": "tb_e7987f484aa5eee2",
+        "topicId": null,
+        "attachmentId": null,
+        "sameOrigin": false,
+        "t0": 2554,
+        "tResponse": 2562.5,
+        "tDone": 2563.5,
+        "status": 200,
+        "ok": true,
+        "bytes": null,
+        "outcome": "done",
+        "errorName": null
+      },
+      "t2T3Checks": {
+        "sameRequestId": true,
+        "sameTargetBoard": true,
+        "t2EqualsRequestT0": true,
+        "t3EqualsRequestTDone": true,
+        "requestDurationMs": 9.5,
+        "correctedT3Ms": 325.0,
+        "postResponseWaitToT4Ms": 282.5
+      },
+      "t7T8Checks": {
+        "formalPassiveMode": true,
+        "diagnosticDecodeEnabled": false,
+        "diagnosticProbeDecodeCalls": 0,
+        "t7ActiveDecode": false,
+        "t8ActiveDecode": false,
+        "targetCountFromT8": 8,
+        "readyCountFromT8": 8,
+        "stableFramesFromT8": 3
+      },
+      "requestDurationMs": 9.5,
+      "correctedT3Ms": 325.0,
+      "postResponseWaitToT4Ms": 282.5,
+      "T0": 2238.5,
+      "T6Input": null,
+      "T6Pan": null,
+      "T6Select": null,
+      "metricsMs": null,
+      "panObservation": null,
+      "selectionObservation": null,
+      "diagnosticDecodeAfterFormal": null,
+      "restoredView": null,
+      "monitorSummary": {
+        "sample_count": 11,
+        "duration_s": 4.5,
+        "interval_s": 0.4,
+        "status": "r4_round_complete",
+        "exceedances": [],
+        "hard_exceedance_count": 0,
+        "heuristic_exceedance_count": 0
+      },
+      "resourceGuard": {
+        "outcome": "INVALID_OTHER_ERROR",
+        "attempt": 1,
+        "samplesSeen": 11,
+        "maxima": {
+          "availableMinimumBytes": 10327019520.0,
+          "systemCpuPeakPercent": 29.1,
+          "ownedRssPeakBytes": 1208975360.0,
+          "ownedPrivatePeakBytes": 1406541824.0,
+          "lateByPeakMs": 19.0,
+          "sampleCount": 11,
+          "ownedCpuPeakSingleCorePercent": 280.942,
+          "ownedCpuPeakWholeMachinePercent": 17.559
+        },
+        "abortReasons": [],
+        "sampleValid": false,
+        "invalidSample": false
+      },
+      "rawSnapshotSha256": "b8450fbc0389dd3fac39eebd224722a244175ae4c557e6b232b3b047a4e5f30f",
+      "artifacts": {
+        "round": "<original-closeout-data>\\closeout\\S1\\r1\\round.json",
+        "opening": "<original-closeout-data>\\closeout\\S1\\r1\\opening.json",
+        "diagnostic": "<original-closeout-data>\\closeout\\S1\\r1\\diagnostic-decode.json"
+      }
+    },
+    {
+      "round": 2,
+      "purpose": "earliest-pan",
+      "status": "UNMEASURED_OR_INVALID",
+      "roundFilePresent": false,
+      "rawFilePresent": false
+    },
+    {
+      "round": 3,
+      "purpose": "earliest-select",
+      "status": "UNMEASURED_OR_INVALID",
+      "roundFilePresent": false,
+      "rawFilePresent": false
+    }
+  ],
+  "notes": [
+    "This is a new limited S1 closeout measurement, separate from and never pooled with formal Phase4A3 S0-S4 stats.",
+    "Only 3 successful scheduled opening rounds: passive, earliest real pan, earliest real select. Brief active decode occurs after freezing formal raw, never in T0..T9 metrics.",
+    "All cross-boundary statistics use the same browser clock; no uncalibrated Python-wall-minus-browser clock is used.",
+    "T6 is a real-input witness: if the first actual input succeeded it proves operable by that time, not a theoretical minimum software-reactable instant. If earlier real attempts failed, try input arrives and mutation observed times bound the interval; raw attempts records retain each failed input.",
+    "T7/T8 are passively loaded + visible conditions, not exact final decode/raster/composite/paint; T8 may be after T6 or before it depending round."
+  ],
+  "data": {
+    "r1": {
+      "purpose": "normal-passive",
+      "T0": 2238.5,
+      "T6Input": null,
+      "T6Pan": null,
+      "T6Select": null,
+      "metricsMs": null,
+      "requestDurationMs": 9.5,
+      "correctedT3Ms": 325.0,
+      "postResponseWaitToT4Ms": 282.5
+    }
+  },
+  "measurementCounts": {
+    "newS1SuccessfulOpenRounds": 0,
+    "planned": 1,
+    "extraToolRetries": 1
+  }
+}

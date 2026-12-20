@@ -1,0 +1,171 @@
+{
+  "schema": "qio-phase4a3-resource-guard/v1",
+  "phase": "complete",
+  "outcome": "INVALID_RESOURCE_LIMIT",
+  "sampleValid": false,
+  "invalidSample": true,
+  "invalidReason": "INVALID_RESOURCE_LIMIT",
+  "aborted": true,
+  "abortReasons": [
+    {
+      "code": "severe_sampling_contention_sustained",
+      "severity": "round-abort",
+      "recommend_halt": true,
+      "seq": 25,
+      "elapsedS": 11.047,
+      "observed": 1047.0,
+      "threshold": 600.0,
+      "unit": "ms_late",
+      "message": "monitor sampling late for consecutive samples; only repeated lateness is a stop condition",
+      "streak": 6,
+      "requiredSamples": 6
+    }
+  ],
+  "thresholds": {
+    "interval_s": 0.4,
+    "max_owned_rss_bytes": 3221225472,
+    "max_owned_rss_share_of_physical": 0.25,
+    "min_available_bytes": 6442450944,
+    "startup_reserve_bytes": 3221225472,
+    "system_cpu_abort_percent": 80.0,
+    "cpu_sustained_samples": 5,
+    "memory_sustained_samples": 3,
+    "task_cpu_budget_whole_machine_percent": 25.0,
+    "task_cpu_sustained_samples": 5,
+    "contention_lag_ratio": 1.5,
+    "contention_sustained_samples": 6,
+    "preflight_healthy_samples": 3,
+    "preflight_max_samples": 12,
+    "recovery_healthy_samples": 3,
+    "max_recovery_wait_s": 30.0
+  },
+  "startRequiredBytes": 9663676416,
+  "startRequiredGiB": 9.0,
+  "attempt": 1,
+  "samplesSeen": 25,
+  "latestSample": {
+    "type": "sample",
+    "seq": 29,
+    "elapsedS": 12.187,
+    "intervalS": 0.4,
+    "lateByMs": 587.0,
+    "availableBytes": 11268009984.0,
+    "vmTotalBytes": 33820106752.0,
+    "systemCpuPercent": 15.1,
+    "ownedRssSumBytes": 174239744.0,
+    "ownedRssShareOfPhysical": 0.005152,
+    "ownedPrivateSumBytes": 657121280.0,
+    "ownedCpuPercent": 0.0,
+    "ownedCpuWholeMachinePercent": 0.0,
+    "ownedProcessCount": 1,
+    "flags": []
+  },
+  "maxima": {
+    "availableMinimumBytes": 10607898624.0,
+    "systemCpuPeakPercent": 52.1,
+    "ownedRssPeakBytes": 1175150592.0,
+    "ownedPrivatePeakBytes": 1357299712.0,
+    "lateByPeakMs": 1047.0,
+    "sampleCount": 25,
+    "ownedCpuPeakSingleCorePercent": 377.155,
+    "ownedCpuPeakWholeMachinePercent": 23.572
+  },
+  "streaks": {
+    "memoryBelow": 0,
+    "systemCpuOver": 0,
+    "taskCpuOver": 0,
+    "late": 6
+  },
+  "streakMaxima": {
+    "memoryBelow": 0,
+    "systemCpuOver": 0,
+    "taskCpuOver": 0,
+    "late": 6
+  },
+  "monitorAdvisories": [
+    {
+      "code": "monitor_sampling_late_or_contention",
+      "severity": "heuristic",
+      "seq": 22,
+      "elapsed_s": 9.641,
+      "value": 0.841,
+      "threshold": 0.6,
+      "unit": "seconds",
+      "message": "采样线程连续 3 次晚于计划；可能是资源争用，也可能是监控进程自身被调度饥饿/主机睡眠",
+      "recommend_halt": true
+    }
+  ],
+  "preflight": {
+    "allowed": true,
+    "requiredHealthySamples": 3,
+    "consecutiveHealthy": 3,
+    "requiredAvailableBytes": 9663676416,
+    "memoryFloorBytes": 6442450944,
+    "startupReserveBytes": 3221225472,
+    "reasons": [],
+    "lease": {
+      "allowed": true,
+      "reentrantSameOwner": false,
+      "path": "<local-temp>\\qio-a3-closeout-r4.lease",
+      "nonce": "a5551fd05b5047ccbe4f9f6c24d03e12"
+    },
+    "samples": [
+      {
+        "type": "system-condition-probe",
+        "seq": 1,
+        "elapsedS": null,
+        "intervalS": 0.4,
+        "lateByMs": 0.0,
+        "availableBytes": 11516461056.0,
+        "vmTotalBytes": 33820106752.0,
+        "systemCpuPercent": 5.4,
+        "ownedRssSumBytes": null,
+        "ownedRssShareOfPhysical": null,
+        "ownedPrivateSumBytes": null,
+        "ownedCpuPercent": null,
+        "ownedCpuWholeMachinePercent": null,
+        "ownedProcessCount": null,
+        "flags": []
+      },
+      {
+        "type": "system-condition-probe",
+        "seq": 2,
+        "elapsedS": null,
+        "intervalS": 0.4,
+        "lateByMs": 0.0,
+        "availableBytes": 11515715584.0,
+        "vmTotalBytes": 33820106752.0,
+        "systemCpuPercent": 11.2,
+        "ownedRssSumBytes": null,
+        "ownedRssShareOfPhysical": null,
+        "ownedPrivateSumBytes": null,
+        "ownedCpuPercent": null,
+        "ownedCpuWholeMachinePercent": null,
+        "ownedProcessCount": null,
+        "flags": []
+      },
+      {
+        "type": "system-condition-probe",
+        "seq": 3,
+        "elapsedS": null,
+        "intervalS": 0.4,
+        "lateByMs": 0.0,
+        "availableBytes": 11521413120.0,
+        "vmTotalBytes": 33820106752.0,
+        "systemCpuPercent": 13.0,
+        "ownedRssSumBytes": null,
+        "ownedRssShareOfPhysical": null,
+        "ownedPrivateSumBytes": null,
+        "ownedCpuPercent": null,
+        "ownedCpuWholeMachinePercent": null,
+        "ownedProcessCount": null,
+        "flags": []
+      }
+    ]
+  },
+  "recovery": null,
+  "ownedRegistered": [],
+  "leaseHeld": false,
+  "finishedReason": "INVALID_RESOURCE_LIMIT",
+  "history": []
+}

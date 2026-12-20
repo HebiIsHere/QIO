@@ -7839,5 +7839,780 @@
         }
       }
     ]
+  },
+  "closeoutCorrections": {
+    "schema": "qio-phase4a3-closeout-index/v1",
+    "entry": "docs/performance/phase4a3/closeout-corrections.md",
+    "preCloseoutHeadSha": "f339ef2cd65b7fab2904625aebd59e83a0b62ffc",
+    "productionBaseline": "5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f",
+    "note": "Original fields/raw and old summary remain for historical audit. This closeout subkey is the corrected reading; not mixed with legacy data. No production changes, no full rerun, no B implementation.",
+    "r1": {
+      "recomputedBy": "scripts/closeout_r1_recompute.py",
+      "evidence": "data/closeout/r1-opening-recompute.json",
+      "rawShaListInEvidence": true,
+      "originalRawUnchanged": true,
+      "byScenario": {
+        "S0": {
+          "scope": "read-only recomputation from original S0-S3 opening.json; old legacy T2/T3 below retain probe mark discovery semantics, NOT true duration/completion.",
+          "legacyKeysNotCorrectedInPlace": [
+            "medians.T2",
+            "medians.T3",
+            "rounds[].marksMs.T2",
+            "rounds[].marksMs.T3"
+          ],
+          "requestDurationMs": {
+            "n": 2,
+            "values": [
+              7.5,
+              6.6
+            ],
+            "median": 7.05,
+            "min": 6.6,
+            "max": 7.5
+          },
+          "correctedT3Ms": {
+            "n": 2,
+            "values": [
+              480.4,
+              399.6
+            ],
+            "median": 440.0,
+            "min": 399.6,
+            "max": 480.4
+          },
+          "correctedT2Ms": {
+            "n": 2,
+            "values": [
+              472.9,
+              393.0
+            ],
+            "median": 432.95,
+            "min": 393.0,
+            "max": 472.9
+          },
+          "t4Ms": {
+            "n": 2,
+            "values": [
+              521.3,
+              459.0
+            ],
+            "median": 490.15,
+            "min": 459.0,
+            "max": 521.3
+          },
+          "t5Ms": {
+            "n": 0,
+            "values": [],
+            "median": null,
+            "min": null,
+            "max": null
+          },
+          "postResponseWaitMs": {
+            "n": 2,
+            "values": [
+              40.9,
+              59.4
+            ],
+            "median": 50.15,
+            "min": 40.9,
+            "max": 59.4
+          },
+          "postResponseWaitMeaning": "T4 (first sampled rAF of positive area board mount) minus body completion of same request; UNATTRIBUTED, not Vue/backend/exclusive image trace or proven eliminable loss."
+        },
+        "S1": {
+          "scope": "read-only recomputation from original S0-S3 opening.json; old legacy T2/T3 below retain probe mark discovery semantics, NOT true duration/completion.",
+          "legacyKeysNotCorrectedInPlace": [
+            "medians.T2",
+            "medians.T3",
+            "rounds[].marksMs.T2",
+            "rounds[].marksMs.T3"
+          ],
+          "requestDurationMs": {
+            "n": 3,
+            "values": [
+              7.7,
+              8.3,
+              7.5
+            ],
+            "median": 7.7,
+            "min": 7.5,
+            "max": 8.3
+          },
+          "correctedT3Ms": {
+            "n": 3,
+            "values": [
+              438.8,
+              476.6,
+              572.0
+            ],
+            "median": 476.6,
+            "min": 438.8,
+            "max": 572.0
+          },
+          "correctedT2Ms": {
+            "n": 3,
+            "values": [
+              431.1,
+              468.3,
+              564.5
+            ],
+            "median": 468.3,
+            "min": 431.1,
+            "max": 564.5
+          },
+          "t4Ms": {
+            "n": 3,
+            "values": [
+              679.4,
+              711.5,
+              783.5
+            ],
+            "median": 711.5,
+            "min": 679.4,
+            "max": 783.5
+          },
+          "t5Ms": {
+            "n": 3,
+            "values": [
+              681.1,
+              712.9,
+              784.9
+            ],
+            "median": 712.9,
+            "min": 681.1,
+            "max": 784.9
+          },
+          "postResponseWaitMs": {
+            "n": 3,
+            "values": [
+              240.6,
+              234.9,
+              211.5
+            ],
+            "median": 234.9,
+            "min": 211.5,
+            "max": 240.6
+          },
+          "postResponseWaitMeaning": "T4 (first sampled rAF of positive area board mount) minus body completion of same request; UNATTRIBUTED, not Vue/backend/exclusive image trace or proven eliminable loss."
+        },
+        "S2": {
+          "scope": "read-only recomputation from original S0-S3 opening.json; old legacy T2/T3 below retain probe mark discovery semantics, NOT true duration/completion.",
+          "legacyKeysNotCorrectedInPlace": [
+            "medians.T2",
+            "medians.T3",
+            "rounds[].marksMs.T2",
+            "rounds[].marksMs.T3"
+          ],
+          "requestDurationMs": {
+            "n": 3,
+            "values": [
+              12.2,
+              17.0,
+              12.1
+            ],
+            "median": 12.2,
+            "min": 12.1,
+            "max": 17.0
+          },
+          "correctedT3Ms": {
+            "n": 3,
+            "values": [
+              473.9,
+              581.2,
+              499.1
+            ],
+            "median": 499.1,
+            "min": 473.9,
+            "max": 581.2
+          },
+          "correctedT2Ms": {
+            "n": 3,
+            "values": [
+              461.7,
+              564.2,
+              487.0
+            ],
+            "median": 487.0,
+            "min": 461.7,
+            "max": 564.2
+          },
+          "t4Ms": {
+            "n": 3,
+            "values": [
+              716.8,
+              861.7,
+              719.0
+            ],
+            "median": 719.0,
+            "min": 716.8,
+            "max": 861.7
+          },
+          "t5Ms": {
+            "n": 3,
+            "values": [
+              718.9,
+              862.9,
+              719.9
+            ],
+            "median": 719.9,
+            "min": 718.9,
+            "max": 862.9
+          },
+          "postResponseWaitMs": {
+            "n": 3,
+            "values": [
+              242.9,
+              280.5,
+              219.9
+            ],
+            "median": 242.9,
+            "min": 219.9,
+            "max": 280.5
+          },
+          "postResponseWaitMeaning": "T4 (first sampled rAF of positive area board mount) minus body completion of same request; UNATTRIBUTED, not Vue/backend/exclusive image trace or proven eliminable loss."
+        },
+        "S3": {
+          "scope": "read-only recomputation from original S0-S3 opening.json; old legacy T2/T3 below retain probe mark discovery semantics, NOT true duration/completion.",
+          "legacyKeysNotCorrectedInPlace": [
+            "medians.T2",
+            "medians.T3",
+            "rounds[].marksMs.T2",
+            "rounds[].marksMs.T3"
+          ],
+          "requestDurationMs": {
+            "n": 2,
+            "values": [
+              22.0,
+              12.5
+            ],
+            "median": 17.25,
+            "min": 12.5,
+            "max": 22.0
+          },
+          "correctedT3Ms": {
+            "n": 2,
+            "values": [
+              506.6,
+              514.3
+            ],
+            "median": 510.45,
+            "min": 506.6,
+            "max": 514.3
+          },
+          "correctedT2Ms": {
+            "n": 2,
+            "values": [
+              484.6,
+              501.8
+            ],
+            "median": 493.2,
+            "min": 484.6,
+            "max": 501.8
+          },
+          "t4Ms": {
+            "n": 2,
+            "values": [
+              674.9,
+              646
+            ],
+            "median": 660.45,
+            "min": 646,
+            "max": 674.9
+          },
+          "t5Ms": {
+            "n": 2,
+            "values": [
+              675.7,
+              646.7
+            ],
+            "median": 661.2,
+            "min": 646.7,
+            "max": 675.7
+          },
+          "postResponseWaitMs": {
+            "n": 2,
+            "values": [
+              168.3,
+              131.7
+            ],
+            "median": 150.0,
+            "min": 131.7,
+            "max": 168.3
+          },
+          "postResponseWaitMeaning": "T4 (first sampled rAF of positive area board mount) minus body completion of same request; UNATTRIBUTED, not Vue/backend/exclusive image trace or proven eliminable loss."
+        }
+      },
+      "sourceOriginalS0ToS3OpeningFiles": 10,
+      "oldRawT3IsDiscoveryTime": "Raw T2/T3 marks still carry historical sampled discovery times; the same request raw t0/tDone are authoritative. Both recomputation independently verified."
+    },
+    "r2": {
+      "formalProbeMode": "formal-passive-load-and-visibility",
+      "measurementOnly": "HTMLImageElement connected && complete && naturalWidth>0 && naturalHeight>0 && rendered rect positive; card/viewport/style/detail stable etc. No decode()/createImageBitmap()/draw/pixel read in formal. It does NOT prove final decode/raster/compositing/presentation exact time.",
+      "diagnosticMode": "opt-in diagnosticDecode:true only. At most one in-flight decode Promise per element+current source; old promises cannot alter replaced/current entry; sync throws handled. Diagnostic on same page after raw frozen is separate from formal.",
+      "historicalT7T8Limit": "Old decode call counters including all native wrapper calls. Old formal opening probe itself repeatedly invoked decode() while pending (S1 22/20/26; S2 22/22/16 across initial visible turns); not all calls attributable to product; cannot infer equal full decodes or elapsed loss. Original historical T7/T8 values retained but require that limit and cannot mix with new passive T7/T8.",
+      "newFinalValidS1": {
+        "passiveT7Ms": 670.6,
+        "passiveT8Ms": 826.0,
+        "passiveStableFrames": 3,
+        "formalActiveDecodeCalls": 0,
+        "postFormalDiagnosticActiveDecodeCalls": 8,
+        "postFormalDiagnosticElementSourceEntries": 8,
+        "postFormalDiagnosticReadyEntries": 8,
+        "round": "data/closeout/S1/r3/",
+        "diagnostic": "data/closeout/S1/r3/diagnostic-decode.json"
+      }
+    },
+    "r3": {
+      "entry": "resource_guard.py with existing MonitorThread on_sample; formal runner consumption in waiting/input loops",
+      "runBound": "existing MonitorThread thresholds default 0.4s; startup admission >=6GiB available +3GiB reserve, >=3 healthy samples; sustained memory<6GiB for 3 samples stops, whole-machine CPU>80% for 5, owned working set immediate >3GiB or >25% physical, own CPU>25% whole machine for 5; sampling lateness is diagnostic-only, not a resource stop signal.",
+      "actualBehavior": "ResourceLimitAbort at guarded wait/input checkpoint; owned resources close only on identity-verified current run; INVALID_RESOURCE_LIMIT excluded and stored in invalid-resource-limit paths; informed sustained recovery only, at most one retry for affected necessary work, bounded timeout UNVERIFIED, original abort remains archived.",
+      "syntheticValidation": {
+        "testFile": "scripts/closeout_resource_guard_sim_test.py",
+        "testsPassed": 12
+      },
+      "actualResourcesStressed": false,
+      "historicalOldGuardGap": "Old formal runs were NOT actually auto-halted when recommend_halt was produced. 8 rounds/groups had available_memory_below_minimum advice but old executor did not consume; low-sample counts S0/r1 44/44, S1/r1 99/108, S1/r2 36/99, S1/r3 96/111, S2/r1 198/216, S2/r2 1/220, S4 215/343. Raw unchanged. Historical flagged-run credibility constrained; R3 runtime guard only applies from closeout.",
+      "r4TrialFailures": "4 invalid-resource-limit attempts resulted from overbroad provisional latency-only rule (now removed), not actual RAM/CPU shortage; preserved as INVALID, excluded normal stats. Several measurement driver errors and one raw-only passive tooling-error attempt similarly isolated; no reserved engine left after tests."
+    },
+    "r4": {
+      "schema": "qio-phase4a3-closeout-r4-recompute-reference",
+      "evidence": "data/closeout/r4-closeout-recompute.json",
+      "rawOnlyAuditRound": "data/closeout/invalid-tooling-attempts/r1-passive-post-measure-driver-error/",
+      "normalValidRound": "data/closeout/S1/r3/",
+      "singleMeasurementsNotMixedWithOldMedians": true,
+      "observationScope": "S1 only; A1 fixed dist allowed: Windows headless Chromium + real isolated local uvicorn; unchanged S1 layout/view/dpr/fixture seed original upload hash20/20. New R4 passive T7/T8 uses new criterion; cannot compare to old T7/T8 as speedup.",
+      "T6InputKind": "real CDP trusted pointerdown event timestamp on page clock after CDP mousePressed on visible owned ordinary text s1-text-01",
+      "T6SelectKind": "real selected state class [] -> [s1-text-01] observed with DOM MutationObserver, after init persisted; no edit/submission",
+      "round3": {
+        "T0": 3004.8,
+        "T6Input": 3638.2,
+        "T6Select": 3670.3,
+        "T8": 3830.8,
+        "T7": 3675.4,
+        "marksFromT0Ms": {
+          "T0": 0.0,
+          "T1": 175.0,
+          "T2": 341.2,
+          "T3": 350.8,
+          "T4": 669.1,
+          "T5": 670.3,
+          "T7": 670.6,
+          "T8": 826.0,
+          "T9": 1112.7
+        },
+        "metricsMs": {
+          "T6SelectMinusT0": 665.5,
+          "T6SelectMinusT6Input": 32.1,
+          "T8MinusT6Select": 160.5,
+          "T7MinusT6Select": 5.1
+        },
+        "T6Pan": "UNVERIFIED",
+        "notOverwrittenAfterInit": true,
+        "inputEndedBeforeT8": "UNVERIFIED; pointerdown accepted and selection mutation before T8, pointerup/click events actual timestamp later",
+        "meaning": "A real input witness proving selected state reached while all-image passive condition not yet; latest-confirmed time at 665.5ms; not software theoretical earliest nor guarantee all operation types"
+      },
+      "rawOnlyPassiveObservation": {
+        "note": "Raw only, wrapper round.json INVALID_OTHER_ERROR due tool variable error; not in normal stats, no valid diagnostic file, cannot claim fully verified normal sample. Original raw remains readable and recomputed for audit.",
+        "marksFromT0Ms": {
+          "T0": 0.0,
+          "T1": 148.7,
+          "T2": 315.5,
+          "T3": 325.0,
+          "T4": 607.5,
+          "T5": 608.8,
+          "T7": 609.2,
+          "T8": 851.9,
+          "T9": 1036.6
+        },
+        "requestDurationMs": 9.5,
+        "passiveT7Ms": 609.2,
+        "passiveT8Ms": 851.9,
+        "formalActiveDecodeCalls": 0
+      },
+      "r4MaxPeakBytesAllMonitoredIncludesInvalid": 1291051008,
+      "r4MaxPeakPrivateBytesAllMonitored": 1411366912,
+      "r4MaxAvailableMinimumGiB": 9.8794,
+      "r4MaxSystemCpuPercentPeakAll": 100.0,
+      "r4OwnedCpuPeakWholeMachinePercentWorstSample": 26.699,
+      "r4OwnedCpuPeakSingleCorePercentWorstSample": 427.186,
+      "r4FinalValidR3": {
+        "availableMinimumGiB": 9.6671,
+        "ownedRssPeakBytes": 1291051008,
+        "ownedRssPeakGiB": 1.2024,
+        "privatePeakGiB": 1.2325,
+        "ussPeakGiB": 0.6355,
+        "systemCpuPeakPercent": 42.2,
+        "ownedCpuPeakWholeMachinePercent": 26.459,
+        "ownedCpuPeakSingleCorePercent": 423.337,
+        "singleCorePeakIsNotWholeMachinePeak": true,
+        "sustainedTaskBudgetOver25Samples": 1
+      },
+      "r4AttemptCountsAndInvalidDisclosure": {
+        "r4BrowserExecutedAttempts": 11,
+        "r4RawOpeningFiles": 3,
+        "r4ValidResourceGuardRound": 1,
+        "r4InvalidResourceLimitAttempts": 4,
+        "r4ToolingErrorAttempts": 6,
+        "r4PanValidRounds": 0,
+        "r4SelectValidRounds": 1,
+        "r4PassiveRawReadable": 1,
+        "r4NormalStatIncludedRounds": [
+          "S1/r3"
+        ],
+        "note": "Attempts include tooling-error runs before the final selection success; all invalid attempts were preserved in invalid subdirectories. Only S1/r3 is a normal VALID_RESOURCE_GUARD_OK sample. Raw-only passive r1 observation is audit-only; do not count invalid attempts as valid. No new test for B2 or other scenarios."
+      },
+      "historicalPreTargetDefaultChain": {
+        "S0": {
+          "medians": {
+            "T1RelativeT0Ms": {
+              "n": 2,
+              "values": [
+                319.9,
+                247.0
+              ],
+              "median": 283.45,
+              "min": 247.0,
+              "max": 319.9
+            },
+            "T2RelativeT0Ms": {
+              "n": 2,
+              "values": [
+                472.9,
+                393.0
+              ],
+              "median": 432.95,
+              "min": 393.0,
+              "max": 472.9
+            },
+            "T1ToT2SpanMs": {
+              "n": 2,
+              "values": [
+                153.0,
+                146.0
+              ],
+              "median": 149.5,
+              "min": 146.0,
+              "max": 153.0
+            },
+            "T1ToDefaultStateIssueMs": {
+              "n": 2,
+              "values": [
+                63.7,
+                56.6
+              ],
+              "median": 60.15,
+              "min": 56.6,
+              "max": 63.7
+            },
+            "defaultStateRequestDurationMs": {
+              "n": 2,
+              "values": [
+                19.5,
+                21.1
+              ],
+              "median": 20.3,
+              "min": 19.5,
+              "max": 21.1
+            },
+            "defaultChainDurationMs": {
+              "n": 2,
+              "values": [
+                69.6,
+                69.8
+              ],
+              "median": 69.7,
+              "min": 69.6,
+              "max": 69.8
+            },
+            "afterDefaultChainUntilT2IssueMs": {
+              "n": 2,
+              "values": [
+                19.7,
+                19.6
+              ],
+              "median": 19.65,
+              "min": 19.6,
+              "max": 19.7
+            }
+          }
+        },
+        "S1": {
+          "medians": {
+            "T1RelativeT0Ms": {
+              "n": 3,
+              "values": [
+                271.3,
+                315.2,
+                403.0
+              ],
+              "median": 315.2,
+              "min": 271.3,
+              "max": 403.0
+            },
+            "T2RelativeT0Ms": {
+              "n": 3,
+              "values": [
+                431.1,
+                468.3,
+                564.5
+              ],
+              "median": 468.3,
+              "min": 431.1,
+              "max": 564.5
+            },
+            "T1ToT2SpanMs": {
+              "n": 3,
+              "values": [
+                159.8,
+                153.1,
+                161.5
+              ],
+              "median": 159.8,
+              "min": 153.1,
+              "max": 161.5
+            },
+            "T1ToDefaultStateIssueMs": {
+              "n": 3,
+              "values": [
+                69.7,
+                66.9,
+                65.9
+              ],
+              "median": 66.9,
+              "min": 65.9,
+              "max": 69.7
+            },
+            "defaultStateRequestDurationMs": {
+              "n": 3,
+              "values": [
+                20.9,
+                20.4,
+                27.0
+              ],
+              "median": 20.9,
+              "min": 20.4,
+              "max": 27.0
+            },
+            "defaultChainDurationMs": {
+              "n": 3,
+              "values": [
+                71.0,
+                68.0,
+                77.4
+              ],
+              "median": 71.0,
+              "min": 68.0,
+              "max": 77.4
+            },
+            "afterDefaultChainUntilT2IssueMs": {
+              "n": 3,
+              "values": [
+                19.1,
+                18.2,
+                18.2
+              ],
+              "median": 18.2,
+              "min": 18.2,
+              "max": 19.1
+            }
+          }
+        },
+        "S2": {
+          "medians": {
+            "T1RelativeT0Ms": {
+              "n": 3,
+              "values": [
+                291.7,
+                414.1,
+                337.3
+              ],
+              "median": 337.3,
+              "min": 291.7,
+              "max": 414.1
+            },
+            "T2RelativeT0Ms": {
+              "n": 3,
+              "values": [
+                461.7,
+                564.2,
+                487.0
+              ],
+              "median": 487.0,
+              "min": 461.7,
+              "max": 564.2
+            },
+            "T1ToT2SpanMs": {
+              "n": 3,
+              "values": [
+                170.0,
+                150.1,
+                149.7
+              ],
+              "median": 150.1,
+              "min": 149.7,
+              "max": 170.0
+            },
+            "T1ToDefaultStateIssueMs": {
+              "n": 3,
+              "values": [
+                65.2,
+                62.3,
+                62.3
+              ],
+              "median": 62.3,
+              "min": 62.3,
+              "max": 65.2
+            },
+            "defaultStateRequestDurationMs": {
+              "n": 3,
+              "values": [
+                23.3,
+                21.2,
+                19.3
+              ],
+              "median": 21.2,
+              "min": 19.3,
+              "max": 23.3
+            },
+            "defaultChainDurationMs": {
+              "n": 3,
+              "values": [
+                83.4,
+                70.1,
+                67.5
+              ],
+              "median": 70.1,
+              "min": 67.5,
+              "max": 83.4
+            },
+            "afterDefaultChainUntilT2IssueMs": {
+              "n": 3,
+              "values": [
+                21.4,
+                17.7,
+                19.9
+              ],
+              "median": 19.9,
+              "min": 17.7,
+              "max": 21.4
+            }
+          }
+        },
+        "S3": {
+          "medians": {
+            "T1RelativeT0Ms": {
+              "n": 2,
+              "values": [
+                308.9,
+                353.9
+              ],
+              "median": 331.4,
+              "min": 308.9,
+              "max": 353.9
+            },
+            "T2RelativeT0Ms": {
+              "n": 2,
+              "values": [
+                484.6,
+                501.8
+              ],
+              "median": 493.2,
+              "min": 484.6,
+              "max": 501.8
+            },
+            "T1ToT2SpanMs": {
+              "n": 2,
+              "values": [
+                175.7,
+                147.9
+              ],
+              "median": 161.8,
+              "min": 147.9,
+              "max": 175.7
+            },
+            "T1ToDefaultStateIssueMs": {
+              "n": 2,
+              "values": [
+                72.2,
+                58.5
+              ],
+              "median": 65.35,
+              "min": 58.5,
+              "max": 72.2
+            },
+            "defaultStateRequestDurationMs": {
+              "n": 2,
+              "values": [
+                30.4,
+                20.7
+              ],
+              "median": 25.55,
+              "min": 20.7,
+              "max": 30.4
+            },
+            "defaultChainDurationMs": {
+              "n": 2,
+              "values": [
+                82.5,
+                68.9
+              ],
+              "median": 75.7,
+              "min": 68.9,
+              "max": 82.5
+            },
+            "afterDefaultChainUntilT2IssueMs": {
+              "n": 2,
+              "values": [
+                21.0,
+                20.5
+              ],
+              "median": 20.75,
+              "min": 20.5,
+              "max": 21.0
+            }
+          }
+        }
+      }
+    },
+    "b2Decision": {
+      "previousPriority": "P2",
+      "currentPriority": "RESEARCH",
+      "retiredBenefits": [
+        "0.12–0.33 s",
+        "10%–30%",
+        "0.25–0.33 s default/backend wait",
+        "T5 as exact operability"
+      ],
+      "stillOngoing": [
+        "B1 historical P1 candidate kept",
+        "B3 RESEARCH kept",
+        "B4 record only un-attributed wait",
+        "full A2 stopped",
+        "simplified A2 deferred"
+      ],
+      "developmentThisRound": false,
+      "reliableBenefitsUpperBound": "UNVERIFIED / no measured defensible upper bound; default chain observed about70–76ms is not savings"
+    },
+    "unverified": [
+      "T6Pan",
+      "new passive S2 median",
+      "theoretical earliest software-reactable time for any operation",
+      "whether full press/release/click completes before T8",
+      "exact rasterization/composition/presentation unknown",
+      "old low-resource formal-round credibility limited",
+      "no pressure induced runtime halt acceptance against real browser",
+      "no full rerun/no full test/no CI"
+    ],
+    "thisRoundConstraints": {
+      "productionModified": 0,
+      "formalTestsModified": 0,
+      "dependenciesOrConfigModified": 0,
+      "fullTestsRun": 0,
+      "ciRuns": 0,
+      "s5Runs": 0,
+      "a1A2CompareReruns": 0,
+      "rawOverwritten": false,
+      "BDevelopment": 0
+    }
   }
 }

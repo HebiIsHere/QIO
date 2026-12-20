@@ -1,0 +1,800 @@
+{
+  "schema": "qio-phase4a3-closeout-r1-opening-v1",
+  "sourceBaseline": "f339ef2cd65b7fab2904625aebd59e83a0b62ffc",
+  "productionBaseline": "5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f",
+  "method": {
+    "requestDurationMs": "target_request.tDone - target_request.t0",
+    "correctedT3Ms": "target_request.tDone - T0",
+    "postResponseWaitMs": "T4ms - correctedT3Ms",
+    "aggregation": "median of per-round differences; do not subtract separately rounded medians"
+  },
+  "scenarios": {
+    "S0": {
+      "rounds": [
+        {
+          "rawPath": "data/S0/r1/opening.json",
+          "rawSha256": "fccf757da645c32cfcb1bf0515f16c19e77e61b3e04e9760dc3a15256ab00874",
+          "targetRequest": {
+            "id": 11,
+            "kind": "board-state",
+            "method": "GET",
+            "boardId": "tb_c692ecd4500efb74",
+            "topicId": "topic_75641da8e036",
+            "t0": 4391.3,
+            "tResponse": 4398.2,
+            "tDone": 4398.8,
+            "status": 200,
+            "outcome": "done",
+            "bytes": null
+          },
+          "T0": 3918.4,
+          "oldT2Mark": 4391.4,
+          "oldT3Mark": 4439.7,
+          "oldReportedT2ToT3Ms": 48.3,
+          "correctedT2Ms": 472.9,
+          "oldT2DiscoveryLagMs": 0.1,
+          "requestDurationMs": 7.5,
+          "correctedT3Ms": 480.4,
+          "t4Ms": 521.3,
+          "t5Ms": null,
+          "t4MinusRequestT2Ms": 48.4,
+          "t4MinusOldT2MarkMs": 48.3,
+          "postResponseWaitToT4Ms": 40.9,
+          "postResponseWaitToT5Ms": null,
+          "tDiscoveryLagAfterT3Ms": 40.9,
+          "interpretation": "T4 = first sampled rAF after the body completion with a mounted positive-area board viewport. T4-T3 is post-response wait, not attributable to Vue/backend/eliminable loss. Old T2/T3 mark values were rAF discovery times, not necessarily the issue/body-complete instants; the same request raw timestamps are authoritative.",
+          "round": 1
+        },
+        {
+          "rawPath": "data/S0/r2/opening.json",
+          "rawSha256": "420222c49a04c246848765c4ec9efe49dca90309e07ff763a4dcbd6e7fbdd48f",
+          "targetRequest": {
+            "id": 11,
+            "kind": "board-state",
+            "method": "GET",
+            "boardId": "tb_5f766cfcd396d753",
+            "topicId": "topic_d6a40adea17c",
+            "t0": 4431.8,
+            "tResponse": 4437.7,
+            "tDone": 4438.4,
+            "status": 200,
+            "outcome": "done",
+            "bytes": null
+          },
+          "T0": 4038.8,
+          "oldT2Mark": 4431.8,
+          "oldT3Mark": 4497.8,
+          "oldReportedT2ToT3Ms": 66.0,
+          "correctedT2Ms": 393.0,
+          "oldT2DiscoveryLagMs": 0.0,
+          "requestDurationMs": 6.6,
+          "correctedT3Ms": 399.6,
+          "t4Ms": 459.0,
+          "t5Ms": null,
+          "t4MinusRequestT2Ms": 66.0,
+          "t4MinusOldT2MarkMs": 66.0,
+          "postResponseWaitToT4Ms": 59.4,
+          "postResponseWaitToT5Ms": null,
+          "tDiscoveryLagAfterT3Ms": 59.4,
+          "interpretation": "T4 = first sampled rAF after the body completion with a mounted positive-area board viewport. T4-T3 is post-response wait, not attributable to Vue/backend/eliminable loss. Old T2/T3 mark values were rAF discovery times, not necessarily the issue/body-complete instants; the same request raw timestamps are authoritative.",
+          "round": 2
+        }
+      ],
+      "medians": {
+        "oldReportedT2ToT3Ms": {
+          "n": 2,
+          "values": [
+            48.3,
+            66.0
+          ],
+          "median": 57.15,
+          "min": 48.3,
+          "max": 66.0
+        },
+        "requestDurationMs": {
+          "n": 2,
+          "values": [
+            7.5,
+            6.6
+          ],
+          "median": 7.05,
+          "min": 6.6,
+          "max": 7.5
+        },
+        "correctedT2Ms": {
+          "n": 2,
+          "values": [
+            472.9,
+            393.0
+          ],
+          "median": 432.95,
+          "min": 393.0,
+          "max": 472.9
+        },
+        "correctedT3Ms": {
+          "n": 2,
+          "values": [
+            480.4,
+            399.6
+          ],
+          "median": 440.0,
+          "min": 399.6,
+          "max": 480.4
+        },
+        "t4Ms": {
+          "n": 2,
+          "values": [
+            521.3,
+            459.0
+          ],
+          "median": 490.15,
+          "min": 459.0,
+          "max": 521.3
+        },
+        "t5Ms": {
+          "n": 0,
+          "values": [],
+          "median": null,
+          "min": null,
+          "max": null
+        },
+        "postResponseWaitToT4Ms": {
+          "n": 2,
+          "values": [
+            40.9,
+            59.4
+          ],
+          "median": 50.15,
+          "min": 40.9,
+          "max": 59.4
+        },
+        "postResponseWaitToT5Ms": {
+          "n": 0,
+          "values": [],
+          "median": null,
+          "min": null,
+          "max": null
+        },
+        "tDiscoveryLagAfterT3Ms": {
+          "n": 2,
+          "values": [
+            40.9,
+            59.4
+          ],
+          "median": 50.15,
+          "min": 40.9,
+          "max": 59.4
+        },
+        "oldT2DiscoveryLagMs": {
+          "n": 2,
+          "values": [
+            0.1,
+            0.0
+          ],
+          "median": 0.05,
+          "min": 0.0,
+          "max": 0.1
+        }
+      },
+      "requestIdsAndBoardIdsVerifyPerRound": true
+    },
+    "S1": {
+      "rounds": [
+        {
+          "rawPath": "data/S1/r1/opening.json",
+          "rawSha256": "e08a8bccd18b6fbfc3d509173e5edca815d00c433c33fb9ca60c04a6de1e44af",
+          "targetRequest": {
+            "id": 11,
+            "kind": "board-state",
+            "method": "GET",
+            "boardId": "tb_b6cbb9116de0646e",
+            "topicId": "topic_887010d86baa",
+            "t0": 4077.8,
+            "tResponse": 4084.8,
+            "tDone": 4085.5,
+            "status": 200,
+            "outcome": "done",
+            "bytes": null
+          },
+          "T0": 3646.7,
+          "oldT2Mark": 4077.8,
+          "oldT3Mark": 4326,
+          "oldReportedT2ToT3Ms": 248.2,
+          "correctedT2Ms": 431.1,
+          "oldT2DiscoveryLagMs": 0.0,
+          "requestDurationMs": 7.7,
+          "correctedT3Ms": 438.8,
+          "t4Ms": 679.4,
+          "t5Ms": 681.1,
+          "t4MinusRequestT2Ms": 248.3,
+          "t4MinusOldT2MarkMs": 248.3,
+          "postResponseWaitToT4Ms": 240.6,
+          "postResponseWaitToT5Ms": 242.3,
+          "tDiscoveryLagAfterT3Ms": 240.5,
+          "interpretation": "T4 = first sampled rAF after the body completion with a mounted positive-area board viewport. T4-T3 is post-response wait, not attributable to Vue/backend/eliminable loss. Old T2/T3 mark values were rAF discovery times, not necessarily the issue/body-complete instants; the same request raw timestamps are authoritative.",
+          "round": 1
+        },
+        {
+          "rawPath": "data/S1/r2/opening.json",
+          "rawSha256": "bd02acad01995437228346c7f3a124d6e3aa52ae837e07dd49e0737a5310af58",
+          "targetRequest": {
+            "id": 11,
+            "kind": "board-state",
+            "method": "GET",
+            "boardId": "tb_fe9c31445300828f",
+            "topicId": "topic_08bf2b5ca90e",
+            "t0": 4420.7,
+            "tResponse": 4428.3,
+            "tDone": 4429,
+            "status": 200,
+            "outcome": "done",
+            "bytes": null
+          },
+          "T0": 3952.4,
+          "oldT2Mark": 4420.8,
+          "oldT3Mark": 4663.9,
+          "oldReportedT2ToT3Ms": 243.1,
+          "correctedT2Ms": 468.3,
+          "oldT2DiscoveryLagMs": 0.1,
+          "requestDurationMs": 8.3,
+          "correctedT3Ms": 476.6,
+          "t4Ms": 711.5,
+          "t5Ms": 712.9,
+          "t4MinusRequestT2Ms": 243.2,
+          "t4MinusOldT2MarkMs": 243.1,
+          "postResponseWaitToT4Ms": 234.9,
+          "postResponseWaitToT5Ms": 236.3,
+          "tDiscoveryLagAfterT3Ms": 234.9,
+          "interpretation": "T4 = first sampled rAF after the body completion with a mounted positive-area board viewport. T4-T3 is post-response wait, not attributable to Vue/backend/eliminable loss. Old T2/T3 mark values were rAF discovery times, not necessarily the issue/body-complete instants; the same request raw timestamps are authoritative.",
+          "round": 2
+        },
+        {
+          "rawPath": "data/S1/r3/opening.json",
+          "rawSha256": "dfd99bc49bec4745f78d9912e7ec30676d4e77fd55b5c7fbb8747dcb0d6ebb77",
+          "targetRequest": {
+            "id": 11,
+            "kind": "board-state",
+            "method": "GET",
+            "boardId": "tb_9208cae6d726f75f",
+            "topicId": "topic_4707e4e19436",
+            "t0": 4443.3,
+            "tResponse": 4450,
+            "tDone": 4450.8,
+            "status": 200,
+            "outcome": "done",
+            "bytes": null
+          },
+          "T0": 3878.8,
+          "oldT2Mark": 4443.4,
+          "oldT3Mark": 4662.3,
+          "oldReportedT2ToT3Ms": 218.9,
+          "correctedT2Ms": 564.5,
+          "oldT2DiscoveryLagMs": 0.1,
+          "requestDurationMs": 7.5,
+          "correctedT3Ms": 572.0,
+          "t4Ms": 783.5,
+          "t5Ms": 784.9,
+          "t4MinusRequestT2Ms": 219.0,
+          "t4MinusOldT2MarkMs": 218.9,
+          "postResponseWaitToT4Ms": 211.5,
+          "postResponseWaitToT5Ms": 212.9,
+          "tDiscoveryLagAfterT3Ms": 211.5,
+          "interpretation": "T4 = first sampled rAF after the body completion with a mounted positive-area board viewport. T4-T3 is post-response wait, not attributable to Vue/backend/eliminable loss. Old T2/T3 mark values were rAF discovery times, not necessarily the issue/body-complete instants; the same request raw timestamps are authoritative.",
+          "round": 3
+        }
+      ],
+      "medians": {
+        "oldReportedT2ToT3Ms": {
+          "n": 3,
+          "values": [
+            248.2,
+            243.1,
+            218.9
+          ],
+          "median": 243.1,
+          "min": 218.9,
+          "max": 248.2
+        },
+        "requestDurationMs": {
+          "n": 3,
+          "values": [
+            7.7,
+            8.3,
+            7.5
+          ],
+          "median": 7.7,
+          "min": 7.5,
+          "max": 8.3
+        },
+        "correctedT2Ms": {
+          "n": 3,
+          "values": [
+            431.1,
+            468.3,
+            564.5
+          ],
+          "median": 468.3,
+          "min": 431.1,
+          "max": 564.5
+        },
+        "correctedT3Ms": {
+          "n": 3,
+          "values": [
+            438.8,
+            476.6,
+            572.0
+          ],
+          "median": 476.6,
+          "min": 438.8,
+          "max": 572.0
+        },
+        "t4Ms": {
+          "n": 3,
+          "values": [
+            679.4,
+            711.5,
+            783.5
+          ],
+          "median": 711.5,
+          "min": 679.4,
+          "max": 783.5
+        },
+        "t5Ms": {
+          "n": 3,
+          "values": [
+            681.1,
+            712.9,
+            784.9
+          ],
+          "median": 712.9,
+          "min": 681.1,
+          "max": 784.9
+        },
+        "postResponseWaitToT4Ms": {
+          "n": 3,
+          "values": [
+            240.6,
+            234.9,
+            211.5
+          ],
+          "median": 234.9,
+          "min": 211.5,
+          "max": 240.6
+        },
+        "postResponseWaitToT5Ms": {
+          "n": 3,
+          "values": [
+            242.3,
+            236.3,
+            212.9
+          ],
+          "median": 236.3,
+          "min": 212.9,
+          "max": 242.3
+        },
+        "tDiscoveryLagAfterT3Ms": {
+          "n": 3,
+          "values": [
+            240.5,
+            234.9,
+            211.5
+          ],
+          "median": 234.9,
+          "min": 211.5,
+          "max": 240.5
+        },
+        "oldT2DiscoveryLagMs": {
+          "n": 3,
+          "values": [
+            0.0,
+            0.1,
+            0.1
+          ],
+          "median": 0.1,
+          "min": 0.0,
+          "max": 0.1
+        }
+      },
+      "requestIdsAndBoardIdsVerifyPerRound": true
+    },
+    "S2": {
+      "rounds": [
+        {
+          "rawPath": "data/S2/r1/opening.json",
+          "rawSha256": "aa70ffd64489207ee2feefc8f33ad8acfaf34903e77640897c9d73e906daf590",
+          "targetRequest": {
+            "id": 11,
+            "kind": "board-state",
+            "method": "GET",
+            "boardId": "tb_4622ca020b565701",
+            "topicId": "topic_1697bf33008d",
+            "t0": 4420.2,
+            "tResponse": 4431.1,
+            "tDone": 4432.4,
+            "status": 200,
+            "outcome": "done",
+            "bytes": null
+          },
+          "T0": 3958.5,
+          "oldT2Mark": 4420.2,
+          "oldT3Mark": 4675.3,
+          "oldReportedT2ToT3Ms": 255.1,
+          "correctedT2Ms": 461.7,
+          "oldT2DiscoveryLagMs": 0.0,
+          "requestDurationMs": 12.2,
+          "correctedT3Ms": 473.9,
+          "t4Ms": 716.8,
+          "t5Ms": 718.9,
+          "t4MinusRequestT2Ms": 255.1,
+          "t4MinusOldT2MarkMs": 255.1,
+          "postResponseWaitToT4Ms": 242.9,
+          "postResponseWaitToT5Ms": 245.0,
+          "tDiscoveryLagAfterT3Ms": 242.9,
+          "interpretation": "T4 = first sampled rAF after the body completion with a mounted positive-area board viewport. T4-T3 is post-response wait, not attributable to Vue/backend/eliminable loss. Old T2/T3 mark values were rAF discovery times, not necessarily the issue/body-complete instants; the same request raw timestamps are authoritative.",
+          "round": 1
+        },
+        {
+          "rawPath": "data/S2/r2/opening.json",
+          "rawSha256": "11c7f8dba6b9c7536a6dbd237579e9478623ab059148ea866eb451227a457186",
+          "targetRequest": {
+            "id": 11,
+            "kind": "board-state",
+            "method": "GET",
+            "boardId": "tb_7f59f49e6a3a70a4",
+            "topicId": "topic_f1c43e511671",
+            "t0": 4631.5,
+            "tResponse": 4646.3,
+            "tDone": 4648.5,
+            "status": 200,
+            "outcome": "done",
+            "bytes": null
+          },
+          "T0": 4067.3,
+          "oldT2Mark": 4631.5,
+          "oldT3Mark": 4928.9,
+          "oldReportedT2ToT3Ms": 297.4,
+          "correctedT2Ms": 564.2,
+          "oldT2DiscoveryLagMs": 0.0,
+          "requestDurationMs": 17.0,
+          "correctedT3Ms": 581.2,
+          "t4Ms": 861.7,
+          "t5Ms": 862.9,
+          "t4MinusRequestT2Ms": 297.5,
+          "t4MinusOldT2MarkMs": 297.5,
+          "postResponseWaitToT4Ms": 280.5,
+          "postResponseWaitToT5Ms": 281.7,
+          "tDiscoveryLagAfterT3Ms": 280.4,
+          "interpretation": "T4 = first sampled rAF after the body completion with a mounted positive-area board viewport. T4-T3 is post-response wait, not attributable to Vue/backend/eliminable loss. Old T2/T3 mark values were rAF discovery times, not necessarily the issue/body-complete instants; the same request raw timestamps are authoritative.",
+          "round": 2
+        },
+        {
+          "rawPath": "data/S2/r3/opening.json",
+          "rawSha256": "ba1f95553844cfff2bf69293810e74b9ae1a10d8430075cc92ec9b47c1388648",
+          "targetRequest": {
+            "id": 11,
+            "kind": "board-state",
+            "method": "GET",
+            "boardId": "tb_645959305e59fa28",
+            "topicId": "topic_407e83cad2fb",
+            "t0": 4242.4,
+            "tResponse": 4253.1,
+            "tDone": 4254.5,
+            "status": 200,
+            "outcome": "done",
+            "bytes": null
+          },
+          "T0": 3755.4,
+          "oldT2Mark": 4242.4,
+          "oldT3Mark": 4474.3,
+          "oldReportedT2ToT3Ms": 231.9,
+          "correctedT2Ms": 487.0,
+          "oldT2DiscoveryLagMs": 0.0,
+          "requestDurationMs": 12.1,
+          "correctedT3Ms": 499.1,
+          "t4Ms": 719.0,
+          "t5Ms": 719.9,
+          "t4MinusRequestT2Ms": 232.0,
+          "t4MinusOldT2MarkMs": 232.0,
+          "postResponseWaitToT4Ms": 219.9,
+          "postResponseWaitToT5Ms": 220.8,
+          "tDiscoveryLagAfterT3Ms": 219.8,
+          "interpretation": "T4 = first sampled rAF after the body completion with a mounted positive-area board viewport. T4-T3 is post-response wait, not attributable to Vue/backend/eliminable loss. Old T2/T3 mark values were rAF discovery times, not necessarily the issue/body-complete instants; the same request raw timestamps are authoritative.",
+          "round": 3
+        }
+      ],
+      "medians": {
+        "oldReportedT2ToT3Ms": {
+          "n": 3,
+          "values": [
+            255.1,
+            297.4,
+            231.9
+          ],
+          "median": 255.1,
+          "min": 231.9,
+          "max": 297.4
+        },
+        "requestDurationMs": {
+          "n": 3,
+          "values": [
+            12.2,
+            17.0,
+            12.1
+          ],
+          "median": 12.2,
+          "min": 12.1,
+          "max": 17.0
+        },
+        "correctedT2Ms": {
+          "n": 3,
+          "values": [
+            461.7,
+            564.2,
+            487.0
+          ],
+          "median": 487.0,
+          "min": 461.7,
+          "max": 564.2
+        },
+        "correctedT3Ms": {
+          "n": 3,
+          "values": [
+            473.9,
+            581.2,
+            499.1
+          ],
+          "median": 499.1,
+          "min": 473.9,
+          "max": 581.2
+        },
+        "t4Ms": {
+          "n": 3,
+          "values": [
+            716.8,
+            861.7,
+            719.0
+          ],
+          "median": 719.0,
+          "min": 716.8,
+          "max": 861.7
+        },
+        "t5Ms": {
+          "n": 3,
+          "values": [
+            718.9,
+            862.9,
+            719.9
+          ],
+          "median": 719.9,
+          "min": 718.9,
+          "max": 862.9
+        },
+        "postResponseWaitToT4Ms": {
+          "n": 3,
+          "values": [
+            242.9,
+            280.5,
+            219.9
+          ],
+          "median": 242.9,
+          "min": 219.9,
+          "max": 280.5
+        },
+        "postResponseWaitToT5Ms": {
+          "n": 3,
+          "values": [
+            245.0,
+            281.7,
+            220.8
+          ],
+          "median": 245.0,
+          "min": 220.8,
+          "max": 281.7
+        },
+        "tDiscoveryLagAfterT3Ms": {
+          "n": 3,
+          "values": [
+            242.9,
+            280.4,
+            219.8
+          ],
+          "median": 242.9,
+          "min": 219.8,
+          "max": 280.4
+        },
+        "oldT2DiscoveryLagMs": {
+          "n": 3,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      },
+      "requestIdsAndBoardIdsVerifyPerRound": true
+    },
+    "S3": {
+      "rounds": [
+        {
+          "rawPath": "data/S3/r1/opening.json",
+          "rawSha256": "c457171461b9e66fd32776a9fd5c8fe6b656a405cd1bee297f5ddabd61a1cc35",
+          "targetRequest": {
+            "id": 11,
+            "kind": "board-state",
+            "method": "GET",
+            "boardId": "tb_a6ee89e8101220a5",
+            "topicId": "topic_adbe6a440186",
+            "t0": 4253.9,
+            "tResponse": 4263.8,
+            "tDone": 4275.9,
+            "status": 200,
+            "outcome": "done",
+            "bytes": null
+          },
+          "T0": 3769.3,
+          "oldT2Mark": 4253.9,
+          "oldT3Mark": 4444,
+          "oldReportedT2ToT3Ms": 190.1,
+          "correctedT2Ms": 484.6,
+          "oldT2DiscoveryLagMs": 0.0,
+          "requestDurationMs": 22.0,
+          "correctedT3Ms": 506.6,
+          "t4Ms": 674.9,
+          "t5Ms": 675.7,
+          "t4MinusRequestT2Ms": 190.3,
+          "t4MinusOldT2MarkMs": 190.3,
+          "postResponseWaitToT4Ms": 168.3,
+          "postResponseWaitToT5Ms": 169.1,
+          "tDiscoveryLagAfterT3Ms": 168.1,
+          "interpretation": "T4 = first sampled rAF after the body completion with a mounted positive-area board viewport. T4-T3 is post-response wait, not attributable to Vue/backend/eliminable loss. Old T2/T3 mark values were rAF discovery times, not necessarily the issue/body-complete instants; the same request raw timestamps are authoritative.",
+          "round": 1
+        },
+        {
+          "rawPath": "data/S3/r2/opening.json",
+          "rawSha256": "6ae70b232d5d4e5fb70fdfbcecbdcbf0a73b9665da248510bed1325de8f0f03c",
+          "targetRequest": {
+            "id": 11,
+            "kind": "board-state",
+            "method": "GET",
+            "boardId": "tb_e273942e6cbb9235",
+            "topicId": "topic_ad0121d0af2a",
+            "t0": 4359.8,
+            "tResponse": 4369.2,
+            "tDone": 4372.3,
+            "status": 200,
+            "outcome": "done",
+            "bytes": null
+          },
+          "T0": 3858,
+          "oldT2Mark": 4359.8,
+          "oldT3Mark": 4504,
+          "oldReportedT2ToT3Ms": 144.2,
+          "correctedT2Ms": 501.8,
+          "oldT2DiscoveryLagMs": 0.0,
+          "requestDurationMs": 12.5,
+          "correctedT3Ms": 514.3,
+          "t4Ms": 646,
+          "t5Ms": 646.7,
+          "t4MinusRequestT2Ms": 144.2,
+          "t4MinusOldT2MarkMs": 144.2,
+          "postResponseWaitToT4Ms": 131.7,
+          "postResponseWaitToT5Ms": 132.4,
+          "tDiscoveryLagAfterT3Ms": 131.7,
+          "interpretation": "T4 = first sampled rAF after the body completion with a mounted positive-area board viewport. T4-T3 is post-response wait, not attributable to Vue/backend/eliminable loss. Old T2/T3 mark values were rAF discovery times, not necessarily the issue/body-complete instants; the same request raw timestamps are authoritative.",
+          "round": 2
+        }
+      ],
+      "medians": {
+        "oldReportedT2ToT3Ms": {
+          "n": 2,
+          "values": [
+            190.1,
+            144.2
+          ],
+          "median": 167.15,
+          "min": 144.2,
+          "max": 190.1
+        },
+        "requestDurationMs": {
+          "n": 2,
+          "values": [
+            22.0,
+            12.5
+          ],
+          "median": 17.25,
+          "min": 12.5,
+          "max": 22.0
+        },
+        "correctedT2Ms": {
+          "n": 2,
+          "values": [
+            484.6,
+            501.8
+          ],
+          "median": 493.2,
+          "min": 484.6,
+          "max": 501.8
+        },
+        "correctedT3Ms": {
+          "n": 2,
+          "values": [
+            506.6,
+            514.3
+          ],
+          "median": 510.45,
+          "min": 506.6,
+          "max": 514.3
+        },
+        "t4Ms": {
+          "n": 2,
+          "values": [
+            674.9,
+            646
+          ],
+          "median": 660.45,
+          "min": 646,
+          "max": 674.9
+        },
+        "t5Ms": {
+          "n": 2,
+          "values": [
+            675.7,
+            646.7
+          ],
+          "median": 661.2,
+          "min": 646.7,
+          "max": 675.7
+        },
+        "postResponseWaitToT4Ms": {
+          "n": 2,
+          "values": [
+            168.3,
+            131.7
+          ],
+          "median": 150.0,
+          "min": 131.7,
+          "max": 168.3
+        },
+        "postResponseWaitToT5Ms": {
+          "n": 2,
+          "values": [
+            169.1,
+            132.4
+          ],
+          "median": 150.75,
+          "min": 132.4,
+          "max": 169.1
+        },
+        "tDiscoveryLagAfterT3Ms": {
+          "n": 2,
+          "values": [
+            168.1,
+            131.7
+          ],
+          "median": 149.9,
+          "min": 131.7,
+          "max": 168.1
+        },
+        "oldT2DiscoveryLagMs": {
+          "n": 2,
+          "values": [
+            0.0,
+            0.0
+          ],
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      },
+      "requestIdsAndBoardIdsVerifyPerRound": true
+    }
+  },
+  "interpretationLimits": [
+    "T3 is a body-read completion observation on the browser clock. This does not isolate backend CPU, serialization, local HTTP, or browser parsing.",
+    "Post-response wait to T4 is un-attributed; historical probe active decode may have participated and Vue rendering/backend/practical eliminable loss are not established.",
+    "Original raw files are unchanged; T2/T3 marks inside them retain historical semantics."
+  ]
+}

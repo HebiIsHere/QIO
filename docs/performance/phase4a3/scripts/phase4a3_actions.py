@@ -89,7 +89,7 @@ def blank_pan(page, dx, dy, steps=10, hold_ms=15, duration_ms=400.0):
     return {'from': [x0, y0], 'dx': dx, 'dy': dy, 'steps': steps, 'wallMs': round((t1 - t0) * 1000, 2)}
 
 
-def drive_gesture(page, kind, duration_ms, tick_ms=16, dx=60, dy=40, path_radius=24, mouse=(300, 300)):
+def drive_gesture(page, kind, duration_ms, tick_ms=16, dx=60, dy=40, path_radius=24, mouse=(300, 300), guard=None):
     """Real input events only. Drive a continuous gesture for a target duration (page side real input via Playwright mouse.*).
 
     kind in ('pan','zoom','idle').
@@ -98,8 +98,11 @@ def drive_gesture(page, kind, duration_ms, tick_ms=16, dx=60, dy=40, path_radius
     Actual event times: returns startMs/endMs in time.perf_counter; caller correlates with probe markers.
     """
     t0 = time.perf_counter()
+    guard = guard or getattr(page, '_guard', None)
     n = 0
-    while (time.perf_counter() - t0) * 1000 < duration_ms:
+    down = False
+    try:
+      while (time.perf_counter() - t0) * 1000 < duration_ms:
         u = (time.perf_counter() - t0) / (duration_ms / 1000.0)
         if kind == 'pan':
             # oscillating blank pan path (net displacement bounded; pointer stays inside viewport)
@@ -109,7 +112,9 @@ def drive_gesture(page, kind, duration_ms, tick_ms=16, dx=60, dy=40, path_radius
             x = mouse[0] + path_radius * __import__('math').sin(a)
             y = mouse[1] + path_radius * __import__('math').cos(a)
             if n == 0:
-                page.mouse.move(mouse[0], mouse[1]); page.wait_for_timeout(15); page.mouse.down()
+                page.mouse.move(mouse[0], mouse[1]); page.wait_for_timeout(15)
+                if guard is not None: guard.check_during_round()
+                page.mouse.down(); down = True
             page.mouse.move(x, y)
         elif kind == 'zoom':
             # oscillating wheel chunks around mouse anchor; magnitude bounded so scale stays valid
@@ -122,19 +127,25 @@ def drive_gesture(page, kind, duration_ms, tick_ms=16, dx=60, dy=40, path_radius
         elapsed = (time.perf_counter() - t0) * 1000
         sleep_ms = min(tick_ms, max(1.0, duration_ms - elapsed))
         if sleep_ms > 0.5: page.wait_for_timeout(sleep_ms)
-    if kind == 'pan':
+        if guard is not None: guard.check_during_round()
+    finally:
+      if down:
         try: page.mouse.up()
         except Exception: pass
     t1 = time.perf_counter()
     return {'kind': kind, 'events': n, 'requestedMs': duration_ms, 'wallMs': round((t1 - t0) * 1000, 2)}
 
 
-def drag_card_by_id(page, card_id, duration_ms=3000, amplitude=10, period_ms=700, y_frac=0.24):
+def drag_card_by_id(page, card_id, duration_ms=3000, amplitude=10, period_ms=700, y_frac=0.24, guard=None):
     """Real pointer drag of one card in a bounded small oscillating path. Returns actual duration and card rects before/after."""
     box = page.evaluate("""(cid) => { const el=document.querySelector('article[data-im="card"][data-card-id="'+CSS.escape(cid)+'"]'); if(!el) return null; const r=el.getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width,h:r.height}; }""", card_id)
     if not box: raise RuntimeError('card not mounted: ' + card_id)
     x = box['x'] + box['w'] * 0.5; y = box['y'] + min(box['h'] * y_frac, 44.0)
+    guard = guard or getattr(page, '_guard', None)
     page.mouse.move(x, y); page.wait_for_timeout(25)
+    if guard is not None:
+        try: guard.check_during_round()
+        except Exception: return {'cardId': card_id, 'cancelledBeforeDown': True}
     t0 = time.perf_counter(); page.mouse.down(); n = 0
     try:
         while (time.perf_counter() - t0) * 1000 < duration_ms - 80:
@@ -142,6 +153,7 @@ def drag_card_by_id(page, card_id, duration_ms=3000, amplitude=10, period_ms=700
             ph = el / period_ms * 2 * 3.141592653589793
             px = x + amplitude * __import__('math').sin(ph); py = y + amplitude * 0.4 * __import__('math').cos(ph) - amplitude * 0.4
             page.mouse.move(px, py); n += 1; page.wait_for_timeout(16)
+            if guard is not None: guard.check_during_round()
         # return near start so card net displacement is small (but some move proves drag happened)
         page.wait_for_timeout(40)
     finally:

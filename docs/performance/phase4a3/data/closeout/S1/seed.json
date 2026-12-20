@@ -1,0 +1,98 @@
+{
+  "scenario": "S1",
+  "topicId": "topic_82395b5f98bd",
+  "boardId": "tb_201ab69db5cc0132",
+  "seed": {
+    "credentialsSeeded": true,
+    "onboardingSeen": true,
+    "onboardingComplete": true,
+    "hintDismissed": true,
+    "securityMode": "restricted"
+  },
+  "bound": {
+    "topicId": "topic_82395b5f98bd",
+    "topicName": "默认话题",
+    "boardId": "tb_201ab69db5cc0132",
+    "created": true,
+    "stateVersion": 0
+  },
+  "dataDirHash": "2d83eb1ada",
+  "stateReadback": {
+    "seq": 1,
+    "total": 25,
+    "text": 10,
+    "file": 15,
+    "groups": 0,
+    "links": 0
+  },
+  "expectedVisibleImages": [
+    "s1-img-01",
+    "s1-img-02",
+    "s1-img-03",
+    "s1-img-04",
+    "s1-img-05",
+    "s1-img-06",
+    "s1-img-07",
+    "s1-img-08"
+  ],
+  "expectedVisibleImageAttachments": [
+    "att_06c3434e51c5",
+    "att_368c3a424675",
+    "att_730e2db95bbf",
+    "att_06c8c68e32ed",
+    "att_d6c1127b7d28",
+    "att_78e83d110523",
+    "att_6f9b11c8480c",
+    "att_cfe97e7d7b41"
+  ],
+  "layoutDescription": "10 image cards (8 first-screen) + 10 ordinary text cards + 5 ordinary file cards; 8 first-screen images same content/layout as S2.",
+  "layoutCounts": {
+    "images": 10,
+    "text": 10,
+    "docs": 5,
+    "total": 25
+  },
+  "uploadedDistinct": 20,
+  "uploadedAttachments": {
+    "img01": "att_06c3434e51c5",
+    "img02": "att_368c3a424675",
+    "img03": "att_730e2db95bbf",
+    "img04": "att_06c8c68e32ed",
+    "img05": "att_d6c1127b7d28",
+    "img06": "att_78e83d110523",
+    "img07": "att_6f9b11c8480c",
+    "img08": "att_cfe97e7d7b41",
+    "img09": "att_af887eea5b3a",
+    "img10": "att_63d2db0047d0",
+    "img11": "att_04dffca1e2cf",
+    "img12": "att_de8505fe31e8",
+    "img13": "att_f4453bc2fc2a",
+    "img14": "att_fe7c02c1a96e",
+    "img15": "att_ef4648279b79",
+    "img16": "att_3af1cf200c91",
+    "img17": "att_b58e65200943",
+    "img18": "att_f1938032c452",
+    "img19": "att_e4056a43c719",
+    "img20": "att_c1f5a53671c3"
+  },
+  "visibleCardsAtIdentity": [
+    "s1-img-01",
+    "s1-img-02",
+    "s1-img-03",
+    "s1-img-04",
+    "s1-img-05",
+    "s1-img-06",
+    "s1-img-07",
+    "s1-img-08",
+    "s1-text-01",
+    "s1-text-02",
+    "s1-text-03",
+    "s1-text-04",
+    "s1-text-05",
+    "s1-text-06",
+    "s1-text-07",
+    "s1-text-08",
+    "s1-text-09",
+    "s1-text-10"
+  ]
+}

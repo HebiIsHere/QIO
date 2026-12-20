@@ -11,7 +11,7 @@
 (function () {
   "use strict";
   var W = window;
-  var VERSION = "4a3-opening-1";
+  var VERSION = "4a3-opening-2";
   if (!W || !W.performance || typeof W.performance.now !== "function") return;
   if (W.__A3_OPENING && W.__A3_OPENING.__version === VERSION) return;
 
@@ -30,6 +30,7 @@
     autoTargets: true,
     autoResetOnEntry: true,
     stableFrames: 3,
+    diagnosticDecode: false,
     idleMs: 300,
     heartbeatMs: 500,
     maxDurationMs: 30000,
@@ -50,6 +51,8 @@
   var blobOwners = new WeakMap();
   var urlOwners = new Map();
   var decodeStates = new WeakMap();
+  var decodeEntries = [];
+  var diagnosticDecodeCalls = 0;
   var lastSampleSig = "";
   var lastHeartbeat = 0;
   var frameHandle = null;
@@ -82,7 +85,9 @@
       lastProgress: null,
       allReadySince: null,
       allReadyFrames: 0,
-      decodePending: 0,
+      loadPending: 0,
+      diagnosticDecodePending: 0,
+      diagnosticDecodeCalls: 0,
       lastError: null,
       storedInputsDropped: 0,
       storedFramesDropped: 0,
@@ -103,14 +108,15 @@
     return true;
   }
 
-  function markOnce(name, detail, source) {
+  function markOnce(name, detail, source, at) {
     if (autoFired[name]) return null;
     autoFired[name] = true;
-    return addMark(name, detail, source || "auto");
+    return addMark(name, detail, source || "auto", at);
   }
 
   function addMark(name, detail, source, at) {
     var safeName = typeof name === "string" ? name.slice(0, 64) : String(name).slice(0, 64);
+    // Zero is a valid explicit timestamp. Only absent/non-finite timestamps use the current clock.
     var stamp = typeof at === "number" && Number.isFinite(at) ? at : now();
     var rec = { seq: marks.length + 1, t: Math.round(stamp * 1000) / 1000, name: safeName, source: source || "manual" };
     var payload = detail === undefined ? null : copyPlain(detail);
@@ -317,7 +323,7 @@
     touchActivity();
     scheduleResponseHook(rec);
     if (cfg.boardId && d.kind === "board-state" && d.method === "GET" && d.boardId === cfg.boardId) {
-      markOnce("T2", { requestId: rec.id, boardId: rec.boardId, tIssue: rec.t0, inferredFrom: "configure.boardId", note: "target board-state GET issued; reference transaction T2=T3 minus T2 uses this request" }, "auto", rec.t0);
+      markOnce("T2", { requestId: rec.id, boardId: rec.boardId, tIssue: rec.t0, inferredFrom: "configure.boardId", note: "target board-state GET issued (request t0); T3 uses the same request body-read completion" }, "auto", rec.t0);
     }
     return rec;
   }
@@ -493,7 +499,7 @@
   wrapObjectUrls();
 
   /* ------------------------------------------------------------------ */
-  /* MutationObserver + 仅活跃时的 rAF：DOM 观察、解码、可见性判定           */
+  /* MutationObserver + 仅活跃时的 rAF：DOM 观察、被动加载、可见性判定       */
   /* ------------------------------------------------------------------ */
 
   try {
@@ -526,23 +532,57 @@
       return !!s && s.display !== "none" && s.visibility !== "hidden" && Number(s.opacity) !== 0;
     } catch (err) { return true; }
   }
-  function decodedStateFor(img, touch) {
-    var src = img.getAttribute("src") || img.currentSrc || "";
-    if (!src) return "missing-src";
-    var prev = decodeStates.get(img);
-    if (!prev || prev.src !== src) { prev = { src: src, state: "pending" }; decodeStates.set(img, prev); }
-    if (prev.state === "pending" && touch) {
-      if (typeof img.decode !== "function") { prev.state = "ready-no-decode-api"; return prev.state; }
-      var raw;
-      try { raw = img.decode(); } catch (err) { prev.state = "failed"; return prev.state; }
-      if (!raw || typeof raw.then !== "function") { prev.state = "ready"; } else {
-        raw.then(function () { if (decodeStates.get(img) === prev && prev.src === src) { prev.state = "ready"; } }, function () { if (decodeStates.get(img) === prev && prev.src === src) { prev.state = "failed"; } });
-      }
-    }
-    return prev.state;
+  // FORMAL measurement is purely passive: no decode(), createImageBitmap(), drawImage or pixel read.
+  // complete + natural dimensions + positive rendered rect is a load/visibility floor, not proof of
+  // final decode/raster/composition or an on-screen paint.
+  function isImagePassivelyReady(img) {
+    if (!img || !img.isConnected) return false;
+    if (!img.complete) return false;
+    if (img.naturalWidth <= 0) return false;
+    if (img.naturalHeight <= 0) return false;
+    var rect = img.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
   }
 
-  function imageStateOfCard(el, cardRect, viewportRect, touch) {
+  function passiveImagePhase(img) {
+    if (!img) return "no-element";
+    if (!img.isConnected) return "disconnected";
+    if (!img.complete) return "loading";
+    if (img.naturalWidth <= 0 || img.naturalHeight <= 0) return "invalid-or-failed";
+    var rect = rectOf(img);
+    if (!(rect.width > 0 && rect.height > 0)) return "zero-image-rect";
+    return "loaded-passive-visibility";
+  }
+
+  // Active decode is an explicitly opt-in DIAGNOSTIC, never enabled by the formal defaults.
+  // getDecodeState allows at most one in-flight decode Promise per element and current source.
+  // A source switch replaces the entry; late old Promise settlement cannot touch the new entry.
+  function getDecodeState(img) {
+    if (!cfg.diagnosticDecode) return { src: "", state: "disabled-formal-passive", promise: null, superseded: false };
+    var src = img.currentSrc || img.src || "";
+    if (!src) return { src: "", state: "missing-src", promise: null, superseded: false };
+    var previous = decodeStates.get(img);
+    if (previous && previous.src === src) return previous;
+    if (previous) previous.superseded = true;
+    var entry = { src: src, state: "pending", promise: null, superseded: false };
+    decodeStates.set(img, entry);
+    decodeEntries.push(entry);
+    if (typeof img.decode !== "function") { entry.state = "unsupported"; return entry; }
+    var raw;
+    diagnosticDecodeCalls += 1;
+    try { raw = img.decode(); } catch (err) { entry.state = "failed"; return entry; }
+    if (!raw || typeof raw.then !== "function") { entry.state = "ready"; return entry; }
+    try {
+      entry.promise = raw.then(function () {
+        if (decodeStates.get(img) === entry && entry.src === src) entry.state = "ready";
+      }, function () {
+        if (decodeStates.get(img) === entry && entry.src === src) entry.state = "failed";
+      });
+    } catch (err) { entry.state = "failed"; }
+    return entry;
+  }
+
+  function imageStateOfCard(el, cardRect, viewportRect) {
     var stateName = el.getAttribute("data-card-state") || "";
     var cover = el.getAttribute("data-cover") === "1";
     var isImage = cover || stateName === "image-detail";
@@ -561,29 +601,37 @@
     var complete = img.complete === true;
     var nw = Number(img.naturalWidth) || 0;
     var nh = Number(img.naturalHeight) || 0;
-    var decoded = "not-loaded";
-    if (complete && nw > 0 && nh > 0) decoded = decodedStateFor(img, touch);
-    else if (src) decoded = decodedStateFor(img, false);
     var ir = rectOf(img);
-    var visible = styleAllows(img) && ir.width > 0 && ir.height > 0 && overlapArea(cardRect, viewportRect) > 0 && overlapArea(ir, viewportRect) > 0 && overlapArea(ir, cardRect) > 0 && overlapArea(ir, cardRect) > 0;
+    var styleVisible = styleAllows(img);
+    var passiveReady = isImagePassivelyReady(img);
+    var visible = styleVisible && ir.width > 0 && ir.height > 0 && overlapArea(cardRect, viewportRect) > 0 && overlapArea(ir, viewportRect) > 0 && overlapArea(ir, cardRect) > 0;
     var detailReady = stateName !== "image-detail" || Boolean(el.querySelector('[data-im="card-image-detail"][data-image-state="ready"]'));
-    var ready = complete && nw > 0 && nh > 0 && (decoded === "ready" || decoded === "ready-no-decode-api") && visible && detailReady;
-    return { image: true, ready: ready, imgSelector: selector, srcKind: srcKind, srcTag: owner ? owner.tag : null, attachmentId: owner ? owner.attachmentId : null, decoded: decoded, complete: complete, naturalWidth: nw, naturalHeight: nh, visible: visible, detailReady: detailReady, reason: ready ? "ready" : !complete || nw <= 0 ? "not-loaded" : decoded === "pending" ? "decoding" : decoded === "failed" ? "decode-failed" : !visible ? "not-visible" : "detail-not-ready", stateName: stateName };
+    var ready = passiveReady && visible && detailReady;
+    var diagnostic = "not-run-formal-passive";
+    var diagnosticPending = false;
+    if (cfg.diagnosticDecode && img.isConnected && complete && nw > 0 && nh > 0) {
+      var diag = getDecodeState(img);
+      diagnostic = diag.state;
+      diagnosticPending = diag.state === "pending";
+    }
+    // Existing consumers look at information only. "loaded" is a passive image-element phase;
+    // the optional diagnostic field records a separate explicit decode check.
+    return { image: true, loaded: passiveReady, ready: ready, imgSelector: selector, srcKind: srcKind, srcTag: owner ? owner.tag : null, attachmentId: owner ? owner.attachmentId : null, loadedPhase: passiveImagePhase(img), diagnostic: diagnostic, diagnosticPending: diagnosticPending, complete: complete, naturalWidth: nw, naturalHeight: nh, visible: visible, detailReady: detailReady, reason: ready ? "passive-loaded-and-visible" : !complete ? "not-complete" : nw <= 0 || nh <= 0 ? "invalid-or-failed-image" : !passiveReady ? "zero-image-rect-or-disconnected" : !visible ? "not-visible" : "detail-not-ready", stateName: stateName };
   }
 
-  function inspectCard(el, viewportRect, touch) {
+  function inspectCard(el, viewportRect) {
     var r = rectOf(el);
     var visible = styleAllows(el) && r.width > 0 && r.height > 0 && overlapArea(r, viewportRect) > 0.5;
     var info = { id: el.getAttribute("data-card-id") || "", stateName: el.getAttribute("data-card-state") || "", visible: visible, rect: roundRect(r), inert: Boolean(el.closest && el.closest("[inert]")), image: null };
-    // 只对可见卡做解码/图片判读，避免给屏外缓冲卡额外触发工作。
-    if (visible) info.image = imageStateOfCard(el, r, viewportRect, touch);
+    // Only interpret image state for visible cards; formal path adds no active work for off-screen cards.
+    if (visible) info.image = imageStateOfCard(el, r, viewportRect);
     return info;
   }
 
   function compactCards(cards) {
     return cards.map(function (c) {
       var out = { cardId: c.id, state: c.stateName, visible: c.visible };
-      if (c.image) { out.image = c.image.image; out.ready = c.image.ready; out.decoded = c.image.decoded; out.attachmentId = c.image.attachmentId; out.srcKind = c.image.srcKind; out.naturalWidth = c.image.naturalWidth; out.naturalHeight = c.image.naturalHeight; out.reason = c.image.reason; }
+      if (c.image) { out.image = c.image.image; out.ready = c.image.ready; out.loaded = c.image.loaded; out.loadedPhase = c.image.loadedPhase; out.diagnostic = c.image.diagnostic; out.attachmentId = c.image.attachmentId; out.srcKind = c.image.srcKind; out.naturalWidth = c.image.naturalWidth; out.naturalHeight = c.image.naturalHeight; out.reason = c.image.reason; }
       return out;
     });
   }
@@ -649,7 +697,7 @@
           if (rr.kind === "board-state" && rr.method === "GET" && rr.boardId === boardId && (firstTargetReq === null || rr.t0 < firstTargetReq.t0)) firstTargetReq = rr;
         }
         if (firstTargetReq) {
-          state.t2 = markOnce("T2", { requestId: firstTargetReq.id, boardId: boardId, tIssue: firstTargetReq.t0, inferredFrom: cfg.boardId ? "configure.boardId" : "observed-stage-boardId", note: "target board-state GET issued; earlier default-board GETs remain in requests only" }, "auto", firstTargetReq.t0);
+          state.t2 = markOnce("T2", { requestId: firstTargetReq.id, boardId: boardId, tIssue: firstTargetReq.t0, inferredFrom: cfg.boardId ? "configure.boardId" : "observed-stage-boardId", note: "first observed target board-state GET issued (request t0); earlier default-board GETs remain in requests only" }, "auto", firstTargetReq.t0);
         }
       }
       if (autoFired.T2 && !autoFired.T3) {
@@ -658,7 +706,7 @@
         for (var rq = 0; rq < requests.length; rq += 1) {
           var rr2 = requests[rq];
           if (rr2.id === wantReqId && rr2.tDone !== null) {
-            state.t3 = markOnce("T3", { requestId: rr2.id, boardId: rr2.boardId, tIssue: rr2.t0, tResponse: rr2.tResponse, tBodyDone: rr2.tDone, status: rr2.status, bodyBytes: rr2.bytes, outcome: rr2.outcome, note: "target state response body consumed (browser clock); Vue data landing must be checked against later view-or-scope/requests" }, "auto", rr2.tDone);
+            state.t3 = markOnce("T3", { requestId: rr2.id, boardId: rr2.boardId, tIssue: rr2.t0, tResponse: rr2.tResponse, tBodyDone: rr2.tDone, status: rr2.status, bodyBytes: rr2.bytes, outcome: rr2.outcome, note: "target state response body consumed (browser clock); this is body-read completion, not the later rAF discovery time; Vue data landing must be checked against later view-or-scope/requests" }, "auto", rr2.tDone);
             break;
           }
         }
@@ -670,9 +718,8 @@
     var cardEls = vp.querySelectorAll('article[data-im="card"][data-card-id]');
     var all = [];
     var visibleCards = [];
-    var touchDecode = !inert;
     for (var ci = 0; ci < cardEls.length; ci += 1) {
-      var info = inspectCard(cardEls[ci], vpRect, touchDecode);
+      var info = inspectCard(cardEls[ci], vpRect);
       all.push(info);
       if (info.visible && !info.inert) visibleCards.push(info);
     }
@@ -693,7 +740,8 @@
     }
     var targets = state.targets;
     var targetApproach = { t: t, allReady: false, readyIds: [], targetImageCount: 0, statuses: [] };
-    var decodedStillPending = 0;
+    var loadStillPending = 0;
+    var diagnosticPending = 0;
     if (targets) {
       if (targets.mode === "configured") {
         targetApproach.targetImageCount = targets.attachmentIds.length;
@@ -702,7 +750,8 @@
           var holders = visibleCards.filter(function (c) { return c.image && c.image.image === true && c.image.attachmentId === want; });
           var readyHolder = null;
           for (var hi = 0; hi < holders.length; hi += 1) {
-            if (holders[hi].image.decoded === "pending") decodedStillPending += 1;
+            if (!holders[hi].image.loaded) loadStillPending += 1;
+            if (holders[hi].image.diagnostic === "pending") diagnosticPending += 1;
             if (holders[hi].image.ready) { readyHolder = holders[hi]; break; }
           }
           if (readyHolder) targetApproach.readyIds.push(want);
@@ -726,12 +775,16 @@
             // 目标卡可能仍挂载但不在视口，或已被 culling/重排卸载：检查全量已挂载卡以区分。
             var mounted = null;
             for (var ma = 0; ma < all.length; ma += 1) if (all[ma].id === cid) { mounted = all[ma]; break; }
-            if (mounted && mounted.image && mounted.image.decoded === "pending") decodedStillPending += 1;
+            if (mounted && mounted.image) {
+              if (!mounted.image.loaded) loadStillPending += 1;
+              if (mounted.image.diagnostic === "pending") diagnosticPending += 1;
+            }
             targetApproach.statuses.push({ cardId: cid, ready: false, state: mounted ? "not-visible" : "not-mounted" });
             allReady = false;
             continue;
           }
-          if (holder.image && holder.image.decoded === "pending") decodedStillPending += 1;
+          if (holder.image && !holder.image.loaded) loadStillPending += 1;
+          if (holder.image && holder.image.diagnostic === "pending") diagnosticPending += 1;
           if (holder.image && holder.image.ready) { targetApproach.readyIds.push(cid); targetApproach.statuses.push({ cardId: cid, attachmentId: holder.image.attachmentId, ready: true, state: "ready" }); }
           else { allReady = false; targetApproach.statuses.push({ cardId: cid, attachmentId: holder.image ? holder.image.attachmentId : null, ready: false, state: holder.image ? holder.image.reason : "no-image" }); }
         }
@@ -739,17 +792,19 @@
         if (targets.imageCardIds.length === 0) { state.noImageTargets = true; state.noImageReason = "auto-first-batch-had-no-image-card"; }
       }
     }
-    state.decodePending = decodedStillPending;
-    state.lastProgress = { t: t, allReady: targetApproach.allReady, readyCount: targetApproach.readyIds.length, targetImageCount: targetApproach.targetImageCount, statuses: targetApproach.statuses, decodePending: decodedStillPending };
+    state.loadPending = loadStillPending;
+    state.diagnosticDecodePending = diagnosticPending;
+    state.diagnosticDecodeCalls = diagnosticDecodeCalls;
+    state.lastProgress = { t: t, allReady: targetApproach.allReady, readyCount: targetApproach.readyIds.length, targetImageCount: targetApproach.targetImageCount, statuses: targetApproach.statuses, loadPending: loadStillPending, diagnosticDecodePending: diagnosticPending, diagnosticDecodeCalls: diagnosticDecodeCalls };
     if (targets && targetApproach.readyIds.length > 0 && !autoFired.T7) {
       var firstReady = compactCards(visibleCards.filter(function (c) { return (targets.mode === "auto" && targetApproach.readyIds.indexOf(c.id) >= 0) || (targets.mode === "configured" && targetApproach.readyIds.indexOf(c.image && c.image.attachmentId) >= 0 && c.image && c.image.ready); }));
-      markOnce("T7", { readyCount: targetApproach.readyIds.length, firstReady: firstReady.slice(0, 12), criteria: "HTMLImageElement.complete && naturalWidth>0 && decode() resolved && positive-area intersection with viewport (and card for cover img); only native-img full cards", t5WasAt: autoFired.T5 ? state.t5 : null });
+      markOnce("T7", { readyCount: targetApproach.readyIds.length, firstReady: firstReady.slice(0, 12), criteria: "formal passive: HTMLImageElement connected && complete && naturalWidth>0 && naturalHeight>0 && positive rendered rect/visibility/intersection; loaded-and-visible observation only, not final decode/raster/compositing proof; native-img full cards", activeDecode: cfg.diagnosticDecode, t5WasAt: autoFired.T5 ? state.t5 : null });
     }
     if (targetApproach.allReady && targetApproach.targetImageCount > 0) {
       if (state.allReadySince === null) state.allReadySince = t;
       state.allReadyFrames += 1;
       if (!autoFired.T8 && state.allReadyFrames >= cfg.stableFrames) {
-        markOnce("T8", { targetImageCount: targetApproach.targetImageCount, readyCount: targetApproach.readyIds.length, stableFrames: state.allReadyFrames, criteria: "all target visible native-img cards decode-ready & visible for consecutive rAF samples", targets: copyPlain(targets.mappedAttachmentByCard || {}) });
+        markOnce("T8", { targetImageCount: targetApproach.targetImageCount, readyCount: targetApproach.readyIds.length, stableFrames: state.allReadyFrames, criteria: "formal passive: all target native-img cards loaded-and-visible for consecutive rAF samples; not final decode/raster/composite proof", activeDecode: cfg.diagnosticDecode, targets: copyPlain(targets.mappedAttachmentByCard || {}) });
       }
     } else if (targetApproach.targetImageCount > 0) {
       state.allReadySince = null;
@@ -758,24 +813,24 @@
       markOnce("T8", { empty: true, targetImageCount: 0, reason: state.noImageReason || "no-image-target", note: "vacuous completion; verify fixture actually contains target visible images" });
       state.allReadySince = t;
     }
-    var sig = JSON.stringify([boardId, topicId, inert, transform, visibleIds, targetApproach.readyIds, targetApproach.statuses, decodedStillPending, litePainted]);
+    var sig = JSON.stringify([boardId, topicId, inert, transform, visibleIds, targetApproach.readyIds, targetApproach.statuses, loadStillPending, diagnosticPending, litePainted]);
     if (sig !== lastSampleSig) { lastSampleSig = sig; touchActivity(); }
     var readyNow = targetApproach.readyIds.length;
     if (state.observerDirty || frames.length === 0 || t - lastHeartbeat >= cfg.heartbeatMs) {
       state.observerDirty = false;
       if (t - lastHeartbeat >= cfg.heartbeatMs || frames.length === 0) {
         lastHeartbeat = t;
-        var event = { t: t, kind: "sample", boardId: boardId, topicId: topicId, scopeOk: scopeOk, inert: inert, transform: transform.slice(0, 240), visibleCount: visibleCards.length, visibleCardIds: visibleIds.slice(0, 40), targetReady: readyNow, targetImageCount: targetApproach.targetImageCount, decodePending: decodedStillPending, litePainted: litePainted };
+        var event = { t: t, kind: "sample", boardId: boardId, topicId: topicId, scopeOk: scopeOk, inert: inert, transform: transform.slice(0, 240), visibleCount: visibleCards.length, visibleCardIds: visibleIds.slice(0, 40), targetReady: readyNow, targetImageCount: targetApproach.targetImageCount, loadPending: loadStillPending, diagnosticDecodePending: diagnosticPending, litePainted: litePainted };
         if (!pushBounded(frames, event, MAX_FRAMES)) state.storedFramesDropped += 1;
       }
     }
-    // T9：初始后台工作稳定。必须有 T5，T8（或空集记录）；无在途 fetch/XHR、目标解码不待定、
+    // T9：初始后台工作稳定。必须有 T5，T8（或空集记录）；无在途 fetch/XHR、正式被动加载不待定、
     // 采样签名/请求进出/目标稳定后至少 idleMs 未变。
     if (autoFired.T4 && autoFired.T5 && autoFired.T8 && (targetApproach.allReady || state.noImageTargets)) {
       var pending = 0;
       for (var pi = 0; pi < requests.length; pi += 1) if (isPendingRequest(requests[pi])) pending += 1;
-      if (pending === 0 && decodedStillPending === 0 && state.lastActivity !== null && t - state.lastActivity >= cfg.idleMs) {
-        markOnce("T9", { idleMs: cfg.idleMs, pendingRequests: pending, decodePending: decodedStillPending, samples: state.samples, note: "T8 stable, no pending tracked fetch/XHR, sampled state quiet for idleMs" });
+      if (pending === 0 && loadStillPending === 0 && diagnosticPending === 0 && state.lastActivity !== null && t - state.lastActivity >= cfg.idleMs) {
+        markOnce("T9", { idleMs: cfg.idleMs, pendingRequests: pending, loadPending: loadStillPending, diagnosticDecodePending: diagnosticPending, samples: state.samples, note: "T8 stable, no pending tracked fetch/XHR, no pending formal passive image loads or opted-in diagnostic checks, sampled state quiet for idleMs" });
         if (frames.length < MAX_FRAMES) frames.push({ t: now(), kind: "stop", reason: "settled" });
         stopLoop("settled");
       }
@@ -801,7 +856,7 @@
     marks.length = 0; inputs.length = 0; requests.length = 0; frames.length = 0;
     autoFired = Object.create(null);
     requestSeq = 0; urlTagSeq = 0; lastSampleSig = ""; lastHeartbeat = 0;
-    responseRecords = new WeakMap(); blobOwners = new WeakMap(); urlOwners.clear(); decodeStates = new WeakMap();
+    responseRecords = new WeakMap(); blobOwners = new WeakMap(); urlOwners.clear(); decodeStates = new WeakMap(); decodeEntries = []; diagnosticDecodeCalls = 0;
     state = freshState();
     if (!keepConfig) cfg = copyPlain(defaults);
     if (cfg.targetAttachmentIds.length > 0) state.targets = { mode: "configured", source: "configure", frozenAt: null, attachmentIds: cfg.targetAttachmentIds.slice(), cardIds: [], mappedAttachmentByCard: Object.create(null) };
@@ -824,7 +879,7 @@
     }
     if (patch.boardId !== undefined) next.boardId = String(patch.boardId === null ? "" : patch.boardId).trim().slice(0, 200);
     if (patch.topicId !== undefined) next.topicId = String(patch.topicId === null ? "" : patch.topicId).trim().slice(0, 200);
-    var bools = ["autoTargets", "autoResetOnEntry"];
+    var bools = ["autoTargets", "autoResetOnEntry", "diagnosticDecode"];
     for (var bi = 0; bi < bools.length; bi += 1) if (patch[bools[bi]] !== undefined) next[bools[bi]] = patch[bools[bi]] === true;
     var nums = { stableFrames: 1, idleMs: 0, heartbeatMs: 50, maxDurationMs: 500, maxFrames: 10 };
     for (var key in nums) if (Object.prototype.hasOwnProperty.call(patch, key)) {
@@ -832,6 +887,7 @@
       if (Number.isFinite(n) && n >= nums[key]) next[key] = Math.floor(n);
     }
     var targetChanged = JSON.stringify([next.targetAttachmentIds, next.autoTargets]) !== JSON.stringify([cfg.targetAttachmentIds, cfg.autoTargets]);
+    if (running && next.diagnosticDecode !== cfg.diagnosticDecode) return { ok: false, reason: "diagnostic_mode_locked_while_running_use_reset" };
     if (running && targetChanged) return { ok: false, reason: "targets_locked_after_start_use_reset" };
     cfg = next;
     if (!running && cfg.targetAttachmentIds.length > 0) state.targets = { mode: "configured", source: "configure", frozenAt: null, attachmentIds: cfg.targetAttachmentIds.slice(), cardIds: [], mappedAttachmentByCard: Object.create(null) };
@@ -861,8 +917,13 @@
       derived.pendingRequests = requests.filter(isPendingRequest).map(function (r) { return r.id; });
     }
     var snap = {
-      schema: "qio-a3-opening-probe/1",
+      schema: "qio-a3-opening-probe/2",
       version: VERSION,
+      measurementMode: cfg.diagnosticDecode ? "diagnostic-active-decode" : "formal-passive-load-and-visibility",
+      readinessBoundary: cfg.diagnosticDecode
+        ? "Diagnostic decode() success is separate from passive visibility; it does not establish rasterization, composition or painted display either."
+        : "Formal T7/T8 observe image-element load + rendered geometry/visibility. They do not call decode()/createImageBitmap() or read pixels, and do not establish exact browser decode completion, rasterization, compositing or on-screen presentation.",
+      diagnosticDecode: { enabled: cfg.diagnosticDecode, calls: diagnosticDecodeCalls, entries: decodeEntries.map(function (e) { return { srcKind: e.src.indexOf("blob:") === 0 ? "blob" : e.src.indexOf("data:") === 0 ? "data" : e.src ? "url" : "none", state: e.state, superseded: e.superseded, hasPromise: Boolean(e.promise) }; }) },
       recordedAt: now(),
       clock: { base: "performance.now", unit: "ms", timeOrigin: typeof clock.timeOrigin === "number" ? clock.timeOrigin : null },
       note: "All t/t0/tResponse/tDone/recordedAt values come from the same window.performance.now clock. No disk writes or console logging.",

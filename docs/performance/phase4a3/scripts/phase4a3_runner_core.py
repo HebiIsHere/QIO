@@ -14,6 +14,7 @@ import phase4a3_layouts as L
 import phase4a3_actions as A
 from playwright.sync_api import sync_playwright
 import resource_monitor as rm
+import resource_guard as rg
 
 A1_SHA = "5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f"
 DIST_DEFAULT = r"D:\qio-dev\QIO_Phase4A2_Acceptance\build\dist-B-5996e4a4"
@@ -162,6 +163,8 @@ def wait_open_phase(page, timeout_s=40.0):
 
 
 def reset_and_configure_opening(page, env, target_attachments):
+    guard = getattr(page, '_guard', None)
+    if guard is not None: guard.check_during_round()
     page.evaluate("() => window.__A3_OPENING.reset({config:true})")
     cfg = {"boardId": env.board, "topicId": env.topic, "autoTargets": True, "autoResetOnEntry": True, "stableFrames": 3, "idleMs": 300, "heartbeatMs": 250, "maxDurationMs": 30000 if env.sc != "S0" else 7000}
     if target_attachments:
@@ -233,10 +236,35 @@ def visible_ready_ids(page, prefix="", img_only=True, min_area_frac=0.0):
     return out
 
 
-def wait_visible_ready(page, ids=None, timeout_ms=25000):
-    """Wait for DOM ids: for cards that have cover <img>, same criterion as wait_ready; else text presence only."""
+def wait_visible_ready(page, ids=None, timeout_ms=25000, guard=None):
+    """Wait for DOM ids: same criterion as before; guarded calls poll in short slices."""
     ids = list(ids or [])
     if not ids: return {"ok": True, "empty": True, "firstByCard": {}, "latest": {}}
+    guard = guard or getattr(page, "_guard", None)
+    if isinstance(page, rg.GuardedPage) and guard is not None:
+        # The prior single blocking browser Promise cannot observe Python-side halts.
+        # Poll tiny readonly card state at the same ~an rAF cadence; criterion unchanged.
+        started = page.evaluate("() => performance.now()")
+        deadline = started + float(timeout_ms)
+        first = {}; latest = {}; checks = 0
+        info_expr = """(ids) => { const vp=document.querySelector('.board-viewport'); const live=vp?vp.getBoundingClientRect():null; const out={}; for(const id of ids){ const e=document.querySelector('article[data-im="card"][data-card-id="'+CSS.escape(id)+'"]'); if(!e){out[id]={mounted:false,ok:false};continue;} const r=e.getBoundingClientRect(); if(!live){out[id]={mounted:true,ok:false};continue;} const overlap=Math.max(0,Math.min(r.right,live.right)-Math.max(r.left,live.left))*Math.max(0,Math.min(r.bottom,live.bottom)-Math.max(r.top,live.top)); const im=e.querySelector('img[data-im="card-cover-img"]'); let ok=false, kind='text'; if(im){kind='image';const cs=getComputedStyle(im);const ir=im.getBoundingClientRect();ok=im.complete===true&&im.naturalWidth>0&&im.naturalHeight>0&&cs.display!=='none'&&cs.visibility!=='hidden'&&Number(cs.opacity)>0&&ir.width>0&&ir.height>0&&overlap>0;}else{const cs=getComputedStyle(e);ok=cs.display!=='none'&&cs.visibility!=='hidden'&&r.width>0&&r.height>0&&overlap>0;}out[id]={mounted:true,ok,kind,overlap:Math.round(overlap)}; } return {t:performance.now(),cards:out}; }"""
+        pending = set(ids)
+        while pending:
+            guard.check_during_round()
+            page.wait_for_timeout(42)
+            res = page.evaluate(info_expr, ids)
+            now = res["t"]; checks += 1
+            for cid in list(pending):
+                f = res["cards"][cid]; latest[cid] = f
+                if f.get("ok"):
+                    if cid not in first: first[cid] = now
+                    if now - first[cid] >= 15: pending.discard(cid)
+                elif cid in first: del first[cid]
+            if not pending:
+                return {"ok": True, "started": started, "allComplete": res["t"], "firstByCard": first, "firstValid": min(first.values()), "checks": checks, "latest": latest}
+            if now >= deadline:
+                return {"ok": False, "started": started, "pending": sorted(pending), "firstByCard": first, "latest": latest, "checks": checks, "elapsedMs": now - started}
+        # unreachable
     return page.evaluate("""({ids, timeoutMs}) => new Promise(resolve => {
       const t0=performance.now(), deadline=t0+timeoutMs; const first={}; let pending=new Set(ids); let checks=0; let latest={};
       function info(id){ const e=document.querySelector('article[data-im="card"][data-card-id="'+CSS.escape(id)+'"]'); if(!e) return {mounted:false, ok:false}; const r=e.getBoundingClientRect(); const v=document.querySelector('.board-viewport').getBoundingClientRect(); const im=e.querySelector('img[data-im="card-cover-img"]'); const overlap=Math.max(0,Math.min(r.right,v.right)-Math.max(r.left,v.left))*Math.max(0,Math.min(r.bottom,v.bottom)-Math.max(r.top,v.top)); let ok=false, kind='text'; if(im){ kind='image'; const cs=getComputedStyle(im); const ir=im.getBoundingClientRect(); ok=im.complete===true&&im.naturalWidth>0&&im.naturalHeight>0&&cs.display!=='none'&&cs.visibility!=='hidden'&&Number(cs.opacity)>0&&ir.width>0&&ir.height>0&&overlap>0; } else { const cs=getComputedStyle(e); ok=cs.display!=='none'&&cs.visibility!=='hidden'&&r.width>0&&r.height>0&&overlap>0; } return {mounted:true, ok, kind, overlap:Math.round(overlap)}; }
@@ -273,9 +301,10 @@ def wait_normal(page, timeout_ms=8000):
     return {"ok": False, "waitedMs": round((time.perf_counter() - t0) * 1000, 1), "state": A.lite_snapshot(page), "view": A.read_state_view(page)}
 
 
-def run_gesture_suite(page, env, out):
+def run_gesture_suite(page, env, out, guard=None):
     """S2/S3 same-page continuous operations with real inputs; returns all probe exports."""
     import math
+    guard = guard or getattr(page, "_guard", None)
     rnd = {"segments": [], "steps": {}, "notes": []}
     page.evaluate("() => window.__A3_INTERACTION.reset()")
     page.wait_for_timeout(1100)  # pure idle baseline before any segment
@@ -289,7 +318,17 @@ def run_gesture_suite(page, env, out):
     def seg(label, fn):
         start = page.evaluate("(l) => window.__A3_INTERACTION.startSegment(l)", label)
         try:
-            res = fn()
+            if guard is not None and "drag_card_by_id" in repr(fn.__code__.co_names):
+                # Existing drag helpers do not call the guard themselves; use the guarded-compatible callable below.
+                res = fn()
+            else:
+                res = fn()
+        except rg.ResourceLimitAbort:
+            try:
+                page.evaluate("(l) => window.__A3_INTERACTION.endSegment(l)", label)
+            except Exception:
+                pass
+            raise
         except Exception as ex:
             res = {"error": str(ex)[:400]}; traceback.print_exc()
         end = page.evaluate("(l) => window.__A3_INTERACTION.endSegment(l)", label)
@@ -303,7 +342,12 @@ def run_gesture_suite(page, env, out):
         pt = A.find_blank_point(page, 0.965, 0.5)
         if not pt: raise RuntimeError("no continuous pan point")
         sv0 = A.read_state_view(page)
-        t0 = time.perf_counter(); page.mouse.move(pt["x"], pt["y"]); page.wait_for_timeout(20); page.mouse.down()
+        t0 = time.perf_counter(); page.mouse.move(pt["x"], pt["y"]); page.wait_for_timeout(20)
+        try:
+            guard_check = guard.check_during_round() if guard is not None else None
+        except Exception:
+            return {"cancelledBeforeDown": True}
+        page.mouse.down()
         n = 0; views = []
         try:
             while (time.perf_counter() - t0) * 1000 < 4000:
@@ -313,6 +357,7 @@ def run_gesture_suite(page, env, out):
                 n += 1
                 if n in (30, 90): views.append(A.read_state_view(page))
                 page.wait_for_timeout(14)
+            if guard is not None: guard.check_during_round()
         finally:
             page.mouse.up()
         t1 = time.perf_counter(); page.wait_for_timeout(100)
@@ -322,12 +367,12 @@ def run_gesture_suite(page, env, out):
 
     # 2 drag ordinary text card ~3 s
     text_id = "s2-text-01" if sc == "S2" else "s3-t01"
-    def do_drag_text(): return A.drag_card_by_id(page, text_id, duration_ms=3000)
+    def do_drag_text(): return A.drag_card_by_id(page, text_id, duration_ms=3000, guard=guard)
     seg("drag-text", do_drag_text)
 
     # 3 drag image card ~3 s (S2 only; S3 has no image card)
     if sc == "S2":
-        seg("drag-image", lambda: A.drag_card_by_id(page, "s2-img-01", duration_ms=3000))
+        seg("drag-image", lambda: A.drag_card_by_id(page, "s2-img-01", duration_ms=3000, guard=guard))
 
     # 4 continuous zoom ~4 s: wheel oscillation; scale seen from actual CSS transform
     def do_zoom():
@@ -341,6 +386,7 @@ def run_gesture_suite(page, env, out):
             if n % 24 == 0:
                 sv = A.read_state_view(page); seen.append({"step": n, "tMs": round((time.perf_counter() - t0) * 1000, 1), "scale": sv["scale"], "tx": round(sv["tx"], 1), "ty": round(sv["ty"], 1)})
             page.wait_for_timeout(14)
+            if guard is not None: guard.check_during_round()
         t1 = time.perf_counter(); page.wait_for_timeout(160); z1 = A.read_state_view(page)
         return {"anchor": anchor, "events": n, "wallMs": round((t1 - t0) * 1000, 2), "scaleBefore": z0["scale"], "scaleAfter": z1["scale"], "scaleSamples": seen, "viewAfter": z1}
     seg("zoom-continuous", do_zoom)
