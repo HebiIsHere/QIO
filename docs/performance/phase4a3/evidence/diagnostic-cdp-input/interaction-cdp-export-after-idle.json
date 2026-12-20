@@ -1,0 +1,126 @@
+{
+  "schema": "qio.phase4a3.interaction-probe.v1",
+  "summary": {
+    "schema": "qio.phase4a3.interaction-probe.v1",
+    "generatedAt": 31244.7,
+    "clock": "performance.now / rAF timestamp / PerformanceObserver (same timeOrigin, ms)",
+    "timeOrigin": 1797786069369.5,
+    "env": {
+      "innerWidth": 1656,
+      "innerHeight": 1026,
+      "devicePixelRatio": 1,
+      "visibilityState": "visible",
+      "hidden": false
+    },
+    "sampler": {
+      "frameCallbacksSeen": 2817,
+      "lastFrameTimestamp": 31239.1,
+      "closed": false,
+      "segments": 0,
+      "running": []
+    },
+    "segments": [],
+    "idle": {
+      "samples": 318,
+      "unit": "ms",
+      "p50": 6.9,
+      "p95": 7.1,
+      "p99": 7.1,
+      "max": 8.7,
+      "min": 5.1,
+      "mean": 6.945,
+      "over16_7": 0,
+      "over33_3": 0,
+      "over50": 0,
+      "over100": 0,
+      "over250": 0,
+      "ratios": {
+        "over16_7": 0,
+        "over33_3": 0,
+        "over50": 0,
+        "over100": 0,
+        "over250": 0
+      },
+      "thresholdsMs": [
+        16.7,
+        33.3,
+        50,
+        100,
+        250
+      ],
+      "thresholdComparison": "strictly-greater-than",
+      "median": 6.9,
+      "effectiveCeilingHz": 144.93,
+      "note": "空闲基线来自没有运行分段且页面可见的 rAF 回调；只作有效采样频率上限参考，不是应用性能结论。"
+    },
+    "longtasks": {
+      "supported": true,
+      "observerActive": true,
+      "bufferedRequested": true,
+      "error": null,
+      "count": 0,
+      "totalDurationMs": 0,
+      "maxDurationMs": 0,
+      "bufferedDuplicatesDeduped": 0
+    },
+    "timeline": {
+      "resources": 0,
+      "fetchCalls": 0,
+      "markers": 0,
+      "resourceObserverError": null,
+      "fetchWrap": {
+        "installed": true,
+        "reason": null
+      }
+    },
+    "visibility": {
+      "events": 0,
+      "hiddenNow": false,
+      "visibilityStateNow": "visible",
+      "lastLogEntry": {
+        "at": 29026.4,
+        "hidden": false,
+        "visibilityState": "visible",
+        "reason": "reset"
+      }
+    },
+    "thresholdsMs": [
+      16.7,
+      33.3,
+      50,
+      100,
+      250
+    ]
+  },
+  "segments": [],
+  "longtasks": [],
+  "resources": [],
+  "fetchCalls": [],
+  "markers": [],
+  "visibilityLog": [
+    {
+      "at": 339.7,
+      "hidden": false,
+      "visibilityState": "visible",
+      "reason": "init"
+    },
+    {
+      "at": 5746.4,
+      "hidden": false,
+      "visibilityState": "visible",
+      "reason": "reset"
+    },
+    {
+      "at": 6670.6,
+      "hidden": false,
+      "visibilityState": "visible",
+      "reason": "reset"
+    },
+    {
+      "at": 29026.4,
+      "hidden": false,
+      "visibilityState": "visible",
+      "reason": "reset"
+    }
+  ]
+}

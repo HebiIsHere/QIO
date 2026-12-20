@@ -1,0 +1,80 @@
+{
+  "scenario": "S3",
+  "topicId": "topic_ad0121d0af2a",
+  "boardId": "tb_e273942e6cbb9235",
+  "seed": {
+    "credentialsSeeded": true,
+    "onboardingSeen": true,
+    "onboardingComplete": true,
+    "hintDismissed": true,
+    "securityMode": "restricted"
+  },
+  "bound": {
+    "topicId": "topic_ad0121d0af2a",
+    "topicName": "默认话题",
+    "boardId": "tb_e273942e6cbb9235",
+    "created": true,
+    "stateVersion": 0
+  },
+  "dataDirHash": "e2580d67e8",
+  "stateReadback": {
+    "seq": 1,
+    "total": 90,
+    "text": 80,
+    "file": 10,
+    "groups": 0,
+    "links": 0
+  },
+  "expectedVisibleImages": [],
+  "expectedVisibleImageAttachments": [],
+  "layoutDescription": "S2 equal-count pure text control: 80 ordinary text cards (the 50 former image positions become plain text cards at same x,y,w,h) + 10 doc/file cards; no images, no extra long text/Markdown.",
+  "layoutCounts": {
+    "images": 0,
+    "text": 80,
+    "docs": 10,
+    "total": 90
+  },
+  "uploadedDistinct": 20,
+  "uploadedAttachments": {
+    "img01": "att_203f5d1d7f7d",
+    "img02": "att_8f12ac9b0a49",
+    "img03": "att_b4e1f06a5ba2",
+    "img04": "att_306fbfa5078e",
+    "img05": "att_5489779678fc",
+    "img06": "att_ee8fc7de3089",
+    "img07": "att_87855da301ed",
+    "img08": "att_3ce656ddd7b6",
+    "img09": "att_562650ee80e6",
+    "img10": "att_d4ba33af4a6a",
+    "img11": "att_a0378a2a0a82",
+    "img12": "att_e407af87cfb7",
+    "img13": "att_68d7c43d6b43",
+    "img14": "att_1533815be73a",
+    "img15": "att_6816d12b768a",
+    "img16": "att_5c0d97597853",
+    "img17": "att_136106931cf4",
+    "img18": "att_9824094dae82",
+    "img19": "att_ddff6d4d0aa1",
+    "img20": "att_e3a315416a79"
+  },
+  "visibleCardsAtIdentity": [
+    "s3-t01",
+    "s3-t02",
+    "s3-t03",
+    "s3-t04",
+    "s3-t05",
+    "s3-t06",
+    "s3-t07",
+    "s3-t08",
+    "s3-t51",
+    "s3-t52",
+    "s3-t53",
+    "s3-t54",
+    "s3-t55",
+    "s3-t56",
+    "s3-t57",
+    "s3-t58",
+    "s3-t59",
+    "s3-t60"
+  ]
+}

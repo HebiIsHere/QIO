@@ -1,0 +1,98 @@
+{
+  "scenario": "S4",
+  "topicId": "topic_9690c09dc686",
+  "boardId": "tb_447113c0b021fe40",
+  "seed": {
+    "credentialsSeeded": true,
+    "onboardingSeen": true,
+    "onboardingComplete": true,
+    "hintDismissed": true,
+    "securityMode": "restricted"
+  },
+  "bound": {
+    "topicId": "topic_9690c09dc686",
+    "topicName": "默认话题",
+    "boardId": "tb_447113c0b021fe40",
+    "created": true,
+    "stateVersion": 0
+  },
+  "dataDirHash": "ae88b445c3",
+  "stateReadback": {
+    "seq": 1,
+    "total": 90,
+    "text": 30,
+    "file": 60,
+    "groups": 0,
+    "links": 0
+  },
+  "expectedVisibleImages": [
+    "s2-img-01",
+    "s2-img-02",
+    "s2-img-03",
+    "s2-img-04",
+    "s2-img-05",
+    "s2-img-06",
+    "s2-img-07",
+    "s2-img-08"
+  ],
+  "expectedVisibleImageAttachments": [
+    "att_6dc9464405a3",
+    "att_6330dd075c7d",
+    "att_f9370f90c7e3",
+    "att_872079298312",
+    "att_278b045ee1d6",
+    "att_b2424fdfff38",
+    "att_93bf83c1ed4b",
+    "att_7d0d8599a7f3"
+  ],
+  "layoutDescription": "50 image cards (8 first-screen; 20 distinct synthetic images reused across positions beyond the first screen) + 30 ordinary text cards + 10 ordinary file cards; first-screen content/layout identical to S1; remaining cards in far regions y>=1240.",
+  "layoutCounts": {
+    "images": 50,
+    "text": 30,
+    "docs": 10,
+    "total": 90
+  },
+  "uploadedDistinct": 20,
+  "uploadedAttachments": {
+    "img01": "att_6dc9464405a3",
+    "img02": "att_6330dd075c7d",
+    "img03": "att_f9370f90c7e3",
+    "img04": "att_872079298312",
+    "img05": "att_278b045ee1d6",
+    "img06": "att_b2424fdfff38",
+    "img07": "att_93bf83c1ed4b",
+    "img08": "att_7d0d8599a7f3",
+    "img09": "att_aedf38fb7004",
+    "img10": "att_ef2c374ba28e",
+    "img11": "att_f9ce4faec41f",
+    "img12": "att_ee03b725d642",
+    "img13": "att_7207971e2275",
+    "img14": "att_5bfd7302fb17",
+    "img15": "att_9fadf1db4de0",
+    "img16": "att_1148607a51dd",
+    "img17": "att_1d8fc0bae4be",
+    "img18": "att_0fda871a9415",
+    "img19": "att_ec78a28b5a5c",
+    "img20": "att_7f164c81c27e"
+  },
+  "visibleCardsAtIdentity": [
+    "s2-img-01",
+    "s2-img-02",
+    "s2-img-03",
+    "s2-img-04",
+    "s2-img-05",
+    "s2-img-06",
+    "s2-img-07",
+    "s2-img-08",
+    "s2-text-01",
+    "s2-text-02",
+    "s2-text-03",
+    "s2-text-04",
+    "s2-text-05",
+    "s2-text-06",
+    "s2-text-07",
+    "s2-text-08",
+    "s2-text-09",
+    "s2-text-10"
+  ]
+}

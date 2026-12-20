@@ -6,6 +6,11 @@
 - 安装与运行 → `docs/SETUP.md`
 - 协作约定 → `AGENTS.md`
 
+### P133 — 第四阶段 4A 收尾与 4A3 实际性能瓶颈排查（2026-12-21）
+- **Status：** completed
+
+最后核对：2026-12-21（**0.3.8 Phase 4A3 完成，零生产代码修改**：交付分支 `perf/qio-038-phase4a3`，从 A1 固定基线 `5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f` 创建；完整 A2 停止并保留历史，不恢复开发/不合并；独立更正历史三项测量问题。基于 A1 冻结生产构建 + 隔离真实后端的 headless Chromium 实测 S0 2轮/S1 3轮/S2 3轮/S3 2轮/S4 1组3轮（S5未执行），正式测量有效；另做 CDP 高频输入与可操作性诊断（非正式）。详见 [4A3 报告](performance/phase4a3/REPORT.md)、[4A 收尾与技术路线](performance/phase4a3/phase4a-closeout.md)、[历史三项更正](performance/phase4a3/comparison-corrections.md)、[4B 建议](performance/phase4a3/phase4b-recommendations.md) 与原始数据 `performance/phase4a3/data/`。未修改生产源码、正式测试、配置、依赖、锁、版本、数据库结构或工作流；未运行全量测试/构建安装包/CI/发布。
+
 ### P132 — 互动板图片资源共享（Phase 4A1）（2026-12-19）
 - **Status：** completed
 

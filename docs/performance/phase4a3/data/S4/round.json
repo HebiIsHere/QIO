@@ -1,0 +1,3684 @@
+{
+  "scenario": "S4",
+  "group": 1,
+  "version": "A1",
+  "baseline": "5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f",
+  "startedAt": "2026-12-21T00:50:52.444+08:00",
+  "valid": true,
+  "invalidReasons": [],
+  "errors": [],
+  "cycles": [
+    {
+      "cycle": 1,
+      "phase": "done",
+      "opening": {
+        "label": "S4-cycle1",
+        "clickPoint": {
+          "x": 511,
+          "y": 950,
+          "w": 79,
+          "h": 38
+        },
+        "clickWall": 1797785481.507447,
+        "beforeWall": 1797785480.767372,
+        "afterWall": 1797785483.503068,
+        "phase": "settled",
+        "timeOrigin": 1797785476463.4,
+        "marks": {
+          "T0": {
+            "t": 5352.6,
+            "detail": {
+              "target": "#composer-mode-switch button.mode-btn[data-current-mode=\"conversation\"][data-target-mode=\"interactive\"]",
+              "trusted": true,
+              "note": "capture-phase click; actual app handler runs after this listener"
+            }
+          },
+          "T1": {
+            "t": 5744.5,
+            "detail": {
+              "via": "pushState",
+              "path": "/interactive",
+              "note": "first observed router transition to interactive; handler entry follows T0 within the same input task"
+            }
+          },
+          "T2": {
+            "t": 5910.4,
+            "detail": {
+              "requestId": 11,
+              "boardId": "tb_447113c0b021fe40",
+              "tIssue": 5910.4,
+              "inferredFrom": "configure.boardId",
+              "note": "target board-state GET issued; reference transaction T2=T3 minus T2 uses this request"
+            }
+          },
+          "T3": {
+            "t": 6134.7,
+            "detail": {
+              "requestId": 11,
+              "boardId": "tb_447113c0b021fe40",
+              "tIssue": 5910.4,
+              "tResponse": 5921.4,
+              "tBodyDone": 5922.6,
+              "status": 200,
+              "bodyBytes": null,
+              "outcome": "done",
+              "note": "target state response body consumed (browser clock); Vue data landing must be checked against later view-or-scope/requests"
+            }
+          },
+          "T4": {
+            "t": 6134.7,
+            "detail": {
+              "boardId": "tb_447113c0b021fe40",
+              "topicId": "topic_9690c09dc686",
+              "viewportRect": {
+                "left": 28,
+                "top": 98,
+                "width": 1600,
+                "height": 900
+              },
+              "surfaceTransform": "translate(0px, 0px) scale(1)",
+              "litePainted": 0,
+              "note": "first rAF sample with mounted .board-viewport and non-zero rect; full card vs lite canvas noted"
+            }
+          },
+          "T5": {
+            "t": 6136,
+            "detail": {
+              "boardId": "tb_447113c0b021fe40",
+              "topicId": "topic_9690c09dc686",
+              "visibleCardIds": [
+                "s2-img-01",
+                "s2-img-02",
+                "s2-img-03",
+                "s2-img-04",
+                "s2-img-05",
+                "s2-img-06",
+                "s2-img-07",
+                "s2-img-08",
+                "s2-text-01",
+                "s2-text-02",
+                "s2-text-03",
+                "s2-text-04",
+                "s2-text-05",
+                "s2-text-06",
+                "s2-text-07",
+                "s2-text-08",
+                "s2-text-09",
+                "s2-text-10"
+              ],
+              "cards": [
+                {
+                  "cardId": "s2-img-01",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "pending",
+                  "attachmentId": "att_6dc9464405a3",
+                  "srcKind": "blob",
+                  "naturalWidth": 3200,
+                  "naturalHeight": 2400,
+                  "reason": "decoding"
+                },
+                {
+                  "cardId": "s2-img-02",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "pending",
+                  "attachmentId": "att_6330dd075c7d",
+                  "srcKind": "blob",
+                  "naturalWidth": 3200,
+                  "naturalHeight": 2400,
+                  "reason": "decoding"
+                },
+                {
+                  "cardId": "s2-img-03",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "pending",
+                  "attachmentId": "att_f9370f90c7e3",
+                  "srcKind": "blob",
+                  "naturalWidth": 3200,
+                  "naturalHeight": 2400,
+                  "reason": "decoding"
+                },
+                {
+                  "cardId": "s2-img-04",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-img-05",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-img-06",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-img-07",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-img-08",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-text-01",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-02",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-03",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-04",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-05",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-06",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-07",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-08",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-09",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-10",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                }
+              ],
+              "fullCardElementCount": 23,
+              "litePainted": 0,
+              "note": "first rAF with positive-area visible full cards outside inert stage"
+            }
+          },
+          "T7": {
+            "t": 6253.9,
+            "detail": {
+              "readyCount": 3,
+              "firstReady": [
+                {
+                  "cardId": "s2-img-01",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": true,
+                  "decoded": "ready",
+                  "attachmentId": "att_6dc9464405a3",
+                  "srcKind": "blob",
+                  "naturalWidth": 3200,
+                  "naturalHeight": 2400,
+                  "reason": "ready"
+                },
+                {
+                  "cardId": "s2-img-02",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": true,
+                  "decoded": "ready",
+                  "attachmentId": "att_6330dd075c7d",
+                  "srcKind": "blob",
+                  "naturalWidth": 3200,
+                  "naturalHeight": 2400,
+                  "reason": "ready"
+                },
+                {
+                  "cardId": "s2-img-03",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": true,
+                  "decoded": "ready",
+                  "attachmentId": "att_f9370f90c7e3",
+                  "srcKind": "blob",
+                  "naturalWidth": 3200,
+                  "naturalHeight": 2400,
+                  "reason": "ready"
+                }
+              ],
+              "criteria": "HTMLImageElement.complete && naturalWidth>0 && decode() resolved && positive-area intersection with viewport (and card for cover img); only native-img full cards",
+              "t5WasAt": 6136
+            }
+          },
+          "T8": {
+            "t": 6505.7,
+            "detail": {
+              "targetImageCount": 8,
+              "readyCount": 8,
+              "stableFrames": 3,
+              "criteria": "all target visible native-img cards decode-ready & visible for consecutive rAF samples",
+              "targets": {
+                "s2-img-01": "att_6dc9464405a3",
+                "s2-img-02": "att_6330dd075c7d",
+                "s2-img-03": "att_f9370f90c7e3",
+                "s2-img-04": "att_872079298312",
+                "s2-img-05": "att_278b045ee1d6",
+                "s2-img-06": "att_b2424fdfff38",
+                "s2-img-07": "att_93bf83c1ed4b",
+                "s2-img-08": "att_7d0d8599a7f3"
+              }
+            }
+          },
+          "T9": {
+            "t": 6783.7,
+            "detail": {
+              "idleMs": 300,
+              "pendingRequests": 0,
+              "decodePending": 0,
+              "samples": 116,
+              "note": "T8 stable, no pending tracked fetch/XHR, sampled state quiet for idleMs"
+            }
+          }
+        },
+        "relativeMs": {
+          "T0": 0.0,
+          "T1": 391.9,
+          "T2": 557.8,
+          "T3": 782.1,
+          "T4": 782.1,
+          "T5": 783.4,
+          "T7": 901.3,
+          "T8": 1153.1,
+          "T9": 1431.1
+        },
+        "derived": {
+          "t0": 5352.6,
+          "marksFromT0Ms": {
+            "T1": 391.9,
+            "T2": 557.8,
+            "T3": 782.1,
+            "T4": 782.1,
+            "T5": 783.4,
+            "T7": 901.3,
+            "T8": 1153.1,
+            "T9": 1431.1
+          },
+          "boardStateRequests": [
+            {
+              "id": 2,
+              "boardId": "board_default",
+              "tIssue": 5817,
+              "tResponse": 5839.3,
+              "tDone": 5839.8,
+              "status": 200,
+              "outcome": "done",
+              "bytes": null,
+              "pending": false
+            },
+            {
+              "id": 11,
+              "boardId": "tb_447113c0b021fe40",
+              "tIssue": 5910.4,
+              "tResponse": 5921.4,
+              "tDone": 5922.6,
+              "status": 200,
+              "outcome": "done",
+              "bytes": null,
+              "pending": false
+            }
+          ],
+          "t2": 5910.4,
+          "t3": 6134.7,
+          "t2ToT3Ms": 224.3,
+          "configuredBoardStateRequestIds": [
+            11
+          ],
+          "pendingRequests": []
+        },
+        "snapshotPath": "D:\\qio-dev\\worktrees\\qio-p4a3-lead\\docs\\performance\\phase4a3\\data\\S4\\opening-cycle1-snapshot.json"
+      },
+      "valid": true,
+      "openingReqSummary": {
+        "contentCount": 8,
+        "contentBytes": 22272382,
+        "unexpected": [],
+        "missing": []
+      },
+      "M_in": {
+        "tag": "M1-initial",
+        "wall": 1797785484.7070935,
+        "t": 8166.79999999702,
+        "view": {
+          "tx": 0,
+          "ty": 0,
+          "scale": 1
+        },
+        "board": "tb_447113c0b021fe40",
+        "topic": "topic_9690c09dc686",
+        "phase": null,
+        "inert": false,
+        "boardSurface": true,
+        "domCards": 23,
+        "domNodes": 543,
+        "imgCovers": 8,
+        "imgReady": 8,
+        "imgLoadError": 0,
+        "lite": {
+          "width": 1600,
+          "height": 900,
+          "liCardCount": 0
+        },
+        "pageMemory": {
+          "usedJSHeapSize": 25407632,
+          "totalJSHeapSize": 32980300,
+          "jsHeapSizeLimit": 4395630592
+        },
+        "selected": []
+      },
+      "region": {
+        "pan": {
+          "targetTy": -1180.0,
+          "ty": -1180,
+          "tx": 0,
+          "scale": 1,
+          "drags": 3,
+          "steps": [
+            {
+              "from": [
+                1308,
+                935
+              ],
+              "to": [
+                1308,
+                515.0
+              ],
+              "tyBefore": 0,
+              "tyAfter": -420,
+              "wallMs": 4962.4
+            },
+            {
+              "from": [
+                1308,
+                935
+              ],
+              "to": [
+                1308,
+                515.0
+              ],
+              "tyBefore": -420,
+              "tyAfter": -840,
+              "wallMs": 4810.3
+            },
+            {
+              "from": [
+                188,
+                935
+              ],
+              "to": [
+                188,
+                595.0
+              ],
+              "tyBefore": -840,
+              "tyAfter": -1180,
+              "wallMs": 4761.7
+            }
+          ],
+          "ok": true
+        },
+        "visibleImageIds": [
+          "s2-img-09",
+          "s2-img-10",
+          "s2-img-11",
+          "s2-img-12",
+          "s2-img-13",
+          "s2-img-14",
+          "s2-img-15",
+          "s2-img-16",
+          "s2-img-17",
+          "s2-img-18",
+          "s2-img-19",
+          "s2-img-20",
+          "s2-img-21",
+          "s2-img-22",
+          "s2-img-23",
+          "s2-img-24"
+        ],
+        "ready": {
+          "ok": true,
+          "elapsedMs": 26.4,
+          "firstValidMs": 5.0,
+          "firstByCardRel": {
+            "s2-img-09": 5.0,
+            "s2-img-10": 5.0,
+            "s2-img-11": 5.0,
+            "s2-img-12": 5.0,
+            "s2-img-13": 5.0,
+            "s2-img-14": 5.0,
+            "s2-img-15": 5.0,
+            "s2-img-16": 5.0,
+            "s2-img-17": 5.0,
+            "s2-img-18": 5.0,
+            "s2-img-19": 5.0,
+            "s2-img-20": 5.0,
+            "s2-img-21": 5.0,
+            "s2-img-22": 5.0,
+            "s2-img-23": 5.0,
+            "s2-img-24": 5.0
+          },
+          "pending": null,
+          "empty": false
+        },
+        "view": {
+          "left": 28,
+          "top": 98,
+          "width": 1600,
+          "height": 900,
+          "tx": 0,
+          "ty": -1180,
+          "scale": 1
+        }
+      },
+      "M_browse": {
+        "tag": "M1-browse",
+        "wall": 1797785503.3671894,
+        "t": 26878.5,
+        "view": {
+          "tx": 0,
+          "ty": -1180,
+          "scale": 1
+        },
+        "board": "tb_447113c0b021fe40",
+        "topic": "topic_9690c09dc686",
+        "phase": null,
+        "inert": false,
+        "boardSurface": true,
+        "domCards": 25,
+        "domNodes": 629,
+        "imgCovers": 20,
+        "imgReady": 20,
+        "imgLoadError": 0,
+        "lite": {
+          "width": 1600,
+          "height": 900,
+          "liCardCount": 0
+        },
+        "pageMemory": {
+          "usedJSHeapSize": 16447244,
+          "totalJSHeapSize": 30409036,
+          "jsHeapSizeLimit": 4395630592
+        },
+        "selected": []
+      },
+      "return": {
+        "pan": {
+          "targetTy": 0.0,
+          "ty": 0,
+          "tx": 0,
+          "scale": 1,
+          "drags": 3,
+          "steps": [
+            {
+              "from": [
+                700,
+                161
+              ],
+              "to": [
+                700,
+                581.0
+              ],
+              "tyBefore": -1180,
+              "tyAfter": -760,
+              "wallMs": 4806.4
+            },
+            {
+              "from": [
+                700,
+                161
+              ],
+              "to": [
+                700,
+                581.0
+              ],
+              "tyBefore": -760,
+              "tyAfter": -340,
+              "wallMs": 4428.9
+            },
+            {
+              "from": [
+                700,
+                161
+              ],
+              "to": [
+                700,
+                501.0
+              ],
+              "tyBefore": -340,
+              "tyAfter": 0,
+              "wallMs": 4553.3
+            }
+          ],
+          "ok": true
+        },
+        "view": {
+          "left": 28,
+          "top": 98,
+          "width": 1600,
+          "height": 900,
+          "tx": 0,
+          "ty": 0,
+          "scale": 1
+        }
+      },
+      "exit": {
+        "clickPoint": {
+          "x": 227.65625,
+          "y": 62,
+          "w": 79,
+          "h": 30
+        },
+        "clickWall": 1797785520.0598266,
+        "removedWall": 1797785521.5772085,
+        "ok": true
+      },
+      "M9-after-exit-0.5s": {
+        "tag": "M1-exit-0.5s",
+        "wall": 1797785522.5923939,
+        "t": 46078.5,
+        "view": {
+          "tx": 0,
+          "ty": 0,
+          "scale": 1
+        },
+        "board": null,
+        "topic": null,
+        "phase": null,
+        "inert": null,
+        "boardSurface": false,
+        "domCards": 0,
+        "domNodes": 117,
+        "imgCovers": 0,
+        "imgReady": 0,
+        "imgLoadError": 0,
+        "lite": null,
+        "pageMemory": {
+          "usedJSHeapSize": 18131671,
+          "totalJSHeapSize": 27943471,
+          "jsHeapSizeLimit": 4395630592
+        },
+        "selected": []
+      },
+      "M10-after-exit-3500ms": {
+        "tag": "M1-exit-3500ms",
+        "wall": 1797785526.444841,
+        "t": 49921.29999999702,
+        "view": {
+          "tx": 0,
+          "ty": 0,
+          "scale": 1
+        },
+        "board": null,
+        "topic": null,
+        "phase": null,
+        "inert": null,
+        "boardSurface": false,
+        "domCards": 0,
+        "domNodes": 117,
+        "imgCovers": 0,
+        "imgReady": 0,
+        "imgLoadError": 0,
+        "lite": null,
+        "pageMemory": {
+          "usedJSHeapSize": 19381477,
+          "totalJSHeapSize": 27943473,
+          "jsHeapSizeLimit": 4395630592
+        },
+        "selected": []
+      },
+      "exitSettleWallMs": 5286.6
+    },
+    {
+      "cycle": 2,
+      "phase": "done",
+      "opening": {
+        "label": "S4-cycle2",
+        "clickPoint": {
+          "x": 511,
+          "y": 950,
+          "w": 79,
+          "h": 38
+        },
+        "clickWall": 1797785528.0773444,
+        "beforeWall": 1797785527.351593,
+        "afterWall": 1797785529.070114,
+        "phase": "settled",
+        "timeOrigin": 1797785476463.4,
+        "marks": {
+          "T0": {
+            "t": 51733,
+            "detail": {
+              "target": "#composer-mode-switch button.mode-btn[data-current-mode=\"conversation\"][data-target-mode=\"interactive\"]",
+              "trusted": true,
+              "note": "capture-phase click; actual app handler runs after this listener"
+            }
+          },
+          "T1": {
+            "t": 51733.7,
+            "detail": {
+              "via": "pushState",
+              "path": "/interactive",
+              "note": "first observed router transition to interactive; handler entry follows T0 within the same input task"
+            }
+          },
+          "T2": {
+            "t": 51788.8,
+            "detail": {
+              "requestId": 2,
+              "boardId": "tb_447113c0b021fe40",
+              "tIssue": 51788.8,
+              "inferredFrom": "configure.boardId",
+              "note": "target board-state GET issued; reference transaction T2=T3 minus T2 uses this request"
+            }
+          },
+          "T3": {
+            "t": 51916.5,
+            "detail": {
+              "requestId": 2,
+              "boardId": "tb_447113c0b021fe40",
+              "tIssue": 51788.8,
+              "tResponse": 51811.3,
+              "tBodyDone": 51815.4,
+              "status": 200,
+              "bodyBytes": null,
+              "outcome": "done",
+              "note": "target state response body consumed (browser clock); Vue data landing must be checked against later view-or-scope/requests"
+            }
+          },
+          "T4": {
+            "t": 51916.6,
+            "detail": {
+              "boardId": "tb_447113c0b021fe40",
+              "topicId": "topic_9690c09dc686",
+              "viewportRect": {
+                "left": 28,
+                "top": 98,
+                "width": 1600,
+                "height": 900
+              },
+              "surfaceTransform": "translate(0px, 0px) scale(1)",
+              "litePainted": 0,
+              "note": "first rAF sample with mounted .board-viewport and non-zero rect; full card vs lite canvas noted"
+            }
+          },
+          "T5": {
+            "t": 51916.8,
+            "detail": {
+              "boardId": "tb_447113c0b021fe40",
+              "topicId": "topic_9690c09dc686",
+              "visibleCardIds": [
+                "s2-img-01",
+                "s2-img-02",
+                "s2-img-03",
+                "s2-img-04",
+                "s2-img-05",
+                "s2-img-06",
+                "s2-img-07",
+                "s2-img-08",
+                "s2-text-01",
+                "s2-text-02",
+                "s2-text-03",
+                "s2-text-04",
+                "s2-text-05",
+                "s2-text-06",
+                "s2-text-07",
+                "s2-text-08",
+                "s2-text-09",
+                "s2-text-10"
+              ],
+              "cards": [
+                {
+                  "cardId": "s2-img-01",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "pending",
+                  "attachmentId": "att_6dc9464405a3",
+                  "srcKind": "blob",
+                  "naturalWidth": 3200,
+                  "naturalHeight": 2400,
+                  "reason": "decoding"
+                },
+                {
+                  "cardId": "s2-img-02",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "pending",
+                  "attachmentId": "att_6330dd075c7d",
+                  "srcKind": "blob",
+                  "naturalWidth": 3200,
+                  "naturalHeight": 2400,
+                  "reason": "decoding"
+                },
+                {
+                  "cardId": "s2-img-03",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-img-04",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-img-05",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-img-06",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-img-07",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-img-08",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-text-01",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-02",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-03",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-04",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-05",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-06",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-07",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-08",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-09",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-10",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                }
+              ],
+              "fullCardElementCount": 23,
+              "litePainted": 0,
+              "note": "first rAF with positive-area visible full cards outside inert stage"
+            }
+          },
+          "T7": {
+            "t": 52035.9,
+            "detail": {
+              "readyCount": 1,
+              "firstReady": [
+                {
+                  "cardId": "s2-img-01",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": true,
+                  "decoded": "ready",
+                  "attachmentId": "att_6dc9464405a3",
+                  "srcKind": "blob",
+                  "naturalWidth": 3200,
+                  "naturalHeight": 2400,
+                  "reason": "ready"
+                }
+              ],
+              "criteria": "HTMLImageElement.complete && naturalWidth>0 && decode() resolved && positive-area intersection with viewport (and card for cover img); only native-img full cards",
+              "t5WasAt": 51916.8
+            }
+          },
+          "T8": {
+            "t": 52250.4,
+            "detail": {
+              "targetImageCount": 8,
+              "readyCount": 8,
+              "stableFrames": 3,
+              "criteria": "all target visible native-img cards decode-ready & visible for consecutive rAF samples",
+              "targets": {
+                "s2-img-01": "att_6dc9464405a3",
+                "s2-img-02": "att_6330dd075c7d",
+                "s2-img-03": "att_f9370f90c7e3",
+                "s2-img-04": "att_872079298312",
+                "s2-img-05": "att_278b045ee1d6",
+                "s2-img-06": "att_b2424fdfff38",
+                "s2-img-07": "att_93bf83c1ed4b",
+                "s2-img-08": "att_7d0d8599a7f3"
+              }
+            }
+          },
+          "T9": {
+            "t": 52542.1,
+            "detail": {
+              "idleMs": 300,
+              "pendingRequests": 0,
+              "decodePending": 0,
+              "samples": 72,
+              "note": "T8 stable, no pending tracked fetch/XHR, sampled state quiet for idleMs"
+            }
+          }
+        },
+        "relativeMs": {
+          "T0": 0,
+          "T1": 0.7,
+          "T2": 55.8,
+          "T3": 183.5,
+          "T4": 183.6,
+          "T5": 183.8,
+          "T7": 302.9,
+          "T8": 517.4,
+          "T9": 809.1
+        },
+        "derived": {
+          "t0": 51733,
+          "marksFromT0Ms": {
+            "T1": 0.7,
+            "T2": 55.8,
+            "T3": 183.5,
+            "T4": 183.6,
+            "T5": 183.8,
+            "T7": 302.9,
+            "T8": 517.4,
+            "T9": 809.1
+          },
+          "boardStateRequests": [
+            {
+              "id": 2,
+              "boardId": "tb_447113c0b021fe40",
+              "tIssue": 51788.8,
+              "tResponse": 51811.3,
+              "tDone": 51815.4,
+              "status": 200,
+              "outcome": "done",
+              "bytes": null,
+              "pending": false
+            },
+            {
+              "id": 15,
+              "boardId": "tb_447113c0b021fe40",
+              "tIssue": 51924.9,
+              "tResponse": 51940.4,
+              "tDone": 51943.4,
+              "status": 200,
+              "outcome": "done",
+              "bytes": null,
+              "pending": false
+            }
+          ],
+          "t2": 51788.8,
+          "t3": 51916.5,
+          "t2ToT3Ms": 127.7,
+          "configuredBoardStateRequestIds": [
+            2,
+            15
+          ],
+          "pendingRequests": []
+        },
+        "snapshotPath": "D:\\qio-dev\\worktrees\\qio-p4a3-lead\\docs\\performance\\phase4a3\\data\\S4\\opening-cycle2-snapshot.json"
+      },
+      "valid": true,
+      "openingReqSummary": {
+        "contentCount": 8,
+        "contentBytes": 22272382,
+        "unexpected": [],
+        "missing": []
+      },
+      "M_in": {
+        "tag": "M2-initial",
+        "wall": 1797785530.3679066,
+        "t": 53831,
+        "view": {
+          "tx": 0,
+          "ty": 0,
+          "scale": 1
+        },
+        "board": "tb_447113c0b021fe40",
+        "topic": "topic_9690c09dc686",
+        "phase": null,
+        "inert": false,
+        "boardSurface": true,
+        "domCards": 23,
+        "domNodes": 542,
+        "imgCovers": 8,
+        "imgReady": 8,
+        "imgLoadError": 0,
+        "lite": {
+          "width": 1600,
+          "height": 900,
+          "liCardCount": 0
+        },
+        "pageMemory": {
+          "usedJSHeapSize": 21355939,
+          "totalJSHeapSize": 28161479,
+          "jsHeapSizeLimit": 4395630592
+        },
+        "selected": []
+      },
+      "region": {
+        "pan": {
+          "targetTy": -1180.0,
+          "ty": -1180,
+          "tx": 0,
+          "scale": 1,
+          "drags": 3,
+          "steps": [
+            {
+              "from": [
+                1308,
+                935
+              ],
+              "to": [
+                1308,
+                515.0
+              ],
+              "tyBefore": 0,
+              "tyAfter": -420,
+              "wallMs": 4661.9
+            },
+            {
+              "from": [
+                1308,
+                935
+              ],
+              "to": [
+                1308,
+                515.0
+              ],
+              "tyBefore": -420,
+              "tyAfter": -840,
+              "wallMs": 4815.6
+            },
+            {
+              "from": [
+                188,
+                935
+              ],
+              "to": [
+                188,
+                595.0
+              ],
+              "tyBefore": -840,
+              "tyAfter": -1180,
+              "wallMs": 4934.5
+            }
+          ],
+          "ok": true
+        },
+        "visibleImageIds": [
+          "s2-img-09",
+          "s2-img-10",
+          "s2-img-11",
+          "s2-img-12",
+          "s2-img-13",
+          "s2-img-14",
+          "s2-img-15",
+          "s2-img-16",
+          "s2-img-17",
+          "s2-img-18",
+          "s2-img-19",
+          "s2-img-20",
+          "s2-img-21",
+          "s2-img-22",
+          "s2-img-23",
+          "s2-img-24"
+        ],
+        "ready": {
+          "ok": true,
+          "elapsedMs": 24.9,
+          "firstValidMs": 3.8,
+          "firstByCardRel": {
+            "s2-img-09": 3.8,
+            "s2-img-10": 3.8,
+            "s2-img-11": 3.8,
+            "s2-img-12": 3.8,
+            "s2-img-13": 3.8,
+            "s2-img-14": 3.8,
+            "s2-img-15": 3.8,
+            "s2-img-16": 3.8,
+            "s2-img-17": 3.8,
+            "s2-img-18": 3.8,
+            "s2-img-19": 3.8,
+            "s2-img-20": 3.8,
+            "s2-img-21": 3.8,
+            "s2-img-22": 3.8,
+            "s2-img-23": 3.8,
+            "s2-img-24": 3.8
+          },
+          "pending": null,
+          "empty": false
+        },
+        "view": {
+          "left": 28,
+          "top": 98,
+          "width": 1600,
+          "height": 900,
+          "tx": 0,
+          "ty": -1180,
+          "scale": 1
+        }
+      },
+      "M_browse": {
+        "tag": "M2-browse",
+        "wall": 1797785548.6756449,
+        "t": 72167.5,
+        "view": {
+          "tx": 0,
+          "ty": -1180,
+          "scale": 1
+        },
+        "board": "tb_447113c0b021fe40",
+        "topic": "topic_9690c09dc686",
+        "phase": null,
+        "inert": false,
+        "boardSurface": true,
+        "domCards": 25,
+        "domNodes": 629,
+        "imgCovers": 20,
+        "imgReady": 20,
+        "imgLoadError": 0,
+        "lite": {
+          "width": 1600,
+          "height": 900,
+          "liCardCount": 0
+        },
+        "pageMemory": {
+          "usedJSHeapSize": 16347058,
+          "totalJSHeapSize": 17826146,
+          "jsHeapSizeLimit": 4395630592
+        },
+        "selected": []
+      },
+      "return": {
+        "pan": {
+          "targetTy": 0.0,
+          "ty": 0,
+          "tx": 0,
+          "scale": 1,
+          "drags": 3,
+          "steps": [
+            {
+              "from": [
+                700,
+                161
+              ],
+              "to": [
+                700,
+                581.0
+              ],
+              "tyBefore": -1180,
+              "tyAfter": -760,
+              "wallMs": 4640.5
+            },
+            {
+              "from": [
+                700,
+                161
+              ],
+              "to": [
+                700,
+                581.0
+              ],
+              "tyBefore": -760,
+              "tyAfter": -340,
+              "wallMs": 5269.8
+            },
+            {
+              "from": [
+                700,
+                161
+              ],
+              "to": [
+                700,
+                501.0
+              ],
+              "tyBefore": -340,
+              "tyAfter": 0,
+              "wallMs": 3870.1
+            }
+          ],
+          "ok": true
+        },
+        "view": {
+          "left": 28,
+          "top": 98,
+          "width": 1600,
+          "height": 900,
+          "tx": 0,
+          "ty": 0,
+          "scale": 1
+        }
+      },
+      "exit": {
+        "clickPoint": {
+          "x": 227.65625,
+          "y": 62,
+          "w": 79,
+          "h": 30
+        },
+        "clickWall": 1797785565.0975003,
+        "removedWall": 1797785566.2060783,
+        "ok": true
+      },
+      "M9-after-exit-0.5s": {
+        "tag": "M2-exit-0.5s",
+        "wall": 1797785567.1307137,
+        "t": 90639.10000000894,
+        "view": {
+          "tx": 0,
+          "ty": 0,
+          "scale": 1
+        },
+        "board": null,
+        "topic": null,
+        "phase": null,
+        "inert": null,
+        "boardSurface": false,
+        "domCards": 0,
+        "domNodes": 117,
+        "imgCovers": 0,
+        "imgReady": 0,
+        "imgLoadError": 0,
+        "lite": null,
+        "pageMemory": {
+          "usedJSHeapSize": 25384370,
+          "totalJSHeapSize": 39158266,
+          "jsHeapSizeLimit": 4395630592
+        },
+        "selected": []
+      },
+      "M10-after-exit-3500ms": {
+        "tag": "M2-exit-3500ms",
+        "wall": 1797785570.91457,
+        "t": 94425.40000000596,
+        "view": {
+          "tx": 0,
+          "ty": 0,
+          "scale": 1
+        },
+        "board": null,
+        "topic": null,
+        "phase": null,
+        "inert": null,
+        "boardSurface": false,
+        "domCards": 0,
+        "domNodes": 117,
+        "imgCovers": 0,
+        "imgReady": 0,
+        "imgLoadError": 0,
+        "lite": null,
+        "pageMemory": {
+          "usedJSHeapSize": 27010424,
+          "totalJSHeapSize": 39420412,
+          "jsHeapSizeLimit": 4395630592
+        },
+        "selected": []
+      },
+      "exitSettleWallMs": 5065.6
+    },
+    {
+      "cycle": 3,
+      "phase": "done",
+      "opening": {
+        "label": "S4-cycle3",
+        "clickPoint": {
+          "x": 511,
+          "y": 950,
+          "w": 79,
+          "h": 38
+        },
+        "clickWall": 1797785572.15274,
+        "beforeWall": 1797785571.6439283,
+        "afterWall": 1797785572.9972413,
+        "phase": "settled",
+        "timeOrigin": 1797785476463.4,
+        "marks": {
+          "T0": {
+            "t": 95829.7,
+            "detail": {
+              "target": "#composer-mode-switch button.mode-btn[data-current-mode=\"conversation\"][data-target-mode=\"interactive\"]",
+              "trusted": true,
+              "note": "capture-phase click; actual app handler runs after this listener"
+            }
+          },
+          "T1": {
+            "t": 95829.9,
+            "detail": {
+              "via": "pushState",
+              "path": "/interactive",
+              "note": "first observed router transition to interactive; handler entry follows T0 within the same input task"
+            }
+          },
+          "T2": {
+            "t": 95861.3,
+            "detail": {
+              "requestId": 2,
+              "boardId": "tb_447113c0b021fe40",
+              "tIssue": 95861.3,
+              "inferredFrom": "configure.boardId",
+              "note": "target board-state GET issued; reference transaction T2=T3 minus T2 uses this request"
+            }
+          },
+          "T3": {
+            "t": 95955.5,
+            "detail": {
+              "requestId": 2,
+              "boardId": "tb_447113c0b021fe40",
+              "tIssue": 95861.3,
+              "tResponse": 95875.3,
+              "tBodyDone": 95878.6,
+              "status": 200,
+              "bodyBytes": null,
+              "outcome": "done",
+              "note": "target state response body consumed (browser clock); Vue data landing must be checked against later view-or-scope/requests"
+            }
+          },
+          "T4": {
+            "t": 95955.6,
+            "detail": {
+              "boardId": "tb_447113c0b021fe40",
+              "topicId": "topic_9690c09dc686",
+              "viewportRect": {
+                "left": 28,
+                "top": 98,
+                "width": 1600,
+                "height": 900
+              },
+              "surfaceTransform": "translate(0px, 0px) scale(1)",
+              "litePainted": 0,
+              "note": "first rAF sample with mounted .board-viewport and non-zero rect; full card vs lite canvas noted"
+            }
+          },
+          "T5": {
+            "t": 95955.9,
+            "detail": {
+              "boardId": "tb_447113c0b021fe40",
+              "topicId": "topic_9690c09dc686",
+              "visibleCardIds": [
+                "s2-img-01",
+                "s2-img-02",
+                "s2-img-03",
+                "s2-img-04",
+                "s2-img-05",
+                "s2-img-06",
+                "s2-img-07",
+                "s2-img-08",
+                "s2-text-01",
+                "s2-text-02",
+                "s2-text-03",
+                "s2-text-04",
+                "s2-text-05",
+                "s2-text-06",
+                "s2-text-07",
+                "s2-text-08",
+                "s2-text-09",
+                "s2-text-10"
+              ],
+              "cards": [
+                {
+                  "cardId": "s2-img-01",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "pending",
+                  "attachmentId": "att_6dc9464405a3",
+                  "srcKind": "blob",
+                  "naturalWidth": 3200,
+                  "naturalHeight": 2400,
+                  "reason": "decoding"
+                },
+                {
+                  "cardId": "s2-img-02",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "pending",
+                  "attachmentId": "att_6330dd075c7d",
+                  "srcKind": "blob",
+                  "naturalWidth": 3200,
+                  "naturalHeight": 2400,
+                  "reason": "decoding"
+                },
+                {
+                  "cardId": "s2-img-03",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "pending",
+                  "attachmentId": "att_f9370f90c7e3",
+                  "srcKind": "blob",
+                  "naturalWidth": 3200,
+                  "naturalHeight": 2400,
+                  "reason": "decoding"
+                },
+                {
+                  "cardId": "s2-img-04",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-img-05",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-img-06",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-img-07",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-img-08",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": false,
+                  "decoded": "no-element",
+                  "attachmentId": null,
+                  "srcKind": "none",
+                  "naturalWidth": 0,
+                  "naturalHeight": 0,
+                  "reason": "image-element-not-mounted"
+                },
+                {
+                  "cardId": "s2-text-01",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-02",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-03",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-04",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-05",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-06",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-07",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-08",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-09",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                },
+                {
+                  "cardId": "s2-text-10",
+                  "state": "normal",
+                  "visible": true,
+                  "image": false,
+                  "ready": false,
+                  "reason": "non-image-or-editing"
+                }
+              ],
+              "fullCardElementCount": 23,
+              "litePainted": 0,
+              "note": "first rAF with positive-area visible full cards outside inert stage"
+            }
+          },
+          "T7": {
+            "t": 96074,
+            "detail": {
+              "readyCount": 1,
+              "firstReady": [
+                {
+                  "cardId": "s2-img-01",
+                  "state": "normal",
+                  "visible": true,
+                  "image": true,
+                  "ready": true,
+                  "decoded": "ready",
+                  "attachmentId": "att_6dc9464405a3",
+                  "srcKind": "blob",
+                  "naturalWidth": 3200,
+                  "naturalHeight": 2400,
+                  "reason": "ready"
+                }
+              ],
+              "criteria": "HTMLImageElement.complete && naturalWidth>0 && decode() resolved && positive-area intersection with viewport (and card for cover img); only native-img full cards",
+              "t5WasAt": 95955.9
+            }
+          },
+          "T8": {
+            "t": 96210.2,
+            "detail": {
+              "targetImageCount": 8,
+              "readyCount": 8,
+              "stableFrames": 3,
+              "criteria": "all target visible native-img cards decode-ready & visible for consecutive rAF samples",
+              "targets": {
+                "s2-img-01": "att_6dc9464405a3",
+                "s2-img-02": "att_6330dd075c7d",
+                "s2-img-03": "att_f9370f90c7e3",
+                "s2-img-04": "att_872079298312",
+                "s2-img-05": "att_278b045ee1d6",
+                "s2-img-06": "att_b2424fdfff38",
+                "s2-img-07": "att_93bf83c1ed4b",
+                "s2-img-08": "att_7d0d8599a7f3"
+              }
+            }
+          },
+          "T9": {
+            "t": 96501.8,
+            "detail": {
+              "idleMs": 300,
+              "pendingRequests": 0,
+              "decodePending": 0,
+              "samples": 61,
+              "note": "T8 stable, no pending tracked fetch/XHR, sampled state quiet for idleMs"
+            }
+          }
+        },
+        "relativeMs": {
+          "T0": 0.0,
+          "T1": 0.2,
+          "T2": 31.6,
+          "T3": 125.8,
+          "T4": 125.9,
+          "T5": 126.2,
+          "T7": 244.3,
+          "T8": 380.5,
+          "T9": 672.1
+        },
+        "derived": {
+          "t0": 95829.7,
+          "marksFromT0Ms": {
+            "T1": 0.2,
+            "T2": 31.6,
+            "T3": 125.8,
+            "T4": 125.9,
+            "T5": 126.2,
+            "T7": 244.3,
+            "T8": 380.5,
+            "T9": 672.1
+          },
+          "boardStateRequests": [
+            {
+              "id": 2,
+              "boardId": "tb_447113c0b021fe40",
+              "tIssue": 95861.3,
+              "tResponse": 95875.3,
+              "tDone": 95878.6,
+              "status": 200,
+              "outcome": "done",
+              "bytes": null,
+              "pending": false
+            },
+            {
+              "id": 17,
+              "boardId": "tb_447113c0b021fe40",
+              "tIssue": 95979.7,
+              "tResponse": 95988,
+              "tDone": 95989.4,
+              "status": 200,
+              "outcome": "done",
+              "bytes": null,
+              "pending": false
+            }
+          ],
+          "t2": 95861.3,
+          "t3": 95955.5,
+          "t2ToT3Ms": 94.2,
+          "configuredBoardStateRequestIds": [
+            2,
+            17
+          ],
+          "pendingRequests": []
+        },
+        "snapshotPath": "D:\\qio-dev\\worktrees\\qio-p4a3-lead\\docs\\performance\\phase4a3\\data\\S4\\opening-cycle3-snapshot.json"
+      },
+      "valid": true,
+      "openingReqSummary": {
+        "contentCount": 8,
+        "contentBytes": 22272382,
+        "unexpected": [],
+        "missing": []
+      },
+      "M_in": {
+        "tag": "M3-initial",
+        "wall": 1797785574.2071602,
+        "t": 97718.20000000298,
+        "view": {
+          "tx": 0,
+          "ty": 0,
+          "scale": 1
+        },
+        "board": "tb_447113c0b021fe40",
+        "topic": "topic_9690c09dc686",
+        "phase": null,
+        "inert": false,
+        "boardSurface": true,
+        "domCards": 23,
+        "domNodes": 542,
+        "imgCovers": 8,
+        "imgReady": 8,
+        "imgLoadError": 0,
+        "lite": {
+          "width": 1600,
+          "height": 900,
+          "liCardCount": 0
+        },
+        "pageMemory": {
+          "usedJSHeapSize": 17146813,
+          "totalJSHeapSize": 40106261,
+          "jsHeapSizeLimit": 4395630592
+        },
+        "selected": []
+      },
+      "region": {
+        "pan": {
+          "targetTy": -1180.0,
+          "ty": -1180,
+          "tx": 0,
+          "scale": 1,
+          "drags": 3,
+          "steps": [
+            {
+              "from": [
+                1308,
+                935
+              ],
+              "to": [
+                1308,
+                515.0
+              ],
+              "tyBefore": 0,
+              "tyAfter": -420,
+              "wallMs": 3815.5
+            },
+            {
+              "from": [
+                1308,
+                935
+              ],
+              "to": [
+                1308,
+                515.0
+              ],
+              "tyBefore": -420,
+              "tyAfter": -840,
+              "wallMs": 3891.3
+            },
+            {
+              "from": [
+                188,
+                935
+              ],
+              "to": [
+                188,
+                595.0
+              ],
+              "tyBefore": -840,
+              "tyAfter": -1180,
+              "wallMs": 4232.9
+            }
+          ],
+          "ok": true
+        },
+        "visibleImageIds": [
+          "s2-img-09",
+          "s2-img-10",
+          "s2-img-11",
+          "s2-img-12",
+          "s2-img-13",
+          "s2-img-14",
+          "s2-img-15",
+          "s2-img-16",
+          "s2-img-17",
+          "s2-img-18",
+          "s2-img-19",
+          "s2-img-20",
+          "s2-img-21",
+          "s2-img-22",
+          "s2-img-23",
+          "s2-img-24"
+        ],
+        "ready": {
+          "ok": true,
+          "elapsedMs": 27.4,
+          "firstValidMs": 6.2,
+          "firstByCardRel": {
+            "s2-img-09": 6.2,
+            "s2-img-10": 6.2,
+            "s2-img-11": 6.2,
+            "s2-img-12": 6.2,
+            "s2-img-13": 6.2,
+            "s2-img-14": 6.2,
+            "s2-img-15": 6.2,
+            "s2-img-16": 6.2,
+            "s2-img-17": 6.2,
+            "s2-img-18": 6.2,
+            "s2-img-19": 6.2,
+            "s2-img-20": 6.2,
+            "s2-img-21": 6.2,
+            "s2-img-22": 6.2,
+            "s2-img-23": 6.2,
+            "s2-img-24": 6.2
+          },
+          "pending": null,
+          "empty": false
+        },
+        "view": {
+          "left": 28,
+          "top": 98,
+          "width": 1600,
+          "height": 900,
+          "tx": 0,
+          "ty": -1180,
+          "scale": 1
+        }
+      },
+      "M_browse": {
+        "tag": "M3-browse",
+        "wall": 1797785589.4788456,
+        "t": 112998.29999999702,
+        "view": {
+          "tx": 0,
+          "ty": -1180,
+          "scale": 1
+        },
+        "board": "tb_447113c0b021fe40",
+        "topic": "topic_9690c09dc686",
+        "phase": null,
+        "inert": false,
+        "boardSurface": true,
+        "domCards": 25,
+        "domNodes": 629,
+        "imgCovers": 20,
+        "imgReady": 20,
+        "imgLoadError": 0,
+        "lite": {
+          "width": 1600,
+          "height": 900,
+          "liCardCount": 0
+        },
+        "pageMemory": {
+          "usedJSHeapSize": 22849516,
+          "totalJSHeapSize": 36624016,
+          "jsHeapSizeLimit": 4395630592
+        },
+        "selected": []
+      },
+      "return": {
+        "pan": {
+          "targetTy": 0.0,
+          "ty": 0,
+          "tx": 0,
+          "scale": 1,
+          "drags": 3,
+          "steps": [
+            {
+              "from": [
+                700,
+                161
+              ],
+              "to": [
+                700,
+                581.0
+              ],
+              "tyBefore": -1180,
+              "tyAfter": -760,
+              "wallMs": 3887.1
+            },
+            {
+              "from": [
+                700,
+                161
+              ],
+              "to": [
+                700,
+                581.0
+              ],
+              "tyBefore": -760,
+              "tyAfter": -340,
+              "wallMs": 3998.4
+            },
+            {
+              "from": [
+                700,
+                161
+              ],
+              "to": [
+                700,
+                501.0
+              ],
+              "tyBefore": -340,
+              "tyAfter": 0,
+              "wallMs": 4822.5
+            }
+          ],
+          "ok": true
+        },
+        "view": {
+          "left": 28,
+          "top": 98,
+          "width": 1600,
+          "height": 900,
+          "tx": 0,
+          "ty": 0,
+          "scale": 1
+        }
+      },
+      "exit": {
+        "clickPoint": {
+          "x": 227.65625,
+          "y": 62,
+          "w": 79,
+          "h": 30
+        },
+        "clickWall": 1797785604.7652068,
+        "removedWall": 1797785606.4468753,
+        "ok": true
+      },
+      "M9-after-exit-0.5s": {
+        "tag": "M3-exit-0.5s",
+        "wall": 1797785607.3757179,
+        "t": 130895.5,
+        "view": {
+          "tx": 0,
+          "ty": 0,
+          "scale": 1
+        },
+        "board": null,
+        "topic": null,
+        "phase": null,
+        "inert": null,
+        "boardSurface": false,
+        "domCards": 0,
+        "domNodes": 117,
+        "imgCovers": 0,
+        "imgReady": 0,
+        "imgLoadError": 0,
+        "lite": null,
+        "pageMemory": {
+          "usedJSHeapSize": 22786608,
+          "totalJSHeapSize": 31666748,
+          "jsHeapSizeLimit": 4395630592
+        },
+        "selected": []
+      },
+      "M10-after-exit-7500ms": {
+        "tag": "M3-exit-7500ms",
+        "wall": 1797785615.2880921,
+        "t": 138800.20000000298,
+        "view": {
+          "tx": 0,
+          "ty": 0,
+          "scale": 1
+        },
+        "board": null,
+        "topic": null,
+        "phase": null,
+        "inert": null,
+        "boardSurface": false,
+        "domCards": 0,
+        "domNodes": 117,
+        "imgCovers": 0,
+        "imgReady": 0,
+        "imgLoadError": 0,
+        "lite": null,
+        "pageMemory": {
+          "usedJSHeapSize": 22079130,
+          "totalJSHeapSize": 31666750,
+          "jsHeapSizeLimit": 4395630592
+        },
+        "selected": []
+      },
+      "exitSettleWallMs": 9268.9
+    }
+  ],
+  "dataDirReusedFromS2": false,
+  "seed": {
+    "scenario": "S4",
+    "topicId": "topic_9690c09dc686",
+    "boardId": "tb_447113c0b021fe40",
+    "seed": {
+      "credentialsSeeded": true,
+      "onboardingSeen": true,
+      "onboardingComplete": true,
+      "hintDismissed": true,
+      "securityMode": "restricted"
+    },
+    "bound": {
+      "topicId": "topic_9690c09dc686",
+      "topicName": "默认话题",
+      "boardId": "tb_447113c0b021fe40",
+      "created": true,
+      "stateVersion": 0
+    },
+    "dataDirHash": "ae88b445c3",
+    "stateReadback": {
+      "seq": 1,
+      "total": 90,
+      "text": 30,
+      "file": 60,
+      "groups": 0,
+      "links": 0
+    },
+    "expectedVisibleImages": [
+      "s2-img-01",
+      "s2-img-02",
+      "s2-img-03",
+      "s2-img-04",
+      "s2-img-05",
+      "s2-img-06",
+      "s2-img-07",
+      "s2-img-08"
+    ],
+    "expectedVisibleImageAttachments": [
+      "att_6dc9464405a3",
+      "att_6330dd075c7d",
+      "att_f9370f90c7e3",
+      "att_872079298312",
+      "att_278b045ee1d6",
+      "att_b2424fdfff38",
+      "att_93bf83c1ed4b",
+      "att_7d0d8599a7f3"
+    ],
+    "layoutDescription": "50 image cards (8 first-screen; 20 distinct synthetic images reused across positions beyond the first screen) + 30 ordinary text cards + 10 ordinary file cards; first-screen content/layout identical to S1; remaining cards in far regions y>=1240.",
+    "layoutCounts": {
+      "images": 50,
+      "text": 30,
+      "docs": 10,
+      "total": 90
+    },
+    "uploadedDistinct": 20,
+    "uploadedAttachments": {
+      "img01": "att_6dc9464405a3",
+      "img02": "att_6330dd075c7d",
+      "img03": "att_f9370f90c7e3",
+      "img04": "att_872079298312",
+      "img05": "att_278b045ee1d6",
+      "img06": "att_b2424fdfff38",
+      "img07": "att_93bf83c1ed4b",
+      "img08": "att_7d0d8599a7f3",
+      "img09": "att_aedf38fb7004",
+      "img10": "att_ef2c374ba28e",
+      "img11": "att_f9ce4faec41f",
+      "img12": "att_ee03b725d642",
+      "img13": "att_7207971e2275",
+      "img14": "att_5bfd7302fb17",
+      "img15": "att_9fadf1db4de0",
+      "img16": "att_1148607a51dd",
+      "img17": "att_1d8fc0bae4be",
+      "img18": "att_0fda871a9415",
+      "img19": "att_ec78a28b5a5c",
+      "img20": "att_7f164c81c27e"
+    },
+    "visibleCardsAtIdentity": [
+      "s2-img-01",
+      "s2-img-02",
+      "s2-img-03",
+      "s2-img-04",
+      "s2-img-05",
+      "s2-img-06",
+      "s2-img-07",
+      "s2-img-08",
+      "s2-text-01",
+      "s2-text-02",
+      "s2-text-03",
+      "s2-text-04",
+      "s2-text-05",
+      "s2-text-06",
+      "s2-text-07",
+      "s2-text-08",
+      "s2-text-09",
+      "s2-text-10"
+    ]
+  },
+  "monitorPidsAtStart": {
+    "backend": 49076,
+    "chrome": 8,
+    "other_driver": 1
+  },
+  "navigation": {
+    "navigationWall": 1797785476.446454,
+    "switchVisibleMs": 2016.3
+  },
+  "M0": {
+    "tag": "M0-conversation",
+    "wall": 1797785479.8710473,
+    "t": 3321.6000000089407,
+    "view": {
+      "tx": 0,
+      "ty": 0,
+      "scale": 1
+    },
+    "board": null,
+    "topic": null,
+    "phase": null,
+    "inert": null,
+    "boardSurface": false,
+    "domCards": 0,
+    "domNodes": 115,
+    "imgCovers": 0,
+    "imgReady": 0,
+    "imgLoadError": 0,
+    "lite": null,
+    "pageMemory": {
+      "usedJSHeapSize": 20507765,
+      "totalJSHeapSize": 28941269,
+      "jsHeapSizeLimit": 4395630592
+    },
+    "selected": []
+  },
+  "pageErrors": [],
+  "monitorSummary": {
+    "sample_count": 343,
+    "duration_s": 140.094,
+    "interval_s": 0.4,
+    "status": "s4_complete",
+    "exceedances": [
+      {
+        "type": "exceedance",
+        "schema": "qio-a3-resource-monitor/v1",
+        "code": "monitor_sampling_late_or_contention",
+        "severity": "heuristic",
+        "seq": 14,
+        "elapsed_s": 7.109,
+        "ts": 1797785483.55,
+        "value": 1.509,
+        "threshold": 0.6,
+        "unit": "seconds",
+        "message": "采样线程连续 3 次晚于计划；可能是资源争用，也可能是监控进程自身被调度饥饿/主机睡眠",
+        "recommend_halt": true
+      },
+      {
+        "type": "exceedance",
+        "schema": "qio-a3-resource-monitor/v1",
+        "code": "available_memory_below_minimum",
+        "severity": "hard",
+        "seq": 93,
+        "elapsed_s": 45.031,
+        "ts": 1797785521.479,
+        "value": 6305603584,
+        "threshold": 6442450944,
+        "unit": "bytes",
+        "message": "系统可用内存低于下限；需先确认是否是环境基线已低，再决定中止",
+        "recommend_halt": true
+      },
+      {
+        "type": "exceedance",
+        "schema": "qio-a3-resource-monitor/v1",
+        "code": "available_memory_below_minimum",
+        "severity": "hard",
+        "seq": 109,
+        "elapsed_s": 52.172,
+        "ts": 1797785528.61,
+        "value": 6344708096,
+        "threshold": 6442450944,
+        "unit": "bytes",
+        "message": "系统可用内存低于下限；需先确认是否是环境基线已低，再决定中止",
+        "recommend_halt": true
+      },
+      {
+        "type": "exceedance",
+        "schema": "qio-a3-resource-monitor/v1",
+        "code": "available_memory_below_minimum",
+        "severity": "hard",
+        "seq": 320,
+        "elapsed_s": 130.0,
+        "ts": 1797785606.448,
+        "value": 6367088640,
+        "threshold": 6442450944,
+        "unit": "bytes",
+        "message": "系统可用内存低于下限；需先确认是否是环境基线已低，再决定中止",
+        "recommend_halt": true
+      }
+    ],
+    "hard_exceedance_count": 3,
+    "heuristic_exceedance_count": 1
+  },
+  "monitorSummaryFull": {
+    "schema": "qio-a3-resource-monitor/v1",
+    "type": "summary",
+    "tool": "docs/performance/phase4a3/scripts/resource_monitor.py",
+    "status": "s4_complete",
+    "started_at": 1797785476.45,
+    "ended_at": 1797785616.542,
+    "duration_s": 140.094,
+    "warmup_s": 13.047,
+    "interval_s": 0.4,
+    "sample_count": 343,
+    "event_count": 29,
+    "events": [
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 1,
+        "ts": 1797785476.848,
+        "elapsed_s": 0.406,
+        "pid": 15800,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785463.055496,
+        "initial": true,
+        "role_in_ownership": "explicit"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 1,
+        "ts": 1797785476.848,
+        "elapsed_s": 0.406,
+        "pid": 19824,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785462.8437035,
+        "initial": true,
+        "role_in_ownership": "explicit"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 1,
+        "ts": 1797785476.848,
+        "elapsed_s": 0.406,
+        "pid": 25240,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785463.0511653,
+        "initial": true,
+        "role_in_ownership": "explicit"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 1,
+        "ts": 1797785476.848,
+        "elapsed_s": 0.406,
+        "pid": 27952,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785462.32799,
+        "initial": true,
+        "role_in_ownership": "explicit"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 1,
+        "ts": 1797785476.848,
+        "elapsed_s": 0.406,
+        "pid": 30240,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785462.7121136,
+        "initial": true,
+        "role_in_ownership": "explicit"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 1,
+        "ts": 1797785476.848,
+        "elapsed_s": 0.406,
+        "pid": 31044,
+        "ppid": 26728,
+        "name": "node.exe",
+        "create_time": 1797785461.7080133,
+        "initial": true,
+        "role_in_ownership": "explicit"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 1,
+        "ts": 1797785476.848,
+        "elapsed_s": 0.406,
+        "pid": 36544,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785462.867314,
+        "initial": true,
+        "role_in_ownership": "explicit"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 1,
+        "ts": 1797785476.848,
+        "elapsed_s": 0.406,
+        "pid": 37800,
+        "ppid": 31044,
+        "name": "chrome.exe",
+        "create_time": 1797785462.2877612,
+        "initial": true,
+        "role_in_ownership": "explicit"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 1,
+        "ts": 1797785476.848,
+        "elapsed_s": 0.406,
+        "pid": 39300,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785463.0088165,
+        "initial": true,
+        "role_in_ownership": "explicit"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 1,
+        "ts": 1797785476.848,
+        "elapsed_s": 0.406,
+        "pid": 49076,
+        "ppid": 26728,
+        "name": "python.exe",
+        "create_time": 1797785452.5185564,
+        "initial": true,
+        "role_in_ownership": "root"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 12,
+        "ts": 1797785481.949,
+        "elapsed_s": 5.5,
+        "pid": 4948,
+        "ppid": 37368,
+        "name": "updater.exe",
+        "create_time": 1797785481.7980812,
+        "initial": false,
+        "role_in_ownership": "descendant"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 12,
+        "ts": 1797785481.949,
+        "elapsed_s": 5.5,
+        "pid": 37368,
+        "ppid": 37800,
+        "name": "updater.exe",
+        "create_time": 1797785481.7472064,
+        "initial": false,
+        "role_in_ownership": "descendant"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 12,
+        "ts": 1797785481.949,
+        "elapsed_s": 5.5,
+        "pid": 39888,
+        "ppid": 40836,
+        "name": "updater.exe",
+        "create_time": 1797785481.92144,
+        "initial": false,
+        "role_in_ownership": "descendant"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 12,
+        "ts": 1797785481.949,
+        "elapsed_s": 5.5,
+        "pid": 40836,
+        "ppid": 37368,
+        "name": "updater.exe",
+        "create_time": 1797785481.8691103,
+        "initial": false,
+        "role_in_ownership": "descendant"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 35,
+        "ts": 1797785496.252,
+        "elapsed_s": 19.812,
+        "pid": 4948,
+        "ppid": 37368,
+        "name": "updater.exe",
+        "create_time": 1797785481.7980812,
+        "initial": false,
+        "role_in_ownership": "descendant",
+        "last_rss_bytes": 16220160,
+        "last_private_bytes": 3338240
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 35,
+        "ts": 1797785496.252,
+        "elapsed_s": 19.812,
+        "pid": 37368,
+        "ppid": 37800,
+        "name": "updater.exe",
+        "create_time": 1797785481.7472064,
+        "initial": false,
+        "role_in_ownership": "descendant",
+        "last_rss_bytes": 16601088,
+        "last_private_bytes": 3481600
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 35,
+        "ts": 1797785496.252,
+        "elapsed_s": 19.812,
+        "pid": 39888,
+        "ppid": 40836,
+        "name": "updater.exe",
+        "create_time": 1797785481.92144,
+        "initial": false,
+        "role_in_ownership": "descendant",
+        "last_rss_bytes": 16257024,
+        "last_private_bytes": 3375104
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 35,
+        "ts": 1797785496.252,
+        "elapsed_s": 19.812,
+        "pid": 40836,
+        "ppid": 37368,
+        "name": "updater.exe",
+        "create_time": 1797785481.8691103,
+        "initial": false,
+        "role_in_ownership": "descendant",
+        "last_rss_bytes": 18944000,
+        "last_private_bytes": 3723264
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "start",
+        "seq": 254,
+        "ts": 1797785582.935,
+        "elapsed_s": 106.484,
+        "pid": 40676,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785582.8465085,
+        "initial": false,
+        "role_in_ownership": "descendant"
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 256,
+        "ts": 1797785583.644,
+        "elapsed_s": 107.203,
+        "pid": 40676,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785582.8465085,
+        "initial": false,
+        "role_in_ownership": "descendant",
+        "last_rss_bytes": 49217536,
+        "last_private_bytes": 55132160
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 341,
+        "ts": 1797785616.111,
+        "elapsed_s": 139.672,
+        "pid": 15800,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785463.055496,
+        "initial": false,
+        "role_in_ownership": "explicit",
+        "last_rss_bytes": 376180736,
+        "last_private_bytes": 289202176
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 341,
+        "ts": 1797785616.111,
+        "elapsed_s": 139.672,
+        "pid": 19824,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785462.8437035,
+        "initial": false,
+        "role_in_ownership": "explicit",
+        "last_rss_bytes": 43716608,
+        "last_private_bytes": 17276928
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 341,
+        "ts": 1797785616.111,
+        "elapsed_s": 139.672,
+        "pid": 25240,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785463.0511653,
+        "initial": false,
+        "role_in_ownership": "explicit",
+        "last_rss_bytes": 34455552,
+        "last_private_bytes": 17948672
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 341,
+        "ts": 1797785616.111,
+        "elapsed_s": 139.672,
+        "pid": 30240,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785462.7121136,
+        "initial": false,
+        "role_in_ownership": "explicit",
+        "last_rss_bytes": 471236608,
+        "last_private_bytes": 438747136
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 341,
+        "ts": 1797785616.111,
+        "elapsed_s": 139.672,
+        "pid": 36544,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785462.867314,
+        "initial": false,
+        "role_in_ownership": "explicit",
+        "last_rss_bytes": 20692992,
+        "last_private_bytes": 8245248
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 341,
+        "ts": 1797785616.111,
+        "elapsed_s": 139.672,
+        "pid": 39300,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785463.0088165,
+        "initial": false,
+        "role_in_ownership": "explicit",
+        "last_rss_bytes": 69566464,
+        "last_private_bytes": 28516352
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 342,
+        "ts": 1797785616.322,
+        "elapsed_s": 139.875,
+        "pid": 27952,
+        "ppid": 37800,
+        "name": "chrome.exe",
+        "create_time": 1797785462.32799,
+        "initial": false,
+        "role_in_ownership": "explicit",
+        "last_rss_bytes": 14069760,
+        "last_private_bytes": 3723264
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 342,
+        "ts": 1797785616.322,
+        "elapsed_s": 139.875,
+        "pid": 37800,
+        "ppid": 31044,
+        "name": "chrome.exe",
+        "create_time": 1797785462.2877612,
+        "initial": false,
+        "role_in_ownership": "explicit",
+        "last_rss_bytes": 154796032,
+        "last_private_bytes": 53198848
+      },
+      {
+        "type": "event",
+        "schema": "qio-a3-resource-monitor/v1",
+        "event": "exit",
+        "seq": 343,
+        "ts": 1797785616.434,
+        "elapsed_s": 139.984,
+        "pid": 31044,
+        "ppid": 26728,
+        "name": "node.exe",
+        "create_time": 1797785461.7080133,
+        "initial": false,
+        "role_in_ownership": "explicit",
+        "last_rss_bytes": 106315776,
+        "last_private_bytes": 116121600
+      }
+    ],
+    "observed_gap_s": {
+      "min": 0.109,
+      "max": 0.906,
+      "mean": 0.4081
+    },
+    "late_by_max_s": 12.237,
+    "inputs": {
+      "root_pids": [
+        49076
+      ],
+      "pids": [
+        37800,
+        27952,
+        30240,
+        19824,
+        36544,
+        39300,
+        25240,
+        15800,
+        31044
+      ],
+      "exclude_pids": [
+        26728
+      ],
+      "measurement_pid": 26728,
+      "monitor_pid": 26728,
+      "ownership": "owned = 所有 root_pids 的递归后代（含孤儿仍挂旧 ppid 的后代）∪ 显式 pids；剔除 exclude_pids、监控自身、measurement_pid"
+    },
+    "thresholds": {
+      "max_owned_rss_bytes": 4294967296,
+      "max_owned_rss_share_of_physical": 0.25,
+      "min_available_bytes": 6442450944,
+      "system_cpu_abort_percent": 80.0,
+      "cpu_sustained_samples": 5,
+      "max_swap_growth_bytes": 134217728,
+      "lag_ratio": 1.5,
+      "lag_sustained_samples": 3
+    },
+    "threshold_semantics": {
+      "hard": "直接可复核的阈值命中；建议 Lead 中止并复核后再决定是否采信该轮",
+      "heuristic": "换页/争用线索（Windows swap sin/sout 不反映硬缺页；采样迟到也可能来自监控自身饥饿或主机睡眠）；需人工复核，不单独作为泄漏结论",
+      "note": "本脚本不会结束任何进程；abort_file / exit code 3 只是建议中止信号"
+    },
+    "logical_cpu_count": 16,
+    "system": {
+      "cpu_percent_peak": 72.8,
+      "cpu_percent_avg": 35.782,
+      "cpu_percent_valid_samples": 343,
+      "cpu_percent_samples_above_threshold": 0,
+      "cpu_percent_max_consecutive_above_threshold": 0,
+      "vm_total_bytes": 33820106752,
+      "vm_total_bytes_last": 33820106752,
+      "vm_total_gib": 31.4974,
+      "vm_available_first_bytes": 7133401088,
+      "vm_available_last_bytes": 7297703936,
+      "vm_available_min_bytes": 5403799552,
+      "vm_available_min_gib": 5.0327,
+      "vm_available_min_at_seq": 222,
+      "vm_percent_peak": 84.0,
+      "swap_total_bytes": 16106127360,
+      "swap_total_gib": 15.0,
+      "swap_used_first_bytes": 93552640,
+      "swap_used_peak_bytes": 93753344,
+      "swap_growth_peak_bytes": 200704,
+      "swap_percent_peak": 0.6,
+      "swap_sin_first_bytes": 0,
+      "swap_sout_first_bytes": 0,
+      "swap_sin_last_bytes": 0,
+      "swap_sout_last_bytes": 0,
+      "swap_io_growth_peak_bytes": 0,
+      "swap_semantics": "Windows: psutil.swap_memory 为页面文件使用量；sin/sout 在本机实测为 0，不代表没有硬缺页。Linux: 交换区/IO。"
+    },
+    "owned": {
+      "peak_rss_sum_bytes": 2049183744,
+      "peak_rss_sum_gib": 1.9085,
+      "peak_rss_sum_at_seq": 220,
+      "peak_rss_sum_breakdown_pid_to_rss_bytes": {
+        "15800": 529297408,
+        "19824": 43761664,
+        "25240": 34455552,
+        "27952": 12980224,
+        "30240": 762429440,
+        "31044": 103690240,
+        "36544": 20140032,
+        "37800": 298639360,
+        "39300": 69550080,
+        "49076": 174239744
+      },
+      "peak_rss_sum_share_of_physical": 0.060591,
+      "peak_private_sum_bytes": 2118914048,
+      "peak_private_sum_gib": 1.9734,
+      "peak_private_sum_at_seq": 254,
+      "peak_uss_sum_bytes": 1446559744,
+      "peak_uss_sum_gib": 1.3472,
+      "peak_uss_sum_at_seq": 319,
+      "peak_pagefile_sum_bytes": 2118914048,
+      "peak_process_count": 14,
+      "cpu_percent_avg": 30.279,
+      "cpu_percent_peak": 304.324,
+      "cpu_percent_valid_samples": 342,
+      "cpu_percent_avg_whole_machine": 1.892,
+      "cpu_percent_peak_whole_machine": 19.02,
+      "cpu_percent_basis": "100 = 一个逻辑核占满（多线程进程可超过 100）；whole_machine 口径为除以逻辑核数；第一帧无 CPU 增量",
+      "cpu_time_total_delta_s": 44.734375,
+      "cpu_time_user_delta_s": 29.703125,
+      "cpu_time_system_delta_s": 15.03125,
+      "io_read_delta_bytes": 347331257,
+      "io_write_delta_bytes": 46823808,
+      "io_delta_note": "为 owned 进程各采样增量的合计；进程启动/重启后的第一次采样无增量；不等于网络或唯一物理磁盘流量",
+      "unreadable_process_observations": 5,
+      "query_errors_total": 0,
+      "query_error_examples": [],
+      "processes": [
+        {
+          "pid": 15800,
+          "ppid": 37800,
+          "name": "chrome.exe",
+          "create_time": 1797785463.055496,
+          "role_in_ownership": "explicit",
+          "first_seq": 1,
+          "last_seq": 340,
+          "samples": 340,
+          "initial_observed": true,
+          "exited": true,
+          "exit_seq": 341,
+          "rss_bytes_first": 87080960,
+          "rss_bytes_last": 376180736,
+          "rss_bytes_peak": 529297408,
+          "rss_peak_seq": 220,
+          "private_bytes_first": 40210432,
+          "private_bytes_last": 289202176,
+          "private_bytes_peak": 379273216,
+          "uss_bytes_peak": 366735360,
+          "pagefile_bytes_peak": 379273216,
+          "cpu_total_delta_s": 26.625,
+          "cpu_user_delta_s": 19.4375,
+          "cpu_system_delta_s": 7.1875,
+          "cpu_percent_peak": 227.108,
+          "cpu_percent_sum": 6080.020000000009,
+          "cpu_percent_valid": 339,
+          "cpu_total_s_first": 0.453125,
+          "cpu_total_s_last": 27.078125,
+          "io_read_delta_bytes": 4509104,
+          "io_write_delta_bytes": 37553048,
+          "io_read_bytes_first": 332520,
+          "io_read_bytes_last": 4841624,
+          "io_write_bytes_first": 147728,
+          "io_write_bytes_last": 37700776,
+          "num_threads_peak": 31,
+          "num_handles_peak": 396,
+          "num_page_faults_first": 27857,
+          "num_page_faults_last": 764089,
+          "last_rss_bytes": 376180736,
+          "last_private_bytes": 289202176,
+          "last_num_threads": 30,
+          "last_num_handles": 385
+        },
+        {
+          "pid": 19824,
+          "ppid": 37800,
+          "name": "chrome.exe",
+          "create_time": 1797785462.8437035,
+          "role_in_ownership": "explicit",
+          "first_seq": 1,
+          "last_seq": 340,
+          "samples": 340,
+          "initial_observed": true,
+          "exited": true,
+          "exit_seq": 341,
+          "rss_bytes_first": 41369600,
+          "rss_bytes_last": 43716608,
+          "rss_bytes_peak": 44085248,
+          "rss_peak_seq": 93,
+          "private_bytes_first": 15065088,
+          "private_bytes_last": 17276928,
+          "private_bytes_peak": 18223104,
+          "uss_bytes_peak": 11825152,
+          "pagefile_bytes_peak": 18223104,
+          "cpu_total_delta_s": 0.59375,
+          "cpu_user_delta_s": 0.203125,
+          "cpu_system_delta_s": 0.390625,
+          "cpu_percent_peak": 18.169,
+          "cpu_percent_sum": 124.25299999999999,
+          "cpu_percent_valid": 339,
+          "cpu_total_s_first": 0.46875,
+          "cpu_total_s_last": 1.0625,
+          "io_read_delta_bytes": 251552,
+          "io_write_delta_bytes": 1209804,
+          "io_read_bytes_first": 1295994,
+          "io_read_bytes_last": 1547546,
+          "io_write_bytes_first": 997965,
+          "io_write_bytes_last": 2207769,
+          "num_threads_peak": 26,
+          "num_handles_peak": 436,
+          "num_page_faults_first": 28106,
+          "num_page_faults_last": 61412,
+          "last_rss_bytes": 43716608,
+          "last_private_bytes": 17276928,
+          "last_num_threads": 20,
+          "last_num_handles": 394
+        },
+        {
+          "pid": 25240,
+          "ppid": 37800,
+          "name": "chrome.exe",
+          "create_time": 1797785463.0511653,
+          "role_in_ownership": "explicit",
+          "first_seq": 1,
+          "last_seq": 340,
+          "samples": 340,
+          "initial_observed": true,
+          "exited": true,
+          "exit_seq": 341,
+          "rss_bytes_first": 34476032,
+          "rss_bytes_last": 34455552,
+          "rss_bytes_peak": 34476032,
+          "rss_peak_seq": 1,
+          "private_bytes_first": 18055168,
+          "private_bytes_last": 17948672,
+          "private_bytes_peak": 18055168,
+          "uss_bytes_peak": 7081984,
+          "pagefile_bytes_peak": 18055168,
+          "cpu_total_delta_s": 0.0,
+          "cpu_user_delta_s": 0.0,
+          "cpu_system_delta_s": 0.0,
+          "cpu_percent_peak": 0.0,
+          "cpu_percent_sum": 0.0,
+          "cpu_percent_valid": 339,
+          "cpu_total_s_first": 0.09375,
+          "cpu_total_s_last": 0.09375,
+          "io_read_delta_bytes": 1008,
+          "io_write_delta_bytes": 896,
+          "io_read_bytes_first": 21536,
+          "io_read_bytes_last": 22544,
+          "io_write_bytes_first": 8728,
+          "io_write_bytes_last": 9624,
+          "num_threads_peak": 16,
+          "num_handles_peak": 222,
+          "num_page_faults_first": 9296,
+          "num_page_faults_last": 9305,
+          "last_rss_bytes": 34455552,
+          "last_private_bytes": 17948672,
+          "last_num_threads": 13,
+          "last_num_handles": 222
+        },
+        {
+          "pid": 27952,
+          "ppid": 37800,
+          "name": "chrome.exe",
+          "create_time": 1797785462.32799,
+          "role_in_ownership": "explicit",
+          "first_seq": 1,
+          "last_seq": 341,
+          "samples": 341,
+          "initial_observed": true,
+          "exited": true,
+          "exit_seq": 342,
+          "rss_bytes_first": 13012992,
+          "rss_bytes_last": 14069760,
+          "rss_bytes_peak": 14069760,
+          "rss_peak_seq": 341,
+          "private_bytes_first": 3178496,
+          "private_bytes_last": 3723264,
+          "private_bytes_peak": 3723264,
+          "uss_bytes_peak": 2621440,
+          "pagefile_bytes_peak": 3723264,
+          "cpu_total_delta_s": 0.015625,
+          "cpu_user_delta_s": 0.0,
+          "cpu_system_delta_s": 0.015625,
+          "cpu_percent_peak": 3.449,
+          "cpu_percent_sum": 3.449,
+          "cpu_percent_valid": 340,
+          "cpu_total_s_first": 0.15625,
+          "cpu_total_s_last": 0.171875,
+          "io_read_delta_bytes": 180,
+          "io_write_delta_bytes": 60,
+          "io_read_bytes_first": 6011,
+          "io_read_bytes_last": 6191,
+          "io_write_bytes_first": 96,
+          "io_write_bytes_last": 156,
+          "num_threads_peak": 12,
+          "num_handles_peak": 214,
+          "num_page_faults_first": 18794,
+          "num_page_faults_last": 19130,
+          "last_rss_bytes": 14069760,
+          "last_private_bytes": 3723264,
+          "last_num_threads": 1,
+          "last_num_handles": 137
+        },
+        {
+          "pid": 30240,
+          "ppid": 37800,
+          "name": "chrome.exe",
+          "create_time": 1797785462.7121136,
+          "role_in_ownership": "explicit",
+          "first_seq": 1,
+          "last_seq": 340,
+          "samples": 340,
+          "initial_observed": true,
+          "exited": true,
+          "exit_seq": 341,
+          "rss_bytes_first": 185708544,
+          "rss_bytes_last": 471236608,
+          "rss_bytes_peak": 762429440,
+          "rss_peak_seq": 219,
+          "private_bytes_first": 156585984,
+          "private_bytes_last": 438747136,
+          "private_bytes_peak": 696020992,
+          "uss_bytes_peak": 664719360,
+          "pagefile_bytes_peak": 696020992,
+          "cpu_total_delta_s": 10.890625,
+          "cpu_user_delta_s": 6.875,
+          "cpu_system_delta_s": 4.015625,
+          "cpu_percent_peak": 64.212,
+          "cpu_percent_sum": 2599.9939999999997,
+          "cpu_percent_valid": 339,
+          "cpu_total_s_first": 1.09375,
+          "cpu_total_s_last": 11.984375,
+          "io_read_delta_bytes": 32867960,
+          "io_write_delta_bytes": 2790584,
+          "io_read_bytes_first": 9187049,
+          "io_read_bytes_last": 42055009,
+          "io_write_bytes_first": 246696,
+          "io_write_bytes_last": 3037280,
+          "num_threads_peak": 40,
+          "num_handles_peak": 484,
+          "num_page_faults_first": 88800,
+          "num_page_faults_last": 519757,
+          "last_rss_bytes": 471236608,
+          "last_private_bytes": 438747136,
+          "last_num_threads": 36,
+          "last_num_handles": 449
+        },
+        {
+          "pid": 31044,
+          "ppid": 26728,
+          "name": "node.exe",
+          "create_time": 1797785461.7080133,
+          "role_in_ownership": "explicit",
+          "first_seq": 1,
+          "last_seq": 341,
+          "samples": 341,
+          "initial_observed": true,
+          "exited": true,
+          "exit_seq": 343,
+          "rss_bytes_first": 97337344,
+          "rss_bytes_last": 106315776,
+          "rss_bytes_peak": 106315776,
+          "rss_peak_seq": 341,
+          "private_bytes_first": 109703168,
+          "private_bytes_last": 116121600,
+          "private_bytes_peak": 116121600,
+          "uss_bytes_peak": 72159232,
+          "pagefile_bytes_peak": 116121600,
+          "cpu_total_delta_s": 1.359375,
+          "cpu_user_delta_s": 0.875,
+          "cpu_system_delta_s": 0.484375,
+          "cpu_percent_peak": 16.658,
+          "cpu_percent_sum": 315.547,
+          "cpu_percent_valid": 340,
+          "cpu_total_s_first": 0.671875,
+          "cpu_total_s_last": 2.03125,
+          "io_read_delta_bytes": 2137839,
+          "io_write_delta_bytes": 987823,
+          "io_read_bytes_first": 6640746,
+          "io_read_bytes_last": 8778585,
+          "io_write_bytes_first": 174062,
+          "io_write_bytes_last": 1161885,
+          "num_threads_peak": 18,
+          "num_handles_peak": 230,
+          "num_page_faults_first": 42405,
+          "num_page_faults_last": 47118,
+          "last_rss_bytes": 106315776,
+          "last_private_bytes": 116121600,
+          "last_num_threads": 15,
+          "last_num_handles": 221
+        },
+        {
+          "pid": 36544,
+          "ppid": 37800,
+          "name": "chrome.exe",
+          "create_time": 1797785462.867314,
+          "role_in_ownership": "explicit",
+          "first_seq": 1,
+          "last_seq": 340,
+          "samples": 340,
+          "initial_observed": true,
+          "exited": true,
+          "exit_seq": 341,
+          "rss_bytes_first": 19902464,
+          "rss_bytes_last": 20692992,
+          "rss_bytes_peak": 20692992,
+          "rss_peak_seq": 340,
+          "private_bytes_first": 8265728,
+          "private_bytes_last": 8245248,
+          "private_bytes_peak": 8327168,
+          "uss_bytes_peak": 2940928,
+          "pagefile_bytes_peak": 8327168,
+          "cpu_total_delta_s": 0.046875,
+          "cpu_user_delta_s": 0.015625,
+          "cpu_system_delta_s": 0.03125,
+          "cpu_percent_peak": 5.56,
+          "cpu_percent_sum": 11.44,
+          "cpu_percent_valid": 339,
+          "cpu_total_s_first": 0.109375,
+          "cpu_total_s_last": 0.15625,
+          "io_read_delta_bytes": 22417,
+          "io_write_delta_bytes": 38367,
+          "io_read_bytes_first": 23103,
+          "io_read_bytes_last": 45520,
+          "io_write_bytes_first": 8026,
+          "io_write_bytes_last": 46393,
+          "num_threads_peak": 14,
+          "num_handles_peak": 159,
+          "num_page_faults_first": 5328,
+          "num_page_faults_last": 5578,
+          "last_rss_bytes": 20692992,
+          "last_private_bytes": 8245248,
+          "last_num_threads": 1,
+          "last_num_handles": 0
+        },
+        {
+          "pid": 37800,
+          "ppid": 31044,
+          "name": "chrome.exe",
+          "create_time": 1797785462.2877612,
+          "role_in_ownership": "explicit",
+          "first_seq": 1,
+          "last_seq": 340,
+          "samples": 340,
+          "initial_observed": true,
+          "exited": true,
+          "exit_seq": 342,
+          "rss_bytes_first": 145924096,
+          "rss_bytes_last": 154796032,
+          "rss_bytes_peak": 333963264,
+          "rss_peak_seq": 252,
+          "private_bytes_first": 49491968,
+          "private_bytes_last": 53198848,
+          "private_bytes_peak": 241917952,
+          "uss_bytes_peak": 222740480,
+          "pagefile_bytes_peak": 241917952,
+          "cpu_total_delta_s": 2.53125,
+          "cpu_user_delta_s": 1.1875,
+          "cpu_system_delta_s": 1.34375,
+          "cpu_percent_peak": 44.741,
+          "cpu_percent_sum": 582.9230000000002,
+          "cpu_percent_valid": 339,
+          "cpu_total_s_first": 3.203125,
+          "cpu_total_s_last": 5.734375,
+          "io_read_delta_bytes": 6776091,
+          "io_write_delta_bytes": 4167994,
+          "io_read_bytes_first": 3921062,
+          "io_read_bytes_last": 10697153,
+          "io_write_bytes_first": 3460034,
+          "io_write_bytes_last": 7628028,
+          "num_threads_peak": 66,
+          "num_handles_peak": 1364,
+          "num_page_faults_first": 79330,
+          "num_page_faults_last": 219016,
+          "last_rss_bytes": 154796032,
+          "last_private_bytes": 53198848,
+          "last_num_threads": 1,
+          "last_num_handles": 779
+        },
+        {
+          "pid": 39300,
+          "ppid": 37800,
+          "name": "chrome.exe",
+          "create_time": 1797785463.0088165,
+          "role_in_ownership": "explicit",
+          "first_seq": 1,
+          "last_seq": 339,
+          "samples": 339,
+          "initial_observed": true,
+          "exited": true,
+          "exit_seq": 341,
+          "rss_bytes_first": 71127040,
+          "rss_bytes_last": 69566464,
+          "rss_bytes_peak": 71426048,
+          "rss_peak_seq": 29,
+          "private_bytes_first": 34164736,
+          "private_bytes_last": 28516352,
+          "private_bytes_peak": 34164736,
+          "uss_bytes_peak": 22298624,
+          "pagefile_bytes_peak": 34164736,
+          "cpu_total_delta_s": 0.0625,
+          "cpu_user_delta_s": 0.015625,
+          "cpu_system_delta_s": 0.046875,
+          "cpu_percent_peak": 10.246,
+          "cpu_percent_sum": 10.246,
+          "cpu_percent_valid": 338,
+          "cpu_total_s_first": 0.234375,
+          "cpu_total_s_last": 0.296875,
+          "io_read_delta_bytes": 2464,
+          "io_write_delta_bytes": 1072,
+          "io_read_bytes_first": 262593,
+          "io_read_bytes_last": 265057,
+          "io_write_bytes_first": 49200,
+          "io_write_bytes_last": 50272,
+          "num_threads_peak": 27,
+          "num_handles_peak": 313,
+          "num_page_faults_first": 20762,
+          "num_page_faults_last": 21755,
+          "last_rss_bytes": 69566464,
+          "last_private_bytes": 28516352,
+          "last_num_threads": 27,
+          "last_num_handles": 313
+        },
+        {
+          "pid": 49076,
+          "ppid": 26728,
+          "name": "python.exe",
+          "create_time": 1797785452.5185564,
+          "role_in_ownership": "root",
+          "first_seq": 1,
+          "last_seq": 343,
+          "samples": 343,
+          "initial_observed": true,
+          "exited": false,
+          "exit_seq": null,
+          "rss_bytes_first": 173547520,
+          "rss_bytes_last": 174211072,
+          "rss_bytes_peak": 177029120,
+          "rss_peak_seq": 217,
+          "private_bytes_first": 656789504,
+          "private_bytes_last": 656670720,
+          "private_bytes_peak": 659521536,
+          "uss_bytes_peak": 151515136,
+          "pagefile_bytes_peak": 659521536,
+          "cpu_total_delta_s": 2.609375,
+          "cpu_user_delta_s": 1.09375,
+          "cpu_system_delta_s": 1.515625,
+          "cpu_percent_peak": 70.112,
+          "cpu_percent_sum": 627.639,
+          "cpu_percent_valid": 342,
+          "cpu_total_s_first": 6.84375,
+          "cpu_total_s_last": 9.453125,
+          "io_read_delta_bytes": 300761696,
+          "io_write_delta_bytes": 74160,
+          "io_read_bytes_first": 27936193,
+          "io_read_bytes_last": 328697889,
+          "io_write_bytes_first": 59370062,
+          "io_write_bytes_last": 59444222,
+          "num_threads_peak": 25,
+          "num_handles_peak": 306,
+          "num_page_faults_first": 82225,
+          "num_page_faults_last": 321649
+        },
+        {
+          "pid": 4948,
+          "ppid": 37368,
+          "name": "updater.exe",
+          "create_time": 1797785481.7980812,
+          "role_in_ownership": "descendant",
+          "first_seq": 12,
+          "last_seq": 34,
+          "samples": 23,
+          "initial_observed": false,
+          "exited": true,
+          "exit_seq": 35,
+          "rss_bytes_first": 16220160,
+          "rss_bytes_last": 16220160,
+          "rss_bytes_peak": 16220160,
+          "rss_peak_seq": 12,
+          "private_bytes_first": 3338240,
+          "private_bytes_last": 3338240,
+          "private_bytes_peak": 3338240,
+          "uss_bytes_peak": 2076672,
+          "pagefile_bytes_peak": 3338240,
+          "cpu_total_delta_s": 0.0,
+          "cpu_user_delta_s": 0.0,
+          "cpu_system_delta_s": 0.0,
+          "cpu_percent_peak": 0.0,
+          "cpu_percent_sum": 0.0,
+          "cpu_percent_valid": 22,
+          "cpu_total_s_first": 0.046875,
+          "cpu_total_s_last": 0.046875,
+          "io_read_delta_bytes": 0,
+          "io_write_delta_bytes": 0,
+          "io_read_bytes_first": 36,
+          "io_read_bytes_last": 36,
+          "io_write_bytes_first": 12,
+          "io_write_bytes_last": 12,
+          "num_threads_peak": 9,
+          "num_handles_peak": 182,
+          "num_page_faults_first": 4160,
+          "num_page_faults_last": 4160,
+          "last_rss_bytes": 16220160,
+          "last_private_bytes": 3338240,
+          "last_num_threads": 9,
+          "last_num_handles": 182
+        },
+        {
+          "pid": 37368,
+          "ppid": 37800,
+          "name": "updater.exe",
+          "create_time": 1797785481.7472064,
+          "role_in_ownership": "descendant",
+          "first_seq": 12,
+          "last_seq": 34,
+          "samples": 23,
+          "initial_observed": false,
+          "exited": true,
+          "exit_seq": 35,
+          "rss_bytes_first": 16601088,
+          "rss_bytes_last": 16601088,
+          "rss_bytes_peak": 16601088,
+          "rss_peak_seq": 12,
+          "private_bytes_first": 3481600,
+          "private_bytes_last": 3481600,
+          "private_bytes_peak": 3481600,
+          "uss_bytes_peak": 2289664,
+          "pagefile_bytes_peak": 3481600,
+          "cpu_total_delta_s": 0.0,
+          "cpu_user_delta_s": 0.0,
+          "cpu_system_delta_s": 0.0,
+          "cpu_percent_peak": 0.0,
+          "cpu_percent_sum": 0.0,
+          "cpu_percent_valid": 22,
+          "cpu_total_s_first": 0.078125,
+          "cpu_total_s_last": 0.078125,
+          "io_read_delta_bytes": 0,
+          "io_write_delta_bytes": 0,
+          "io_read_bytes_first": 0,
+          "io_read_bytes_last": 0,
+          "io_write_bytes_first": 0,
+          "io_write_bytes_last": 0,
+          "num_threads_peak": 11,
+          "num_handles_peak": 214,
+          "num_page_faults_first": 4288,
+          "num_page_faults_last": 4288,
+          "last_rss_bytes": 16601088,
+          "last_private_bytes": 3481600,
+          "last_num_threads": 11,
+          "last_num_handles": 214
+        },
+        {
+          "pid": 39888,
+          "ppid": 40836,
+          "name": "updater.exe",
+          "create_time": 1797785481.92144,
+          "role_in_ownership": "descendant",
+          "first_seq": 12,
+          "last_seq": 34,
+          "samples": 23,
+          "initial_observed": false,
+          "exited": true,
+          "exit_seq": 35,
+          "rss_bytes_first": 16257024,
+          "rss_bytes_last": 16257024,
+          "rss_bytes_peak": 16257024,
+          "rss_peak_seq": 12,
+          "private_bytes_first": 3375104,
+          "private_bytes_last": 3375104,
+          "private_bytes_peak": 3375104,
+          "uss_bytes_peak": 2105344,
+          "pagefile_bytes_peak": 3375104,
+          "cpu_total_delta_s": 0.0,
+          "cpu_user_delta_s": 0.0,
+          "cpu_system_delta_s": 0.0,
+          "cpu_percent_peak": 0.0,
+          "cpu_percent_sum": 0.0,
+          "cpu_percent_valid": 22,
+          "cpu_total_s_first": 0.03125,
+          "cpu_total_s_last": 0.03125,
+          "io_read_delta_bytes": 0,
+          "io_write_delta_bytes": 0,
+          "io_read_bytes_first": 36,
+          "io_read_bytes_last": 36,
+          "io_write_bytes_first": 12,
+          "io_write_bytes_last": 12,
+          "num_threads_peak": 9,
+          "num_handles_peak": 182,
+          "num_page_faults_first": 4171,
+          "num_page_faults_last": 4171,
+          "last_rss_bytes": 16257024,
+          "last_private_bytes": 3375104,
+          "last_num_threads": 9,
+          "last_num_handles": 182
+        },
+        {
+          "pid": 40836,
+          "ppid": 37368,
+          "name": "updater.exe",
+          "create_time": 1797785481.8691103,
+          "role_in_ownership": "descendant",
+          "first_seq": 12,
+          "last_seq": 33,
+          "samples": 22,
+          "initial_observed": false,
+          "exited": true,
+          "exit_seq": 35,
+          "rss_bytes_first": 17960960,
+          "rss_bytes_last": 18944000,
+          "rss_bytes_peak": 18944000,
+          "rss_peak_seq": 27,
+          "private_bytes_first": 3604480,
+          "private_bytes_last": 3723264,
+          "private_bytes_peak": 3723264,
+          "uss_bytes_peak": 2457600,
+          "pagefile_bytes_peak": 3723264,
+          "cpu_total_delta_s": 0.0,
+          "cpu_user_delta_s": 0.0,
+          "cpu_system_delta_s": 0.0,
+          "cpu_percent_peak": 0.0,
+          "cpu_percent_sum": 0.0,
+          "cpu_percent_valid": 21,
+          "cpu_total_s_first": 0.109375,
+          "cpu_total_s_last": 0.109375,
+          "io_read_delta_bytes": 946,
+          "io_write_delta_bytes": 0,
+          "io_read_bytes_first": 0,
+          "io_read_bytes_last": 946,
+          "io_write_bytes_first": 0,
+          "io_write_bytes_last": 0,
+          "num_threads_peak": 14,
+          "num_handles_peak": 249,
+          "num_page_faults_first": 4613,
+          "num_page_faults_last": 4861,
+          "last_rss_bytes": 18944000,
+          "last_private_bytes": 3723264,
+          "last_num_threads": 14,
+          "last_num_handles": 249
+        },
+        {
+          "pid": 40676,
+          "ppid": 37800,
+          "name": "chrome.exe",
+          "create_time": 1797785582.8465085,
+          "role_in_ownership": "descendant",
+          "first_seq": 254,
+          "last_seq": 254,
+          "samples": 1,
+          "initial_observed": false,
+          "exited": true,
+          "exit_seq": 256,
+          "rss_bytes_first": 49217536,
+          "rss_bytes_last": 49217536,
+          "rss_bytes_peak": 49217536,
+          "rss_peak_seq": 254,
+          "private_bytes_first": 55132160,
+          "private_bytes_last": 55132160,
+          "private_bytes_peak": 55132160,
+          "uss_bytes_peak": 13361152,
+          "pagefile_bytes_peak": 55132160,
+          "cpu_total_delta_s": 0.0,
+          "cpu_user_delta_s": 0.0,
+          "cpu_system_delta_s": 0.0,
+          "cpu_percent_peak": null,
+          "cpu_percent_sum": 0.0,
+          "cpu_percent_valid": 0,
+          "cpu_total_s_first": 0.265625,
+          "cpu_total_s_last": 0.265625,
+          "io_read_delta_bytes": 0,
+          "io_write_delta_bytes": 0,
+          "io_read_bytes_first": 8392388,
+          "io_read_bytes_last": 8392388,
+          "io_write_bytes_first": 3288,
+          "io_write_bytes_last": 3288,
+          "num_threads_peak": 13,
+          "num_handles_peak": 300,
+          "num_page_faults_first": 25924,
+          "num_page_faults_last": 25924,
+          "last_rss_bytes": 49217536,
+          "last_private_bytes": 55132160,
+          "last_num_threads": 13,
+          "last_num_handles": 300
+        }
+      ]
+    },
+    "measurement_python": {
+      "role": "monitor_process",
+      "pid": 26728,
+      "available": true,
+      "samples": 343,
+      "rss_bytes_start": 51634176,
+      "rss_bytes_last": 54026240,
+      "rss_bytes_peak": 54042624,
+      "rss_peak_at_seq": 224,
+      "private_bytes_peak": 40501248,
+      "uss_bytes_peak": 37650432,
+      "cpu_user_delta_s": 4.921875,
+      "cpu_system_delta_s": 126.25,
+      "cpu_total_delta_s": 131.171875,
+      "cpu_percent_peak": 143.021,
+      "cpu_percent_sum": 32383.816613920353,
+      "cpu_percent_valid": 342,
+      "last_seq": 343,
+      "rss_bytes_peak_gib": 0.0503,
+      "rss_bytes_last_gib": 0.0503,
+      "cpu_percent_avg": 94.69,
+      "note": "观察者自身进程，不计入 owned 软件内存预算；其开销影响需与基线对照"
+    },
+    "monitor_process": {
+      "role": "monitor_process",
+      "pid": 26728,
+      "available": true,
+      "samples": 343,
+      "rss_bytes_start": 51634176,
+      "rss_bytes_last": 54026240,
+      "rss_bytes_peak": 54042624,
+      "rss_peak_at_seq": 224,
+      "private_bytes_peak": 40501248,
+      "uss_bytes_peak": 37650432,
+      "cpu_user_delta_s": 4.921875,
+      "cpu_system_delta_s": 126.25,
+      "cpu_total_delta_s": 131.171875,
+      "cpu_percent_peak": 143.021,
+      "cpu_percent_sum": 32383.816613920353,
+      "cpu_percent_valid": 342,
+      "last_seq": 343,
+      "rss_bytes_peak_gib": 0.0503,
+      "rss_bytes_last_gib": 0.0503,
+      "cpu_percent_avg": 94.69,
+      "note": "观察者自身进程，不计入 owned 软件内存预算；其开销影响需与基线对照"
+    },
+    "exceedances": [
+      {
+        "type": "exceedance",
+        "schema": "qio-a3-resource-monitor/v1",
+        "code": "monitor_sampling_late_or_contention",
+        "severity": "heuristic",
+        "seq": 14,
+        "elapsed_s": 7.109,
+        "ts": 1797785483.55,
+        "value": 1.509,
+        "threshold": 0.6,
+        "unit": "seconds",
+        "message": "采样线程连续 3 次晚于计划；可能是资源争用，也可能是监控进程自身被调度饥饿/主机睡眠",
+        "recommend_halt": true
+      },
+      {
+        "type": "exceedance",
+        "schema": "qio-a3-resource-monitor/v1",
+        "code": "available_memory_below_minimum",
+        "severity": "hard",
+        "seq": 93,
+        "elapsed_s": 45.031,
+        "ts": 1797785521.479,
+        "value": 6305603584,
+        "threshold": 6442450944,
+        "unit": "bytes",
+        "message": "系统可用内存低于下限；需先确认是否是环境基线已低，再决定中止",
+        "recommend_halt": true
+      },
+      {
+        "type": "exceedance",
+        "schema": "qio-a3-resource-monitor/v1",
+        "code": "available_memory_below_minimum",
+        "severity": "hard",
+        "seq": 109,
+        "elapsed_s": 52.172,
+        "ts": 1797785528.61,
+        "value": 6344708096,
+        "threshold": 6442450944,
+        "unit": "bytes",
+        "message": "系统可用内存低于下限；需先确认是否是环境基线已低，再决定中止",
+        "recommend_halt": true
+      },
+      {
+        "type": "exceedance",
+        "schema": "qio-a3-resource-monitor/v1",
+        "code": "available_memory_below_minimum",
+        "severity": "hard",
+        "seq": 320,
+        "elapsed_s": 130.0,
+        "ts": 1797785606.448,
+        "value": 6367088640,
+        "threshold": 6442450944,
+        "unit": "bytes",
+        "message": "系统可用内存低于下限；需先确认是否是环境基线已低，再决定中止",
+        "recommend_halt": true
+      }
+    ],
+    "exceedance_counts": {
+      "monitor_sampling_late_or_contention": 1,
+      "available_memory_below_minimum": 3
+    },
+    "hard_exceedance_count": 3,
+    "heuristic_exceedance_count": 1,
+    "abort_triggered": true,
+    "halt_recommended": true,
+    "flag_sample_counts": {
+      "sample_late_beyond_tolerance": 332,
+      "available_memory_below_minimum": 215
+    },
+    "system_cpu_max_above_streak": 0,
+    "monitor_sampling_max_late_streak": 332,
+    "notes": [
+      "owned RSS 合计是各进程 RSS（Working Set/rss）的直接求和，不等于独占物理内存：共享 DLL/匿名片/GPU 共享内存可能重复计入。",
+      "Windows Private Bytes 是提交的私有内存，更接近独占提交；USS 为独占驻留估算（memory_full_info）。",
+      "msedge/chromium 的 GPU/VRAM、浏览器内部 GC、Code Cache、磁盘缓存不可由本脚本可靠读取，均为 UNVERIFIED。",
+      "本脚本不调用 gc.collect、不强制浏览器 GC、不 trim 工作集、不结束进程。"
+    ],
+    "abort_file": "D:\\qio-dev\\worktrees\\qio-p4a3-lead\\docs\\performance\\phase4a3\\data\\S4\\monitor-abort.json",
+    "error": null
+  },
+  "endedAt": "2026-12-21T00:53:37.499+08:00",
+  "elapsedWallMs": 155798.3
+}

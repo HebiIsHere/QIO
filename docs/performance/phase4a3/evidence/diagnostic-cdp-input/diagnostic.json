@@ -1,0 +1,963 @@
+{
+  "schema": "qio-a3-supplementary-diagnostic-v1",
+  "purpose": "verify operability independently and test whether denser CDP input changes interaction smoothness; NOT a formal sample",
+  "startedAt": "2026-12-21T01:01:07.738+08:00",
+  "baseline": "5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f",
+  "layout": "S2",
+  "openingDiagPhase": "settled",
+  "openingDiagRelMs": {
+    "T0": 0.0,
+    "T1": 37.2,
+    "T2": 183.3,
+    "T3": 416.3,
+    "T4": 416.3,
+    "T5": 417.7,
+    "T7": 554.6,
+    "T8": 723.6,
+    "T9": 1015.3
+  },
+  "operability": {
+    "blankCandidates": 21,
+    "beforeView": {
+      "left": 28,
+      "top": 98,
+      "width": 1600,
+      "height": 900,
+      "tx": 0,
+      "ty": 0,
+      "scale": 1
+    },
+    "afterPanView": {
+      "left": 28,
+      "top": 98,
+      "width": 1600,
+      "height": 900,
+      "tx": 48,
+      "ty": 32,
+      "scale": 1
+    },
+    "panDeltaTx": 48,
+    "panDeltaTy": 32,
+    "panWorked": true,
+    "afterReturnView": {
+      "left": 28,
+      "top": 98,
+      "width": 1600,
+      "height": 900,
+      "tx": 0,
+      "ty": 0,
+      "scale": 1
+    },
+    "selectedBefore": [],
+    "selectedAfter": [
+      "s2-text-03"
+    ],
+    "selectionWorked": true,
+    "viewAfterWait800ms": {
+      "left": 28,
+      "top": 98,
+      "width": 1600,
+      "height": 900,
+      "tx": 0,
+      "ty": 0,
+      "scale": 1
+    },
+    "notOverwrittenAfterInit": true
+  },
+  "liteResources": {
+    "url": {
+      "wrapped": true,
+      "createCallsObserved": 17,
+      "createdTotal": 17,
+      "revokedTotal": 16,
+      "createdBytesTotal": 47327237,
+      "revokedBytesTotal": 44538221,
+      "activeUrls": 1,
+      "activeBlobBytes": 2789016,
+      "activeBlobBytesByType": {
+        "image/jpeg": 2789016
+      },
+      "oldestActiveAgeMs": 21828.89999999106,
+      "revokedUnknownOrRepeat": 0,
+      "createErrors": 0,
+      "revokeErrors": 0,
+      "trackedGroupsByTypeAndSizeBucket": {
+        "image/jpeg|step256k#10": {
+          "created": 17,
+          "revoked": 16,
+          "createdBytes": 47327237,
+          "revokedBytes": 44538221
+        }
+      },
+      "trackedGroupsOverflow": 0,
+      "activeByTypeAndSizeBucket": {
+        "image/jpeg|step256k#10": {
+          "count": 1,
+          "bytes": 2789016
+        }
+      }
+    },
+    "decode": {
+      "hooked": true,
+      "calls": 23,
+      "success": 23,
+      "failed": 0,
+      "inFlight": 0,
+      "durationTotalMs": 2065.4000000208616,
+      "durationMaxMs": 191.40000000596046,
+      "lastError": null
+    },
+    "dom": {
+      "boardIdentity": {
+        "stagePresent": true,
+        "boardId": "tb_4622ca020b565701",
+        "topicId": "topic_1697bf33008d",
+        "switchPhase": null,
+        "boardRootPresent": true,
+        "route": "#/interactive"
+      },
+      "cardDomImages": {
+        "cover": {
+          "count": 1,
+          "complete": 1,
+          "pending": 0,
+          "failedOrNotLoaded": 0,
+          "loadedWithKnownSize": 1,
+          "theoreticalDecodedBytesLoaded": 30720000,
+          "theoreticalDecodedBytesAllNonZero": 30720000,
+          "bySrcScheme": {
+            "blob": 1
+          },
+          "maxTheoreticalDecodedBytes": 30720000
+        },
+        "thumb": {
+          "count": 0,
+          "complete": 0,
+          "pending": 0,
+          "failedOrNotLoaded": 0,
+          "loadedWithKnownSize": 0,
+          "theoreticalDecodedBytesLoaded": 0,
+          "theoreticalDecodedBytesAllNonZero": 0,
+          "bySrcScheme": {},
+          "maxTheoreticalDecodedBytes": 0
+        },
+        "imageDetail": {
+          "count": 0,
+          "complete": 0,
+          "pending": 0,
+          "failedOrNotLoaded": 0,
+          "loadedWithKnownSize": 0,
+          "theoreticalDecodedBytesLoaded": 0,
+          "theoreticalDecodedBytesAllNonZero": 0,
+          "bySrcScheme": {},
+          "maxTheoreticalDecodedBytes": 0
+        }
+      },
+      "lite": {
+        "canvasCount": 1,
+        "canvases": [
+          {
+            "width": 1600,
+            "height": 900,
+            "dataLiCardCount": 46,
+            "cssWidth": "1600px",
+            "cssHeight": "900px",
+            "connected": true,
+            "backingStoreTheoreticalBytes": 5760000
+          }
+        ]
+      }
+    }
+  },
+  "segments": [
+    {
+      "label": "cdp-pan-4s",
+      "start": {
+        "id": "S0001",
+        "label": "cdp-pan-4s",
+        "startedAt": 6673,
+        "state": "running"
+      },
+      "end": {
+        "id": "S0001",
+        "label": "cdp-pan-4s",
+        "state": "stopped",
+        "startedAt": 6673,
+        "endedAt": 10848.4,
+        "durationMs": 4175.4,
+        "ok": true,
+        "flags": {
+          "hiddenDetected": false,
+          "visibilityHiddenAtStart": false,
+          "visibilityHiddenAtStop": false,
+          "zeroRafSamples": false
+        },
+        "visibilityAtStart": "visible",
+        "visibilityAtStop": "visible",
+        "firstAcceptedFrameAt": 6682.7,
+        "lastAcceptedFrameAt": 10842.5,
+        "raf": {
+          "samples": 144,
+          "unit": "ms",
+          "p50": 27.8,
+          "p95": 48.685,
+          "p99": 48.7,
+          "max": 48.7,
+          "min": 6.8,
+          "mean": 28.937,
+          "over16_7": 116,
+          "over33_3": 54,
+          "over50": 0,
+          "over100": 0,
+          "over250": 0,
+          "ratios": {
+            "over16_7": 0.805556,
+            "over33_3": 0.375,
+            "over50": 0,
+            "over100": 0,
+            "over250": 0
+          },
+          "thresholdsMs": [
+            16.7,
+            33.3,
+            50,
+            100,
+            250
+          ],
+          "thresholdComparison": "strictly-greater-than"
+        },
+        "meanAcceptedSamplesPerSecond": 34.488,
+        "discarded": {
+          "firstFrames": 1,
+          "hiddenFrames": 0,
+          "nonPositiveIntervals": 0
+        },
+        "maxRafsWithSameTimestamp": 1,
+        "longtasks": {
+          "overlapCount": 0,
+          "overlapTotalMs": 0,
+          "overlapMaxMs": 0,
+          "startedInSegmentCount": 0,
+          "startedInSegmentTotalMs": 0,
+          "observerSupported": true,
+          "bufferedRequested": true,
+          "observerError": null
+        },
+        "endReason": "stop",
+        "isFinal": true
+      },
+      "action": {
+        "wallMs": 4059.5,
+        "moves": 121,
+        "from": {
+          "x": 828,
+          "y": 593
+        },
+        "viewAfter": {
+          "left": 28,
+          "top": 98,
+          "width": 1600,
+          "height": 900,
+          "tx": -20.28,
+          "ty": -9.62,
+          "scale": 1
+        }
+      }
+    },
+    {
+      "label": "cdp-drag-text-3s",
+      "start": {
+        "id": "S0002",
+        "label": "cdp-drag-text-3s",
+        "startedAt": 10854.5,
+        "state": "running"
+      },
+      "end": {
+        "id": "S0002",
+        "label": "cdp-drag-text-3s",
+        "state": "stopped",
+        "startedAt": 10854.5,
+        "endedAt": 14165.7,
+        "durationMs": 3311.2,
+        "ok": true,
+        "flags": {
+          "hiddenDetected": false,
+          "visibilityHiddenAtStart": false,
+          "visibilityHiddenAtStop": false,
+          "zeroRafSamples": false
+        },
+        "visibilityAtStart": "visible",
+        "visibilityAtStop": "visible",
+        "firstAcceptedFrameAt": 10863.3,
+        "lastAcceptedFrameAt": 14162.1,
+        "raf": {
+          "samples": 358,
+          "unit": "ms",
+          "p50": 7,
+          "p95": 14,
+          "p99": 17.423,
+          "max": 27.9,
+          "min": 5.2,
+          "mean": 9.234,
+          "over16_7": 4,
+          "over33_3": 0,
+          "over50": 0,
+          "over100": 0,
+          "over250": 0,
+          "ratios": {
+            "over16_7": 0.011173,
+            "over33_3": 0,
+            "over50": 0,
+            "over100": 0,
+            "over250": 0
+          },
+          "thresholdsMs": [
+            16.7,
+            33.3,
+            50,
+            100,
+            250
+          ],
+          "thresholdComparison": "strictly-greater-than"
+        },
+        "meanAcceptedSamplesPerSecond": 108.118,
+        "discarded": {
+          "firstFrames": 1,
+          "hiddenFrames": 0,
+          "nonPositiveIntervals": 0
+        },
+        "maxRafsWithSameTimestamp": 1,
+        "longtasks": {
+          "overlapCount": 0,
+          "overlapTotalMs": 0,
+          "overlapMaxMs": 0,
+          "startedInSegmentCount": 0,
+          "startedInSegmentTotalMs": 0,
+          "observerSupported": true,
+          "bufferedRequested": true,
+          "observerError": null
+        },
+        "endReason": "stop",
+        "isFinal": true
+      },
+      "action": {
+        "wallMs": 3013.1,
+        "moves": 138,
+        "before": {
+          "x": 103.719970703125,
+          "y": 728.3800048828125,
+          "w": 260,
+          "h": 120
+        },
+        "after": {
+          "x": 104.657470703125,
+          "y": 728.3487548828125,
+          "w": 260,
+          "h": 120
+        },
+        "dxPx": 0.94,
+        "dyPx": -0.03
+      }
+    },
+    {
+      "label": "cdp-drag-image-3s",
+      "start": {
+        "id": "S0003",
+        "label": "cdp-drag-image-3s",
+        "startedAt": 14171.4,
+        "state": "running"
+      },
+      "end": {
+        "id": "S0003",
+        "label": "cdp-drag-image-3s",
+        "state": "stopped",
+        "startedAt": 14171.4,
+        "endedAt": 17494,
+        "durationMs": 3322.6,
+        "ok": true,
+        "flags": {
+          "hiddenDetected": false,
+          "visibilityHiddenAtStart": false,
+          "visibilityHiddenAtStop": false,
+          "zeroRafSamples": false
+        },
+        "visibilityAtStart": "visible",
+        "visibilityAtStop": "visible",
+        "firstAcceptedFrameAt": 14182.9,
+        "lastAcceptedFrameAt": 17488.5,
+        "raf": {
+          "samples": 360,
+          "unit": "ms",
+          "p50": 7,
+          "p95": 14,
+          "p99": 18.186,
+          "max": 34.8,
+          "min": 4.4,
+          "mean": 9.202,
+          "over16_7": 4,
+          "over33_3": 1,
+          "over50": 0,
+          "over100": 0,
+          "over250": 0,
+          "ratios": {
+            "over16_7": 0.011111,
+            "over33_3": 0.002778,
+            "over50": 0,
+            "over100": 0,
+            "over250": 0
+          },
+          "thresholdsMs": [
+            16.7,
+            33.3,
+            50,
+            100,
+            250
+          ],
+          "thresholdComparison": "strictly-greater-than"
+        },
+        "meanAcceptedSamplesPerSecond": 108.349,
+        "discarded": {
+          "firstFrames": 1,
+          "hiddenFrames": 0,
+          "nonPositiveIntervals": 0
+        },
+        "maxRafsWithSameTimestamp": 1,
+        "longtasks": {
+          "overlapCount": 0,
+          "overlapTotalMs": 0,
+          "overlapMaxMs": 0,
+          "startedInSegmentCount": 0,
+          "startedInSegmentTotalMs": 0,
+          "observerSupported": true,
+          "bufferedRequested": true,
+          "observerError": null
+        },
+        "endReason": "stop",
+        "isFinal": true
+      },
+      "action": {
+        "wallMs": 3021.2,
+        "moves": 138,
+        "before": {
+          "x": 103.719970703125,
+          "y": 158.3800048828125,
+          "w": 260,
+          "h": 195
+        },
+        "after": {
+          "x": 101.844970703125,
+          "y": 158.3018798828125,
+          "w": 260,
+          "h": 195
+        },
+        "dxPx": -1.88,
+        "dyPx": -0.08
+      }
+    },
+    {
+      "label": "cdp-zoom-4s",
+      "start": {
+        "id": "S0004",
+        "label": "cdp-zoom-4s",
+        "startedAt": 17498.3,
+        "state": "running"
+      },
+      "end": {
+        "id": "S0004",
+        "label": "cdp-zoom-4s",
+        "state": "stopped",
+        "startedAt": 17498.3,
+        "endedAt": 21751.5,
+        "durationMs": 4253.2,
+        "ok": true,
+        "flags": {
+          "hiddenDetected": false,
+          "visibilityHiddenAtStart": false,
+          "visibilityHiddenAtStop": false,
+          "zeroRafSamples": false
+        },
+        "visibilityAtStart": "visible",
+        "visibilityAtStop": "visible",
+        "firstAcceptedFrameAt": 17509.4,
+        "lastAcceptedFrameAt": 21745.7,
+        "raf": {
+          "samples": 300,
+          "unit": "ms",
+          "p50": 7.1,
+          "p95": 34.8,
+          "p99": 41.7,
+          "max": 48.6,
+          "min": 5.1,
+          "mean": 14.144,
+          "over16_7": 93,
+          "over33_3": 28,
+          "over50": 0,
+          "over100": 0,
+          "over250": 0,
+          "ratios": {
+            "over16_7": 0.31,
+            "over33_3": 0.093333,
+            "over50": 0,
+            "over100": 0,
+            "over250": 0
+          },
+          "thresholdsMs": [
+            16.7,
+            33.3,
+            50,
+            100,
+            250
+          ],
+          "thresholdComparison": "strictly-greater-than"
+        },
+        "meanAcceptedSamplesPerSecond": 70.535,
+        "discarded": {
+          "firstFrames": 1,
+          "hiddenFrames": 0,
+          "nonPositiveIntervals": 0
+        },
+        "maxRafsWithSameTimestamp": 1,
+        "longtasks": {
+          "overlapCount": 0,
+          "overlapTotalMs": 0,
+          "overlapMaxMs": 0,
+          "startedInSegmentCount": 0,
+          "startedInSegmentTotalMs": 0,
+          "observerSupported": true,
+          "bufferedRequested": true,
+          "observerError": null
+        },
+        "endReason": "stop",
+        "isFinal": true
+      },
+      "action": {
+        "wallMs": 4021.1,
+        "moves": 123,
+        "scaleAfter": 0.977751,
+        "scaleSamples": [
+          {
+            "step": 30,
+            "tMs": 964.0,
+            "scale": 1
+          },
+          {
+            "step": 60,
+            "tMs": 2042.0,
+            "scale": 1
+          },
+          {
+            "step": 90,
+            "tMs": 2859.9,
+            "scale": 1
+          },
+          {
+            "step": 120,
+            "tMs": 3893.2,
+            "scale": 1
+          }
+        ]
+      }
+    },
+    {
+      "label": "cdp-lite-out",
+      "start": {
+        "id": "S0005",
+        "label": "cdp-lite-out",
+        "startedAt": 22209.9,
+        "state": "running"
+      },
+      "end": {
+        "id": "S0005",
+        "label": "cdp-lite-out",
+        "state": "stopped",
+        "startedAt": 22209.9,
+        "endedAt": 23944.5,
+        "durationMs": 1734.6,
+        "ok": true,
+        "flags": {
+          "hiddenDetected": false,
+          "visibilityHiddenAtStart": false,
+          "visibilityHiddenAtStop": false,
+          "zeroRafSamples": false
+        },
+        "visibilityAtStart": "visible",
+        "visibilityAtStop": "visible",
+        "firstAcceptedFrameAt": 22217.9,
+        "lastAcceptedFrameAt": 23940.2,
+        "raf": {
+          "samples": 137,
+          "unit": "ms",
+          "p50": 7,
+          "p95": 43,
+          "p99": 73.852,
+          "max": 124.9,
+          "min": 6,
+          "mean": 12.622,
+          "over16_7": 18,
+          "over33_3": 11,
+          "over50": 6,
+          "over100": 1,
+          "over250": 0,
+          "ratios": {
+            "over16_7": 0.131387,
+            "over33_3": 0.080292,
+            "over50": 0.043796,
+            "over100": 0.007299,
+            "over250": 0
+          },
+          "thresholdsMs": [
+            16.7,
+            33.3,
+            50,
+            100,
+            250
+          ],
+          "thresholdComparison": "strictly-greater-than"
+        },
+        "meanAcceptedSamplesPerSecond": 78.981,
+        "discarded": {
+          "firstFrames": 1,
+          "hiddenFrames": 0,
+          "nonPositiveIntervals": 0
+        },
+        "maxRafsWithSameTimestamp": 1,
+        "longtasks": {
+          "overlapCount": 4,
+          "overlapTotalMs": 267,
+          "overlapMaxMs": 87,
+          "startedInSegmentCount": 4,
+          "startedInSegmentTotalMs": 267,
+          "observerSupported": true,
+          "bufferedRequested": true,
+          "observerError": null
+        },
+        "endReason": "stop",
+        "isFinal": true
+      },
+      "action": {
+        "zoomTo29Ms": 1708.6,
+        "wheelEvents": 21,
+        "liteWait": {
+          "ok": true,
+          "waitedMs": 7.2,
+          "state": {
+            "present": true,
+            "width": 1600,
+            "height": 900,
+            "cssWidth": 1600,
+            "cssHeight": 900,
+            "liCardCount": 46,
+            "visible": "",
+            "domCards": 1,
+            "domImgCovers": 1
+          }
+        },
+        "wallMs": 1715.9,
+        "view": {
+          "left": 28,
+          "top": 98,
+          "width": 1600,
+          "height": 900,
+          "tx": 1067.64,
+          "ty": 316.71,
+          "scale": 0.29
+        },
+        "liteState": {
+          "present": true,
+          "width": 1600,
+          "height": 900,
+          "cssWidth": 1600,
+          "cssHeight": 900,
+          "liCardCount": 46,
+          "visible": "",
+          "domCards": 1,
+          "domImgCovers": 1
+        }
+      }
+    },
+    {
+      "label": "cdp-restore-normal",
+      "start": {
+        "id": "S0006",
+        "label": "cdp-restore-normal",
+        "startedAt": 23970.5,
+        "state": "running"
+      },
+      "end": {
+        "id": "S0006",
+        "label": "cdp-restore-normal",
+        "state": "stopped",
+        "startedAt": 23970.5,
+        "endedAt": 26333.3,
+        "durationMs": 2362.8,
+        "ok": true,
+        "flags": {
+          "hiddenDetected": false,
+          "visibilityHiddenAtStart": false,
+          "visibilityHiddenAtStop": false,
+          "zeroRafSamples": false
+        },
+        "visibilityAtStart": "visible",
+        "visibilityAtStop": "visible",
+        "firstAcceptedFrameAt": 23974.9,
+        "lastAcceptedFrameAt": 26329.2,
+        "raf": {
+          "samples": 171,
+          "unit": "ms",
+          "p50": 7,
+          "p95": 48.65,
+          "p99": 59.84,
+          "max": 76.3,
+          "min": 6.5,
+          "mean": 13.806,
+          "over16_7": 32,
+          "over33_3": 24,
+          "over50": 3,
+          "over100": 0,
+          "over250": 0,
+          "ratios": {
+            "over16_7": 0.187135,
+            "over33_3": 0.140351,
+            "over50": 0.017544,
+            "over100": 0,
+            "over250": 0
+          },
+          "thresholdsMs": [
+            16.7,
+            33.3,
+            50,
+            100,
+            250
+          ],
+          "thresholdComparison": "strictly-greater-than"
+        },
+        "meanAcceptedSamplesPerSecond": 72.372,
+        "discarded": {
+          "firstFrames": 1,
+          "hiddenFrames": 0,
+          "nonPositiveIntervals": 0
+        },
+        "maxRafsWithSameTimestamp": 1,
+        "longtasks": {
+          "overlapCount": 3,
+          "overlapTotalMs": 205,
+          "overlapMaxMs": 94,
+          "startedInSegmentCount": 3,
+          "startedInSegmentTotalMs": 205,
+          "observerSupported": true,
+          "bufferedRequested": true,
+          "observerError": null
+        },
+        "endReason": "stop",
+        "isFinal": true
+      },
+      "action": {
+        "zoomToNormalMs": 2307.9,
+        "wheelEvents": 21,
+        "waitNormal": {
+          "ok": true,
+          "waitedMs": 7.5,
+          "state": {
+            "present": true,
+            "width": 1600,
+            "height": 900,
+            "cssWidth": 1600,
+            "cssHeight": 900,
+            "liCardCount": 0,
+            "visible": "",
+            "domCards": 23,
+            "domImgCovers": 8
+          },
+          "view": {
+            "left": 28,
+            "top": 98,
+            "width": 1600,
+            "height": 900,
+            "tx": -20.2797,
+            "ty": -9.61991,
+            "scale": 1
+          }
+        },
+        "waitImagesOk": true,
+        "imagesReadyRelMs": 22.9,
+        "wallMs": 2353.7,
+        "view": {
+          "left": 28,
+          "top": 98,
+          "width": 1600,
+          "height": 900,
+          "tx": -20.2797,
+          "ty": -9.61991,
+          "scale": 1
+        },
+        "domCards": 23,
+        "imgCovers": 8,
+        "visibleImageCount": 8
+      }
+    },
+    {
+      "label": "cdp-post-stop-recovery",
+      "start": {
+        "id": "S0007",
+        "label": "cdp-post-stop-recovery",
+        "startedAt": 26337.3,
+        "state": "running"
+      },
+      "end": {
+        "id": "S0007",
+        "label": "cdp-post-stop-recovery",
+        "state": "stopped",
+        "startedAt": 26337.3,
+        "endedAt": 28941.8,
+        "durationMs": 2604.5,
+        "ok": true,
+        "flags": {
+          "hiddenDetected": false,
+          "visibilityHiddenAtStart": false,
+          "visibilityHiddenAtStop": false,
+          "zeroRafSamples": false
+        },
+        "visibilityAtStart": "visible",
+        "visibilityAtStop": "visible",
+        "firstAcceptedFrameAt": 26350,
+        "lastAcceptedFrameAt": 28940.4,
+        "raf": {
+          "samples": 328,
+          "unit": "ms",
+          "p50": 6.9,
+          "p95": 7.2,
+          "p99": 48.573,
+          "max": 55.6,
+          "min": 4.7,
+          "mean": 7.919,
+          "over16_7": 8,
+          "over33_3": 8,
+          "over50": 1,
+          "over100": 0,
+          "over250": 0,
+          "ratios": {
+            "over16_7": 0.02439,
+            "over33_3": 0.02439,
+            "over50": 0.003049,
+            "over100": 0,
+            "over250": 0
+          },
+          "thresholdsMs": [
+            16.7,
+            33.3,
+            50,
+            100,
+            250
+          ],
+          "thresholdComparison": "strictly-greater-than"
+        },
+        "meanAcceptedSamplesPerSecond": 125.936,
+        "discarded": {
+          "firstFrames": 1,
+          "hiddenFrames": 0,
+          "nonPositiveIntervals": 0
+        },
+        "maxRafsWithSameTimestamp": 1,
+        "longtasks": {
+          "overlapCount": 2,
+          "overlapTotalMs": 104,
+          "overlapMaxMs": 52,
+          "startedInSegmentCount": 2,
+          "startedInSegmentTotalMs": 104,
+          "observerSupported": true,
+          "bufferedRequested": true,
+          "observerError": null
+        },
+        "endReason": "stop",
+        "isFinal": true
+      },
+      "action": {
+        "wallMs": 2600.3
+      }
+    }
+  ],
+  "preIdle": {
+    "samples": 131,
+    "unit": "ms",
+    "p50": 6.9,
+    "p95": 7.1,
+    "p99": 7.1,
+    "max": 7.5,
+    "min": 6.4,
+    "mean": 6.945,
+    "over16_7": 0,
+    "over33_3": 0,
+    "over50": 0,
+    "over100": 0,
+    "over250": 0,
+    "ratios": {
+      "over16_7": 0,
+      "over33_3": 0,
+      "over50": 0,
+      "over100": 0,
+      "over250": 0
+    },
+    "thresholdsMs": [
+      16.7,
+      33.3,
+      50,
+      100,
+      250
+    ],
+    "thresholdComparison": "strictly-greater-than",
+    "median": 6.9,
+    "effectiveCeilingHz": 144.93,
+    "note": "空闲基线来自没有运行分段且页面可见的 rAF 回调；只作有效采样频率上限参考，不是应用性能结论。"
+  },
+  "postIdle": {
+    "idle": {
+      "samples": 318,
+      "unit": "ms",
+      "p50": 6.9,
+      "p95": 7.1,
+      "p99": 7.1,
+      "max": 8.7,
+      "min": 5.1,
+      "mean": 6.945,
+      "over16_7": 0,
+      "over33_3": 0,
+      "over50": 0,
+      "over100": 0,
+      "over250": 0,
+      "ratios": {
+        "over16_7": 0,
+        "over33_3": 0,
+        "over50": 0,
+        "over100": 0,
+        "over250": 0
+      },
+      "thresholdsMs": [
+        16.7,
+        33.3,
+        50,
+        100,
+        250
+      ],
+      "thresholdComparison": "strictly-greater-than",
+      "median": 6.9,
+      "effectiveCeilingHz": 144.93,
+      "note": "空闲基线来自没有运行分段且页面可见的 rAF 回调；只作有效采样频率上限参考，不是应用性能结论。"
+    },
+    "lt": {
+      "supported": true,
+      "observerActive": true,
+      "bufferedRequested": true,
+      "error": null,
+      "count": 0,
+      "totalDurationMs": 0,
+      "maxDurationMs": 0,
+      "bufferedDuplicatesDeduped": 0
+    }
+  },
+  "savedBackendState": {
+    "seq": 10,
+    "cards": 90
+  },
+  "pageErrors": [],
+  "endedAt": "2026-12-21T01:01:41.442+08:00"
+}

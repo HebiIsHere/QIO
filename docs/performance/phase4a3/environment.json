@@ -1,0 +1,53 @@
+{
+  "schema": "qio-phase4a3-environment-v1",
+  "capturedAt": "2026-12-20T17:52:06.557Z",
+  "os": "Windows 11 x64 (10.0.26300)",
+  "cpu": "Intel Core Ultra 9 285H",
+  "logicalProcessors": 16,
+  "ramBytes": 33820106752,
+  "ramGiB": 31.5,
+  "gpu": "Intel Arc 140T GPU (16GB) nominal; virtual adapters also present; actual GPU/VRAM usage UNVERIFIED",
+  "displayRefreshReportedHz": 120,
+  "browser": "Google Chrome 159.0.8154.112 Playwright headless Chromium (NOT Tauri/WebView2 desktop)",
+  "viewportCssPx": [
+    1656,
+    1026
+  ],
+  "dpr": 1,
+  "boardViewportCssPx": [
+    1600,
+    900
+  ],
+  "observedIdleRafMedianMs": 6.9,
+  "observedIdleRafCeilingHzApprox": 144.93,
+  "backend": "isolated real uvicorn from fixed A1 backend/src, restricted mode; test token harness QIO_DEV_INSECURE=1 loopback only; no real model/network",
+  "baselineSha": "5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f",
+  "deliveryBranch": "perf/qio-038-phase4a3",
+  "artifactProvenance": {
+    "sourceIdentityVerified": "git HEAD=5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f; A2 code not present",
+    "processAssertionAtLaunch": "Lead measured at opening the reused frozen dist-B-5996e4a4: 429 files, 20,155,181 bytes, tree sha256 2fe7e10ee6e311ab82005854159bd25176ae5ee9245c7060416462433596a6fb (computed by Lead's phase4a3 harness tree_identity, not stored in per-round raw); not re-hashed after each run",
+    "finalRawIndependentVerification": "UNVERIFIED: formal raw round JSON and results-summary do not include distTreeSha256 or backend exe/source hashes; Agent E flags artifact identity as process assertion not independently verifiable from formal raw alone; source identity is verified",
+    "reminder": "No production rebuild was run. Backend imported from fixed A1 worktree."
+  },
+  "fixtures": {
+    "generator": "phase4a3_fixtures.py",
+    "seed": 4310,
+    "width": 3200,
+    "height": 2400,
+    "media": "image/jpeg",
+    "quality": 86,
+    "count": 20,
+    "threads": 1,
+    "imagesCommitted": false
+  },
+  "formalScale": {
+    "S0": 2,
+    "S1": 3,
+    "S2": 3,
+    "S3": 2,
+    "S4": "1 group × 3 rounds",
+    "S5": "not executed"
+  },
+  "monitorSamplingIntervalMs": 400,
+  "note": "environment.json is a process/environment record; per-round raw does not contain all these fields. GPU/VRAM etc UNVERIFIED."
+}

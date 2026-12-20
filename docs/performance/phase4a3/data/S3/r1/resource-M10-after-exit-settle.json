@@ -1,0 +1,168 @@
+{
+  "tag": "M10-after-exit-settle",
+  "wall": 1797785023.7658622,
+  "t": 1797785023.7658622,
+  "snapshot": {
+    "schema": "qio-a3-resource-probe/v1",
+    "capturedAt": 93939.29999999702,
+    "url": {
+      "wrapped": true,
+      "createCallsObserved": 0,
+      "createdTotal": 0,
+      "revokedTotal": 0,
+      "createdBytesTotal": 0,
+      "revokedBytesTotal": 0,
+      "activeUrls": 0,
+      "activeBlobBytes": 0,
+      "activeBlobBytesByType": {},
+      "oldestActiveAgeMs": null,
+      "revokedUnknownOrRepeat": 0,
+      "createErrors": 0,
+      "revokeErrors": 0,
+      "trackedGroupsByTypeAndSizeBucket": {},
+      "trackedGroupsOverflow": 0,
+      "activeByTypeAndSizeBucket": {}
+    },
+    "imageBitmap": {
+      "createImageBitmapWrapped": true,
+      "closeWrapped": true,
+      "createCalls": 0,
+      "createdTotal": 0,
+      "failedTotal": 0,
+      "inFlight": 0,
+      "openEstimate": 0,
+      "closeCalls": 0,
+      "closedTrackedTotal": 0,
+      "closeAlreadyClosed": 0,
+      "closeErrors": 0,
+      "peakOpenEstimate": 0,
+      "theoreticalDecodedBytesCreatedTotal": 0,
+      "peakSingleBitmapTheoreticalBytes": 0,
+      "sizeHistogram": {},
+      "sourceTypeCounts": {},
+      "createDurationTotalMs": 0,
+      "createDurationMaxMs": 0,
+      "closeDurationTotalMs": 0,
+      "closeDurationMaxMs": 0,
+      "lastCreateError": null,
+      "note": "w*h*4 为理论解码字节，不是实际 RSS/Private/GPU 内存；openEstimate 只覆盖安装后本探针看到且 close 的原生位图"
+    },
+    "decode": {
+      "hooked": true,
+      "calls": 0,
+      "success": 0,
+      "failed": 0,
+      "inFlight": 0,
+      "durationTotalMs": 0,
+      "durationMaxMs": 0,
+      "lastError": null
+    },
+    "naturalSizeGetters": {
+      "enabled": false,
+      "naturalWidthReads": 0,
+      "naturalHeightReads": 0,
+      "positiveReads": 0,
+      "uniqueLoadedElementsWeaklyObserved": 0,
+      "sizeHistogram": {},
+      "histogramOverflow": 0,
+      "note": "可选且默认关闭；打开后仅观察 getter 读取，不保存元素强引用"
+    },
+    "dom": {
+      "available": true,
+      "boardIdentity": {
+        "stagePresent": false,
+        "boardId": null,
+        "topicId": null,
+        "switchPhase": null,
+        "boardRootPresent": false,
+        "route": "#/"
+      },
+      "cardDomImages": {
+        "cover": {
+          "count": 0,
+          "complete": 0,
+          "pending": 0,
+          "failedOrNotLoaded": 0,
+          "loadedWithKnownSize": 0,
+          "theoreticalDecodedBytesLoaded": 0,
+          "theoreticalDecodedBytesAllNonZero": 0,
+          "bySrcScheme": {},
+          "maxTheoreticalDecodedBytes": 0
+        },
+        "thumb": {
+          "count": 0,
+          "complete": 0,
+          "pending": 0,
+          "failedOrNotLoaded": 0,
+          "loadedWithKnownSize": 0,
+          "theoreticalDecodedBytesLoaded": 0,
+          "theoreticalDecodedBytesAllNonZero": 0,
+          "bySrcScheme": {},
+          "maxTheoreticalDecodedBytes": 0
+        },
+        "imageDetail": {
+          "count": 0,
+          "complete": 0,
+          "pending": 0,
+          "failedOrNotLoaded": 0,
+          "loadedWithKnownSize": 0,
+          "theoreticalDecodedBytesLoaded": 0,
+          "theoreticalDecodedBytesAllNonZero": 0,
+          "bySrcScheme": {},
+          "maxTheoreticalDecodedBytes": 0
+        }
+      },
+      "boardRootAllImgs": {
+        "count": 0,
+        "complete": 0,
+        "pending": 0,
+        "failedOrNotLoaded": 0,
+        "loadedWithKnownSize": 0,
+        "theoreticalDecodedBytesLoaded": 0,
+        "theoreticalDecodedBytesAllNonZero": 0,
+        "bySrcScheme": {},
+        "maxTheoreticalDecodedBytes": 0
+      },
+      "lite": {
+        "canvasCount": 0,
+        "canvases": []
+      },
+      "cardSharedCanvases": {
+        "cover": {
+          "count": 0,
+          "theoreticalBackingStoreBytes": 0,
+          "sizeHistogram": {}
+        },
+        "thumb": {
+          "count": 0,
+          "theoreticalBackingStoreBytes": 0,
+          "sizeHistogram": {}
+        }
+      },
+      "boardRoot": {
+        "mountedCardCount": 0,
+        "cardImageDetailHostCount": 0,
+        "cardPreviewHostCount": 0,
+        "materialPreviewLayerPresent": false,
+        "materialPreviewCardDetailImages": {
+          "count": 0,
+          "complete": 0,
+          "pending": 0,
+          "failedOrNotLoaded": 0,
+          "loadedWithKnownSize": 0,
+          "theoreticalDecodedBytesLoaded": 0,
+          "theoreticalDecodedBytesAllNonZero": 0,
+          "bySrcScheme": {},
+          "maxTheoreticalDecodedBytes": 0
+        }
+      },
+      "documentVisibility": "visible"
+    },
+    "probe": {
+      "version": "qio-a3-resource-probe/v1",
+      "installedAt": 197.3999999910593,
+      "installErrors": [],
+      "nestedHooksNote": "若脚本在 iframe/多页面注入，每个 realm 各有一份 window.__A3_RESOURCES；Lead 需按 main frame 采集并知道子 frame 不自动汇总"
+    }
+  }
+}

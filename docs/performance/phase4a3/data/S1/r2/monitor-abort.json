@@ -1,0 +1,24 @@
+{
+  "schema": "qio-a3-resource-monitor/v1/abort",
+  "generated_at": 1797783865.549129,
+  "seq": 83,
+  "elapsed_s": 42.203,
+  "recommend_halt": true,
+  "exceedances": [
+    {
+      "type": "exceedance",
+      "schema": "qio-a3-resource-monitor/v1",
+      "code": "available_memory_below_minimum",
+      "severity": "hard",
+      "seq": 83,
+      "elapsed_s": 42.203,
+      "ts": 1797783865.549,
+      "value": 6408810496,
+      "threshold": 6442450944,
+      "unit": "bytes",
+      "message": "系统可用内存低于下限；需先确认是否是环境基线已低，再决定中止",
+      "recommend_halt": true
+    }
+  ],
+  "note": "仅建议 Lead 中止并复核；采样器不会结束任何被测进程。"
+}

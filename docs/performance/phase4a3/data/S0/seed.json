@@ -1,0 +1,35 @@
+{
+  "scenario": "S0",
+  "topicId": "topic_d6a40adea17c",
+  "boardId": "tb_5f766cfcd396d753",
+  "seed": {
+    "credentialsSeeded": true,
+    "onboardingSeen": true,
+    "onboardingComplete": true,
+    "hintDismissed": true,
+    "securityMode": "restricted"
+  },
+  "bound": {
+    "topicId": "topic_d6a40adea17c",
+    "topicName": "默认话题",
+    "boardId": "tb_5f766cfcd396d753",
+    "created": true,
+    "stateVersion": 0
+  },
+  "dataDirHash": "8c58e5db47",
+  "stateReadback": {
+    "seq": 1,
+    "total": 0,
+    "text": 0,
+    "file": 0,
+    "groups": 0,
+    "links": 0
+  },
+  "expectedVisibleImages": [],
+  "expectedVisibleImageAttachments": [],
+  "layoutDescription": "blank board (no cards, no files, no complex cards)",
+  "layoutCounts": null,
+  "uploadedDistinct": 0,
+  "uploadedAttachments": {},
+  "visibleCardsAtIdentity": []
+}

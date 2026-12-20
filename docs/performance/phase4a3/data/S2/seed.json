@@ -1,0 +1,95 @@
+{
+  "scenario": "S2",
+  "topicId": "topic_1697bf33008d",
+  "boardId": "tb_4622ca020b565701",
+  "seed": {
+    "hintDismissed": true,
+    "securityMode": "restricted"
+  },
+  "bound": {
+    "topicId": "topic_1697bf33008d",
+    "topicName": "默认话题",
+    "boardId": "tb_4622ca020b565701",
+    "created": false,
+    "stateVersion": 10
+  },
+  "dataDirHash": "ae88b445c3",
+  "stateReadback": {
+    "seq": 11,
+    "total": 90,
+    "text": 30,
+    "file": 60,
+    "groups": 0,
+    "links": 0
+  },
+  "expectedVisibleImages": [
+    "s2-img-01",
+    "s2-img-02",
+    "s2-img-03",
+    "s2-img-04",
+    "s2-img-05",
+    "s2-img-06",
+    "s2-img-07",
+    "s2-img-08"
+  ],
+  "expectedVisibleImageAttachments": [
+    "att_4b0697a6dfd0",
+    "att_12ba1581975d",
+    "att_329ae33c570d",
+    "att_2e00a6e9cc8e",
+    "att_4e1a20834e02",
+    "att_935f265330bb",
+    "att_82c8b3824764",
+    "att_2f91369263ba"
+  ],
+  "layoutDescription": "50 image cards (8 first-screen; 20 distinct synthetic images reused across positions beyond the first screen) + 30 ordinary text cards + 10 ordinary file cards; first-screen content/layout identical to S1; remaining cards in far regions y>=1240.",
+  "layoutCounts": {
+    "images": 50,
+    "text": 30,
+    "docs": 10,
+    "total": 90
+  },
+  "uploadedDistinct": 20,
+  "uploadedAttachments": {
+    "img01": "att_4b0697a6dfd0",
+    "img02": "att_12ba1581975d",
+    "img03": "att_329ae33c570d",
+    "img04": "att_2e00a6e9cc8e",
+    "img05": "att_4e1a20834e02",
+    "img06": "att_935f265330bb",
+    "img07": "att_82c8b3824764",
+    "img08": "att_2f91369263ba",
+    "img09": "att_e339c7b3e234",
+    "img10": "att_95f137f265bf",
+    "img11": "att_e95d25ad1aa4",
+    "img12": "att_8a1811dfa0b0",
+    "img13": "att_3516b4865e9c",
+    "img14": "att_8a5f48438d66",
+    "img15": "att_a054074a35de",
+    "img16": "att_b6308eaee518",
+    "img17": "att_4a17a4cca50c",
+    "img18": "att_0074f8507ad6",
+    "img19": "att_568e7e84a340",
+    "img20": "att_ca258b831d25"
+  },
+  "visibleCardsAtIdentity": [
+    "s2-img-01",
+    "s2-img-02",
+    "s2-img-03",
+    "s2-img-04",
+    "s2-img-05",
+    "s2-img-06",
+    "s2-img-07",
+    "s2-img-08",
+    "s2-text-01",
+    "s2-text-02",
+    "s2-text-03",
+    "s2-text-04",
+    "s2-text-05",
+    "s2-text-06",
+    "s2-text-07",
+    "s2-text-08",
+    "s2-text-09",
+    "s2-text-10"
+  ]
+}
