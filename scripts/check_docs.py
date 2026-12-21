@@ -11,7 +11,8 @@
    不得把历史某事件的 completed 自动当成当前功能完成的证明。其他维护文档引用的
    M/P 编号必须在历史索引里存在；明确归属的历史完成事件不得被说成未实现。
 2. 当前状态来源（status.md、features.md、limitations.md）必须存在；入口最后核对日期
-   不能落后于适用当前文档里已记录的最新日期。
+   不能落后于适用当前文档里已记录的最新日期；当前文档实际写出的标准 Status 字段
+   只允许 completed / partial / active / planned，不强制出现 Status。
 3. 硬编码数字：测试数 / 事件数 / 表数这类会迅速过期的数字不允许写进当前维护文档。
 4. 被引用的路径必须真实存在（当前维护文档里的 `docs/...`、`backend/...` 等）。
 5. 被引用的命令必须真实存在（`scripts/*.py`、`python -m agent.x.y` 等）。
@@ -77,6 +78,11 @@ EVENT_NO_STATUS = "原题下无 Status"
 DUPLICATE_ROW = re.compile(r"^\|\s*\*\*([MP]\d+)\*\*\s*\|(.*)\|(.*)\|(.*)\|\s*$")
 DUPLICATE_TOKEN = re.compile(
     r"`([a-z][a-z0-9-]+)`\s*·.*?`([A-Za-z_]+)`（原行 (\d+)）.*?\[定位\]\(([^)]+)\)"
+)
+
+# 当前文档里显式写出的标准 Status 字段（行首列表项或独立一行；冒号可在粗体内外）。
+CURRENT_STATUS_FIELD = re.compile(
+    r"^\s*(?:[-*+]\s+)?(?:\*\*|__)?Status(?:\*\*|__)?\s*[：:]\s*(?:\*\*|__)?\s*(.*?)\s*$"
 )
 
 CONTRADICTION_WORDS = ("未实现", "实现中", "待实现", "尚未实现", "规划中")
@@ -308,6 +314,30 @@ def check_status_values(events: dict[str, dict[str, object]], errors: list[str])
                 f"{_doc_label(HISTORY_INDEX)}:{event['line']}：历史事件 {event['event_id']} 的原状态 `{status}` 不在 "
                 f"{sorted(VALID_STATUS)} 里"
             )
+
+
+def current_status_token(line: str) -> str | None:
+    """返回当前文档某行标准 Status 字段的值；不是 Status 字段时返回 None。"""
+    match = CURRENT_STATUS_FIELD.match(line)
+    if not match:
+        return None
+    value = match.group(1).strip().strip("`*_'\"“”")
+    token = re.match(r"[A-Za-z][A-Za-z0-9_-]*", value)
+    return token.group(0) if token else value
+
+
+def check_current_status_values(errors: list[str]) -> None:
+    """当前三份状态文档可省略 Status；若实际出现标准 Status 字段，值必须合法。"""
+    for doc in CURRENT_STATUS_DOCS:
+        if not doc.exists():
+            continue
+        for lineno, line in enumerate(read(doc).splitlines(), start=1):
+            value = current_status_token(line)
+            if value is not None and value not in VALID_STATUS:
+                errors.append(
+                    f"{_doc_label(doc)}:{lineno}：当前状态文档的 Status `{value}` 不在 "
+                    f"{sorted(VALID_STATUS)} 里"
+                )
 
 
 def check_milestone_refs(events: dict[str, dict[str, object]], errors: list[str]) -> None:
@@ -588,6 +618,7 @@ def main(argv: list[str] | None = None) -> int:
     errors: list[str] = []
     events = parse_history_events(errors)
     check_current_sources(errors)
+    check_current_status_values(errors)
     check_history_index_links(events, errors)
     check_status_values(events, errors)
     check_milestone_refs(events, errors)

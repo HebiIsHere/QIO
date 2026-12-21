@@ -266,6 +266,41 @@ def test_bare_duplicate_number_contradiction_only_when_all_events_completed(tmp_
     assert len(contradictions) == 1 and 'ev-p116-release' in contradictions[0], contradictions
 
 
+def _current_status_errors(check, doc, text):
+    doc.write_text(text, encoding='utf-8')
+    old_cur = check.CURRENT_STATUS_DOCS
+    check.CURRENT_STATUS_DOCS = [doc]
+    try:
+        errors: list[str] = []
+        check.check_current_status_values(errors)
+    finally:
+        check.CURRENT_STATUS_DOCS = old_cur
+    return errors
+
+
+def test_current_status_rejects_invalid_value(tmp_path):
+    check = _module()
+    doc = tmp_path / 'features.md'
+    errors = _current_status_errors(check, doc, '- **Status：** shipped（已完成）\n')
+    assert len(errors) == 1 and 'features.md:1' in errors[0] and 'shipped' in errors[0], errors
+    errors = _current_status_errors(check, doc, '- **Status：** completed-ish\nStatus: 已完成\n')
+    assert len(errors) == 2 and 'features.md:1' in errors[0] and 'features.md:2' in errors[1], errors
+
+
+def test_current_status_accepts_valid_values(tmp_path):
+    check = _module()
+    doc = tmp_path / 'features.md'
+    text = '- **Status：** completed（实现与验证）\n- **Status：** partial\nStatus: active\n- Status: planned\n'
+    assert _current_status_errors(check, doc, text) == []
+
+
+def test_current_status_allows_documents_without_field(tmp_path):
+    check = _module()
+    doc = tmp_path / 'limitations.md'
+    text = '# 当前限制\n\n普通说明，提及 Status 字段并非实际状态字段；已实现的功能不等同全部验证通过。\n'
+    assert _current_status_errors(check, doc, text) == []
+
+
 def test_the_repository_docs_are_consistent():
     """整份检查必须通过。"""
     check = _module()

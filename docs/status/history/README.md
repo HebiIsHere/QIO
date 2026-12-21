@@ -13,7 +13,7 @@
 
 ## 二、归档文件导航（A01–A19）
 
-归档按原文物理行号覆盖 `docs/status.md` 第 1–6905 行、互不重叠。A01 与 A04 同时承接了原顶部题名/最新滚动或状态口径段，因此范围比 Agent B 初稿更连续；所有原始文本行/非空原文无遗漏。**空白规范化边界：** 16 个归档末尾在原块内带有 1–2 个空行（合计 18 个空白分隔行：A15/A18 各 2 个，其余 14 档各 1 个），迁移时统一去掉并以单个换行结束，以便 `git diff --check` 不留新末尾空白；因此新归档文件行数比原声明范围少这些空行，原文内容与顺序不变。分档导航的“行数”列保留原范围跨度，非归档物理行数。
+归档按原文物理行号覆盖 `docs/status.md` 第 1–6905 行、互不重叠；**P97 回迁后** A16 为 6187–6301、A17 为 6303–6556（两档之间的原 6302 空行作为空白分隔，不归入任一归档）。A01 与 A04 同时承接了原顶部题名/最新滚动或状态口径段，因此范围比 Agent B 初稿更连续；所有原始文本行/非空原文无遗漏。**P97 回迁与空白边界（2026-12-21 修正）：** A17 开头原属 P97 的原 6291–6301 行（Status、正文与验收结果）连同原 6290 行空行移回 A16，接在原位 P97 标题之后；A17 从原 6303 行 P98 标题开始。归档原文、标题、状态、顺序未改写，仅位置、文件头与索引导航随之更新；A16 现物理 141 行、A17 现物理 297 行（各含迁移新增的文件头与显式锚点，不是原范围跨度）。其余 15 个归档末尾在原块内带有 1–2 个空行（合计 17 个空白分隔行：A15/A18 各 2 个，其余 13 档各 1 个），迁移时统一去掉并以单个换行结束，以便 `git diff --check` 不留新末尾空白；原文内容与顺序不变。分档导航的“行数”列保留原范围跨度，非归档物理行数。
 
 | 归档 | 原行范围 | 行数 | 主题与内容边界 | 可定位入口 |
 | --- | ---: | ---: | --- | --- |
@@ -32,8 +32,8 @@
 | **A13** | 5527–5581 | 55 | h2 P68 第三方声明与分发合规（无独立 Status，仅验收结论与边界） | [文件开头](compliance-P68.md) |
 | **A14** | 5582–5836 | 255 | 整体改造 P69–P72；P73 对话页 v2 对话工作台（completed） | [文件开头](refactor-P69-P72-and-dialog-v2-P73.md) · [P69](refactor-P69-P72-and-dialog-v2-P73.md#ev-p69) |
 | **A15** | 5837–6186 | 350 | P73 R9 统一授权/源文件引用/桌面退出（partial）；P74–P88 R9-F 至 R9-H13 审批授权修复 | [文件开头](r9-P73-to-P88-authorization.md) |
-| **A16** | 6187–6290 | 104 | 三分支整合 P89、合并后修复 P90–P92、UI 修复 P93–P94、P95 星球改版、P96–P97 设置改版与视觉 | [文件开头](integration-P89-to-P97-ui.md) · [P89](integration-P89-to-P97-ui.md#ev-p89) |
-| **A17** | 6291–6556 | 266 | 话题 P98–P113 与 0.3.3 发布；P112 两业务事件交错原文同文件保留（见 §五） | [文件开头](topics-settings-releases-P98-to-P113.md) · [ev-p112-pm-records](topics-settings-releases-P98-to-P113.md#ev-p112-pm-records) · [ev-p112-settings-review](topics-settings-releases-P98-to-P113.md#ev-p112-settings-review) |
+| **A16** | 6187–6301 | 115 | 三分支整合 P89、合并后修复 P90–P92、UI 修复 P93–P94、P95 星球改版、P96–P97 设置改版与视觉（P97 标题、Status、正文与验收结果完整同档） | [文件开头](integration-P89-to-P97-ui.md) · [P89](integration-P89-to-P97-ui.md#ev-p89) · [P97](integration-P89-to-P97-ui.md#ev-p97) |
+| **A17** | 6303–6556 | 254 | 话题 P98–P113 与 0.3.3 发布（从原 6303 行 P98 标题开始）；P112 两业务事件交错原文同文件保留（见 §五） | [文件开头](topics-settings-releases-P98-to-P113.md) · [ev-p112-pm-records](topics-settings-releases-P98-to-P113.md#ev-p112-pm-records) · [ev-p112-settings-review](topics-settings-releases-P98-to-P113.md#ev-p112-settings-review) |
 | **A18** | 6557–6813 | 257 | 原文后半互动底部操作区 P114a–P124（按原文顺序）及模型拆分/增量更新 P114b–P120b 等第二组重号记录；两种状态并存 | [文件开头](interactive-tail-and-model-split-P114-to-P124.md) · [P114 CI](interactive-tail-and-model-split-P114-to-P124.md#ev-p114-ci-regression) · [P114 M1](interactive-tail-and-model-split-P114-to-P124.md#ev-p114-model-split-m1) |
 | **A19** | 6814–6905 | 92 | 术语/引用 P125–P130（P130 partial）与原文末尾三条无标题最后核对记录 | [文件开头](terminology-P125-to-P130-and-tail.md) · [P125](terminology-P125-to-P130-and-tail.md#ev-p125) |
 
@@ -632,6 +632,8 @@
 | 33 | `performance/phase3a.md` | `../../performance/phase3a.md` |
 
 5. **拆出当前状态：** 原文档中的“状态口径/旧核对方法/旧尚未完成/核对方法命令”作为历史原文进入 A04/A07；新的 [当前状态入口](../../status.md) 不复用旧规则。历史来源的原始文件仍是基线提交中的 `docs/status.md`；归档与其非空原行逐字对照可复现。
+
+6. **P97 归档回迁（2026-12-21 修正）：** 原 A17 开头属于 P97 的原 6291–6301 行（Status、正文与验收结果）移回 A16，接在原位 P97 标题之后并保留原 6290 空行；A17 从原 6303 行 P98 标题开始。原文逐行未改、顺序不变，仅位置、文件头及本索引范围与定位更新。
 
 ## 九、还需要负责人确认或仍歧义的事项
 
