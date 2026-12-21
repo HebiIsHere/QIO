@@ -32,6 +32,11 @@ class TraceStore:
 
     # -- lifecycle --------------------------------------------------------
 
+    @staticmethod
+    def _safe_topic(topic: Any) -> str | None:
+        """话题名是落库的展示文本：经统一打码；None 保持 None（没有话题不等于空串话题）。"""
+        return None if topic is None else redact_text(topic)
+
     def begin(self, turn_id: str, *, initial_topic: str | None = None) -> None:
         if not self.enabled:
             return
@@ -39,7 +44,7 @@ class TraceStore:
             "INSERT OR REPLACE INTO turn_traces "
             "(turn_id, status, started_at, initial_topic, final_topic) "
             "VALUES (?, 'running', ?, ?, ?)",
-            (turn_id, _now(), initial_topic, initial_topic),
+            (turn_id, _now(), self._safe_topic(initial_topic), self._safe_topic(initial_topic)),
         )
 
     def ensure_started(self, turn_id: str, *, initial_topic: str | None = None) -> None:
@@ -59,14 +64,15 @@ class TraceStore:
         self.conn.execute(
             "INSERT INTO turn_traces (turn_id, status, started_at, initial_topic, final_topic) "
             "VALUES (?, 'running', ?, ?, ?)",
-            (turn_id, _now(), initial_topic, initial_topic),
+            (turn_id, _now(), self._safe_topic(initial_topic), self._safe_topic(initial_topic)),
         )
 
     def set_initial_topic(self, turn_id: str, topic: str | None) -> None:
         if not self.enabled or topic is None:
             return
         self.conn.execute(
-            "UPDATE turn_traces SET initial_topic = ? WHERE turn_id = ?", (topic, turn_id)
+            "UPDATE turn_traces SET initial_topic = ? WHERE turn_id = ?",
+            (self._safe_topic(topic), turn_id),
         )
 
     # -- phase timing -----------------------------------------------------
@@ -145,10 +151,14 @@ class TraceStore:
         if tracer is not None:
             self.set_phases(turn_id, tracer.take_phases(duration_ms=duration))
         sets = ["status = ?", "ended_at = ?", "duration_ms = ?", "error = ?", "final_preview = ?"]
-        params: list[Any] = [status, _now(), duration, error, preview(final_preview, 500)]
+        # error 列是 Trace 的可观测输出：与 topic/injection/tool_runs 一样在持久化边界
+        # 统一过脱敏。曾有的调用方直接传 str(exc)[:200]（先截断、未打码）：先截断了，
+        # 并进 error 列的已登记值会被切成前缀后漏出；在这里统一先打码。
+        safe_error = redact_text(error) if error is not None else None
+        params: list[Any] = [status, _now(), duration, safe_error, preview(final_preview, 500)]
         if final_topic is not None:
             sets.append("final_topic = ?")
-            params.append(final_topic)
+            params.append(self._safe_topic(final_topic))
         params.append(turn_id)
         self.conn.execute(f"UPDATE turn_traces SET {', '.join(sets)} WHERE turn_id = ?", params)
 

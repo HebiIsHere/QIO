@@ -217,13 +217,17 @@ class SwitchTopicTool(Tool):
                 ok=True,
                 content=(
                     f"已切换到话题「{node.name}」（{topic_id}）；"
-                    "已回到该话题上次讨论的位置，下一轮会带上那段历史。"
+                    "导航已执行，并定位到该话题上次讨论的位置；"
+                    "目标话题上下文是否已装配完成以本轮随后提供的程序结果为准。"
                 ),
                 facts=facts,
             )
         return ToolResult(
             ok=True,
-            content=f"已切换到话题「{node.name}」（{topic_id}）",
+            content=(
+                f"已切换到话题「{node.name}」（{topic_id}）；"
+                "导航已执行，目标话题上下文是否已装配完成以本轮随后提供的程序结果为准。"
+            ),
             facts=facts,
         )
 
@@ -297,13 +301,17 @@ class SwitchTopicTool(Tool):
                 ok=True,
                 content=(
                     f"已切换到话题「{node.name}」（{topic_id}）；"
-                    "已回到该话题上次讨论的位置，下一轮会带上那段历史。"
+                    "导航已执行，并定位到该话题上次讨论的位置；"
+                    "目标话题上下文是否已装配完成以本轮随后提供的程序结果为准。"
                 ),
                 facts=facts,
             )
         return ToolResult(
             ok=True,
-            content=f"已切换到话题「{node.name}」（{topic_id}）",
+            content=(
+                f"已切换到话题「{node.name}」（{topic_id}）；"
+                "导航已执行，目标话题上下文是否已装配完成以本轮随后提供的程序结果为准。"
+            ),
             facts=facts,
         )
 
@@ -624,7 +632,10 @@ class CreateTopicTool(Tool):
         note_tool_navigation(result.topic_id)
         return ToolResult(
             ok=True,
-            content=f"已创建并切换到话题「{name}」（{result.topic_id}）",
+            content=(
+                f"已创建并切换到话题「{name}」（{result.topic_id}）；"
+                "导航已执行，目标话题上下文是否已装配完成以本轮随后提供的程序结果为准。"
+            ),
             facts={
                 "topic_id": result.topic_id,
                 "fragment_id": None,
@@ -697,12 +708,16 @@ class CreateTopicTool(Tool):
                 ok=True,
                 content=(
                     f"已创建并切换到话题「{name}」（{topic_id}）；"
-                    "该命令此前已经执行过，这里重放既有结果，没有重复创建。"
+                    "该命令此前已经执行过，这里重放既有结果，没有重复创建；"
+                    "导航已执行，目标话题上下文以本轮实际装配结果为准。"
                 ),
                 facts=facts,
             )
         return ToolResult(
             ok=True,
-            content=f"已创建并切换到话题「{name}」（{topic_id}）",
+            content=(
+                f"已创建并切换到话题「{name}」（{topic_id}）；"
+                "导航已执行，目标话题上下文是否已装配完成以本轮随后提供的程序结果为准。"
+            ),
             facts=facts,
         )

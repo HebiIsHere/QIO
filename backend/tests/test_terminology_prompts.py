@@ -1,6 +1,6 @@
 """术语接入：标准中文名进入集中提示词（全部离线单元断言）。
 
-口径：docs/QIO-Terminology.md 的「QIO 模型可见术语」（版本 1.0）。
+口径：docs/QIO-Terminology.md 的「QIO 模型可见术语」（版本 1.1）。
 * 通用定义（对话模式 / 互动模式 / 消息区）进 PROMPTS["QIO_CORE"]；
 * 消息区把手只在互动模式规则里定义一次，普通模式不出现；
 * 话题、记忆、材料的语义在既有段落内合并，不另起一套规则；
@@ -235,3 +235,90 @@ def test_tool_descriptions_use_standard_terms():
     assert "references[].note" in note
     # 同名参数只有一个含义：工具参数说明与工具专属说明一致
     assert prompts.argument_description("reference_board_cards", "note") == note
+
+# ---------------------------------------------------------------------------
+# A4：每轮通用 / 互动模式的结构化边界（只检查稳定关键口径，不冻结全文）
+# ---------------------------------------------------------------------------
+
+
+def test_interactive_authorization_policy_separates_read_write_and_product_gap():
+    policy = _text("INTERACTIVE_POLICY")
+    for phrase in (
+        "纳入提交、重新纳入或已取得材料不等于修改授权",
+        "读取权限与修改授权分别判断",
+        "当前板面、提交快照、历史引用和已取得的材料各是不同事实",
+        "不能据当前纳入状态推断旧写入授权必然仍有效或已自动失效",
+        "旧授权字段匹配或对象版本一致不等于现在仍获准修改",
+        "不把尚未完整实现的撤权保障说成现有系统已经做到",
+    ):
+        assert phrase in policy, f"互动授权口径缺少：{phrase}"
+    assert "主动推测" not in policy, "不把未定的未来状态写成现行互动规则"
+    assert "私人卡片" not in policy
+    plain = prompts.system_rules("")
+    assert "纳入提交、重新纳入或已取得材料不等于修改授权" not in plain
+
+
+def test_interactive_policy_distinguishes_question_actions_and_legacy_tool():
+    policy = _text("INTERACTIVE_POLICY")
+    for phrase in (
+        "使用 ask_user 提出必要问题",
+        "界面弹窗收集并整组提交",
+        "收起弹窗或稍后回答只收起通知而不结束等待",
+        "明确不回答是拒答",
+        "正式提交整组答案",
+        "答案已保存不等于已经继续成功",
+        "旧工具仅为历史兼容保留，不是主要提问流程",
+        "不建立 ask_user 的待答组、门禁或答案续作",
+    ):
+        assert phrase in policy, f"互动提问口径缺少：{phrase}"
+    legacy = prompts.TOOL_DESCRIPTIONS["board_wait_for_input"]
+    assert "历史兼容" in legacy and "不是当前主要提问流程" in legacy
+    assert "ask_user" in legacy
+    ask = prompts.TOOL_DESCRIPTIONS["ask_user"]
+    assert ask == _text("ASK_USER_TOOL_DESCRIPTION")
+    assert "专门的界面提问弹窗" in ask
+    assert "不回答是拒答" in ask and "不是正式提交" in ask
+    assert "答案保存不等于续作成功" in ask
+    common = prompts.system_rules("")
+    assert "ask_user" in common, "统一提问政策必须在通用每轮政策里"
+    assert "不回答是拒答，两者都不是正式提交，不会继续执行" in common
+
+
+def test_topic_policy_covers_all_six_facts_without_claiming_early_completion():
+    policy = _text("TOPIC_POLICY")
+    for phrase in (
+        "提出切换话题申请",
+        "用户批准",
+        "导航已执行",
+        "目标话题上下文准备中",
+        "上下文准备失败",
+        "实际完成切换",
+        "申请或批准成功不等于导航已执行或全部切换完成",
+        "目标话题上下文仍在准备中",
+        "正式回答要等它准备完成才能给出",
+    ):
+        assert phrase in policy, f"切换话题阶段口径缺少：{phrase}"
+    assert "批准即已切换" not in policy
+    assert "上下文准备失败即未切换" not in policy
+
+
+def test_model_terms_document_block_is_unique_ordered_and_scoped():
+    """摘录起止标记唯一、成对、顺序正确，并与生产模式归属一致（不做全文哈希）。"""
+    import re
+    from pathlib import Path
+
+    from test_terminology_contract import parse_model_terms_document
+
+    doc = Path(__file__).resolve().parents[2] / "docs" / "QIO-Terminology.md"
+    raw = doc.read_text(encoding="utf-8")
+    parsed = parse_model_terms_document(raw)
+    assert parsed.version == "1.1"
+    assert set(parsed.sections) == {"每轮通用", "互动模式"}
+    assert "消息区把手" not in parsed.sections["每轮通用"]
+    assert "消息区把手" in parsed.sections["互动模式"]
+    assert "消息区" in parsed.sections["每轮通用"]
+    assert raw.count("<!-- qio-model-terms:start -->") == 1
+    assert raw.count("<!-- qio-model-terms:end -->") == 1
+    assert raw.count("<!-- model-terms-version: 1.1 -->") == 1
+    assert raw.count("<!-- model-terms-scope:") == 1
+    assert re.search(r"<!--\s*qio-model-terms:start\s*-->", raw) is not None

@@ -3757,10 +3757,14 @@ class AppContext:
                 )
         except Exception as exc:  # noqa: BLE001 - notify turn must not crash
             logger.warning("notify turn failed: %s", exc)
-            self.trace_store.finish(ctx.turn_id, "failed", error=str(exc)[:200])
+            # 错误出口必须是「先打码、再截断」：旧写法 str(exc)[:200] / [:180] 先把
+            # 消息末尾的已登记密钥切成前缀，之后 Trace / TURN_END(error) 都认不回来。
+            from agent.trace.redact import sanitize_error_text
+
+            self.trace_store.finish(ctx.turn_id, "failed", error=sanitize_error_text(str(exc)))
             ctx.result = {"ok": False, "reason": "notify_failed"}
             ctx.status = "failed"
-            ctx.error = f"{type(exc).__name__}: {str(exc)[:180]}"
+            ctx.error = f"{type(exc).__name__}: {sanitize_error_text(str(exc), limit=180)}"
         finally:
             self._notify_turn = False
             approval_origin.reset(origin_token)

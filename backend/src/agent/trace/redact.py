@@ -320,10 +320,13 @@ def preview(value: Any, limit: int = 400, *, secret_fields: set[str] | None = No
     if isinstance(value, str):
         text = value
     else:
+        # 序列化失败时也只能回退到**已打码**的 cleaned：普通 dict 的 str() 是单引号的
+        # Python repr（不是 JSON），拿原 value 去 str() 再走 redact_text 认不出字段结构。
+        cleaned = redact_any(value, secret_fields=secret_fields)
         try:
-            text = json.dumps(redact_any(value, secret_fields=secret_fields), ensure_ascii=False)
+            text = json.dumps(cleaned, ensure_ascii=False)
         except (TypeError, ValueError):
-            text = str(value)
+            text = str(cleaned)
     text = redact_text(text, secret_fields=secret_fields)
     return text if len(text) <= limit else text[:limit] + "…"
 
@@ -368,7 +371,9 @@ _previous_factory = None
 # %-格式指令（含宽度/精度/长度修饰与 %%）。只用来数「模板里的占位符有没有被动过」，
 # 不做格式化本身。
 _PERCENT_DIRECTIVE = re.compile(
-    r"%[-#0 +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa%]"
+    # 命名占位符 %(name)s 也是 % 模板的一部分：少了它，模板里的 %(api_key)s 被
+    # kv 规则吃掉后计数不变，会被误当成安全替换，导致字段名和已脱敏值一起消失。
+    r"%(?:\([^)]+\))?[-#0 +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa%]"
 )
 
 
@@ -376,11 +381,28 @@ def _percent_directive_count(text: str) -> int:
     return len(_PERCENT_DIRECTIVE.findall(text or ""))
 
 
+def _redact_log_mapping(value: dict) -> dict:
+    """打码一个 dict 形态的日志值：键名命中敏感字段的值整体替换，嵌套值递归。
+
+    **不改 key 名**：%(name)s 按原键查 mapping，改名会让格式化失败。敏感键名的
+    整个值一律替换（与 redact_value 同语义，不因类型不是字符串而放行原值）。
+    """
+    out: dict = {}
+    for key, item in value.items():
+        if isinstance(key, str) and is_secret_field(key):
+            out[key] = REDACTED
+        else:
+            out[key] = _redact_arg_leaf(item)
+    return out
+
+
 def _redact_arg_leaf(value: Any) -> Any:
-    """按**叶子**打码一个 % 参数，并尽量保持类型。
+    """按**叶子**打码一个 % 参数（含 dict/tuple 容器里的值），并尽量保持类型。
 
     * str → 打码后的字符串；
     * int / float / bool / None → 原样（uvicorn 的 status_code 之类要靠类型）；
+    * dict → 仍是 dict：敏感字段名的值整体替换，嵌套值递归；
+    * list / tuple → 保持原容器类型，逐项递归；
     * 其它对象（异常、自定义对象）→ 取其文本形态再打码。这里**确实换了类型**，
       但换成字符串后 %s 的输出与原来完全一致，而 %r/%d 这类用法本来就少见；
       不这样做就没法检查对象内部文本，也就挡不住 'call failed: %s' % exc 这条路。
@@ -389,6 +411,11 @@ def _redact_arg_leaf(value: Any) -> Any:
         return redact_text(value)
     if value is None or isinstance(value, (int, float, bool)):
         return value
+    if isinstance(value, dict):
+        return _redact_log_mapping(value)
+    if isinstance(value, (list, tuple)):
+        items = [_redact_arg_leaf(item) for item in value]
+        return tuple(items) if isinstance(value, tuple) else items
     try:
         return redact_text(str(value))
     except Exception:  # noqa: BLE001 - 连 str() 都失败的怪对象：原样留着，不打码也不崩
@@ -404,7 +431,7 @@ def _redact_log_args(args: Any) -> Any:
     （每个 HTTP 请求往 stderr 打一条 traceback，访问日志全丢）。
     """
     if isinstance(args, dict):
-        return {key: _redact_arg_leaf(value) for key, value in args.items()}
+        return _redact_log_mapping(args)
     if isinstance(args, tuple):
         return tuple(_redact_arg_leaf(value) for value in args)
     return _redact_arg_leaf(args)
@@ -430,13 +457,14 @@ def _redact_log_record(record: logging.LogRecord) -> logging.LogRecord:
     """把一条日志记录打码（只做本地替换，值不出进程）。
 
     **不动 record.args 的容器形状**：tuple 还是 tuple、dict 还是 dict、长度与简单类型的
-    元素原样保留，只对字符串叶子打码。第一版为了避开「在模板上误伤 %s」而改成
-    「先合成消息、再 args=None」，结果把 uvicorn 的访问日志打成了每个请求一条
-    TypeError（AccessFormatter 按位置解包 record.args）—— 那是一条真实产品缺陷。
+    元素原样保留；dict 与嵌套容器里的敏感字段名同样按字段规则打码。第一版为了避开
+    「在模板上误伤 %s」而改成「先合成消息、再 args=None」，结果把 uvicorn 的访问日志
+    打成了每个请求一条 TypeError（AccessFormatter 按位置解包 record.args）—— 那是
+    一条真实产品缺陷。
 
     现在的做法是两条互不冲突的规则：
 
-    1. args 按叶子打码（形状不变）→ 格式化时值已经干净；
+    1. args 按叶子打码（形状不变；容器内的字典按敏感字段名处理）→ 格式化时值已经干净；
     2. msg 模板只有在**%-指令数量不变**时才替换 —— 上一次的坑正是「模板里的
        `token=%s` 被 kv 规则吃掉 %s」，导致 'not all arguments converted'。
        数量变了就保留原模板：这时值仍然由第 1 条挡着，格式化出来的文本是干净的
@@ -467,6 +495,8 @@ def _redact_log_record(record: logging.LogRecord) -> logging.LogRecord:
     if record.stack_info:
         # stack_info=True 渲染的是另一段文本（formatStack），同样不经过 msg。
         record.stack_info = redact_text(str(record.stack_info))
+    # 已知边界：logger(..., extra={...}) 的字段由 Logger.makeRecord 在工厂返回之后
+    # 才写入 record.__dict__，因此不经过 LogRecordFactory；不在本函数的覆盖范围。
     return record
 
 
