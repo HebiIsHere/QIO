@@ -9,6 +9,8 @@
 ### P133 — 第四阶段 4A 收尾与 4A3 实际性能瓶颈排查（2026-12-21）
 - **Status：** completed
 
+**T6Pan 补测**　Linux 无头 Chromium 的 S1 单次平移、保持与复位通过。首次观察到位移为进入后 1,517.8 ms。与 Windows 历史数据分列，生产代码和路线决策不变。[补测记录](performance/phase4a3/closeout-corrections.md#t6pan)
+
 最后核对：2026-12-21（**0.3.8 Phase 4A3 轻量收尾 R1–R4 修正交付，零生产代码修改**：分支 `perf/qio-038-phase4a3`，从 A1 固定基线 `5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f` 创建；完整 A2 停止且不恢复，不合并 main。历史 S0 2轮/S1 3轮/S2 3轮/S3 2轮/S4 1组3轮是旧探针观察，原始保留但受资源门槛未实际自动暂停、旧主动 decode 干扰及 T3 计时定义限制，不能按初版口径直接采信。新增 [收尾更正与复算](performance/phase4a3/closeout-corrections.md)：①目标 target state 真实 tDone−t0 中位 S0–S3 **7.05/7.7/12.2/17.25 ms**，旧 T2→T3 的200–300ms是 rAF 发现延迟；请求完成→首次采样到画布挂载 S1/S2 **234.9/242.9 ms仅待归因**（新 r3 318.3ms），不得归 Vue/后端/可消除。②旧 T7/T8 主动 `decode()` 可能重复，保留观测值但加限制；新正式被动加载/可见、独立诊断按元素+来源单在途，不等于最终光栅/呈现。③资源监控已有单回调 + ResourceGuard 准入门槛/实际中止/有限恢复/INVALID隔离（12项模拟通过，含不把普通采样迟到单独当中止）；旧低6GiB轮实际未暂停、可信度受披露且原始未覆盖，未受压实测。④新 S1 真选择 T6Select−T0 **665.5 ms**（真实 CDP 输入，−T6Input 32.1ms，早于新被动 T7/T8 670.6/826.0ms约5.1/160.5ms）；这证明实际输入在图片完成前可生效，非软件理论最早或保证完整 click 在T8前结束；**T6Pan、S2新被动与理论最早 UNVERIFIED**。**B2 从 P2 降为 RESEARCH，撤回0.12–0.33s/10%–30%收益；B1历史连续操作P1候选保留、B3 RESEARCH、B4只记待归因；不实施任何B开发**。详见 [4A3报告](performance/phase4a3/REPORT.md)、[收尾更正](performance/phase4a3/closeout-corrections.md)、[4A收尾与路线](performance/phase4a3/phase4a-closeout.md)、[历史三项更正](performance/phase4a3/comparison-corrections.md)、[4B建议](performance/phase4a3/phase4b-recommendations.md) 与原始/复算数据 `performance/phase4a3/data/`。未修改生产源码、正式测试、依赖、锁、配置、数据库或工作流；未运行全量测试、CI、S5、对比实验或打包，未提前实施 B1/B2/B3。收尾驱动错误和 INVALID 轮均单独披露、不算正常性能样本。
 
 ### P132 — 互动板图片资源共享（Phase 4A1）（2026-12-19）

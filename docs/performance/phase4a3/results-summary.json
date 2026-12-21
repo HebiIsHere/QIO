@@ -1,5 +1,6 @@
 {
   "schema": "qio-phase4a3-results-summary-v1",
+  "separateLinuxS1PanWitness": "data/t6pan/pan.json",
   "note": "Medians/values are descriptive only (n=2 or 3 rounds). Formal measurements in Chrome 159 headless Chromium + isolated real A1 backend (NOT Tauri desktop). RSS is sum of working sets of owned processes (backend python + Chromium + driver node); not exclusive physical memory. UNVERIFIED items are omitted rather than filled.",
   "baseline": "5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f",
   "scenarios": {

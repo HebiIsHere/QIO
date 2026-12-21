@@ -1,5 +1,7 @@
 # QIO 0.3.8 第四阶段 4A 收尾与 4A3 实际性能瓶颈排查报告
 
+> **T6Pan 单独补测**　Linux S1 一次，进入后 1,517.8 ms 已观察到平移，比同轮 T8 早 705.8 ms。原 Windows 样本结论保留。见[补测记录](closeout-corrections.md#t6pan)。
+
 > **第四阶段 4A3 轻量收尾修正（当前有效口径入口）**：见 [closeout-corrections.md](closeout-corrections.md)。本轮仅更正 R1 的 T3/请求耗时记录、R2 的主动解码观察、R3 的执行器资源自动中止并补测 R4 的 S1 真实选择输入；受测生产仍为 `5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f`。旧 S0–S4 原始数据保留；旧 raw 的 T2/T3 数值是探针发现时刻，不可当请求耗时；旧 T7/T8 的主动解码有观测干扰，旧 T5/T8 不是 T6。**B2 由 P2 调整为 RESEARCH，不再沿用 0.12–0.33 s/10%–30% 收益预期；仅 B1 保持 P1 候选**。
 
 > 受测基线：`perf/qio-038-phase4a1 @ 5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f`。交付分支：`perf/qio-038-phase4a3`（从该固定提交创建，未合并 A2 或对比分支）。本轮零生产代码优化。

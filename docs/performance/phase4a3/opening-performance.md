@@ -1,5 +1,7 @@
 # 互动板打开路径实测（4A3 方向一）
 
+> **T6Pan 单独补测**　Linux S1 一次，进入后 1,517.8 ms 已观察到平移，比同轮 T8 早 705.8 ms。原 Windows 样本结论保留。见[补测记录](closeout-corrections.md#t6pan)。
+
 **范围**：A1 固定 5996e4a4 生产源码；正式数据 data/S0–S4 与 evidence 诊断。测量为 Chrome 159 headless Playwright +隔离真实 A1 后端，非 Tauri 桌面。**证据等级以原始 time marks/requests 为准。**
 
 > **收尾更正（先读）**：下文保留原观察结构；涉及 T2/T3、图片主动解码、T6 或 B2 收益的段以 [closeout-corrections.md](closeout-corrections.md) 为准。目标状态真实请求耗时是请求 `t0→tDone`（S0–S3 中位 7.05/7.7/12.2/17.25 ms），旧 T3 mark 只是之后 rAF 发现；新 R4 有一轮 S1 真实选择状态在665.5 ms生效（被动T7/T8 670.6/826.0 ms）、T6Pan UNVERIFIED。

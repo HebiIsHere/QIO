@@ -127,7 +127,7 @@ class ProbeBackend:
         self.data.mkdir(parents=True, exist_ok=True)
         env = filtered_env({"QIO_DATA_DIR": str(self.data), "PYTHONPATH": str(self.src), "QIO_PORT": str(self.port), "QIO_LOG": "WARNING", "NO_PROXY": "127.0.0.1,localhost", "PYTHONIOENCODING": "utf-8", "QIO_DEV_INSECURE": "1", "QIO_ALLOWED_ORIGINS": "http://127.0.0.1,http://localhost"})
         log = open(self.log_path, "ab"); self._logf = log
-        p = subprocess.Popen([self.python, "-m", "uvicorn", "agent.main:create_app", "--factory", "--host", "127.0.0.1", "--port", str(self.port), "--log-level", "warning"], cwd=str(self.src), env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+        p = subprocess.Popen([self.python, "-m", "uvicorn", "agent.main:create_app", "--factory", "--host", "127.0.0.1", "--port", str(self.port), "--log-level", "warning"], cwd=str(self.src), env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
         self.proc = p
         deadline = time.time() + 75
         while time.time() < deadline:

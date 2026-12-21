@@ -4,11 +4,11 @@
 Uses the existing guarded ResourceGuard admission / same real A1 dist and backend.
 A short adaptive Python poll waits for first visible full card rAF (T5), then only
 real Playwright browser mouse primitives attempt the operation. No synthetic events,
-no state/CSS writes, no internal APIs. One diagnostic decode check occurs only after
+no state/CSS writes, no internal APIs. For selection only, one diagnostic decode check occurs after
 the formal probe raw has been frozen.
 """
 from __future__ import annotations
-import argparse, hashlib, json, os, sys, time, traceback
+import argparse, hashlib, json, os, sys, time, traceback, tempfile
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -38,12 +38,30 @@ CHECK = """() => {
    selectedNow:[...document.querySelectorAll('article[data-im="card"].selected')].map(e=>e.getAttribute('data-card-id'))};
 }"""
 
+def at_offset(origin, view, dx):
+    return bool(view.get('transformParsed') and view.get('viewportPositive') and not view.get('inert')
+                and view['boardId']==origin['boardId'] and view['topicId']==origin['topicId']
+                and abs(view['scale']-origin['scale'])<.001
+                and abs(view['tx']-origin['tx']-dx)<=1 and abs(view['ty']-origin['ty'])<=1)
+
+
+def drag(send, point, dx):
+    x,y=point['x'],point['y']
+    send('mouseMoved',x,y,{'button':'none'})
+    send('mousePressed',x,y,{'button':'left','buttons':1,'clickCount':1})
+    try:
+        for k in range(1,9):
+            send('mouseMoved',x+dx*k/8,y,{'button':'left','buttons':1})
+    finally:
+        send('mouseReleased',x+dx,y,{'button':'left','buttons':0,'clickCount':1})
+
+
 def lean_round(i, args, guard):
     mode = {2:'earliest-pan',3:'earliest-select'}[i]
     rd = Path(args.result_dir); out = rd/'S1'/('r%d'%i)
     doc = {"schema":"qio-phase4a3-closeout-r4-lean/v1","scenario":"S1","round":i,"purpose":mode,"version":"A1","baseline":C.A1_SHA,
            "startedAt":h.now_iso(),"valid":False,"sampleClassification":None,"invalidReasons":[],"errors":[],"started":False,
-           "driver":"scripts/closeout_r4_t6_lean.py","fixture":"unchanged deterministic S1 generator; manifest matched 20/20"}
+           "driver":"scripts/closeout_r4_t6_lean.py","fixture":"phase4a3_fixtures.py, see uploads-progress.json"}
     tstart=time.time(); env=mon=br=ctx=page=raw=None; errs=[]
     pre, admitted = R.admit_for_launch(guard)
     if not admitted:
@@ -52,8 +70,8 @@ def lean_round(i, args, guard):
         guard.finish(); return b
     out.mkdir(parents=True,exist_ok=True); h.write_json(out/'round.json',doc); h.write_json(out/'resource-guard.json',guard.report())
     try:
-        env=C.ScenarioEnv('S1',args.dist,args.src,Path(args.run_dir),rd,sys.executable)
-        env.prepare(reset=True); doc['seed']=env.seed_doc
+        env=C.ScenarioEnv('S1',args.dist,args.src,Path(args.run_dir),rd,os.environ.get('QIO_A3_BACKEND_PYTHON',sys.executable))
+        doc['started']=True; env.prepare(reset=True); doc['seed']=env.seed_doc
         guard.register_process(env.be.proc.pid,'isolated-backend'); guard.register_owned_descendants('playwright-or-chrome')
         with sync_playwright() as pw:
             br,ctx,raw,errs=C.new_page(pw,env,out); guard.register_owned_descendants('browser-or-playwright-driver')
@@ -88,28 +106,28 @@ def lean_round(i, args, guard):
                 cdp.send('Input.dispatchMouseEvent',msg)
                 return page.evaluate('() => performance.now()')
             if mode=='earliest-pan':
-                # Wait for actual target board & positive viewport/surface then locate a
-                # card/toolbar/control-free blank viewport point in page-side read-only DOM.
-                wait_loop=r"""async () => { const end=performance.now()+4500; while(performance.now()<end){ const O=window.__R4_OBS; const v=O.readView(); if(v.exists && v.boardId===__BOARD__ && v.boardId!==undefined && v.viewportPositive && v.surfacePositive) return {now:performance.now(),view:v}; await new Promise(r=>requestAnimationFrame(r)); } return {timeout:true,now:performance.now()}; }""".replace('__BOARD__',json.dumps(env.board))
-                doc['waitForGeometry']=page.evaluate(wait_loop)
-                find=page.evaluate('(opts) => { const O=window.__R4_OBS; const r=('+base.FIND_BLANK_JS+')(opts); return r; }', {'mode':mode,'boardId':env.board})
-                try: find.pop('view',None)
-                except Exception: pass
+                # The zero-size world layer carries the transform. The viewport receives input.
+                scope={'boardId':env.board,'topicId':env.topic}
+                deadline=time.monotonic()+4.5
+                while True:
+                    find=page.evaluate(base.FIND_BLANK_JS,scope)
+                    if find['ok'] or time.monotonic()>=deadline: break
+                    page.wait_for_timeout(20)
                 doc['eligiblePointLookup']=find
-                assert find.get('ok'), 'no verified blank point for real pan'
-                point=find['point']; x,y=point['x'],point['y']
-                armedAt=page.evaluate("() => { const O=window.__R4_OBS; O.captureInput=true;O.activeMode='pan';O.expectedBoard="+json.dumps(env.board)+";O.panArmedAt=performance.now();O.inputEvents=[];O.firstPan=null; return O.panArmedAt; }")
-                cdp_send('mouseMoved',x,y,{'button':'none'})
-                cdp_send('mousePressed',x,y,{'button':'left','clickCount':1})
-                try:
-                    for k in range(1,9):
-                        cdp_send('mouseMoved',x+5*k,y,{'button':'left','buttons':1})
-                    cdp_send('mouseReleased',x+40,y,{'button':'left','clickCount':1})
-                finally:
-                    # Always release if any dispatch above failed after press.
-                    try: cdp_send('mouseReleased',x+40,y,{'button':'left','clickCount':1})
-                    except Exception: pass
-                doc['realInput']={'type':'CDP Input.dispatchMouseEvent mouseMoved/mousePressed/mouseMoved×8/mouseReleased','from':[x,y],'to':[x+40,y],'actualBrowserAPIs':['context.new_cdp_session(raw)','Input.dispatchMouseEvent'],'armedAt':armedAt,'find':find,'wasTrustedBrowserInput':True}
+                assert find['ok'], 'no verified blank point for real pan'
+                origin=find['view']
+                assert abs(origin['tx'])<.01 and abs(origin['ty'])<.01 and abs(origin['scale']-1)<.001
+                armedAt=page.evaluate("""origin => {
+                    const O=window.__R4_OBS;
+                    O.panOrigin=origin; O.captureInput=true; O.activeMode='pan';
+                    O.inputEvents=[]; O.firstPan=O.dragDown=O.dragMove=null;
+                    return O.panArmedAt=performance.now();
+                }""",origin)
+                point=find['point']
+                doc['realInput']={'type':'CDP Input.dispatchMouseEvent','from':[point['x'],point['y']],
+                                  'dx':base.DRAG_DX,'steps':8,'armedAt':armedAt}
+                drag(cdp_send,point,base.DRAG_DX)
+                page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))")
             else:
                 # In-page, rAF-driven short wait for one concrete ordinary text card's
                 # actual hit-testable rect. Then command arrives at native Playwright
@@ -159,24 +177,30 @@ def lean_round(i, args, guard):
                 doc['metricsMs']={k:doc.get(k) for k in ('T6PanMinusT0','T6PanMinusT6Input','T8MinusT6Pan','T7MinusT6Pan') if doc.get(k) is not None}
                 guard.check_during_round(); page.wait_for_timeout(400); persist=page.evaluate(CHECK)
                 doc['afterInitPersistence']=persist
-                doc['notOverwrittenAfterInit']=bool(fp and abs(persist['view'].get('tx',0)-fp['tx'])<=1 and abs(persist['view'].get('ty',0)-fp['ty'])<=1 and abs(persist['view'].get('scale',1)-1)<.01)
-                # Return via real pointer drags from verified blank points. The main real witness remains firstPan.
-                restores=[]
-                if fp:
-                    for z in range(3):
-                        guard.check_during_round(); sv=page.evaluate('() => window.__R4_OBS.readView()'); dx=-sv.get('tx',0); dy=-sv.get('ty',0)
-                        if abs(dx)<=.5 and abs(dy)<=.5: break
-                        from phase4a3_actions import find_blank_point
-                        bp=find_blank_point(page,.5,.93)
-                        if not bp: break
-                        xr,yr=bp['x'],bp['y']; page.mouse.move(xr,yr); page.mouse.down()
-                        try:
-                            for k in range(1,5): page.mouse.move(xr+dx*k/4,yr+dy*k/4)
-                            page.wait_for_timeout(15)
-                        finally: page.mouse.up()
-                        page.wait_for_timeout(100); restores.append({'dx':round(dx,2),'dy':round(dy,2),'after':page.evaluate('() => window.__R4_OBS.readView()')})
-                doc['restorationByRealPointer']=restores; doc['restoredView']=page.evaluate('() => window.__R4_OBS.readView()')
-                doc['valid']=bool(fp and inp and doc['notOverwrittenAfterInit'] and 'T8' in marks and 'T7' in marks)
+                end=obs['view']
+                doc['notOverwrittenAfterInit']=bool(at_offset(origin,end,base.DRAG_DX)
+                    and at_offset(end,persist['view'],0) and at_offset(origin,persist['view'],base.DRAG_DX))
+                evidence=page.evaluate("""() => {
+                    const O=window.__R4_OBS;
+                    O.activeMode='restore'; O.inputEvents=[];
+                    return O.viewChanges;
+                }""")
+                doc['viewChanges']=evidence
+                if at_offset(origin,persist['view'],base.DRAG_DX):
+                    back=page.evaluate(base.FIND_BLANK_JS,scope)
+                    doc['restoreLookup']=back
+                    if back['ok']:
+                        drag(cdp_send,back['point'],-base.DRAG_DX)
+                        page.wait_for_timeout(100)
+                returned=page.evaluate(CHECK)
+                doc['restoreInputs']=returned['inputs']
+                doc['restoredView']=returned['view']
+                doc['restored']=bool(at_offset(origin,returned['view'],0)
+                    and any(e['type']=='pointerdown' and e['isTrusted'] for e in returned['inputs']))
+                doc['valid']=bool(fp and inp and t0<=armedAt<=inp['t']<=fp['firstMoveAt']<=fp['t']
+                    and inp['x']==point['x'] and inp['y']==point['y'] and inp['buttons']==1
+                    and doc['notOverwrittenAfterInit'] and doc['restored'] and phase=='settled'
+                    and all(k in marks for k in ('T7','T8','T9')) and not errs)
             else:
                 hits=[c for c in obs.get('selectionChanges',[]) if c.get('t',0)>=armedAt and base.TEXT_CARD in c.get('after',[])]
                 selT=hits[0]['t'] if hits else None; doc['T6Select']=selT; doc['selectionChangeAfterRealClick']=hits[:2]
@@ -191,9 +215,16 @@ def lean_round(i, args, guard):
             doc['formalProbe']={'measurementMode':snap.get('measurementMode'),'diagnosticDecodeBeforeFreeze':snap.get('diagnosticDecode',{}).get('enabled'),'diagnosticDecodeCalls':snap.get('diagnosticDecode',{}).get('calls'),'T7ActiveDecode':marks.get('T7',{}).get('detail',{}).get('activeDecode'),'T8ActiveDecode':marks.get('T8',{}).get('detail',{}).get('activeDecode'),'T7criteria':marks.get('T7',{}).get('detail',{}).get('criteria'),'T8criteria':marks.get('T8',{}).get('detail',{}).get('criteria')}
             # Freeze formal raw before diagnostic, then perform real-browser active-decode diagnostic on same page / same 8 target images.
             doc['rawSnapshotPath']=str(out/'opening.json')
-            ds,dc=base.run_diagnostic_probe(page,env,out,snap,export); h.write_json(out/'diagnostic-decode.json',ds); doc['diagnosticDecodeAfterFormal']=dc
-            doc['openingSummarySha256Formal']=doc['rawSnapshotSha256']
-            doc['diagnosticFormalExportSha256Matched']=dc['formalSnapshotSha256']==hashlib.sha256(export.encode('utf-8')).hexdigest()
+            if mode=='earliest-pan':
+                doc['diagnosticDecodeAfterFormal']={'skipped':True}
+                targets=marks.get('T8',{}).get('detail',{})
+                doc['valid'] = bool(doc['valid'] and snap['diagnosticDecode']['calls']==0
+                    and targets.get('activeDecode') is False and targets.get('readyCount')==8
+                    and targets.get('stableFrames',0)>=3 and targets.get('targetImageCount')==8)
+            else:
+                ds,dc=base.run_diagnostic_probe(page,env,out,snap,export); h.write_json(out/'diagnostic-decode.json',ds); doc['diagnosticDecodeAfterFormal']=dc
+                doc['openingSummarySha256Formal']=doc['rawSnapshotSha256']
+                doc['diagnosticFormalExportSha256Matched']=dc['formalSnapshotSha256']==hashlib.sha256(export.encode('utf-8')).hexdigest()
             doc['pageErrors']=errs[:20]
             guard.check_during_round()
             doc['formalEvidenceComplete']=True
@@ -238,6 +269,9 @@ def lean_round(i, args, guard):
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('--round',type=int,choices=[2,3],required=True)
     ap.add_argument('--dist',default=C.DIST_DEFAULT); ap.add_argument('--src',default=C.SRC_DEFAULT); ap.add_argument('--run-dir',default=str(base.RUN_DEFAULT)); ap.add_argument('--result-dir',default=str(base.RESULT_DEFAULT))
-    a=ap.parse_args(); g=rg.ResourceGuard(lease_path=str(Path.home()/'AppData/Local/Temp/qio-a3-closeout-r4-lean.lease'))
+    a=ap.parse_args()
+    C.CHROME=os.environ.get('QIO_A3_CHROME',C.CHROME)
+    tmp=Path.home()/'AppData/Local/Temp' if os.name=='nt' else Path(tempfile.gettempdir())
+    g=rg.ResourceGuard(lease_path=str(tmp/'qio-a3-closeout-r4-lean.lease'))
     doc=lean_round(a.round,a,g); return 0 if doc.get('valid') else 2
 if __name__=='__main__': sys.exit(main())

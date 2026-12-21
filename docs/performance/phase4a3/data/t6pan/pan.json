@@ -1,0 +1,1103 @@
+{
+  "baseline": "5996e4a4c6e5c5c5e58ca2aa56c0d7c32329fb9f",
+  "scenario": "S1",
+  "startedAt": "2026-12-21T12:12:10.884+08:00",
+  "endedAt": "2026-12-21T12:12:28.643+08:00",
+  "formalMeasurementsValid": true,
+  "sampleClassification": "VALID_RESOURCE_GUARD_OK",
+  "phase": "settled",
+  "driver": "scripts/closeout_r4_t6_lean.py",
+  "T0": 2847.1,
+  "T6Input": 4262.8,
+  "T6Pan": 4364.9,
+  "metricsMs": {
+    "T6PanMinusT0": 1517.8,
+    "T6PanMinusT6Input": 102.1,
+    "T8MinusT6Pan": 705.8,
+    "T7MinusT6Pan": -221.3
+  },
+  "relativeMs": {
+    "T0": 0.0,
+    "T1": 241.8,
+    "T2": 550.3,
+    "T3": 563.5,
+    "T4": 1293.2,
+    "T5": 1296.0,
+    "T7": 1296.5,
+    "T8": 2223.6,
+    "T9": 2615.5
+  },
+  "realInput": {
+    "type": "CDP Input.dispatchMouseEvent",
+    "from": [
+      1436,
+      548
+    ],
+    "dx": 40.0,
+    "steps": 8,
+    "armedAt": 4177.20000000007
+  },
+  "eligiblePointLookup": {
+    "ok": true,
+    "point": {
+      "x": 1436,
+      "y": 548,
+      "fx": 0.88,
+      "fy": 0.5
+    },
+    "vp": {
+      "x": 28,
+      "y": 98,
+      "width": 1600,
+      "height": 900,
+      "top": 98,
+      "right": 1628,
+      "bottom": 998,
+      "left": 28
+    },
+    "hit": {
+      "tag": "div",
+      "id": "qio-scroll-4",
+      "cls": "board-viewport qio-scroll-host",
+      "dataIm": null,
+      "role": null,
+      "card": null
+    },
+    "path": [
+      {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport qio-scroll-host",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      }
+    ],
+    "checkedAt": 4149.600000000093,
+    "view": {
+      "exists": true,
+      "t": 4148.4,
+      "viewportPositive": true,
+      "surfacePositive": false,
+      "vp": {
+        "left": 28,
+        "top": 98,
+        "width": 1600,
+        "height": 900
+      },
+      "surface": {
+        "left": 28,
+        "top": 98,
+        "width": 0,
+        "height": 0
+      },
+      "boardId": "tb_b8541c60c0de93f0",
+      "topicId": "topic_581b72549cee",
+      "inert": false,
+      "tx": 0,
+      "ty": 0,
+      "scale": 1,
+      "transform": "matrix(1, 0, 0, 1, 0, 0)",
+      "transformParsed": true,
+      "styleTransform": "translate(0px, 0px) scale(1)",
+      "switchPhase": null
+    },
+    "checks": {
+      "positiveViewport": true,
+      "positiveSurface": false,
+      "parsedTransform": true,
+      "targetBoard": true,
+      "insideViewport": true,
+      "noCardOrToolbarOrControl": true,
+      "noToolbarAncestorByName": true
+    }
+  },
+  "afterInput": {
+    "view": {
+      "exists": true,
+      "t": 5208.2,
+      "viewportPositive": true,
+      "surfacePositive": false,
+      "vp": {
+        "left": 28,
+        "top": 98,
+        "width": 1600,
+        "height": 900
+      },
+      "surface": {
+        "left": 68,
+        "top": 98,
+        "width": 0,
+        "height": 0
+      },
+      "boardId": "tb_b8541c60c0de93f0",
+      "topicId": "topic_581b72549cee",
+      "inert": false,
+      "tx": 40,
+      "ty": 0,
+      "scale": 1,
+      "transform": "matrix(1, 0, 0, 1, 40, 0)",
+      "transformParsed": true,
+      "styleTransform": "translate(40px, 0px) scale(1)",
+      "switchPhase": null
+    },
+    "wantPan": true,
+    "firstPan": {
+      "t": 4364.9,
+      "tx": 5,
+      "ty": 0,
+      "scale": 1,
+      "transform": "matrix(1, 0, 0, 1, 5, 0)",
+      "boardId": "tb_b8541c60c0de93f0",
+      "topicId": "topic_581b72549cee",
+      "firstMoveAt": 4337.4
+    },
+    "inputs": [
+      {
+        "t": 4201.7,
+        "type": "pointermove",
+        "isTrusted": true,
+        "x": 1436,
+        "y": 548,
+        "target": {
+          "tag": "div",
+          "id": "qio-scroll-4",
+          "cls": "board-viewport qio-scroll-host",
+          "dataIm": null,
+          "role": null,
+          "card": null
+        },
+        "armedAt": 4177.20000000007,
+        "buttons": 0
+      },
+      {
+        "t": 4262.8,
+        "type": "pointerdown",
+        "isTrusted": true,
+        "x": 1436,
+        "y": 548,
+        "target": {
+          "tag": "div",
+          "id": "qio-scroll-4",
+          "cls": "board-viewport qio-scroll-host",
+          "dataIm": null,
+          "role": null,
+          "card": null
+        },
+        "armedAt": 4177.20000000007,
+        "buttons": 1
+      },
+      {
+        "t": 4337.4,
+        "type": "pointermove",
+        "isTrusted": true,
+        "x": 1441,
+        "y": 548,
+        "target": {
+          "tag": "div",
+          "id": "qio-scroll-4",
+          "cls": "board-viewport panning",
+          "dataIm": null,
+          "role": null,
+          "card": null
+        },
+        "armedAt": 4177.20000000007,
+        "buttons": 1
+      },
+      {
+        "t": 4477.1,
+        "type": "pointermove",
+        "isTrusted": true,
+        "x": 1446,
+        "y": 548,
+        "target": {
+          "tag": "div",
+          "id": "qio-scroll-4",
+          "cls": "board-viewport panning",
+          "dataIm": null,
+          "role": null,
+          "card": null
+        },
+        "armedAt": 4177.20000000007,
+        "buttons": 1
+      },
+      {
+        "t": 4681.4,
+        "type": "pointermove",
+        "isTrusted": true,
+        "x": 1451,
+        "y": 548,
+        "target": {
+          "tag": "div",
+          "id": "qio-scroll-4",
+          "cls": "board-viewport panning",
+          "dataIm": null,
+          "role": null,
+          "card": null
+        },
+        "armedAt": 4177.20000000007,
+        "buttons": 1
+      },
+      {
+        "t": 4777.7,
+        "type": "pointermove",
+        "isTrusted": true,
+        "x": 1456,
+        "y": 548,
+        "target": {
+          "tag": "div",
+          "id": "qio-scroll-4",
+          "cls": "board-viewport panning",
+          "dataIm": null,
+          "role": null,
+          "card": null
+        },
+        "armedAt": 4177.20000000007,
+        "buttons": 1
+      },
+      {
+        "t": 4981.8,
+        "type": "pointermove",
+        "isTrusted": true,
+        "x": 1461,
+        "y": 548,
+        "target": {
+          "tag": "div",
+          "id": "qio-scroll-4",
+          "cls": "board-viewport panning",
+          "dataIm": null,
+          "role": null,
+          "card": null
+        },
+        "armedAt": 4177.20000000007,
+        "buttons": 1
+      },
+      {
+        "t": 5054.7,
+        "type": "pointermove",
+        "isTrusted": true,
+        "x": 1466,
+        "y": 548,
+        "target": {
+          "tag": "div",
+          "id": "qio-scroll-4",
+          "cls": "board-viewport panning",
+          "dataIm": null,
+          "role": null,
+          "card": null
+        },
+        "armedAt": 4177.20000000007,
+        "buttons": 1
+      },
+      {
+        "t": 5089.3,
+        "type": "pointermove",
+        "isTrusted": true,
+        "x": 1471,
+        "y": 548,
+        "target": {
+          "tag": "div",
+          "id": "qio-scroll-4",
+          "cls": "board-viewport panning",
+          "dataIm": null,
+          "role": null,
+          "card": null
+        },
+        "armedAt": 4177.20000000007,
+        "buttons": 1
+      },
+      {
+        "t": 5137.2,
+        "type": "pointermove",
+        "isTrusted": true,
+        "x": 1476,
+        "y": 548,
+        "target": {
+          "tag": "div",
+          "id": "qio-scroll-4",
+          "cls": "board-viewport panning",
+          "dataIm": null,
+          "role": null,
+          "card": null
+        },
+        "armedAt": 4177.20000000007,
+        "buttons": 1
+      },
+      {
+        "t": 5155.5,
+        "type": "pointerup",
+        "isTrusted": true,
+        "x": 1476,
+        "y": 548,
+        "target": {
+          "tag": "div",
+          "id": "qio-scroll-4",
+          "cls": "board-viewport panning",
+          "dataIm": null,
+          "role": null,
+          "card": null
+        },
+        "armedAt": 4177.20000000007,
+        "buttons": 0
+      },
+      {
+        "t": 5160.6,
+        "type": "click",
+        "isTrusted": true,
+        "x": 1476,
+        "y": 548,
+        "target": {
+          "tag": "div",
+          "id": "qio-scroll-4",
+          "cls": "board-viewport",
+          "dataIm": null,
+          "role": null,
+          "card": null
+        },
+        "armedAt": 4177.20000000007,
+        "buttons": 0
+      }
+    ],
+    "selected": [],
+    "selectionChanges": [],
+    "selectedNow": []
+  },
+  "viewChanges": [
+    {
+      "t": 4201.5,
+      "tag": "mutation",
+      "tx": 0,
+      "ty": 0,
+      "scale": 1,
+      "boardId": "tb_b8541c60c0de93f0",
+      "transform": "matrix(1, 0, 0, 1, 0, 0)"
+    },
+    {
+      "t": 4364.9,
+      "tag": "mutation",
+      "tx": 5,
+      "ty": 0,
+      "scale": 1,
+      "boardId": "tb_b8541c60c0de93f0",
+      "transform": "matrix(1, 0, 0, 1, 5, 0)"
+    },
+    {
+      "t": 4533,
+      "tag": "mutation",
+      "tx": 10,
+      "ty": 0,
+      "scale": 1,
+      "boardId": "tb_b8541c60c0de93f0",
+      "transform": "matrix(1, 0, 0, 1, 10, 0)"
+    },
+    {
+      "t": 4709.2,
+      "tag": "mutation",
+      "tx": 15,
+      "ty": 0,
+      "scale": 1,
+      "boardId": "tb_b8541c60c0de93f0",
+      "transform": "matrix(1, 0, 0, 1, 15, 0)"
+    },
+    {
+      "t": 4807.7,
+      "tag": "mutation",
+      "tx": 20,
+      "ty": 0,
+      "scale": 1,
+      "boardId": "tb_b8541c60c0de93f0",
+      "transform": "matrix(1, 0, 0, 1, 20, 0)"
+    },
+    {
+      "t": 4995.7,
+      "tag": "mutation",
+      "tx": 25,
+      "ty": 0,
+      "scale": 1,
+      "boardId": "tb_b8541c60c0de93f0",
+      "transform": "matrix(1, 0, 0, 1, 25, 0)"
+    },
+    {
+      "t": 5069.6,
+      "tag": "mutation",
+      "tx": 30,
+      "ty": 0,
+      "scale": 1,
+      "boardId": "tb_b8541c60c0de93f0",
+      "transform": "matrix(1, 0, 0, 1, 30, 0)"
+    },
+    {
+      "t": 5104.3,
+      "tag": "mutation",
+      "tx": 35,
+      "ty": 0,
+      "scale": 1,
+      "boardId": "tb_b8541c60c0de93f0",
+      "transform": "matrix(1, 0, 0, 1, 35, 0)"
+    },
+    {
+      "t": 5147.5,
+      "tag": "mutation",
+      "tx": 40,
+      "ty": 0,
+      "scale": 1,
+      "boardId": "tb_b8541c60c0de93f0",
+      "transform": "matrix(1, 0, 0, 1, 40, 0)"
+    }
+  ],
+  "notOverwrittenAfterInit": true,
+  "restoreLookup": {
+    "ok": true,
+    "point": {
+      "x": 1436,
+      "y": 548,
+      "fx": 0.88,
+      "fy": 0.5
+    },
+    "vp": {
+      "x": 28,
+      "y": 98,
+      "width": 1600,
+      "height": 900,
+      "top": 98,
+      "right": 1628,
+      "bottom": 998,
+      "left": 28
+    },
+    "hit": {
+      "tag": "div",
+      "id": "qio-scroll-4",
+      "cls": "board-viewport",
+      "dataIm": null,
+      "role": null,
+      "card": null
+    },
+    "path": [
+      {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      }
+    ],
+    "checkedAt": 6044.5,
+    "view": {
+      "exists": true,
+      "t": 6042.7,
+      "viewportPositive": true,
+      "surfacePositive": false,
+      "vp": {
+        "left": 28,
+        "top": 98,
+        "width": 1600,
+        "height": 900
+      },
+      "surface": {
+        "left": 68,
+        "top": 98,
+        "width": 0,
+        "height": 0
+      },
+      "boardId": "tb_b8541c60c0de93f0",
+      "topicId": "topic_581b72549cee",
+      "inert": false,
+      "tx": 40,
+      "ty": 0,
+      "scale": 1,
+      "transform": "matrix(1, 0, 0, 1, 40, 0)",
+      "transformParsed": true,
+      "styleTransform": "translate(40px, 0px) scale(1)",
+      "switchPhase": null
+    },
+    "checks": {
+      "positiveViewport": true,
+      "positiveSurface": false,
+      "parsedTransform": true,
+      "targetBoard": true,
+      "insideViewport": true,
+      "noCardOrToolbarOrControl": true,
+      "noToolbarAncestorByName": true
+    }
+  },
+  "restoreInputs": [
+    {
+      "t": 6050.6,
+      "type": "pointermove",
+      "isTrusted": true,
+      "x": 1436,
+      "y": 548,
+      "target": {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      },
+      "armedAt": 4177.20000000007
+    },
+    {
+      "t": 6055.2,
+      "type": "pointerdown",
+      "isTrusted": true,
+      "x": 1436,
+      "y": 548,
+      "target": {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      },
+      "armedAt": 4177.20000000007
+    },
+    {
+      "t": 6084.5,
+      "type": "pointermove",
+      "isTrusted": true,
+      "x": 1431,
+      "y": 548,
+      "target": {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport panning",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      },
+      "armedAt": 4177.20000000007
+    },
+    {
+      "t": 6146.5,
+      "type": "pointermove",
+      "isTrusted": true,
+      "x": 1426,
+      "y": 548,
+      "target": {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport panning",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      },
+      "armedAt": 4177.20000000007
+    },
+    {
+      "t": 6187.3,
+      "type": "pointermove",
+      "isTrusted": true,
+      "x": 1421,
+      "y": 548,
+      "target": {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport panning",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      },
+      "armedAt": 4177.20000000007
+    },
+    {
+      "t": 6250.6,
+      "type": "pointermove",
+      "isTrusted": true,
+      "x": 1416,
+      "y": 548,
+      "target": {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport panning",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      },
+      "armedAt": 4177.20000000007
+    },
+    {
+      "t": 6286.8,
+      "type": "pointermove",
+      "isTrusted": true,
+      "x": 1411,
+      "y": 548,
+      "target": {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport panning",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      },
+      "armedAt": 4177.20000000007
+    },
+    {
+      "t": 6328.5,
+      "type": "pointermove",
+      "isTrusted": true,
+      "x": 1406,
+      "y": 548,
+      "target": {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport panning",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      },
+      "armedAt": 4177.20000000007
+    },
+    {
+      "t": 6387.4,
+      "type": "pointermove",
+      "isTrusted": true,
+      "x": 1401,
+      "y": 548,
+      "target": {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport panning",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      },
+      "armedAt": 4177.20000000007
+    },
+    {
+      "t": 6442.4,
+      "type": "pointermove",
+      "isTrusted": true,
+      "x": 1396,
+      "y": 548,
+      "target": {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport panning",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      },
+      "armedAt": 4177.20000000007
+    },
+    {
+      "t": 6492.8,
+      "type": "pointerup",
+      "isTrusted": true,
+      "x": 1396,
+      "y": 548,
+      "target": {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport panning",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      },
+      "armedAt": 4177.20000000007
+    },
+    {
+      "t": 6495.3,
+      "type": "click",
+      "isTrusted": true,
+      "x": 1396,
+      "y": 548,
+      "target": {
+        "tag": "div",
+        "id": "qio-scroll-4",
+        "cls": "board-viewport",
+        "dataIm": null,
+        "role": null,
+        "card": null
+      },
+      "armedAt": 4177.20000000007
+    }
+  ],
+  "restoredView": {
+    "exists": true,
+    "t": 6609.9,
+    "viewportPositive": true,
+    "surfacePositive": false,
+    "vp": {
+      "left": 28,
+      "top": 98,
+      "width": 1600,
+      "height": 900
+    },
+    "surface": {
+      "left": 28,
+      "top": 98,
+      "width": 0,
+      "height": 0
+    },
+    "boardId": "tb_b8541c60c0de93f0",
+    "topicId": "topic_581b72549cee",
+    "inert": false,
+    "tx": 0,
+    "ty": 0,
+    "scale": 1,
+    "transform": "matrix(1, 0, 0, 1, 0, 0)",
+    "transformParsed": true,
+    "styleTransform": "translate(0px, 0px) scale(1)",
+    "switchPhase": null
+  },
+  "restored": true,
+  "pageErrors": [],
+  "errors": [],
+  "monitorSummary": {
+    "sample_count": 16,
+    "duration_s": 6.776,
+    "interval_s": 0.4,
+    "status": "r4_lean_complete",
+    "exceedances": [],
+    "hard_exceedance_count": 0,
+    "heuristic_exceedance_count": 0
+  },
+  "ownedShutdown": {
+    "schema": "qio-phase4a3-owned-shutdown/v1",
+    "results": [
+      {
+        "label": "existing-resource-monitor-thread",
+        "closer": "ok"
+      }
+    ],
+    "remainingOwned": [],
+    "ownedOnly": true
+  },
+  "postInitView": {
+    "exists": true,
+    "t": 6021.9,
+    "viewportPositive": true,
+    "surfacePositive": false,
+    "vp": {
+      "left": 28,
+      "top": 98,
+      "width": 1600,
+      "height": 900
+    },
+    "surface": {
+      "left": 68,
+      "top": 98,
+      "width": 0,
+      "height": 0
+    },
+    "boardId": "tb_b8541c60c0de93f0",
+    "topicId": "topic_581b72549cee",
+    "inert": false,
+    "tx": 40,
+    "ty": 0,
+    "scale": 1,
+    "transform": "matrix(1, 0, 0, 1, 40, 0)",
+    "transformParsed": true,
+    "styleTransform": "translate(40px, 0px) scale(1)",
+    "switchPhase": null
+  },
+  "environment": {
+    "os": "Linux x86_64",
+    "headlessChromium": "158.0.8127.0",
+    "cpuAffinity": [
+      0,
+      1
+    ],
+    "logicalCpus": 9,
+    "viewport": {
+      "width": 1656,
+      "height": 1026,
+      "dpr": 1,
+      "boardViewport": [
+        1600,
+        900
+      ]
+    },
+    "backend": "isolated A1, fake local provider, in-memory synthetic credential"
+  },
+  "openingFileSha256": "9adee75a0b5711860cd8a112b352742701819d5c7c66f035f1846f6bcb742743",
+  "seed": {
+    "boardId": "tb_b8541c60c0de93f0",
+    "topicId": "topic_581b72549cee",
+    "stateReadback": {
+      "seq": 1,
+      "total": 25,
+      "text": 10,
+      "file": 15,
+      "groups": 0,
+      "links": 0
+    },
+    "expectedVisibleImageAttachments": [
+      "att_cede944687e5",
+      "att_a261cc3576f7",
+      "att_19774bc62b81",
+      "att_d94aa6dfb0df",
+      "att_6fdc023bf249",
+      "att_260cbef0e6a0",
+      "att_4a351ec57976",
+      "att_cc5057096315"
+    ],
+    "layoutCounts": {
+      "images": 10,
+      "text": 10,
+      "docs": 5,
+      "total": 25
+    }
+  },
+  "images": {
+    "img01": {
+      "attachmentId": "att_cede944687e5",
+      "name": "photo-01.jpg",
+      "bytes": 2785319,
+      "sha256": "d0f3b0d22356ce5651c9303a791e568ceaa0ceb2451856ed481faf888d6e55cd",
+      "width": 3200,
+      "height": 2400,
+      "state": "ready"
+    },
+    "img02": {
+      "attachmentId": "att_a261cc3576f7",
+      "name": "photo-02.jpg",
+      "bytes": 2787324,
+      "sha256": "8c8ceb40e32bcac794220ceea0d9170e8a270651c4b001084d45d9540e3fa5c7",
+      "width": 3200,
+      "height": 2400,
+      "state": "ready"
+    },
+    "img03": {
+      "attachmentId": "att_19774bc62b81",
+      "name": "photo-03.jpg",
+      "bytes": 2785650,
+      "sha256": "41c363e2fdf610af25a138d8694b37984079a0fa7997e156aaeacd1d3dbdc77e",
+      "width": 3200,
+      "height": 2400,
+      "state": "ready"
+    },
+    "img04": {
+      "attachmentId": "att_d94aa6dfb0df",
+      "name": "photo-04.jpg",
+      "bytes": 2784545,
+      "sha256": "e90279961b5316cff4602ea0dc0ca4a20a2398e009d103ce4089e4a2f09e2f34",
+      "width": 3200,
+      "height": 2400,
+      "state": "ready"
+    },
+    "img05": {
+      "attachmentId": "att_6fdc023bf249",
+      "name": "photo-05.jpg",
+      "bytes": 2771577,
+      "sha256": "cce7216df0d062744fd8ef867a1c2e3ad2c6e4e3cd7786095066ca42ad13314b",
+      "width": 3200,
+      "height": 2400,
+      "state": "ready"
+    },
+    "img06": {
+      "attachmentId": "att_260cbef0e6a0",
+      "name": "photo-06.jpg",
+      "bytes": 2772865,
+      "sha256": "c1bc5a7deb5387bac9e39951b404e5d80d7c3cbaed072d9cf73b8167f7202f75",
+      "width": 3200,
+      "height": 2400,
+      "state": "ready"
+    },
+    "img07": {
+      "attachmentId": "att_4a351ec57976",
+      "name": "photo-07.jpg",
+      "bytes": 2773582,
+      "sha256": "884c290f64b8679a8cfb0d5decf6aa9530f360d294e67e4fcd90459ecbdb02f2",
+      "width": 3200,
+      "height": 2400,
+      "state": "ready"
+    },
+    "img08": {
+      "attachmentId": "att_cc5057096315",
+      "name": "photo-08.jpg",
+      "bytes": 2782588,
+      "sha256": "1e4e712cdd019bf428ada14a0bd59bc221e2fdb75b76e6c21da3e5a65b7bec29",
+      "width": 3200,
+      "height": 2400,
+      "state": "ready"
+    },
+    "img09": {
+      "attachmentId": "att_f06354f59597",
+      "name": "photo-09.jpg",
+      "bytes": 2787399,
+      "sha256": "4f2b54a3208e72fd45bcc24f1a220e113db8ce28b125cd25ebdd832330ce94ab",
+      "width": 3200,
+      "height": 2400,
+      "state": "ready"
+    },
+    "img10": {
+      "attachmentId": "att_7e57ffb1ce3c",
+      "name": "photo-10.jpg",
+      "bytes": 2789120,
+      "sha256": "369f9ed92c7926e42d946f09f0858fdd9aa103e62ebcd6d2252c6f70b7ca113c",
+      "width": 3200,
+      "height": 2400,
+      "state": "ready"
+    }
+  },
+  "resource": {
+    "thresholds": {
+      "interval_s": 0.4,
+      "max_owned_rss_bytes": 3221225472,
+      "max_owned_rss_share_of_physical": 0.25,
+      "min_available_bytes": 6442450944,
+      "startup_reserve_bytes": 3221225472,
+      "system_cpu_abort_percent": 80.0,
+      "cpu_sustained_samples": 5,
+      "memory_sustained_samples": 3,
+      "task_cpu_budget_whole_machine_percent": 25.0,
+      "task_cpu_sustained_samples": 5,
+      "contention_lag_ratio": 1.5,
+      "contention_sustained_samples": 6,
+      "preflight_healthy_samples": 3,
+      "preflight_max_samples": 12,
+      "recovery_healthy_samples": 3,
+      "max_recovery_wait_s": 30.0
+    },
+    "preflightAvailableBytes": [
+      9664102400.0,
+      9664102400.0,
+      9665114112.0
+    ],
+    "maxima": {
+      "availableMinimumBytes": 9112223744.0,
+      "systemCpuPeakPercent": 22.8,
+      "ownedRssPeakBytes": 993984512.0,
+      "lateByPeakMs": 2.398,
+      "sampleCount": 16,
+      "ownedCpuPeakSingleCorePercent": 190.049,
+      "ownedCpuPeakWholeMachinePercent": 21.117
+    },
+    "observerRssPeakBytes": 39686144,
+    "columns": [
+      "seq",
+      "availableBytes",
+      "systemCpuPercent",
+      "ownedRssBytes",
+      "ownedCpuPercentWholeMachine"
+    ],
+    "samples": [
+      [
+        1,
+        9365475328,
+        0.0,
+        677224448,
+        null
+      ],
+      [
+        2,
+        9334685696,
+        20.6,
+        731209728,
+        19.752
+      ],
+      [
+        3,
+        9321709568,
+        19.0,
+        755748864,
+        19.44
+      ],
+      [
+        4,
+        9278935040,
+        18.6,
+        816652288,
+        16.116
+      ],
+      [
+        5,
+        9179516928,
+        21.3,
+        853471232,
+        20.835
+      ],
+      [
+        6,
+        9157402624,
+        22.8,
+        855621632,
+        19.716
+      ],
+      [
+        7,
+        9166385152,
+        22.8,
+        847056896,
+        21.117
+      ],
+      [
+        8,
+        9173495808,
+        19.4,
+        876097536,
+        19.159
+      ],
+      [
+        9,
+        9151688704,
+        17.8,
+        910835712,
+        15.565
+      ],
+      [
+        10,
+        9137688576,
+        19.5,
+        938946560,
+        17.763
+      ],
+      [
+        11,
+        9129234432,
+        20.6,
+        963858432,
+        16.864
+      ],
+      [
+        12,
+        9123336192,
+        18.5,
+        986603520,
+        16.482
+      ],
+      [
+        13,
+        9112731648,
+        18.2,
+        993984512,
+        14.445
+      ],
+      [
+        14,
+        9112223744,
+        7.8,
+        971776000,
+        7.499
+      ],
+      [
+        15,
+        9118711808,
+        4.9,
+        972251136,
+        1.667
+      ],
+      [
+        16,
+        9117691904,
+        12.8,
+        975872000,
+        12.776
+      ]
+    ]
+  },
+  "beforeBrowser": [
+    "Synthetic credential store unavailable, no page",
+    "System Chromium executable missing, no page",
+    "Preflight blocked at 9654935552 bytes available, no launch"
+  ],
+  "recoveryAvailableBytes": [
+    9664094208,
+    9664094208,
+    9664094208
+  ]
+}

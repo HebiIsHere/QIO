@@ -71,6 +71,16 @@ R4_OBSERVER_JS = r"""(() => {
       if (!O.captureInput) return;
       if (O.inputEvents.length >= O.eventLimit) return;
       const row = {t: now(), type: type, isTrusted: ev.isTrusted === true, x: typeof ev.clientX === 'number' ? ev.clientX : null, y: typeof ev.clientY === 'number' ? ev.clientY : null, target: describe(ev.target), armedAt: O.panArmedAt};
+      if (O.activeMode === 'pan') {
+        row.buttons=ev.buttons;
+        if (row.isTrusted && type==='pointerdown' && ev.button===0) {
+          O.dragDown=row;
+          O.dragMove=null;
+        }
+        if (row.isTrusted && type==='pointermove' && ev.buttons===1 && O.dragDown &&
+            row.x>O.dragDown.x && !O.dragMove) O.dragMove=row;
+        if (type==='pointercancel' || type==='pointerup') O.dragDown=null;
+      }
       O.inputEvents.push(row);
     }, {capture: true, passive: true});
   }
@@ -93,8 +103,13 @@ R4_OBSERVER_JS = r"""(() => {
   function considerView(tag) {
     const v=O.readView(); if (!v.exists) return;
     if (O.identityView === null && v.transformParsed && Math.abs(v.tx)<0.01 && Math.abs(v.ty)<0.01 && Math.abs(v.scale-1)<0.001) O.identityView={t:v.t,boardId:v.boardId,transform:v.transform};
-    if (O.activeMode === 'pan' && v.transformParsed && v.boardId === O.expectedBoard && O.panArmedAt !== null && v.t >= O.panArmedAt && (Math.abs(v.tx)>0.2 || Math.abs(v.ty)>0.2) && Math.abs(v.scale-1)<0.001) {
-      if (!O.firstPan) O.firstPan={t:v.t, tx:v.tx, ty:v.ty, scale:v.scale, transform:v.transform, boardId:v.boardId};
+    const start=O.panOrigin;
+    if (O.activeMode==='pan' && !O.firstPan && start && O.dragMove &&
+        O.dragMove.t>=O.panArmedAt && v.t>=O.dragMove.t && v.transformParsed &&
+        v.boardId===start.boardId && v.topicId===start.topicId && !v.inert &&
+        v.tx>start.tx+0.2 && Math.abs(v.ty-start.ty)<=1 && Math.abs(v.scale-start.scale)<0.001) {
+      O.firstPan={t:v.t, tx:v.tx, ty:v.ty, scale:v.scale, transform:v.transform,
+                  boardId:v.boardId, topicId:v.topicId, firstMoveAt:O.dragMove.t};
     }
     const last=O.lastView; if (!last || JSON.stringify([last.tx,last.ty,last.scale,last.boardId,last.transform]) !== JSON.stringify([v.tx,v.ty,v.scale,v.boardId,v.transform])) {
       if (O.viewChanges.length < 200) O.viewChanges.push({t:v.t, tag:tag, tx:v.tx, ty:v.ty, scale:v.scale, boardId:v.boardId, transform:v.transform.slice(0,120)});
@@ -126,15 +141,15 @@ ARM_NOOP_JS = r"""(opts) => { const O=window.__R4_OBS; O.activeMode=opts.mode; O
 
 FIND_BLANK_JS = r"""(opts) => {
   const O=window.__R4_OBS; const v=O.readView();
-  if (!v.exists || !v.viewportPositive || !v.surfacePositive) return {ok:false, reason:'no-positive-target-surface'};
-  if (v.boardId !== opts.boardId) return {ok:false, reason:'scope-not-target', boardId:v.boardId};
+  if (!v.exists || !v.viewportPositive || v.inert || !v.transformParsed || !(v.scale>0)) return {ok:false, reason:'viewport-or-transform-unavailable'};
+  if (v.boardId !== opts.boardId || (opts.topicId && v.topicId !== opts.topicId)) return {ok:false, reason:'scope-not-target', boardId:v.boardId};
   const stage=document.querySelector('[data-im="interactive-stage"]');
-  const vp=stage && (stage.querySelector('.board-viewport') || document.querySelector('.board-viewport'));
+  const vp=stage && stage.querySelector('.board-viewport');
   if(!vp) return {ok:false, reason:'no-viewport'};
   const r=vp.getBoundingClientRect();
   const badSel='article[data-im="card"],button,input,textarea,select,a,[role="button"],[role="toolbar"],[role="menu"],[role="dialog"],[contenteditable="true"],[contenteditable=""],canvas[data-im="board-lite-canvas"],[data-im*="toolbar"],[data-im*="tool-bar"]';
   const toolPattern=/toolbar|tool-?bar|board-?tools|floating-?tools|工具栏/i;
-  const xs=[0.5,0.55,0.45,0.6,0.4,0.65,0.35,0.52,0.48,0.58,0.42,0.7,0.3,0.75,0.25];
+  const xs=[0.88,0.93,0.85,0.5,0.55,0.45,0.6,0.4,0.65,0.35,0.52,0.48,0.58,0.42,0.7,0.3,0.75,0.25];
   const ys=[0.5,0.48,0.52,0.46,0.54,0.45,0.55,0.6,0.4,0.62,0.38,0.7,0.3];
   const rejects={};
   for (const fy of ys) for (const fx of xs) {
@@ -144,12 +159,12 @@ FIND_BLANK_JS = r"""(opts) => {
     if (!hit) continue;
     const blocked=hit.closest(badSel);
     let why=blocked ? 'interactive-or-tool-or-card' : null;
-    if (!why && !hit.closest('.board-viewport')) why='outside-viewport';
-    if (!why) { const candidates=[hit,...(hit.parentElement ? [...hit.parentElement.closestAll ? [] : []] : [])]; let a=hit; let tool=false; while(a && a!==vp.parentElement){ const s=[a.id||'',typeof a.className==='string'?a.className:'',a.getAttribute&&a.getAttribute('data-im')||'',a.getAttribute&&a.getAttribute('aria-label')||''].join(' '); if(toolPattern.test(s)) {tool=true;break;} a=a.parentElement; } if(tool) why='toolbar-ancestor'; }
+    if (!why && hit.closest('.board-viewport')!==vp) why='outside-viewport';
+    if (!why) { let a=hit; let tool=false; while(a && a!==vp.parentElement){ const s=[a.id||'',typeof a.className==='string'?a.className:'',a.getAttribute&&a.getAttribute('data-im')||'',a.getAttribute&&a.getAttribute('aria-label')||''].join(' '); if(toolPattern.test(s)) {tool=true;break;} a=a.parentElement; } if(tool) why='toolbar-ancestor'; }
     if (why) { rejects[why]=(rejects[why]||0)+1; continue; }
     const path=O.pathOf(hit, vp);
     return {ok:true, point:{x,y,fx,fy}, vp:r.toJSON(), hit:O.describe(hit), path:path, checkedAt:performance.now(), view:v,
-      checks:{positiveViewport:true, positiveSurface:true, targetBoard:v.boardId===opts.boardId, insideViewport:!!hit.closest('.board-viewport'), noCardOrToolbarOrControl:!blocked, noToolbarAncestorByName:true}};
+      checks:{positiveViewport:true, positiveSurface:v.surfacePositive, parsedTransform:v.transformParsed, targetBoard:v.boardId===opts.boardId, insideViewport:!!hit.closest('.board-viewport'), noCardOrToolbarOrControl:!blocked, noToolbarAncestorByName:true}};
   }
   return {ok:false, reason:'no-verified-blank-point', rejects:rejects, view:v};
 }"""
@@ -323,7 +338,7 @@ def run_s1_round(plan_i, args, result_dir, guard):
                     # Poll pacing is not counted as theoretical earliest software operability; this records a real-input witness.
                     armed = None
                     try:
-                        armed = page.evaluate("(opts) => { const O=window.__R4_OBS; const r=(" + FIND_BLANK_JS + ")(opts); if(!r.ok) return r; O.activeMode=opts.mode; O.expectedBoard=opts.boardId; O.captureInput=true; O.inputEvents=[]; O.panArmedAt=performance.now(); O.firstPan=null; O.currentAttempt={seq:O.attempts.length+1, mode:opts.mode, armedAt:O.panArmedAt, find:r}; return Object.assign({armedAt:O.panArmedAt, seq:O.currentAttempt.seq},r); }", {"mode": "pan", "boardId": env.board})
+                        armed = page.evaluate("(opts) => { const O=window.__R4_OBS; const r=(" + FIND_BLANK_JS + ")(opts); if(!r.ok) return r; O.panOrigin=r.view; O.dragDown=O.dragMove=null; O.activeMode=opts.mode; O.expectedBoard=opts.boardId; O.captureInput=true; O.inputEvents=[]; O.panArmedAt=performance.now(); O.firstPan=null; O.currentAttempt={seq:O.attempts.length+1, mode:opts.mode, armedAt:O.panArmedAt, find:r}; return Object.assign({armedAt:O.panArmedAt, seq:O.currentAttempt.seq},r); }", {"mode": "pan", "boardId": env.board})
                     except rg.ResourceLimitAbort: raise
                     except Exception as ex:
                         armed = {"ok": False, "reason": "evaluate-exception", "error": str(ex)[:150]}
@@ -410,6 +425,11 @@ def run_s1_round(plan_i, args, result_dir, guard):
                 persist = page.evaluate("() => window.__R4_OBS.readView()")
                 inp = next((e for e in (attempts[0]["after"].get("inputEvents", []) if attempts else []) if e.get("type") == "pointerdown"), None)
                 successful_attempt = attempts[observed.get("panSuccessAttemptIndex", 0)-1] if observed.get("panSuccessAttemptIndex") else None
+                end_view = successful_attempt["after"]["view"] if successful_attempt else {}
+                retained = bool(fp and end_view and persist.get("boardId")==env.board and
+                                abs(end_view["tx"]-successful_attempt["find"]["view"]["tx"]-DRAG_DX)<=1 and
+                                abs(persist["tx"]-end_view["tx"])<=1 and abs(persist["ty"]-end_view["ty"])<=1 and
+                                abs(persist["scale"]-end_view["scale"])<.001)
                 if fp is not None and inp is not None:
                     round_doc["T6Input"] = inp["t"]
                     round_doc["T6Pan"] = fp["t"]
@@ -419,7 +439,7 @@ def run_s1_round(plan_i, args, result_dir, guard):
                         "T8MinusT6Pan": round(t8 - fp["t"], 3) if t8 is not None else None, "T7MinusT6Pan": round(t7 - fp["t"], 3) if t7 is not None else None}
                 round_doc["panObservation"] = {"attemptsCount": len(attempts), "attempts": attempts, "firstPan": fp, "firstConfirmedInputAt": inp["t"] if inp else None,
                     "selectedSuccessAt": None, "afterSettle": obs, "afterT9Extra400ms": persist,
-                    "notOverwrittenAfterInit": bool(fp is not None and abs(persist.get("tx",0)-fp.get("tx",0))<=1.0 and abs(persist.get("ty",0)-fp.get("ty",0))<=1.0 and abs(persist.get("scale",0)-1.0)<0.01),
+                    "notOverwrittenAfterInit": retained,
                     "initialView": snap.get("state", {}).get("lastObserved"), "dragPx": [DRAG_DX, 0],
                     "firstAttemptWasSuccessful": bool(observed.get("panSuccessAttemptIndex") == 1),
                     "limitation": "First real input witness gives a latest confirmed time, not the theoretical minimum software-reactable instant; failed earlier attempts are recorded if present."}
@@ -447,7 +467,7 @@ def run_s1_round(plan_i, args, result_dir, guard):
                         restores.append({"from": [x,y], "dx": round(dx,2), "dy": round(dy,2), "after": page.evaluate("() => window.__R4_OBS.readView()")})
                 round_doc["restorationByRealPointer"] = restores
                 round_doc["restoredView"] = page.evaluate("() => window.__R4_OBS.readView()")
-                round_doc["valid"] = bool(fp is not None and inp is not None and round_doc["panObservation"]["notOverwrittenAfterInit"] and t8 is not None and t7 is not None and abs(persist.get("tx",0)-fp.get("tx",0)) <= 1.0)
+                round_doc["valid"] = bool(fp is not None and inp is not None and round_doc["panObservation"]["notOverwrittenAfterInit"] and t8 is not None and t7 is not None)
             elif mode == "earliest-select":
                 obs = page.evaluate(AFTER_ATTEMPT_JS, {})
                 t8 = snap["marks"] and next((m["t"] for m in snap["marks"] if m["source"] == "auto" and m["name"] == "T8"), None)
