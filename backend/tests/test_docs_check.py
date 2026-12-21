@@ -631,3 +631,230 @@ def test_the_repository_docs_are_consistent():
     """整份检查必须通过。"""
     check = _module()
     assert check.main() == 0
+
+# ---- B3 收尾：归档反向核对、同文档锚点与统一 Status 结构 ----
+
+
+def _reverse_archive_text():
+    return '\n'.join(
+        [
+            '<a id="ev-p116-release"></a>',
+            '### P116 — 发布',
+            '- **Status：** completed',
+            '<a id="ev-p116-delta"></a>',
+            '### P116 — 增量',
+            'Status: partial',
+            '<a id="h2-p36-materials"></a>',
+            '## P36 — 材料解析',
+            '验收结论，无机器 Status。',
+            '<a id="ev-p36"></a>',
+            '### P36 — 自由尺寸',
+            'Status: completed',
+            '<a id="h2-p38-image-delivery"></a>',
+            '## P38 — 图片交付',
+            '验收结论，无机器 Status。',
+            '<a id="h2-p68-third-party-compliance"></a>',
+            '## P68 — 第三方合规',
+            '验收结论，无机器 Status。',
+            '<a id="ev-p97"></a>',
+            '### P97 — 设置页视觉修复',
+            '- **Status：** completed',
+            '',
+        ]
+    )
+
+
+def _reverse_index():
+    return '\n'.join(
+        [
+            '# 历史索引（合成测试夹具）',
+            '## 三、有 M/P 编号的里程碑与历史事件',
+            '| 原编号 / 事件标识 | 标题 | 原Status | 定位 | 说明 |',
+            '| --- | --- | --- | --- | --- |',
+            _event_row('P116', 'ev-p116-release', 'P116 — 发布', 'completed'),
+            _event_row('P116', 'ev-p116-delta', 'P116 — 增量', 'partial'),
+            _event_row('P36', 'h2-p36-materials', 'P36 — 材料解析', None),
+            _event_row('P36', 'ev-p36', 'P36 — 自由尺寸', 'completed'),
+            _event_row('P38', 'h2-p38-image-delivery', 'P38 — 图片交付', None),
+            _event_row('P68', 'h2-p68-third-party-compliance', 'P68 — 第三方合规', None),
+            _event_row('P97', 'ev-p97', 'P97 — 设置页视觉修复', 'completed'),
+            '## 四、九组重复编号：各业务事件分别保留',
+            _dup_row('P116', ('ev-p116-release', 'P116 — 发布', 'completed'),
+                     ('ev-p116-delta', 'P116 — 增量', 'partial')),
+            '',
+        ]
+    )
+
+
+def _reverse_errors(check, tmp_path, index, archive):
+    events, errors = _parse_fixture(check, tmp_path, index, archive)
+    _archive_records(check, events, errors)
+    return events, errors
+
+
+def test_reverse_history_index_preserves_duplicates_levels_no_status_and_alternates(tmp_path):
+    check = _module()
+    events, errors = _reverse_errors(check, tmp_path, _reverse_index(), _reverse_archive_text())
+    assert errors == [], errors
+    assert [events[eid]['original_id'] for eid in ('ev-p116-release', 'ev-p116-delta')] == ['P116', 'P116']
+    assert [events[eid]['original_id'] for eid in ('h2-p36-materials', 'ev-p36')] == ['P36', 'P36']
+    assert events['h2-p36-materials']['status'] is None and events['h2-p38-image-delivery']['status'] is None
+    index = '\n'.join(
+        [
+            '# 历史索引（合成测试夹具）',
+            '## 三、有 M/P 编号的里程碑与历史事件',
+            _event_row('P112', 'ev-p112-pm-records', 'P112 — 记录组', 'completed'),
+            _event_row('P112', 'ev-p112-settings-review', 'P112 — 设置复核', 'partial'),
+            '## 四、九组重复编号：各业务事件分别保留',
+            _dup_row('P112', ('ev-p112-pm-records', 'P112 — 记录组', 'completed'),
+                     ('ev-p112-settings-review', 'P112 — 设置复核', 'partial')),
+            '',
+        ]
+    )
+    archive = '\n'.join(
+        [
+            '<a id="ev-p112-pm-records"></a>',
+            '### P112 — 记录组',
+            '<a id="ev-p112-settings-review"></a>',
+            '### P112 — 设置复核',
+            '- **Status：** partial',
+            '<a id="ev-p112-pm-records-status"></a>',
+            '- **Status：** completed',
+            '',
+        ]
+    )
+    events, errors = _reverse_errors(check, tmp_path / 'interleaved', index, archive)
+    assert errors == [], errors
+
+
+def test_reverse_history_index_detects_deleted_archive_row_or_renumbered_original(tmp_path):
+    check = _module()
+    lines = _reverse_index().splitlines()
+    for number, event_id in [
+        ('P36', 'h2-p36-materials'),
+        ('P38', 'h2-p38-image-delivery'),
+        ('P68', 'h2-p68-third-party-compliance'),
+    ]:
+        index = '\n'.join(line for line in lines if not line.startswith(f'| {number} / `{event_id}` |'))
+        events, errors = _reverse_errors(check, tmp_path / number, index, _reverse_archive_text())
+        assert event_id not in events
+        assert any('a.md' in e and event_id in e and '没有保留' in e for e in errors), (number, errors)
+    index = _reverse_index().replace('| P97 / `ev-p97` |', '| P99999 / `ev-p97` |')
+    events, errors = _reverse_errors(check, tmp_path / 'renumber', index, _reverse_archive_text())
+    assert events['ev-p97']['original_id'] == 'P99999'
+    assert any('a.md' in e and 'P97' in e and 'P99999' in e and '原编号' in e for e in errors), errors
+
+
+def test_same_document_fragments_use_heading_and_explicit_anchors(tmp_path):
+    check = _module()
+    doc = tmp_path / 'guide.md'
+    doc.write_text(
+        '# 本文标题\n\n<a id="explicit-here"></a>\n\n## 正确 章节\n\n'
+        '[标题](#正确-章节) · [显式](#explicit-here) · [外链](https://example.invalid/a#b)\n'
+        '`[内联示例](#不存在-内联)` · [目标](target.md#标题)\n'
+        '```md\n[围栏示例](#不存在-围栏)\n```\n'
+        '[不存在标题](#不存在章节) · [不存在显式](#explicit-missing)\n',
+        encoding='utf-8',
+    )
+    target = tmp_path / 'target.md'
+    target.write_text('# 标题\n', encoding='utf-8')
+    errors: list[str] = []
+    check.check_maintained_links(errors, docs=[doc, target])
+    assert len(errors) == 2, errors
+    assert any('guide.md:12' in e and '不存在章节' in e for e in errors), errors
+    assert any('guide.md:12' in e and 'explicit-missing' in e for e in errors), errors
+    assert not any('内联' in e or '围栏' in e or '外链' in e for e in errors), errors
+
+
+def test_setup_same_document_heading_link_passes_and_bad_section_fails(tmp_path):
+    check = _module()
+    setup = REPO / 'docs' / 'SETUP.md'
+    good = setup.read_text(encoding='utf-8')
+    assert '[模型调用与验证边界](#模型调用与验证边界)' in good
+    errors: list[str] = []
+    check.check_maintained_links(errors, docs=[setup])
+    assert errors == [], errors
+    bad = tmp_path / 'SETUP.md'
+    bad.write_text(good.replace('#模型调用与验证边界)', '#不存在的模型章节)'), encoding='utf-8')
+    errors = []
+    check.check_maintained_links(errors, docs=[bad])
+    assert errors and all('不存在的模型章节' in e and 'SETUP.md:' in e for e in errors), errors
+
+
+def test_current_status_fenced_examples_ignored_but_plain_and_list_values_checked(tmp_path):
+    check = _module()
+    doc = tmp_path / 'features.md'
+    text = '\n'.join([
+        '- **Status：** completed（真实）',
+        'Status: active',
+        '```md',
+        '- **Status：** shipped（围栏示例）',
+        'Status: completed',
+        '- Status: bogus',
+        '```',
+        '~~~',
+        'Status: shipped',
+        '~~~',
+        'Status: shipped（围栏外非法普通行）',
+        '- Status: bogus（围栏外非法列表项）',
+        '',
+    ])
+    errors = _current_status_errors(check, doc, text)
+    assert len(errors) == 2 and 'features.md:11' in errors[0] and 'shipped' in errors[0], errors
+    assert 'features.md:12' in errors[1] and 'bogus' in errors[1], errors
+
+
+def test_current_status_refs_ignore_fenced_examples_and_keep_real_conflicts(tmp_path):
+    check = _module()
+    features = tmp_path / 'features.md'
+    limits = tmp_path / 'limitations.md'
+    features.write_text(
+        'Status: completed — 事件 ev-p116-release\n- Status: partial — 事件 ev-p116-delta\n'
+        '```\n- **Status：** partial — 事件 ev-p116-release\n- **Status：** shipped — 事件 ev-p116-release\n```\n',
+        encoding='utf-8',
+    )
+    limits.write_text('自然语言提及 ev-p116-release 已完成，不是 Status 字段。\n', encoding='utf-8')
+    old_cur, old_other = check.CURRENT_STATUS_DOCS, check.OTHER_DOCS
+    check.CURRENT_STATUS_DOCS, check.OTHER_DOCS = [features, limits], []
+    try:
+        errors: list[str] = []
+        check.check_current_state_refs(errors)
+        check.check_current_status_values(errors)
+        assert errors == [], errors
+        limits.write_text('Status: partial — 事件 ev-p116-release\n', encoding='utf-8')
+        check.check_current_state_refs(errors)
+        assert len(errors) == 1 and 'ev-p116-release' in errors[0] and 'completed' in errors[0] and 'partial' in errors[0], errors
+    finally:
+        check.CURRENT_STATUS_DOCS, check.OTHER_DOCS = old_cur, old_other
+
+
+def test_archive_orphan_plain_and_list_status_detected_but_fenced_status_ignored(tmp_path):
+    check = _module()
+    valid_plain = _archive_text().replace('- **Status：** completed（定向验证）', 'Status: completed')
+    events, errors = _parse_fixture(check, tmp_path / 'plain-ok', _archive_index(), valid_plain)
+    _archive_records(check, events, errors)
+    assert errors == [], errors
+    for mode, orphan, expect_orphan in [
+        ('plain', 'Status: completed（无归属普通行）', True),
+        ('list', '- Status: completed（无归属列表项）', True),
+        ('fenced-outside', '```md\nStatus: completed（示例）\n- **Status：** shipped（示例）\n```', False),
+    ]:
+        archive = '\n'.join([orphan, '', _archive_text()])
+        events, errors = _parse_fixture(check, tmp_path / mode, _archive_index(), archive)
+        _archive_records(check, events, errors)
+        if expect_orphan:
+            assert any('a.md:1' in e and '找不到明确归属' in e for e in errors), (mode, errors)
+            assert not any('冲突' in e for e in errors), (mode, errors)
+        else:
+            assert errors == [], (mode, errors)
+    archive = _archive_text().replace(
+        '- **Status：** completed（定向验证）',
+        'Status: completed\n```md\n- **Status：** shipped（示例）\n```',
+    )
+    events, errors = _parse_fixture(check, tmp_path / 'fenced-in-block', _archive_index(), archive)
+    _archive_records(check, events, errors)
+    assert errors == [], errors
+    archive = _archive_text().replace('partial（历史边界）', 'shipped（真实非法）', 1)
+    events, errors = _parse_fixture(check, tmp_path / 'invalid-plain', _archive_index(), archive)
+    _archive_records(check, events, errors)
+    assert any('shipped' in e for e in errors), errors

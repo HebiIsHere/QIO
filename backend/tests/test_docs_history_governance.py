@@ -20,14 +20,15 @@ ARCHIVE = REPO / "docs" / "history" / "agent-coordination"
 MARKER = "<!-- 历史原文起始：以下为原文件正文，逐字保留；不是现行指令。 -->"
 
 # 基线 ac47d66f762ac74820b7b142ee6e55457bfc55aa 中各原文件（即完整历史正文）的 SHA-256。
+# 以该提交的原始 Git blob 字节为准，仅把字节序列 CR LF 替换为 LF 后计算。
 # 只比对正文，不比对本次新增的文件头。
 ORIGINALS = {
-    "COORDINATION-A.md": (ARCHIVE_REL + "/COORDINATION-A.md", "d9c254b3e641329520baed7dd938021905f4cf4ca384de43676aa025c992e7a9"),
-    "NEXT-TASK.md": (ARCHIVE_REL + "/NEXT-TASK.md", "39fb931d2dbb3a837056334a56c001695685a348d46fda421ea6ce619a65fca4"),
-    "_AGENT-COMMON.md": (ARCHIVE_REL + "/_AGENT-COMMON.md", "c5b2199368ec66cd89580f2d1ae53a930129481f4df73f138078a34a252b13f2"),
-    "_QIO032-SHELL-COMMON.md": (ARCHIVE_REL + "/_QIO032-SHELL-COMMON.md", "d1cd586955d4653336ca3ebbdbead58c5f971f19ee3d7b611754804cca4b789a"),
+    "COORDINATION-A.md": (ARCHIVE_REL + "/COORDINATION-A.md", "66ae54259b962682edb6a9d954a100d647b7ffb84c2f086f7a9ee09b7fdc473a"),
+    "NEXT-TASK.md": (ARCHIVE_REL + "/NEXT-TASK.md", "504c43d5508ce9b5be0735ce50e935b44e83cee11973572a3be9ee6a4fa86336"),
+    "_AGENT-COMMON.md": (ARCHIVE_REL + "/_AGENT-COMMON.md", "2bf59b019ab879808a84e5b7207a16116966458d248ce5e4092f00372f85c7e1"),
+    "_QIO032-SHELL-COMMON.md": (ARCHIVE_REL + "/_QIO032-SHELL-COMMON.md", "5071e3802537be02450d3ce9f79de5e7a84e9c62e6e1498ed04cea2b3a4ac658"),
     # 该文件被前端源码/测试注释和历史文档按原名引用，原位保留并加页首历史说明。
-    "_IML-COMMON.md": ("_IML-COMMON.md", "2e8855157e62cc2deb439c968eec3d3067b374110101aa8256fdc4453c730276"),
+    "_IML-COMMON.md": ("_IML-COMMON.md", "b85df716f17385292f980d57f7e1dfbd25220ebdc600427e19b597fd40942406"),
 }
 MOVED = tuple(name for name in ORIGINALS if name != "_IML-COMMON.md")
 README_REL = ARCHIVE_REL + "/README.md"
@@ -54,12 +55,12 @@ def split_history_file(data: bytes) -> tuple[bytes, bytes]:
 
 
 def body_problems(data: bytes, expected_sha256: str) -> list[str]:
-    """合成或真实文本的正文完整性检查；返回问题列表，空列表为通过。"""
+    """合成或真实文本的正文完整性检查；仅把 CR LF 规范化为 LF 后比对摘要，返回问题列表。"""
     try:
         _header, body = split_history_file(data)
     except ValueError as exc:
         return [str(exc)]
-    if hashlib.sha256(body).hexdigest() != expected_sha256:
+    if hashlib.sha256(body.replace(b"\r\n", b"\n")).hexdigest() != expected_sha256:
         return ["历史正文与基线 SHA-256 不一致"]
     return []
 
@@ -75,18 +76,24 @@ def relative_file_links(text: str) -> list[str]:
 
 class HistoryGovernanceContract(unittest.TestCase):
     def test_fixture_accepts_intact_history_and_rejects_missing_header_or_tampering(self):
-        """最小合成正反例：只证明检查器会区分完好正文与被改写/无说明的文本。"""
-        original = "# 合成样本\r\n\r\n原任务：仅用于测试。\r\n".encode("utf-8")
+        """最小合成正反例：LF/CRLF 正文均通过，被改写、末尾换行变化或无说明的文本被拒绝。"""
+        original = "# 合成样本\n\n原任务：仅用于测试。\n".encode("utf-8")
         digest = hashlib.sha256(original).hexdigest()
-        valid = ("# 合成历史说明头\r\n\r\n" + MARKER + "\r\n").encode("utf-8") + original
+        valid = ("# 合成历史说明头\n\n" + MARKER + "\n").encode("utf-8") + original
         self.assertEqual(body_problems(valid, digest), [])
+        crlf = valid.replace(b"\n", b"\r\n")
+        self.assertEqual(body_problems(crlf, digest), [], "CRLF 工作树文件应规范化为 LF 后通过")
         self.assertTrue(body_problems(original, digest), "缺少历史说明头应被检出")
-        missing_header = (MARKER + "\r\n").encode("utf-8") + original
+        missing_header = (MARKER + "\n").encode("utf-8") + original
         self.assertTrue(body_problems(missing_header, digest), "空说明头应被检出")
         tampered = valid.replace("原任务".encode("utf-8"), "新任务".encode("utf-8"))
         self.assertTrue(body_problems(tampered, digest), "正文任一改动应被检出")
-        truncated = valid[: -len("仅用于测试。\r\n".encode("utf-8"))]
+        truncated = valid[: -len("仅用于测试。\n".encode("utf-8"))]
         self.assertTrue(body_problems(truncated, digest), "删减正文应被检出")
+        self.assertTrue(body_problems(valid[:-1], digest), "删除末尾换行应被检出")
+        self.assertTrue(body_problems(valid + b"\n", digest), "追加末尾换行应被检出")
+        self.assertTrue(body_problems(crlf[:-2], digest), "CRLF 删除末尾换行应被检出")
+        self.assertTrue(body_problems(crlf + b"\r\n", digest), "CRLF 追加末尾换行应被检出")
         duplicated = valid + MARKER.encode("utf-8")
         self.assertTrue(body_problems(duplicated, digest), "重复起始标记应被检出")
 

@@ -11,8 +11,9 @@
    不得把历史某事件的 completed 自动当成当前功能完成的证明。其他维护文档引用的
    M/P 编号与显式事件标识（ev-…）必须在历史索引里存在；明确归属的历史完成事件不得被说成未实现。
    归档内的原标题、明确归属的标准 Status 行（含声明的 `<event-id>-status` 续属锚点）
-   必须与索引逐事件一致；无归属、重复声明、冲突或非法 Status 会被检出，语义歧义仍人工核对。
-   同一归档在一次检查中只读取一次，原文分行与显式锚点集复用，不跨进程缓存。
+   必须与索引逐事件一致；归档里显式锚点后的 M/P 原标题也反向核对是否保留在索引且原编号一致。
+   无归属、重复声明、丢失索引行、冲突或非法 Status 会被检出，语义歧义仍人工核对。
+   同一归档在一次检查中只读取一次，原文分行、显式锚点集与标题复用，不跨进程缓存。
 2. 当前状态来源（status.md、features.md、limitations.md）必须存在；入口最后核对日期
    不能落后于适用当前文档里已记录的最新日期；当前文档实际写出的标准 Status 字段
    只允许 completed / partial / active / planned，不强制出现 Status。
@@ -319,12 +320,14 @@ def _archive_entry(filename: str, archive: Path, archives: dict[str, dict[str, o
         content = read(archive)
         lines = content.splitlines()
         anchors: dict[str, list[int]] = {}
+        fenced_lines: set[int] = set()
         for lineno, line, fenced in _unfenced_lines(lines):
             if fenced:
+                fenced_lines.add(lineno)
                 continue
             for anchor in HTML_ANCHOR.findall(line):
                 anchors.setdefault(anchor, []).append(lineno)
-        archives[filename] = {"lines": lines, "anchors": anchors}
+        archives[filename] = {"lines": lines, "anchors": anchors, "fenced": fenced_lines}
     return archives[filename]
 
 
@@ -359,6 +362,7 @@ def check_history_index_links(
 
 
 ARCHIVE_HEADING = re.compile(r"^(#{2,3})\s+(.+?)\s*#*\s*$")
+ARCHIVE_MILESTONE_HEADING = re.compile(r"^([MP]\d+)\s+—\s+")
 
 
 def check_history_archive_records(
@@ -378,13 +382,21 @@ def check_history_archive_records(
         if "#" not in target:
             continue
         by_file.setdefault(target.rsplit("#", 1)[0], []).append(event)
-    for filename, file_events in sorted(by_file.items()):
+    # 反向核对全部归档，不能只看索引仍引用到的文件：P68 等单事件归档的索引行被删后，
+    # 文件会从 by_file 消失；仍须从它自身的显式声明发现漏行。
+    filenames = set(by_file)
+    filenames.update(
+        path.name for path in HISTORY_INDEX.parent.glob("*.md") if path.name != HISTORY_INDEX.name
+    )
+    for filename in sorted(filenames):
+        file_events = by_file.get(filename, [])
         archive = HISTORY_INDEX.parent / filename
         if not archive.exists():
             continue  # check_history_index_links 报缺失归档
         entry = _archive_entry(filename, archive, archives)
         lines = entry["lines"]
         anchors = entry["anchors"]
+        fenced_lines = entry["fenced"]
         # 行号 → [(归属事件, 是否 `<event>-status` 续属记录)]。按索引定位的显式锚点
         # 与明确声明的 `<event>-status` 续属锚点判定归属，不凭锚点名字猜事件。
         anchor_owner: dict[int, list[tuple[dict[str, object], bool]]] = {}
@@ -410,6 +422,46 @@ def check_history_archive_records(
             match = ARCHIVE_HEADING.match(line)
             if match:
                 headings[lineno] = (len(match.group(1)), match.group(2).strip())
+        # 归档里的明确声明 = 未被围栏包住的单行显式锚点，后接（可隔空行）M/P 原标题。
+        # 按锚点而非原编号找回索引事件，保留同号不同事件与 P36 的 h2/h3 两种层级。
+        line_anchors: dict[int, list[str]] = {}
+        for anchor, anchor_lines in anchors.items():
+            for anchor_line in anchor_lines:
+                line_anchors.setdefault(anchor_line, []).append(anchor)
+        indexed_by_anchor: dict[str, dict[str, object]] = {}
+        for event in file_events:
+            target = str(event["target"])
+            if "#" not in target:
+                continue
+            target_file, target_anchor = target.rsplit("#", 1)
+            if target_file == filename:
+                indexed_by_anchor.setdefault(target_anchor, event)
+        for heading_line in sorted(headings):
+            _level, title = headings[heading_line]
+            heading_match = ARCHIVE_MILESTONE_HEADING.match(title)
+            if heading_match is None:
+                continue
+            anchor_line = heading_line - 1
+            while anchor_line >= 1 and not lines[anchor_line - 1].strip():
+                anchor_line -= 1
+            heading_anchors = line_anchors.get(anchor_line, []) if anchor_line >= 1 else []
+            if len(heading_anchors) != 1:
+                continue  # 没有唯一前置显式锚点的原标题不凭编号猜归属
+            anchor = heading_anchors[0]
+            original = heading_match.group(1)
+            event = indexed_by_anchor.get(anchor)
+            if event is None:
+                errors.append(
+                    f"{_doc_label(archive)}:{heading_line}：归档明确声明的历史事件 {original}「{title}」"
+                    f"没有保留在 {_doc_label(HISTORY_INDEX)} 的历史事件索引中（定位锚点 `{anchor}`）"
+                )
+            elif str(event["original_id"]) != original:
+                errors.append(
+                    f"{_doc_label(archive)}:{heading_line}：归档标题的原编号 {original} 与索引事件 "
+                    f"{event['event_id']} 的原编号 {event['original_id']} 不一致"
+                )
+        if not file_events:
+            continue  # 未被索引引用的归档只参与反向核对，不扩张对其正文的 Status 治理
         owned_lines: set[int] = set()
         records: dict[str, list[tuple[int, str]]] = {str(e["event_id"]): [] for e in file_events}
         for start_line in sorted(anchor_owner):
@@ -443,6 +495,8 @@ def check_history_archive_records(
                     errors.append(f"{_doc_label(archive)}:{lineno}：事件块归属重叠，无法确定 Status/标题归属")
                     break
                 owned_lines.add(lineno)
+                if lineno in fenced_lines:
+                    continue  # 围栏代码中的 Status 只是示例，不归入事件的实际状态记录
                 line = lines[lineno - 1]
                 token = current_status_token(line)
                 if token is not None:
@@ -452,10 +506,10 @@ def check_history_archive_records(
                             f"{_doc_label(archive)}:{lineno}：{event_id} 明确归属的 Status `{token}` 不在 {sorted(VALID_STATUS)} 里"
                         )
         # 没有任何事件块认领的结构化 Status 不能被默认为同号某事件的原状态。
-        for lineno, line, fenced in _unfenced_lines(lines):
-            if fenced or lineno in owned_lines:
+        for lineno, line in enumerate(lines, start=1):
+            if lineno in fenced_lines or lineno in owned_lines:
                 continue
-            if current_status_token(line) is not None and line.lstrip()[:1] in ("-", "*", "+"):
+            if current_status_token(line) is not None:
                 errors.append(f"{_doc_label(archive)}:{lineno}：结构化 Status 找不到明确归属的事件，需人工核对归属")
         for event in file_events:
             event_id = str(event["event_id"])
@@ -497,7 +551,7 @@ def check_status_values(events: dict[str, dict[str, object]], errors: list[str])
 
 
 def current_status_token(line: str) -> str | None:
-    """返回当前文档某行标准 Status 字段的值；不是 Status 字段时返回 None。"""
+    """返回当前文档或归档某行标准 Status 字段的值（普通行与列表项同一规则）；不是字段时返回 None。"""
     match = CURRENT_STATUS_FIELD.match(line)
     if not match:
         return None
@@ -511,7 +565,9 @@ def check_current_status_values(errors: list[str]) -> None:
     for doc in CURRENT_STATUS_DOCS:
         if not doc.exists():
             continue
-        for lineno, line in enumerate(read(doc).splitlines(), start=1):
+        for lineno, line, fenced in _unfenced_lines(read(doc).splitlines()):
+            if fenced:
+                continue  # 围栏代码块中的 Status 只是示例
             value = current_status_token(line)
             if value is not None and value not in VALID_STATUS:
                 errors.append(
@@ -596,7 +652,8 @@ def _resolve_doc_link(source: Path, target: str) -> Path:
 def check_maintained_links(errors: list[str], *, docs: list[Path] | None = None) -> None:
     """维护中文档（当前状态、根入口、架构/SETUP/术语与 docs/product）的相对链接真实且显式锚点/标题锚点存在。
 
-    外部 URL、图片、围栏代码和内联代码不是这里核对的链接；归档正文与全仓链接不在范围。
+    外部 URL、图片、围栏代码和内联代码不是这里核对的链接；同文档 # 锚点也按当前文档
+    的标题/显式锚点核验；归档正文与全仓链接不在范围。
     """
     scanned = [p.resolve() for p in (docs if docs is not None else _current_and_other_docs()) if p.exists()]
     for doc in scanned:
@@ -611,7 +668,7 @@ def check_maintained_links(errors: list[str], *, docs: list[Path] | None = None)
             clean = re.sub(r"`[^`]*`", "", line)
             for raw in MD_LINK.findall(clean):
                 href = raw.strip("<>")
-                if not href or href.startswith(("#", "/", "//")) or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", href):
+                if not href or href.startswith(("/", "//")) or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", href):
                     continue
                 file_part, sep, fragment = href.partition("#")
                 file_part = unquote(file_part)
