@@ -301,6 +301,332 @@ def test_current_status_allows_documents_without_field(tmp_path):
     assert _current_status_errors(check, doc, text) == []
 
 
+
+
+# ---- B2：结构化归档归属、一次读取复用与当前维护文档引用 ----
+def _archive_index():
+    """带两个重号 P116 事件和两个不同层级 P36 事件的合成索引。"""
+    return '\n'.join(
+        [
+            '# 历史索引（合成测试夹具）',
+            '## 三、有 M/P 编号的里程碑与历史事件',
+            '| 原编号 / 事件标识 | 标题 | 原Status | 定位 | 说明 |',
+            '| --- | --- | --- | --- | --- |',
+            _event_row('P116', 'ev-p116-release', 'P116 — 发布', 'completed'),
+            _event_row('P116', 'ev-p116-delta', 'P116 — 增量', 'partial'),
+            _event_row('P36', 'h2-p36-materials', 'P36 — 材料（h2）', None),
+            _event_row('P36', 'ev-p36', 'P36 — 自由尺寸（h3）', 'completed'),
+            '## 四、九组重复编号：各业务事件分别保留',
+            _dup_row('P116', ('ev-p116-release', 'P116 — 发布', 'completed'),
+                     ('ev-p116-delta', 'P116 — 增量', 'partial')),
+            '',
+        ]
+    )
+
+
+def _archive_text():
+    """每个事件锚点紧跟自己的原标题与 Status；h2 P36 只有验收结论。"""
+    return '\n'.join(
+        [
+            '<a id="ev-p116-release"></a>',
+
+            '### P116 — 发布',
+
+            '- **Status：** completed（定向验证）',
+
+            '<a id="ev-p116-delta"></a>',
+
+            '### P116 — 增量',
+
+            '- **Status：** partial（历史边界）',
+
+            '<a id="h2-p36-materials"></a>',
+
+            '## P36 — 材料（h2）',
+
+            '验收结论，无机器 Status。',
+
+            '<a id="ev-p36"></a>',
+
+            '### P36 — 自由尺寸（h3）',
+
+            '- **Status：** completed',
+            '',
+        ]
+    )
+
+
+def _archive_records(check, events, errors):
+    """按真实调用顺序加载归档一次，再做事件记录比对。"""
+    archives: dict = {}
+    check.check_history_index_links(events, errors, archives)
+    check.check_history_archive_records(events, errors, archives)
+    return archives
+
+
+def test_archive_records_match_explicit_titles_statuses_and_p36_levels(tmp_path):
+    check = _module()
+    events, errors = _parse_fixture(check, tmp_path, _archive_index(), _archive_text())
+    assert errors == []
+    _archive_records(check, events, errors)
+    assert errors == [], errors
+    assert events['ev-p116-release']['status'] == 'completed'
+    assert events['ev-p116-delta']['status'] == 'partial'
+    assert events['h2-p36-materials']['status'] is None
+    assert events['ev-p36']['status'] == 'completed'
+    assert events['h2-p36-materials']['title'] == 'P36 — 材料（h2）'
+    assert events['ev-p36']['title'] == 'P36 — 自由尺寸（h3）'
+
+
+def test_interleaved_history_status_anchor_owns_only_its_event(tmp_path):
+    """同号两事件交错原文：partial 属设置块，独立的 <event>-status 锚点声明 completed 属另一事件。"""
+    check = _module()
+    index = '\n'.join(
+        [
+            '# 历史索引（合成测试夹具）',
+            '## 三、有 M/P 编号的里程碑与历史事件',
+            '| 原编号 / 事件标识 | 标题 | 原Status | 定位 | 说明 |',
+            '| --- | --- | --- | --- | --- |',
+            _event_row('P112', 'ev-p112-pm-records', 'P112 — 记录组', 'completed'),
+            _event_row('P112', 'ev-p112-settings-review', 'P112 — 设置复核', 'partial'),
+            '## 四、九组重复编号：各业务事件分别保留',
+            _dup_row('P112', ('ev-p112-pm-records', 'P112 — 记录组', 'completed'),
+                     ('ev-p112-settings-review', 'P112 — 设置复核', 'partial')),
+            '',
+        ]
+    )
+    archive = '\n'.join(
+        [
+            '<a id="ev-p112-pm-records"></a>',
+            '### P112 — 记录组',
+            '<a id="ev-p112-settings-review"></a>',
+            '### P112 — 设置复核',
+            '- **Status：** partial（设置待实机核对）',
+            '<a id="ev-p112-pm-records-status"></a>',
+            '- **Status：** completed',
+            '',
+        ]
+    )
+    events, errors = _parse_fixture(check, tmp_path, index, archive)
+    assert errors == []
+    _archive_records(check, events, errors)
+    assert errors == [], errors
+
+
+def test_archive_records_detect_title_status_and_ownership_drift(tmp_path):
+    check = _module()
+    # 归档原标题被改：标题与索引不一致。
+    bad_title = _archive_text().replace('### P116 — 增量', '### P116 — 已经改名')
+    events, errors = _parse_fixture(check, tmp_path / 'title', _archive_index(), bad_title)
+    _archive_records(check, events, errors)
+    assert any('ev-p116-delta' in e and '标题' in e for e in errors), errors
+    # 归档明确的 Status 与索引原状态不同。
+    bad_status = _archive_text().replace('`partial`（历史边界）', '`completed`（被改）')
+    bad_status = bad_status.replace('- **Status：** partial（历史边界）', '- **Status：** completed（被改）')
+    events, errors = _parse_fixture(check, tmp_path / 'status', _archive_index(), bad_status)
+    _archive_records(check, events, errors)
+    assert any('ev-p116-delta' in e and '状态' in e and 'partial' in e and 'completed' in e for e in errors), errors
+    # 同一事件块里出现两个互相冲突的结构化 Status 记录。
+    conflict = _archive_text().replace(
+        '- **Status：** partial（历史边界）',
+        '- **Status：** partial（历史边界）\n- **Status：** completed（另一记录）',
+    )
+    events, errors = _parse_fixture(check, tmp_path / 'conflict', _archive_index(), conflict)
+    _archive_records(check, events, errors)
+    assert any('ev-p116-delta' in e and '冲突' in e for e in errors), errors
+    # 非法原始状态词。
+    illegal = _archive_text().replace('- **Status：** partial（历史边界）', '- **Status：** shipped')
+    events, errors = _parse_fixture(check, tmp_path / 'illegal', _archive_index(), illegal)
+    _archive_records(check, events, errors)
+    assert any('shipped' in e for e in errors), errors
+    # 无归属的 Status 行：既不是该事件索引声明的原状态，也不在任一显式事件块内。
+    orphan = '- **Status：** completed（无处归属）\n' + _archive_text()
+    events, errors = _parse_fixture(check, tmp_path / 'orphan', _archive_index(), orphan)
+    _archive_records(check, events, errors)
+    assert any('归属' in e and '第 1 行' in e or '归属' in e and ':1：' in e for e in errors), errors
+    # 索引说 h2 P36 原题无 Status，归档却出现了结构化 Status。
+    added = _archive_text().replace('验收结论，无机器 Status。', '- **Status：** completed\n验收结论，无机器 Status。')
+    events, errors = _parse_fixture(check, tmp_path / 'no-status', _archive_index(), added)
+    _archive_records(check, events, errors)
+    assert any('h2-p36-materials' in e for e in errors), errors
+
+
+def test_wrong_index_target_cannot_reuse_another_events_title_or_status(tmp_path):
+    """索引把事件定位改到同文件另一个真实存在锚点：标题/状态归属校验必须报错。"""
+    check = _module()
+    text = _archive_index().replace('a.md#ev-p116-delta', 'a.md#ev-p116-release')
+    events, errors = _parse_fixture(check, tmp_path, text, _archive_text())
+    assert errors == []
+    _archive_records(check, events, errors)
+    assert any('ev-p116-delta' in e and 'ev-p116-release' in e and '锚点' in e for e in errors), errors
+
+
+def test_history_archive_is_read_once_and_parsed_anchor_set_reused(tmp_path, monkeypatch):
+    check = _module()
+    events, errors = _parse_fixture(check, tmp_path, _archive_index(), _archive_text())
+    assert errors == []
+    reads: list[str] = []
+    original_read = check.read
+    def counting_read(path):
+        reads.append(Path(path).name)
+        return original_read(path)
+    monkeypatch.setattr(check, 'read', counting_read)
+    archives: dict = {}
+    check.check_history_index_links(events, errors, archives)
+    check.check_history_archive_records(events, errors, archives)
+    assert errors == [], errors
+    # 四个事件共用一份归档：两个检查各做一遍时也只读取一次，锚点集合来自同一次解析。
+    assert reads == ['a.md'], reads
+    assert set(archives) == {'a.md'}
+
+
+def test_missing_explicit_event_id_reference_detected(tmp_path):
+    check = _module()
+    doc = tmp_path / 'doc.md'
+    doc.write_text('参见 ev-p116-release。\n另见 ev-p999-ghost 与 `ev-p998-ghost` 与 [定位](docs/status.md#ev-p999-ghost)。\n', encoding='utf-8')
+    events, errors = _parse_fixture(check, tmp_path / 'fixture', _archive_index(), _archive_text())
+    assert errors == []
+    before = len(errors)
+    check.check_event_id_refs(events, errors, docs=[doc])
+    new = errors[before:]
+    assert len(new) == 3, new
+    assert all('ev-p999-ghost' in e or 'ev-p998-ghost' in e for e in new), new
+    assert not any('ev-p116-release' in e for e in new), new
+
+
+def test_relative_links_and_explicit_anchors_in_current_docs(tmp_path):
+    check = _module()
+    target = tmp_path / 'target.md'
+    target.write_text('# 目标\n\n## 现行 验证\n\n<a id="explicit-anchor"></a>\n\n正文。\n', encoding='utf-8')
+    doc = tmp_path / 'guide.md'
+    good = (
+        '## 本文标题\n\n'
+        '[标题锚点](target.md#现行-验证) · [显式锚点](target.md#explicit-anchor) · '
+        '[文件](target.md) · [自锚点](#本文标题)\n'
+        '外部链接 [官网](https://example.invalid/nope.md#x) 不按本地路径检查。\n'
+        '代码里的例子：`[示例](missing.md)` 不当作真实链接。\n'
+    )
+    doc.write_text(good, encoding='utf-8')
+    errors: list[str] = []
+    check.check_maintained_links(errors, docs=[doc, target])
+    assert errors == [], errors
+    doc.write_text(
+        '[不存在文件](gone.md)\n'
+        '[不存在标题锚点](target.md#没有这个标题)\n'
+        '[不存在显式锚点](target.md#explicit-missing)\n',
+        encoding='utf-8',
+    )
+    errors = []
+    check.check_maintained_links(errors, docs=[doc, target])
+    assert any('guide.md:1' in e and 'gone.md' in e for e in errors), errors
+    assert any('guide.md:2' in e and '没有这个标题' in e for e in errors), errors
+    assert any('guide.md:3' in e and 'explicit-missing' in e for e in errors), errors
+    assert len(errors) == 3, errors
+
+
+def test_archive_status_continuation_drift_and_unanchored_status_detected(tmp_path):
+    check = _module()
+    index = '\n'.join([
+        '# 历史索引（合成测试夹具）',
+        '## 三、有 M/P 编号的里程碑与历史事件',
+        '| 原编号 / 事件标识 | 标题 | 原Status | 定位 | 说明 |',
+        '| --- | --- | --- | --- | --- |',
+        _event_row('P112', 'ev-p112-pm-records', 'P112 — 记录组', 'completed'),
+        _event_row('P112', 'ev-p112-settings-review', 'P112 — 设置复核', 'partial'),
+        '## 四、九组重复编号：各业务事件分别保留',
+        _dup_row('P112', ('ev-p112-pm-records', 'P112 — 记录组', 'completed'),
+                 ('ev-p112-settings-review', 'P112 — 设置复核', 'partial')),
+    ])
+    good = [
+        '<a id="ev-p112-pm-records"></a>',
+        '### P112 — 记录组',
+        '<a id="ev-p112-settings-review"></a>',
+        '### P112 — 设置复核',
+        '- **Status：** partial',
+        '<a id="ev-p112-pm-records-status"></a>',
+        '- **Status：** completed',
+    ]
+    # 续属锚点把后面的 Status 明确写给记录组；改成 partial 必须与索引 completed 冲突。
+    drifted = '\n'.join(good).replace('<a id="ev-p112-pm-records-status"></a>\n- **Status：** completed', '<a id="ev-p112-pm-records-status"></a>\n- **Status：** partial')
+    events, errors = _parse_fixture(check, tmp_path / 'drift', index, drifted)
+    assert errors == []
+    _archive_records(check, events, errors)
+    assert any('ev-p112-pm-records' in e and 'partial' in e and 'completed' in e for e in errors), errors
+    assert not any('ev-p112-settings-review' in e for e in errors), errors
+    # 改走续属锚点：设置组无处归属，必须检出，而不能被记录组的 Status 吞掉。
+    orphan = '\n'.join(good).replace('<a id="ev-p112-settings-review"></a>\n', '')
+    orphan = orphan.replace('<a id="ev-p112-pm-records-status"></a>\n- **Status：** completed', '- **Status：** completed')
+    events, errors = _parse_fixture(check, tmp_path / 'orphan', index, orphan)
+    _archive_records(check, events, errors)
+    assert any('ev-p112-settings-review' in e and '找不到' in e for e in errors), errors
+    # 两个不同事件把定位指向同一显式锚点：归档比对必须报归属不唯一，不能任意取一块。
+    events, errors = _parse_fixture(check, tmp_path / 'dup', index, '\n'.join(good))
+    assert errors == []
+    events['ev-p112-settings-review']['target'] = 'a.md#ev-p112-pm-records'
+    _archive_records(check, events, errors)
+    assert any('ev-p112-settings-review' in e and 'ev-p112-pm-records' in e and '同一显式锚点' in e for e in errors), errors
+
+def test_archive_records_detect_duplicate_explicit_anchor_and_missing_heading(tmp_path):
+    check = _module()
+    archive = _archive_text()
+    duplicate = archive.replace('<a id="ev-p116-delta"></a>', '<a id="ev-p116-release"></a>\n<a id="ev-p116-delta"></a>')
+    events, errors = _parse_fixture(check, tmp_path / 'anchor', _archive_index(), duplicate)
+    _archive_records(check, events, errors)
+    assert any('ev-p116-release' in e and '重复' in e for e in errors), errors
+    # 同号多事件：索引说两个真实事件，归档却把它改成只有一条标题/锚点块。
+    no_heading = archive.replace('### P36 — 自由尺寸（h3）\n', '')
+    events, errors = _parse_fixture(check, tmp_path / 'heading', _archive_index(), no_heading)
+    _archive_records(check, events, errors)
+    assert any('ev-p36' in e and '找不到原标题' in e for e in errors), errors
+
+def test_current_structured_status_conflict_on_explicit_event_detected(tmp_path):
+    check = _module()
+    features = tmp_path / 'features.md'
+    limitations = tmp_path / 'limitations.md'
+    features.write_text('- **Status：** completed — 事件 ev-p116-release\n- **Status：** partial — 事件 ev-p116-delta\n', encoding='utf-8')
+    limitations.write_text('普通自然语言：已完成 ev-p116-release？不算状态字段。\n', encoding='utf-8')
+    old_cur, old_other = check.CURRENT_STATUS_DOCS, check.OTHER_DOCS
+    check.CURRENT_STATUS_DOCS, check.OTHER_DOCS = [features, limitations], []
+    try:
+        errors: list[str] = []
+        check.check_current_state_refs(errors)
+        assert errors == [], errors  # 不同事件各自状态；自然语言不当字段
+        limitations.write_text('- **Status：** partial — 事件 ev-p116-release\n', encoding='utf-8')
+        errors = []
+        check.check_current_state_refs(errors)
+        assert len(errors) == 1 and 'ev-p116-release' in errors[0] and 'completed' in errors[0] and 'partial' in errors[0], errors
+    finally:
+        check.CURRENT_STATUS_DOCS, check.OTHER_DOCS = old_cur, old_other
+
+
+def test_entry_last_checked_cannot_lag_child_current_record_date(tmp_path):
+    check = _module()
+    status = tmp_path / 'status.md'
+    features = tmp_path / 'features.md'
+    limits = tmp_path / 'limitations.md'
+    status.write_text('# 当前状态\n\n最后核对：2026-12-20\n', encoding='utf-8')
+    features.write_text('# 功能\n\n最后核对：2026-12-21\n', encoding='utf-8')
+    limits.write_text('# 限制\n\n最后核对：2026-12-20\n', encoding='utf-8')
+    old_status, old_cur = check.STATUS_FILE, check.CURRENT_STATUS_DOCS
+    check.STATUS_FILE, check.CURRENT_STATUS_DOCS = status, [status, features, limits]
+    try:
+        errors: list[str] = []
+        check.check_last_checked(errors)
+        assert any('status.md' in e and '2026-12-21' in e for e in errors), errors
+        status.write_text('# 当前状态\n\n最后核对：2026-12-21\n', encoding='utf-8')
+        errors = []
+        check.check_last_checked(errors)
+        assert errors == [], errors
+    finally:
+        check.STATUS_FILE, check.CURRENT_STATUS_DOCS = old_status, old_cur
+
+def test_product_and_terminology_docs_are_in_scope_for_current_references():
+    check = _module()
+    assert check.TERMINOLOGY_FILE in check.OTHER_DOCS
+    assert check.PRODUCT_DIR / 'decisions.md' in check.PRODUCT_DOCS
+    assert check._doc_label(check.PRODUCT_DIR / 'decisions.md') in {check._doc_label(p) for p in check._current_and_other_docs()}
+    assert check._doc_label(check.TERMINOLOGY_FILE) in {check._doc_label(p) for p in check._current_and_other_docs()}
+
 def test_the_repository_docs_are_consistent():
     """整份检查必须通过。"""
     check = _module()

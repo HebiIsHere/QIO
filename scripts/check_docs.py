@@ -9,7 +9,10 @@
 
 1. 历史事件索引：每条真实事件保留自己的原状态；同编号多事件不得用后写字典覆盖，
    不得把历史某事件的 completed 自动当成当前功能完成的证明。其他维护文档引用的
-   M/P 编号必须在历史索引里存在；明确归属的历史完成事件不得被说成未实现。
+   M/P 编号与显式事件标识（ev-…）必须在历史索引里存在；明确归属的历史完成事件不得被说成未实现。
+   归档内的原标题、明确归属的标准 Status 行（含声明的 `<event-id>-status` 续属锚点）
+   必须与索引逐事件一致；无归属、重复声明、冲突或非法 Status 会被检出，语义歧义仍人工核对。
+   同一归档在一次检查中只读取一次，原文分行与显式锚点集复用，不跨进程缓存。
 2. 当前状态来源（status.md、features.md、limitations.md）必须存在；入口最后核对日期
    不能落后于适用当前文档里已记录的最新日期；当前文档实际写出的标准 Status 字段
    只允许 completed / partial / active / planned，不强制出现 Status。
@@ -17,9 +20,13 @@
 4. 被引用的路径必须真实存在（当前维护文档里的 `docs/...`、`backend/...` 等）。
 5. 被引用的命令必须真实存在（`scripts/*.py`、`python -m agent.x.y` 等）。
 6. CI 里执行的安装/测试命令，必须在 `docs/SETUP.md` 里能找到。
+7. 当前维护文档（含术语规范与 `docs/product/`）中的相对文件链接必须存在，显式锚点或
+   GitHub 风格标题锚点必须能在目标中找到；当前状态里同一显式事件的标准 Status 不得冲突。
+   自然语言状态、设计目标与实现/发布状态、历史事实与当前新限制的业务含义不自动判定。
 
 历史归档中的旧路径、旧命令、旧统计属于当时证据，不按当前承诺检查；历史索引
-本身由显式事件表解析并验证锚点与归档。B2 才考虑更完整的跨文档语义治理。
+本身由显式事件表解析并验证锚点、归属与归档。语义正确性、设计目标是否已落地、
+发布内容与当前基线差异仍须人工核对（见 docs/status.md 的验证口径）。
 
 用法：python scripts/check_docs.py
 退出码：0 = 通过；1 = 存在漂移。
@@ -33,6 +40,7 @@ import re
 import sys
 from datetime import date
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -59,7 +67,13 @@ OTHER_DOCS = [
     ROOT / "docs" / "longterm-testing.md",
     # 后端进程生命周期的实测记录（同样引用脚本与路径）
     ROOT / "docs" / "process-lifecycle-verification.md",
+    # 产品术语规范与 docs/product/ 下的现行产品规范也只指向可核对的当前位置。
+    ROOT / "docs" / "QIO-Terminology.md",
 ]
+
+PRODUCT_DIR = ROOT / "docs" / "product"
+PRODUCT_DOCS = sorted(PRODUCT_DIR.glob("*.md"))
+TERMINOLOGY_FILE = ROOT / "docs" / "QIO-Terminology.md"
 
 VALID_STATUS = {"completed", "partial", "active", "planned"}
 
@@ -135,7 +149,7 @@ def _doc_label(doc: Path) -> str:
 
 def _current_and_other_docs() -> list[Path]:
     docs: list[Path] = []
-    for doc in [*CURRENT_STATUS_DOCS, *OTHER_DOCS]:
+    for doc in [*CURRENT_STATUS_DOCS, *OTHER_DOCS, *PRODUCT_DOCS]:
         if doc not in docs:
             docs.append(doc)
     return docs
@@ -284,8 +298,44 @@ def check_current_sources(errors: list[str]) -> None:
             errors.append(f"缺少当前状态文档：{_doc_label(doc)}")
 
 
-def check_history_index_links(events: dict[str, dict[str, object]], errors: list[str]) -> None:
-    """索引里的每个历史事件定位必须是归档内真实存在的显式锚点。"""
+HTML_ANCHOR = re.compile(r'<a\s+id="([^"]+)"\s*>\s*</a>')
+FENCE = re.compile(r"^\s*(```|~~~)")
+
+
+def _unfenced_lines(lines: list[str]):
+    """逐行给出 1-based 行号与是否在围栏代码块内；代码示例不是实际链接或状态。"""
+    in_fence = False
+    for lineno, line in enumerate(lines, start=1):
+        if FENCE.match(line):
+            in_fence = not in_fence
+            yield lineno, line, True
+            continue
+        yield lineno, line, in_fence
+
+
+def _archive_entry(filename: str, archive: Path, archives: dict[str, dict[str, object]]) -> dict[str, object]:
+    """一次检查内按文件名复用同一归档的原文与显式锚点集；只缓存当前调用，不跨进程。"""
+    if filename not in archives:
+        content = read(archive)
+        lines = content.splitlines()
+        anchors: dict[str, list[int]] = {}
+        for lineno, line, fenced in _unfenced_lines(lines):
+            if fenced:
+                continue
+            for anchor in HTML_ANCHOR.findall(line):
+                anchors.setdefault(anchor, []).append(lineno)
+        archives[filename] = {"lines": lines, "anchors": anchors}
+    return archives[filename]
+
+
+def check_history_index_links(
+    events: dict[str, dict[str, object]],
+    errors: list[str],
+    archives: dict[str, dict[str, object]] | None = None,
+) -> None:
+    """索引里的每个历史事件定位必须是归档内唯一声明真实存在的显式锚点。"""
+    if archives is None:
+        archives = {}
     for event_id, event in events.items():
         target = str(event["target"])
         if "#" not in target:
@@ -296,11 +346,141 @@ def check_history_index_links(events: dict[str, dict[str, object]], errors: list
         if not archive.exists():
             errors.append(f"{_doc_label(HISTORY_INDEX)}:{event['line']}：{event_id} 指向不存在的归档 `{filename}`")
             continue
-        content = read(archive)
-        if f'id="{anchor}"' not in content:
+        anchors = _archive_entry(filename, archive, archives)["anchors"]
+        hits = anchors.get(anchor, [])
+        if not hits:
             errors.append(
                 f"{_doc_label(HISTORY_INDEX)}:{event['line']}：{event_id} 指向的归档 `{filename}` 没有锚点 `{anchor}`"
             )
+        elif len(hits) > 1:
+            errors.append(
+                f"{_doc_label(HISTORY_INDEX)}:{event['line']}：{event_id} 指向的归档 `{filename}` 锚点 `{anchor}` 重复声明，无法确定归属"
+            )
+
+
+ARCHIVE_HEADING = re.compile(r"^(#{2,3})\s+(.+?)\s*#*\s*$")
+
+
+def check_history_archive_records(
+    events: dict[str, dict[str, object]],
+    errors: list[str],
+    archives: dict[str, dict[str, object]],
+) -> None:
+    """归档原标题、显式 Status 与索引逐事件核对归属；不推断语义。
+
+    事件块从显式锚点与随后原标题开始，到下一个事件/续属锚点或同级/更高级标题结束。
+    `<event-id>-status` 是明确声明的续属锚点，只归属对应事件；交错原文中的不同
+    Status 因此各自归属，不合并。只在结构确定的块内读取标准 Status 行。
+    """
+    by_file: dict[str, list[dict[str, object]]] = {}
+    for event in events.values():
+        target = str(event["target"])
+        if "#" not in target:
+            continue
+        by_file.setdefault(target.rsplit("#", 1)[0], []).append(event)
+    for filename, file_events in sorted(by_file.items()):
+        archive = HISTORY_INDEX.parent / filename
+        if not archive.exists():
+            continue  # check_history_index_links 报缺失归档
+        entry = _archive_entry(filename, archive, archives)
+        lines = entry["lines"]
+        anchors = entry["anchors"]
+        # 行号 → [(归属事件, 是否 `<event>-status` 续属记录)]。按索引定位的显式锚点
+        # 与明确声明的 `<event>-status` 续属锚点判定归属，不凭锚点名字猜事件。
+        anchor_owner: dict[int, list[tuple[dict[str, object], bool]]] = {}
+        for event in file_events:
+            event_id = str(event["event_id"])
+            own_anchor = str(event["target"]).rsplit("#", 1)[1]
+            for anchor, continuation in ((own_anchor, False), (f"{event_id}-status", True)):
+                for lineno in anchors.get(anchor, []):
+                    owners = anchor_owner.setdefault(lineno, [])
+                    if all(owner is not event for owner, _cont in owners):
+                        owners.append((event, continuation or anchor == f"{event_id}-status"))
+        boundary_lines = set(anchor_owner)
+        for lineno, owners in sorted(anchor_owner.items()):
+            if len(owners) > 1:
+                ids = "、".join(str(owner["event_id"]) for owner, _cont in owners)
+                errors.append(
+                    f"{_doc_label(archive)}:{lineno}：同一显式锚点同时被 {ids} 声明，无法确定标题/Status 归属"
+                )
+        headings: dict[int, tuple[int, str]] = {}
+        for lineno, line, fenced in _unfenced_lines(lines):
+            if fenced:
+                continue
+            match = ARCHIVE_HEADING.match(line)
+            if match:
+                headings[lineno] = (len(match.group(1)), match.group(2).strip())
+        owned_lines: set[int] = set()
+        records: dict[str, list[tuple[int, str]]] = {str(e["event_id"]): [] for e in file_events}
+        for start_line in sorted(anchor_owner):
+            event, continuation = anchor_owner[start_line][0]
+            event_id = str(event["event_id"])
+            level = 7
+            scan_from = start_line + 1
+            if not continuation:
+                probe = start_line + 1
+                while probe <= len(lines) and not lines[probe - 1].strip():
+                    probe += 1
+                heading = headings.get(probe)
+                if heading is None:
+                    errors.append(
+                        f"{_doc_label(archive)}:{start_line}：{event_id} 的显式锚点后找不到原标题（索引标题：{event['title']}）"
+                    )
+                else:
+                    level, title = heading
+                    scan_from = probe + 1
+                    if title != str(event["title"]).strip():
+                        errors.append(
+                            f"{_doc_label(archive)}:{probe}：{event_id} 的归档原标题「{title}」与索引标题「{event['title']}」不一致"
+                        )
+            for lineno in range(scan_from, len(lines) + 1):
+                if lineno in boundary_lines:
+                    break
+                heading = headings.get(lineno)
+                if heading is not None and heading[0] <= level:
+                    break
+                if lineno in owned_lines:
+                    errors.append(f"{_doc_label(archive)}:{lineno}：事件块归属重叠，无法确定 Status/标题归属")
+                    break
+                owned_lines.add(lineno)
+                line = lines[lineno - 1]
+                token = current_status_token(line)
+                if token is not None:
+                    records[event_id].append((lineno, token))
+                    if token not in VALID_STATUS:
+                        errors.append(
+                            f"{_doc_label(archive)}:{lineno}：{event_id} 明确归属的 Status `{token}` 不在 {sorted(VALID_STATUS)} 里"
+                        )
+        # 没有任何事件块认领的结构化 Status 不能被默认为同号某事件的原状态。
+        for lineno, line, fenced in _unfenced_lines(lines):
+            if fenced or lineno in owned_lines:
+                continue
+            if current_status_token(line) is not None and line.lstrip()[:1] in ("-", "*", "+"):
+                errors.append(f"{_doc_label(archive)}:{lineno}：结构化 Status 找不到明确归属的事件，需人工核对归属")
+        for event in file_events:
+            event_id = str(event["event_id"])
+            statuses = records[event_id]
+            values = sorted({token for _lineno, token in statuses})
+            if len(values) > 1:
+                errors.append(
+                    f"{_doc_label(archive)}：{event_id} 明确归属块内出现冲突的结构化 Status {values}；不能让一条记录覆盖另一条"
+                )
+            declared = event["status"]
+            if declared is None:
+                if values:
+                    errors.append(
+                        f"{_doc_label(archive)}：{event_id} 索引记为原题下无 Status，但归档该事件明确归属块出现 Status {values}"
+                    )
+            elif not statuses:
+                errors.append(
+                    f"{_doc_label(archive)}：{event_id} 索引原状态为 `{declared}`，但归档找不到该事件明确归属的结构化 Status"
+                )
+            else:
+                for lineno, token in statuses:
+                    if token != declared:
+                        errors.append(
+                            f"{_doc_label(archive)}:{lineno}：{event_id} 归档明确归属的 Status `{token}` 与索引原状态 `{declared}` 不一致"
+                        )
 
 
 def check_status_values(events: dict[str, dict[str, object]], errors: list[str]) -> None:
@@ -355,6 +535,146 @@ def check_milestone_refs(events: dict[str, dict[str, object]], errors: list[str]
                     errors.append(
                         f"{_doc_label(doc)}:{lineno}：引用 {ref}，"
                         f"但 {_doc_label(HISTORY_INDEX)} 的历史事件索引里没有这个编号"
+                    )
+
+
+def check_event_id_refs(
+    events: dict[str, dict[str, object]],
+    errors: list[str],
+    *,
+    docs: list[Path] | None = None,
+) -> None:
+    """当前维护文档显式引用的事件标识（ev-…）必须存在于历史索引；不借 ev 别名猜当前状态。"""
+    for doc in docs if docs is not None else _current_and_other_docs():
+        if not doc.exists():
+            continue
+        for lineno, line, fenced in _unfenced_lines(read(doc).splitlines()):
+            if fenced or "docs-check: ignore" in line:
+                continue
+            # 行内代码里的显式事件标识同样是引用；只跳过围栏代码示例。
+            for event_id in re.findall(r"(?<![A-Za-z0-9_-])(ev-[a-z0-9-]+)(?![A-Za-z0-9_-])", line):
+                if event_id not in events:
+                    errors.append(
+                        f"{_doc_label(doc)}:{lineno}：引用事件标识 `{event_id}`，"
+                        f"但 {_doc_label(HISTORY_INDEX)} 的历史事件索引里没有这个事件"
+                    )
+
+
+MD_LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+[\"'][^)]*)?\)")
+HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+
+
+def _heading_slug(title: str) -> str:
+    """GitHub 风格标题锚点的静态近似：小写，去内联标记，空格转 -，去标点。"""
+    title = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", title.strip().lower())
+    title = re.sub(r"[`*_~]", "", title)
+    kept = "".join(ch for ch in title if ch.isalnum() or ch in "_ -")
+    return kept.replace(" ", "-")
+
+
+def _doc_anchor_report(text: str) -> tuple[set[str], dict[str, int]]:
+    anchors: set[str] = set()
+    seen: dict[str, int] = {}
+    for _lineno, line, fenced in _unfenced_lines(text.splitlines()):
+        if fenced:
+            continue
+        for anchor in HTML_ANCHOR.findall(line):
+            anchors.add(anchor)
+        match = HEADING.match(line)
+        if match:
+            base = _heading_slug(match.group(2))
+            count = seen.get(base, 0)
+            anchors.add(base if count == 0 else f"{base}-{count}")
+            seen[base] = count + 1
+    return anchors, seen
+
+
+def _resolve_doc_link(source: Path, target: str) -> Path:
+    return (source.parent / target).resolve()
+
+
+def check_maintained_links(errors: list[str], *, docs: list[Path] | None = None) -> None:
+    """维护中文档（当前状态、根入口、架构/SETUP/术语与 docs/product）的相对链接真实且显式锚点/标题锚点存在。
+
+    外部 URL、图片、围栏代码和内联代码不是这里核对的链接；归档正文与全仓链接不在范围。
+    """
+    scanned = [p.resolve() for p in (docs if docs is not None else _current_and_other_docs()) if p.exists()]
+    for doc in scanned:
+        text = read(doc)
+        in_fence = False
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if FENCE.match(line):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            clean = re.sub(r"`[^`]*`", "", line)
+            for raw in MD_LINK.findall(clean):
+                href = raw.strip("<>")
+                if not href or href.startswith(("#", "/", "//")) or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", href):
+                    continue
+                file_part, sep, fragment = href.partition("#")
+                file_part = unquote(file_part)
+                if not file_part:
+                    destination = doc
+                    fragment = unquote(fragment)
+                else:
+                    destination = _resolve_doc_link(doc, file_part)
+                    if not destination.exists():
+                        errors.append(f"{_doc_label(doc)}:{lineno}：相对链接指向不存在的文件 `{href}`")
+                        continue
+                    if destination.is_dir():
+                        if sep:
+                            errors.append(f"{_doc_label(doc)}:{lineno}：目录链接带无法核验的锚点 `{href}`")
+                        continue
+                    if destination.suffix.lower() != ".md":
+                        if sep:
+                            errors.append(f"{_doc_label(doc)}:{lineno}：非 Markdown 目标带无法核验的锚点 `{href}`")
+                        continue
+                    fragment = unquote(fragment)
+                if not sep or not fragment:
+                    continue
+                if destination.suffix.lower() != ".md":
+                    errors.append(f"{_doc_label(doc)}:{lineno}：非 Markdown 目标带无法核验的锚点 `{href}`")
+                    continue
+                if not destination.exists():
+                    if destination == doc:
+                        errors.append(f"{_doc_label(doc)}:{lineno}：锚点 `{href}` 指向的当前文档不存在")
+                    continue
+                # 被链接的目标可能不在本次检查集合中（如历史索引导航或专题文档）；只读链接目标本身，不扫全仓。
+                target_text = text if destination == doc else read(destination)
+                anchors, _seen = _doc_anchor_report(target_text)
+                if fragment not in anchors:
+                    errors.append(
+                        f"{_doc_label(doc)}:{lineno}：相对链接 `{href}` 的目标文档 `{_doc_label(destination)}` 没有该显式锚点或标题锚点"
+                    )
+
+
+def check_current_state_refs(errors: list[str]) -> None:
+    """当前状态文档中，同一显式事件标识被标准 Status 字段写成互相冲突的值时报错。
+
+    只检查当前状态来源里实际写出的标准 Status 字段及同一行的 ev-… 事件标识；
+    不把自然语言状态词当字段，不拿历史原状态推导当前功能是否完成（那是人工核对）。
+    """
+    seen: dict[str, tuple[str, str, int]] = {}
+    for doc in CURRENT_STATUS_DOCS:
+        if not doc.exists():
+            continue
+        for lineno, line, fenced in _unfenced_lines(read(doc).splitlines()):
+            if fenced or "docs-check: ignore" in line:
+                continue
+            token = current_status_token(line)
+            if token is None or token not in VALID_STATUS:
+                continue  # 非法值由 check_current_status_values 报
+            for event_id in set(re.findall(r"(?<![A-Za-z0-9_-])(ev-[a-z0-9-]+)(?![A-Za-z0-9_-])", line)):
+                if event_id not in seen:
+                    seen[event_id] = (token, _doc_label(doc), lineno)
+                    continue
+                first, first_doc, first_line = seen[event_id]
+                if first != token:
+                    errors.append(
+                        f"{_doc_label(doc)}:{lineno}：当前状态记录把事件 `{event_id}` 写为 `{token}`，"
+                        f"但 {first_doc}:{first_line} 写的是 `{first}`；同一显式事件的当前结构化状态冲突"
                     )
 
 
@@ -562,6 +882,17 @@ def check_last_checked(errors: list[str]) -> None:
         problem = current_entry_date_problem(texts[STATUS_FILE], related)
         if problem:
             errors.append(f"{_doc_label(STATUS_FILE)}：{problem}")
+        # 同时比较各当前来源自己声明的「最后核对」记录，而不只比较正文里的提及日期。
+        dated_records: list[tuple[str, str]] = []
+        for doc, text in texts.items():
+            if doc == STATUS_FILE:
+                continue
+            match = LAST_CHECKED.search(text)
+            if match:
+                dated_records.append((_doc_label(doc), f"最后核对：{match.group(1)}\n"))
+        problem = current_entry_date_problem(texts[STATUS_FILE], dated_records)
+        if problem and not any(_doc_label(STATUS_FILE) in err and problem in err for err in errors):
+            errors.append(f"{_doc_label(STATUS_FILE)}：{problem}")
 
 
 def selftest() -> int:
@@ -619,10 +950,15 @@ def main(argv: list[str] | None = None) -> int:
     events = parse_history_events(errors)
     check_current_sources(errors)
     check_current_status_values(errors)
-    check_history_index_links(events, errors)
+    archives: dict[str, dict[str, object]] = {}
+    check_history_index_links(events, errors, archives)
+    check_history_archive_records(events, errors, archives)
     check_status_values(events, errors)
     check_milestone_refs(events, errors)
+    check_event_id_refs(events, errors)
     check_contradictions(events, errors)
+    check_maintained_links(errors)
+    check_current_state_refs(errors)
     check_hardcoded_numbers(errors)
     check_referenced_paths(errors)
     check_referenced_commands(errors)
