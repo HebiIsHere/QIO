@@ -71,16 +71,9 @@ npm ci
 npm run tauri dev
 ```
 
-常用开发命令示例（全量入口、完整矩阵与旧迁移等验证以 [SETUP 的验证章节](docs/SETUP.md#8-验证) 为准，不把本段当作发布或完整验收命令）：
+本地验证按影响选范围，以下四类互不替代：**本地定向验证**是直接相关的用例或相邻回归；**后端完整测试**的现行统一入口是 `scripts/run_backend_suite.py`，由它编排并行组与串行组并汇总结果；**离线评估**在涉及话题判断、检索、锚点延续及其运行逻辑、预算或工具策略变更时执行，普通界面、纯样式、文档或无关局部修改无需重跑；**GitHub Actions** 是按自身触发条件运行的远程矩阵，本地执行不表示远程已运行。各入口的实际命令、参数、worker 约束、JUnit 约定与离线评估的对照要求、基线文件及写入副作用，只在 [SETUP 的验证章节](docs/SETUP.md#8-验证) 维护，不在此重复，也不把本地定向验证当作发布或完整验收。
 
-```
-cd backend
-uv run --frozen pytest
-
-cd frontend
-npm ci
-npm test
-```
+此前 README 列出的裸 `pytest` 示例不是现行后端完整入口：它只是一次 pytest 调用，没有入口脚本的并行组与串行组两阶段编排；用于定向时仅覆盖传入的文件或 nodeid，不加筛选时是按 `backend/pyproject.toml` 的 `testpaths` 收集的一次调用，不能当作完整入口或 CI 结果。
 
 本地联调参考：`python scripts/e2e_up.py`（关闭用 `scripts/e2e_down.py`）；实际启动前查 SETUP 及当前任务的隔离要求，不擅重启其他任务实例。
 

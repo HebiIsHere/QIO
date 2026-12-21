@@ -95,19 +95,31 @@
 
 ## 六、当前静态事实与已知差距
 
-以下依据第一步审查的 D0053–D0055、D0070 及必要的定向源码只读核对，只说明当前实现可能达到或未达到哪些目标；未运行产品、测试、模型或实际数据检查，不是动态验收，不证明发生过越权写入或数据损失。
+以下依据第一步审查的 D0053–D0055、D0070 及必要的定向源码只读核对，只说明当前实现可能达到或未达到哪些目标；未运行产品、测试、模型或实际数据检查，不是动态验收，不证明发生过越权写入或数据损失。下文把**当前实现**、**已确认产品目标**与**已知实现差距**分开写；源码路径与函数位置见 [实现差距与后续事项](implementation-gaps.md) 的 F2、F5。
 
-**参与与交付。** `models.card_participation` 是当前提交参与状态的唯一事实源，`hidden=true` 与遗留 `code`／`url` 卡强制排除，`selectable_cards` 只交付仍在且纳入的卡；`board.set_hidden`、`board.set_participation` 仍兼容维护 `hidden`／`checked` 镜像。取消纳入只改变交付范围，不删除卡片，用户仍可查看、编辑、保存；取消隐藏不自动纳入；重新纳入恢复交付参与。这些既有能力不因授权目标而改变。
+**当前实现：参与与交付。** `models.card_participation` 是当前提交参与状态的主要依据：`hidden=true` 优先强制返回 `excluded`，遗留 `code`／`url` 卡也强制排除，显式 `participation` 优先于旧字段，缺失或非法时才由 `checked`／`hidden` 等旧数据推导；`models.selectable_cards` 只返回仍在且按它判为 `included` 的卡。旧字段 `checked`／`hidden` 仍承担兼容、缺失时推导与镜像维护：`board.set_hidden`、`board.set_participation` 以及 `board.update_card` 等入口仍同步维护 `hidden`／`checked`。取消纳入只改变交付范围，不删除卡片，用户仍可查看、编辑、保存；取消隐藏不自动纳入，只回到未纳入的显示状态；重新纳入恢复交付参与。这些既有能力不因授权目标而改变。
 
-**写入保护的分工。** `intent_service._validate_scope` 在提案或更新时核对引用卡可见和动作在允许枚举内；`board_tools._authorization_gate` 只核意图状态与旧授权是否有效，不负责动作或写卡范围；`intent_service.authorize_operation` 核对动作在授权内并处理幂等，`begin_operation` 写入 `running` 账本；`board_update_card`、`board_move_card` 核对 `write_card_ids` 与 `expected_version`，`_run_write` 串联授权、账本与写入。`_authorization_valid` 只核意图状态与授权版本，未见核对当前参与或隐藏。
+**当前实现：写入保护的分工。** `intent_service._validate_scope` 在提案或更新时读取当前板面，核对 `read_card_ids`／`write_card_ids` 仍在 `models.selectable_cards` 的可见范围内，且 `allowed_actions` 在允许枚举内；`board_tools._authorization_gate` 核对意图状态与有效授权标志，不负责动作范围或写卡范围；`intent_service._authorization_valid` 只核意图状态（已批准、运行中、暂停、部分完成、失败）与授权版本是否等于意图版本，未见核对当前参与或隐藏。`intent_service.authorize_operation` 核对动作在授权内并处理幂等，`begin_operation` 写入 `running` 账本；`BoardUpdateCardTool`、`BoardMoveCardTool` 核对 `write_card_ids` 与 `expected_version`，`board_tools._run_write` 串联账本、`intent_service.begin_operation`、`board_store.write_board_cas` 与操作落账。这些检查的对象、作用和边界各不相同，不能相互替代。
 
-**恢复路径。** `intent_service.recover_intent` 对暂停、失败或部分完成且旧授权仍有效者，可恢复为已批准并同步推进意图与授权版本；未见因取消纳入或隐藏而重新核对当前参与或要求重新确认。这是可能沿用旧许可的静态线索，不等于已经发生越权。
+**当前实现：冻结提交与当前板面的读取路径不同。** 普通读取基于当前已保存板面；程序绑定提交的互动轮 `board_tools._submission_basis` 在存在 `submission_id` 时只基于当时冻结的提交快照（`materials.load_submission_snapshot` 读提交当时的材料与可见范围投影；`board_tools.BoardReadCardsTool._run` 的 `source="submission"` 与绑定轮的 `latest` 均按提交当时快照过滤，`board_tools.BoardInspectTool` 等也使用该依据）。`materials.submission_materials`／`submission_attachment_scope` 同样从提交当时快照取可见范围。快照不可用时明确失败，不回退读当前板面；当前板面的后续编辑或隐藏不自动并入旧快照。静态核对未见这些历史提交读取在每次读时按当前板面权限重新核对；参考工具 `ReferenceBoardCardsTool._run` 对读取账本快照再次检查其自身记录的已删除、隐藏或未参与标记。
 
-**版本保护仍有效但不等同撤权。** `board._card_signature` 包含参与状态，内容、参与或隐藏等变化会推进对象版本；`board_store.check_expected_versions` 与 `write_board_cas` 在期望版本不符时拒绝该次写入，其他独立操作可继续。它保护对象不被过期版本覆盖，不会替用户撤回仍在有效期内的旧许可；版本冲突不是撤权。
+**已确认产品目标。** 隐藏后限制 QIO 对该卡的新读取、使用、引用、分析、主动推测及修改；不允许利用历史完整原始材料、历史引用或独立文件等可识别副本绕过隐藏；不允许凭旧授权继续尚未生效的修改。用户本人仍可查看、编辑、保存和管理自己的材料，不受这些限制影响。冻结历史可以保留当时事实与完整性，但 QIO 现在能否重读按读时当前有效权限判断。
 
-**尚未证明的联动。** 在途各阶段按撤权生效时点停止或放弃、撤权与写入生效的可判断先后、后台迟到返回隔离、重试与暂停恢复的当前权限重核、重新纳入后旧写许可的隔离（静态未见重入自动吊销或刷新旧许可，也未见其自动授权）、多卡中按实际依赖的局部停止与暂停，以及 Q011 的分级反馈，尚未证实现。静态已见授权失效、意图状态、恢复进度、版本冲突与写入结果等局部反馈线索，不能说系统毫无提示；但据此不足以称新规则已完整落地。差距与后续独立任务见 [产品目标、实现差距与后续事项](implementation-gaps.md)。
+**已知实现差距（静态，不是事故记录）。** 依据上列源码只列控制缺口：历史提交读取是否在每次读时重核当前权限；历史引用、独立文件副本及其他可识别间接入口的访问控制是否覆盖；已确认意图的授权及执行（`_authorization_valid`、`_authorization_gate`、`authorize_operation`、`begin_operation`）是否与当前参与状态和隐藏变化联动，包括取消纳入或隐藏能否阻止在途写入、旧授权能否被继续使用或恢复后沿用；暂停与恢复（`recover_intent`、`preview_recovery`）、重试以及迟到结果是否按当前权限重新核对或隔离。以上未见完整的静态实现证据，也未动态验证，不表示已有越权或泄露发生。
 
-**结论。** 在途权限联动等尚未证实现；目标已经负责人确认，仍需独立开发及验证。本文编写不改变实现、字段、迁移、权限或测试状态，已确认目标也不因差距而回到待决。
+**版本保护仍有效但不等同撤权。** `board._card_signature` 只把 `kind`、`content`、`meta`（排除 `display` 展示字段）、有效参与状态 `models.card_participation(card)` 与 `deleted` 计入签名，不单独包含 `hidden`、`checked`、`folded`、`bookmarked` 或位置等字段。正文等内容、有效参与状态及其他改变内容含义的变化可能使最终版本推进；单独改隐藏若有效参与状态未变，最终保存后的版本可能不变。`board_store.check_expected_versions` 与 `write_board_cas` 在期望版本不符时拒绝该次写入，其他独立操作可继续。对象版本保护内容不被过期操作覆盖，版本检查不能代替授权撤回；版本未变不能推导权限仍有效，版本冲突也不是撤权。三个边界见下文。
+
+**对象版本的三个边界（原版本 3，其他内容不变；静态推演）。** `board._card_signature` 按有效参与状态签名，而 `board._apply_versions_from_snapshots` 只比较保存前后的签名决定最终版本；`board.set_hidden` 等编辑函数可能先主动加版本，但正式保存以数据库上一份已保存板面为权威基线重新推进。
+
+| 操作（其余内容不变） | 最终保存后的版本 | 依据 |
+| --- | --- | --- |
+| 已纳入 → 隐藏 | 4 | 有效参与状态由 included 变为 excluded，签名不同，最终版本按旧权威版本 3 加 1。 |
+| 已取消纳入（未隐藏）→ 隐藏 | 3 | 前后有效参与状态均为 excluded；`hidden` 不在签名内，签名相同，最终沿用权威版本 3；中间主动递增不会保留为最终版本。 |
+| 已隐藏 → 取消隐藏、仍未纳入 | 3 | `set_hidden(..., false)` 只清除隐藏位并保持 excluded；签名前后相同，最终沿用 3；不会因中间递增而变成 4，也不恢复纳入。 |
+
+**尚未证明的联动。** 除上述静态控制差距外，在途各阶段按撤权生效时点停止或放弃、撤权与写入生效的可判断先后、后台迟到返回隔离、重试与暂停恢复的当前权限重核、重新纳入后旧写许可的隔离（静态未见重入自动吊销或刷新旧许可，也未见其自动授权）、多卡中按实际依赖的局部停止与暂停，以及 Q011 的分级反馈，尚未证实已经实现。静态已见授权失效、意图状态、恢复进度、版本冲突与写入结果等局部反馈线索，不能说系统毫无提示；但据此不足以称新规则已完整落地。差距与后续独立任务见 [产品目标、实现差距与后续事项](implementation-gaps.md)。
+
+**结论。** 在途权限联动等尚未证实已经实现；目标已经负责人确认，仍需独立开发及验证。本文编写不改变实现、字段、迁移、权限或测试状态，已确认目标也不因差距而回到待决。
 
 ## 七、使用边界与相关规范
 

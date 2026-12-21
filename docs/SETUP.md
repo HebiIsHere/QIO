@@ -415,6 +415,16 @@ curl http://127.0.0.1:8734/api/health   # -> {"status":"ok"}
 
 `.github/workflows/targeted-verify.yml` 仅支持手动 `workflow_dispatch` 触发，按完整 40 位 SHA 与指定筛选项局部补验（筛选为空则不跑对应测试），没有 push/PR 自动触发。它的 `targets=all` 只覆盖该入口列出的单项，不等于完整 CI，不能代替 CI 矩阵或完整安装包 E2E；本轮纯文档任务不手动派发。
 
+### 离线评估（`agent.eval.run`）
+
+离线评估与上面的测试入口不是同一件事：本地定向验证是按影响只跑直接相关用例；后端完整测试是 `scripts/run_backend_suite.py` 的并行组 + 串行组全量入口；离线评估是按固定样本直接比较话题判断、检索和锚点延续指标，不走完整测试分组，也不替代业务测试。GitHub Actions 在远程 runner 上按工作流运行其既有矩阵，是另一套执行环境；本地结果与远程结果分别判断，不因本地通过而推定远程已跑，也不要求局部改动默认触发或扩成全量 CI。
+
+- **何时执行。** 涉及话题判断、检索、锚点延续，以及实际影响这些行为的运行逻辑、预算或工具策略变更时，在所属范围内执行相关离线评估并对照修改前后结果。普通界面、纯样式、文档或无关局部修改无需重跑；离线评估不进入默认 CI，也不允许调用真实密钥、外网或付费模型。
+- **实际目录、命令与范围。** 在 `backend` 目录执行 `uv run --frozen python -m agent.eval.run`（即 `cd backend; uv run --frozen python -m agent.eval.run`）。入口为 `backend/src/agent/eval/run.py`，确定性、离线，固定读取 `backend/evals/topic_prediction/cases.jsonl`、`backend/evals/retrieval/cases.jsonl`、`backend/evals/anchor_continuation/cases.jsonl`，将 `topic_prediction`、`retrieval`、`anchor_continuation` 的指标 JSON 打印到标准输出。入口不做命令行解析，也不提供 `--help`；唯一识别的开关是 `--baseline`，只要它出现在命令行就触发写入，其余参数被忽略。
+- **修改前记录与修改后对照。** 在干净修改前先用不含 `--baseline` 的命令运行，把标准输出（整份指标 JSON）另存为 `backend/evals/baseline.json` 之外的临时或证据文件；完成改动后再用同一命令运行并保存第二份，逐项对照 `topic_prediction` 与 `retrieval` 的指标、`anchor_continuation` 下的 `baseline`／`focus_only`／`anchor_distance`／`decision`。入口只打印本次指标，不会自动读取或比较基线，也不把差异归因为回归或改进；应如实记录两份结果、变化项及其方向和影响，不能用单次输出直接宣称无退化。
+- **已有基线的作用。** `backend/evals/baseline.json` 是版本库中已有的离线指标基线（当前包含上述三组套件的结果），本身不是某次运行的临时输出。`backend/tests/test_eval_regression.py` 读取它作回归断言；人工对照也以它或保存的修改前结果为准。已有基线不是运行缓存，也不证明当前任务已执行过对照。
+- **`--baseline` 的副作用和限制。** 追加 `--baseline` 会在打印指标后，用本次结果**原地覆盖** `backend/evals/baseline.json`（`run.py` 的 `EVALS_DIR / "baseline.json"`；临时文件仅用于记录修改前结果，不是 `--baseline` 的目标）。未经明确授权，不得用该参数或其他方式覆盖正式评估基线；它还会改变后续回归测试的比较基线，不能用重写基线掩盖退化。只记录修改前后结果时不加此参数。
+
 ### 模型调用与验证边界
 
 > 依据：负责人已确认的 Q007。本节区分自动化测试的模拟要求、产品真实使用与专项真实实测；不改变现有安装、验证命令或 CI 配置，不新增测试程序、入口或命令，也不授予任何实际调用、工具或数据权限。

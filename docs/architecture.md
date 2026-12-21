@@ -441,13 +441,13 @@ turn 结束 → trace.finish(status, duration)
 ### 7.2 Eval 管线（离线，不在关键路径）
 
 ```
-backend/evals/*.jsonl  →  agent/eval/run.py  →  指标 JSON  →  与 backend/evals/baseline.json 对比
+backend/evals/{topic_prediction,retrieval,anchor_continuation}/cases.jsonl  →  agent/eval/run.py  →  指标 JSON（仅打印）  →  与 backend/evals/baseline.json 或另存的修改前结果对照
 ```
 
 - 完全离线、确定性，不调用付费模型，不依赖网络
-- 覆盖话题预判与记忆检索两类
-- 用途是**防止退化**：调阈值/权重前先跑基线，改动后对比
-- Eval 不属于运行时关键路径：它失败不应影响对话功能，也不作为功能开关
+- 覆盖话题判断、记忆检索与锚点延续；样例位于 `backend/evals/topic_prediction/`、`backend/evals/retrieval/` 与 `backend/evals/anchor_continuation/`
+- 用途是**防止退化**：调阈值/权重前先跑基线，改动后对比。入口与参数语义（包括 `--baseline` 会覆盖 `backend/evals/baseline.json` 的副作用）只以 [SETUP 的离线评估](SETUP.md#离线评估agentevalrun) 为准
+- Eval 不属于运行时关键路径：它失败不应影响对话功能，也不作为功能开关；它是独立入口，不等同于定向测试、后端完整测试套件或 GitHub Actions 远程矩阵
 
 ---
 
@@ -522,23 +522,15 @@ backend/evals/*.jsonl  →  agent/eval/run.py  →  指标 JSON  →  与 backen
 
 ## 11. 环境与验证
 
-准确的安装与运行命令以 `docs/SETUP.md` 和 `.github/workflows/ci.yml` 为准（两者须一致）。下面是历史概览，不替代 SETUP 的完整入口、发布闸门与按范围选择的验证。常规自动化测试和日常回归默认使用模拟模型，不能据此禁止正常产品按真实配置调用或把真实专项实测纳入默认 CI；授权、费用、数据及验证结论的边界见 [模型调用与验证边界](SETUP.md#模型调用与验证边界)。现用命令概览：
+准确的安装与运行命令以 `docs/SETUP.md` 和 `.github/workflows/ci.yml` 为准（两者须一致）。下面不是现行完整命令表，也不替代 SETUP 的完整入口、发布闸门与按范围选择的验证。常规自动化测试和日常回归默认使用模拟模型，不能据此禁止正常产品按真实配置调用或把真实专项实测纳入默认 CI；授权、费用、数据及验证结论的边界见 [模型调用与验证边界](SETUP.md#模型调用与验证边界)。
+
+**现行入口以 SETUP 为准。** 本地定向验证是按影响只跑单个文件或 nodeid 的直接相关用例；后端完整测试的现行统一入口是 `scripts/run_backend_suite.py`，由它分并行组与串行组两阶段编排并汇总结果（实际调用方式、参数、worker 约束与 JUnit 约定见 [SETUP 的验证章节](SETUP.md#8-验证)）。裸 pytest 不是现行完整后端入口：它只是一次 pytest 调用，不按该入口分成并行组与串行组；用于前述定向用例时范围由传入路径或 nodeid 决定，若不筛选则按 `backend/pyproject.toml` 的 `testpaths` 收集到 `tests` 下的用例（会包含由 `conftest.py` 自动标记的 serial 用例，却不会像入口脚本那样把它们隔离到第二阶段）。离线评估、前端类型检查/测试、测试分区校验和 GitHub Actions 的各自命令只在 SETUP 维护，不在此重复；CI 的 `docs`、后端矩阵、后端 Windows、前端与 Rust 各任务和工作流的触发条件见 `ci.yml`，本地执行不表示远程已运行。
+
+历史示例（原 §11 概览的后端一行，仅供查阅，不是现行命令，也不替代上面的现行入口）：
 
 ```powershell
-# 文档一致性（里程碑状态、被引用的路径与命令、硬编码数字）
-python scripts/check_docs.py
-
-# 后端
 cd backend
 uv run --frozen pytest
-
-# 评测基线（离线确定性，改阈值前后各跑一次）
-uv run --frozen python -m agent.eval.run
-
-# 前端
-cd ..\frontend
-npx vue-tsc --noEmit
-npm test
 ```
 
 端到端联调参考脚本：`scripts/e2e_up.py` / `scripts/e2e_down.py`（拉起后端与前端并记录 pid）。
@@ -1243,7 +1235,7 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
   与互动提交区共用 `sendBlockedReason`/`submitBlockedReason`，全局只有一个「回答问题」入口。
 - **兼容边界**：旧 `board_waiting` 读取接口仍返回历史记录供展示，不迁移到 `question_groups`；旧 `board_wait_for_input` 仍注册为互动板工具，可继续写入旧等待记录，但两者都不属于当前推荐主提问路径，也不走统一问题状态、门禁和答案续作。板上普通聊天不再因存在旧等待记录而自动续作原提交；显式续作、统一提问的续作各自按其绑定处理。执行轮提问的 group.delivery 以 plan 记录并由活跃认领还原。
 - **当前参与范围与授权边界**：现行提交参与以 `participation` 字段为依据；`hidden=true` 与遗留 `code`／`url` 卡仍强制排除，`participation` 缺失或不合法时才按其余旧数据规则推算，`hidden` 与旧勾选入口仍做兼容镜像写入。取消纳入只改变交付范围，不影响用户查看、编辑和保存；QIO 的提交轮读取以程序绑定的冻结快照为据，快照缺失须明确失败，不回退到当前板面。
-- **当前授权检查不是撤销联动**：纳入不是任意修改授权，查看许可也不等于编辑许可。已确认意图的写卡工具核对有效授权快照、`allowed_actions` 与 `write_card_ids`：`_validate_scope` 在提案或更新时检查可见性，`_authorization_valid` 与 `_authorization_gate` 核对意图状态、旧授权及版本；`authorize_operation` 核动作范围并保幂等，`begin_operation` 写操作账本，`board_update_card`／`board_move_card` 的目标须在旧写范围内，并须满足 `check_expected_versions`／写事务 CAS 的对象版本约束。`_card_signature` 含参与状态，参与变化可能使旧版本的写入被拒绝，但对象 CAS 只防旧版本冲突，不等于撤回授权；撤回写入授权和重新纳入后不得复用旧许可、恢复路径须重新核对等目标见 [互动板材料访问与任务授权](product/board-access-and-authorization.md)。
+- **当前授权检查不是撤销联动**：纳入不是任意修改授权，查看许可也不等于编辑许可。已确认意图的写卡工具核对有效授权快照、`allowed_actions` 与 `write_card_ids`：`_validate_scope` 在提案或更新时检查可见性，`_authorization_valid` 与 `_authorization_gate` 核对意图状态、旧授权及版本；`authorize_operation` 核动作范围并保幂等，`begin_operation` 写操作账本，`board_update_card`／`board_move_card` 的目标须在旧写范围内，并须满足 `check_expected_versions`／写事务 CAS 的对象版本约束。`_card_signature` 按 `models.card_participation` 的有效参与状态签名：正文等内容、有效参与状态等影响内容含义的变化可能使最终版本推进；单独改隐藏而有效参与状态未变时，最终保存后的版本可能不变（编辑函数中间主动加版本不等于最终权威版本一定增加，以保存前后签名比较为准）。期望版本不符时，`check_expected_versions`／`write_board_cas` 只拒绝该过期写入，保护内容不被旧操作覆盖；对象 CAS 不能替代授权撤回，版本未变不能推导权限仍有效，版本冲突也不是撤权。撤回写入授权和重新纳入后不得复用旧许可、恢复路径须重新核对等目标见 [互动板材料访问与任务授权](product/board-access-and-authorization.md)。
 - **已知实现边界（静态核对，未改代码、未动态验证）**：取消纳入或隐藏本身未使旧写入授权自动失效；`recover_intent` 对暂停、失败或部分完成的意图仍可能在旧授权被判定有效时恢复 `approved` 并推进授权版本，未见因当前参与变化重新确认。因此上述产品目标尚未证明完整落地；这是静态部分控制差距，不表示已经没有授权检查，也不是已复现的越权事故。对象版本、授权版本、动作范围及冻结快照各自的作用仍保留，后续独立验证与开发登记见 [实现差距与后续事项](product/implementation-gaps.md)。取消纳入/隐藏不删除本人卡片和历史，历史归档保留也不再推导 QIO 可继续使用受限原始材料的当前许可，读时权限及源副本边界见 [历史材料与记忆边界](product/historical-materials-and-memory.md)。
 
 > 标题兼容定位：此前标题「统一提问（ask_user）与待答门禁（2026-12-12）」的原 GitHub 自动锚点为 `#23-统一提问ask_user与待答门禁2026-12-12`，上述兼容锚点保留旧链接的定位目标；无编号锚点和现行标题见 §24。
