@@ -1,3 +1,13 @@
+# 历史说明：_QIO032-SHELL-COMMON.md（原页首自题“QIO 0.3.2 · shell/交互外壳审计修复组共同契约”）
+
+- **原开发时期**：2026-11-12 至 11-14 前后 QIO 0.3.2 审计修复的交互外壳（`pm-qio032-shell`）组；基线 `7445170d…` 与历史 [2026-11-12 集成记录](../../status/history/rollup-2026-11-11-to-11-17-pm032.md#rollup-238)（11-14 有后续整合记录，同见该历史页）。
+- **原任务范围**：四个当轮子角色（shell-conversation / shell-preview / shell-recovery / shell-navigation）的分支、worktree、文件所有权和分派（#38 #51 #83 #47 #50 #78 #79 等）；组内运行命令与测试/构建/CI 禁项；跨分支冻结接口（open-recovery 事件、RecoveryInbox、PlanetView、PreviewPanel、layoutPrefs 等）；审计 #36–#79 的逐项修复；18 处当时文案、交付报告与验收口径。
+- **当前历史状态**：历史共同契约快照，仅供追溯 0.3.2 的壳整合与分派，不是当前必读，也不说明这些分支、worktree、角色、# 编号任务、旧文案或冻结接口现在仍存在或仍获要求。旧报告目录 `D:\qio-dev\pm032-shell\_reports\` 属于已退役的工作区，不在本仓库重建。
+- **当前规范入口**：[根开发约定](../../../AGENTS.md) 是所有当前约束的起点，按任务读 [产品规范](../../product/README.md)：[授权规范](../../product/board-access-and-authorization.md)、[设置保存与离页行为](../../product/settings-behavior.md)、[历史材料与记忆边界](../../product/historical-materials-and-memory.md) 与 [设计与决策](../../product/decisions.md)；接口和结构看 [架构文档](../../architecture.md)，稳定 UI、焦点、Esc、输入法与可访问性保护按 [设计原则](../../product/design-principles.md)、[前端设计现行维护说明](../../frontend-design.md#现行维护说明星球稳定实现) 与当前源码。
+- **仍须区别对待的保护**：不绕过真实加锁、焦点隔离、中文输入法、草稿保留、失败如实回传等用户保护；恢复的请求身份隔离、旧回执不得错写别的话题、恢复目标消失须真实反馈、重试不沿用失效动作等安全与数据保护在其仍适用范围继续约束，如 [设计原则](../../product/design-principles.md#二长期设计理念) 与 [可访问性保护底线](../../product/design-principles.md#无障碍与保护底线) 所列。既有接口的具体保留、样式令牌与字体角色、Esc/焦点与预览文案的现行行为以产品规范、当前实现和明确确认的变更为准；不能据本页恢复早期固定贴边、被撤项的入口或未决 Q004/Q006 方案，未定视觉/交互由独立设计系统另行决定。
+- **已失效的指令效力**：旧四路文件归属、唯一写者、Lead 文件禁动、共享文件仅告知 Lead；子分支与父 worktree 名、“不 push/不 fetch/不合并/不触发 CI/不开 PR/不发布”、不要新增依赖或 npm install、自建 junction、禁止 npm test / build / 后端 pytest / cargo、旧定向命令和“交付前一次类型检查”；每组分支先红后绿和小步中文提交的节奏；所有旧冻结接口与内部通信限制（含禁止新增跨分支 import、某 props/event/CustomEvent 的固定形式）；逐项 # 或文案由旧 owner 实现、写哪些报告、汇报行数、Lead 最终跑哪些验收——都不自动约束当前代理。当前是否合并、提交或推送由负责人/Lead 安排，验证按现行影响范围和 [SETUP](../../SETUP.md) 进行，旧 # 编号与 18 条文案不自动成为任务。正文逐字保留。
+
+<!-- 历史原文起始：以下为原文件正文，逐字保留；不是现行指令。 -->
 # QIO 0.3.2 · shell/交互外壳审计修复组（pm-qio032-shell）共同契约
 
 > 本文件由 **Lead** 维护；四个子分支开工前必读，冲突时以本文件为准。
