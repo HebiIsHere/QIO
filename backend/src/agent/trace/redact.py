@@ -381,23 +381,70 @@ def _percent_directive_count(text: str) -> int:
     return len(_PERCENT_DIRECTIVE.findall(text or ""))
 
 
-def _redact_log_mapping(value: dict) -> dict:
+# 日志对象和日志模板共享的递归安全上限。路径身份检测挡住循环引用；深度上限
+# 保证极深但无环的输入也会在构造安全副本时停下，而不是等 CPython 的 RecursionError。
+_MAX_LOG_DEPTH = 64
+
+# 模板中「明确的敏感字段名 紧跟其对应命名占位符」。只用于把该占位符从 mapping
+# 里取的参数标成敏感；不对参数名（value/v）做规则，也不修改或删除模板。
+_TEMPLATE_SECRET_PARAM = re.compile(
+    r"""(?i)(?<![\w-])['"]?(?P<field>[A-Za-z_][A-Za-z0-9_-]*)['"]?\s*[:=]\s*"""
+    r"""%\((?P<param>[^)]+)\)[-#0 +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa%]"""
+)
+
+
+def _template_secret_params(template: str) -> frozenset[str]:
+    """返回日志模板中由明确敏感字段绑定的命名参数名（不改模板也不看参数值）。"""
+    return frozenset(
+        match.group("param")
+        for match in _TEMPLATE_SECRET_PARAM.finditer(template or "")
+        if is_secret_field(match.group("field"))
+    )
+
+
+def _redact_log_mapping(
+    value: dict,
+    *,
+    secret_params: frozenset[str] = frozenset(),
+    _depth: int = 0,
+    _seen: set[int] | None = None,
+) -> dict:
     """打码一个 dict 形态的日志值：键名命中敏感字段的值整体替换，嵌套值递归。
 
     **不改 key 名**：%(name)s 按原键查 mapping，改名会让格式化失败。敏感键名的
     整个值一律替换（与 redact_value 同语义，不因类型不是字符串而放行原值）。
+    **原地不动调用方对象**：复制容器；当前递归路径上的同一对象再次出现，或嵌套达到
+    安全上限时，该位置换成固定占位，不把原始对象交给格式化器。
     """
-    out: dict = {}
-    for key, item in value.items():
-        if isinstance(key, str) and is_secret_field(key):
-            out[key] = REDACTED
-        else:
-            out[key] = _redact_arg_leaf(item)
-    return out
+    if _depth >= _MAX_LOG_DEPTH:
+        return REDACTED
+    seen = set() if _seen is None else _seen
+    ident = id(value)
+    if ident in seen:
+        return REDACTED
+    seen.add(ident)
+    try:
+        out: dict = {}
+        for key, item in value.items():
+            if isinstance(key, str) and (key in secret_params or is_secret_field(key)):
+                out[key] = REDACTED
+            else:
+                out[key] = _redact_arg_leaf(
+                    item, secret_params=secret_params, _depth=_depth + 1, _seen=seen
+                )
+        return out
+    finally:
+        seen.remove(ident)
 
 
-def _redact_arg_leaf(value: Any) -> Any:
-    """按**叶子**打码一个 % 参数（含 dict/tuple 容器里的值），并尽量保持类型。
+def _redact_arg_leaf(
+    value: Any,
+    *,
+    secret_params: frozenset[str] = frozenset(),
+    _depth: int = 0,
+    _seen: set[int] | None = None,
+) -> Any:
+    """按**叶子**打码一个 % 参数或结构化日志正文（含 dict/tuple 容器里的值），并尽量保持类型。
 
     * str → 打码后的字符串；
     * int / float / bool / None → 原样（uvicorn 的 status_code 之类要靠类型）；
@@ -406,23 +453,44 @@ def _redact_arg_leaf(value: Any) -> Any:
     * 其它对象（异常、自定义对象）→ 取其文本形态再打码。这里**确实换了类型**，
       但换成字符串后 %s 的输出与原来完全一致，而 %r/%d 这类用法本来就少见；
       不这样做就没法检查对象内部文本，也就挡不住 'call failed: %s' % exc 这条路。
+
+    循环检测只记录**当前递归路径**的对象身份并在返回时移除：同一正常子对象出现在
+    不同字段不是循环，会各自完整保留。达到 _MAX_LOG_DEPTH 或遇到路径回边时，该位置
+    使用固定 REDACTED；结果里没有可被 str()/repr() 再次无限展开的原对象或循环。
     """
     if isinstance(value, str):
         return redact_text(value)
     if value is None or isinstance(value, (int, float, bool)):
         return value
     if isinstance(value, dict):
-        return _redact_log_mapping(value)
+        return _redact_log_mapping(
+            value, secret_params=secret_params, _depth=_depth, _seen=_seen
+        )
     if isinstance(value, (list, tuple)):
-        items = [_redact_arg_leaf(item) for item in value]
+        if _depth >= _MAX_LOG_DEPTH:
+            return REDACTED
+        seen = set() if _seen is None else _seen
+        ident = id(value)
+        if ident in seen:
+            return REDACTED
+        seen.add(ident)
+        try:
+            items = [
+                _redact_arg_leaf(
+                    item, secret_params=secret_params, _depth=_depth + 1, _seen=seen
+                )
+                for item in value
+            ]
+        finally:
+            seen.remove(ident)
         return tuple(items) if isinstance(value, tuple) else items
     try:
         return redact_text(str(value))
-    except Exception:  # noqa: BLE001 - 连 str() 都失败的怪对象：原样留着，不打码也不崩
-        return value
+    except Exception:  # noqa: BLE001 - 连 str() 都失败的怪对象：不能回退泄露原对象
+        return REDACTED
 
 
-def _redact_log_args(args: Any) -> Any:
+def _redact_log_args(args: Any, *, secret_params: frozenset[str] = frozenset()) -> Any:
     """打码 % 参数，**保持容器形状**：tuple 还是 tuple、dict 还是 dict、长度不变。
 
     为什么不能像第一版那样「先合成消息再把 args 清空」：uvicorn 的
@@ -431,10 +499,12 @@ def _redact_log_args(args: Any) -> Any:
     （每个 HTTP 请求往 stderr 打一条 traceback，访问日志全丢）。
     """
     if isinstance(args, dict):
-        return _redact_log_mapping(args)
+        return _redact_log_mapping(args, secret_params=secret_params)
     if isinstance(args, tuple):
-        return tuple(_redact_arg_leaf(value) for value in args)
-    return _redact_arg_leaf(args)
+        return tuple(
+            _redact_arg_leaf(value, secret_params=secret_params) for value in args
+        )
+    return _redact_arg_leaf(args, secret_params=secret_params)
 
 
 # 日志量远大于 trace：普通日志不该为了一条「没有任何可疑痕迹」的消息跑五条正则。
@@ -472,9 +542,15 @@ def _redact_log_record(record: logging.LogRecord) -> logging.LogRecord:
 
     exc_info 的栈文本与 stack_info 依旧单独打码（它们不经过 msg/args）。
     """
-    # 1) % 参数：保持形状，按叶子打码
+    # 1) % 参数：先取模板中明确的敏感字段↔命名参数绑定，再保持形状按叶子打码。
+    # mapping 参数名（value/v）可被任何正常模板的明确敏感标记遮盖；普通绑定、
+    # 位置参数和其它 mapping 参数仍保留原类型与值（未登记普通值不靠形状猜）。
+    if isinstance(record.msg, str):
+        template_params = _template_secret_params(record.msg)
+    else:
+        template_params = frozenset()
     if record.args:
-        record.args = _redact_log_args(record.args)
+        record.args = _redact_log_args(record.args, secret_params=template_params)
 
     # 2) 消息模板：只在不会动到占位符时替换
     if isinstance(record.msg, str) and record.msg:
@@ -483,6 +559,10 @@ def _redact_log_record(record: logging.LogRecord) -> logging.LogRecord:
             record.msg
         ):
             record.msg = cleaned
+    # 3) 结构化正文（dict/list/tuple 直接作为 msg，没有模板占位符）：复用同一
+    #    安全递归与敏感字段/已登记值/内容规则，复制而非改写调用方原对象。
+    elif isinstance(record.msg, (dict, list, tuple)):
+        record.msg = _redact_arg_leaf(record.msg, _seen=set())
     if record.exc_info and not record.exc_text:
         try:
             text = "".join(traceback.format_exception(*record.exc_info))

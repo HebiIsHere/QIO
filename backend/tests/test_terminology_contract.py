@@ -323,10 +323,13 @@ def _extract(snapshot: dict[str, Any]) -> dict[str, Any]:
     }
     for key in FIXED_POLICY_ORDER:
         data[key] = str(values.get(key) or "")
-    for name in ("ask_user", "board_read_cards", "board_wait_for_input", "board_update_card", "reference_board_cards"):
+    for name in ("ask_user", "board_read_cards", "board_wait_for_input", "board_update_card", "reference_board_cards", "read_attachment"):
         data[f"TOOL_DESCRIPTIONS[{name}]"] = str(snapshot["TOOL_DESCRIPTIONS"].get(name) or "")
     data["ARGUMENT[reference_board_cards][note]"] = str(
         snapshot["TOOL_ARGUMENT_DESCRIPTIONS"].get("reference_board_cards", {}).get("note") or ""
+    )
+    data["ARGUMENT[reference_board_cards][references]"] = str(
+        snapshot["TOOL_ARGUMENT_DESCRIPTIONS"].get("reference_board_cards", {}).get("references") or ""
     )
     return data
 
@@ -336,6 +339,7 @@ def check_terms(
     *,
     plain_text: str,
     interactive_text: str,
+    excerpt_raw: str | None = None,
 ) -> list[str]:
     """检查快照定义、模式归属、重复注入与两份最终 system 文本；不抛断言。"""
     data = _extract(snapshot)
@@ -366,6 +370,10 @@ def check_terms(
                     problems.append(f"{rule.name}: {key} 重复出现 {phrase!r} ×{count}")
     if "note" in snapshot["ARGUMENT_DESCRIPTIONS"]:
         problems.append("note 不得作为全局同名参数，必须有工具专属对象说明")
+    # note 类术语按局部定义/括号释义检查对象-字段-含义归属，补足关键词共存检查的盲区。
+    problems.extend(_note_owner_problems(data))
+    if excerpt_raw is not None:
+        problems.extend(_note_excerpt_problems(excerpt_raw))
     # 把手定义只能属于互动模式 policy（其他 PROMPTS 常量不得出现）。
     owners = [key for key, value in snapshot["PROMPTS"].items() if "消息区把手" in str(value)]
     if owners != ["INTERACTIVE_POLICY"]:
@@ -406,10 +414,110 @@ def _actual_texts(snapshot: dict[str, Any]) -> tuple[str, str]:
     return str(plain[0].content or ""), str(interactive[0].content or "")
 
 
-def _variant_problems(snapshot: dict[str, Any], *, interactive: bool = True) -> list[str]:
+def _variant_problems(snapshot: dict[str, Any], *, interactive: bool = True, excerpt_raw: str | None = None) -> list[str]:
     plain_text = _render_from(snapshot, interactive=False)
     interactive_text = _render_from(snapshot, interactive=interactive)
-    return check_terms(snapshot, plain_text=plain_text, interactive_text=interactive_text)
+    return check_terms(snapshot, plain_text=plain_text, interactive_text=interactive_text, excerpt_raw=excerpt_raw)
+
+
+def _owner_text(text: str) -> str:
+    """局部归属检查的排版归一：仅统一标点/空白/Markdown，不冻结整段或整篇原文。"""
+    normalized = str(text or "").translate(str.maketrans({"（": "(", "）": ")", "：": ":", "，": ",", "；": ",", ";": ",", "、": ",", "。": "|", "“": chr(34), "”": chr(34), "「": chr(34), "」": chr(34), "『": chr(34), "』": chr(34)}))
+    return re.sub(r"[\s`*'\"]+", "", normalized)
+
+
+# 本轮只检查已明确的 note 类「对象 - 字段 - 含义」局部对应；不是整段或整篇冻结。
+# 第四列是该来源中表达该归属的局部定义/句式（只要求语义绑定，不要求连续全文）。
+NOTE_OWNER_RULES: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "INTERACTIVE_POLICY": (
+        ("文字卡正文", "kind=text", r"文字卡\(kind=text\)[^|]{0,36}?(?:正文(?:就)?是卡片的content|content[^|]{0,12}?(?:是|就是|指|即)文字卡正文)"),
+        ("文件卡自身说明", "kind=file", r"文件卡\(kind=file\)[^|]{0,30}?(?:自身的content是文件卡自身说明|content[^|]{0,12}?(?:是|就是|指|即)文件卡自身说明)"),
+        ("文件卡用户说明", "file_ref.user_note", r"文件卡用户说明[^|]{0,16}?(?:对应|是|指|即)[^|]{0,8}?file_ref\.user_note(?![A-Za-z0-9_])"),
+        ("文件卡用户说明", "材料条目 user_note", r"材料条目的user_note(?![A-Za-z0-9_])[^|]{0,60}?文件卡用户说明|文件卡用户说明[^|]{0,60}?材料条目的user_note(?![A-Za-z0-9_])"),
+        ("提交备注", "delivery.note", r"(?:提交备注[:=(]?delivery\.note(?![A-Za-z0-9_])|delivery\.note(?![A-Za-z0-9_])[^|]{0,8}?(?:是|指|即|对应|表示)[^|]{0,8}?提交备注)"),
+        ("卡片引用说明", "references[].note", r"(?:卡片引用说明[:=(]?references\[\]\.note(?![A-Za-z0-9_])|references\[\]\.note(?![A-Za-z0-9_])[^|]{0,8}?(?:是|指|即|对应|表示)[^|]{0,8}?卡片引用说明)"),
+        ("新增文字卡", "note_added", r"note_added[^|]{0,10}?(?:仅指|仅表示|指|是|就是|表示|对应|即)[^|]{0,8}?新增文字卡"),
+        ("源文件正文", "材料或附件读取返回的正文", r"源文件正文[^|]{0,12}?(?:只认|只以|来自|取自|是|对应)[^|]{0,24}?(?:材料或附件|材料条目或附件)[^|]{0,16}?读取[^|]{0,8}?(?:返回的?text|真实读取结果)及?[^|]{0,20}?(?:read|截断|truncated|读取范围)"),
+    ),
+    "INTERACTIVE_UNDERSTANDING_SYSTEM": (
+        ("文字卡正文", "cards[].content", r"文字卡\(kind=text\)的content(?:是|就是|指|表示|对应|即)文字卡正文"),
+        ("文件卡自身说明", "cards[].content", r"文件卡\(kind=file\)的content(?:是|就是|指|表示|对应|即)文件卡自身的说明"),
+        ("文件卡用户说明", "file_ref.user_note", r"(?:文件卡用户说明[^|]{0,60}?file_ref\.user_note(?![A-Za-z0-9_])|file_ref\.user_note(?![A-Za-z0-9_])[^|]{0,16}?(?:是|为|指|对应|即)文件卡用户说明)"),
+        ("文件卡用户说明", "材料条目 user_note", r"文件卡用户说明[:：]?[^|]{0,12}?材料条目的user_note(?![A-Za-z0-9_])|材料条目的user_note(?![A-Za-z0-9_])[^|]{0,16}?(?:或|和)[^|]{0,20}?file_ref\.user_note(?![A-Za-z0-9_])"),
+        ("提交备注", "delivery.note", r"delivery\.note(?![A-Za-z0-9_])(?:是|指|即|对应|表示)?整次提交的提交备注"),
+        ("上下文中的提交备注", "requirement.note", r"提交备注[^|]{0,24}?requirement\.note(?![A-Za-z0-9_])(?![A-Za-z0-9_])"),
+        ("源文件正文", "materials[].text / read_attachment", r"源文件正文[^|]{0,12}?只?以[^|]{0,6}?materials\[\]\.text(?![A-Za-z0-9_])[^|]{0,24}?read_attachment[^|]{0,24}?(?:真实|实际)读取结果为准"),
+        ("新增文字卡", "note_added", r"note_added[^|]{0,10}?(?:仅指|仅表示|指|是|就是|表示|对应|即)[^|]{0,8}?新增文字卡"),
+    ),
+    "TOOL_DESCRIPTIONS[board_read_cards]": (
+        ("文字卡正文", "kind=text content", r"kind=text的?文字卡正文"),
+        ("文件卡自身说明", "kind=file content", r"kind=file的?文件卡自身说明"),
+        ("文件卡用户说明", "file_ref.user_note", r"file_ref\.user_note(?![A-Za-z0-9_])(?:是|指|对应|即)文件卡用户说明"),
+        ("源文件正文", "read_attachment 实际读取结果", r"源文件正文[^|]{0,10}?read_attachment[^|]{0,24}?(?:实际|真实)读取结果"),
+        ("卡片自身说明不等于源文件正文", "content/file", r"file_ref\.user_note(?![A-Za-z0-9_])[^|]{0,100}?不等于卡片自身说明[^|]{0,20}?不等于源文件正文"),
+    ),
+    "TOOL_DESCRIPTIONS[reference_board_cards]": (
+        ("卡片引用说明", "references[].note", r"references[^|]{0,150}?note[^|]{0,5}?(?:是|指|即|对应)[^|]{0,4}?该卡自己的卡片引用说明"),
+        ("顶层引用调用说明", "顶层调用 note", r"顶层note[^|]{0,8}?是整次引用调用的说明"),
+        ("卡片引用说明", "note_scope", r"note_scope=(?![A-Za-z0-9_])(?:卡片引用说明)"),
+    ),
+    "TOOL_DESCRIPTIONS[read_attachment]": (
+        ("源文件正文", "附件读取返回结果", r"(?:附件的源文件正文|返回的是源文件正文|源文件正文或本次读取范围)"),
+    ),
+    "ARGUMENT[reference_board_cards][note]": (
+        ("顶层引用调用卡片引用说明", "顶层 note", r"卡片引用说明\(顶层note\)"),
+        ("每卡卡片引用说明", "references[].note", r"每张卡自己的说明[^|]{0,8}?references\[\]\.note(?![A-Za-z0-9_])"),
+    ),
+    "ARGUMENT[reference_board_cards][references]": (
+        ("每卡卡片引用说明", "references[].note", r"references\[\]\.note(?![A-Za-z0-9_])[^|]{0,6}?是该卡自己的卡片引用说明"),
+    ),
+    "EXCERPT[互动模式]": (
+        ("文字卡正文", "kind=text / content", r"kind=text[^|]{0,24}?卡片正文[^|]{0,20}?content"),
+        ("新增文字卡", "note_added", r"note_added[^|]{0,6}?(?:仅指|指|是|就是|表示|对应|即)新增文字卡"),
+        ("文件卡自身说明", "kind=file / content", r"kind=file\|?[^|]{0,40}?文件卡自身的content是文件卡自身说明"),
+        ("文件卡用户说明", "file_ref.user_note / 材料条目 user_note", r"文件卡用户说明[^|]{0,28}?file_ref\.user_note(?![A-Za-z0-9_])[^|]{0,16}?材料条目的user_note(?![A-Za-z0-9_])|材料条目的user_note(?![A-Za-z0-9_])[^|]{0,20}?file_ref\.user_note(?![A-Za-z0-9_])"),
+        ("提交备注", "delivery.note", r"(?:delivery\.note(?![A-Za-z0-9_])\(提交备注\)|提交备注\(delivery\.note(?![A-Za-z0-9_])\))"),
+        ("卡片引用说明", "references[].note", r"卡片引用说明[^|]{0,16}?references\[\]\.note(?![A-Za-z0-9_])"),
+        ("卡片引用说明", "顶层调用 note", r"references\[\]\.note(?![A-Za-z0-9_])[^|]{0,20}?与?顶层调用note|顶层调用note[^|]{0,16}?卡片引用说明"),
+        ("源文件正文", "材料或附件读取返回的 text", r"源文件正文[^|]{0,10}?[^|]{0,20}?(?:实际返回的text|返回的text)与[^|]{0,16}?(?:读取|截断)[^|]{0,8}?为准"),
+    ),
+}
+
+
+def _note_owner_problems(data: dict[str, Any], *, only_present: bool = False) -> list[str]:
+    """检查每个来源中明确的 note 归属，指出缺失/错配的字段或对象（不抛断言）。"""
+    problems: list[str] = []
+    for source, rules in NOTE_OWNER_RULES.items():
+        if source.startswith("EXCERPT[") and source not in data:
+            continue
+        normalized = _owner_text(str(data.get(source) or ""))
+        if not normalized:
+            if not only_present:
+                problems.append(f"note 对象归属: 缺少来源 {source}")
+            continue
+        for owner, field, pattern in rules:
+            if not re.search(pattern, normalized):
+                problems.append(f"note 对象归属: {source} 中 {field} 未对应「{owner}」")
+        if source == "INTERACTIVE_UNDERSTANDING_SYSTEM":
+            for req in re.finditer(r"requirement\.note(?![A-Za-z0-9_])(?:\(([^)]{0,12})\)|[:：]([^|]{0,12}))?", normalized):
+                annotated = req.group(1) or req.group(2) or ""
+                if "卡片引用说明" in annotated:
+                    problems.append(f"note 对象归属: {source} 中 requirement.note 被错误对应为「卡片引用说明」")
+        if source == "TOOL_DESCRIPTIONS[read_attachment]":
+            for wrong in ("文件卡用户说明", "提交备注", "卡片引用说明", "文件注释"):
+                if re.search(r"附件的" + re.escape(wrong), normalized):
+                    problems.append(f"note 对象归属: {source} 中 源文件正文被错误对应为「{wrong}」")
+    return problems
+
+
+def _note_excerpt_problems(raw: str) -> list[str]:
+    """检查模型术语摘录副本的 note 归属；结构与对象对应问题都给出可定位信息。"""
+    try:
+        parsed = parse_model_terms_document(str(raw or ""))
+    except ValueError as exc:
+        return [f"note 对象归属: 模型术语摘录结构无效（{exc}）"]
+    problems = _note_owner_problems({"EXCERPT[互动模式]": parsed.sections.get("互动模式", "")}, only_present=True)
+    return problems
 
 
 # ---------------------------------------------------------------------------
@@ -598,6 +706,173 @@ def test_missing_topic_stage_is_detected():
     )
     problems = _variant_problems(snapshot)
     assert any("准备中" in p or "准备完成" in p for p in problems), problems
+
+
+# ---------------------------------------------------------------------------
+# 4.5) R4：对象—字段—含义归属反例（只在内存副本上构造，不改生产文案/文档）
+# ---------------------------------------------------------------------------
+
+def test_note_excerpt_owner_accepts_current_and_polished_excerpt():
+    raw = DOC_PATH.read_text(encoding="utf-8")
+    parsed = parse_model_terms_document(raw)
+    snapshot = _snapshot()
+    assert _note_excerpt_problems(raw) == []
+    # 原文、Markdown 强调、换行/空白与全半角标点变化均不改变对象归属。
+    body = parsed.sections["互动模式"]
+    polished_body = body.replace("kind=\"text\"", "**kind=\"text\"**").replace("delivery.note", "`delivery.note`")
+    polished_body = polished_body.replace("。", "。\n").replace("、", ", ")
+    polished = raw.replace(body, polished_body, 1)
+    parsed_polished = parse_model_terms_document(polished)
+    assert parsed_polished.sections["互动模式"].strip() == polished_body.strip()
+    assert _note_excerpt_problems(polished) == []
+    assert check_terms(snapshot, plain_text=_render_from(snapshot, interactive=False), interactive_text=_render_from(snapshot, interactive=True), excerpt_raw=polished) == []
+    # 合法的非关键文字润色：不改字段/对象绑定含义。
+    light_body = body.replace("称为", "叫做")
+    assert light_body != body
+    light = raw.replace(body, light_body, 1)
+    assert _note_excerpt_problems(light) == []
+
+
+def _mutate_note_excerpt(raw: str, variant: str) -> str:
+    def swap_exact(text: str, a: str, b: str) -> str:
+        assert a in text and b in text, "excerpt counterexample precondition missing"
+        return text.replace(a, "TMP_QIO_A").replace(b, a).replace("TMP_QIO_A", b)
+    if variant == "swap_submit_and_reference":
+        assert "整次提交的 `delivery.note`（**提交备注**）" in raw and "每卡 `references[].note`" in raw
+        swapped = raw.replace("整次提交的 `delivery.note`（**提交备注**）", "整次提交的 TMP_QIO_A（**提交备注**）")
+        swapped = swapped.replace("每卡 `references[].note`", "每卡 `delivery.note`")
+        return swapped.replace("整次提交的 TMP_QIO_A（**提交备注**）", "整次提交的 `references[].note`（**提交备注**）")
+    if variant == "submit_as_card_reference":
+        return raw.replace("整次提交的 `delivery.note`（**提交备注**）", "整次提交的 `delivery.note`（**卡片引用说明**）")
+    if variant == "file_user_as_submit":
+        return raw.replace("称为**文件卡用户说明**：若实际返回的 `file_ref.user_note`", "称为**提交备注**：若实际返回的 `file_ref.user_note`")
+    if variant == "missing_file_ref_field":
+        return raw.replace("`file_ref.user_note`", "`file_ref.user_note_missing`")
+    if variant == "missing_delivery_field":
+        return raw.replace("`delivery.note`", "`delivery.note_missing`")
+    if variant == "swap_text_content_and_file_user":
+        a = "它的卡片正文是实际返回的文字卡 `content`"
+        b = "称为**文件卡用户说明**"
+        assert a in raw and b in raw
+        return raw.replace(a, "它的卡片正文是实际返回的 TMP_OWNER").replace(b, "称为**文字卡正文**").replace("TMP_OWNER", "文件卡用户说明")
+    if variant == "note_added_as_file_comment":
+        return raw.replace("提交变更中的 `note_added` 仅指新增文字卡", "提交变更中的 `note_added` 仅指文件注释")
+    raise AssertionError(variant)
+
+
+@pytest.mark.parametrize(
+    "variant",
+    [
+        "swap_submit_and_reference",
+        "submit_as_card_reference",
+        "file_user_as_submit",
+        "missing_file_ref_field",
+        "missing_delivery_field",
+        "swap_text_content_and_file_user",
+        "note_added_as_file_comment",
+    ],
+)
+def test_note_excerpt_owner_counterexamples_are_detected(variant: str):
+    raw = DOC_PATH.read_text(encoding="utf-8")
+    mutated = _mutate_note_excerpt(raw, variant)
+    assert mutated != raw, "反例注入没有改变内存副本"
+    problems = _note_excerpt_problems(mutated)
+    assert any("note 对象归属" in p and "EXCERPT[互动模式]" in p for p in problems), problems
+    # 反例注入到 check_terms 的实际检查入口时同样失败，并给出字段/对象定位。
+    snapshot = _snapshot()
+    problems = _variant_problems(snapshot, excerpt_raw=mutated)
+    assert any("note 对象归属" in p and "EXCERPT[互动模式]" in p for p in problems), problems
+    # 不修改原文件或正确基线：恢复原始摘录后重新通过。
+    assert check_terms(snapshot, plain_text=_render_from(snapshot, interactive=False), interactive_text=_render_from(snapshot, interactive=True), excerpt_raw=raw) == []
+    assert _note_excerpt_problems(raw) == []
+
+
+def test_note_prompts_owner_counterexamples_are_detected():
+    cases = [
+        ("INTERACTIVE_POLICY", "整次提交的提交备注（delivery.note）", "整次提交的提交备注（references[].note）"),
+        ("INTERACTIVE_POLICY", "卡片引用说明（references[].note", "卡片引用说明（delivery.note"),
+        ("INTERACTIVE_POLICY", "delivery.note", "delivery.note_missing"),
+        ("INTERACTIVE_POLICY", "file_ref.user_note", "file_ref.user_note_missing"),
+        ("INTERACTIVE_POLICY", "叫「文件卡用户说明」，对应", "叫「提交备注」，对应"),
+        ("INTERACTIVE_POLICY", "正文就是卡片的 content", "正文就是卡片的文件卡用户说明"),
+        ("INTERACTIVE_POLICY", "note_added 指新增文字卡", "note_added 指文件注释"),
+        ("INTERACTIVE_POLICY", "叫「文件卡用户说明」，对应", "叫「文字卡正文」，对应"),
+        ("INTERACTIVE_UNDERSTANDING_SYSTEM", "原提交的 `delivery.note` 是整次提交的**提交备注**", "原提交的 `delivery.note` 是**卡片引用说明**"),
+        ("INTERACTIVE_UNDERSTANDING_SYSTEM", "在本上下文里是 `requirement.note`", "在本上下文里是 `requirement.note`（卡片引用说明）"),
+        ("INTERACTIVE_UNDERSTANDING_SYSTEM", "在本上下文里是 `requirement.note`", "在本上下文里是 `requirement.note_missing`"),
+        ("INTERACTIVE_UNDERSTANDING_SYSTEM", "delivery.note", "delivery.note_missing"),
+        ("INTERACTIVE_UNDERSTANDING_SYSTEM", "文件卡材料详情里的用户文字是**文件卡用户说明**", "文件卡材料详情里的用户文字是**提交备注**"),
+        ("INTERACTIVE_UNDERSTANDING_SYSTEM", "`note_added` 指新增文字卡", "`note_added` 指文件注释"),
+        ("INTERACTIVE_UNDERSTANDING_SYSTEM", "`file_ref.user_note`", "`file_ref.user_note_missing`"),
+        ("INTERACTIVE_UNDERSTANDING_SYSTEM", "文字卡（`kind=\"text\"`）的 `content` 是文字卡正文", "文字卡（`kind=\"text\"`）的 `content` 是文件卡用户说明"),
+    ]
+    for source, old, new in cases:
+        snapshot = _snapshot()
+        if source == "INTERACTIVE_UNDERSTANDING_SYSTEM":
+            original = snapshot["INTERACTIVE_UNDERSTANDING_SYSTEM"]
+        else:
+            original = snapshot["PROMPTS"][source]
+        assert old in original, (source, old)
+        mutated = original.replace(old, new)
+        assert mutated != original
+        if source == "INTERACTIVE_UNDERSTANDING_SYSTEM":
+            snapshot["INTERACTIVE_UNDERSTANDING_SYSTEM"] = mutated
+        else:
+            snapshot["PROMPTS"][source] = mutated
+        problems = _variant_problems(snapshot)
+        assert any("note 对象归属" in p and source in p for p in problems), (source, old, new, problems)
+    # 恢复原始对应关系后的正确快照重新通过。
+    assert _variant_problems(_snapshot()) == []
+
+
+def test_note_swaps_preserve_old_keyword_checks_but_new_owner_checks_reject_both_excerpt_and_prompt():
+    "确认旧检查的关键词计数与新增归属检查的差别：交换字段后至少有一处归属错误。"
+    raw = DOC_PATH.read_text(encoding="utf-8")
+    swapped_excerpt = _mutate_note_excerpt(raw, "swap_submit_and_reference")
+    assert "delivery.note" in swapped_excerpt and "references[].note" in swapped_excerpt
+    assert "整次提交的 `references[].note`（**提交备注**）" in swapped_excerpt
+    assert _note_excerpt_problems(swapped_excerpt)
+    snapshot = _snapshot()
+    original = snapshot["PROMPTS"]["INTERACTIVE_POLICY"]
+    swapped = original.replace("整次提交的提交备注（delivery.note）", "整次提交的提交备注（TMP_A）").replace("卡片引用说明（references[].note", "卡片引用说明（TMP_B）").replace("TMP_A", "references[].note").replace("TMP_B", "delivery.note")
+    assert "整次提交的提交备注（references[].note）" in swapped
+    snapshot["PROMPTS"]["INTERACTIVE_POLICY"] = swapped
+    problems = _variant_problems(snapshot)
+    assert any("note 对象归属" in p and "INTERACTIVE_POLICY" in p for p in problems), problems
+
+
+def test_note_tool_and_argument_owner_counterexamples_are_detected():
+    cases = [
+        ("TOOL_DESCRIPTIONS", "board_read_cards", "file_ref.user_note", "file_ref.user_note_missing"),
+        ("TOOL_DESCRIPTIONS", "board_read_cards", "file_ref.user_note 是文件卡用户说明", "file_ref.user_note 是提交备注"),
+        ("TOOL_DESCRIPTIONS", "board_read_cards", "kind=text 的文字卡正文", "kind=text 的文件卡用户说明"),
+        ("TOOL_DESCRIPTIONS", "board_read_cards", "file_ref.user_note 是文件卡用户说明", "file_ref.user_note 是文字卡正文"),
+        ("TOOL_DESCRIPTIONS", "reference_board_cards", "可选 note 是该卡自己的卡片引用说明", "可选 note 是整次提交的提交备注"),
+        ("TOOL_DESCRIPTIONS", "reference_board_cards", "顶层 note 是整次引用调用的说明", "顶层 note 是该卡自己的卡片引用说明"),
+        ("TOOL_ARGUMENT_DESCRIPTIONS", "reference_board_cards", "整次引用调用的卡片引用说明", "整次引用调用的提交备注"),
+        ("TOOL_ARGUMENT_DESCRIPTIONS", "reference_board_cards", "references[].note 是该卡自己的卡片引用说明", "references[].note 是整次提交的提交备注"),
+        ("TOOL_ARGUMENT_DESCRIPTIONS", "reference_board_cards", "references[].note", "references[].note_missing"),
+        ("TOOL_DESCRIPTIONS", "read_attachment", "附件的源文件正文", "附件的文件卡用户说明"),
+    ]
+    for bucket, tool, old, new in cases:
+        snapshot = _snapshot()
+        if bucket == "TOOL_ARGUMENT_DESCRIPTIONS":
+            target = snapshot[bucket][tool]
+            original = target.get("note", "") if "references[].note" not in old else target.get("references", "")
+            assert old in original, (tool, old)
+            mutated = original.replace(old, new)
+            assert mutated != original
+            target["note" if "references[].note" not in old else "references"] = mutated
+        elif bucket == "TOOL_DESCRIPTIONS":
+            original = snapshot[bucket][tool]
+            assert old in original, (tool, old)
+            snapshot[bucket][tool] = original.replace(old, new, 1)
+        else:  # pragma: no cover
+            raise AssertionError(bucket)
+        problems = _variant_problems(snapshot)
+        assert any('note 对象归属' in p and tool in p for p in problems), (tool, old, new, problems)
+    # 原始快照未被修改，合法基线保持通过。
+    assert _variant_problems(_snapshot()) == []
 
 
 # ---------------------------------------------------------------------------

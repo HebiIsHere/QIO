@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import logging
@@ -524,3 +525,419 @@ async def test_notify_turn_failure_trace_error_is_protected_end_to_end(tmp_path,
         assert trace["initial_topic"] == topic_id and trace["final_topic"] == topic_id
     finally:
         conn.close()
+
+# ---------- 阶段三 A 收尾：日志模板绑定、递归安全与结构化正文 ----------
+
+
+class _RecordingStreamHandler(logging.StreamHandler):
+    def __init__(self, stream: io.StringIO) -> None:
+        super().__init__(stream)
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+        super().emit(record)
+
+
+def _recording_logger(name: str, fmt: str = "%(message)s") -> tuple[logging.Logger, io.StringIO, list[logging.LogRecord]]:
+    stream = io.StringIO()
+    handler = _RecordingStreamHandler(stream)
+    handler.setFormatter(logging.Formatter(fmt))
+    logger = logging.getLogger(f"agent.tests.phase3.recording.{name}.{uuid.uuid4().hex}")
+    logger.handlers = [handler]
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    return logger, stream, handler.records
+
+
+def _assert_preserved_raw(actual: object, raw: str, label: str) -> None:
+    if actual != raw:
+        raise AssertionError(f"{label} 未保留调用方原值")
+
+
+def _assert_no_logging_failure(out: str, err: str, label: str) -> None:
+    for failure in ("Logging error", "TypeError", "KeyError", "RecursionError", "Traceback", "not all arguments converted"):
+        if failure in out or failure in err:
+            raise AssertionError(f"{label} 出现日志格式化/脱敏异常类型：{failure}")
+
+
+@pytest.mark.parametrize("label_kind", ["token", "api_key"])
+def test_named_percent_sensitive_label_redacts_unregistered_plain_mapping_value(label_kind):
+    raw = _synthetic("plain")
+    if redact_module.registered_secret_count() != 0:
+        raise AssertionError("本用例要求未登记模拟敏感值")
+    template = "token: %(value)s" if label_kind == "token" else "api_key=%(v)s"
+    param = "value" if label_kind == "token" else "v"
+    mapping = {param: raw}
+    logger, stream = _logger("named.unregistered." + label_kind, "%(message)s")
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        logger.info(template, mapping)
+    out, err = stream.getvalue(), stderr.getvalue()
+    _assert_not_exposed(out, raw, f"{label_kind} 未登记命名参数最终输出")
+    _assert_not_exposed(err, raw, f"{label_kind} 未登记命名参数错误输出")
+    assert REDACTED in out, f"{label_kind} 未登记命名参数没有替换为固定占位"
+    if template.split("%(")[0] not in out:
+        raise AssertionError(f"{label_kind} 模板的明确敏感字段标记丢失")
+    assert "Logging error" not in err
+    if mapping != {param: raw}:
+        raise AssertionError("命名参数 mapping 原输入被改写")
+
+
+def test_named_percent_sensitive_labels_redact_registered_and_keep_mixed_typed_fields():
+    registered = _synthetic("known")
+    unregistered = _synthetic("plain")
+    _must_register(registered)
+    template = (
+        "token: %(value)s / api_key=%(v)s / user=%(user)s / attempts=%(attempts)d "
+        "/ ratio=%(ratio).2f / enabled=%(enabled)s / suffix=%(suffix)s"
+    )
+    payload = {
+        "value": registered,
+        "v": unregistered,
+        "user": "alice-visible",
+        "attempts": 7,
+        "ratio": 1.25,
+        "enabled": True,
+        "suffix": "tail-visible",
+    }
+    logger, stream, records = _recording_logger("named.mixed")
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        logger.info(template, payload)
+    out, err = stream.getvalue(), stderr.getvalue()
+    _assert_not_exposed(out, registered, "混合命名参数 已登记值")
+    _assert_not_exposed(out, unregistered, "混合命名参数 未登记值")
+    _assert_not_exposed(err, registered, "混合命名参数错误输出 已登记值")
+    _assert_not_exposed(err, unregistered, "混合命名参数错误输出 未登记值")
+    _assert_no_logging_failure(out, err, "混合命名参数格式")
+    for expected in (
+        "token: ***redacted***",
+        "api_key=***redacted***",
+        "user=alice-visible",
+        "attempts=7",
+        "ratio=1.25",
+        "enabled=True",
+        "suffix=tail-visible",
+        REDACTED,
+    ):
+        if expected not in out:
+            raise AssertionError(f"混合命名参数丢失普通内容或格式：{expected if expected == REDACTED else expected.split(chr(61))[0].split(chr(58))[0]}")
+    if len(records) != 1 or not isinstance(records[0].args, dict):
+        raise AssertionError("命名模板的 mapping 参数结构未保持为 dict")
+    args = records[0].args
+    if set(args) != set(payload):
+        raise AssertionError("命名模板的参数键集合/数量被改动")
+    expected_types = {
+        "value": str, "v": str, "user": str, "attempts": int,
+        "ratio": float, "enabled": bool, "suffix": str,
+    }
+    for key, expected_type in expected_types.items():
+        if type(args[key]) is not expected_type:
+            raise AssertionError(f"命名模板参数类型被改动：字段 {key}")
+    if args["attempts"] != 7 or args["ratio"] != 1.25 or args["enabled"] is not True:
+        raise AssertionError("命名模板的普通数值/布尔参数被改动")
+    _assert_preserved_raw(payload["value"], registered, "混合命名参数输入 value")
+    _assert_preserved_raw(payload["v"], unregistered, "混合命名参数输入 v")
+    assert payload["user"] == "alice-visible" and payload["attempts"] == 7
+    assert type(payload["ratio"]) is float and payload["ratio"] == 1.25 and payload["enabled"] is True
+
+
+def test_named_and_positional_percent_placeholders_format_normally_without_sensitive_labels():
+    logger, stream, records = _recording_logger("percent.normal")
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        logger.info("greeting %(person)s count=%(count)d ratio=%(ratio).2f", {"person": "alice", "count": 4, "ratio": 1.5})
+        logger.info("worker %s processed %d items in %.2fs", "alpha", 3, 0.5)
+        logger.info("ordinary value=%(value)s v=%(v)s count=%(count)d", {"value": "ordinary-value-visible", "v": "ordinary-v-visible", "count": 5})
+    out, err = stream.getvalue(), stderr.getvalue()
+    _assert_no_logging_failure(out, err, "普通命名/位置占位符格式")
+    if err:
+        raise AssertionError("普通占位符格式化写了错误输出")
+    for expected in (
+        "greeting alice count=4 ratio=1.50",
+        "worker alpha processed 3 items in 0.50s",
+        "ordinary value=ordinary-value-visible v=ordinary-v-visible count=5",
+    ):
+        if expected not in out:
+            raise AssertionError(f"普通占位符格式化结果不完整：{expected[:14]}")
+    if REDACTED in out:
+        raise AssertionError("不含敏感字段标记的普通占位符被误脱敏")
+    if len(records) != 3:
+        raise AssertionError("普通占位符日志条数不完整")
+    for record in records:
+        if not isinstance(record.args, (dict, tuple)):
+            raise AssertionError("普通占位符参数容器类型被改动")
+    if records[1].args != ("alpha", 3, 0.5) or [type(v) for v in records[1].args] != [str, int, float]:
+        raise AssertionError("普通位置参数数量或类型被改动")
+    if records[2].args.get("count") != 5 or type(records[2].args.get("count")) is not int:
+        raise AssertionError("普通命名参数类型被改动")
+    assert records[0].args["person"] == "alice" and records[2].args["value"] == "ordinary-value-visible" and records[2].args["v"] == "ordinary-v-visible"
+
+
+def test_log_redaction_terminates_on_container_cycles_and_redacts_sensitive_siblings():
+    raw_dict = _synthetic("plain")
+    raw_list = _synthetic("nested")
+    raw_mutual = _synthetic("mutual")
+    cyclic_dict = {"api_key": raw_dict, "note": "dict-visible-marker"}
+    cyclic_dict["self"] = cyclic_dict
+    cyclic_list = [{"password": raw_list, "note": "list-visible-marker"}]
+    cyclic_list.append(cyclic_list)
+    mutual_dict = {"token": raw_mutual, "title": "mutual-visible-marker"}
+    mutual_list = [mutual_dict, "mutual-tail-visible-marker"]
+    mutual_dict["items"] = mutual_list
+    cases = [
+        ("dict-self", cyclic_dict, (raw_dict,), "dict-visible-marker"),
+        ("list-self", cyclic_list, (raw_list,), "list-visible-marker"),
+        ("dict-list-mutual", mutual_dict, (raw_mutual,), "mutual-visible-marker"),
+    ]
+    for label, payload, raws, visible in cases:
+        logger, stream = _logger("cycles." + label, "%(message)s")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            logger.warning("as_s=%s as_r=%r", payload, payload)
+        out, err = stream.getvalue(), stderr.getvalue()
+        for raw in raws:
+            _assert_not_exposed(out, raw, f"{label} 最终输出")
+            _assert_not_exposed(err, raw, f"{label} 错误输出")
+        _assert_no_logging_failure(out, err, label)
+        assert REDACTED in out, f"{label} 循环位置没有固定安全占位"
+        assert visible in out, f"{label} 普通相邻内容丢失"
+    if cyclic_dict["self"] is not cyclic_dict:
+        raise AssertionError("dict 自引用输入被改动")
+    _assert_preserved_raw(cyclic_dict["api_key"], raw_dict, "dict 自引用输入 api_key")
+    if cyclic_list[-1] is not cyclic_list:
+        raise AssertionError("list 自引用输入被改动")
+    _assert_preserved_raw(cyclic_list[0]["password"], raw_list, "list 自引用输入 password")
+    if mutual_dict["items"] is not mutual_list or mutual_list[0] is not mutual_dict:
+        raise AssertionError("dict/list 相互引用输入被改动")
+    _assert_preserved_raw(mutual_dict["token"], raw_mutual, "相互引用输入 token")
+    assert cyclic_dict["note"] == "dict-visible-marker" and cyclic_list[0]["note"] == "list-visible-marker" and mutual_dict["title"] == "mutual-visible-marker"
+
+
+def test_log_redaction_caps_excessive_nesting_with_fixed_placeholder_and_keeps_shallow_content():
+    raw_deep = _synthetic("deep")
+    nested = {"note": raw_deep}
+    for _ in range(120):
+        nested = {"layer": nested}
+    logger, stream = _logger("depth.args", "%(message)s")
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        logger.warning("deep_s=%s deep_r=%r", nested, nested)
+    out, err = stream.getvalue(), stderr.getvalue()
+    _assert_not_exposed(out, raw_deep, "超安全深度最终输出")
+    _assert_not_exposed(err, raw_deep, "超安全深度错误输出")
+    _assert_no_logging_failure(out, err, "超安全深度")
+    assert REDACTED in out, "超安全深度没有固定安全占位"
+    shallow_logger, shallow_stream = _logger("depth.shallow", "%(message)s")
+    shallow_stderr = io.StringIO()
+    shallow = {"note": "shallow-visible", "count": 2, "rows": [1, "shallow-row", 2.5]}
+    with contextlib.redirect_stderr(shallow_stderr):
+        shallow_logger.warning("shallow=%s", shallow)
+    shallow_out, shallow_err = shallow_stream.getvalue(), shallow_stderr.getvalue()
+    _assert_no_logging_failure(shallow_out, shallow_err, "浅层普通嵌套")
+    for expected in ("'note': 'shallow-visible'", "'count': 2", "'shallow-row'", "2.5"):
+        if expected not in shallow_out:
+            raise AssertionError("浅层普通嵌套内容或类型展示丢失")
+    if REDACTED in shallow_out or shallow_err:
+        raise AssertionError("浅层普通嵌套被误脱敏")
+    if type(shallow["rows"]) is not list or type(shallow["count"]) is not int:
+        raise AssertionError("浅层普通嵌套输入类型被改动")
+
+
+def test_log_redaction_allows_shared_normal_subobjects_and_preserves_container_types():
+    raw_shared = _synthetic("nested")
+    shared = {
+        "note": "shared-visible-marker",
+        "password": raw_shared,
+        "rows": [1, "list-item-visible", 2.5, True, None],
+        "coords": ("tuple-item-visible", 2, 1.5, False),
+    }
+    payload = {"left": shared, "right": shared, "ordinary": "top-visible-marker"}
+    cleaned = redact_module._redact_arg_leaf(payload)
+    if type(cleaned) is not dict or set(cleaned) != {"left", "right", "ordinary"}:
+        raise AssertionError("共享子对象外层参数结构被改动")
+    for side in ("left", "right"):
+        child = cleaned[side]
+        if type(child) is not dict or set(child) != set(shared):
+            raise AssertionError(f"共享子对象未保留 dict 形状：{side}")
+        if child["note"] != "shared-visible-marker" or child["password"] != REDACTED:
+            raise AssertionError(f"共享子对象敏感字段脱敏/普通字段保留失败：{side}")
+        rows = child["rows"]
+        if type(rows) is not list or len(rows) != 5:
+            raise AssertionError(f"共享子对象列表类型或长度被改动：{side}")
+        if [type(value) for value in rows] != [int, str, float, bool, type(None)]:
+            raise AssertionError(f"共享子对象列表内普通类型被改动：{side}")
+        if rows[0] != 1 or rows[1] != "list-item-visible" or rows[2] != 2.5 or rows[3] is not True or rows[4] is not None:
+            raise AssertionError(f"共享子对象列表普通内容被改动：{side}")
+        coords = child["coords"]
+        if type(coords) is not tuple or len(coords) != 4:
+            raise AssertionError(f"共享子对象 tuple 类型或长度被改动：{side}")
+        if coords[0] != "tuple-item-visible" or coords[1] != 2 or coords[2] != 1.5 or coords[3] is not False:
+            raise AssertionError(f"共享子对象 tuple 内容或类型被改动：{side}")
+    _assert_preserved_raw(shared["password"], raw_shared, "共享子对象原输入 password")
+    if type(payload["rows"] if "rows" in payload else shared["rows"]) is not list or shared["note"] != "shared-visible-marker":
+        raise AssertionError("共享子对象原输入被就地改写")
+    logger, stream = _logger("shared.objects", "%(message)s")
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        logger.info("left=%s right=%r", payload, payload)
+    out, err = stream.getvalue(), stderr.getvalue()
+    _assert_not_exposed(out, raw_shared, "共享子对象最终输出")
+    _assert_not_exposed(err, raw_shared, "共享子对象错误输出")
+    _assert_no_logging_failure(out, err, "共享子对象")
+    if out != "left=" + str(cleaned) + " right=" + repr(cleaned) + "\n":
+        raise AssertionError("共享同一正常子对象的两个字段最终格式化结果被改变")
+    assert "top-visible-marker" in out and "shared-visible-marker" in out and "tuple-item-visible" in out and REDACTED in out
+
+
+def test_structured_message_dict_list_tuple_redact_fields_registered_and_inline_values():
+    known = _synthetic("known")
+    raw_dict = _synthetic("plain")
+    raw_nested = _synthetic("nested")
+    raw_list = _synthetic("list")
+    raw_tuple = _synthetic("tuple")
+    shaped = _fake_token()
+    _must_register(known)
+    dict_body = {
+        "api_key": raw_dict,
+        "note": "dict-body-visible",
+        "registered_note": f"registered-only {known}",
+        "nested": {"password": raw_nested, "label": "nested-body-visible", "count": 4},
+        "rows": [{"token": shaped, "label": "shape-body-visible"}],
+        "count": 7,
+        "ratio": 1.5,
+        "enabled": True,
+    }
+    list_body = [
+        {"password": raw_list, "label": "list-body-visible"},
+        {"token": known, "label": "registered-body-visible"},
+        f"prefix {known} suffix",
+        shaped,
+        "plain-tail-visible",
+    ]
+    tuple_body = ({"secret": raw_tuple, "label": "tuple-body-visible"}, "tuple-tail-visible")
+    logger, stream = _logger("structured.direct", "%(message)s")
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        logger.info(dict_body)
+        logger.info(list_body)
+        logger.info(tuple_body)
+    out, err = stream.getvalue(), stderr.getvalue()
+    for raw, label in (
+        (raw_dict, "字典正文 api_key"),
+        (raw_nested, "字典正文 nested.password"),
+        (raw_list, "列表正文 password"),
+        (raw_tuple, "元组正文 secret"),
+        (known, "结构化正文 已登记值"),
+        (shaped, "结构化正文 形状兜底/敏感字段"),
+    ):
+        _assert_not_exposed(out, raw, label)
+        _assert_not_exposed(err, raw, label + " 错误输出")
+    _assert_no_logging_failure(out, err, "结构化正文")
+    for visible in (
+        "dict-body-visible", "nested-body-visible", "shape-body-visible",
+        "list-body-visible", "registered-body-visible", "plain-tail-visible",
+        "tuple-body-visible", "tuple-tail-visible",
+        "'count': 7", "'ratio': 1.5", "'enabled': True", "'count': 4",
+    ):
+        if visible not in out:
+            raise AssertionError(f"结构化正文普通内容或类型展示丢失：{visible}")
+    assert REDACTED in out, "结构化正文没有固定安全占位"
+    _assert_preserved_raw(dict_body["api_key"], raw_dict, "结构化字典原输入 api_key")
+    _assert_preserved_raw(dict_body["nested"]["password"], raw_nested, "结构化字典原输入 nested.password")
+    _assert_preserved_raw(dict_body["rows"][0]["token"], shaped, "结构化字典原输入 rows.token")
+    if not dict_body["registered_note"].startswith("registered-only ") or dict_body["count"] != 7 or type(dict_body["ratio"]) is not float or dict_body["enabled"] is not True:
+        raise AssertionError("结构化字典原输入普通内容/类型被改写")
+    _assert_preserved_raw(list_body[0]["password"], raw_list, "结构化列表原输入 password")
+    _assert_preserved_raw(list_body[1]["token"], known, "结构化列表原输入 已登记值")
+    if list_body[2] != f"prefix {known} suffix" or list_body[3] != shaped or list_body[4] != "plain-tail-visible":
+        raise AssertionError("结构化列表原输入普通内容或已登记值被改写")
+    if type(tuple_body) is not tuple or len(tuple_body) != 2:
+        raise AssertionError("结构化元组原输入形状被改写")
+    _assert_preserved_raw(tuple_body[0]["secret"], raw_tuple, "结构化元组原输入 secret")
+    assert tuple_body[1] == "tuple-tail-visible"
+
+
+def test_plain_structured_messages_format_normally_and_keep_container_types():
+    normal_dict = {
+        "note": "normal-dict-visible", "count": 3, "ratio": 1.5, "enabled": True,
+        "nothing": None, "rows": [1, "row-visible", 2.5], "slot": ("nested-tuple-visible", 2),
+    }
+    normal_list = [{"note": "normal-list-visible"}, ("tuple-visible", 2)]
+    logger, stream, records = _recording_logger("structured.normal")
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        logger.info(normal_dict)
+        logger.info(normal_list)
+    out, err = stream.getvalue(), stderr.getvalue()
+    _assert_no_logging_failure(out, err, "普通结构化正文")
+    if err:
+        raise AssertionError("普通结构化正文写了错误输出")
+    if out != str(normal_dict) + "\n" + str(normal_list) + "\n":
+        raise AssertionError("普通结构化正文最终格式化结果被改变")
+    if REDACTED in out:
+        raise AssertionError("普通结构化正文被误脱敏")
+    if len(records) != 2 or type(records[0].msg) is not dict or type(records[1].msg) is not list:
+        raise AssertionError("普通结构化正文的顶层容器类型未保持")
+    cleaned_dict, cleaned_list = records[0].msg, records[1].msg
+    if set(cleaned_dict) != set(normal_dict):
+        raise AssertionError("普通结构化正文 dict 键/长度被改变")
+    if [type(cleaned_dict[key]) for key in ("note", "count", "ratio", "enabled", "nothing", "rows", "slot")] != [str, int, float, bool, type(None), list, tuple]:
+        raise AssertionError("普通结构化正文 dict 内简单类型/容器类型未保持")
+    if [type(value) for value in cleaned_dict["rows"]] != [int, str, float]:
+        raise AssertionError("普通结构化正文 list 内数值/字符串类型未保持")
+    if [type(value) for value in cleaned_dict["slot"]] != [str, int]:
+        raise AssertionError("普通结构化正文嵌套 tuple 内类型未保持")
+    if type(cleaned_list) is not list or type(cleaned_list[1]) is not tuple or len(cleaned_list) != 2:
+        raise AssertionError("普通结构化正文 list/tuple 形状未保持")
+
+
+def test_structured_message_bodies_with_cycles_and_deep_nesting_are_redacted_safely():
+    raw_dict = _synthetic("plain")
+    raw_list = _synthetic("nested")
+    raw_mutual = _synthetic("mutual")
+    raw_deep = _synthetic("deep")
+    cyclic_dict = {"api_key": raw_dict, "note": "body-dict-visible"}
+    cyclic_dict["self"] = cyclic_dict
+    cyclic_list = [{"password": raw_list, "note": "body-list-visible"}]
+    cyclic_list.append(cyclic_list)
+    mutual_dict = {"token": raw_mutual, "note": "body-mutual-visible"}
+    mutual_list = [mutual_dict, "body-mutual-tail-visible"]
+    mutual_dict["items"] = mutual_list
+    deep = {"note": raw_deep}
+    for _ in range(120):
+        deep = {"layer": deep}
+    cases = [
+        ("dict-self", cyclic_dict, (raw_dict,), "body-dict-visible"),
+        ("list-self", cyclic_list, (raw_list,), "body-list-visible"),
+        ("dict-list-mutual", mutual_dict, (raw_mutual,), "body-mutual-visible"),
+        ("deep-nesting", deep, (raw_deep,), None),
+    ]
+    for label, payload, raws, visible in cases:
+        logger, stream = _logger("structured.edge." + label, "%(message)s")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            logger.info(payload)
+        out, err = stream.getvalue(), stderr.getvalue()
+        for raw in raws:
+            _assert_not_exposed(out, raw, f"结构化正文 {label} 最终输出")
+            _assert_not_exposed(err, raw, f"结构化正文 {label} 错误输出")
+        _assert_no_logging_failure(out, err, f"结构化正文 {label}")
+        assert REDACTED in out, f"结构化正文 {label} 没有固定安全占位"
+        if visible is not None:
+            assert visible in out, f"结构化正文 {label} 普通相邻内容丢失"
+    if cyclic_dict["self"] is not cyclic_dict:
+        raise AssertionError("结构化 dict 正文原输入被改动")
+    _assert_preserved_raw(cyclic_dict["api_key"], raw_dict, "结构化 dict 正文原输入 api_key")
+    if cyclic_list[-1] is not cyclic_list:
+        raise AssertionError("结构化 list 正文原输入被改动")
+    _assert_preserved_raw(cyclic_list[0]["password"], raw_list, "结构化 list 正文原输入 password")
+    if mutual_dict["items"] is not mutual_list or mutual_list[0] is not mutual_dict:
+        raise AssertionError("结构化相互引用正文原输入被改动")
+    _assert_preserved_raw(mutual_dict["token"], raw_mutual, "结构化相互引用正文原输入 token")
+    assert cyclic_dict["note"] == "body-dict-visible" and cyclic_list[0]["note"] == "body-list-visible" and mutual_dict["note"] == "body-mutual-visible"
+    deepest = deep
+    for _ in range(120):
+        deepest = deepest["layer"]
+    _assert_preserved_raw(deepest["note"], raw_deep, "结构化深嵌套正文原输入")
