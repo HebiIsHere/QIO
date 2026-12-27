@@ -415,6 +415,30 @@ curl http://127.0.0.1:8734/api/health   # -> {"status":"ok"}
 
 `.github/workflows/targeted-verify.yml` 仅支持手动 `workflow_dispatch` 触发，按完整 40 位 SHA 与指定筛选项局部补验（筛选为空则不跑对应测试），没有 push/PR 自动触发。它的 `targets=all` 只覆盖该入口列出的单项，不等于完整 CI，不能代替 CI 矩阵或完整安装包 E2E；本轮纯文档任务不手动派发。
 
+
+### 定向验证选择器（只给建议，不执行验证）
+
+[`scripts/select_checks.py`](../scripts/select_checks.py) 按实际变更路径给出本地验证建议。它只输出计划，**不运行**推荐命令、不联网、不执行 `git fetch`、不安装依赖、不写报告或工作树；规则本身不是测试已执行或规则已被强制保护的证明。
+
+```powershell
+# 只读取当前工作目录：已暂存、未暂存、未忽略未跟踪文件（递归展开目录）
+python -B scripts/select_checks.py
+
+# 相对指定本机提交：merge-base(REF, HEAD) 到 HEAD 的已提交差异，再并入完整工作树修改
+python -B scripts/select_checks.py --base main --json
+
+# 显式指定仓库相对路径：任务开始前预判或分析特定范围，路径不必已存在
+python -B scripts/select_checks.py --files backend/src/agent/questions/tool.py frontend/src/styles/tokens.css
+```
+
+- **参数与优先级。** 默认只覆盖工作树的暂存、未暂存与非忽略未跟踪修改（新增、删除、重命名两端；同一路径多个状态只保留一次），不把分支早先已提交而当前无差异的内容自动算进来。`--base` 按 `merge-base` 共同祖先语义计算，不直接比较两个树，也不推断远程开发基线或静默改用其他 ref；错误基线与无共同祖先都明确失败。`--files` 仅接受仓库相对文件路径，统一 Windows 分隔符、去重并拒绝盘符、绝对路径、越界 `.git` 或目录式尾部斜杠；`--files` 与 `--base` 互斥。`--json` 可与任一模式组合，输出稳定字段供脚本解析。`--help` 跟进参数含义。
+- **分类。** “直接相关验证”是有明确路径关联的定向检查或人工核对；“相邻回归”是可能受影响的依赖方或关联功能；“人工核对”是程序无法独立判断的视觉、交互、语义或兼容边界；“未确定范围”列出没有规则依据的文件。同一检查跨规则命中时按直接 > 相邻 > 人工分层只保留一次并合并推荐依据；相同命令去重。未识别文件同时在 `unmatched_files` 和 `warnings` 报告，不能当作无需验证。
+- **输出与退出状态。** 文本简短列出修改、三类检查、推荐命令、未确定范围、警告和“仅建议”说明。`--json` 的 `schema_version=1`、`rules_version`、`mode`、`status`、`changed_files`、`matched_rules`、`required_checks`、`adjacent_checks`、`manual_checks`、`unmatched_files`、`warnings`、`commands`、`notice` 从同一计划派生；命令是 `cwd` + `argv`（不是 Shell 字符串）。已生成计划返回 0；`status=ok` 表示当前规则有依据，`needs_manual_review`（未识别或目标缺失）仍返回 0 但须人工判断。输入非法返回 2；Git 不可用、非仓库、基线无效/无共同祖先、规则自身错误等返回 3；错误时 `--json` 为 `status=error` 和 `error={code,message}`，不会返回虚假空计划。
+- **目标缺失。** 推荐命令引用的脚本或测试必须仍是仓库内普通文件。目标失效时撤回该“可执行”命令、告警 `target_missing` 并置 `needs_manual_review`，不继续把它显示为可复制运行的结果；对应检查项和核对要求保留。
+
+选择器只提供路径级建议，不识别全部动态依赖、跨模块语义、授权或设计判断：还需结合实际调用关系补充验证并处理人工项。本地定向验证、[离线评估](#离线评估agentevalrun)、后端完整入口、GitHub Actions 分别判断；定向计划不等于已运行，不因路径命中而自动推荐整套后端/前端或所有离线评估。发布、集成或明确要求完整验证时继续用本节上面的真实完整入口与发布流程，用户限定范围不擅自扩大；离线评估仍须按它的时机和前后对照要求显式执行，不得由选择器自动运行或覆盖正式基线。
+
+规则唯一维护来源是 [`scripts/check_selection_rules.py`](../scripts/check_selection_rules.py) 的 `CHECKS`、`RULES` 与 `MANUAL_CHECKS`；选择器的范围识别/去重/渲染在 `scripts/select_checks.py`。新增验证规则的最小成本：先确认真实目标文件与仓库已有入口，再添加/调整规则和人工说明，并在 [`scripts/tests/test_select_checks.py`](../scripts/tests/test_select_checks.py) 加一个针对性反例或正例。该定向测试由维护者按需执行 `python -B -m pytest scripts/tests/test_select_checks.py -q`，不进入默认推送或 CI；常规维护不必为本节复制完整测试路径清单。
 ### 离线评估（`agent.eval.run`）
 
 离线评估与上面的测试入口不是同一件事：本地定向验证是按影响只跑直接相关用例；后端完整测试是 `scripts/run_backend_suite.py` 的并行组 + 串行组全量入口；离线评估是按固定样本直接比较话题判断、检索和锚点延续指标，不走完整测试分组，也不替代业务测试。GitHub Actions 在远程 runner 上按工作流运行其既有矩阵，是另一套执行环境；本地结果与远程结果分别判断，不因本地通过而推定远程已跑，也不要求局部改动默认触发或扩成全量 CI。
