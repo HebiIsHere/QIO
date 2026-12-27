@@ -1970,6 +1970,25 @@ interface AssistantStreamIdentity {
   segmentId: string | null;
 }
 
+/** Phase 3C R4/R5: one legal logical-answer delivery scope (never guessed from text). */
+interface FormalDeliveryScope {
+  turnId: string;
+  answerId: string;
+  topicId: string;
+  deliveryEpoch: number;
+}
+
+/** The target of an approved continuation before its new identity is observed. */
+interface FormalDeliveryPending {
+  turnId: string;
+  topicId: string | null;
+  answerId: string | null;
+  deliveryEpoch: number | null;
+  afterEpoch: number | null;
+}
+
+type FormalDeliveryDecision = "deliver" | "calibrate" | "defer" | "reject";
+
 function nullableText(value: unknown): string | null {
   return typeof value === "string" && value ? value : null;
 }
@@ -2986,6 +3005,11 @@ const sessionStoreDefinition = defineStore("session", {
     topicStageTurnId: null as string | null,
     topicStageOperationId: null as string | null,
     topicStageApprovalId: null as string | null,
+    /** Phase 3C R4/R5: authoritative delivery scope for the current turn. */
+    _formalDeliveryTurnId: null as string | null,
+    _formalDeliveryScope: null as FormalDeliveryScope | null,
+    _formalDeliveryScopes: [] as FormalDeliveryScope[],
+    _formalDeliveryPending: null as FormalDeliveryPending | null,
     /** 上下文准备失败后的恢复事实（retryAnswer 的入口凭据；非失败阶段为 null）。 */
     topicRecovery: null as TopicAnswerRecovery | null,
     /**
@@ -5025,6 +5049,13 @@ const sessionStoreDefinition = defineStore("session", {
      * 关闭、断连、TURN_END、刷新、重启都不能让未完成事项消失；
      * 它们只由权威成功结果或用户主动忽略关闭。
      */
+    _resetFormalDelivery() {
+      this._formalDeliveryTurnId = null;
+      this._formalDeliveryScope = null;
+      this._formalDeliveryScopes = [];
+      this._formalDeliveryPending = null;
+    },
+
     resetTopicPhase() {
       this.topicStage = null;
       this.topicStageTurnId = null;
@@ -5033,6 +5064,7 @@ const sessionStoreDefinition = defineStore("session", {
       this.topicRecovery = null;
       this._topicPhaseSeq = null;
       this._topicPhaseRecoveryRecordId = "";
+      this._resetFormalDelivery();
     },
 
     /**
@@ -5172,7 +5204,193 @@ const sessionStoreDefinition = defineStore("session", {
           this._topicPhaseRecoveryRecordId = "";
         }
       }
+      /**
+       * R5：只有权威阶段事实能预告「换题续作」的新代次。context_preparing
+       * 只出现在已批准换题的目标上下文重建中；被拒绝的申请直接回到 answerable，
+       * 不建立新身份。目标的 topic_id 也在这里冻结，绝不从正文 / delta 推测。
+       */
+      if (phase === "context_preparing") {
+        const targetTopic = normalizePositionId(input.target_topic_id);
+        const currentScope = this._formalDeliveryScope;
+        const previous = this._formalDeliveryPending;
+        this._formalDeliveryPending = {
+          turnId,
+          topicId: targetTopic ?? previous?.topicId ?? null,
+          answerId: null,
+          deliveryEpoch: null,
+          afterEpoch: currentScope?.deliveryEpoch ?? previous?.afterEpoch ?? null,
+        };
+      } else if (phase === "answerable") {
+        // 后端 answerable 带目标话题（新代次）；旧 / 拒绝路径不带新身份。
+        const targetTopic =
+          normalizePositionId(input.target_topic_id) ?? normalizePositionId(input.topic_id);
+        const hintedAnswer = nullableText(input.answer_id);
+        const hintedEpoch = nullableInt(input.delivery_epoch);
+        const currentScope = this._formalDeliveryScope;
+        const pending = this._formalDeliveryPending?.turnId === turnId ? this._formalDeliveryPending : null;
+        if (pending) {
+          if (targetTopic) pending.topicId = targetTopic;
+          if (hintedAnswer) pending.answerId = hintedAnswer;
+          if (hintedEpoch !== null) pending.deliveryEpoch = hintedEpoch;
+        } else if (
+          (targetTopic && (!currentScope || targetTopic !== currentScope.topicId)) ||
+          (hintedAnswer && (!currentScope || hintedAnswer !== currentScope.answerId)) ||
+          (hintedEpoch !== null && (!currentScope || hintedEpoch !== currentScope.deliveryEpoch))
+        ) {
+          this._formalDeliveryPending = {
+            turnId,
+            topicId: targetTopic,
+            answerId: hintedAnswer,
+            deliveryEpoch: hintedEpoch,
+            afterEpoch: currentScope?.deliveryEpoch ?? null,
+          };
+        }
+      }
       return true;
+    },
+
+    _scopeOfIdentity(identity: AssistantStreamIdentity, turnId: string): FormalDeliveryScope | null {
+      if (!identity.answerId || !identity.topicId || identity.deliveryEpoch === null || !turnId) return null;
+      return {
+        turnId,
+        answerId: identity.answerId,
+        topicId: identity.topicId,
+        deliveryEpoch: identity.deliveryEpoch,
+      };
+    },
+
+    _sameFormalScope(scope: FormalDeliveryScope | null, identity: AssistantStreamIdentity): boolean {
+      return Boolean(
+        scope &&
+          scope.answerId === identity.answerId &&
+          scope.topicId === identity.topicId &&
+          scope.deliveryEpoch === identity.deliveryEpoch,
+      );
+    },
+
+    /** 找到**同一个正式段身份**（turn + segment + answer/topic/epoch）；中间话 / 别的轮绝不算。 */
+    _formalSegmentByIdentity(
+      turnId: string,
+      identity: AssistantStreamIdentity,
+    ): StreamMessage | null {
+      if (!identity.segmentId) return null;
+      for (const m of this.messages) {
+        if (!m || m.role !== "assistant" || m.interim === true) continue;
+        if (String(m.turnId ?? "") !== turnId) continue;
+        if (String(m.assistantDeltaId ?? m.segmentId ?? "") !== identity.segmentId) continue;
+        if (sameAssistantIdentity(m, identity)) return m;
+      }
+      return null;
+    },
+
+    _adoptFormalDeliveryScope(scope: FormalDeliveryScope): void {
+      const current = this._formalDeliveryScope;
+      if (this._formalDeliveryTurnId !== scope.turnId) {
+        this._formalDeliveryTurnId = scope.turnId;
+        this._formalDeliveryScope = scope;
+        this._formalDeliveryScopes = [];
+        return;
+      }
+      if (!current) {
+        this._formalDeliveryScope = scope;
+        return;
+      }
+      if (this._sameFormalScope(current, scope)) return;
+      if (scope.deliveryEpoch > current.deliveryEpoch) {
+        this._formalDeliveryScopes = [...this._formalDeliveryScopes, current];
+        this._formalDeliveryScope = scope;
+      }
+    },
+
+    /**
+     * Phase 3C R5：统一判定一条 v2 正式 ASSISTANT 帧能否交付 / 只能校准既有段 / 必须拒绝。
+     * 合法身份只看服务端字段与权威 TOPIC_PHASE；不从正文、也不从孤立 delta 推代次。
+     */
+    resolveFormalSegmentDelivery(data: Record<string, unknown>): FormalDeliveryDecision {
+      const turnId = nullableText(data.turn_id) ?? "";
+      const segmentId = nullableText(data.segment_id) ?? nullableText(data.delta_id);
+      const identity: AssistantStreamIdentity = {
+        answerId: nullableText(data.answer_id),
+        topicId: nullableText(data.topic_id),
+        deliveryEpoch: nullableInt(data.delivery_epoch),
+        segmentId,
+      };
+      const mode = nullableText(data.mode);
+      const isAppend = mode === "append";
+      const finalCalibration = data.streaming === false && !isAppend;
+      const phase = this.topicStage;
+      const scope = this._formalDeliveryScope;
+      if (turnId !== this.activeTurnId) return "reject";
+      const fullScope = this._scopeOfIdentity(identity, turnId);
+
+      // 旧生产端 / 无阶段事实的 v2 路径：保持 pushAssistant 既有合并与断档判定语义。
+      if (phase === null) {
+        // 旧协议 / 无阶段事实：保持既有合并行为；首个真实交付的 v2 正式段是当前轮
+        // 的交付身份基线（后续段只按权威 TURN_END / 该身份校准，不从孤立帧改代次）。
+        if (fullScope && this._formalDeliveryTurnId !== turnId && !isAppend) {
+          this._adoptFormalDeliveryScope(fullScope);
+        }
+        return "deliver";
+      }
+      if (!fullScope || !segmentId) return "reject";
+      const sameTurnScope = scope?.turnId === turnId ? scope : null;
+      const exactScope = Boolean(sameTurnScope && this._sameFormalScope(sameTurnScope, identity));
+      const existing = this._formalSegmentByIdentity(turnId, identity);
+      const pending = this._formalDeliveryPending?.turnId === turnId ? this._formalDeliveryPending : null;
+
+      if (phase === "decision_open") {
+        // 只放行服务端逐段授权的那一段；仍在 decision_open 是整轮事实，不是整轮 ANSWERABLE。
+        if (data.delivery_authorized !== true) return "defer";
+        if (!sameTurnScope) {
+          if (pending) return "reject";
+          this._adoptFormalDeliveryScope(fullScope);
+          return "deliver";
+        }
+        if (exactScope) return "deliver";
+        return existing && finalCalibration ? "calibrate" : "reject";
+      }
+
+      if (phase === "answerable") {
+        if (!sameTurnScope) {
+          // 没有旧身份可对照时，answerable 阶段的正式 v2 段声明自己的合法身份；
+          // 若已有权威的换题预告，目标话题 / 提示身份必须一致。
+          if (pending?.topicId && pending.topicId !== fullScope.topicId) return "reject";
+          if (pending?.answerId && pending.answerId !== fullScope.answerId) return "reject";
+          if (pending?.deliveryEpoch && pending.deliveryEpoch !== fullScope.deliveryEpoch) return "reject";
+          this._adoptFormalDeliveryScope(fullScope);
+          if (pending && pending.topicId === fullScope.topicId) this._formalDeliveryPending = null;
+          return "deliver";
+        }
+        if (exactScope) {
+          if (pending) {
+            // 批准换题的目标上下文已就绪，旧代次不能再增长；原段收尾快照仍可校准。
+            return existing && finalCalibration ? "calibrate" : "reject";
+          }
+          return "deliver";
+        }
+        const promoted =
+          pending &&
+          pending.topicId !== null &&
+          fullScope.deliveryEpoch > sameTurnScope.deliveryEpoch &&
+          pending.topicId === fullScope.topicId &&
+          (!pending.answerId || pending.answerId === fullScope.answerId) &&
+          (!pending.deliveryEpoch || pending.deliveryEpoch === fullScope.deliveryEpoch) &&
+          fullScope.answerId !== sameTurnScope.answerId &&
+          fullScope.topicId !== sameTurnScope.topicId;
+        if (promoted) {
+          this._adoptFormalDeliveryScope(fullScope);
+          this._formalDeliveryPending = null;
+          return "deliver";
+        }
+        // 其它旧代次 / 别的逻辑回答：只允许校准**已经存在**的原话题段。
+        return existing && finalCalibration ? "calibrate" : "reject";
+      }
+      // awaiting_confirmation / executing / context_preparing / recoverable_failure：
+      // 旧 delivery_authorized 也不能新建 / 追加；只接受既有原段（含原话题）的权威收尾快照。
+      if (existing && finalCalibration) return "calibrate";
+      if (data.delivery_authorized === true) return "reject";
+      // 未授权帧仍按旧顺序容错暂存；到 answerable 回放时会再次按现行身份校验。
+      return "defer";
     },
 
     /**
@@ -5264,7 +5482,27 @@ const sessionStoreDefinition = defineStore("session", {
       // Phase 3C：回放是一串同步 pushAssistant（正常只有一个答案段）。先让暂存列表
       // 保持不动，把「何时清掉」留给最后统一收口 —— 期间失败也不会凭空丢掉暂存原文。
       for (const entry of release) {
-        this.pushAssistant(entry.content, false, entry.streaming, entry.meta);
+        // 回放时再过一次现行交付范围：暂存期间的换题 / 拒绝不能把旧代次洗成新话题正文。
+        const meta = entry.meta ?? {};
+        const verdict = this.resolveFormalSegmentDelivery({
+          turn_id: entry.turnId,
+          delta_id: meta.deltaId,
+          segment_id: meta.segmentId,
+          answer_id: meta.answerId,
+          topic_id: meta.topicId,
+          delivery_epoch: meta.deliveryEpoch,
+          mode: meta.mode,
+          append: meta.append,
+          base_seq: meta.baseSeq,
+          streaming: entry.streaming,
+          interim: false,
+          protocol_version: meta.protocolVersion,
+          status: meta.status,
+        });
+        if (meta.protocolVersion === 2) {
+          if (verdict === "reject" || verdict === "defer") continue;
+        }
+        this.pushAssistant(entry.content, false, entry.streaming, meta);
       }
       this._deferredFormalAnswers = this._deferredFormalAnswers.filter(
         (entry) => entry.turnId !== tid,
@@ -6738,7 +6976,20 @@ const sessionStoreDefinition = defineStore("session", {
       // 1) 同一个 delta_id：累计快照**就地更新**，绝不新建第二条。
       // Phase 3C：先按 delta_id 找到该段当前消息（append 要在**身份不匹配**时也能
       // 在它上面标 assistantStreamGap）；身份是否兼容由下面的分支判断。
-      const existing = deltaId ? this._assistantByDeltaId(deltaId, null, null) : null;
+      /**
+       * R5：v2 正式快照只认同一个正式段身份（turn + delta + answer/topic/epoch）；
+       * 同一 delta_id 换了逻辑回答 / 话题 / 代次时是新段，绝不能覆盖旧话题的原文。
+       * 旧协议 / 无身份快照保持原查找，append 仍在原段上标记断档（由路由先拒旧帧）。
+       */
+      const identifiedV2 =
+        v2Snapshot &&
+        interim === false &&
+        (identity.answerId !== null || identity.topicId !== null || identity.deliveryEpoch !== null);
+      const existing = deltaId
+        ? identifiedV2
+          ? this._formalSegmentByIdentity(this.activeTurnId ?? "", identity)
+          : this._assistantByDeltaId(deltaId, null, null)
+        : null;
       if (!existing && isAppend) {
         // append 只是某个已存在段的增量：目标不存在（乱序 / 被分页替换 / 丢帧）时
         // 绝不凭半截后缀新建一条错误正文；等权威快照（段收尾必发）来重建。
@@ -7282,14 +7533,29 @@ const sessionStoreDefinition = defineStore("session", {
       const added = this.messages[this.messages.length - 1];
       if (added) this._applyAnswerCalibration(added, null, note, verification);
     },
+    /** R4：经既有 pushMessage 建正式段，再把它挪到逻辑插入点；保留 push 的本地 id / fresh 语义。 */
+    _insertFormalAssistantLogical(
+      msg: Omit<StreamMessage, "id" | "createdAt"> & { id?: string; createdAt?: string },
+      beforeIndex: number,
+    ): StreamMessage | null {
+      const lengthBefore = this.messages.length;
+      this.pushMessage(msg);
+      const added = this.messages[lengthBefore];
+      if (!added) return null;
+      const from = this.messages.indexOf(added);
+      if (from < 0) return null;
+      const at = Math.max(0, Math.min(beforeIndex, this.messages.length - 1));
+      if (from !== at) {
+        this.messages.splice(from, 1);
+        this.messages.splice(at, 0, added);
+      }
+      return added;
+    },
     /**
-     * Phase 3C（契约 §5）：TURN_END 携带 `answers`（逻辑回答 + 逐段交付事实）时的逐段校准。
-     *
-     * 每个逻辑回答的每个 segment 只按 `assistantDeltaId === segment_id`（回退 delta_id）
-     * 在**该轮**里找它自己的消息并就地校准为 segment.content / 状态；绝不能把
-     * `answer.content`（多段合并全文）写进任何一条流式段消息。
-     * 核对结论 / 注记只贴在「最后一个逻辑回答的最后一段」上（active topic）。
-     * `final_content` 只作为旧协议 / 单段缺失时的兜底来源，不覆盖已分段的正文。
+     * R4：TURN_END.answers 是当前轮已交付正式段的权威事实。缺失段按答案 / 段身份
+     * 恢复为新的正式段，插入逻辑位置（不重排既有用户消息 / 工具记录），并标成 v2；
+     * 既有段只校准同一身份，绝不重复。answers 的合并 answer.content / final_content
+     * 永远不写入单段。旧话题段保留自己的 topic/answer/epoch，不冒充当前话题。
      */
     applyFinalAnswers(
       answers: unknown,
@@ -7300,58 +7566,265 @@ const sessionStoreDefinition = defineStore("session", {
       const turnId = String(opts.turnId ?? this.activeTurnId ?? "");
       const note = typeof opts.annotation === "string" ? opts.annotation.trim() : "";
       const validAnswers = answers.filter(
-        (answer): answer is Record<string, unknown> => Boolean(answer) && typeof answer === "object",
+        (answer): answer is Record<string, unknown> =>
+          Boolean(answer) && typeof answer === "object" && !Array.isArray(answer),
       );
       if (!validAnswers.length) return;
-      const lastAnswer = validAnswers[validAnswers.length - 1];
-      const lastSegments = Array.isArray(lastAnswer.segments)
-        ? lastAnswer.segments.filter(
-            (seg): seg is Record<string, unknown> => Boolean(seg) && typeof seg === "object",
-          )
-        : [];
-      const lastSegment = lastSegments.length ? lastSegments[lastSegments.length - 1] : null;
-      const lastSegmentId = lastSegment ? nullableText(lastSegment.segment_id ?? lastSegment.delta_id) : null;
-      for (const answer of validAnswers) {
+      const currentScope =
+        this._formalDeliveryScope?.turnId === turnId ? this._formalDeliveryScope : null;
+      const pending = this._formalDeliveryPending?.turnId === turnId ? this._formalDeliveryPending : null;
+      const sameScope = (a: FormalDeliveryScope, b: FormalDeliveryScope): boolean =>
+        a.answerId === b.answerId && a.topicId === b.topicId && a.deliveryEpoch === b.deliveryEpoch;
+      /** 当前轮合法交付身份：当前 / 已归档代次，或权威预告的新代次；更早的旧话题答案允许留在旧身份。 */
+      const identityBelongs = (scope: FormalDeliveryScope): boolean => {
+        if (!scope.answerId || !scope.topicId || !turnId) return false;
+        if (currentScope) {
+          if (sameScope(scope, currentScope)) return true;
+           if (
+            pending &&
+            scope.deliveryEpoch > currentScope.deliveryEpoch &&
+            scope.answerId !== currentScope.answerId &&
+            scope.topicId !== currentScope.topicId &&
+            pending.topicId !== null &&
+            pending.topicId === scope.topicId &&
+            (!pending.answerId || pending.answerId === scope.answerId) &&
+            (!pending.deliveryEpoch || pending.deliveryEpoch === scope.deliveryEpoch)
+          ) {
+            this._adoptFormalDeliveryScope(scope);
+            this._formalDeliveryPending = null;
+            return true;
+          }
+          // 权威 TURN_END 新代次可提升当前范围；旧话题的段只能原地校准已经存在的段
+          //（targetBelongs 精确检查），绝不把缺失旧段补造进当前话题。
+          if (
+            scope.deliveryEpoch > currentScope.deliveryEpoch &&
+            scope.answerId !== currentScope.answerId &&
+            scope.topicId !== currentScope.topicId &&
+            (!pending || pending.topicId === null || pending.topicId === scope.topicId)
+          ) {
+            this._adoptFormalDeliveryScope(scope);
+            this._formalDeliveryPending = null;
+            return true;
+          }
+          return false;
+        }
+        if (pending) {
+          return (
+            pending.topicId !== null &&
+            pending.topicId === scope.topicId &&
+            (!pending.answerId || pending.answerId === scope.answerId) &&
+            (!pending.deliveryEpoch || pending.deliveryEpoch === scope.deliveryEpoch)
+          );
+        }
+        return (
+          scope.deliveryEpoch > 0 &&
+          (!this._formalDeliveryTurnId || this._formalDeliveryTurnId === turnId) &&
+          (!this.currentTopicId || scope.topicId === this.currentTopicId)
+        );
+      };
+      interface CalibrationEntry {
+        answerIndex: number;
+        segmentIndex: number;
+        segmentId: string;
+        identity: AssistantStreamIdentity;
+        scope: FormalDeliveryScope | null;
+        segment: Record<string, unknown>;
+        restorable: boolean;
+        tools: string[];
+        target: StreamMessage | null;
+      }
+      const entries: CalibrationEntry[] = [];
+      for (let answerIndex = 0; answerIndex < validAnswers.length; answerIndex += 1) {
+        const answer = validAnswers[answerIndex];
         const segments = Array.isArray(answer.segments) ? answer.segments : [];
-        for (let index = 0; index < segments.length; index += 1) {
-          const rawSegment = segments[index];
-          if (!rawSegment || typeof rawSegment !== "object") continue;
+        const answerId = nullableText(answer.answer_id);
+        const answerTopic = nullableText(answer.topic_id);
+        const answerEpoch = nullableInt(answer.delivery_epoch);
+        for (let segmentIndex = 0; segmentIndex < segments.length; segmentIndex += 1) {
+          const rawSegment = segments[segmentIndex];
+          if (!rawSegment || typeof rawSegment !== "object" || Array.isArray(rawSegment)) continue;
           const segment = rawSegment as Record<string, unknown>;
           const segmentId = nullableText(segment.segment_id ?? segment.delta_id);
           if (!segmentId) continue;
-          let target = this._answerByDeltaId(turnId, segmentId);
+          // 段自己的 identity 若显式存在必须与所属逻辑回答一致；缺失才继承回答层。
+          const explicitAnswer = nullableText(segment.answer_id);
+          const explicitTopic = nullableText(segment.topic_id);
+          const explicitEpoch = nullableInt(segment.delivery_epoch);
+          if (explicitAnswer !== null && answerId !== null && explicitAnswer !== answerId) continue;
+          if (explicitTopic !== null && answerTopic !== null && explicitTopic !== answerTopic) continue;
+          if (explicitEpoch !== null && answerEpoch !== null && explicitEpoch !== answerEpoch) continue;
+          const identity: AssistantStreamIdentity = {
+            answerId: answerId ?? explicitAnswer,
+            topicId: answerTopic ?? explicitTopic,
+            deliveryEpoch: answerEpoch ?? explicitEpoch,
+            segmentId,
+          };
+          let target = this._formalSegmentByIdentity(turnId, identity);
           if (!target) {
-            // 实时消息可能没有 turnId（旧路径的本地消息）——只在按身份唯一命中时接受。
-            const candidates = this.messages.filter((m) => m.assistantDeltaId === segmentId);
-            if (candidates.length === 1 && (!turnId || !candidates[0].turnId)) target = candidates[0];
+            // 旧路径实时消息可能没有 turnId / 身份字段：只有同轮唯一且仍为正式的候选才接受。
+            const untagged = this.messages.filter(
+              (m) =>
+                m.role === "assistant" &&
+                m.interim !== true &&
+                !m.turnId &&
+                String(m.assistantDeltaId ?? m.segmentId ?? "") === segmentId,
+            );
+            if (untagged.length === 1) target = untagged[0];
           }
-          if (!target) continue;
-          const segmentStatus = nullableText(segment.status);
-          const answerStatus = nullableText(answer.status);
-          const deliveryStatus = nullableText(opts.status);
-          // 段的正文 = 该段自己的权威内容（不是 answer.content 合并全文）。
-          target.content = typeof segment.content === "string" ? segment.content : "";
-          target.interim = false;
-          target.segmentStatus = segmentStatus ?? answerStatus ?? deliveryStatus ?? target.segmentStatus ?? null;
-          target.protocolVersion = 2;
-          target.segmentId = segmentId;
-          const answerId = nullableText(answer.answer_id);
-          const topicId = nullableText(answer.topic_id);
-          const deliveryEpoch = nullableInt(answer.delivery_epoch);
-          if (answerId !== null) target.answerId = answerId;
-          if (topicId !== null) target.topicId = topicId;
-          if (deliveryEpoch !== null) target.deliveryEpoch = deliveryEpoch;
-          // TURN_END 权威校准：断档标记清除，流式结束（该段已不再增长）。
-          if (target.assistantStreamGap === true) delete target.assistantStreamGap;
-          delete target.streaming;
-          if (!target.turnId && turnId) target.turnId = turnId;
-          // 只有最后逻辑回答的最后一段才挂核对结论 / 注记。
-          const isLastActive = lastSegmentId !== null && segmentId === lastSegmentId && index === segments.length - 1;
-          if (isLastActive) {
-            this._attachVerification(target, verification);
-            if (note) target.content = appendSystemAnnotation(target.content, note);
+          if (!target) {
+            // 旧协议本地消息没有身份字段：只在同轮唯一、且仍是正式的候选中接受。
+            const legacy = this.messages.filter(
+              (m) =>
+                m.role === "assistant" &&
+                m.interim !== true &&
+                String(m.turnId ?? "") === turnId &&
+                String(m.assistantDeltaId ?? m.segmentId ?? "") === segmentId &&
+                nullableText(m.answerId) === null &&
+                nullableText(m.topicId) === null &&
+                nullableInt(m.deliveryEpoch) === null,
+            );
+            if (legacy.length === 1) target = legacy[0];
+          }
+          // 同 delta 的中间话不是正式段：不校准成正式，也不在它旁边再造一条同名段。
+          const interimClash = this.messages.some(
+            (m) =>
+              m.role === "assistant" &&
+              m.interim === true &&
+              String(m.turnId ?? "") === turnId &&
+              String(m.assistantDeltaId ?? m.segmentId ?? "") === segmentId,
+          );
+          const scope =
+            identity.answerId && identity.topicId && identity.deliveryEpoch !== null
+              ? this._scopeOfIdentity(identity, turnId)
+              : null;
+          const targetPolymorphic = target ?? null;
+          const targetScope = targetPolymorphic
+            ? this._scopeOfIdentity(
+                {
+                  answerId: nullableText(targetPolymorphic.answerId),
+                  topicId: nullableText(targetPolymorphic.topicId),
+                  deliveryEpoch: nullableInt(targetPolymorphic.deliveryEpoch),
+                  segmentId: nullableText(targetPolymorphic.segmentId) ?? nullableText(targetPolymorphic.assistantDeltaId),
+                },
+                turnId,
+              )
+            : null;
+          // 旧协议的目标没有身份字段：仍按轮 + segment 唯一命中校准，但绝不据此恢复新身份。
+          const legacyTarget = Boolean(targetPolymorphic && !targetScope && scope === null);
+          const targetBelongs =
+            !targetPolymorphic
+              ? false
+              : legacyTarget || Boolean(targetScope && scope && sameScope(targetScope, scope));
+          const legal = Boolean(scope && identityBelongs(scope));
+          if (!legal && !targetBelongs) continue;
+          if (interimClash && !targetBelongs) continue;
+          entries.push({
+            answerIndex,
+            segmentIndex,
+            segmentId,
+            identity,
+            scope,
+            segment,
+            restorable: !target && !interimClash && Boolean(scope),
+            tools: Array.isArray(segment.tool_call_ids)
+              ? segment.tool_call_ids.filter((id): id is string => typeof id === "string" && Boolean(id))
+              : [],
+            target,
+          });
+        }
+      }
+      if (!entries.length) return;
+      // entries 按 answers / segments 的交付顺序排列，只包含合法身份的可校准 / 可恢复段。
+      const lastValid = entries[entries.length - 1];
+      const ordinalOf = new Map<string, number>();
+      const messageOrdinal = (key: string): number => ordinalOf.get(key) ?? Number.POSITIVE_INFINITY;
+      for (const e of entries) {
+        if (e.target) ordinalOf.set(e.target.id, e.answerIndex * 100000 + e.segmentIndex);
+      }
+      const segmentStatusOf = (e: CalibrationEntry): string | null => {
+        const answer = validAnswers[e.answerIndex];
+        const segmentStatus = nullableText(e.segment.status);
+        const answerStatus = nullableText(answer?.status);
+        const deliveryStatus = nullableText(opts.status);
+        return segmentStatus ?? answerStatus ?? deliveryStatus ?? null;
+      };
+      const calibrate = (target: StreamMessage, e: CalibrationEntry): void => {
+        if (typeof e.segment.content === "string") target.content = e.segment.content;
+        target.interim = false;
+        target.segmentStatus = segmentStatusOf(e);
+        target.protocolVersion = 2;
+        target.segmentId = e.segmentId;
+        if (e.identity.answerId !== null) target.answerId = e.identity.answerId;
+        if (e.identity.topicId !== null) target.topicId = e.identity.topicId;
+        if (e.identity.deliveryEpoch !== null) target.deliveryEpoch = e.identity.deliveryEpoch;
+        delete target.streaming;
+        if (target.assistantStreamGap === true) delete target.assistantStreamGap;
+        if (!target.turnId && turnId) target.turnId = turnId;
+      };
+      for (const e of entries) {
+        if (e.target) {
+          calibrate(e.target, e);
+          continue;
+        }
+        if (!e.restorable || !e.scope || !e.identity.answerId || !e.identity.topicId || e.identity.deliveryEpoch === null) continue;
+        const ordinal = e.answerIndex * 100000 + e.segmentIndex;
+        // 逻辑插入点：晚于自己的第一个已知正式段之前；没有后继就接在已有正式段之后。
+        // 用户消息与其它工具记录不参与 ordinal 排序，保持原相对顺序。
+        let before = this.messages.length;
+        for (let i = 0; i < this.messages.length; i += 1) {
+          const m = this.messages[i];
+          if (!m || !ordinalOf.has(m.id)) continue;
+          const existingOrdinal = messageOrdinal(m.id);
+          if (existingOrdinal > ordinal) {
+            before = Math.min(before, i);
+            break;
           }
         }
+        // 本段自己执行过的工具卡属于它之后（tool_call_ids 是系统事实，不靠相邻猜）。
+        if (e.tools.length) {
+          const ownToolAt = this.messages.findIndex(
+            (m) => m && m.role === "tool" && String(m.turnId ?? "") === turnId && Boolean(m.callId) && e.tools.includes(String(m.callId)),
+          );
+          if (ownToolAt >= 0) before = Math.min(before, ownToolAt);
+        }
+        // 不把本轮的段插到本轮用户消息之前（用户消息永远保序）；下一条排队用户
+        // 消息在数组末尾时也不得把恢复段错误地压到已有正式段前面：只按逻辑后继 /
+        // 自己的工具卡定位，用户消息本身的位置永不改动。
+        let firstTurnUser = -1;
+        for (let i = 0; i < this.messages.length; i += 1) {
+          const m = this.messages[i];
+          if (m && m.role === "user" && String(m.turnId ?? "") === turnId) {
+            firstTurnUser = i;
+            break;
+          }
+        }
+        before = Math.max(firstTurnUser >= 0 ? firstTurnUser + 1 : 0, Math.min(before, this.messages.length));
+        const restored = this._insertFormalAssistantLogical(
+          {
+            role: "assistant",
+            content: typeof e.segment.content === "string" ? e.segment.content : "",
+            contentType: "text",
+            interim: false,
+            turnId,
+            assistantDeltaId: e.segmentId,
+            segmentId: e.segmentId,
+            answerId: e.identity.answerId,
+            topicId: e.identity.topicId,
+            deliveryEpoch: e.identity.deliveryEpoch,
+            protocolVersion: 2,
+            segmentStatus: segmentStatusOf(e),
+           },
+          before,
+        );
+        if (!restored) continue;
+        ordinalOf.set(restored.id, ordinal);
+        // entries 中后续引用用 target；校准只读段内容，无第二次应用。
+        e.target = restored;
+      }
+      const lastTarget = lastValid.target;
+      if (lastTarget) {
+        this._attachVerification(lastTarget, verification);
+        if (note) lastTarget.content = appendSystemAnnotation(lastTarget.content, note);
       }
     },
     /** 把后端核对结论挂到这一条回答上（形状不对就当没有，不留半截状态） */

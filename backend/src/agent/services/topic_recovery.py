@@ -112,6 +112,9 @@ __all__ = [
     "list_pending_inbox_records",
     "inbox_record",
     "retry_topic_answer",
+    "restore_answer_segment",
+    "list_answer_segment_inbox_records",
+    "answer_segment_inbox_record",
     "write_recovered_answer",
     "save_normal_answer",
 ]
@@ -1387,7 +1390,11 @@ def _set_active_phase(
 
 
 def _finalize_answer_locked(
-    conn: sqlite3.Connection, execution: dict, answer_id: str
+    conn: sqlite3.Connection,
+    execution: dict,
+    answer_id: str,
+    *,
+    delivery_status: str | None = None,
 ) -> None:
     """在**调用方事务内**收口：所有同 answer_key 的 pending 记录 + run 行置 answered。
 
@@ -1425,7 +1432,10 @@ def _finalize_answer_locked(
         from agent.services.answer_segments import mark_answer_segments_answered
 
         mark_answer_segments_answered(
-            conn, answer_key=answer_key, message_id=str(answer_id)
+            conn,
+            answer_key=answer_key,
+            message_id=str(answer_id),
+            delivery_status=delivery_status,
         )
     except Exception:  # noqa: BLE001 - 旁路，不改变已完成的恢复保存
         logger.warning("answer_segments: recovery staged row close failed", exc_info=True)
@@ -1546,6 +1556,7 @@ def write_recovered_answer(
     model: str | None,
     recovery_record_id: str,
     created_at: str | None = None,
+    raw_extra: dict | None = None,
 ) -> str:
     """F13：专用迟到答案写入（调用方负责事务边界）。
 
@@ -1570,6 +1581,8 @@ def write_recovered_answer(
         "late_answer_of_message_id": user_message_id,
         "generated_at": now,
     }
+    if isinstance(raw_extra, dict):
+        raw.update(raw_extra)
     conn.execute(
         "INSERT INTO messages (id, fragment_id, role, content, content_type, model, raw, "
         "created_at, storage_tier, turn_id, answer_key, late_answer_of_message_id) "
@@ -1606,6 +1619,7 @@ def _insert_answer_message(
     content: str,
     model: str | None,
     answer_key: str,
+    raw_extra: dict | None = None,
 ) -> str:
     """把答案写进恢复记录固定下来的原片段（F13；普通轮仍走 MemoryWriter）。"""
     fragment_id = record.get("fragment_id") or _lookup_fragment_for_message(
@@ -1625,6 +1639,7 @@ def _insert_answer_message(
         content=content,
         model=model,
         recovery_record_id=str(record.get("record_id") or ""),
+        raw_extra=raw_extra,
     )
 
 
@@ -1862,11 +1877,16 @@ def _save_answer(
     *,
     model: str | None,
     execution: dict,
+    delivery_status: str | None = None,
+    raw_extra: dict | None = None,
 ) -> dict:
     """把答案写入唯一权威位置，并在**同一事务**把记录置 answered。
 
     事务内第一步再校验一次执行权（契约 §6.2.7）：旧执行者的迟到保存 / 接管与保存
     竞争时只会整体回滚（抛 :class:`_ExecutionLost`），不会覆盖新执行权状态。
+
+    Phase 3C R3：可附带已保存分段元数据（`raw_extra`）与真实交付状态（非完成
+    的恢复补存）。已存在的正式答案行视为不可变：不复写正文 / raw / 状态。
     """
     answer_key = str(execution["answer_key"])
     stored_answer = answer
@@ -1891,6 +1911,33 @@ def _save_answer(
             problem = _answer_attribution_problem(conn, record)
             if problem is not None:
                 raise RecoveryPersistError(problem[1])
+            effective_raw_extra = raw_extra
+            if effective_raw_extra is None:
+                try:
+                    from agent.services import answer_segments as _answer_segments
+
+                    if _answer_segments._table_available(conn):
+                        staged_row = conn.execute(
+                            f"SELECT {_answer_segments._COLUMNS} FROM answer_segments "
+                            "WHERE answer_key = ?",
+                            (str(answer_key),),
+                        ).fetchone()
+                        if staged_row is not None:
+                            staged_snap = _answer_segments._row_to_snapshot(staged_row)
+                            if str(staged_snap.get("status") or "") != "answered":
+                                staged_meta = _answer_segments.saved_answer_metadata_from_staged_row(
+                                    staged_snap,
+                                    final_content=str(answer or ""),
+                                    delivery_status=delivery_status,
+                                )
+                                if staged_meta is not None:
+                                    effective_raw_extra = {"answer_segments": staged_meta}
+                                    if delivery_status is None:
+                                        delivery_status = str(
+                                            staged_meta.get("delivery_status") or ""
+                                        ) or None
+                except Exception:  # noqa: BLE001 - metadata enrich is best-effort
+                    logger.warning("_save_answer: staged metadata enrich failed", exc_info=True)
             try:
                 message_id = _insert_answer_message(
                     conn,
@@ -1898,6 +1945,7 @@ def _save_answer(
                     content=answer,
                     model=model,
                     answer_key=answer_key,
+                    raw_extra=effective_raw_extra,
                 )
             except sqlite3.IntegrityError:
                 # 并发下另一个请求先写入同一逻辑答案：唯一约束保证只有一份正文。
@@ -1906,7 +1954,9 @@ def _save_answer(
                     raise
                 message_id = str(row["id"])
                 stored_answer = str(row["content"] or answer)
-        _finalize_answer_locked(conn, execution, message_id)
+        _finalize_answer_locked(
+            conn, execution, message_id, delivery_status=delivery_status
+        )
     return {"answer_id": message_id, "answer": stored_answer}
 
 
@@ -2001,7 +2051,11 @@ def _insert_normal_answer_message(
 
 
 def _finalize_normal_answer_locked(
-    conn: sqlite3.Connection, answer_key: str, answer_id: str
+    conn: sqlite3.Connection,
+    answer_key: str,
+    answer_id: str,
+    *,
+    delivery_status: str | None = None,
 ) -> list[str]:
     """在**调用方事务内**收口：同 answer_key 的 pending 恢复记录 + 执行行置 answered。
 
@@ -2036,7 +2090,10 @@ def _finalize_normal_answer_locked(
         from agent.services.answer_segments import mark_answer_segments_answered
 
         mark_answer_segments_answered(
-            conn, answer_key=str(answer_key), message_id=str(answer_id)
+            conn,
+            answer_key=str(answer_key),
+            message_id=str(answer_id),
+            delivery_status=delivery_status,
         )
     except Exception:  # noqa: BLE001 - 暂存收口是旁路：正式消息已写入，不改变结果
         logger.warning("answer_segments: staged row close failed", exc_info=True)
@@ -2057,9 +2114,20 @@ def _save_normal_answer_locked(
     raw: dict | None,
     fragment_id: str | None,
     cross_topic_fragment: bool = False,
+    answer_metadata: dict | None = None,
+    delivery_status: str | None = None,
 ) -> dict:
-    """正式保存事务：唯一答案写入 / 复用 + 记录与执行行收口，全部原子提交。"""
+    """正式保存事务：唯一答案写入 / 复用 + 记录与执行行收口，全部原子提交。
+
+    Phase 3C R3：`answer_metadata` = 紧凑已保存分段元数据（无正文副本），只随
+    新正式消息 `raw['answer_segments']` 落库（保留 raw.verified / annotation）。
+    `delivery_status` 是业务交付事实（complete/stopped/failed/interrupted/paused），
+    与暂存行 status='answered' 分开记录；既有已保存行永不被重写或改状态。
+    """
     created = False
+    effective_raw: dict = {}
+    effective_status: str | None = delivery_status
+    effective_metadata: Any = answer_metadata
     with transaction(conn):
         row = _resolve_existing_answer(
             conn,
@@ -2084,6 +2152,37 @@ def _save_normal_answer_locked(
                 user_message_id=user_message_id,
                 fragment_id=fragment_id,
             )
+            effective_raw = dict(raw) if isinstance(raw, dict) else {}
+            if effective_metadata is None:
+                # Direct callers that did not pass metadata: if a staged snapshot
+                # exists for this answer_key, carry its compact metadata (never
+                # its body) so the answered row / saved message keep segment facts.
+                try:
+                    from agent.services import answer_segments as _answer_segments
+
+                    if _answer_segments._table_available(conn):
+                        staged_row = conn.execute(
+                            f"SELECT {_answer_segments._COLUMNS} FROM answer_segments "
+                            "WHERE answer_key = ?",
+                            (str(answer_key),),
+                        ).fetchone()
+                        if staged_row is not None:
+                            staged_snap = _answer_segments._row_to_snapshot(staged_row)
+                            if str(staged_snap.get("status") or "") != "answered":
+                                effective_metadata = _answer_segments.saved_answer_metadata_from_staged_row(
+                                    staged_snap,
+                                    final_content=str(content or ""),
+                                    delivery_status=effective_status,
+                                )
+                                if effective_metadata is not None:
+                                    effective_status = str(
+                                        effective_metadata.get("delivery_status") or ""
+                                    ) or effective_status
+                except Exception:  # noqa: BLE001 - metadata enrich is best-effort
+                    logger.warning("save_normal_answer: staged metadata enrich failed", exc_info=True)
+            if effective_metadata is not None:
+                effective_raw["answer_segments"] = effective_metadata
+            effective_raw_arg = effective_raw or None
             try:
                 message_id = _insert_normal_answer_message(
                     conn,
@@ -2093,7 +2192,7 @@ def _save_normal_answer_locked(
                     content=content,
                     content_type=content_type,
                     model=model,
-                    raw=raw,
+                    raw=effective_raw_arg,
                     fragment_id=fragment_id,
                     answer_key=answer_key,
                     cross_topic_fragment=cross_topic_fragment,
@@ -2107,7 +2206,10 @@ def _save_normal_answer_locked(
                     raise
                 message_id = str(row["id"])
         closed_record_ids = _finalize_normal_answer_locked(
-            conn, answer_key, message_id
+            conn,
+            answer_key,
+            message_id,
+            delivery_status=effective_status if created else None,
         )
     return {
         "answer_id": str(message_id),
@@ -2271,6 +2373,9 @@ def save_normal_answer(
     fragment_id: str | None = None,
     cross_topic_fragment: bool = False,
     answer_key: str | None = None,
+    delivery_status: str | None = None,
+    answer_metadata: dict | None = None,
+    answers: list[dict] | None = None,
 ) -> dict:
     """R17 冻结接口：普通正式回答的统一保存入口（契约 §2.5 / P2-4；Phase 3C 追加可选
     fragment_id / cross_topic_fragment / answer_key 供已确认话题切换后的续作答案使用）。
@@ -2323,6 +2428,35 @@ def save_normal_answer(
                 "messages.answer_key 列不可用（迁移 79 未应用），"
                 "普通正式回答无法统一答案身份"
             )
+        # Phase 3C R3: compact segment metadata for the FINAL saved merged body.
+        # Caller may pass it explicitly, or pass the logical answer dict (`answers`);
+        # ranges are computed here on the actual content being saved (never a copy).
+        saved_metadata = answer_metadata
+        if saved_metadata is None and isinstance(answers, list):
+            from agent.services.answer_segments import build_saved_answer_metadata
+            from agent.services.answer_persistence import answer_content
+
+            for candidate in answers:
+                if not isinstance(candidate, dict):
+                    continue
+                cand_id = str(candidate.get("answer_key") or "")
+                if cand_id and cand_id != str(answer_key):
+                    continue
+                logical_answer = candidate.get("answer") if isinstance(candidate.get("answer"), dict) else candidate
+                cand_content = answer_content(logical_answer)
+                if cand_content.strip() and cand_content != str(content or ""):
+                    continue
+                built = build_saved_answer_metadata(
+                    logical_answer,
+                    content=str(content or ""),
+                    delivery_status=delivery_status,
+                    default_answer_id=str(answers[0].get("answer_id") or "") if len(answers) == 1 else "",
+                )
+                if built is not None:
+                    saved_metadata = built
+                    break
+            if saved_metadata is not None and delivery_status is None:
+                delivery_status = str(saved_metadata.get("delivery_status") or "") or None
         return _save_normal_answer_locked(
             conn,
             memory,
@@ -2336,6 +2470,8 @@ def save_normal_answer(
             raw=raw,
             fragment_id=fragment_id,
             cross_topic_fragment=bool(cross_topic_fragment),
+            answer_metadata=saved_metadata,
+            delivery_status=delivery_status,
         )
     except Exception as original:  # noqa: BLE001 - 失败路径：先暂存正文，再抛原异常
         try:
@@ -2591,11 +2727,21 @@ async def retry_topic_answer(
     * 恢复前复核最新导航版本：目标位置已被用户后来的选择改变 → 如实失败、
       不覆盖，记录保持可恢复（stale ≠ 拒绝）；
     * 生成成功但保存失败 → 正文暂存进记录，后续重试只补存（不重复生成）。
+    * Phase 3C R3：已交付但未最终保存的分段暂存（无 topic_recovery 记录的
+      `answer_segment_inbox_record` / `answer_seg:<answer_key>`）→ 只读补存已
+      交付正文为如实非完成状态；不调用模型 / 工具。
 
     测试缝（契约 §6.2.5，生产不传）：`lease_seconds` / `heartbeat_interval` /
     `heartbeat_wait`（`async () -> None`，每次续租前调用；测试用事件控制节奏，
     不依赖 sleep）。租约时间唯一来源是模块级 :func:`_now_utc`。
     """
+    if is_answer_segment_record_id(record_id):
+        return await restore_answer_segment(
+            ctx,
+            record_id,
+            expected_class=expected_class,
+            expected_status=expected_status,
+        )
     record = get_record(ctx, record_id)
     if record is None:
         return {
@@ -3265,3 +3411,582 @@ def inbox_record(conn: sqlite3.Connection, record_id: str) -> dict | None:
     if row is None:
         return None
     return _inbox_item(_row_to_record(row))
+
+
+# ── Phase 3C R3：已交付分段暂存的显式只读恢复 ──────────────────────────
+#
+# 进程在「已交付部分分段、尚未最终保存」时中断：暂存行 (answer_segments) 里
+# 有已交付正文，但没有正式 messages 行，也通常没有 topic_recovery_records 记录。
+# 这里的显式恢复入口让用户在既有恢复清单 / retry-answer 中看到该事实：
+#   * 只列出非 answered、已有已交付正文、且不属于仍在执行的 live turn 的暂存行；
+#   * 补存只写正式 messages（同一 answer_key 唯一）+ 同事务收口暂存行；
+#   * 不调用模型 / 不执行工具 / 不自动触发；
+#   * 恢复出来的正文是「已交付部分」，整体交付状态绝不标 complete：complete /
+#     sealed 的暂存恢复为 interrupted；stopped / failed / interrupted / paused 原样保留。
+
+ANSWER_SEGMENT_RECORD_PREFIX = "answer_seg:"
+
+
+def answer_segment_record_id(answer_key: str) -> str:
+    return ANSWER_SEGMENT_RECORD_PREFIX + str(answer_key or "")
+
+
+def is_answer_segment_record_id(record_id: Any) -> bool:
+    return str(record_id or "").startswith(ANSWER_SEGMENT_RECORD_PREFIX)
+
+
+def _answer_segment_key_from_record_id(record_id: Any) -> str:
+    text = str(record_id or "")
+    if not text.startswith(ANSWER_SEGMENT_RECORD_PREFIX):
+        return ""
+    return text[len(ANSWER_SEGMENT_RECORD_PREFIX):]
+
+
+def _answer_segments_available(conn: sqlite3.Connection) -> bool:
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'answer_segments'"
+        ).fetchone()
+    except sqlite3.Error:  # noqa: BLE001
+        return False
+    return row is not None
+
+
+def _load_answer_segment_snapshot(conn: sqlite3.Connection, answer_key: str) -> dict | None:
+    from agent.services import answer_segments as _svc
+
+    if not _svc._table_available(conn):
+        return None
+    row = conn.execute(
+        f"SELECT {_svc._COLUMNS} FROM answer_segments WHERE answer_key = ?",
+        (str(answer_key),),
+    ).fetchone()
+    return _svc._row_to_snapshot(row) if row is not None else None
+
+
+def _recovered_delivery_status(staged_status: Any) -> str:
+    """Surviving business status for a staged delivered partial (never complete)."""
+    status = str(staged_status or "").strip().lower()
+    if status in ("stopped", "failed", "interrupted", "paused"):
+        return status
+    # `complete` here is only a staged snapshot; without a saved formal message it
+    # cannot be proven complete after the turn was interrupted. `streaming` /
+    # `sealed` were never final either.
+    return "interrupted"
+
+
+def _answer_segment_has_delivered_text(staged: dict) -> bool:
+    if str(staged.get("content") or "").strip():
+        return True
+    for seg in staged.get("segments") or []:
+        if isinstance(seg, dict) and str(seg.get("content") or "").strip():
+            return True
+    return False
+
+
+def _turn_is_live(ctx: Any, turn_id: Any) -> bool:
+    """Is this turn still running / queued in the current process?
+
+    When a live turn registry is reachable, an active or queued turn must never
+    be recovered out from under its owner.  If reading a present registry fails,
+    stay conservative (True = do not touch it).
+    """
+    turn = str(turn_id or "")
+    if not turn:
+        return False
+    turns = getattr(ctx, "turns", None)
+    if turns is None:
+        turns = getattr(getattr(ctx, "app", None), "turns", None)
+    if turns is None:
+        return False
+    try:
+        snapshot = turns.snapshot() if callable(getattr(turns, "snapshot", None)) else {}
+        entries = []
+        if isinstance(snapshot, dict):
+            if snapshot.get("running"):
+                entries.append(snapshot["running"])
+            entries.extend(snapshot.get("queued") or [])
+        for entry in entries:
+            if isinstance(entry, dict) and str(entry.get("turn_id") or "") == turn:
+                return True
+        for item in getattr(turns, "_pending", None) or []:
+            if str(getattr(item, "turn_id", "") or "") == turn:
+                return True
+        for item in getattr(turns, "_reserved", None) or []:
+            if str(getattr(item, "turn_id", "") or "") == turn:
+                return True
+        return False
+    except Exception:  # noqa: BLE001 - cannot prove not live -> leave it alone
+        logger.warning("answer segment recovery: live turn check failed", exc_info=True)
+        return True
+
+
+def _answer_segment_record_dict(conn: sqlite3.Connection, staged: dict) -> dict:
+    """Synthetic recovery-record view of a staged delivered partial (read-only)."""
+    key = str(staged.get("answer_key") or "")
+    status = str(staged.get("status") or "streaming")
+    answered = status == "answered" or bool(staged.get("completed_at"))
+    now = _now_iso()
+    created = str(staged.get("first_staged_at") or staged.get("staged_at") or now)
+    updated = str(staged.get("updated_at") or staged.get("staged_at") or created)
+    return {
+        "record_id": answer_segment_record_id(key),
+        "kind": RECOVERY_KIND,
+        "status": "answered" if answered else "pending",
+        "turn_id": str(staged.get("turn_id") or ""),
+        "topic_id": str(staged.get("topic_id") or ""),
+        "from_topic_id": staged.get("from_topic_id") or None,
+        "fragment_id": staged.get("fragment_id") or None,
+        "user_message_id": staged.get("user_message_id"),
+        "operation_id": str(staged.get("answer_id") or ""),
+        "param_version": None,
+        "base_nav_version": None,
+        "recovery_nav_version": None,
+        "failed_stage": "answer",
+        "message": (
+            "已交付的回答已补存为正式消息（未能确认完成，保留未完成状态）"
+            if answered
+            else "已交付的回答尚未最终保存，可只读补存已交付正文（标为未完成状态）"
+        ),
+        "stages": {},
+        "answer_key": key,
+        "answer_id": staged.get("completed_message_id") if answered else None,
+        "answer_text": None,
+        "last_error": None,
+        "claim_owner": None,
+        "claim_until": None,
+        "attempt_count": 0,
+        "created_at": created,
+        "updated_at": updated,
+    }
+
+
+def _answer_segment_inbox_item(conn: sqlite3.Connection, staged: dict) -> dict:
+    item = _inbox_item(_answer_segment_record_dict(conn, staged))
+    item["source"] = "answer_segments"
+    item["answer_key"] = str(staged.get("answer_key") or "")
+    item["delivery_status"] = (
+        "recovered"
+        if str(staged.get("status") or "") == "answered"
+        else _recovered_delivery_status(staged.get("status"))
+    )
+    item["logical_answer_id"] = str(staged.get("answer_id") or "")
+    return item
+
+
+def list_answer_segment_inbox_records(
+    conn: sqlite3.Connection, ctx: Any = None
+) -> list[dict]:
+    """Delivered partial staged answers that have no formal message yet (read-only).
+
+    Excludes answered rows, rows without delivered text, rows already saved under
+    the same answer_key, rows with an existing topic_recovery record, and turns
+    that are still live when a turn registry is reachable.
+    """
+    if _conn_is_none(conn) or not _answer_segments_available(conn):
+        return []
+    try:
+        rows = conn.execute(
+            "SELECT answer_key FROM answer_segments "
+            "WHERE status != 'answered' AND completed_at IS NULL "
+            "ORDER BY first_staged_at DESC, answer_key DESC"
+        ).fetchall()
+    except sqlite3.Error as exc:  # noqa: BLE001
+        raise RuntimeError(f"answer_segments 读取失败：{exc}") from exc
+    out: list[dict] = []
+    for row in rows:
+        key = str(row["answer_key"] or "")
+        try:
+            staged = _load_answer_segment_snapshot(conn, key)
+        except sqlite3.Error:
+            logger.warning("answer_segments: inbox candidate read failed", exc_info=True)
+            continue
+        if staged is None or str(staged.get("status") or "") == "answered":
+            continue
+        if staged.get("completed_at") or not _answer_segment_has_delivered_text(staged):
+            continue
+        if _find_answer_by_key(conn, key) is not None:
+            continue
+        if _table_available(conn) and conn.execute(
+            f"SELECT 1 FROM {TOPIC_RECOVERY_TABLE} WHERE answer_key = ? LIMIT 1",
+            (key,),
+        ).fetchone() is not None:
+            continue
+        if _turn_is_live(ctx, staged.get("turn_id")):
+            continue
+        out.append(_answer_segment_inbox_item(conn, staged))
+    return out
+
+
+def answer_segment_inbox_record(
+    conn: sqlite3.Connection, record_id: str, ctx: Any = None
+) -> dict | None:
+    """Detail for a synthetic answer-segment recovery record (pending / answered)."""
+    key = _answer_segment_key_from_record_id(record_id)
+    if not key or _conn_is_none(conn) or not _answer_segments_available(conn):
+        return None
+    try:
+        staged = _load_answer_segment_snapshot(conn, key)
+    except sqlite3.Error as exc:  # noqa: BLE001
+        raise RuntimeError(f"answer_segments 读取失败：{exc}") from exc
+    if staged is None:
+        return None
+    item = _answer_segment_inbox_item(conn, staged)
+    if str(staged.get("status") or "") != "answered":
+        item["retryable"] = not _turn_is_live(ctx, staged.get("turn_id"))
+        if not item["retryable"]:
+            item["state_class"] = STATE_ANSWER_IN_PROGRESS
+            item["actions"] = []
+    return item
+
+
+def _conn_is_none(conn: Any) -> bool:
+    return not isinstance(conn, sqlite3.Connection)
+
+
+async def restore_answer_segment(
+    ctx: Any,
+    record_id: str,
+    *,
+    expected_class: str | None = None,
+    expected_status: str | None = None,
+    lease_seconds: float | None = None,
+) -> dict:
+    """Explicit read-only restore of one delivered staged partial (no model / tools).
+
+    Writes the delivered joined body ONCE as the formal assistant message under
+    its existing answer_key (same partial unique index), with compact segment
+    metadata in `raw['answer_segments']`; marks the staging row answered and
+    clears its body in the SAME transaction.  The formal message keeps a
+    non-complete delivery status: `interrupted` for an unfinished staged
+    snapshot, otherwise the surviving stopped / failed / interrupted / paused.
+    Never calls a model or executes a tool.  Idempotent: an existing formal row
+    is returned as-is, a second call returns the same answer_id.
+    """
+    key = _answer_segment_key_from_record_id(record_id)
+    if not key:
+        return {
+            "ok": False,
+            "code": "recovery_not_found",
+            "message": "没有这条回答恢复记录",
+            "status_code": 404,
+        }
+    if expected_class and str(expected_class) != RECOVERY_KIND:
+        return _conflict(
+            "recovery_class_conflict",
+            "恢复记录类型与你看到的不一致，请刷新后重试",
+            {"record_id": record_id, "kind": RECOVERY_KIND},
+        )
+    conn = _conn_of(ctx)
+    if conn is None or not _answer_segments_available(conn):
+        return {
+            "ok": False,
+            "code": "recovery_unavailable",
+            "message": "回答分段暂存不可用，无法恢复；没有生成或改写任何正式回答。",
+            "record_id": record_id,
+            "status_code": 503,
+        }
+    staged = _load_answer_segment_snapshot(conn, key)
+    if staged is None:
+        return {
+            "ok": False,
+            "code": "recovery_not_found",
+            "message": "没有这条回答恢复记录",
+            "record_id": record_id,
+            "status_code": 404,
+        }
+    status = str(staged.get("status") or "")
+    if expected_status and status != str(expected_status) and status != "answered":
+        return _conflict(
+            "recovery_status_conflict",
+            "恢复记录状态已经变化，请刷新后重试",
+            _answer_segment_record_dict(conn, staged),
+        )
+    record_view = _answer_segment_record_dict(conn, staged)
+    existing = _find_answer_by_key(conn, key)
+    if existing is not None:
+        # Idempotent already-saved: never rewrite body / status, clear the
+        # remaining staging body in the same fact closure, return saved row.
+        with transaction(conn):
+            try:
+                from agent.services.answer_segments import mark_answer_segments_answered
+
+                mark_answer_segments_answered(
+                    conn, answer_key=key, message_id=str(existing["id"])
+                )
+            except Exception:  # noqa: BLE001
+                logger.warning("answer segment recovery close failed", exc_info=True)
+        existing_status = None
+        try:
+            from agent.services.answer_segments import saved_metadata_segments
+
+            meta = saved_metadata_segments(
+                conn.execute(
+                    "SELECT raw FROM messages WHERE id = ?", (existing["id"],)
+                ).fetchone()["raw"]
+            )
+            existing_status = (meta or {}).get("delivery_status")
+        except Exception:  # noqa: BLE001
+            existing_status = None
+        return {
+            "ok": True,
+            "answered": True,
+            "existing": True,
+            "record_id": record_id,
+            "answer_id": str(existing["id"]),
+            "answer": str(existing["content"] or ""),
+            "delivery_status": existing_status,
+            "failed_stage": "answer",
+            "navigation_version_check": "ok",
+        }
+    if status == "answered":
+        return {
+            "ok": False,
+            "code": "recovery_answered_without_message",
+            "message": "分段暂存已标记收口但没有对应正式回答；不会重复生成或猜测正文。",
+            "record_id": record_id,
+            "status_code": 409,
+        }
+    if _turn_is_live(ctx, staged.get("turn_id")):
+        return {
+            "ok": True,
+            "answered": False,
+            "in_progress": True,
+            "code": "recovery_in_progress",
+            "record_id": record_id,
+            "status": status or "streaming",
+            "message": "这一轮仍在执行中，不能由恢复入口介入；请稍后刷新。",
+            "status_code": 202,
+        }
+    if not _answer_segment_has_delivered_text(staged):
+        return {
+            "ok": False,
+            "code": "recovery_no_delivered_answer",
+            "message": "这条暂存还没有已交付正文，无法补存；不会调用模型或重跑工具。",
+            "record_id": record_id,
+            "status_code": 409,
+        }
+    # Existing real recovery records for this answer_key own the flow (model-free
+    # only when they already carry a full generated stash); do not bypass them.
+    if _table_available(conn) and conn.execute(
+        f"SELECT 1 FROM {TOPIC_RECOVERY_TABLE} WHERE answer_key = ? LIMIT 1",
+        (key,),
+    ).fetchone() is not None:
+        return {
+            "ok": False,
+            "code": "recovery_in_progress",
+            "message": "这条逻辑回答已有恢复记录，请从那条记录处理（不重复生成或补存）。",
+            "record_id": record_id,
+            "status_code": 409,
+        }
+    if not _run_table_available(conn):
+        return {
+            "ok": False,
+            "code": "recovery_unavailable",
+            "message": "执行权表不可用（迁移 81 未应用），无法安全恢复回答。",
+            "record_id": record_id,
+            "status_code": 503,
+        }
+    lease = LEASE_SECONDS if lease_seconds is None else float(lease_seconds)
+    owner = _new_claim_owner(ctx)
+    execution, disposition = _acquire_execution(
+        conn, ctx, answer_key=key, owner=owner, lease_seconds=lease
+    )
+    if execution is None:
+        if disposition == "answered":
+            row = _execution_row(conn, key)
+            answer_id = str(row["answer_id"] or "") if row is not None else ""
+            if answer_id and _find_answer_by_key(conn, key) is not None:
+                return {
+                    "ok": True,
+                    "answered": True,
+                    "existing": True,
+                    "record_id": record_id,
+                    "answer_id": answer_id,
+                    "answer": _message_content(conn, answer_id),
+                    "failed_stage": "answer",
+                    "navigation_version_check": "ok",
+                }
+        if disposition == "unavailable":
+            return {
+                "ok": False,
+                "code": "recovery_unavailable",
+                "message": "执行权表暂时不可用，无法安全恢复回答；未生成或改写任何正式消息。",
+                "record_id": record_id,
+                "status_code": 503,
+            }
+        latest = _load_answer_segment_snapshot(conn, key) or staged
+        return {
+            "ok": True,
+            "answered": False,
+            "in_progress": True,
+            "code": "recovery_in_progress",
+            "record_id": record_id,
+            "status": str(latest.get("status") or status),
+            "message": "这条回答恢复正在处理中（已有执行者持有写入权），请稍后刷新。",
+            "status_code": 202,
+        }
+
+    from agent.core.answer_segments import join_answer_segments
+    from agent.services import answer_segments as _svc
+    from agent.services.answer_segments import _compact_segment
+
+    recovered_status = "interrupted"
+    message_id = ""
+    content = ""
+    turn_id = ""
+    topic_id = ""
+    try:
+        with transaction(conn):
+            if not _execution_still_owned(conn, execution):
+                raise _ExecutionLost(key)
+            latest = _load_answer_segment_snapshot(conn, key)
+            if latest is None:
+                raise RecoveryPersistError("回答分段暂存不存在（不猜正文）")
+            if str(latest.get("status") or "") == "answered":
+                raise RecoveryPersistError("回答分段暂存已经收口（不重复生成）")
+            segments = [
+                _compact_segment(s)
+                for s in (latest.get("segments") or [])
+                if isinstance(s, dict) and str(s.get("content") or "").strip()
+            ]
+            segments.sort(key=lambda s: int(s.get("sequence") or 0))
+            if not segments:
+                raise RecoveryPersistError("回答分段暂存没有已交付正文（不生成）")
+            content = join_answer_segments(s.get("content") or "" for s in segments)
+            if not content.strip():
+                raise RecoveryPersistError("回答分段暂存没有已交付正文（不生成）")
+            recovered_status = _recovered_delivery_status(latest.get("status"))
+            topic_id = str(latest.get("topic_id") or "")
+            user_message_id = latest.get("user_message_id")
+            turn_id = str(latest.get("turn_id") or "")
+            fragment_id = _answer_fragment_id(
+                conn,
+                turn_id=turn_id,
+                user_message_id=user_message_id,
+                topic_id=topic_id,
+                answer_key=key,
+                explicit_fragment_id=latest.get("fragment_id"),
+            )
+            if not topic_id and fragment_id:
+                frag = _fragment_row(conn, fragment_id)
+                topic_id = str(frag["topic_id"]) if frag is not None else ""
+            if not fragment_id:
+                raise RecoveryPersistError(
+                    "已交付回答的分段 / 话题归属不可确认，拒绝猜测落库"
+                )
+            meta_segments = []
+            for seg in segments:
+                normalized = dict(seg)
+                seg_status = str(seg.get("status") or "")
+                # A crashed staged partial must not advertise any segment as
+                # complete: downgrade unfinished / complete staged segment facts to
+                # the surviving overall delivered status (paused keeps sealed).
+                if seg_status in ("streaming", "sealed", "paused", "complete", ""):
+                    normalized["status"] = (
+                        "sealed" if recovered_status == "paused" else recovered_status
+                    )
+                else:
+                    normalized["status"] = seg_status or recovered_status
+                meta_segments.append(normalized)
+            logical = {
+                "answer_id": str(latest.get("answer_id") or ""),
+                "topic_id": topic_id,
+                "delivery_epoch": int(latest.get("delivery_epoch") or 1),
+                "status": recovered_status,
+                "segments": meta_segments,
+            }
+            metadata = _svc.build_saved_answer_metadata(
+                logical,
+                content=content,
+                delivery_status=recovered_status,
+                default_topic_id=topic_id,
+                default_answer_id=str(latest.get("answer_id") or ""),
+            )
+            if metadata is None:
+                raise RecoveryPersistError("已交付分段与暂存合并正文不一致，拒绝写入")
+            message_id = write_recovered_answer(
+                conn,
+                answer_key=key,
+                topic_id=topic_id,
+                fragment_id=fragment_id,
+                turn_id=turn_id or None,
+                user_message_id=user_message_id,
+                content=content,
+                model=None,
+                recovery_record_id=record_id,
+                raw_extra={
+                    "recovered_delivery_status": recovered_status,
+                    "answer_segments": metadata,
+                },
+            )
+            _svc.mark_answer_segments_answered(
+                conn,
+                answer_key=key,
+                message_id=message_id,
+                delivery_status=recovered_status,
+                content=content,
+            )
+            now = _now_iso()
+            run_cursor = conn.execute(
+                f"UPDATE {ANSWER_RUN_TABLE} SET status = 'answered', phase = ?, "
+                "answer_id = ?, owner = NULL, owner_instance = NULL, "
+                "claim_until = NULL, updated_at = ? WHERE answer_key = ? "
+                "AND generation = ? AND owner = ? AND status = 'running'",
+                (
+                    PHASE_ANSWERED,
+                    str(message_id),
+                    now,
+                    key,
+                    execution["generation"],
+                    execution["owner"],
+                ),
+            )
+            if run_cursor.rowcount != 1:
+                raise _ExecutionLost(key)
+    except _ExecutionLost:
+        return _superseded_result(record_id)
+    except RecoveryPersistError as exc:
+        _release_execution_safely(conn, execution)
+        return {
+            "ok": False,
+            "code": "answer_attribution_mismatch" if "归属" in str(exc) else "recovery_persist_failed",
+            "recoverable": True,
+            "failed_stage": "answer",
+            "message": str(exc),
+            "record_id": record_id,
+            "status_code": 409 if "归属" in str(exc) else 503,
+        }
+    except sqlite3.IntegrityError:
+        # Concurrent restore wrote the same answer_key: unique index guarantees one
+        # formal message; drop our execution and return the existing fact.
+        _release_execution_safely(conn, execution)
+        row = _find_answer_by_key(conn, key)
+        if row is None:
+            raise
+        return {
+            "ok": True,
+            "answered": True,
+            "existing": True,
+            "record_id": record_id,
+            "answer_id": str(row["id"]),
+            "answer": str(row["content"] or ""),
+            "delivery_status": recovered_status,
+            "failed_stage": "answer",
+            "navigation_version_check": "ok",
+        }
+    return {
+        "ok": True,
+        "answered": True,
+        "recovered": True,
+        "record_id": record_id,
+        "turn_id": turn_id,
+        "topic_id": topic_id,
+        "answer_id": message_id,
+        "answer": content,
+        "delivery_status": recovered_status,
+        "final_delivery_status": recovered_status,
+        "failed_stage": "answer",
+        "navigation_version_check": "ok",
+        "answer_key": key,
+    }

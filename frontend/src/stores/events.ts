@@ -775,6 +775,8 @@ export const useEventStore = defineStore("events", {
           const append = typeof d.append === "string" ? d.append : "";
           const content = isAppend ? append : String(d.content ?? "");
           const hasVisibleText = isAppend ? true : Boolean(content.trim());
+          // R5：v2 正式帧必须带稳定段身份；缺身份时不得绕过阶段门进入正文流。
+          if (d.interim !== true && protocolVersion === 2 && !(stringOrNull(d.segment_id) ?? stringOrNull(d.delta_id))) break;
           if (hasVisibleText) {
             // 已经有真实内容到达：阶段从「等待响应」转为「正在生成」
             session.turnPhase = "generating";
@@ -797,10 +799,65 @@ export const useEventStore = defineStore("events", {
             // Phase 3C（逐段交付授权）：DECISION_OPEN 下服务端声明本段（稳定 segment_id /
             // delta_id，protocol_version=2）已获准作为正式正文交付时，只放行这一段；
             // 整轮主题阶段仍保持 decision_open（后续话题工具照常走审批桥，不是 ANSWERABLE）。
-            const segmentDeliveryAuthorized =
-              d.delivery_authorized === true &&
+            const formalV2 =
+              d.interim !== true &&
               protocolVersion === 2 &&
               Boolean(stringOrNull(d.segment_id) ?? stringOrNull(d.delta_id));
+            let segmentDeliveryAuthorized = false;
+            if (formalV2) {
+              const verdict = session.resolveFormalSegmentDelivery(d);
+              if (verdict === "reject") break;
+              if (verdict === "calibrate") {
+                // R5：只校准原身份的既有正式段（含旧话题），不新建 / 不追加 / 不冒充当前话题。
+                const deltaId = stringOrNull(d.delta_id) ?? stringOrNull(d.segment_id);
+                const answerId = stringOrNull(d.answer_id);
+                const topicId = stringOrNull(d.topic_id);
+                const deliveryEpoch = numberOrNull(d.delivery_epoch);
+                const target = session._formalSegmentByIdentity(String(d.turn_id ?? ""), {
+                  answerId,
+                  topicId,
+                  deliveryEpoch: deliveryEpoch === null ? null : Math.trunc(deliveryEpoch),
+                  segmentId: stringOrNull(d.segment_id) ?? deltaId,
+                });
+                if (!target) break;
+                session._applyAnswerCalibration(target, content, "", undefined);
+                target.segmentStatus = stringOrNull(d.status) ?? target.segmentStatus ?? null;
+                target.protocolVersion = 2;
+                target.assistantDeltaId = target.assistantDeltaId || deltaId || undefined;
+                delete target.streaming;
+                delete target.assistantStreamGap;
+                break;
+              }
+              if (verdict === "defer") {
+                session.holdDeferredFormalAnswer({
+                  turnId: String(d.turn_id ?? ""),
+                  content,
+                  streaming: d.streaming !== false,
+                  meta: {
+                    deltaId: stringOrNull(d.delta_id) ?? stringOrNull(d.segment_id),
+                    seq: numberOrNull(d.seq),
+                    stageId:
+                      d.stage_id === null
+                        ? null
+                        : typeof d.stage_id === "string" && d.stage_id.trim()
+                          ? d.stage_id
+                          : undefined,
+                    callIds: Array.isArray(d.call_ids) ? (d.call_ids as string[]).map(String) : [],
+                    mode,
+                    append: isAppend ? append : null,
+                    baseSeq: numberOrNull(d.base_seq),
+                    answerId: stringOrNull(d.answer_id),
+                    topicId: stringOrNull(d.topic_id),
+                    deliveryEpoch: numberOrNull(d.delivery_epoch),
+                    segmentId: stringOrNull(d.segment_id),
+                    protocolVersion,
+                    status: stringOrNull(d.status),
+                  },
+                });
+                break;
+              }
+              segmentDeliveryAuthorized = true;
+            }
             if (
               d.interim !== true &&
               !segmentDeliveryAuthorized &&

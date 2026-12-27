@@ -46,7 +46,9 @@ from agent.services.recovery import (
 )
 from agent.services.topic_recovery import (
     RECOVERY_KIND as TOPIC_RECOVERY_KIND,
+    answer_segment_inbox_record,
     inbox_record,
+    list_answer_segment_inbox_records,
     list_pending_inbox_records,
 )
 
@@ -200,6 +202,9 @@ def build_router(ctx: Any) -> APIRouter:
         if include_topic:
             try:
                 topic_items = list_pending_inbox_records(ctx.conn)
+                # Phase 3C R3：已交付但未最终保存的分段暂存（无 topic_recovery 记录）
+                # 也进入既有清单，复用 retry_answer 动作；恢复只读补存、不调模型 / 工具。
+                topic_items = topic_items + list_answer_segment_inbox_records(ctx.conn, ctx)
             except Exception as exc:  # noqa: BLE001 - 读失败绝不伪装成空清单
                 from agent.trace.redact import sanitize_error_text
 
@@ -259,6 +264,8 @@ def build_router(ctx: Any) -> APIRouter:
         """
         try:
             item = inbox_record(ctx.conn, record_id)
+            if item is None:
+                item = answer_segment_inbox_record(ctx.conn, record_id, ctx)
         except Exception as exc:  # noqa: BLE001 - 读失败绝不伪装成 404
             from agent.trace.redact import sanitize_error_text
 
@@ -359,6 +366,8 @@ def build_router(ctx: Any) -> APIRouter:
 
         幂等：已经成功返回既有结果（不重复生成、不复制消息）；恢复前复核导航
         版本，用户后来的手动选择不会被覆盖（如实 409 topic_application_stale）。
+        Phase 3C R3：`answer_seg:<answer_key>` 的已交付分段暂存由同一入口显式
+        只读补存为正式回答（非完成状态，不调用模型 / 工具、不重复正式消息）。
         """
         from agent.services.topic_recovery import retry_topic_answer
 

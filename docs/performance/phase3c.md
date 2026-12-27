@@ -1,6 +1,8 @@
 # QIO 0.3.8 第三阶段 C：分段正式回答与长回复增量传输 / 渲染
 
 > 2026-12-27。本轮 3C-2（正式回答提前交付与分段机制）+ 3C-3（增量 SSE、长回复 Markdown 调度）。未触碰视觉改造、第四阶段 B、版本发布。
+>
+> **2026-12-28 收尾修正（R1–R5）**：独立验收后在原分支集中修正流式暂存、工具信号冻结、保存后分段元数据/终止状态、前端缺失段恢复与话题/交付代次范围校验。收尾基线为已验收提交 `8b9a9fa1032f45e8f83dc4b9143377c6a4a68c81`；本节所记 P1/P2/P3 数字仍是修复前的原 3C 实测，未重新测量、未覆盖。收尾最终 SHA 见最终回复。
 
 ## 1. 基线与交付身份
 
@@ -85,7 +87,7 @@
 
 | 指标（正式两次） | 基线 run1 / run2 | 候选 run1 / run2 | 变化 |
 |---|---:|---:|---:|
-| 实际 ASSISTANT 帧总字节（含 SSE envelope） | 14,953 / 14,953 | 70,976 / 70,976（79 append + 2 snapshot） | 同批 81 帧等效累计快照约 624,129 B -> 实际 70,976 B，−88.6% |
+| 实际 ASSISTANT 帧总字节（含 SSE envelope） | 14,953 / 14,953 | 70,976 / 70,976（79 append + 2 snapshot） | 同一批 81 帧序列下，相对逐帧累计全文传输的等效累计快照约 624,129 B -> 实际 70,976 B，−88.6%；不是相对原版实际总传输量降低 88.6% |
 | ASSISTANT 接收事件次数 | 1 / 1 | 81 / 81 | 79 个增量只追加新后缀 |
 | Markdown 解析次数 | 1 / 1 | 28 / 31 | 81 帧 -> 28 / 31 次（约 −62%～−65%） |
 | Markdown 累计解析耗时（ms） | 40.2 / 73.2（单次整段） | 568.2 / 245.2（累计多次） | 单次整段仍更低；候选远低于逐帧 81 次重复解析；两次波动大，如实记录 |
@@ -94,7 +96,7 @@
 | 主线程 longtask 数 / 总时长（ms） | 3 / 359、4 / 595 | 5 / 565、3 / 232 | 无稳定新增；波动不作物理论断 |
 
 - 最终 HTML 与一次性渲染一致（表格 / 列表 / 任务列表 / 代码块 / 引用 / 链接 / 高亮 / 复制）由定向测试覆盖。
-- 基线只解析 1 次是整段到达一次，不声称基线渲染更慢；本轮收益是高频流式增长下合并重复解析 + append 显著省字节。
+- 基线只解析 1 次是整段到达一次，不声称基线渲染更慢；本轮收益是高频流式增长下合并重复解析，以及 append 使同一流式帧序列的实际 ASSISTANT 帧字节约为逐帧累计全文重传的 11.4%（上述 −88.6% 仅指这一同帧序列等效口径；原版实际只发一帧 14,953 B，不能表述为相对原版实际总传输量降低 88.6%）。
 
 ### P3 多段回答与工具调用（正文 A -> memory_search -> 正文 B -> fs_read -> 正文 C）
 
@@ -126,6 +128,25 @@
 5. test_turn_lifecycle_protocol.py::test_cancel_stops_the_turn_and_does_not_persist_final：ctx.result / wait 的取消形状仍严格为 {ok:false, reason:cancelled}，最终没有放宽它（改用 ctx.delivered_turn_result 旁路），该测试无需改，已通过。
 6. 迁移测试 test_phase2_history_index_migration.py / test_migration_memory_index_fragment.py：v92 / v90 回滚辅助额外删新 answer_segments 表，快照对照忽略新增空暂存表，新增对象列为预期缺失 / 新增；messages 索引增量仍只认目标索引（新两索引属于新表）。原因：迁移只追加 95/96。
 7. 未删任何测试；未跳过失败用例；旧测试放宽仅在直接冲突处并保留上述安全约束。
+
+## 5a. 2026-12-28 收尾修正（R1–R5，不改原性能数据）
+
+- **R1 流式期间实际暂存**：根因 `_emit_assistant` 只登记 / 更新已正式交付段，没有进入暂存 dirty；原非强制暂存只在调用收口触发，持续生成时没有到点唤醒。修正：正式段内容真实变化后标 dirty 并尝试普通暂存；先检查约 1.2 秒节流再序列化完整回答 / 查询 / 写入。只保留一个可取消的异步延迟任务，节流窗口内仅标脏不写库；到点后内容仍变化才保存，失败记日志 / `_stage_failures` / `_last_stage_error` 并保留 dirty 供后续强制或节流补存，绝不重放模型或工具。工具前 / 提问前 / 换题 / 停止 / 异常 / 正常结束仍强制暂存且绕过节流；串行锁与取消 / 清理阻止迟到任务覆盖已完成或已保存回答。已交付正式正文在进程异常退出时最多丢失最后未落盘的少量增长（恢复粒度受 1.2 秒节流与单次写入影响，不承诺逐字零丢失）。
+- **R1 实际恢复入口**：原 `read_answer_segments` 只被测试调用；真实恢复只读 `topic_answer_runs.staged_answer`，部分交付仅存在 `answer_segments` 时恢复清单不可见。修正：收件箱 / 详情 / 既有 `retry-answer` 纳入未收口且未落正式消息的已交付暂存段（稳定合成项 ID `answer_seg:<answer_key>`）；显式触发后才走既有执行权领取与同一保存事务补存一条正式消息，绝不自动续生成 / 调模型 / 重跑工具。普通完成、流式中、封存 / paused 等没有完整终止事实的暂存统一补存为 `interrupted`，明确 stopped / failed 保留原状态；paused 保留业务状态且段生命周期仍 sealed。存在同答案真实恢复记录或已保存正式消息时不重复创建、不改写既有正文 / raw、不重复写记忆；活跃 / 排队轮次不会被恢复清单接管。
+- **R2 工具信号先到的正文冻结**：根因 `note_tool_call` 只在已识别正式回答或已授权时才冻结，先到的工具信号随后可被声明碎片补全绕过授权。修正：每条流维护本次调用的工具信号状态；信号之后首次逐段授权与门内缓冲放行均拒绝，无授权工具轮保持过程区 / 原生进度说明，不从完整 `completion.message` 重新提升为正式回答或在收尾打开 ANSWERABLE。已有合法交付正文（包括此前已交付的 old topic 段）保持不变，工具后残留文字不混入；下一次模型调用重置资格可正常回答。普通无工具声明回答仍提前流式；不增加模型纠错 / 重写请求，工具执行次数不变。
+- **R3 保存后的分段元数据 / 状态**：根因保存成功收口把 `content` 与 `segments_json` 都清空，`read_answer_segments` 因而回退单段 legacy complete。修正：正式消息仍只有一条、`content` 只存一份合并正文，保存事务同时在 `messages.raw['answer_segments']` 保留紧凑元数据（identity / sequence / 精确字符范围 / status / topic / delivery_epoch / tool_call_ids；不含段落正文、工具参数或结果），`answer_segments` 行 answered 只保留元数据并清正文；不新增迁移 / 不改历史迁移。`read_answer_segments` 优先读正式消息元数据并按实际保存正文的 Python str 半开区间切片（中文 / Emoji / Markdown / 连续换行不拆正文），旧消息无元数据仍单段 legacy。业务交付状态 complete / stopped / failed / interrupted / paused 与暂存行状态 answered 分离；保存 / 重读 / 恢复幂等，下一次模型历史仍是同一条合并正文，不重复写长期记忆。
+- **R4 缺失正式段恢复**：根因 `applyFinalAnswers` 找不到实时段直接跳过。修正：以轮到 `TURN_END.answers` 的逐段权威事实校准，缺失且身份合法的段按逻辑回答 / sequence 位置补建（缺首段、中段、末段、全缺），保留当前轮用户消息与工具记录相对顺序，不拿合并 final_content / 正文答案覆盖独立段，不把过程说明当正式段，不跨轮 / 错话题写入；重复 TURN_END 幂等，核对结论 / 系统注记只挂最后一个有效逻辑回答的最后一段；断档 / 重复 / 迟到 / 旧协议保持原处理。
+- **R5 话题 / 交付代次校验**：根因前端逐段放行只看 `delivery_authorized` + 协议 v2 + 段 ID。修正：统一 `resolveFormalSegmentDelivery` 按当前 active turn、protocol / segment / answer / topic / delivery_epoch、当前阶段与已有段身份判定 deliver / calibrate / defer / reject；服务端 `_authorize_segment_delivery` 同样只允许当前 DECISION_OPEN 的首次合法授权且受本次工具信号约束。decision_open 合法提前交付与合法新话题续作保留；awaiting_confirmation / executing / context_preparing / recoverable_failure 中旧授权不能新建 / 追加，已交付原段保留但仅接受既有原段收尾校准。批准换题后新 answer / epoch 生效，旧代次迟到事件不能进入新话题、不能回退代次或从旧段重造；拒绝后不永久阻塞后续合法段；旧协议不受影响。未改前端视觉 / 布局 / 样式 / 动画 / 交互。
+
+### 收尾定向回归（2026-12-28，串行单 Worker / 单进程，测试进程组最多 1 组）
+
+以下均为本轮定向，不是全量、CI、打包、版本发布，也不重测 P1–P3 性能：
+- 后端新增 R1/R2：`test_p3c_stream_closeout.py` **9 passed**（真实 AgentLoop / FakeStreamAdapter / 临时库；周期增长与实际延迟任务、节流单飞、失败可追踪 / 后续强制补存、工具先到 / 声明碎片 / 已交付正文冻结、普通无工具提前流式、模型调用数与工具执行次数、异常 / 暂停终止状态）。
+- 后端新增 R3 / 恢复：`test_p3c_answer_metadata_closeout.py` **15 passed**（两 / 三段保存重读、精确区间与中文 Emoji Markdown 连续换行、不重复正文 / 业务状态、answered 元数据、单消息单记忆、旧消息兼容、真实收件箱 + retry-answer 恢复暂存为非完成且不调模型、幂等）。
+- 后端既有 3C 定向：`test_p3c_segment_persistence.py`、`test_p3c_topic_switch_delivered.py`、`test_p3c_ask_user_after_delivery.py`、`test_p3c_lead_integration.py`、`test_p3c_incremental_sse.py` **59 passed**；直接受流式 / 阶段 / 脱敏影响旧套件 `test_streaming_deltas.py`、`test_streaming_contract_verify.py`、`test_stage_protocol.py`、`test_acc_f_07_stream_redaction.py`、`test_acc_b_redact_stream.py` **137 passed**。
+- 前端新增 R4/R5：`p3c_delivery_scope.test.ts` **10 passed**（真实 Pinia Store + `events.route`；缺段组合 / 幂等 / 顺序 / 范围隔离，提前交付 / 批准续作 / 旧代次拒绝 / 停顿期旧授权 / 拒绝后继续 / 旧协议）；既有 `p3c_assistant_merge.test.ts`、`p3c_events_protocol.test.ts` 共 **29 passed**，以上前端 3 文件合计 **39 passed**。
+- 未运行全量 pytest / Vitest / E2E / 性能实测 / CI / 构建 / 打包；未改视觉、版本号、依赖、CI、历史迁移或其它分支。以上为定向回归结论，不外推为全量兼容证明。
+- 收尾独立复核（Agent D，只读，复用上述 Lead 测试结果未重跑）：APPROVE，无阻断或重要 R1–R5 问题；确认 R1 定时暂存在真实 loop 路径接通 / 强制与清理 / 旧 answered 行不回退、R2 工具信号阻塞迟到授权的流与收尾路径且保留合法提前流式与正文、R3 单消息单合并正文 + 无正文紧凑元数据 / 非完成状态 / 显式无模型恢复、R4 缺失段恢复保序幂等与范围隔离、R5 统一范围和旧协议兼容，未新增额外模型、重复工具执行或重复记忆。非阻断观察：全缺段恢复依靠 segment.tool_call_ids 保持与工具卡交错的精确位置；后端已填经实际执行的工具关联，新增全缺前端用例只直接覆盖工具卡保留，不单独断言全缺时的工具卡交错位置。
 
 ## 6. 独立审查结论
 - Agent D 只读审查（不写生产代码）：P0 逐段授权错用全局 _open_answerable()，使后续 switch_topic 被当迟到工具跳过。Lead 修复：逐段 _released_segments + delivery_authorized，前端只放行这一段，整轮仍 decision_open。新增 test_p3c_lead_integration.py 用真实 TopicApplicationBridge 验证批准 / 拒绝：批准 → 审批 bridge、旧回答留旧话题、目标话题新 epoch 逻辑回答、重装配只有目标 system + 原请求；拒绝 → 同 answer 新段追加；均无全局 ANSWERABLE 提前打开。

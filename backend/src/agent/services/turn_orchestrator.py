@@ -2784,6 +2784,36 @@ class TurnOrchestrator:
                     final_topic=final_topic,
                 )
                 raw_facts = verification_raw(result) if index == len(save_entries) - 1 else None
+                # Phase 3C R3: persist compact segment metadata (identity / exact
+                # char ranges on the final saved merged body / status) and the real
+                # business delivery status (NOT staging `answered`).  Earlier
+                # logical answers (topic-switch continuations) keep their own
+                # status; the last entry carries the turn's final delivery fact.
+                entry_answer = entry.get("answer")
+                is_last_entry = index == len(save_entries) - 1
+                entry_delivery_status = None
+                answer_metadata = None
+                if isinstance(entry_answer, dict):
+                    entry_status = str(entry_answer.get("status") or "")
+                    if is_last_entry:
+                        entry_delivery_status = (
+                            str(getattr(result, "final_delivery_status", "") or "")
+                            or entry_status
+                            or "complete"
+                        )
+                    elif entry_status in ("stopped", "failed", "interrupted", "paused"):
+                        entry_delivery_status = entry_status
+                    else:
+                        entry_delivery_status = "complete"
+                    from agent.services.answer_segments import build_saved_answer_metadata
+
+                    answer_metadata = build_saved_answer_metadata(
+                        entry_answer,
+                        content=str(entry.get("content") or ""),
+                        delivery_status=entry_delivery_status,
+                        default_topic_id=str(topic_for_answer or ""),
+                        default_answer_id=str(entry.get("answer_id") or ""),
+                    )
                 saved = save_normal_answer(
                     app,
                     topic_id=topic_for_answer,
@@ -2796,6 +2826,8 @@ class TurnOrchestrator:
                     fragment_id=fragment_for_answer,
                     cross_topic_fragment=bool(fragment_for_answer),
                     answer_key=key,
+                    delivery_status=entry_delivery_status,
+                    answer_metadata=answer_metadata,
                 )
             except Exception:
                 # R19-B（契约 §2.2）：save_normal_answer 已在已提交事务里写好该逻辑答案的

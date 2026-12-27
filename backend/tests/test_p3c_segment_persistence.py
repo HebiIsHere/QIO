@@ -305,7 +305,14 @@ def test_save_success_clears_staged_snapshot_same_tx_and_retry_is_idempotent(app
     assert row["status"] == "answered"
     assert row["completed_message_id"] == saved["answer_id"]
     assert row["completed_at"]
-    assert row["content"] == "" and row["segments_json"] == "[]"
+    assert row["content"] == ""
+    # R3 closeout: the answered row keeps metadata-only segments (no body copy).
+    answered_segments = json.loads(row["segments_json"])
+    assert [s["segment_id"] for s in answered_segments] == [
+        f"dl_{short_turn_id(TURN)}_1",
+        f"dl_{short_turn_id(TURN)}_2",
+    ]
+    assert all("content" not in s for s in answered_segments)
     rows = _assistant_rows(app)
     assert len(rows) == 1
     assert rows[0]["content"] == "第一段\n\n第二段"  # 一条逻辑消息，合并正文
@@ -348,11 +355,14 @@ async def test_stage_then_save_normal_answer_clears_snapshot_end_to_end(app):
     assert snap is not None and snap["status"] == "answered"
     assert snap["content"] == ""
     assert snap["completed_message_id"] == saved["answer_id"]
-    # 读取已收口的逻辑答案 = 正式消息单段（旧消息兼容）→ 合并正文原样。
+    # R3 closeout: the answered logical answer reads its compact saved metadata
+    # against the formal message body → the same delivered segments, exact text.
     segs = read_answer_segments(app.conn, message_id=saved["answer_id"])
-    assert len(segs) == 1
-    assert segs[0]["content"] == "甲段\n\n乙段"
-    assert segs[0]["legacy"] is True
+    assert len(segs) == 2
+    assert [s["content"] for s in segs] == ["甲段", "乙段"]
+    assert [s["sequence"] for s in segs] == [1, 2]
+    assert all(s["legacy"] is False for s in segs)
+    assert join_answer_segments(s["content"] for s in segs) == "甲段\n\n乙段"
     assert len(_assistant_rows(app)) == 1
 
 
