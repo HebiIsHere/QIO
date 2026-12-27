@@ -295,7 +295,33 @@ async def test_choice_needs_two_options(tool, recorder):
         question_runtime.reset_question_turn(token)
 
     assert result.ok is False
+    assert result.status == "failed"
     assert result.code == "question_invalid"
+    assert recorder.calls == []
+
+
+async def test_blank_prompt_or_option_label_is_rejected_without_creating_group(tool, recorder):
+    # 字段 min_length=1 仍允许纯空白；空题 / 空选项不能变成 awaiting_input、不能落组。
+    cases = [
+        [{"kind": "text", "prompt": " \t\n "}],
+        [
+            {
+                "kind": "choice",
+                "prompt": "选哪一项？",
+                "options": [{"label": "有效选项"}, {"label": "  "}],
+            }
+        ],
+    ]
+    token = _bind()
+    try:
+        for questions in cases:
+            result = await tool.run(questions=questions)
+            assert result.ok is False
+            assert result.status == "failed"
+            assert result.code == "question_invalid"
+    finally:
+        question_runtime.reset_question_turn(token)
+
     assert recorder.calls == []
 
 

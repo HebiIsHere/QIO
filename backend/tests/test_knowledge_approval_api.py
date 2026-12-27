@@ -220,6 +220,64 @@ def test_ignore_marks_not_saved_and_is_idempotent(client, conn):
     assert _active_rows(conn) == []
 
 
+def test_repeat_approve_original_is_idempotent_and_never_adds_second_active(client, conn):
+    kid = _pending(conn)
+    body = {"decision": "approve", "expected_version": 1, "expected_content": "用户偏好安静的界面"}
+    first = client.post(f"/api/knowledge/{kid}/approval", json=body)
+    assert first.status_code == 200, first.text
+    rows_after_first = conn.execute("SELECT id, state, provenance FROM knowledge ORDER BY id").fetchall()
+    assert [row["state"] for row in rows_after_first] == ["active"]
+
+    second = client.post(f"/api/knowledge/{kid}/approval", json=body)
+    assert second.status_code == 200, second.text
+    assert second.json()["already_handled"] is True
+    assert second.json()["knowledge"]["id"] == kid
+    assert conn.execute("SELECT id, state, provenance FROM knowledge ORDER BY id").fetchall() == rows_after_first
+
+    # 已因批准生效的候选不能被另一个动作再处理成「不保存」。
+    late_ignore = client.post(f"/api/knowledge/{kid}/approval", json={"decision": "ignore"})
+    assert late_ignore.status_code == 409
+    assert late_ignore.json()["code"] == "already_handled"
+    assert conn.execute("SELECT id, state, provenance FROM knowledge ORDER BY id").fetchall() == rows_after_first
+
+
+def test_approve_rejects_stale_expected_updated_at_without_writing(client, conn):
+    kid = _pending(conn)
+    # 用户看过之后候选被别处改写（这里只改更新时间，正文仍与用户看到的一致）。
+    new_updated_at = "2099-01-01T00:00:00+00:00"
+    original_updated_at = conn.execute(
+        "SELECT updated_at FROM knowledge WHERE id = ?", (kid,)
+    ).fetchone()["updated_at"]
+    assert original_updated_at != new_updated_at
+    conn.execute("UPDATE knowledge SET updated_at = ? WHERE id = ?", (new_updated_at, kid))
+    conn.commit()
+
+    stale = _approve(
+        client,
+        kid,
+        expected_version=1,
+        expected_content="用户偏好安静的界面",
+        expected_updated_at=original_updated_at,
+    )
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["code"] == "content_changed"
+    assert stale.json()["current"]["updated_at"] == new_updated_at
+    assert conn.execute("SELECT state, updated_at FROM knowledge WHERE id = ?", (kid,)).fetchone()["state"] == "pending_review"
+    assert _active_rows(conn) == []
+
+    # 相邻正常值：带着当前更新时间重新确认，才真正生效。
+    fresh = _approve(
+        client,
+        kid,
+        expected_version=1,
+        expected_content="用户偏好安静的界面",
+        expected_updated_at=new_updated_at,
+    )
+    assert fresh.status_code == 200, fresh.text
+    assert fresh.json()["knowledge"]["state"] == "active"
+    assert [row["state"] for row in conn.execute("SELECT state FROM knowledge")] == ["active"]
+
+
 def test_reject_returns_draft_and_records_rejection(client, conn):
     kid = _pending(conn)
     r = _approve(client, kid, decision="reject")

@@ -125,6 +125,59 @@ def _board_rows_before(conn: sqlite3.Connection) -> dict[str, int]:
     }
 
 
+def test_dangling_topic_binding_is_repaired_on_existing_board_id_without_remapping(conn: sqlite3.Connection) -> None:
+    """绑定行仍在而板面行丢失：确保入口只补同一 board_id，不重建绑定，不落到旧板。"""
+    add_topic(conn, TOPIC_A, "话题 A")
+    add_topic(conn, TOPIC_B, "话题 B")
+    legacy = board_store.ensure_board(conn, board_id=LEGACY_BOARD)["id"]
+    board_a = board_store.ensure_topic_board(conn, TOPIC_A)["boardId"]
+    board_b = board_store.ensure_topic_board(conn, TOPIC_B)["boardId"]
+
+    # 数据损坏：话题 A 的板面行被手工删除，绑定行仍指向这个 board_id。
+    # 这个装置要绕过 board_states 的外键引用约束；SQLite 只能在事务外切换 FK 检查。
+    assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    assert conn.in_transaction is False
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.execute("DELETE FROM board_states WHERE board_id = ?", (board_a,))
+        conn.execute("DELETE FROM boards WHERE id = ?", (board_a,))
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
+    assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1, "装置结束必须恢复外键检查"
+    bindings_before = [tuple(row) for row in conn.execute(
+        "SELECT topic_id, board_id FROM topic_boards ORDER BY topic_id"
+    )]
+
+    read_only = board_store.resolve_topic_board(conn, TOPIC_A)
+    assert read_only["bound"] is False and read_only["boardId"] == ""
+    assert [tuple(row) for row in conn.execute(
+        "SELECT topic_id, board_id FROM topic_boards ORDER BY topic_id"
+    )] == bindings_before, "只读解析不得悄悄补板或改绑"
+
+    repaired = board_store.ensure_topic_board(conn, TOPIC_A)
+    assert repaired["boardId"] == board_a != legacy, "修复沿用已绑定板 id，不能改用默认板或旧板"
+    assert repaired["topicId"] == TOPIC_A
+    assert repaired["created"] is False, "补建丢失的板面不是新建绑定"
+    assert repaired["board"]["id"] == board_a
+    assert board_store.board_of_topic(conn, TOPIC_A) == board_a
+    assert board_store.topic_of_board(conn, board_a) == TOPIC_A
+    assert board_store.topic_of_board(conn, legacy) is None
+    assert board_store.board_of_topic(conn, TOPIC_B) == board_b
+    assert [tuple(row) for row in conn.execute(
+        "SELECT topic_id, board_id FROM topic_boards ORDER BY topic_id"
+    )] == bindings_before, "修复只补板面，不改绑定行"
+    assert conn.execute("SELECT seq FROM board_states WHERE board_id = ?", (board_a,)).fetchone()["seq"] == 0
+    assert count(conn, "topic_boards") == 2 and count(conn, "boards") == 3
+
+    # 已修好的话题板再 ensure 仍幂等；另一个话题不受影响、内容原样。
+    again = board_store.ensure_topic_board(conn, TOPIC_A)
+    assert again["boardId"] == board_a and again["created"] is False
+    saved_b = board_store.save_board(conn, board_b, empty_state(board_b, 0), reason="existing_b")
+    assert saved_b["seq"] == 1
+    assert board_store.ensure_topic_board(conn, TOPIC_A)["boardId"] == board_a
+    assert board_store.load_board(conn, board_b)["seq"] == 1
+
+
 # ---------------------------------------------------------------------------
 # 迁移 85 草案 + 补偿
 # ---------------------------------------------------------------------------

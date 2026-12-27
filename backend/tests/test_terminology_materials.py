@@ -792,3 +792,45 @@ def test_understanding_material_labels_pass_through_only_when_present() -> None:
     legacy = understanding._normalize_material({"source": "inline", "text": "旧条目"}, 0)
     assert "content_scope" not in legacy
     assert "user_note" not in legacy
+
+
+def test_file_material_missing_attachment_and_truncated_facts_are_honest(
+    db_conn: sqlite3.Connection, svc: AttachmentService, tmp_path: Path
+) -> None:
+    """文件名、源文件预览和用户说明各归其位：不可读/截断不得说成整份已读。
+
+    未来错误：附件记录不存在仍交付文件名/用户说明冒充正文或谎称用户没写说明；
+    截断替身只给 read=True 却丢 truncated / 交付字符数 / 原始字符数 / 真实字节数，
+    或多交付伪造字符。允许相邻实现改 reason/notes 的措辞、截断阈值或附加诊断字段。
+    未覆盖真实模型回答、解析器内部分页（既有 parser_window_limit 用例）及历史权限。
+    """
+    ghost = _file_card("att_missing_for_terminology", card_id="c_ghost", name="幽灵.pdf")
+    full_body = "整份可读正文：" + "甲" * 40
+    full, _ = _source_attachment(
+        svc, tmp_path, name="完整.txt", body=full_body, user_note=FILE_USER_NOTE
+    )
+    readable_card = _file_card(
+        full.id, card_id="c_full", name="完整.txt", size=full.size_bytes
+    )
+    state = {"cards": [ghost, readable_card], "groups": [], "links": [], "selection": []}
+    missing = materials.resolve_materials(
+        db_conn, state=state, cards=[ghost], attachments=svc
+    )[0]
+    assert missing["read"] is False
+    assert missing["text"] == "" and missing["deliveredCharacters"] == 0
+    assert missing["attachmentId"] == "att_missing_for_terminology"
+    assert missing["reason"], "不存在也要给出原因，不能把文件名当正文"
+    assert "幽灵.pdf" not in missing["text"]
+    assert missing["content_scope"] == "源文件正文"
+    assert missing["user_note_state"] == "unavailable", "附件记录不存在无法确认用户说明"
+    cut = materials.resolve_materials(
+        db_conn, state=state, cards=[readable_card], attachments=svc, max_chars=7
+    )[0]
+    assert cut["source"] == "attachment_text" and cut["read"] is True
+    assert cut["text"] == full_body[:7], "只交付实际给出的前 7 个字符，不添字"
+    assert cut["truncated"] is True
+    assert cut["deliveredCharacters"] == len(cut["text"]) == 7
+    assert cut["characters"] == len(full_body), "characters 是截断前已解析到的真实长度"
+    assert any("截断" in note for note in cut["notes"])
+    assert cut["bytes"] == len(full_body.encode("utf-8")), "bytes 是真实源字节数"
+    assert cut["user_note"] == FILE_USER_NOTE, "用户说明随附件记录独立交付"
