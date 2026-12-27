@@ -25,7 +25,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections import deque
+from collections import OrderedDict, deque
+from dataclasses import dataclass
 from typing import AsyncIterator
 
 from agent.api.events import AgentEvent, EventType, make_event, sse_format
@@ -46,6 +47,14 @@ def _sanitized(event: AgentEvent) -> AgentEvent:
 
 
 DEFAULT_QUEUE_LIMIT = 256
+
+# Phase 3C（契约 §4）：只有显式 `assistant_stream=v2` 的连接才启用逐连接增量编码。
+# 不带参数 / 任何其它值都走旧协议：载荷逐字节不变，旧客户端不受影响。
+ASSISTANT_STREAM_V2 = "v2"
+
+# 编码器只保留「还在流式增长的正式段」的记录（按身份）；这是独立于订阅者缓冲的
+# 第二道内存上限。正常路径上一个身份在 final / TURN_END 时即被删除，到顶时淘汰最旧。
+ASSISTANT_ENCODER_ACTIVE_LIMIT = 64
 
 # A. 可合并 / 可覆盖的累计状态事件：新值已含旧值，积压时可以合并或淘汰。
 MERGEABLE_EVENTS: frozenset[EventType] = frozenset(
@@ -207,6 +216,163 @@ class _Subscriber:
         return None
 
 
+@dataclass(frozen=True)
+class _AssistantIdentity:
+    """一个正式段在连接上的完整身份；任何一项变了都不得做增量拼接。"""
+
+    turn_id: str | None
+    delta_id: str | None
+    answer_id: str | None
+    topic_id: str | None
+    delivery_epoch: int | None
+    role: str | None
+    role_evidence: str | None
+    interim: bool
+
+
+@dataclass
+class _SentAssistant:
+    """该连接上**实际发出去过**的累计正文与对应 seq（不是总线里的最新历史）。"""
+
+    content: str
+    seq: int
+
+
+def _assistant_identity(data: dict) -> _AssistantIdentity:
+    return _AssistantIdentity(
+        turn_id=data.get("turn_id"),
+        delta_id=data.get("delta_id"),
+        answer_id=data.get("answer_id"),
+        topic_id=data.get("topic_id"),
+        delivery_epoch=data.get("delivery_epoch"),
+        role=data.get("role"),
+        role_evidence=data.get("role_evidence"),
+        interim=data.get("interim") is True,
+    )
+
+
+class _AssistantStreamEncoder:
+    """单条 SSE 连接的 ASSISTANT 增量编码器（Phase 3C 契约 §4）。
+
+    总线保存/合并的始终是权威累计快照；这里只在 `subscriber.get()` 之后、
+    `sse_format` 之前，按**这条连接实际发过什么**把严格前缀增长换成 append。
+    绝不改动传入的事件或总线历史：只构造新的 data 字典与新 AgentEvent
+    （id / ts / type 原样保留）。
+
+    只有同时满足以下条件才发 append，否则一律 snapshot（带完整 content）：
+    * 事件 protocol_version == 2、interim is False、mode 是快照、content 是字符串；
+    * 同一 (turn_id, delta_id, answer_id, topic_id, delivery_epoch, role/interim)
+      的上一次发送状态存在；
+    * 这一次 streaming is True（收尾校准 / final 永远快照）；
+    * seq 是整数且严格大于上次发出的 seq；
+    * 上次实际发出的正文是新正文的**严格前缀**（脱敏 / 扣留尾部被撤回后不再是前缀，
+      自动回退成快照）。
+    """
+
+    def __init__(self, limit: int = ASSISTANT_ENCODER_ACTIVE_LIMIT) -> None:
+        self._limit = max(1, limit)
+        self._sent: OrderedDict[_AssistantIdentity, _SentAssistant] = OrderedDict()
+
+    def __len__(self) -> int:
+        return len(self._sent)
+
+    def reset(self) -> None:
+        """RESYNC / 溢出 / 订阅者重同步：下一条 ASSISTANT 必须从权威快照重新对齐。"""
+        self._sent.clear()
+
+    def encode(self, event: AgentEvent) -> AgentEvent:
+        if event.type is EventType.TURN_END:
+            self._drop_turn(event.data.get("turn_id"))
+            return event
+        if event.type is not EventType.ASSISTANT:
+            return event
+        data = event.data
+        if data.get("protocol_version") != 2:
+            # 旧协议事件（没有身份字段）：原样透传，不参与也不污染 v2 状态。
+            return event
+
+        identity = _assistant_identity(data)
+        content = data.get("content")
+        seq = data.get("seq")
+        seq_ok = isinstance(seq, int) and not isinstance(seq, bool)
+        streaming = data.get("streaming") is True
+        interim = data.get("interim") is True
+        if not isinstance(content, str) or data.get("mode") not in (None, "snapshot"):
+            # 生产者只发快照；出现非快照 / 缺正文的 v2 帧时不猜测、不拼接：
+            # 原样透传并清掉该段状态，避免下一次 append 基于未知的客户端文本。
+            self._forget_identity(identity)
+            return event
+
+        # 身份（含角色 / interim）变化：同一段的旧状态作废，绝不让新角色继承旧前缀。
+        self._drop_other_identities_for_delta(identity)
+        prev = self._sent.get(identity)
+        if (
+            prev is not None
+            and not interim
+            and streaming
+            and seq_ok
+            and seq > prev.seq
+            and len(content) > len(prev.content)
+            and content.startswith(prev.content)
+        ):
+            out = {
+                **data,
+                "mode": "append",
+                "append": content[len(prev.content):],
+                "base_seq": prev.seq,
+                "seq": seq,
+                "streaming": True,
+            }
+            # 真正省下字节：append 帧不带 content，客户端按 append 拼接。
+            out.pop("content", None)
+            self._record(identity, _SentAssistant(content=content, seq=seq))
+            return AgentEvent(type=event.type, id=event.id, ts=event.ts, data=out)
+
+        # 其它一切情况：快照（带权威累计全文）。final / 被替换 / 校准 / interim 都走这里。
+        out = {**data, "mode": "snapshot", "append": ""}
+        if not interim and streaming and seq_ok:
+            if prev is None or seq > prev.seq:
+                self._record(identity, _SentAssistant(content=content, seq=seq))
+            # seq 不大于已发状态：是重复 / 迟到帧（客户端按单调规则忽略），保留原状态。
+        else:
+            # final、interim、缺 streaming / seq：此身份不再作为 append 的基准。
+            self._drop_identity(identity)
+        return AgentEvent(type=event.type, id=event.id, ts=event.ts, data=out)
+
+    # -- internals --------------------------------------------------------
+
+    def _record(self, identity: _AssistantIdentity, state: _SentAssistant) -> None:
+        if identity in self._sent:
+            del self._sent[identity]
+        self._sent[identity] = state
+        while len(self._sent) > self._limit:
+            self._sent.popitem(last=False)
+
+    def _drop_identity(self, identity: _AssistantIdentity) -> None:
+        self._sent.pop(identity, None)
+
+    def _forget_identity(self, identity: _AssistantIdentity) -> None:
+        self._sent.pop(identity, None)
+
+    def _drop_other_identities_for_delta(self, identity: _AssistantIdentity) -> None:
+        stale = [
+            key
+            for key in self._sent
+            if key.turn_id == identity.turn_id
+            and key.delta_id == identity.delta_id
+            and key != identity
+        ]
+        for key in stale:
+            del self._sent[key]
+
+    def _drop_turn(self, turn_id: object) -> None:
+        if turn_id is None:
+            return
+        stale = [key for key in self._sent if key.turn_id == turn_id]
+        for key in stale:
+            del self._sent[key]
+
+
 class EventBus:
     def __init__(self, replay_limit: int = 50, queue_limit: int = DEFAULT_QUEUE_LIMIT) -> None:
         self._subscribers: set[_Subscriber] = set()
@@ -223,9 +389,18 @@ class EventBus:
         for subscriber in list(self._subscribers):
             subscriber.offer(event)
 
-    async def stream(self, last_event_id: str | None = None) -> AsyncIterator[str]:
+    async def stream(
+        self,
+        last_event_id: str | None = None,
+        assistant_stream: str | None = None,
+    ) -> AsyncIterator[str]:
+        """SSE 字节流。`assistant_stream="v2"` 才启用逐连接增量编码（Phase 3C §4）。"""
         subscriber = _Subscriber(self._queue_limit)
         self._subscribers.add(subscriber)
+        # 每条连接各自一份编码状态：新连接 / 重连的编码状态为空 → 第一条必是快照。
+        encoder = (
+            _AssistantStreamEncoder() if assistant_stream == ASSISTANT_STREAM_V2 else None
+        )
         try:
             replay, continuity_lost = self._replay(last_event_id)
             if continuity_lost:
@@ -251,6 +426,9 @@ class EventBus:
                 if event is None:
                     # 关键事件在背压中无法保序送达：不再假装事件流是完整的，
                     # 明确要求客户端重新获取权威快照。
+                    if encoder is not None:
+                        # 溢出 = 这条连接可能漏过帧：增量基准作废，恢复后首帧重新快照。
+                        encoder.reset()
                     yield sse_format(
                         self._record_control(
                             {
@@ -260,7 +438,12 @@ class EventBus:
                         )
                     )
                     continue
-                yield sse_format(event)
+                if event.type is EventType.RESYNC:
+                    if encoder is not None:
+                        encoder.reset()
+                    yield sse_format(event)
+                    continue
+                yield sse_format(encoder.encode(event) if encoder is not None else event)
         finally:
             self._subscribers.discard(subscriber)
 

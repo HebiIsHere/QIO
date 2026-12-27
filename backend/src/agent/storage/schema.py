@@ -2295,7 +2295,70 @@ MIGRATIONS.append(
 )
 
 SCHEMA_VERSION = MIGRATIONS[-1][0]
-# 统一提问 + 指纹索引 + 消息分页索引：补偿版本 = max(MIGRATIONS 版本)
-# （与 76/78/80/82/84/86/88/90/92 同口径）。
+# 统一提问 + 指纹索引 + 消息分页索引 + Phase 3C 分段暂存表：补偿版本 = max(MIGRATIONS 版本)。
 COMPENSATION_VERSION = MIGRATIONS[-1][0]
 
+# ── Phase 3C（2026-12-27）：分段回答的轻量暂存元数据（迁移 95/96）────────────────
+# 只追加、只建对象，不改任何历史迁移 / 不动 messages 行：正式回答仍是 messages 一行
+# （content = join_answer_segments，answer_key 部分唯一索引不变）。本表只是「已交付
+# 段落的可恢复快照」：每个逻辑答案（answer_key 主键）一行，LOOP 节流写入（调用方保证
+# >= 1.2s 且仅内容变化时），进程崩溃最多丢最后约 1.2s 的流式文字；未命中本表的旧消息
+# 按单段兼容读取（services.answer_segments.read_answer_segments）。
+# 列语义：
+#   answer_key      逻辑答案身份（save_normal_answer 同一 answer_key_for 口径）。
+#   turn_id / user_message_id / topic_id / fragment_id  归属事实（续作不复制旧历史）。
+#   answer_id       ans_<short>[_e<epoch>] 逻辑回答身份；delivery_epoch 从 1 起。
+#   parent_answer_id / from_topic_id  已批准话题切换后的关联续作：父答案 + 旧话题。
+#   status          streaming / sealed / complete / stopped / interrupted / failed。
+#   sequence        本行最近一次写入的序号（乐观并发：旧写入不覆盖新状态）。
+#   content         该逻辑答案当前全部已交付段落的合并正文（派生缓存，非权威最终消息）。
+#   segments_json   紧凑段落元数据 [{segment_id, sequence, topic_id, content, status,
+#                   delivery_epoch, created_at, tool_call_ids, ...}]（不含媒体 / 历史）。
+#   first_staged_at / staged_at / updated_at  首次写入 / 最近写入 / 最终收口时间。
+#   completed_at    正式 save_normal_answer 成功收口的时间（同事务清空正文暂存）。
+_ANSWER_SEGMENTS_DDL: list[str] = [
+    """
+    CREATE TABLE IF NOT EXISTS answer_segments (
+        answer_key           TEXT PRIMARY KEY,
+        turn_id              TEXT NOT NULL DEFAULT '',
+        user_message_id      TEXT,
+        topic_id             TEXT NOT NULL DEFAULT '',
+        fragment_id          TEXT,
+        answer_id            TEXT NOT NULL DEFAULT '',
+        delivery_epoch       INTEGER NOT NULL DEFAULT 1,
+        parent_answer_id     TEXT NOT NULL DEFAULT '',
+        from_topic_id        TEXT NOT NULL DEFAULT '',
+        status               TEXT NOT NULL DEFAULT 'streaming',
+        sequence             INTEGER NOT NULL DEFAULT 0,
+        content              TEXT NOT NULL DEFAULT '',
+        segments_json        TEXT NOT NULL DEFAULT '[]',
+        first_staged_at      TEXT NOT NULL DEFAULT '',
+        staged_at            TEXT NOT NULL DEFAULT '',
+        updated_at           TEXT NOT NULL DEFAULT '',
+        completed_at         TEXT,
+        completed_message_id TEXT,
+        CHECK (length(answer_key) > 0)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_answer_segments_turn ON answer_segments(turn_id)",
+    "CREATE INDEX IF NOT EXISTS idx_answer_segments_answer ON answer_segments(answer_id)",
+]
+
+MIGRATIONS.append((95, list(_ANSWER_SEGMENTS_DDL)))
+
+# 补偿入口（新，96）：补偿 94 的全部语句 + 迁移 95 的建对象语句。纯追加 DDL
+# （CREATE TABLE/INDEX IF NOT EXISTS）；「版本已登记但对象缺失」的存量库由
+# migrate.verify_required_objects 重放这里补齐，不改任何数据行。
+MIGRATIONS.append(
+    (
+        96,
+        _dedupe_statements(
+            [stmt for target, stmts in MIGRATIONS if target == 94 for stmt in stmts]
+            + list(_ANSWER_SEGMENTS_DDL)
+        ),
+    )
+)
+
+SCHEMA_VERSION = MIGRATIONS[-1][0]
+# Phase 3C 分段回答暂存表：补偿版本 = max(MIGRATIONS 版本) = 96。
+COMPENSATION_VERSION = MIGRATIONS[-1][0]

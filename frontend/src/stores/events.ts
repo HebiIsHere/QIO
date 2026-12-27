@@ -113,6 +113,36 @@ function belongsToMainTurn(session: ReturnType<typeof useSessionStore>, turnId: 
   return turnId === session.activeTurnId;
 }
 
+/**
+ * Phase 3C 性能探针（**仅观测**，默认完全关闭）：构建时显式打开 VITE_QIO_PERF_PROBE=1
+ * 才把已收到的事件摘要记进 `globalThis.__QIO_PERF_SSE`，供 Lead 的基准脚本比较连接级
+ * 载荷大小 / 到达时刻。不改变任何路由 / 状态；不写日志、不落盘、不联网。
+ */
+export const PERF_SSE_GLOBAL = "__QIO_PERF_SSE";
+function perfProbeEnabled(): boolean {
+  try {
+    const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+    return env?.VITE_QIO_PERF_PROBE === "1";
+  } catch {
+    return false;
+  }
+}
+function recordPerfProbe(event: AgentEvent): void {
+  if (!perfProbeEnabled()) return;
+  try {
+    const host = globalThis as unknown as Record<string, unknown> & {
+      __QIO_PERF_SSE?: { type: string; id: string; at: number; senderAt: number; data: Record<string, unknown> }[];
+    };
+    const at = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const origin = typeof performance !== "undefined" ? performance.timeOrigin : 0;
+    const list = host.__QIO_PERF_SSE ?? (host.__QIO_PERF_SSE = []);
+    if (list.length >= 5000) return; // 有界：探针不能无限吃内存
+    list.push({ type: event.type, id: event.id, at, senderAt: origin + at, data: event.data });
+  } catch {
+    /* 观测失败不能影响事件分发 */
+  }
+}
+
 export type ModelMode = "native" | "text" | "unsupported";
 
 /** 同步卡住时才显示的那句话（以及它出现前允许的宽限时间） */
@@ -273,6 +303,8 @@ export const useEventStore = defineStore("events", {
       invalidateRestore();
     },
     route(event: AgentEvent) {
+      // Phase 3C 性能探针（默认关闭）：在任何 RESYNC / 缓冲分流之前记录已收到的事件。
+      recordPerfProbe(event);
       /**
        * RESYNC 是控制事件，永远立即处理。
        * 其余事件在同步期间先缓存：否则「HTTP 还在路上时到达的新事件」
@@ -491,9 +523,31 @@ export const useEventStore = defineStore("events", {
           const final = hasFinal ? String(d.final_content) : null;
           const annotation = systemAnnotationOf(d);
           const answerId = stringOrNull(d.answer_id);
-          // 落定正在流式输出的助手消息（打字机结束，变为静态；interim 标记保留）
-          session.finalizeAssistant();
-          if (hasFinal || annotation) {
+          /**
+           * Phase 3C（契约 §5）：TURN_END 带 `answers`（逻辑回答 + 逐段交付事实）时，
+           * 正文 / 身份 / 状态按 segment_id **逐段**校准 —— 正式回答可能有多个段（declare
+           * 后工具再交付），final_content 只是最后一个逻辑回答的合并全文，绝不能拿来
+           * 覆盖任何单段消息。核对结论 / 注记只挂最后逻辑回答的最后一段。
+           * `answers` 缺省（旧生产端）时下面的旧路径逐字保持。
+           */
+          const answers = Array.isArray(d.answers) ? d.answers : null;
+          // 落定本轮所有仍在流式输出的助手消息（打字机结束，变为静态；interim 标记保留）
+          // 断档未消的正式段保留流式态，等它自己的权威快照。
+          session.finalizeAssistant(tid);
+          if (answers) {
+            const deliveryStatus = stringOrNull(d.final_delivery_status) ?? status;
+            session.applyFinalAnswers(answers, d.verification, {
+              turnId: tid,
+              annotation: systemAnnotationOf(d),
+              status: deliveryStatus,
+            });
+            if (!answers.length && (hasFinal || annotation)) {
+              // 没有任何已交付段（零段降级 / 旧数据兼容）：仍按旧口径校准唯一目标。
+              session.applyFinalAnswer(final, d.verification, { turnId: tid, annotation, answerId });
+            } else if (!answers.length && status !== "completed") {
+              session.markLastAssistantInterim();
+            }
+          } else if (hasFinal || annotation) {
             session.applyFinalAnswer(final, d.verification, { turnId: tid, annotation, answerId });
           } else if (status === "completed") {
             // 正常的空回答：不动内容
@@ -707,10 +761,21 @@ export const useEventStore = defineStore("events", {
         }
         case "ASSISTANT": {
           const d = event.data as Record<string, unknown>;
-          const content = String(d.content ?? "");
           // 归属：子任务 / 系统内部的助手输出不得进入主对话
           if (!belongsToMainTurn(session, String(d.turn_id ?? ""))) break;
-          if (content.trim()) {
+          /**
+           * Phase 3C（契约 §4 / §5）：连接 opt-in v2 后，严格前缀增长的正式正文以
+           * `mode="append"` 到达且**不含 content**（省略以省字节）。增量不是「内容为空」：
+           * 必须在旧的 content.trim() 守卫之前分流，否则 append 会被静默丢掉。
+           * 非 append 一律按累计快照处理（content 缺失才视为空串）。
+           */
+          const mode = typeof d.mode === "string" ? d.mode : null;
+          const protocolVersion = typeof d.protocol_version === "number" ? d.protocol_version : null;
+          const isAppend = mode === "append";
+          const append = typeof d.append === "string" ? d.append : "";
+          const content = isAppend ? append : String(d.content ?? "");
+          const hasVisibleText = isAppend ? true : Boolean(content.trim());
+          if (hasVisibleText) {
             // 已经有真实内容到达：阶段从「等待响应」转为「正在生成」
             session.turnPhase = "generating";
             if (session.activity !== "approval") session.activity = "generating";
@@ -729,13 +794,24 @@ export const useEventStore = defineStore("events", {
              * TOPIC_PHASE(answerable) 到达后原样回放。后端改成 answerable 先发时
              * 走正常展示路径，两种顺序都不丢回答 —— 门本身没有放宽。
              */
-            if (d.interim !== true && !session.acceptsTopicFormalAnswer(String(d.turn_id ?? ""))) {
+            // Phase 3C（逐段交付授权）：DECISION_OPEN 下服务端声明本段（稳定 segment_id /
+            // delta_id，protocol_version=2）已获准作为正式正文交付时，只放行这一段；
+            // 整轮主题阶段仍保持 decision_open（后续话题工具照常走审批桥，不是 ANSWERABLE）。
+            const segmentDeliveryAuthorized =
+              d.delivery_authorized === true &&
+              protocolVersion === 2 &&
+              Boolean(stringOrNull(d.segment_id) ?? stringOrNull(d.delta_id));
+            if (
+              d.interim !== true &&
+              !segmentDeliveryAuthorized &&
+              !session.acceptsTopicFormalAnswer(String(d.turn_id ?? ""))
+            ) {
               session.holdDeferredFormalAnswer({
                 turnId: String(d.turn_id ?? ""),
                 content,
                 streaming: d.streaming !== false,
                 meta: {
-                  deltaId: stringOrNull(d.delta_id),
+                  deltaId: stringOrNull(d.delta_id) ?? stringOrNull(d.segment_id),
                   seq: numberOrNull(d.seq),
                   stageId:
                     d.stage_id === null
@@ -744,13 +820,33 @@ export const useEventStore = defineStore("events", {
                         ? d.stage_id
                         : undefined,
                   callIds: Array.isArray(d.call_ids) ? (d.call_ids as string[]).map(String) : [],
+                  // Phase 3C：协议 v2 元数据原样暂存，answerable 后按同一合并规则回放。
+                  mode,
+                  append: isAppend ? append : null,
+                  baseSeq: numberOrNull(d.base_seq),
+                  answerId: stringOrNull(d.answer_id),
+                  topicId: stringOrNull(d.topic_id),
+                  deliveryEpoch: numberOrNull(d.delivery_epoch),
+                  segmentId: stringOrNull(d.segment_id),
+                  protocolVersion,
+                  status: stringOrNull(d.status),
                 },
               });
               break;
             }
             session.pushAssistant(content, d.interim === true, d.streaming !== false, {
-              deltaId: stringOrNull(d.delta_id),
+              deltaId: stringOrNull(d.delta_id) ?? stringOrNull(d.segment_id),
               seq: numberOrNull(d.seq),
+              // Phase 3C（契约 §4 / §5）：只在 append 帧才拼接；快照帧的 content 是权威全文。
+              mode,
+              append: isAppend ? append : null,
+              baseSeq: numberOrNull(d.base_seq),
+              answerId: stringOrNull(d.answer_id),
+              topicId: stringOrNull(d.topic_id),
+              deliveryEpoch: numberOrNull(d.delivery_epoch),
+              segmentId: stringOrNull(d.segment_id),
+              protocolVersion,
+              status: stringOrNull(d.status),
               // 契约最终版：interim 时后端给同批 STAGE 的 stage_id 与这一批的 call_ids
               // （正式回答 stage_id=null、call_ids=[]）。
               //

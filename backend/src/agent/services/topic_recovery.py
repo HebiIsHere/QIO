@@ -411,6 +411,63 @@ def _get_from_db(conn: sqlite3.Connection, record_id: str) -> dict | None:
 
 # ── 写入一条恢复记录（loop 失败时调用）───────────────────────────────
 
+def _answer_fragment_id(
+    conn: sqlite3.Connection,
+    *,
+    turn_id: str,
+    user_message_id: str | None,
+    topic_id: str,
+    answer_key: str,
+    explicit_fragment_id: str | None = None,
+) -> str | None:
+    """Phase 3C: which fragment an answer of this turn belongs to (read-only).
+
+    1. explicit fragment_id (verified to exist and to belong to topic_id);
+    2. the message row already saved under this answer_key (idempotent retry);
+    3. the authoritative turn binding (topic + fragment);
+    4. the original user message's fragment (legacy / single-topic turns only).
+    None -> let the normal save path decide / fail honestly.
+    """
+    if explicit_fragment_id:
+        row = _fragment_row(conn, explicit_fragment_id)
+        if row is not None and str(row["topic_id"]) == str(topic_id or ""):
+            return str(explicit_fragment_id)
+
+    def _belongs(fragment_id: Any) -> str | None:
+        if not fragment_id:
+            return None
+        row = _fragment_row(conn, str(fragment_id))
+        if row is None or str(row["topic_id"]) != str(topic_id or ""):
+            return None
+        return str(fragment_id)
+
+    try:
+        table = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='turn_bindings'"
+        ).fetchone()
+        if table is not None:
+            binding = conn.execute(
+                "SELECT topic_id, fragment_id FROM turn_bindings WHERE turn_id = ?",
+                (str(turn_id or ""),),
+            ).fetchone()
+            if binding is not None:
+                found = _belongs(binding["fragment_id"])
+                if found is not None and str(binding["topic_id"]) == str(topic_id or ""):
+                    return found
+    except sqlite3.Error:
+        logger.warning("answer fragment lookup via binding failed", exc_info=True)
+    if user_message_id:
+        try:
+            row = conn.execute(
+                "SELECT fragment_id FROM messages WHERE id = ?", (str(user_message_id),)
+            ).fetchone()
+            if row is not None:
+                return _belongs(row["fragment_id"])
+        except sqlite3.Error:
+            logger.warning("answer fragment lookup via user message failed", exc_info=True)
+    return None
+
+
 def _lookup_fragment_for_message(conn: sqlite3.Connection, message_id: str | None) -> str | None:
     if not message_id:
         return None
@@ -441,8 +498,12 @@ def record_topic_failure(
     recovery_nav_version: int | None = None,
     stages: TopicStages | None = None,
     record_id: str | None = None,
+    answer_key: str | None = None,
 ) -> dict:
     """写入一条可恢复记录（同 record_id 幂等覆盖；已完成记录不会被迟到失败覆盖）。
+
+    Phase 3C：可选 answer_key 显式指定逻辑答案身份（续作答案 = answer_key_for(turn,
+    operation_id=answer_id)；即使记录仍带原用户消息用于定位提问，身份也不被重推）。
 
     * 有数据库连接 → 持久化到 SQLite（TURN_END/重启/断连后仍可见）；
     * 没有数据库连接（纯单元测试的桥替身）→ 退回旧内存 dict（仅兼容读取）。
@@ -456,6 +517,12 @@ def record_topic_failure(
         user_message_id=user_message_id,
         operation_id=operation_id,
     )
+    # Phase 3C（契约 §5 / D 复核）：续作答案是一个新的逻辑答案，它的身份来自
+    # answer_id（answer_key_for(turn, operation_id=answer_id)）；即便记录里带着
+    # 原用户消息（恢复记录用它定位原提问），身份也不能被重新推导成主答案 key。
+    explicit_key = str(answer_key or "").strip()
+    if explicit_key:
+        key = explicit_key
     if conn is None or not _table_available(conn):
         return _memory_record_failure(
             scope,
@@ -1353,6 +1420,15 @@ def _finalize_answer_locked(
     )
     if cursor.rowcount != 1:
         raise _ExecutionLost(answer_key)
+    # Phase 3C：恢复补存同一逻辑答案也收口其分段暂存行（同事务；无该行则无操作）。
+    try:
+        from agent.services.answer_segments import mark_answer_segments_answered
+
+        mark_answer_segments_answered(
+            conn, answer_key=answer_key, message_id=str(answer_id)
+        )
+    except Exception:  # noqa: BLE001 - 旁路，不改变已完成的恢复保存
+        logger.warning("answer_segments: recovery staged row close failed", exc_info=True)
 
 
 def _finalize_answered_answer_key(
@@ -1852,6 +1928,18 @@ def _validate_normal_answer_attribution(
     """
     user_message = str(user_message_id or "")
     if not user_message:
+        # Phase 3C continuation: a NEW logical answer in the target topic issued
+        # after an approved topic switch has no original user message of its own
+        # (the old user message stays in the source topic and is never moved).
+        # Its attribution must come from the turn binding + target fragment.
+        if fragment_id:
+            fragment = _fragment_row(conn, str(fragment_id))
+            if fragment is None:
+                raise RecoveryPersistError("续作回答的目标片段不存在（不猜归属）")
+            if topic_id and str(fragment["topic_id"]) != str(topic_id):
+                raise RecoveryPersistError("续作回答的目标片段不属于目标话题（不猜归属）")
+            if fragment["closed_at"] is not None:
+                raise RecoveryPersistError("续作回答的目标片段已封存（不猜归属）")
         return
     row = conn.execute(
         "SELECT role, fragment_id, turn_id FROM messages WHERE id = ?",
@@ -1888,6 +1976,7 @@ def _insert_normal_answer_message(
     raw: dict | None,
     fragment_id: str | None,
     answer_key: str,
+    cross_topic_fragment: bool = False,
 ) -> str:
     """按普通回答原有语义写一条 assistant 消息：片段由轮次绑定解析 + 统一 answer_key。
 
@@ -1906,6 +1995,7 @@ def _insert_normal_answer_message(
         fragment_id=fragment_id,
         turn_id=str(turn_id or "") or None,
         answer_key=str(answer_key),
+        cross_topic_fragment=bool(cross_topic_fragment),
     )
     return str(message_id)
 
@@ -1940,6 +2030,16 @@ def _finalize_normal_answer_locked(
             "WHERE answer_key = ?",
             (PHASE_ANSWERED, str(answer_id), _now_iso(), str(answer_key)),
         )
+    # Phase 3C：同一事务把该逻辑答案的分段暂存行置 answered 并清空暂存正文
+    # （idempotent retry；旧库 / 旧消息没有该行时是无操作，绝不阻断正式保存）。
+    try:
+        from agent.services.answer_segments import mark_answer_segments_answered
+
+        mark_answer_segments_answered(
+            conn, answer_key=str(answer_key), message_id=str(answer_id)
+        )
+    except Exception:  # noqa: BLE001 - 暂存收口是旁路：正式消息已写入，不改变结果
+        logger.warning("answer_segments: staged row close failed", exc_info=True)
     return closed_record_ids
 
 
@@ -1956,6 +2056,7 @@ def _save_normal_answer_locked(
     model: str | None,
     raw: dict | None,
     fragment_id: str | None,
+    cross_topic_fragment: bool = False,
 ) -> dict:
     """正式保存事务：唯一答案写入 / 复用 + 记录与执行行收口，全部原子提交。"""
     created = False
@@ -1995,6 +2096,7 @@ def _save_normal_answer_locked(
                     raw=raw,
                     fragment_id=fragment_id,
                     answer_key=answer_key,
+                    cross_topic_fragment=cross_topic_fragment,
                 )
                 created = True
             except sqlite3.IntegrityError:
@@ -2032,6 +2134,7 @@ def _upsert_normal_answer_recovery_record(
     user_message_id: str | None,
     fragment_id: str | None,
     recovery_nav_version: int | None,
+    answer_key_override: str | None = None,
 ) -> str | None:
     """在**调用方事务内**为普通回答保存失败 upsert 一条 pending 恢复记录。
 
@@ -2070,6 +2173,7 @@ def _upsert_normal_answer_recovery_record(
         recovery_nav_version=recovery_nav_version,
         stages=stages,
         record_id=record_id,
+        answer_key=str(answer_key_override or answer_key or ""),
     )
     return record_id
 
@@ -2086,6 +2190,7 @@ def _stash_normal_answer_failure(
     topic_id: str | None = None,
     user_message_id: str | None = None,
     fragment_id: str | None = None,
+    answer_key_override: str | None = None,
 ) -> bool:
     """普通保存失败：**同一事务**写共享暂存（run 行）+ upsert 一条 pending 恢复记录。
 
@@ -2148,6 +2253,7 @@ def _stash_normal_answer_failure(
                 user_message_id=user_message_id,
                 fragment_id=fragment_id,
                 recovery_nav_version=recovery_nav_version,
+                answer_key_override=answer_key_override,
             )
     return True
 
@@ -2163,8 +2269,11 @@ def save_normal_answer(
     model: str | None = None,
     raw: dict | None = None,
     fragment_id: str | None = None,
+    cross_topic_fragment: bool = False,
+    answer_key: str | None = None,
 ) -> dict:
-    """R17 冻结接口：普通正式回答的统一保存入口（契约 §2.5 / P2-4）。
+    """R17 冻结接口：普通正式回答的统一保存入口（契约 §2.5 / P2-4；Phase 3C 追加可选
+    fragment_id / cross_topic_fragment / answer_key 供已确认话题切换后的续作答案使用）。
 
     与恢复回答复用 answer_key_for：answer_key = answer_key_for(turn_id,
     user_message_id=user_message_id)（与恢复入口同一函数；普通轮必须有原用户消息，
@@ -2190,7 +2299,11 @@ def save_normal_answer(
     memory = getattr(app, "memory", None)
     turn = str(turn_id or "")
     user_message = str(user_message_id or "") or None
-    if user_message:
+    if answer_key:
+        # Phase 3C：调用方显式给出逻辑答案身份（续作答案 = answer_key_for(turn_id,
+        # operation_id=answer_id)）；不再按原用户消息重新推导。
+        answer_key = str(answer_key)
+    elif user_message:
         answer_key = answer_key_for(turn, user_message_id=user_message)
     else:
         # 契约 §2.5：普通轮必须有原用户消息；缺失时按既有 operation_id 退化规则，
@@ -2222,6 +2335,7 @@ def save_normal_answer(
             model=model,
             raw=raw,
             fragment_id=fragment_id,
+            cross_topic_fragment=bool(cross_topic_fragment),
         )
     except Exception as original:  # noqa: BLE001 - 失败路径：先暂存正文，再抛原异常
         try:
@@ -2236,6 +2350,7 @@ def save_normal_answer(
                 topic_id=str(topic_id or ""),
                 user_message_id=user_message,
                 fragment_id=fragment_id,
+                answer_key_override=answer_key,
             )
         except Exception:  # noqa: BLE001 - 暂存异常不得掩盖原异常
             logger.warning(

@@ -1519,6 +1519,17 @@ class TopicApplicationBridge:
                 operation=operation,
             )
         self.last_rebind_topic = topic_id
+        # Phase 3C（契约 §7）：已交付正文后批准换题时，orchestrator.rebind_turn 只
+        # 在目标话题建立关联续作身份（旧回答 / 原消息 / 旧绑定留在旧话题）。桥把
+        # 这个事实随 directive 回传：loop 必须按新的活跃身份重建（仅目标 system +
+        # 原请求文本），不得把旧话题的已交付森林 / 工具消息搬进新话题。
+        continuation = getattr(self.ctx, "topic_application_continuation", None)
+        continuation_directive: dict[str, Any] | None = None
+        if (
+            isinstance(continuation, dict)
+            and str(continuation.get("target_topic") or "") == str(topic_id or "")
+        ):
+            continuation_directive = dict(continuation)
         if operation is not None:
             operation.succeed_attempt()
             operation.stages.turn_ownership = True
@@ -1563,6 +1574,10 @@ class TopicApplicationBridge:
             target=topic_id,
             rebind_topic_id=topic_id,
         )
+        if continuation_directive is not None:
+            directive["topic_application_continuation"] = continuation_directive
+            # 关联续作（新逻辑答案身份）：旧交付正文仍在旧话题，这条只重建上下文。
+            directive["answer_continuation"] = True
         directive["nav_version"] = nav_version
         directive["topic_id"] = topic_id
         directive["fragment_id"] = fragment_id

@@ -412,16 +412,18 @@ async def test_streamed_interim_text_shares_the_stage_of_its_narrative(tmp_path)
         if e.type.value == "ASSISTANT" and not e.data.get("interim")
     ]
     assert all(said not in (a["content"] or "") for a in answers), answers
-    # F01 语义（2026-11-10 第三轮）：普通工具轮**不再**提前打开可回答阶段 ——
-    # 决策期保持开放，防止后续合理的话题工具被当迟到调用。因此工具轮之后首个
-    # 「准备发布正式答案」的响应仍在阶段门内整段缓冲，一次性交付（streaming=false），
-    # 不存在「先发布再改判」的两条事件（那正是旧 bug）；answerable 之后的后续调用
-    # 才恢复流式，见 test_p1r_b_phase_gate 的话题操作路径。
-    assert [a["content"] for a in answers] == ["完成"]
-    assert answers[0]["streaming"] is False  # 缓冲后一次性交付，不冒充流式
+    # Phase 3C（契约 §6.2）：普通初始话题的合法声明现在提前流式交付 —— 同一 delta_id
+    # 在模型生成期间先发 streaming=true 增量，调用收尾再发 streaming=false 的累计校准
+    # 快照（两者是同一个正文段的累计状态，不是两段正文、不是重复回答）。旧协议下
+    # 「DECISION_OPEN 整段缓冲后一次性交付」的期待被本契约替代（门仍存在，逐段授权）。
+    assert [a["content"] for a in answers] == ["完成", "完成"]
+    assert len({a["delta_id"] for a in answers}) == 1
+    assert [a["streaming"] for a in answers] == [True, False]
     assert all(a["role_evidence"] == "declared_answer" for a in answers)
-    # 同一段正式正文只出现一次（不是两条累计/校准重复）
-    assert len(answers) == 1
+    assert all(a["protocol_version"] == 2 and a["mode"] == "snapshot" for a in answers)
+    # 正式回答只出现一份最终正文（不含声明标记）；落库本身由 test_p3c_* 与
+    # test_turn_lifecycle 等处的持久化断言覆盖（这里只验证阶段协议与事件）。
+    assert all("[[QIO:ANSWER]]" not in (a["content"] or "") for a in answers)
     # 说明行的 raw.stage 与事件一致（历史回看同一份事实）
     rows = _narrative_rows(ctx)
     assert rows[0]["raw"]["stage"]["stage_id"] == opened["stage_id"]

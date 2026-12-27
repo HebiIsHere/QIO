@@ -902,8 +902,12 @@ def create_app(
     async def events(request: Request) -> StreamingResponse:
         header_cursor = request.headers.get("last-event-id")
         cursor = header_cursor or request.query_params.get("last_event_id") or None
+        # Phase 3C（契约 §4）：只有显式 `assistant_stream=v2` 才启用逐连接增量编码；
+        # 缺省 / 任何其它值都保持旧载荷（老客户端与普通订阅者逐字节不变）。
+        raw_stream = request.query_params.get("assistant_stream")
+        assistant_stream = raw_stream if raw_stream == "v2" else None
         return StreamingResponse(
-            bus.stream(cursor),
+            bus.stream(cursor, assistant_stream=assistant_stream),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )

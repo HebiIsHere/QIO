@@ -6,6 +6,13 @@
 - 安装与运行 → `docs/SETUP.md`
 - 协作约定 → `AGENTS.md`
 
+### P134 — 第三阶段 C：分段正式回答与长回复增量传输 / 渲染（2026-12-27）
+- **Status：** completed
+
+第三阶段 C（3C-2 正式回答提前交付与分段 + 3C-3 增量 SSE、长回复 Markdown 调度）已交付分支 `perf/qio-038-phase3c`（基线 `origin/perf/qio-038-phase4a3` `fb9295be8d6d2ad6eb91e9d274ebb29e3a1855ad`）。`[[QIO:ANSWER]]` 只授予当前段正式交付身份；DECISION_OPEN 普通聊天走逐段交付授权（未全局设 ANSWERABLE），第一段后普通工具 / 话题工具 / ask_user / 审批按原规则；批准换题已交付正文时旧答案留旧话题并在目标话题开关联续作 epoch，未交付正文沿用旧切换机制。一个逻辑回答最终一条正式消息（同一 answer_key 唯一），新增迁移只追加 `answer_segments` 轻量暂存（迁移 95/96，旧消息兼容）；异常 / 取消保留已交付正文并如实记状态。ASSISTANT v2 仅 opt-in 连接发严格前缀 append（每连接有界状态，重连 / RESYNC / final / 改内容回 snapshot），前端按身份 / base_seq 合并、断档保守回退；TURN_END answers 逐段校准。Markdown 仅非 reveal 流式增长合并解析（约 80ms / 上限 240ms，首次与结束立即），无样式 / 排版 / 视觉改动。实测普通长回答首段页面可见约 5,079/5,075 ms → 630/754 ms（模型生成约 4.7 s 中开始）；主模型调用仍 1 次；同批 9,600 字符流式帧等效累计约 624 KB → 实际约 71 KB，81 帧合并为 28/31 次解析。定向回归（非全量、未 CI / 未打包 / 未合 main）；已知限制：硬崩溃最多丢约 1.2 s 未暂存文字，未测真实厂商 / 桌面 WebView2。详见 [阶段报告](performance/phase3c.md) 与 [工程契约](performance/phase3c-contract.md)。
+
+最后核对：2026-12-27（第三阶段 C 轻量交付；0.3.8 版本号未改）。
+
 ### P133 — 第四阶段 4A 收尾与 4A3 实际性能瓶颈排查（2026-12-21）
 - **Status：** completed
 

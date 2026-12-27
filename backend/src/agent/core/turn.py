@@ -1247,6 +1247,21 @@ class TurnManager:
         # 没有可校准回答时为 null —— 前端据此定位目标回答，不再靠文字相似度猜。
         answer_id = self._turn_result(ctx).get("final_answer_id")
         payload["answer_id"] = answer_id if isinstance(answer_id, str) and answer_id else None
+        # Phase 3C（契约 §3 / §5）：分段正式回答的逐段校准事实。只有 TurnResult 真正带着
+        # answers（新 loop）时才追加这两个键；旧生产端 / 旧结果缺省 → 前端走原
+        # applyFinalAnswer 路径（final_content 覆盖最后一条正式回答），逐字不变。
+        turn_result = self._turn_result(ctx)
+        delivered_facts = getattr(ctx, "delivered_turn_result", None)
+        if isinstance(delivered_facts, dict):
+            turn_result = {**turn_result, **delivered_facts}
+        answers = turn_result.get("answers")
+        if isinstance(answers, list):
+            payload["answers"] = answers
+            status = turn_result.get("final_delivery_status")
+            payload["final_delivery_status"] = (
+                str(status) if isinstance(status, str) and status else "complete"
+            )
+            payload["segments"] = turn_result.get("segments") or []
         if ctx.usage:
             payload.update(ctx.usage)
         await self._emit_event(TURN_END, payload)

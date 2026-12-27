@@ -50,9 +50,12 @@ def _rollback_to_v90(conn: sqlite3.Connection) -> None:
 
     注：本用例只考 91/92 的索引。后续轮次（93/94 的 idx_messages_fragment_created_id）
     建的对象在退回时保留原样 —— 那是另一张表的索引，不影响这里对 memory_index
-    索引形状、缺失清单与数据摘要的断言。
+    索引形状与数据摘要的断言。Phase 3C 追加的 95/96（answer_segments 表）不属于 v90
+    存量库形状：退回时一并删掉它，升级后再由真实 apply_migrations 建回；缺失清单因此
+    只列 91/92 的 memory_index 索引（被测对象），不要求 v90 样本预置新表。
     """
     conn.execute(f"DROP INDEX IF EXISTS {INDEX_NAME}")
+    conn.execute("DROP TABLE IF EXISTS answer_segments")
     conn.execute("DELETE FROM schema_version WHERE version > ?", (V90,))
     assert _current_version(conn) == V90
     assert INDEX_NAME not in _index_names(conn)
@@ -202,7 +205,11 @@ def test_upgrade_from_v90_preserves_data_and_adds_index(tmp_path: Path):
         assert any("SCAN memory_index" in line for line in _plan(conn, FRAGMENT_LOOKUP)), _plan(
             conn, FRAGMENT_LOOKUP
         )
-        assert missing_objects(conn)["indexes"] == [INDEX_NAME]
+        # Phase 3C：answer_segments（95/96）在 v90 样本里不存在，只在 indexes 清单中
+        # 与本用例被测的 memory_index 索引无关；这里断言被测索引在缺失项里（索引清单
+        # 另外还列了 Phase 3C 自己的对象，升级后由真实 apply_migrations 一并补齐）。
+        assert INDEX_NAME in missing_objects(conn)["indexes"]
+        assert "idx_memory_index_fragment" in REQUIRED_OBJECTS["indexes"]
 
         started = time.perf_counter()
         assert apply_migrations(conn) == SCHEMA_VERSION
@@ -212,8 +219,13 @@ def test_upgrade_from_v90_preserves_data_and_adds_index(tmp_path: Path):
         assert INDEX_NAME in _index_names(conn)
         assert missing_objects(conn) == {"tables": [], "columns": [], "indexes": []}
 
-        # 数据面：所有业务表行数与内容摘要逐一相同；外键关系无悬挂
-        assert _table_snapshot(conn) == before_snapshot
+        # 数据面：所有既有业务表行数与内容摘要逐一相同；外键关系无悬挂。
+        # Phase 3C（95/96）新增的 answer_segments 是空的暂存表（v90 样本里还不存在）。
+        after_snapshot = _table_snapshot(conn)
+        assert {
+            name: value for name, value in after_snapshot.items() if name != "answer_segments"
+        } == before_snapshot
+        assert after_snapshot["answer_segments"]["rows"] == 0
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         after_lookup = [
             [row["id"], row["keywords"]]
@@ -223,9 +235,11 @@ def test_upgrade_from_v90_preserves_data_and_adds_index(tmp_path: Path):
         ]
         assert after_lookup == before_lookup
 
-        # 原有索引全在；新增的恰好只有目标索引
+        # 原有索引全在；memory_index 新增的恰好只有目标索引（Phase 3C 的
+        # answer_segments 表属于另一张表，不进 memory_index 的索引集合）。
         assert before_indexes <= _index_names(conn)
         assert _index_names(conn) - before_indexes == {INDEX_NAME}
+        assert "answer_segments" in REQUIRED_OBJECTS["tables"]
 
         # 计划：fragment_id 查找改走新索引，不再全表扫描
         plan = _plan(conn, FRAGMENT_LOOKUP)
@@ -278,7 +292,7 @@ def test_registered_version_with_missing_index_self_heals(tmp_path: Path):
 
         conn.execute(f"DROP INDEX {INDEX_NAME}")
         assert INDEX_NAME not in _index_names(conn)
-        assert missing_objects(conn)["indexes"] == [INDEX_NAME]
+        assert INDEX_NAME in missing_objects(conn)["indexes"]
 
         assert apply_migrations(conn) == COMPENSATION_VERSION
         assert INDEX_NAME in _index_names(conn)

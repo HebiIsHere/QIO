@@ -226,13 +226,47 @@ function renderBlock(node: any): string {
   }
 }
 
+/** Phase 3C：流式 Markdown 合并解析的默认间隔与最长等待上限（毫秒）。 */
+export const MARKDOWN_STREAM_INTERVAL_MS = 80;
+export const MARKDOWN_STREAM_MAX_WAIT_MS = 240;
+
+/** 解析热点观测口径（只读计数，供性能探针 / 测试观测；不参与渲染结果）。 */
+export interface MarkdownRenderStats {
+  count: number;
+  totalMs: number;
+  lastMs: number;
+}
+const renderStats: MarkdownRenderStats = { count: 0, totalMs: 0, lastMs: 0 };
+
+/** 把观测计数清零（不改变解析器 / 缓存 / 渲染结果）。 */
+export function resetMarkdownMetrics(): void {
+  renderStats.count = 0;
+  renderStats.totalMs = 0;
+  renderStats.lastMs = 0;
+}
+
+function statNow(): number {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+}
+
 /**
  * 解析入口：Markdown 源码 → HTML。
  * 组件只通过它解析（便于把这个热点单独观测 / 计数），解析结果只取决于入参。
+ * `stats` 只累计真实发生的解析次数与耗时（毫秒）；不影响任何输出。
  */
 export const markdownPipeline = {
+  stats: renderStats,
+  resetMetrics: resetMarkdownMetrics,
   render(source: string): string {
-    return renderBlock(parseMarkdownTree(source));
+    const started = statNow();
+    const html = renderBlock(parseMarkdownTree(source));
+    const elapsed = statNow() - started;
+    renderStats.count += 1;
+    renderStats.totalMs += elapsed;
+    renderStats.lastMs = elapsed;
+    return html;
   },
 };
 </script>
@@ -260,6 +294,13 @@ const props = defineProps<{
   cps?: number | null;
   /** 观测到的真实增量到达间隔（毫秒）。给了它就以它为准，不再用字/秒估算。 */
   paceMs?: number | null;
+  /**
+   * Phase 3C（可选，默认 false = 既有同步行为）：这条正文仍在流式增长。
+   * 为 true 时每来一次 source 变更只记下最新原文，解析合并到 ~80ms 一次、并有最长等待
+   * 上限（持续增长也不会饿死渲染）；为 false（落定 / 停止 / 失败 / 历史消息）立刻落盘
+   * —— 只对仍在流式且非 reveal 的路径生效，不改打字机动画或以 source 推进的解析节奏。
+   */
+  streaming?: boolean;
 }>();
 
 /** 增量渲染：reveal 时按已产出字符量喂给 Markdown，气泡随内容增长 */
@@ -365,8 +406,155 @@ const renderSource = computed(() =>
   props.reveal ? props.source.slice(0, shown.value) : props.source,
 );
 
-/** 每次 `shown` 推进会重算一次 —— 这正是「每次解析 = 一拍」的落点（≤10 次/秒）。 */
-const html = computed(() => markdownPipeline.render(renderSource.value));
+/**
+ * Phase 3C（契约：Markdown 渲染调度）：只有显式 `streaming` 的**非 reveal** 流式正文
+ * 才走下面这一支合并解析 —— 原文 props.source 始终是最新值（不丢任何字节），
+ * 这里只是在它之外另存一份「已经解析 / 已渲染」的文本：
+ *  * 首次出现内容时立刻解析渲染（首字无延迟，不等 80ms）；
+ *  * 之后每次增长只记下最新原文；到下一个 ≤80ms 的窗口（或距首个未解析变更达到
+ *    最长等待上限）再一次性解析最新全文；
+ *  * streaming→false / 卸载时立刻把最新原文落盘并取消计时器；
+ *  * 所有计时器都属于本组件实例，卸载后 clearTimeout，不会把结果写给别的消息；
+ *    通过 job 代号校验，任何过时的排程 / 回收都不会覆盖更新的目标；
+ *  * 解析仍只走 markdownPipeline.render（同一管线、同一安全过滤 / 高亮 / 复制），
+ *    所以最终帧与一次性渲染逐字节一致；历史 / 非流式使用的仍是原有 html computed。
+ * reveal（打字机）路径完全不变，不会叠两层节流。
+ * 计时器与已渲染文本不放进响应式状态：它们不驱动额外的 computed 重算。
+ */
+let streamTimer: ReturnType<typeof setTimeout> | null = null;
+let streamPendingSince = 0;
+let streamRenderedSource = "";
+let streamHasRendered = false;
+let streamJob = 0;
+let disposed = false;
+const streamHtml = ref("");
+
+function clearStreamTimer() {
+  if (streamTimer !== null) {
+    clearTimeout(streamTimer);
+    streamTimer = null;
+  }
+}
+
+/** 立刻用最新 source 解析一次（同步落盘）；重复内容不重复解析。 */
+function renderStreamNow() {
+  clearStreamTimer();
+  streamPendingSince = 0;
+  const latest = props.source;
+  if (streamHasRendered && latest === streamRenderedSource) return;
+  streamHasRendered = true;
+  streamRenderedSource = latest;
+  streamHtml.value = markdownPipeline.render(latest);
+}
+
+/** 在定时器的下一拍里解析「那一拍当时的最新原文」（不会用过期闭包）。 */
+function runStreamTick(job: number) {
+  streamTimer = null;
+  if (disposed || job !== streamJob) return;
+  renderStreamNow();
+}
+
+function scheduleStreamRender() {
+  const now = Date.now();
+  if (streamHasRendered && props.source === streamRenderedSource) {
+    // 原文没有变化（例如只是别的响应式状态触发）：不排解析。
+    clearStreamTimer();
+    streamPendingSince = 0;
+    return;
+  }
+  // 第一处**可见**正式内容：要么此前从未解析过，要么解析过的还是空串（组件先挂载、
+  // 首段随后到达）→ 立刻同步解析渲染，不等合并窗口。
+  if (!streamHasRendered || streamRenderedSource === "") {
+    renderStreamNow();
+    return;
+  }
+  if (streamPendingSince === 0) {
+    // 第一处尚未解析的变更：从此刻开始计算最长等待上限。
+    streamPendingSince = now;
+  }
+  if (streamTimer !== null) return; // 已有窗口在跑：继续攒到那一拍一次性解析最新全文
+  const elapsed = now - streamPendingSince;
+  const wait = Math.max(0, Math.min(MARKDOWN_STREAM_INTERVAL_MS, MARKDOWN_STREAM_MAX_WAIT_MS - elapsed));
+  const job = ++streamJob;
+  streamTimer = setTimeout(() => runStreamTick(job), wait);
+}
+
+// 任一源变化：非流式 / reveal → 退回流式调度（清理任何待执行计时器），保持旧行为。
+// 只有「已经在渲染的流式正文」才把变更交给合并窗口；streaming 从 false→true 的首次
+// 出现由下面那个即时 watcher 负责（立即渲染首帧，不等 80ms）。
+watch(
+  () => [props.source, props.streaming === true, props.reveal === true] as const,
+  ([, streaming, reveal], prev) => {
+    if (disposed) return;
+    if (!streaming || reveal) {
+      streamJob += 1;
+      clearStreamTimer();
+      streamPendingSince = 0;
+      return;
+    }
+    const [, wasStreaming, wasReveal] = prev ?? ([props.source, false, Boolean(props.reveal)] as const);
+    if (wasStreaming && !wasReveal) {
+      scheduleStreamRender();
+      return;
+    }
+    // 首次进入流式且非 reveal：不等合并窗口，立即渲染（边界 sync watcher 已先渲染过时
+    // 这里是同一原文，renderStreamNow 的幂等检查会直接跳过）。
+    renderStreamNow();
+  },
+  { flush: "post" },
+);
+
+// 状态边界（同步 flush，先于子组件更新）：
+//  * streaming false→true（首次可见）：马上同步渲染首帧，首字/首段无延迟；
+//  * streaming→false（落定 / 停止 / 失败）或切到 reveal：取消定时器并把当前最新原文
+//    立刻同步落盘；即使此前从未渲染过（组件刚挂载就落定）也必须显示完整原文；
+//  * reveal 期间的 source 增长仍由既有打字机 watcher / shown 推进驱动，不另排程。
+watch(
+  () => [props.streaming === true, props.reveal === true] as const,
+  ([streaming, reveal], prev) => {
+    if (disposed) return;
+    const [wasStreaming] = prev ?? ([false, Boolean(props.reveal)] as const);
+    if (streaming && !wasStreaming && !reveal) {
+      // 首次可见的正式内容：不做任何等待，立刻同步解析并渲染最新 source。
+      streamJob += 1;
+      clearStreamTimer();
+      streamPendingSince = 0;
+      renderStreamNow();
+      return;
+    }
+    if (!streaming || reveal) {
+      streamJob += 1;
+      clearStreamTimer();
+      streamPendingSince = 0;
+      if (reveal) {
+        // 切回打字机：由既有 reveal 路径推进；丢弃合并 HTML 的挂起状态（下次
+        // streaming 再进入时重新立刻渲染）。不把 reveal 期间的 shown 前缀当最终帧。
+        streamHasRendered = false;
+        streamRenderedSource = "";
+        return;
+      }
+      // 已经流式渲染过：立刻把当前最新原文同步落盘（final / stopped / failed / 停止）——
+      // 不依赖计时器，且先于模板重渲染，所以最终屏显与一次性渲染逐字一致。
+      if (streamHasRendered && props.source !== streamRenderedSource) renderStreamNow();
+      return;
+    }
+  },
+  // immediate：组件以 streaming=true 挂载时 setup 阶段就同步渲染首帧（否则要等第一次
+  // source 变化，首屏是空的）；其它情况该 watcher 只做清理，不触发布局变更。
+  { flush: "sync", immediate: true },
+);
+
+/**
+ * 模板唯一绑定的 HTML：
+ * * 非 reveal 且 streaming → 读合并后的已渲染 HTML（source 增长本身不触发解析）；
+ * * 非 reveal 的流式落定（streaming→false，streamHasRendered 已为 true）→ 仍读同一份
+ *   最终 streamHtml（sync watcher 已用最新原文落盘），不再额外解析一次；
+ * * 其余（历史 / 非流式组件 / reveal 打字机）→ 与既有实现相同，同步走 markdownPipeline。
+ */
+const renderedHtml = computed(() => {
+  if (!props.reveal && (props.streaming === true || streamHasRendered)) return streamHtml.value;
+  return markdownPipeline.render(renderSource.value);
+});
 
 /**
  * 表格适配：对话正文的**实际**可用宽度 + 列结构 + 内容真实最小宽度决定呈现
@@ -467,6 +655,9 @@ function selectNodeText(el: HTMLElement | null) {
 }
 
 onBeforeUnmount(() => {
+  disposed = true;
+  streamJob += 1;
+  clearStreamTimer();
   stopReveal();
   for (const timer of copyTimers.values()) clearTimeout(timer);
   copyTimers.clear();
@@ -474,7 +665,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-<div ref="bodyRef" class="markdown-body" data-qio-fit v-html="html" @click="onClick"></div>
+<div ref="bodyRef" class="markdown-body" data-qio-fit v-html="renderedHtml" @click="onClick"></div>
 </template>
 
 <style scoped>

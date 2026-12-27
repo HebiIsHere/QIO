@@ -31,9 +31,15 @@ from agent.services.topic_recovery import (
     ACTION_RETRY_ANSWER,
     RECOVERY_KIND,
     TopicContextPrepareError,
+    _answer_fragment_id,
     answer_key_for,
     find_pending_by_answer_key,
     save_normal_answer,
+)
+from agent.services.answer_persistence import (
+    answer_content,
+    delivered_answers,
+    save_plan_for_answers,
 )
 
 if TYPE_CHECKING:  # pragma: no cover - 仅类型标注
@@ -437,6 +443,14 @@ class _Plan:
     topic_decision_note: str = ""
 
 
+def _failed_delivery_of(exc: BaseException):
+    """循环在异常前已有正式交付段的失败结果（loop 挂在异常上的 _qio_delivered_result）。"""
+    value = getattr(exc, "_qio_delivered_result", None)
+    if value is None and getattr(exc, "_delivered_failed_turn", False):
+        value = getattr(exc, "result", None)
+    return value if getattr(value, "answers", None) else None
+
+
 class TurnOrchestrator:
     def __init__(self, app) -> None:
         self.app = app
@@ -523,16 +537,46 @@ class TurnOrchestrator:
         # 塞进本轮已经读不到了，别丢掉 —— 让它自己成为一轮。
         for notice in result.unread_notices:
             app.turns.submit(notice, None, notify=True)
-        # 取消检查点：不得把取消后产生的内容保存成正常最终回答
+        # 取消检查点：不得把取消后产生的内容保存成正常最终回答。
+        # Phase 3C（契约 §5/§7）：取消前**已经正式交付**的分段答案 append-only，
+        # 仍要保存（final_delivery_status=stopped 等如实记录在 result 里）；取消后
+        # 才产生 / 没交付的正文一律不保存。旧 loop（无 answers）保持原行为。
         if ctx.cancelled or result.cancelled:
             ctx.cancelled = True
+            delivered = (
+                []
+                if bool(getattr(result, "delivery_body_suppressed", False))
+                else delivered_answers(result)
+            )
+            if delivered:
+                with tracer.phase("persistence"):
+                    await self.persist(ctx, adapter, plan, result)
+                self._persist_interactive_state(ctx)
+                ctx.final_content = getattr(ctx, "final_content", None) or result.final_content
+                ctx.final_annotation = getattr(result, "final_annotation", None)
+                ctx.usage = {
+                    "iterations": result.iterations_used,
+                    "tokens": result.tokens_used,
+                    "tool_calls": result.tool_calls_made,
+                }
+                ctx.trace.write("delivered_answers_saved_on_cancel", str(len(delivered)))
+            # 取消轮的等待结果保持既有形状 {"ok": False, "reason": "cancelled"}（旧调用方
+            # 精确断言该形状）；已交付段的 TURN_END 事实放在 ctx.delivered_turn_result，
+            # 由 _emit_turn_end 读取，不改变 wait()/HTTP 的旧响应契约。
+            turn_facts = ctx.result.get("turn") if isinstance(ctx.result, dict) else None
+            if isinstance(turn_facts, dict):
+                turn_facts["cancelled"] = True
+                ctx.delivered_turn_result = dict(turn_facts)
+            ctx.result = {"ok": False, "reason": "cancelled"}
             app.bindings.mark_status(ctx.turn_id, "cancelled")
             app.trace_store.finish(ctx.turn_id, "cancelled")
             return
         with tracer.phase("persistence"):
             final_topic = await self.persist(ctx, adapter, plan, result)
         self._persist_interactive_state(ctx)
-        ctx.final_content = result.final_content
+        # Phase 3C：已交付的分段答案即使在 paused_for_questions 等路径也保存了；
+        # persist() 已给出最后逻辑答案的正文，result.final_content 为空时不要抹掉它。
+        ctx.final_content = result.final_content or getattr(ctx, "final_content", None)
         ctx.final_annotation = getattr(result, "final_annotation", None)
         ctx.usage = {
             "iterations": result.iterations_used,
@@ -1641,6 +1685,17 @@ class TurnOrchestrator:
         # 话题申请桥：模型调用 switch_topic/create_topic 时先建申请（用户确认后
         # 执行原工具 → 重绑定 → 重建目标话题上下文 → 继续正式回答）。
         topic_application = self._build_topic_application(ctx, adapter, plan)
+        # Phase 3C：分段回答暂存 + 逻辑答案身份（主答案 ans_<short>，epoch 从 1 起；
+        # 批准的话题切换续作才发新身份 ans_<short>_e<epoch>）。
+        from agent.core.turn import short_turn_id
+        from agent.services.answer_segments import AnswerSegmentStore
+
+        answer_store = AnswerSegmentStore(app, ctx)
+        ctx.answer_store = answer_store
+        ctx.answer_id = getattr(ctx, "answer_id", None) or f"ans_{short_turn_id(str(ctx.turn_id or ''))}"
+        ctx.delivery_epoch = int(getattr(ctx, "delivery_epoch", 1) or 1)
+        initial_answer_id = ctx.answer_id
+        initial_epoch = ctx.delivery_epoch
         loop = AgentLoop(
             adapter, app.registry, app.bus,
             # 用量归因：这一轮的 token 记到本轮实际用的那把凭据上（上限才有可能真的生效）
@@ -1676,6 +1731,12 @@ class TurnOrchestrator:
             board_delivery=board_delivery,
             # 工具执行前申请 / 确认恢复 / 上下文重装配（本轮契约 §2.3）
             topic_application=topic_application,
+            # Phase 3C：已交付段落的分段身份 + 轻量暂存（契约 §6/§7）。
+            answer_store=answer_store,
+            topic_id=str(getattr(ctx, "bound_topic", None) or plan.topic or ""),
+            answer_id=initial_answer_id,
+            delivery_epoch=initial_epoch,
+            user_message_id=getattr(ctx, "user_message_id", None),
         )
         ctx.loop = loop
         # 阶段三契约 §13.2：把程序验证过的板面绑定放进可信运行上下文；
@@ -1737,6 +1798,19 @@ class TurnOrchestrator:
             )
         try:
             result = await loop.run(plan.user_text, initial_messages=initial_messages)
+            # Phase 3C：无论轮次随后走 persisted / paused / cancelled 哪条收口路径，
+            # ctx.result 都先带上 turns 的最终结果事实（含 answers / segments /
+            # final_delivery_status）。TURN_END 的 answers 校准与前端恢复都读它：
+            # 暂停等待回答、用户取消已交付正文后仍然能按段显示已交付内容。
+            if isinstance(getattr(result, "__dict__", None), dict):
+                ctx.result = {"ok": True, "turn": dict(result.__dict__)}
+            else:
+                ctx.result = {"ok": True, "turn": {"final_content": getattr(result, "final_content", "")}}
+            # Phase 3C：本轮是否已经交付过正式正文（取消 / 结束的持久化判定读它）。
+            ctx.answer_delivered = bool(
+                callable(getattr(loop, "has_live_delivery", None))
+                and loop.has_live_delivery()
+            ) or bool(self._delivered_answers_of(result))
             # 统一提问（契约 §6）：本轮因为一组问题暂停时，把事实写进 ctx
             # （persist 抑制正文、TURN_END 带 awaiting 事实都读它）。
             if bool(getattr(result, "paused_for_questions", False)):
@@ -1744,6 +1818,8 @@ class TurnOrchestrator:
                 ctx.question_group_id = str(
                     getattr(result, "question_group_id", "") or ""
                 )
+            # Phase 3C：loop 的活跃答案身份（续作后排游 / 新 topic）同步回 ctx。
+            self._sync_answer_identity_from_loop(ctx)
             # 阶段三：board_wait_for_input 写出的问题由程序在本轮呈现一次，
             # 不让模型第二次生成同一问题；允许无回答时把问题当作本轮交付内容。
             if interactive_mode:
@@ -1780,6 +1856,31 @@ class TurnOrchestrator:
             # 终态 + ERROR 事件：ERROR 只说明「出错了」，结束 turn 的只有 TURN_END
             ctx.status = "failed"
             ctx.error = f"{type(exc).__name__}: {error_text[:160]}"
+            # Phase 3C：异常前已正式交付的正文段：保存已交付部分并如实带 failed 状态 /
+            # 逐段事实给 TURN_END（等待结果仍保持既有 turn_failed 形状）；保存失败走
+            # 既有恢复记录，不再调用模型 / 不重复执行工具。
+            failed_result = _failed_delivery_of(exc)
+            if failed_result is not None and delivered_answers(failed_result):
+                try:
+                    with ctx.trace.phase("persistence"):
+                        await self.persist(ctx, adapter, plan, failed_result)
+                    ctx.final_content = (
+                        getattr(ctx, "final_content", None)
+                        or getattr(failed_result, "final_content", None)
+                    )
+                    ctx.delivered_turn_result = {
+                        "final_delivery_status": "failed",
+                        "cancelled": False,
+                        "answers": list(getattr(failed_result, "answers", []) or []),
+                        "segments": list(getattr(failed_result, "segments", []) or []),
+                        "final_answer_id": getattr(failed_result, "final_answer_id", None),
+                        "formal_answer": True,
+                    }
+                except Exception:  # noqa: BLE001 - 恢复记录已写；原失败仍优先返回
+                    logging.getLogger(__name__).warning(
+                        "failed-delivery persistence also failed", exc_info=True
+                    )
+                    await self._notify_recovery_inbox_changed(ctx)
             return None
         finally:
             # QIO 0.38 #15：媒体事实的写入时机 —— 只有**真的拿到过模型完成**才算
@@ -1827,11 +1928,23 @@ class TurnOrchestrator:
         try:
             from agent.interactive import message_media_facts
 
+            # Phase 3C：case B 已交付正文后轮次绑定已指向目标话题，但原用户消息
+            # （媒体实际附着的消息）仍属于原话题——媒体事实不得错挂到目标话题。
+            marker = getattr(ctx, "topic_application_continuation", None)
+            if isinstance(marker, dict) and marker.get("from_topic"):
+                media_topic = str(marker.get("from_topic") or plan.topic or "")
+            else:
+                media_topic = str(
+                    getattr(ctx, "bound_topic", None)
+                    or getattr(ctx, "current_topic", None)
+                    or plan.topic
+                    or ""
+                )
             await message_media_facts.record_for_turn(
                 self.app.conn,
                 message_id=message_id,
                 turn_id=str(getattr(ctx, "turn_id", "") or ""),
-                topic_id=str(getattr(ctx, "bound_topic", None) or plan.topic or ""),
+                topic_id=media_topic,
                 entries=entries,
             )
         except Exception:  # noqa: BLE001 - 媒体事实是旁路，绝不挡住这一轮
@@ -1921,6 +2034,27 @@ class TurnOrchestrator:
         setter = getattr(loop, "set_topic_phase", None)
         if callable(setter):
             setter(phase)
+        self._sync_answer_identity_from_loop(ctx)
+
+    @staticmethod
+    def _sync_answer_identity_from_loop(ctx) -> None:
+        """Phase 3C：loop 是当前逻辑答案身份（answer_id / topic_id / delivery_epoch）
+        的活权威；在阶段切换点把事实同步回 ctx（续作后旧值不再代表活跃答案）。"""
+        loop = getattr(ctx, "loop", None)
+        if loop is None:
+            return
+        # 只在 loop 真正暴露了 Phase 3C 身份属性（新 loop）时才回写；旧 loop / 替身
+        # 没有这些属性 → 保持 ctx 原值（不把 None 覆盖成 None）。
+        for attr in ("answer_id", "topic_id", "delivery_epoch"):
+            if not hasattr(loop, attr):
+                continue
+            value = getattr(loop, attr, None)
+            if value is None or value == "":
+                continue
+            if attr == "topic_id":
+                ctx.current_answer_topic_id = value
+            else:
+                setattr(ctx, attr, value)
 
     def _build_topic_application(self, ctx, adapter, plan: _Plan):
         """构造话题申请桥（Lead 冻结签名，C 实现）。
@@ -1979,6 +2113,23 @@ class TurnOrchestrator:
         if binding.write_state != "open":
             raise RuntimeError("本轮绑定已收尾，不能再改归属")
         previous_topic = binding.topic_id
+        # ── Phase 3C 契约 §7：已交付正式正文后的话题切换（case B）──────────────
+        # 正文已经交付给用户（loop.has_live_delivery() 为真，或本方法已经建立过
+        # 关联续作标记）：正文是 append-only，旧话题的提问/回答/绑定一律保持原样；
+        # 目标话题里建立新的逻辑答案身份（delivery_epoch + 1），不搬原用户消息、
+        # 不复制旧历史 / 工具消息 / 记忆 / 附件。重建只做 system + 原请求文本。
+        loop = getattr(ctx, "loop", None)
+        marker = getattr(ctx, "topic_application_continuation", None)
+        has_delivered = self._has_delivered_answer(ctx, loop)
+        if isinstance(marker, dict) or (has_delivered and previous_topic != target_topic):
+            return await self._rebind_delivered_topic_continuation(
+                ctx,
+                loop=loop,
+                target_topic=target_topic,
+                previous_topic=previous_topic,
+                binding=binding,
+                target_exists=app.topics.nodes.get_topic(target_topic) is not None,
+            )
         # 幂等：重复确认 / 网络重放 / 超时重试不产生第二次搬迁。
         if previous_topic == target_topic:
             if getattr(ctx, "bound_fragment_id", None) is None and ctx.user_message_id:
@@ -2022,6 +2173,156 @@ class TurnOrchestrator:
         # 事务提交之后才广播：失败回滚时不能发出「已经导航」的假事件。
         # 旧申请/旧建议不能覆盖用户的新选择：锚点已由原工具写入，这里广播真实结果。
         await app._publish_anchor_event()
+        return target_topic
+
+    @staticmethod
+    def _delivered_answers_of(result) -> list:
+        try:
+            return delivered_answers(result)
+        except Exception:  # noqa: BLE001 - 读取事实失败按无交付处理（旧路径）
+            return []
+
+    @staticmethod
+    def _has_delivered_answer(ctx, loop) -> bool:
+        """本轮当前逻辑答案是否已有正式交付正文（只读事实，不猜正文）。
+
+        依据：loop.has_live_delivery()（Phase 3C 新 loop）或 ctx 上已同步的事实。
+        没有新 loop（旧替身 / 普通单答案轮）时退回旧行为（False）。
+        """
+        getter = getattr(loop, "has_live_delivery", None)
+        if callable(getter):
+            try:
+                if bool(getter()):
+                    return True
+            except Exception:  # noqa: BLE001 - 读不到按旧路径（不阻止旧迁移）
+                logging.getLogger(__name__).warning("has_live_delivery failed", exc_info=True)
+        return bool(getattr(ctx, "answer_delivered", False))
+
+    async def _rebind_delivered_topic_continuation(
+        self,
+        ctx,
+        *,
+        loop,
+        target_topic: str,
+        previous_topic: str,
+        binding,
+        target_exists: bool,
+    ) -> str:
+        """契约 §7 case B：旧答案留原话题；目标话题建立新的关联逻辑答案身份。
+
+        * 不移动 ctx.user_message_id（原提问仍属于旧话题片段）；
+        * 不把旧话题的已交付回答 / 工具消息 / 私有附件 / 记忆复制到目标话题；
+        * 轮次绑定改向目标话题 + 目标开放片段（同一事务），记录 parent/continuation；
+        * loop.begin_topic_continuation(target) 切换活跃 answer_id / topic_id /
+          delivery_epoch（epoch 从 1 起，+1）；没有该方法（旧 loop / 替身）时仍写
+          ctx.topic_application_continuation 标记，由 loop 的 _apply_topic_rebuilds 消费；
+        * 幂等：同一目标重复调用不再递增 epoch，也不第二次写库。
+        """
+        from agent.core.answer_segments import continuation_answer_id
+        from agent.core.turn import short_turn_id
+        from agent.storage.db import transaction
+
+        app = self.app
+        turn_id = str(getattr(ctx, "turn_id", "") or "")
+        marker = getattr(ctx, "topic_application_continuation", None)
+        marker = dict(marker) if isinstance(marker, dict) else None
+        if marker is not None and str(marker.get("target_topic") or "") == target_topic:
+            # 重放 / 已建立续作：保持原身份事实（不 +1 epoch、不搬旧消息）。
+            if binding.topic_id != target_topic:
+                # 绑定之前没改成功（例如上一事务前失败）：只补绑定，不重新发身份。
+                if not target_exists:
+                    raise RuntimeError(f"目标话题不存在：{target_topic}")
+                with transaction(app.conn):
+                    target = app.fragments.get_or_create_open(target_topic)
+                    app.bindings.rebind_topic_from_tool_nav(turn_id, target_topic)
+                    app.bindings.record_binding(
+                        turn_id,
+                        target_topic,
+                        fragment_id=target.id,
+                        intent_id=binding.intent_id,
+                        intent_version=getattr(ctx, "bound_intent_version", None),
+                    )
+                ctx.bound_topic = target_topic
+                ctx.bound_fragment_id = target.id
+            ctx.topic_application_rebound = True
+            return target_topic
+        if not target_exists:
+            raise RuntimeError(f"目标话题不存在：{target_topic}")
+        old_answer_id = str(getattr(ctx, "answer_id", "") or "")
+        if not old_answer_id:
+            old_answer_id = f"ans_{short_turn_id(turn_id)}"
+        try:
+            old_epoch = int(getattr(ctx, "delivery_epoch", 1) or 1)
+        except (TypeError, ValueError):
+            old_epoch = 1
+        new_epoch = old_epoch + 1
+        new_answer_id = continuation_answer_id(short_turn_id(turn_id), new_epoch)
+        # 1) 目标话题的开放片段（不创建重复消息、不移动原用户消息）。
+        with transaction(app.conn):
+            target = app.fragments.get_or_create_open(target_topic)
+            target_fragment_id = target.id
+            app.bindings.rebind_topic_from_tool_nav(turn_id, target_topic)
+            app.bindings.record_binding(
+                turn_id,
+                target_topic,
+                fragment_id=target_fragment_id,
+                intent_id=binding.intent_id,
+                intent_version=getattr(ctx, "bound_intent_version", None),
+            )
+        # 2) 切换到新的逻辑答案身份。loop 的 begin_topic_continuation 是权威
+        # （它归档旧答案并切 answer_id/topic_id/delivery_epoch）；旧 loop 替身没有
+        # 这个方法时保持 ctx 字段，由 loop 的重建步骤消费 marker。
+        begin = getattr(loop, "begin_topic_continuation", None)
+        if callable(begin):
+            returned = begin(target_topic)
+            if hasattr(returned, "__await__"):
+                returned = await returned
+            if isinstance(returned, str) and returned:
+                new_answer_id = returned
+            loop_epoch = getattr(loop, "delivery_epoch", None)
+            if isinstance(loop_epoch, int) and loop_epoch > 0:
+                new_epoch = loop_epoch
+            loop_answer = getattr(loop, "answer_id", None)
+            if isinstance(loop_answer, str) and loop_answer:
+                new_answer_id = loop_answer
+        continuation = {
+            "from_topic": previous_topic,
+            "source_answer_id": old_answer_id,
+            "parent_answer_id": old_answer_id,
+            "answer_id": new_answer_id,
+            "delivery_epoch": new_epoch,
+            "target_topic": target_topic,
+            "fragment_id": target_fragment_id,
+        }
+        ctx.topic_application_continuation = dict(continuation)
+        ctx.bound_topic = target_topic
+        ctx.bound_fragment_id = target_fragment_id
+        ctx.topic_application_rebound = True
+        ctx.answer_id = new_answer_id
+        ctx.delivery_epoch = new_epoch
+        ctx.current_answer_topic_id = target_topic
+        # 3) 续作来源 / 父答案的持久事实（重启恢复读它；不复制正文或历史）。
+        store = getattr(ctx, "answer_store", None)
+        if store is not None:
+            try:
+                await store.mark_continuation(
+                    turn_id=turn_id,
+                    target_answer_id=new_answer_id,
+                    target_topic_id=target_topic,
+                    source_answer_id=old_answer_id,
+                    epoch=new_epoch,
+                    from_topic_id=previous_topic,
+                )
+            except Exception:  # noqa: BLE001 - 续作元数据旁路失败不影响已建立的归属
+                logging.getLogger(__name__).warning(
+                    "answer_store.mark_continuation failed", exc_info=True
+                )
+        if getattr(ctx, "trace", None) is not None:
+            ctx.trace.write(
+                "topic_application_continuation",
+                f"{previous_topic}:{old_answer_id} -> {target_topic}:{new_answer_id}"
+                f"@e{new_epoch}/{target_fragment_id}",
+            )
         return target_topic
 
     async def repair_topic_ownership(
@@ -2117,6 +2418,17 @@ class TurnOrchestrator:
                 raise ValueError(f"目标话题不存在：{target}")
             topic_name = node.name
             fragment_id = getattr(ctx, "bound_fragment_id", None)
+            # Phase 3C（契约 §7 case B）：已交付正文后的关联续作——目标话题上下文
+            # 只装本话题自己的事实；未交付正文（case A）的旧路径不变（exclude 原消息）。
+            marker = getattr(ctx, "topic_application_continuation", None)
+            continuation = (
+                isinstance(marker, dict)
+                and str(marker.get("target_topic") or "") == target
+                and bool(marker.get("answer_id"))
+            )
+            exclude_message_id = (
+                marker.get("target_message_id") if continuation else ctx.user_message_id
+            )
             focus_fragment = AnchorService(app.conn).focus_fragment(target)
             pivot = TopicPrediction(
                 main_topic_id=target,
@@ -2131,12 +2443,12 @@ class TurnOrchestrator:
                 aux_topic_ids=related_topics(app.conn, target, top_n=2),
                 fragment_id=fragment_id,
                 focus_fragment_id=focus_fragment,
-                exclude_message_id=ctx.user_message_id,
+                exclude_message_id=exclude_message_id,
                 new_topic_candidate=False,
                 reason="",
                 short_term=app._short_term_items(
                     target,
-                    exclude_message_id=ctx.user_message_id,
+                    exclude_message_id=exclude_message_id,
                     fragment_id=fragment_id,
                 ),
                 topic_note=app._topic_note(target, pivot),
@@ -2150,11 +2462,20 @@ class TurnOrchestrator:
                 raise RuntimeError("目标话题上下文装配结果为空")
             interactive_mode = getattr(ctx, "mode", "normal") == "interactive"
             specs = self._topic_specs(interactive=interactive_mode)
-            extra = [
-                f"用户已确认把本轮转到话题「{topic_name}」（{target}）。"
-                "请基于重新装配的目标话题上下文继续回答用户最初的问题；"
-                "不要再申请切换/新建，也不要把尚未发生的操作说成已完成。"
-            ]
+            if continuation:
+                extra = [
+                    f"用户已确认把本轮转到话题「{topic_name}」（{target}）。"
+                    "此前已正式交付的正文保留在原话题。本消息是在目标话题中经用户确认"
+                    "建立的关联续作，只携带完成请求所必需的信息；请基于目标话题的上下文"
+                    "与真实工具结果生成新的正式正文，不要再申请切换/新建，也不要把尚未"
+                    "发生的操作说成已完成；未获得的信息不要假设。"
+                ]
+            else:
+                extra = [
+                    f"用户已确认把本轮转到话题「{topic_name}」（{target}）。"
+                    "请基于重新装配的目标话题上下文继续回答用户最初的问题；"
+                    "不要再申请切换/新建，也不要把尚未发生的操作说成已完成。"
+                ]
             system = render_system(
                 mode_rules=self._mode_rules_text(ctx, adapter, specs),
                 blocks=blocks,
@@ -2377,82 +2698,190 @@ class TurnOrchestrator:
         delivery_body_suppressed = bool(
             getattr(result, "delivery_body_suppressed", False)
         )
+        # Phase 3C（契约 §3 / §6）：一个轮次可以有多个逻辑答案（只有「批准的话题切换
+        # 续作」会开新身份）；每个有已交付正文的答案各自落成一条 assistant 消息，
+        # 主答案沿用原 answer_key（user_message_id），续作答案用 operation_id=answer_id。
+        # 旧调用方 / 旧结果没有 answers 字段 → 单答案（final_content）旧路径不变。
+        raw_answers = getattr(result, "answers", None)
+        answers = delivered_answers(result)
+        if raw_answers is not None or answers:
+            # TurnResult 带 answers（即使为空）：以 answers 为准。answerless / 被 gates
+            # 整段丢弃的答案没有任何已交付正文，不落任何正文。
+            save_entries = save_plan_for_answers(
+                str(ctx.turn_id or ""),
+                user_message_id=getattr(ctx, "user_message_id", None),
+                answers=answers,
+                default_topic_id=final_topic,
+            )
+            final_answer_text = "\n\n".join(
+                str(a.get("content") or "") for a in answers
+            ) if answers else ""
+        else:
+            final_answer_text = getattr(result, "final_content", "") or ""
+            save_entries = [
+                {
+                    "answer": None,
+                    "answer_id": None,
+                    "continuation": False,
+                    "answer_key": answer_key_for(
+                        str(ctx.turn_id or ""),
+                        user_message_id=getattr(ctx, "user_message_id", None),
+                    ),
+                    "user_message_id": getattr(ctx, "user_message_id", None),
+                    "topic_id": final_topic,
+                    "content": final_answer_text,
+                }
+            ] if str(final_answer_text).strip() else []
+        # 规划轮 delivery_body_suppressed：loop 已整段丢弃正文，不交付任何 answers；
+        # 即使结果里意外带正文也绝不落库（既有门禁优先）。
+        if delivery_body_suppressed:
+            save_entries = []
         interactive_no_reply = (
             getattr(ctx, "mode", "normal") == "interactive"
-            and not (getattr(result, "final_content", "") or "").strip()
+            and not final_answer_text.strip()
+            and not save_entries
         )
-        if (
-            paused_for_questions
-            or delivery_body_suppressed
-            or not formal_answer
-            or interactive_no_reply
-        ):
+        # 可保存条件：
+        # * 普通轮：formal_answer（有已交付正文）→ 保存每个逻辑答案；
+        # * 暂停提问（ask_user）：已交付的 answers 仍要保存（A 的正文已送达用户），
+        #   只有没有正文的旧式暂停才跳过（既有 question_paused trace 仍记录）；
+        # * 没有任何已交付正文 → 旧门禁跳过，绝不写空 assistant 消息。
+        has_saveable = bool(save_entries) and (
+            bool(answers) or (not paused_for_questions and formal_answer)
+        )
+        skip_reason: str | None = None
+        if delivery_body_suppressed:
+            skip_reason = "delivery_body_suppressed"
+        elif not has_saveable:
+            if paused_for_questions:
+                skip_reason = "question_paused"
+            elif interactive_no_reply:
+                skip_reason = "interactive_no_reply"
+            else:
+                skip_reason = "no_formal_answer"
+        elif paused_for_questions:
+            # 已交付 answers 的暂停轮：保存正文，同时保留既有暂停 trace 标签。
+            ctx.trace.write("messages", "question_paused")
+        if skip_reason is not None or not save_entries:
             ctx.final_verification = None
+            ctx.position_fragment_id = self._position_fragment_for_skip(ctx)
             app.bindings.mark_write_closed(ctx.turn_id)
-            anchor = app.conn.execute(
+            ctx.trace.write("messages", skip_reason or "no_formal_answer")
+            return final_topic
+        # R17-A（契约 §2.5）+ Phase 3C：每个逻辑答案走同一个 save_normal_answer
+        # （answer_key 身份 / 唯一性 / 共享暂存收口都在它内部）。按创建顺序主答案先存。
+        saved_ids: list[str] = []
+        for index, entry in enumerate(save_entries):
+            is_continuation = bool(entry.get("continuation")) and bool(entry.get("answer_id"))
+            topic_for_answer = str(entry.get("topic_id") or final_topic or "")
+            key = str(entry.get("answer_key") or "")
+            saved = None
+            try:
+                fragment_for_answer = self._fragment_for_answer(
+                    ctx,
+                    entry=entry,
+                    topic_id=topic_for_answer,
+                    final_topic=final_topic,
+                )
+                raw_facts = verification_raw(result) if index == len(save_entries) - 1 else None
+                saved = save_normal_answer(
+                    app,
+                    topic_id=topic_for_answer,
+                    turn_id=ctx.turn_id,
+                    user_message_id=entry.get("user_message_id"),
+                    content=entry.get("content") or "",
+                    content_type="text",
+                    model=adapter.model,
+                    raw=raw_facts,
+                    fragment_id=fragment_for_answer,
+                    cross_topic_fragment=bool(fragment_for_answer),
+                    answer_key=key,
+                )
+            except Exception:
+                # R19-B（契约 §2.2）：save_normal_answer 已在已提交事务里写好该逻辑答案的
+                # 共享暂存 + pending 恢复记录（按 key）；这里只在查得到时通知前端刷新。
+                # 已保存的前序答案保持已落库（append-only，不回滚），本轮照旧抛出原异常。
+                await self._notify_recovery_inbox_changed(ctx, answer_key=key or None)
+                raise
+            assistant_msg_id = str(saved["answer_id"])
+            saved_ids.append(assistant_msg_id)
+            ctx.trace.write("messages", assistant_msg_id)
+            if isinstance(entry.get("answer"), dict):
+                entry["answer"]["message_id"] = assistant_msg_id
+                entry["answer"]["saved_answer_key"] = str(saved.get("answer_key") or key)
+            if is_continuation:
+                ctx.saved_answer_ids = list(saved_ids)
+                continue
+        # 主答案 / 最后保存的答案绑定到 ctx（旧调用方兼容：ctx.final_content = 最后答案）。
+        last_entry = save_entries[-1]
+        last_saved_id = saved_ids[-1] if saved_ids else ""
+        ctx.final_content = str(last_entry.get("content") or result.final_content or "")
+        # 兼容字段：最终保存的回答片段（即「当前位置」），续作答案用目标话题片段。
+        ctx.final_verification = getattr(result, "verification", None)
+        app.bindings.mark_write_closed(ctx.turn_id)
+        row = app.conn.execute(
+            "SELECT fragment_id FROM messages WHERE id = ?", (last_saved_id,)
+        ).fetchone()
+        ctx.position_fragment_id = row["fragment_id"] if row is not None else None
+        ctx.saved_answer_message_ids = list(saved_ids)
+        return final_topic
+
+    def _position_fragment_for_skip(self, ctx) -> str | None:
+        """旧跳过路径的片段事实（原用户消息所在片段；缺失时退回本轮绑定片段）。"""
+        app = self.app
+        row = None
+        if getattr(ctx, "user_message_id", None):
+            row = app.conn.execute(
                 "SELECT fragment_id FROM messages WHERE id = ?",
                 (ctx.user_message_id,),
             ).fetchone()
-            ctx.position_fragment_id = (
-                anchor["fragment_id"]
-                if anchor is not None
-                else getattr(ctx, "bound_fragment_id", None)
-            )
-            if paused_for_questions:
-                message_label = "question_paused"
-            elif delivery_body_suppressed:
-                message_label = "delivery_body_suppressed"
-            elif interactive_no_reply:
-                message_label = "interactive_no_reply"
-            else:
-                message_label = "no_formal_answer"
-            ctx.trace.write("messages", message_label)
-            return final_topic
-        # R17-A（契约 §2.5）：普通正式回答改走冻结的统一保存入口（answer_key 身份、
-        # 唯一性、共享暂存收口都在它内部完成；签名冻结，D 负责真实实现）。这里只
-        # 消费返回的 answer_id，原有 formal_answer / 互动无回复前提与 trace 语义不变。
-        try:
-            saved = save_normal_answer(
-                app,
-                topic_id=final_topic,
-                turn_id=ctx.turn_id,
-                user_message_id=getattr(ctx, "user_message_id", None),
-                content=result.final_content or "",
-                content_type="text",
-                model=adapter.model,
-                raw=verification_raw(result),
-            )
-        except Exception:
-            # R19-B（契约 §2.2）：保存失败时 save_normal_answer 已在**已提交事务**里
-            # 写好共享暂存 + pending 恢复记录；这里只在查得到已提交记录时通知前端
-            # 刷新收件箱。通知失败不得掩盖原异常、不改变轮次结局（原异常照抛）。
-            await self._notify_recovery_inbox_changed(ctx)
-            raise
-        assistant_msg_id = saved["answer_id"]
-        ctx.final_verification = getattr(result, "verification", None)
-        ctx.trace.write("messages", assistant_msg_id)
-        app.bindings.mark_write_closed(ctx.turn_id)
-        # 本轮消息真正写入的片段 = 成功之后的「当前位置」
-        row = app.conn.execute(
-            "SELECT fragment_id FROM messages WHERE id = ?", (assistant_msg_id,)
-        ).fetchone()
-        ctx.position_fragment_id = row["fragment_id"] if row is not None else None
-        return final_topic
+        return row["fragment_id"] if row is not None else getattr(ctx, "bound_fragment_id", None)
 
+    def _fragment_for_answer(self, ctx, *, entry, topic_id: str, final_topic: str) -> str | None:
+        """已交付逻辑答案最终属于哪个片段（只读，不搬任何行）。
 
-    async def _notify_recovery_inbox_changed(self, ctx) -> None:
+        * 主答案 / 旧单答案：原用户消息所在片段（仍是该答案的话题片段）；
+        * 续作答案（新身份）：目标话题的绑定片段 / 目标片段。
+        返回不存在或不属于 topic_id 时返回 None，由 save_normal_answer / memory 的归属
+        校验如实拒绝（不猜归属）。"""
+        app = self.app
+        answer = entry.get("answer")
+        explicit = None
+        if isinstance(answer, dict):
+            explicit = answer.get("fragment_id")
+        if not explicit and not entry.get("continuation"):
+            if str(getattr(ctx, "bound_topic", "") or "") == str(topic_id or ""):
+                explicit = getattr(ctx, "bound_fragment_id", None)
+        if explicit:
+            frow = app.conn.execute(
+                "SELECT topic_id FROM fragments WHERE id = ?", (str(explicit),)
+            ).fetchone()
+            if frow is None or str(frow["topic_id"]) != str(topic_id or ""):
+                explicit = None
+        return _answer_fragment_id(
+            app.conn,
+            turn_id=str(getattr(ctx, "turn_id", "") or ""),
+            user_message_id=entry.get("user_message_id"),
+            topic_id=str(topic_id or ""),
+            answer_key=str(entry.get("answer_key") or ""),
+            explicit_fragment_id=explicit,
+        )
+
+    async def _notify_recovery_inbox_changed(self, ctx, *, answer_key: str | None = None) -> None:
         """保存失败后通知前端刷新恢复清单（事件只表示「可能变了」）。
 
         只在按 answer_key 查到**已提交** pending 记录时发布；查不到（暂存 / 记录
         没写成功、被另一活跃执行者持有）就不发 —— 绝不伪造「清单已变化」的事实。
+        Phase 3C：answer_key 可由调用方显式传入（续作答案用 operation_id=answer_id），
+        缺省仍按本轮原始用户消息推导（旧行为不变）。
         事件不是清单权威：前端收到后仍走既有 GET /api/recovery/records。
         """
         try:
-            answer_key = answer_key_for(
+            key = str(answer_key or "").strip() or answer_key_for(
                 str(getattr(ctx, "turn_id", "") or ""),
                 user_message_id=getattr(ctx, "user_message_id", None),
             )
-            record = find_pending_by_answer_key(self.app, answer_key)
+            record = find_pending_by_answer_key(self.app, key)
             if record is None:
                 return
             await self.app.bus.publish(
@@ -2796,6 +3225,44 @@ class TurnOrchestrator:
         # （binding 收尾 / Anchor 已不在工具目标话题），这里绝不更新链。
         self._capture_tool_nav_basis(ctx)
         previous_topic = binding.topic_id
+        # Phase 3C（契约 §7）：已交付正式正文后，旧话题的消息 / 绑定 / 回答一律不搬。
+        # 轮末工具导航（直接切换 / 新建）同样只建立目标话题的关联续作身份；已交付
+        # 过的轮次（ctx.topic_application_continuation 标记或 loop 曾交付）绝不把
+        # 已交付的 assistant 消息、原用户消息或旧工具消息搬到新话题。
+        marker = getattr(ctx, "topic_application_continuation", None)
+        delivered_ever = bool(
+            getattr(ctx, "answer_delivered", False)
+            or isinstance(marker, dict)
+        )
+        loop = getattr(ctx, "loop", None)
+        live_getter = getattr(loop, "has_live_delivery", None)
+        if callable(live_getter):
+            try:
+                if bool(live_getter()):
+                    delivered_ever = True
+            except Exception:  # noqa: BLE001 - 既有 loop 替身没有该方法
+                pass
+        getter = getattr(loop, "delivered_answers", None)
+        if callable(getter):
+            try:
+                if any(
+                    str((a or {}).get("content") or "").strip()
+                    for a in (getter() or [])
+                    if isinstance(a, dict)
+                ):
+                    delivered_ever = True
+            except Exception:  # noqa: BLE001 - 既有 loop 替身没有该方法
+                pass
+        if delivered_ever:
+            if previous_topic == topic_id:
+                return False
+            # 绑定这里不再走 move_message / 直接改 topic（旧轮次正文的归属由持久
+            # 续作身份记录）；目标话题由 loop 的续作重建消费（build_system / marker）。
+            ctx.trace.write(
+                "tool_nav_rebind_skipped_delivered",
+                f"{previous_topic} -> {topic_id} (delivered answer keeps source topic)",
+            )
+            return False
         if previous_topic == topic_id:
             return False
         # 新话题的片段是懒创建的：建话题那一刻还没有片段，这里才落下第一段。
@@ -3199,7 +3666,9 @@ class TurnOrchestrator:
             final_topic=final_topic,
             final_preview=result.final_content or "",
         )
-        ctx.final_content = result.final_content
+        # Phase 3C：暂停提问轮可能已保存口头交付的 A（result.final_content 为空），
+        # 收尾不要把它抹回空串。
+        ctx.final_content = result.final_content or getattr(ctx, "final_content", None) or ""
         ctx.final_annotation = getattr(result, "final_annotation", None)
         ctx.result = {"ok": True, "turn": result.__dict__}
         # 阶段二（契约 §12.3）：只有**真实成功完成的用户 turn** 才计入知识维护的等待轮数。

@@ -1896,6 +1896,18 @@ export interface StreamMessage {
   assistantDeltaId?: string;
   /** 已收到的最大 seq：(delta_id, seq) 单调，用它丢弃重复 / 迟到的事件 */
   assistantSeq?: number;
+  /** Phase 3C（契约 §5）：流式段的不可变身份（同一段内的累积 seq 只与同身份比较）。 */
+  answerId?: string | null;
+  topicId?: string | null;
+  deliveryEpoch?: number | null;
+  /** == assistantDeltaId；仅当旧生产端只给 segment_id 时兜底使用。 */
+  segmentId?: string | null;
+  /** 该段来自 v2 协议时的版本标记；旧协议 / 历史消息没有。 */
+  protocolVersion?: number | null;
+  /** v2 段状态（streaming / sealed / complete / stopped / interrupted / failed / paused…）。 */
+  segmentStatus?: string | null;
+  /** 收到过身份 / base_seq 不匹配的 append：在权威快照到来前不得拼接、不得视为完成。 */
+  assistantStreamGap?: boolean;
   /**
    * 这条消息是否**已经被后续增量更新过**（同一 delta_id 又来了一条累计快照）。
    *
@@ -1949,6 +1961,55 @@ export interface StreamMessage {
    */
   startIdentity?: StartIdentity;
 }
+
+/** Phase 3C（契约 §5）：同一流式段的稳定身份（可空字段按「未知 / 不提供」比较）。 */
+interface AssistantStreamIdentity {
+  answerId: string | null;
+  topicId: string | null;
+  deliveryEpoch: number | null;
+  segmentId: string | null;
+}
+
+function nullableText(value: unknown): string | null {
+  return typeof value === "string" && value ? value : null;
+}
+
+function nullableInt(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : null;
+}
+
+/** 只把「确实提供」的身份字段写进消息（null = 未提供，不冒充值）。 */
+function identityFieldsOf(identity: AssistantStreamIdentity): Partial<StreamMessage> {
+  return {
+    segmentId: identity.segmentId,
+    answerId: identity.answerId,
+    topicId: identity.topicId,
+    deliveryEpoch: identity.deliveryEpoch,
+  };
+}
+
+/** append 只认同一个 (deltaId, answer_id, topic_id, delivery_epoch)；未知两边都为 null 视为相同。 */
+function sameAssistantIdentity(
+  message: Pick<StreamMessage, "assistantDeltaId" | "answerId" | "topicId" | "deliveryEpoch">,
+  identity: AssistantStreamIdentity,
+): boolean {
+  return (
+    nullableText(message.answerId) === identity.answerId &&
+    nullableText(message.topicId) === identity.topicId &&
+    nullableInt(message.deliveryEpoch) === identity.deliveryEpoch
+  );
+}
+
+
+/**
+ * Phase 3C：活跃正文的 deltaId → 消息 索引（每个 messages 数组代理一份，由数组身份 / 长度失效）。
+ * 只加速查找；返回的始终是该数组当前真实持有的消息对象引用 —— 分页 / 换话题 / 清空 / 删除
+ * 都会替换数组（WeakMap 自动失配）或改变长度（下次重建），绝不把更新写到错的消息上。
+ */
+const assistantDeltaIndex = new WeakMap<
+  object,
+  { length: number; byDelta: Map<string, StreamMessage[]> }
+>();
 
 /** 非数组对象才收；服务端字段缺失/形状不对时按「没有这个对象」处理。 */
 function recordOf(value: unknown): Record<string, unknown> | null {
@@ -2970,6 +3031,15 @@ const sessionStoreDefinition = defineStore("session", {
         seq?: number | null;
         stageId?: string | null;
         callIds?: string[];
+        answerId?: string | null;
+        topicId?: string | null;
+        deliveryEpoch?: number | null;
+        segmentId?: string | null;
+        mode?: string | null;
+        append?: string | null;
+        baseSeq?: number | null;
+        status?: string | null;
+        protocolVersion?: number | null;
       };
     }[],
   /**
@@ -5130,6 +5200,15 @@ const sessionStoreDefinition = defineStore("session", {
         seq?: number | null;
         stageId?: string | null;
         callIds?: string[];
+        answerId?: string | null;
+        topicId?: string | null;
+        deliveryEpoch?: number | null;
+        segmentId?: string | null;
+        mode?: string | null;
+        append?: string | null;
+        baseSeq?: number | null;
+        status?: string | null;
+        protocolVersion?: number | null;
       };
     }): void {
       const turnId = String(entry?.turnId ?? this.activeTurnId ?? "").trim();
@@ -5153,6 +5232,16 @@ const sessionStoreDefinition = defineStore("session", {
           seq,
           stageId: meta.stageId ?? null,
           callIds: Array.isArray(meta.callIds) ? meta.callIds.map(String) : [],
+          // Phase 3C：协议 v2 元数据随正式正文原样暂存 / 回放（旧后端没有这些键时保持缺省）。
+          ...(meta.answerId !== undefined ? { answerId: meta.answerId } : {}),
+          ...(meta.topicId !== undefined ? { topicId: meta.topicId } : {}),
+          ...(meta.deliveryEpoch !== undefined ? { deliveryEpoch: meta.deliveryEpoch } : {}),
+          ...(meta.segmentId !== undefined ? { segmentId: meta.segmentId } : {}),
+          ...(meta.mode !== undefined ? { mode: meta.mode } : {}),
+          ...(meta.append !== undefined ? { append: meta.append } : {}),
+          ...(meta.baseSeq !== undefined ? { baseSeq: meta.baseSeq } : {}),
+          ...(meta.status !== undefined ? { status: meta.status } : {}),
+          ...(meta.protocolVersion !== undefined ? { protocolVersion: meta.protocolVersion } : {}),
         },
       };
       if (previousIndex >= 0) {
@@ -5172,12 +5261,14 @@ const sessionStoreDefinition = defineStore("session", {
       if (!tid) return;
       const release = this._deferredFormalAnswers.filter((entry) => entry.turnId === tid);
       if (!release.length) return;
-      this._deferredFormalAnswers = this._deferredFormalAnswers.filter(
-        (entry) => entry.turnId !== tid,
-      );
+      // Phase 3C：回放是一串同步 pushAssistant（正常只有一个答案段）。先让暂存列表
+      // 保持不动，把「何时清掉」留给最后统一收口 —— 期间失败也不会凭空丢掉暂存原文。
       for (const entry of release) {
         this.pushAssistant(entry.content, false, entry.streaming, entry.meta);
       }
+      this._deferredFormalAnswers = this._deferredFormalAnswers.filter(
+        (entry) => entry.turnId !== tid,
+      );
     },
 
     /** 清空暂存的正式正文（轮结束 / 新一轮 / 重置）。 */
@@ -6590,11 +6681,33 @@ const sessionStoreDefinition = defineStore("session", {
         stageId?: string | null;
         /** 这一批的工具调用 id（系统事实：用于把工具补到该阶段） */
         callIds?: string[];
+        /** Phase 3C（契约 §5）：正文增量帧（append / snapshot）以及流式段身份。 */
+        mode?: string | null;
+        append?: string | null;
+        baseSeq?: number | null;
+        /** 段状态（complete / sealed / stopped / interrupted / failed / streaming）。 */
+        status?: string | null;
+        answerId?: string | null;
+        topicId?: string | null;
+        deliveryEpoch?: number | null;
+        segmentId?: string | null;
+        protocolVersion?: number | null;
       } = {},
     ) {
-      const deltaId = String(meta.deltaId ?? "");
+      // Phase 3C：delta_id 与 segment_id 是同一个稳定身份；旧生产端可能只给其一。
+      const deltaId = String(meta.deltaId ?? meta.segmentId ?? "");
       const seq =
         typeof meta.seq === "number" && Number.isFinite(meta.seq) ? Math.trunc(meta.seq) : null;
+      const identity: AssistantStreamIdentity = {
+        answerId: nullableText(meta.answerId),
+        topicId: nullableText(meta.topicId),
+        deliveryEpoch: nullableInt(meta.deliveryEpoch),
+        segmentId: nullableText(meta.segmentId) ?? (deltaId || null),
+      };
+      // Phase 3C（契约 §4）：只有连接显式 opt-in 的 v2 编码器才会发 append。
+      const isAppend = meta.mode === "append";
+      const v2Snapshot =
+        !isAppend && (meta.mode === "snapshot" || meta.protocolVersion === 2);
       /**
        * 中间话归属：显式给的 stage_id 优先；**只有缺字段**（旧后端）才回落到
        * 「到达时的当前阶段」。归属只看 stage_id，不靠消息相邻位置。
@@ -6622,11 +6735,78 @@ const sessionStoreDefinition = defineStore("session", {
         }
       }
 
-      // 1) 同一个 delta_id：累计快照**就地更新**，绝不新建第二条
-      const existing = deltaId
-        ? this.messages.find((m) => m.role === "assistant" && m.assistantDeltaId === deltaId)
-        : undefined;
-      if (existing) {
+      // 1) 同一个 delta_id：累计快照**就地更新**，绝不新建第二条。
+      // Phase 3C：先按 delta_id 找到该段当前消息（append 要在**身份不匹配**时也能
+      // 在它上面标 assistantStreamGap）；身份是否兼容由下面的分支判断。
+      const existing = deltaId ? this._assistantByDeltaId(deltaId, null, null) : null;
+      if (!existing && isAppend) {
+        // append 只是某个已存在段的增量：目标不存在（乱序 / 被分页替换 / 丢帧）时
+        // 绝不凭半截后缀新建一条错误正文；等权威快照（段收尾必发）来重建。
+        return;
+      }
+      if (existing && isAppend) {
+        // Phase 3C（契约 §5）：只在同一身份、同一段、未被判定断档、基 seq 恰好等于
+        // 已拼到的 seq、且不是重复 / 倒序时追加。任何一项不满足 → 标记断档，
+        // 保留最后一份正确正文（绝不把错误拼接给用户），不把这段当作已完成。
+        const sameIdentity = sameAssistantIdentity(existing, identity);
+        // 断档中忽略后续 append；interim 永远只走快照，不接受拼接。
+        if (existing.assistantStreamGap === true || existing.interim === true) return;
+        const baseSeq = nullableInt(meta.baseSeq);
+        const appendText = typeof meta.append === "string" ? meta.append : null;
+        if (
+          sameIdentity &&
+          appendText !== null &&
+          seq !== null &&
+          baseSeq !== null &&
+          existing.assistantSeq !== undefined &&
+          baseSeq === existing.assistantSeq &&
+          seq > existing.assistantSeq
+        ) {
+          this._touchAssistantDelta(existing, true);
+          existing.content = String(existing.content ?? "") + appendText;
+          existing.assistantSeq = seq;
+          if (meta.status === "streaming" || !meta.status) existing.segmentStatus = "streaming";
+          return;
+        }
+        // 重复 / 倒序的旧 append（seq 不大于已拼到的 seq）：幂等忽略，不扰动、不标断档。
+        // 身份不同时这个「旧 seq」只属于别的身份，不算重复。
+        if (
+          seq !== null &&
+          existing.assistantSeq !== undefined &&
+          seq <= existing.assistantSeq &&
+          (sameIdentity || existing.answerId != null || identity.answerId != null)
+        ) {
+          return;
+        }
+        // 身份 / 基 seq 不匹配：绝不拼接，保留正确正文、标记断档；不算完成。
+        existing.assistantStreamGap = true;
+        return;
+      }
+      // 快照帧（v2 或旧累计快照）：同一 delta_id 就地替换为权威累计全文（契约 §5：
+      // 身份 / base_seq 不匹配只在 append 时拒绝并标断档；快照总是权威重置）。
+      const updating = existing;
+      if (updating) {
+        const existing = updating;
+        if (v2Snapshot && interim === false && streaming === false && existing.interim !== true) {
+          // v2 收尾快照（streaming=false 的正式段）：权威累计全文在 seq >= 已收值时
+          // **总是**应用。即使此前本地用了 legacy 的 assistantSeq 去重口径（比如把
+          // interim→formal 提升过快导致当前 seq 偏大），或处于断档状态，也必须
+          // 以最终快照为准。规则是「seq >= 现有 seq」，更旧的迟到重复快照仍丢弃。
+          if (seq !== null && existing.assistantSeq !== undefined && seq < existing.assistantSeq) {
+            return;
+          }
+          const clearsGap = existing.assistantStreamGap === true;
+          if (clearsGap) delete existing.assistantStreamGap;
+          this._touchAssistantDelta(existing, false);
+          existing.content = text;
+          if (seq !== null) existing.assistantSeq = seq;
+          this._rememberAssistantIdentity(existing, identity);
+          existing.protocolVersion = 2;
+          existing.interim = false;
+          const status = nullableText(meta.status);
+          existing.segmentStatus = status || "complete";
+          return;
+        }
         /**
          * 唯一允许的角色改判：**interim → 正式回答**（提升）。
          *
@@ -6635,20 +6815,35 @@ const sessionStoreDefinition = defineStore("session", {
          * 同一条消息、不重打、不重复。反向（正式回答 → 过程区）**永远不允许**。
          */
         const promoting = interim === false && existing.interim === true;
+        // v2 收尾快照（streaming=false、非 interim）在 seq >= 已收到值时总是生效：
+        // 它是权威累计全文，也是断档（assistantStreamGap）之后唯一的校准来源。
+        const v2Final = v2Snapshot && interim === false && streaming === false;
         // 去重：seq 不大于已收最大值的一律丢弃（重连重放 / 重复事件不回退）。
-        // 提升是角色变化而不是重复：后端补发的累计快照可能带同一个 seq，必须放行。
+        // 提升是角色变化而不是重复：后端补发的累计快照可能带同一个 seq，必须放行；
+        // 收尾快照允许 seq == 当前值（同一最后状态再确认一次）。
         if (
           !promoting &&
           seq !== null &&
           existing.assistantSeq !== undefined &&
-          seq <= existing.assistantSeq
+          (seq < existing.assistantSeq || (seq === existing.assistantSeq && !v2Final))
         ) {
           return;
         }
+        // 权威 v2 快照最先落地：断档标记在 touch 之前清除（否则 final 快照会被
+        // 「断档中不标完成」的守卫挡住）。身份归位、内容整体替换；旧协议不写身份字段。
+        const clearingGap = v2Snapshot && !interim && existing.assistantStreamGap === true;
+        if (clearingGap) delete existing.assistantStreamGap;
         this._touchAssistantDelta(existing, streaming);
         existing.content = text;
         if (seq !== null) {
           existing.assistantSeq = Math.max(seq, existing.assistantSeq ?? seq);
+        }
+        if (v2Snapshot && !interim) {
+          this._rememberAssistantIdentity(existing, identity);
+          existing.protocolVersion = 2;
+          const status = nullableText(meta.status);
+          if (status) existing.segmentStatus = status;
+          else if (!streaming) existing.segmentStatus = "complete";
         }
         if (promoting) {
           existing.interim = false;
@@ -6692,22 +6887,63 @@ const sessionStoreDefinition = defineStore("session", {
       }
 
       // 3) 新的一次模型调用：先落定上一条，再另起一条 —— 两段过程说明各自保留
-      if (deltaId) this.finalizeAssistant();
+      // Phase 3C：多段正式回答可在同一轮里并存（declare 后工具 → 下一段），
+      // 新段到来时只落定**上一条**（流式不再增长），绝不能把所有还在工具间流转的
+      // 正式段 / 过程说明一并改成完成态。收尾由各自的 final 快照 / TURN_END 负责。
+      if (deltaId) this._settlePreviousAssistant(updating ?? existing ?? undefined);
+      const formal = !interim && (meta.protocolVersion === 2 || meta.mode === "snapshot" || v2Snapshot || isAppend);
+      // 流式段的状态：final 快照 / stopped / failed / interrupted / complete 都不再算 streaming；
+      // 断档（尚未收到权威快照）期间不算完成 —— 保留流式态，等 final snapshot 校准。
+      const segmentStatus = nullableText(meta.status);
+      const keepStreaming =
+        formal ? streaming : Boolean(streaming);
       this.pushMessage({
         role: "assistant",
         content: text,
         contentType: "text",
         // interim 显式写成布尔：缺省的 undefined 无法区分「正式回答」与「还没定角色」
         interim: interim === true,
-        ...(streaming ? { streaming: true } : {}),
+        ...(keepStreaming ? { streaming: true } : {}),
         ...(deltaId ? { assistantDeltaId: deltaId } : {}),
         ...(seq !== null ? { assistantSeq: seq } : {}),
         ...(stageId ? { stageId } : {}),
+        ...(formal ? { protocolVersion: meta.protocolVersion ?? null } : {}),
+        ...(formal ? { segmentStatus } : {}),
+        ...(formal ? identityFieldsOf(identity) : {}),
       });
       if (interim && stageId) {
         const added = this.messages[this.messages.length - 1];
         if (added) this._attachInterimNote(added, stageId);
       }
+    },
+    /** 把（非 temporal）正文身份写进消息；可空字段按「未提供」保留 null，不做猜测。 */
+    _rememberAssistantIdentity(message: StreamMessage, identity: AssistantStreamIdentity): void {
+      message.segmentId = identity.segmentId ?? message.assistantDeltaId ?? null;
+      message.answerId = identity.answerId;
+      message.topicId = identity.topicId;
+      message.deliveryEpoch = identity.deliveryEpoch;
+    },
+    /**
+     * 落定「上一条」还在流式输出的助手消息（新段到来 / 切换 delta 时调用）。
+     * 这是旧的 finalizeAssistant() 逐条版本：只处理传入的 existing（有 deltaId）或
+     * 最近一条助手消息；TURN_END 的整轮收口用 finalizeAssistantForTurn。
+     */
+    _settlePreviousAssistant(previous?: StreamMessage): void {
+      let target = previous;
+      if (!target) {
+        for (let i = this.messages.length - 1; i >= 0; i -= 1) {
+          const message = this.messages[i];
+          if (message && message.role === "assistant") {
+            target = message;
+            break;
+          }
+        }
+      }
+      if (!target) return;
+      // 已经发布的正式段文字不撤回、不改角色；只是不再标成仍在流式。
+      // 断档未消的正式段保留流式态，等权威快照校准。
+      if (target.assistantStreamGap === true && target.interim !== true) return;
+      if (target.streaming) delete target.streaming;
     },
     /**
      * 把一条中间话挂到它的阶段上（作为该阶段的历次说明之一）。
@@ -6795,8 +7031,23 @@ const sessionStoreDefinition = defineStore("session", {
       message.deltaAt = now;
       // 这条文字已经**被增量更新过**：DOM 不再对它做逐字点亮（见 MessageItem 的 reveal）
       message.assistantGrew = true;
-      if (streaming) message.streaming = true;
-      else delete message.streaming;
+      if (streaming) {
+        // Phase 3C：断档（收到不匹配的 append）期间保留流式态，绝不把可能不完整的
+        // 内容当成已落定；直到权威快照（final 必为快照）到达清除断档。
+        if (message.assistantStreamGap === true) return;
+        message.streaming = true;
+        if (message.protocolVersion === 2 && message.segmentStatus && message.segmentStatus !== "streaming" && message.segmentStatus !== "sealed") {
+          // 已是终态的段不再被迟到的「流式」快照重新点亮。
+          return;
+        }
+        return;
+      }
+      if (message.assistantStreamGap === true && message.interim !== true) {
+        // 断档未消：不标完成、不停止流式态。
+        message.streaming = true;
+        return;
+      }
+      delete message.streaming;
     },
     /**
      * 落定**最近一条还在流式输出**的助手消息（停止逐字；interim 标记保留 ——
@@ -6806,10 +7057,38 @@ const sessionStoreDefinition = defineStore("session", {
      * 只看最后一条就会漏掉那条还在 streaming 的正文 —— 它会一直显示成「正在生成」，
      * 而且换 delta 时也不会被落定（task-2 的覆盖缺陷就是从这里开始的）。
      */
-    finalizeAssistant() {
+    finalizeAssistant(turnId?: string | null) {
+      // Phase 3C（契约 §5 / 回修）：TURN_END 收口该轮**所有**仍在流式的助手消息
+      // （多段正式回答 + 过程说明都可能还在 streaming），而不是只看最后一条助手消息
+      // （最后一条可能是工具卡 / 新段别的轮）。给定 turnId 时只动该轮；未给定时保持
+      // 旧行为范围（最后一条助手消息）供旧调用点兼容。
+      const tid = String(turnId ?? "");
+      if (!tid) {
+        for (let i = this.messages.length - 1; i >= 0; i -= 1) {
+          const message = this.messages[i];
+          if (!message || message.role !== "assistant") continue;
+          if (message.assistantStreamGap === true && message.interim !== true) continue;
+          if (message.streaming) delete message.streaming;
+          return;
+        }
+        return;
+      }
+      let matched = 0;
+      for (const message of this.messages) {
+        if (!message || message.role !== "assistant") continue;
+        if (String(message.turnId ?? "") !== tid) continue;
+        matched += 1;
+        // 断档未消的正式段不在这里假装落定（等 final 快照来清除断档）。
+        if (message.assistantStreamGap === true && message.interim !== true) continue;
+        if (message.streaming) delete message.streaming;
+      }
+      if (matched > 0) return;
+      // 兼容：本地消息没有 turnId（旧调用 / 旧本地消息）时保持旧口径 —— 只收口最近一条
+      // 助手消息（不跨轮猜测别的消息）。
       for (let i = this.messages.length - 1; i >= 0; i -= 1) {
         const message = this.messages[i];
         if (!message || message.role !== "assistant") continue;
+        if (message.assistantStreamGap === true && message.interim !== true) continue;
         if (message.streaming) delete message.streaming;
         return;
       }
@@ -6823,14 +7102,62 @@ const sessionStoreDefinition = defineStore("session", {
     _answerByDeltaId(turnId: string, deltaId: string): StreamMessage | null {
       const id = String(deltaId ?? "").trim();
       if (!id) return null;
-      for (let i = this.messages.length - 1; i >= 0; i -= 1) {
-        const m = this.messages[i];
-        if (!m || m.role !== "assistant") continue;
-        if (m.assistantDeltaId !== id) continue;
-        if (turnId && m.turnId !== turnId) continue;
-        return m;
+      return this._assistantByDeltaId(id, turnId || null, null);
+    },
+    /**
+     * Phase 3C（契约 §5）：按 deltaId（必要时再按 turnId / 身份）定位**当前**真实存在的消息。
+     * 索引只是加速：条目命中的对象必须仍由 this.messages 持有且仍匹配，否则回退线性查找。
+     * `this.messages.find` 的每次更新语义不变（同 deltaId 只更新那一条），这里只是避免
+     * 每次流式增量都全表扫描；数组被替换 / 长度变化后索引自动重建。
+     */
+    _assistantByDeltaId(
+      deltaId: string,
+      turnId: string | null,
+      identity: AssistantStreamIdentity | null,
+    ): StreamMessage | null {
+      const id = String(deltaId ?? "");
+      if (!id) return null;
+      const matches = (m: StreamMessage | undefined): m is StreamMessage => {
+        if (!m || m.role !== "assistant") return false;
+        if (String(m.assistantDeltaId ?? m.segmentId ?? "") !== id) return false;
+        if (turnId && m.turnId !== turnId) return false;
+        if (!identity) return true;
+        return sameAssistantIdentity(m, identity);
+      };
+      const list = this.messages;
+      const cached = assistantDeltaIndex.get(list);
+      if (!cached || cached.length !== list.length) {
+        const byDelta = new Map<string, StreamMessage[]>();
+        for (const m of list) {
+          if (!m || m.role !== "assistant") continue;
+          const key = String(m.assistantDeltaId ?? m.segmentId ?? "");
+          if (!key) continue;
+          const bucket = byDelta.get(key);
+          if (bucket) bucket.push(m);
+          else byDelta.set(key, [m]);
+        }
+        assistantDeltaIndex.set(list, { length: list.length, byDelta });
       }
-      return null;
+      const holder = assistantDeltaIndex.get(list);
+      const bucket = holder?.byDelta.get(id);
+      if (bucket) {
+        for (let i = bucket.length - 1; i >= 0; i -= 1) {
+          const m = bucket[i];
+          // 条目仍被当前数组真实持有才算命中（防止同长度替换 / splice 后错配）。
+          if (list.includes(m) && matches(m)) return m;
+        }
+      }
+      const found = list.find((m) => matches(m)) ?? null;
+      if (found && holder) {
+        // 索引里没有（新 push / 旧条目已被替换）：补登记，仍以当前数组为准。
+        const slot = holder.byDelta.get(id);
+        if (slot) {
+          if (!slot.includes(found)) slot.push(found);
+        } else {
+          holder.byDelta.set(id, [found]);
+        }
+      }
+      return found;
     },
     /**
      * 该轮**最后一条「已作为正式回答发布」**的消息（interim === false）。
@@ -6955,6 +7282,78 @@ const sessionStoreDefinition = defineStore("session", {
       const added = this.messages[this.messages.length - 1];
       if (added) this._applyAnswerCalibration(added, null, note, verification);
     },
+    /**
+     * Phase 3C（契约 §5）：TURN_END 携带 `answers`（逻辑回答 + 逐段交付事实）时的逐段校准。
+     *
+     * 每个逻辑回答的每个 segment 只按 `assistantDeltaId === segment_id`（回退 delta_id）
+     * 在**该轮**里找它自己的消息并就地校准为 segment.content / 状态；绝不能把
+     * `answer.content`（多段合并全文）写进任何一条流式段消息。
+     * 核对结论 / 注记只贴在「最后一个逻辑回答的最后一段」上（active topic）。
+     * `final_content` 只作为旧协议 / 单段缺失时的兜底来源，不覆盖已分段的正文。
+     */
+    applyFinalAnswers(
+      answers: unknown,
+      verification?: unknown,
+      opts: { turnId?: string | null; annotation?: string | null; status?: string | null } = {},
+    ): void {
+      if (!Array.isArray(answers)) return;
+      const turnId = String(opts.turnId ?? this.activeTurnId ?? "");
+      const note = typeof opts.annotation === "string" ? opts.annotation.trim() : "";
+      const validAnswers = answers.filter(
+        (answer): answer is Record<string, unknown> => Boolean(answer) && typeof answer === "object",
+      );
+      if (!validAnswers.length) return;
+      const lastAnswer = validAnswers[validAnswers.length - 1];
+      const lastSegments = Array.isArray(lastAnswer.segments)
+        ? lastAnswer.segments.filter(
+            (seg): seg is Record<string, unknown> => Boolean(seg) && typeof seg === "object",
+          )
+        : [];
+      const lastSegment = lastSegments.length ? lastSegments[lastSegments.length - 1] : null;
+      const lastSegmentId = lastSegment ? nullableText(lastSegment.segment_id ?? lastSegment.delta_id) : null;
+      for (const answer of validAnswers) {
+        const segments = Array.isArray(answer.segments) ? answer.segments : [];
+        for (let index = 0; index < segments.length; index += 1) {
+          const rawSegment = segments[index];
+          if (!rawSegment || typeof rawSegment !== "object") continue;
+          const segment = rawSegment as Record<string, unknown>;
+          const segmentId = nullableText(segment.segment_id ?? segment.delta_id);
+          if (!segmentId) continue;
+          let target = this._answerByDeltaId(turnId, segmentId);
+          if (!target) {
+            // 实时消息可能没有 turnId（旧路径的本地消息）——只在按身份唯一命中时接受。
+            const candidates = this.messages.filter((m) => m.assistantDeltaId === segmentId);
+            if (candidates.length === 1 && (!turnId || !candidates[0].turnId)) target = candidates[0];
+          }
+          if (!target) continue;
+          const segmentStatus = nullableText(segment.status);
+          const answerStatus = nullableText(answer.status);
+          const deliveryStatus = nullableText(opts.status);
+          // 段的正文 = 该段自己的权威内容（不是 answer.content 合并全文）。
+          target.content = typeof segment.content === "string" ? segment.content : "";
+          target.interim = false;
+          target.segmentStatus = segmentStatus ?? answerStatus ?? deliveryStatus ?? target.segmentStatus ?? null;
+          target.protocolVersion = 2;
+          target.segmentId = segmentId;
+          const answerId = nullableText(answer.answer_id);
+          const topicId = nullableText(answer.topic_id);
+          const deliveryEpoch = nullableInt(answer.delivery_epoch);
+          if (answerId !== null) target.answerId = answerId;
+          if (topicId !== null) target.topicId = topicId;
+          if (deliveryEpoch !== null) target.deliveryEpoch = deliveryEpoch;
+          // TURN_END 权威校准：断档标记清除，流式结束（该段已不再增长）。
+          if (target.assistantStreamGap === true) delete target.assistantStreamGap;
+          delete target.streaming;
+          if (!target.turnId && turnId) target.turnId = turnId;
+          // 只有最后逻辑回答的最后一段才挂核对结论 / 注记。
+          const isLastActive = lastSegmentId !== null && segmentId === lastSegmentId && index === segments.length - 1;
+          if (isLastActive) {
+            this._attachVerification(target, verification);
+            if (note) target.content = appendSystemAnnotation(target.content, note);
+          }
+        }
+      }
+    },
     /** 把后端核对结论挂到这一条回答上（形状不对就当没有，不留半截状态） */
     _attachVerification(message: StreamMessage, verification: unknown) {
       const fact = normalizeVerification(verification);
@@ -6968,9 +7367,13 @@ const sessionStoreDefinition = defineStore("session", {
      * 等于把用户看到的回答撤走并换个位置重放。
      */
     markLastAssistantInterim() {
+      // Phase 3C（回修）：正式回答段一旦以 interim=false 发布，任何失败 / 取消 / 收尾
+      // 都不得把它降回过程区；断档中的正式段也不动它的角色 / 完成态。仍然只看
+      // 最近的助手消息（最后一条是正式段 / 工具卡时做正确的事，不回溯修改别的段）。
       const last = this.messages[this.messages.length - 1];
       if (!last || last.role !== "assistant" || last.streaming) return;
       if (last.interim === false) return; // 已发布的正式回答：不动
+      if (last.assistantStreamGap === true) return;
       last.interim = true;
     },
     pushTool(
@@ -10844,4 +11247,3 @@ export function useSessionStore(pinia?: Pinia): ReturnType<typeof sessionStoreDe
   }
   return store;
 }
-

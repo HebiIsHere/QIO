@@ -65,6 +65,27 @@ export type EventType = (typeof EVENT_TYPES)[number];
 export const DEDUP_LIMIT = 1000;
 
 /**
+ * Phase 3C SSE 增量正文协议（契约 §4）：
+ * 连接显式带 `assistant_stream=v2` 时，服务端才允许把严格前缀增长的正式正文
+ * 编码成 `mode="append"`（省略 content）；不收该参数 / 其它值的连接仍收到旧载荷。
+ */
+export const ASSISTANT_STREAM_PARAM = "assistant_stream";
+export const ASSISTANT_STREAM_V2 = "v2";
+
+/** 构造 `/api/events` 的查询参数（ticket 一次性 / Last-Event-ID 续传 / v2 增量声明各自独立）。 */
+export function eventsStreamQuery(input: {
+  ticket?: string | null;
+  lastEventId?: string | null;
+}): URLSearchParams {
+  const params = new URLSearchParams();
+  if (input.ticket) params.set("ticket", input.ticket);
+  if (input.lastEventId) params.set("last_event_id", input.lastEventId);
+  // 始终声明本客户端理解增量编码；旧服务端会忽略这个未知查询参数。
+  params.set(ASSISTANT_STREAM_PARAM, ASSISTANT_STREAM_V2);
+  return params;
+}
+
+/**
  * 事件票据请求的超时。
  *
  * 票据只是换一张一次性凭证，正常几十毫秒；它卡住时不能让 `open()` 永远悬着
@@ -151,9 +172,7 @@ export function connectEvents(onEvent: (event: AgentEvent) => void): EventStream
     try {
       const { base, token } = await resolveBackend();
       const ticket = token ? await fetchEventsTicket(base, token, abort.signal) : "";
-      const params = new URLSearchParams();
-      if (ticket) params.set("ticket", ticket);
-      if (lastEventId) params.set("last_event_id", lastEventId);
+      const params = eventsStreamQuery({ ticket, lastEventId });
       const qs = params.toString();
       url = `${base}/api/events${qs ? `?${qs}` : ""}`;
     } catch (err) {

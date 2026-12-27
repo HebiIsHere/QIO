@@ -25,6 +25,7 @@ import logging
 import time
 from contextlib import nullcontext
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Callable
 
@@ -53,6 +54,19 @@ from agent.core import tool_feedback
 from agent.core.tool_state import CANCELLED, FAILED, SUCCESS, ToolExecutionState
 from agent.core.turn_facts import TurnFacts
 from agent.core.answer_buffer import AnswerBuffer
+from agent.core.answer_segments import (
+    STATUS_COMPLETE,
+    STATUS_FAILED,
+    STATUS_INTERRUPTED,
+    STATUS_SEALED,
+    STATUS_STOPPED,
+    STATUS_STREAMING,
+    AnswerSegment,
+    answer_identity_fields,
+    continuation_answer_id,
+    logical_answer,
+    primary_answer_id,
+)
 from agent.core.progress import ProgressTracker
 from agent.trace.redact import sanitize_error_text
 from agent.services.topic_operation import (
@@ -223,12 +237,24 @@ class _AssistantStream:
         # 响应结束后上层才知道这条响应是否请求了话题工具，先发后改判不允许
         # （也不能把正文改名成过程说明再发出去）。
         gate: bool = False,
+        # Phase 3C: 阶段门内的「按段授权」——声明回答的正文在**本段**获得授权后
+        # 可实时进正式回答区；授权只针对这一条模型调用（delta_id），不回写整轮。
+        allow_declared_formal: bool = False,
+        authorize_delivery: Callable[[], Any] | None = None,
         spill_dir: Path | str | None = None,
         memory_limit: int | None = None,
         spill_limit: int | None = None,
     ) -> None:
         self._emit = emit
         self.delta_id = delta_id
+        self._allow_declared_formal = bool(gate and allow_declared_formal)
+        self._authorize_delivery = authorize_delivery
+        # 阶段门内已经拿到本段正式回答授权（gate 取消、后续走正式流式）。
+        self._delivery_authorized = False
+        self._auth_attempted = False
+        # 首次工具调用信号后冻结正文范围：之后同一调用的文字一律不再进正式回答。
+        self._formal_frozen = False
+        self._provisional_body = ""
         self._publish_ms = publish_ms
         self._publish_chars = publish_chars
         self._clock = clock
@@ -290,9 +316,48 @@ class _AssistantStream:
             return
         self.saw_delta = True
         self._saw_text = True
+        if self._formal_frozen:
+            # Phase 3C：首次工具调用信号之后本调用的正式正文范围已冻结；之后到达的
+            # 文字（工具参数之外的尾巴）不再进入正式回答区。
+            return
         if self._gate:
-            # 阶段门：先整段缓冲，任何角色都不实时发布（集合未知时不得发布正文）。
+            # 阶段门：默认真整段缓冲（集合未知时不得发布正文）。Phase 3C 增加按段授权：
+            # 只有携带 authorize_delivery 回调的 DECISION_OPEN 普通聊天轮，才在合法
+            # 声明完整出现后询问上层「这一段此刻能否交付」；允许才对该 delta 实时发布。
             self._gate_text += text
+            if not self._allow_declared_formal or self._authorize_delivery is None:
+                return
+            if self.role == "answer":
+                feed = text
+            elif self.role in (None,):
+                feed = self._consume_prefix(text)
+            else:  # 已判为未声明 / gate 保持：继续保守整段缓冲
+                return
+            if self.role != "answer":
+                # 还没有出现合法声明（仍是前缀 / 未声明）：保守缓冲，收尾按旧路径结算。
+                if self.role == "undeclared":
+                    self.role = "gate_held"
+                    self._probe = ""
+                return
+            allowed = False
+            try:
+                verdict = self._authorize_delivery()
+                if hasattr(verdict, "__await__"):
+                    verdict = await verdict
+                allowed = bool(verdict)
+            except Exception:  # noqa: BLE001 - 授权失败绝不能变成先发布再改判
+                logger.warning("per-segment delivery authorization failed", exc_info=True)
+                allowed = False
+            if not allowed:
+                self.role = "gate_held"
+                self._probe = ""
+                return
+            # 仅本 delta / 本段允许交付：退出本 stream 实例的缓冲，不清除任何上层门状态。
+            self._delivery_authorized = True
+            self._gate = False
+            self._gate_text = ""
+            if feed:
+                await self._feed(feed)
             return
         if self.role is None:
             await self._feed(self._consume_prefix(text))
@@ -328,6 +393,11 @@ class _AssistantStream:
         警告并按已声明回答收尾（绝不隐藏真实工具调用、绝不把回答移回过程区）。
         """
         self.saw_delta = True
+        if self.role == "answer" or self._delivery_authorized:
+            # Phase 3C：首次工具调用信号 → 冻结本调用已可发布的正文范围；工具参数 /
+            # 后续文字不属于已经交付的正文，参数未完整解析前绝不执行。
+            self._formal_frozen = True
+            return
         if self._gate:
             # 阶段门：工具增量只说明「这条响应带工具」，正文仍整段缓冲。
             return
@@ -552,7 +622,7 @@ class _AssistantStream:
 
         没有任何正文时什么都不发（空气泡是无意义噪声）。
         """
-        if self._gate:
+        if self._gate or self.role == "gate_held":
             # 阶段门：整段缓冲、收尾也不发布 —— 角色与去向由 AgentLoop 在确认
             # 「这条响应有没有话题工具调用」之后决定（P1-02）。
             self._finish_gate(completion)
@@ -651,6 +721,8 @@ class _AssistantStream:
         工具轮的增量额外带 stage_id / call_ids：过程区据此把它归到**同一个阶段**
         （plan §1.1「工具归属只看 stage_id」的同一条口径）。正式回答的增量两者为空。
         role_evidence 只在角色有**可靠判据**时有值（见类文档），仅用于取证与断言。
+        Phase 3C（契约 §4）：权威 payload 始终是快照（mode=snapshot, append=""），附加
+        protocol_version=2 与分段身份字段（身份由 AgentLoop 的 _emit_assistant 统一补齐）。
         """
         interim = self.role == "interim"
         return {
@@ -664,7 +736,22 @@ class _AssistantStream:
             "stage_id": self._stage_id if interim else None,
             "call_ids": list(self._call_ids) if interim else [],
             "role_evidence": self.role_evidence,
+            "protocol_version": 2,
+            "mode": "snapshot",
+            "append": "",
+            "segment_id": None if interim else self.delta_id,
+            "segment_seq": 0 if interim else 1,
         }
+
+
+class _FailedTurn(Exception):
+    """内部：已交付正文段的失败轮携带 TurnResult 回到 run()（异常事实仍向调用方如实保留）。"""
+
+    _delivered_failed_turn = True
+
+    def __init__(self, result: "TurnResult") -> None:
+        super().__init__("turn failed after delivered segments")
+        self.result = result
 
 
 class LoopPhase(str, Enum):
@@ -714,6 +801,13 @@ class TurnResult:
     # 规划交付（board_delivery == "plan"，契约 §7）：本轮的正文被交付限制**丢弃**
     # （成功提问 / 成功 board_propose_intents）。上层据此不发布、不落库这段正文。
     delivery_body_suppressed: bool = False
+    # Phase 3C（契约 §3）：同一逻辑回答的已交付正文段（按创建顺序扁平化）与
+    # 逻辑回答列表（每项含 answer_id / topic_id / delivery_epoch / status / content /
+    # segments）。旧调用方不读时保持默认 []，既有字段语义不变。
+    segments: list[dict] = field(default_factory=list)
+    answers: list[dict] = field(default_factory=list)
+    # complete | stopped | interrupted | failed | paused（正文交付状态，不是执行状态）。
+    final_delivery_status: str = "complete"
 
 
 class AgentLoop:
@@ -761,6 +855,12 @@ class AgentLoop:
         # "chat" 普通对话；"plan" 互动规划轮（正文整段缓冲，成功提问 / 提案后丢弃）；
         # "execute" 已确认意图执行轮。缺省 chat = 既有行为完全不变。
         board_delivery: str = "chat",
+        # Phase 3C（契约 §1/§3/§6）：分段正文的轻量暂存 + 逻辑回答身份。
+        answer_store: Any = None,
+        topic_id: str | None = None,
+        answer_id: str | None = None,
+        user_message_id: str | None = None,
+        delivery_epoch: int = 1,
     ) -> None:
         self.adapter = adapter
         self.registry = registry
@@ -936,7 +1036,34 @@ class AgentLoop:
         # 收尾时要给一句简短真实原因（见 _plan / _run）。
         self._budget_exhausted_reason: str | None = None
         self._disposers: list[Callable[[], None]] = []
+        # Phase 3C：分段正文状态（每轮在 _run 开头重置为初始身份）。
+        self.answer_store = answer_store
+        self.user_message_id = user_message_id
+        self.topic_id = topic_id
+        self._initial_answer_id = answer_id or primary_answer_id(short_turn_id(turn_id))
+        self._initial_delivery_epoch = max(1, int(delivery_epoch or 1))
+        self.answer_id: str = self._initial_answer_id
+        self._delivery_epoch: int = self._initial_delivery_epoch
+        self._segments: list[AnswerSegment] = []
+        self._archived_answers: list[dict] = []
+        self._last_stage_sig: str = ""
+        self._last_stage_at: float = 0.0
+        self._pending_continuation: dict | None = None
+        self._continuation_started_topic: str | None = None
+        self._original_request_text: str = ""
+        self._segment_awaiting_tools: str | None = None
+        self._call_may_publish_segment = False
+        self._call_published_segment = False
+        # Phase 3C：已获逐段交付授权的 delta_id（DECISION_OPEN 下仍可正式发布这一段）。
+        self._released_segments: set[str] = set()
+        self._failure_answers: list[dict] | None = None
+        self._failure_final_content: str = ""
         self._bind_pipeline()
+
+    def _release_segment(self, delta_id: str) -> None:
+        """逐段交付授权：只给这一段（稳定 delta_id）放行，绝不把整轮设成 ANSWERABLE。"""
+        if delta_id:
+            self._released_segments.add(delta_id)
 
     # -- pipeline wiring ---------------------------------------------------
 
@@ -1364,6 +1491,12 @@ class AgentLoop:
         * 准备发布正式答案（无工具调用 / 已声明回答）→ 先检查发布前提，满足才
           ANSWERABLE 并一次性交付正文；不满足则本轮零正式正文、按真实原因收口。
         """
+        if self._call_published_segment:
+            # Phase 3C：这一段已在阶段门内按本段授权实时交付（声明合法 + 前提满足）。
+            # 收尾只认已经发布的正文，绝不把整段 completion 再一次性补发一遍。
+            self._call_gate_text = ""
+            self._topic_publication_blocked = ""
+            return
         raw = self._call_gate_text or (completion.message.content or "")
         self._call_gate_text = ""
         self._topic_publication_blocked = ""
@@ -1447,7 +1580,7 @@ class AgentLoop:
         self._call_role = None
         self._call_undeclared = False
         self._pending_gated_interim = None
-        self._last_answer_delta_id = None
+        # Phase 3C：先前已经交付并封存的正文段与其回答身份保留（只丢弃本次未交付正文）。
 
     async def _run_ask_user_batch(self, messages, completion, ask_calls) -> str:
         """执行一个提问批次：只执行 ask_user，成功即暂停本轮。
@@ -1595,11 +1728,30 @@ class AgentLoop:
             return False
         # 只有准备成功才消费待重建记录（失败保留，恢复入口只重做未完成步骤）。
         self._pending_topic_rebuilds.clear()
+        # 失败已返回：保留下来的既有正式段不受影响（不再从旧上下文生成任何新正文）。
         system_message = ChatMessage(role="system", content=new_system)
-        if messages and messages[0].role == "system":
-            messages[0] = system_message
+        marker = self._continuation_marker()
+        if marker is not None and str(marker.get("target_topic") or "") == topic_id:
+            # Phase 3C 契约 §7：已交付正文后的批准换题 = 新话题的关联续作，而不是搬迁。
+            # 只把「目标话题 system + 原请求原文」交给模型：原话题的已交付正文、工具
+            # 参数 / 结果、历史消息、旧附件材料都不跨话题复制；调用方把目标片段 /
+            # 父答案身份（marker）留在 ctx 供落库使用。
+            original = self._original_request_text or ""
+            self.media_parts = []
+            messages.clear()
+            messages.append(system_message)
+            resume_note = self._continuation_resume_note()
+            if resume_note:
+                messages.append(ChatMessage(role="system", content=resume_note))
+            messages.append(ChatMessage(role="user", content=original))
+            self._pending_continuation = None
         else:
-            messages.insert(0, system_message)
+            # 尚未交付正式正文（case A）：沿用既有已验证的切换机制 —— 只替换/插入
+            # 第一条 system，原用户消息、媒体材料与既有工具消息保持原样。
+            if messages and messages[0].role == "system":
+                messages[0] = system_message
+            else:
+                messages.insert(0, system_message)
         stages = self._topic_stages or TopicStages()
         stages.context_ready = True
         stages.failed_stage = ""
@@ -1608,6 +1760,17 @@ class AgentLoop:
         self.set_topic_phase(TopicPhase.ANSWERABLE, target_topic_id=topic_id)
         await self.flush_topic_phase_events()
         return True
+
+    def _continuation_marker(self) -> dict | None:
+        """已批准换题的续作事实（orchestrator 同步在 ctx / bridge 随 directive 回传）。"""
+        if self._pending_continuation is not None:
+            return dict(self._pending_continuation)
+        bridge = self.topic_application
+        ctx = getattr(bridge, "ctx", None) if bridge is not None else None
+        marker = getattr(ctx, "topic_application_continuation", None) if ctx is not None else None
+        if isinstance(marker, dict) and marker.get("target_topic"):
+            return dict(marker)
+        return None
 
     def _current_recovery_navigation_version(self) -> int | None:
         """失败时刻的真实导航版本（恢复基线）；读不到就如实 None（不猜数字）。"""
@@ -2228,6 +2391,9 @@ class AgentLoop:
         # 操作尚未终结（查重冲突待确认 / 同参数版本等待合法重试）：保持决策开放，
         # 不得在本批工具之后强制 ANSWERABLE。只在有 directive 时更新（不泄漏旧值）。
         self._topic_keep_decision_open = bool(directive.get("keep_decision_open"))
+        continuation = directive.get("topic_application_continuation")
+        if isinstance(continuation, dict) and continuation.get("target_topic"):
+            self._pending_continuation = dict(continuation)
 
 
     def _topic_answer_failure_recoverable(self) -> bool:
@@ -2402,7 +2568,21 @@ class AgentLoop:
                     turn_id=str(self.turn_id or ""), text=str(user_message)
                 )
                 instruction_token = current_instruction.set(instruction)
-            result = await self._run(user_message, initial_messages=initial_messages)
+            try:
+                result = await self._run(user_message, initial_messages=initial_messages)
+            except BaseException as exc:
+                # Phase 3C（契约 §2 / §3）：模型 / 工具异常中断本轮时，此前已经正式
+                # 交付给用户的正文段绝不丢失：如实标 failed，强制暂存，并把 answers
+                # 交回上层（落库 / TURN_END 校准）。CancelledError 继续原样传播。
+                if not isinstance(exc, asyncio.CancelledError) and self._has_delivered_segments():
+                    await self._finalize_failed_delivery()
+                    try:
+                        # 随原异常带回「已交付正文段」的失败结果（异常类 / 原异常原样
+                        # 上抛，旧失败分类与状态语义不变；orchestrator 读取并保存）。
+                        setattr(exc, "_qio_delivered_result", self._failed_result(str(exc) or type(exc).__name__))
+                    except Exception:  # noqa: BLE001 - 异常对象可能不可写属性；暂存仍可恢复
+                        logger.warning("cannot attach delivered failure facts", exc_info=True)
+                raise
         finally:
             if instruction is not None and instruction_token is not None:
                 try:
@@ -2485,9 +2665,31 @@ class AgentLoop:
         self._delivery_deferred_gated = False
         self._delivery_deferred_topic_calls = False
         self._last_answer_delta_id = None
+        # Phase 3C：每轮从干净的分段状态 / 初始逻辑回答身份开始（同一个 loop 复用时
+        # 上一轮已交付的段与续作代次绝不能带过来）。
+        self.answer_id = self._initial_answer_id
+        self._delivery_epoch = self._initial_delivery_epoch
+        self._segments = []
+        self._archived_answers = []
+        self._last_stage_sig = ""
+        self._last_stage_at = 0.0
+        self._pending_continuation = None
+        self._continuation_started_topic = None
+        self._original_request_text = str(user_message or "")
+        self._segment_awaiting_tools = None
+        self._call_may_publish_segment = False
+        self._call_published_segment = False
+        if initial_messages is not None:
+            for _m in reversed(list(initial_messages)):
+                if getattr(_m, "role", "") == "user":
+                    self._original_request_text = str(getattr(_m, "content", "") or "")
+                    break
         # 每轮一份：上一轮的拦截 / 待重建不能泄漏到下一轮。
         self._topic_blocked_calls = set()
         self._pending_topic_rebuilds = []
+        self._released_segments = set()
+        self._failure_answers = None
+        self._failure_final_content = ""
         # 每轮一份新台账：上一轮的失败不能算到这一轮头上。
         self.turn_facts = TurnFacts()
         # 结束事实是**每轮**的量（同一个 loop 实例可以被复用）。
@@ -2659,6 +2861,45 @@ class AgentLoop:
                 # 规划交付轮（契约 §7）：正文整段缓冲，等本批工具结果确定后再决定，
                 # 绝不先流式发出去、再改判丢弃。
                 self._gate_active = True
+            # Phase 3C：本调用是否允许在阶段门内按「当前这一段」授权发布（仅普通聊天
+            # 轮、仅本轮尚未固定归属的 DECISION_OPEN；规划交付 / 已固定 ANSWERABLE /
+            # 失败阶段一律不授权；绝不修改 _gate_active 或把整轮设成 ANSWERABLE）。
+            call_may_publish_segment = (
+                self._gate_active
+                and not self._delivery_plan
+                and self.topic_application is not None
+                and self.board_delivery == "chat"
+                and self.topic_phase is TopicPhase.DECISION_OPEN
+                and not self._pending_topic_rebuilds
+            )
+            self._call_may_publish_segment = call_may_publish_segment
+            self._call_published_segment = False
+
+            async def _authorize_segment_delivery() -> bool:
+                """本段此刻能否交付（程序事实，不看措辞 / 时间）。"""
+                if not self._call_may_publish_segment:
+                    return False
+                if self._paused_for_questions or self._delivery_suppressed or self._delivery_plan:
+                    return False
+                if not self.topic_id:
+                    return False
+                if self.is_cancelled():
+                    return False
+                allowed, _why = self._topic_answer_preconditions()
+                if not allowed:
+                    return False
+                # Phase 3C（逐段交付授权）：不改写整轮 topic_phase / ANSWERABLE ——
+                # 决策仍开放（DECISION_OPEN），后续模型调用里的普通工具、话题申请照常
+                # 走门与桥；只是「当前这一段」的正文获准作为正式正文交付。发布身份
+                # 由 ASSISTANT 载荷的 delivery_authorized=true + 稳定段身份表达，
+                # 前端只对这一段的累计快照/增量放行（不是整轮 ANSWERABLE）。
+                self._call_published_segment = True
+                self._release_segment(str(self._call_delta_id or ""))
+                return True
+
+            # 供 _await_stream 在阶段门内询问「本段此刻能否交付」（本调用内有效，下一次
+            # 调用的闭包被新闭包替换；授权只作用于当前这一段）。
+            self._authorize_segment_delivery: Any = _authorize_segment_delivery
 
             # ── 模型调用（带全套工具）：角色由**正文开头的声明**决定（第五轮契约 §1.1）
             # —— 带工具同样可以给出正式回答；不再「工作调用正文一律进过程区 + 结束
@@ -2784,29 +3025,20 @@ class AgentLoop:
                     await self._note_incomplete_answer(self._call_buffer_outcome)
 
             answer_text = self._deliverable_answer_text()
-            if not has_topic_calls and self._call_role == "answer":
-                # 模型用正文声明了「这是最终回答」：它就是正式回答（带工具也一样）。
-                if completion.tool_calls:
-                    # 声明之后的迟到工具调用：不执行 + 可见警告，按已声明回答收尾。
-                    await self._warn_late_tool_calls(completion.tool_calls)
-                if answer_text.strip():
-                    phase = LoopPhase.DONE
-                    final_content = answer_text
-                    break
-                # 声明了回答却一个字都没有 → 与「整轮没有回答内容」同路（兜底一次）
-                phase = LoopPhase.DONE
-                if self.allow_no_answer:
-                    final_content = ""
-                    break
-                final_content = await self._maybe_fallback(messages, completion)
-                break
+            # Phase 3C：模型声明正式回答不再结束执行循环。先把已经真实发布的这一段
+            # 收口成逻辑回答中的正文段（稳定身份 = 本调用的 delta_id），再按是否带
+            # 授权工具决定：有工具 → 走原权限 / 审批 / 管线继续；无工具 → 本轮完成。
+            await self._finalize_call_segment(completion)
+            call_has_formal = self._call_segment_delivered(completion)
+            declared_answer = (not has_topic_calls) and self._call_role == "answer"
+            if declared_answer and completion.tool_calls:
+                # 声明之后仍可调用实际提供的工具（工作仍在进行，声明不代表任务结束）。
+                call_has_formal = call_has_formal or bool(answer_text.strip())
 
             if not completion.tool_calls:
-                # 没有请求工具 → 这一段正文（如果有）就是本轮的回答：声明过 → 已经
-                # 实时进回答区；未声明 → 已经一次性交付（降级路径）。
-                if answer_text.strip():
+                # 没有请求工具 → 本段正文（已交付段）就是最终答复；本轮结束。
+                if call_has_formal or self._has_delivered_segments():
                     phase = LoopPhase.DONE
-                    final_content = answer_text
                     break
                 # 整轮**完全没有回答内容** → 唯一允许的额外调用：兜底要一次最终回答。
                 # 阶段三：互动轮允许不回复时跳过补救（已保存意图 / 已记录等待）。
@@ -2820,6 +3052,8 @@ class AgentLoop:
             # TOOL_EXEC + OBSERVING（执行走 registry 管线，事件由监听器转发；
             # 并发安全工具分组并行，其余串行，结果按原始顺序回填）
             phase = LoopPhase.TOOL_EXEC
+            # Phase 3C：把刚交付的段标记为 sealed，并在工具执行前强制轻量暂存一次。
+            await self._seal_for_tool_execution(messages, completion)
             messages.append(completion.message)
             # 取消检查点：不启动新的工具
             if self.is_cancelled():
@@ -2847,13 +3081,8 @@ class AgentLoop:
                     phase = LoopPhase.DONE
                     final_content = ""
                     break
-                if not dropped and self._call_role == "answer":
-                    # 被声明的正式回答：与既有「声明回答即收尾」同一语义（工具已执行完）。
-                    answer_text = self._deliverable_answer_text()
-                    if answer_text.strip():
-                        phase = LoopPhase.DONE
-                        final_content = answer_text
-                        break
+                # Phase 3C：规划交付轮即使正文被声明，也只在工具结果确定后按既有
+                # 语义交付；不因模型声明「最终回答」而跳过继续执行循环的边界。
             # F06：归属失败已经收口（可恢复失败 + 恢复记录 + ERROR）：本轮到此
             # 为止，不再重建上下文、不再发起模型调用，也绝不发布正式答案。
             if self._topic_fatal_failure:
@@ -2886,6 +3115,16 @@ class AgentLoop:
             scratch_notice = self._scratch_notice()
             if scratch_notice:
                 messages.append(ChatMessage(role="system", content=scratch_notice))
+            # Phase 3C：记录本段完成的工具调用（仅执行了、未被话题申请拦下的调用）。
+            self._note_segment_tool_calls(completion, results)
+            if self._has_delivered_segments():
+                # 同轮继续时提醒模型：已交付正文仍然有效、不要重复；并强制暂存一次。
+                note = self._continuation_note()
+                if note and not any(
+                    m.role == "system" and m.content == note for m in messages
+                ):
+                    messages.append(ChatMessage(role="system", content=note))
+                await self._stage_answers(force=True)
             # 批准并真实换题之后：用目标话题的上下文重建 system（保留本轮的
             # 用户消息与媒体，不复制原话题历史），再继续循环生成正式回答。
             if self._pending_topic_rebuilds:
@@ -2926,18 +3165,64 @@ class AgentLoop:
             stop_code = self._stop_code or "none"
             stop_reason = self._stop_reason
             stop_by = self._stop_by
-        # 统一提问暂停 / 规划交付限制（契约 §6 / §7）：本轮没有正式回答。
-        # 暂停轮与「只出卡片」的轮次都不补一句「本轮没有产生回答」——那会把暂停
-        # 或交付限制变成一条无意义的正文，也会让「刷新历史读不到正文」失真。
-        if self._paused_for_questions or self._delivery_suppressed:
+        # ---- Phase 3C（契约 §2/§3）：分段正文收口（已交付段永不撤回 / 不重排）----
+        delivered = self._has_delivered_segments()
+        paused = bool(self._paused_for_questions)
+        suppressed = bool(self._delivery_suppressed)
+        terminal_segment_status = STATUS_COMPLETE
+        if cancelled:
+            terminal_segment_status = STATUS_STOPPED
+        elif paused:
+            terminal_segment_status = STATUS_SEALED
+        elif self._stop_code not in (None, "none"):
+            terminal_segment_status = STATUS_STOPPED
+        final_delivery_status = "complete"
+        if cancelled:
+            final_delivery_status = "stopped"
+        elif paused:
+            final_delivery_status = "paused"
+        elif self._stop_code not in (None, "none"):
+            final_delivery_status = "stopped"
+        for seg in self._segments:
+            if suppressed or not seg.content.strip():
+                continue
+            if seg.status in (STATUS_STREAMING, STATUS_SEALED):
+                seg.status = terminal_segment_status
+        answers_snapshot = self.delivered_answers() if (delivered and not suppressed) else []
+        flattened_segments: list[dict] = []
+        for ans in answers_snapshot:
+            for item in ans.get("segments") or []:
+                if isinstance(item, dict) and str(item.get("content") or "").strip():
+                    flattened_segments.append(dict(item))
+        if answers_snapshot:
+            final_answer_id = str(flattened_segments[-1].get("segment_id") or "") or None
+            last_answer_text = str(answers_snapshot[-1].get("content") or "")
+        else:
+            final_answer_id = self._last_answer_delta_id
+            last_answer_text = ""
+        # 最终强制暂存 + 统一收口（暂停已交付正文保留：orchestrator 仍按 answers 落库）。
+        # 暂停轮 / 只出卡片轮没有已交付正文时绝不补「本轮没有产生回答」。
+        if delivered and not suppressed:
+            try:
+                await self._stage_answers(force=True)
+            except Exception:  # noqa: BLE001 - 暂存失败绝不改变本轮结果
+                logger.warning("final answer staging failed", exc_info=True)
+            if paused or cancelled or final_delivery_status != "complete":
+                pass
+        # 统一提问暂停 / 规划交付限制（契约 §6 / §7）：没有已交付正文时本轮没有正式回答。
+        # 已有交付段（如正文 A 之后发起提问 / 用户停止）保留并如实落库，不补任何文字。
+        if (paused or suppressed) and not answers_snapshot:
             final_content = ""
-        formal_answer = (
+        formal_answer = bool(answers_snapshot) or (
             publishes_formal_answer(self.topic_phase)
             and not self._paused_for_questions
             and not self._delivery_suppressed
         )
+        if answers_snapshot:
+            final_content = last_answer_text
         if (
             not cancelled
+            and not answers_snapshot
             and formal_answer
             and not (final_content or "").strip()
             and not self.allow_no_answer
@@ -2951,7 +3236,7 @@ class AgentLoop:
                 self._stop_note, holdback=False
             ) or "本轮没有产生回答，也没有给出原因。"
         final_annotation: str | None = None
-        if not cancelled and not self._paused_for_questions and not self._delivery_suppressed:
+        if not cancelled and not paused and not suppressed:
             # 后端事实校正（审计 F11）：系统核对注释走独立字段，绝不拼进 final_content。
             # final_content 保持纯正文；前端按 annotation 渲染「系统核对」那一行，
             # 不会因为「全文不等」再补一条包含完整正文的重复回答。
@@ -2990,11 +3275,14 @@ class AgentLoop:
             stop_reason=stop_reason,
             stopped_by=stop_by,
             final_annotation=final_annotation,
-            final_answer_id=self._last_answer_delta_id,
+            final_answer_id=final_answer_id,
             formal_answer=formal_answer,
             paused_for_questions=self._paused_for_questions,
             question_group_id=self._question_group_id,
             delivery_body_suppressed=self._delivery_suppressed,
+            segments=flattened_segments,
+            answers=answers_snapshot,
+            final_delivery_status=final_delivery_status,
         )
 
     # -- steps ------------------------------------------------------------
@@ -3036,12 +3324,364 @@ class AgentLoop:
         except Exception:  # noqa: BLE001 - 阶段标识失败不能影响工具执行
             return None
 
+    # -- Phase 3C：分段正文身份 / 交付 / 暂存 -------------------------------
+
+    def _is_interim_delta(self, payload: dict) -> bool:
+        return payload.get("interim") is True
+
+    def _segment_by_id(self, delta_id: str) -> AnswerSegment | None:
+        if not delta_id:
+            return None
+        for seg in self._segments:
+            if seg.delta_id == delta_id or seg.segment_id == delta_id:
+                return seg
+        for ans in self._archived_answers:
+            for item in ans.get("segments") or []:
+                if str(item.get("segment_id") or item.get("delta_id") or "") == delta_id:
+                    return AnswerSegment.from_dict(item)
+        return None
+
+    def _register_segment(
+        self,
+        delta_id: str,
+        content: str,
+        *,
+        streaming: bool = False,
+    ) -> AnswerSegment | None:
+        """登记一个正式正文段（身份 = 本调用的稳定 delta_id；绝不按文本猜）。"""
+        if not delta_id:
+            return None
+        existing = None
+        for seg in self._segments:
+            if seg.delta_id == delta_id:
+                existing = seg
+                break
+        if existing is not None:
+            return existing
+        seg = AnswerSegment(
+            segment_id=delta_id,
+            answer_id=self.answer_id,
+            sequence=len(self._segments) + 1,
+            topic_id=self.topic_id,
+            delta_id=delta_id,
+            content=content,
+            status=STATUS_STREAMING if streaming else STATUS_SEALED,
+            delivery_epoch=self._delivery_epoch,
+            created_at=datetime.now(timezone.utc).isoformat(),
+        )
+        self._segments.append(seg)
+        return seg
+
+    @staticmethod
+    def _confirmed_text(text: str) -> str:
+        return str(text or "")
+
+    def _has_delivered_segments(self) -> bool:
+        return any(seg.content.strip() for seg in self._segments)
+
+    def delivered_formal_count(self) -> int:
+        return sum(1 for seg in self._segments if seg.content.strip())
+
+    def has_live_delivery(self) -> bool:
+        """当前逻辑回答是否已有正式交付的正文段（供话题桥 / orchestrator 只读判断）。"""
+        return self._has_delivered_segments()
+
+    def _active_answer_dict(self, status: str | None = None) -> dict:
+        return logical_answer(
+            answer_id=self.answer_id,
+            topic_id=self.topic_id,
+            delivery_epoch=self._delivery_epoch,
+            segments=list(self._segments),
+            status=status or self._active_answer_status(),
+        )
+
+    def _active_answer_status(self) -> str:
+        if not self._segments:
+            return STATUS_STREAMING
+        if any(seg.status == STATUS_STREAMING for seg in self._segments):
+            return STATUS_STREAMING
+        if self._paused_for_questions:
+            return STATUS_SEALED
+        return self._segments[-1].status
+
+    def delivered_answers(self) -> list[dict]:
+        """本逻辑回答的归档答案 + 当前活跃答案（按创建顺序；不含未交付的草稿）。"""
+        out: list[dict] = []
+        for ans in self._archived_answers:
+            out.append({**ans, "segments": [dict(s) for s in ans.get("segments") or []],
+                        "content": str(ans.get("content") or "")})
+        if self._segments:
+            out.append(self._active_answer_dict())
+        return out
+
+    def _archive_active(self, status: str) -> None:
+        if not self._segments:
+            return
+        self._archived_answers.append(
+            self._active_answer_dict(status=status)
+        )
+        self._segments = []
+
+    def _call_segment_delivered(self, completion: Completion | None) -> bool:
+        delta = str(self._call_delta_id or "")
+        for seg in self._segments:
+            if seg.delta_id == delta and seg.content.strip():
+                return True
+        return False
+
+    async def _finalize_call_segment(self, completion: Completion | None) -> None:
+        """把本次模型调用的正式正文收口为本逻辑回答中的一个正文段。
+
+        只在真实已经交付（声明 / 已授权 / 未声明降级一次性交付）时登记；声明被
+        阶段门挡住（gate_held）或话题工具调用丢弃的正文绝不成为正式段。
+        """
+        delta = str(self._call_delta_id or "")
+        if not delta:
+            return
+        if self._call_role != "answer" and not self._call_segment_delivered(completion):
+            return
+        text = self._call_answer_text or ""
+        redacted = _redact_published(text, holdback=False) if text else ""
+        seg = None
+        for item in self._segments:
+            if item.delta_id == delta:
+                seg = item
+                break
+        if seg is None:
+            if not redacted.strip():
+                return
+            seg = self._register_segment(delta, redacted, streaming=False)
+        else:
+            if redacted.strip():
+                seg.content = redacted
+            if seg.status == STATUS_STREAMING:
+                seg.status = STATUS_SEALED
+        if seg is not None and seg.content.strip() and completion is not None:
+            if seg.status == STATUS_STREAMING:
+                seg.status = STATUS_SEALED
+            await self._stage_answers(force=False)
+
+    async def _seal_for_tool_execution(self, messages: list[ChatMessage], completion: Completion) -> None:
+        """即将执行工具：封存当前已交付正文（身份 / 正文不再变）+ 强制轻量暂存。"""
+        delta = str(self._call_delta_id or "")
+        seg = next((s for s in self._segments if s.delta_id == delta), None)
+        if seg is None or not seg.content.strip():
+            return
+        seg.status = STATUS_SEALED
+        await self._stage_answers(force=True)
+
+    def _note_segment_tool_calls(self, completion: Completion, results: dict) -> None:
+        """工具真实执行结果回来之后：把已执行（未被话题申请拦下）的 call_id 记到段上。"""
+        delta = str(self._call_delta_id or "")
+        seg = next((s for s in self._segments if s.delta_id == delta), None)
+        archived = None
+        if seg is None:
+            for ans in self._archived_answers:
+                for item in ans.get("segments") or []:
+                    if str(item.get("delta_id") or item.get("segment_id") or "") == delta:
+                        archived = item
+                        break
+                if archived is not None:
+                    break
+        if seg is None and archived is None:
+            return
+        executed = []
+        for call in completion.tool_calls or []:
+            cid = str(getattr(call, "id", "") or "")
+            if not cid:
+                continue
+            if results.get(call.id) is None:
+                continue
+            if cid in self._topic_blocked_calls:
+                continue
+            executed.append(cid)
+        if seg is not None:
+            seg.tool_call_ids = list(dict.fromkeys(executed))
+        elif archived is not None:
+            archived["tool_call_ids"] = list(dict.fromkeys(executed))
+            archived["status"] = STATUS_COMPLETE if archived.get("status") == STATUS_SEALED else archived.get("status")
+
+    def _continuation_note(self) -> str | None:
+        try:
+            from agent import prompts as _prompts
+
+            getter = getattr(_prompts, "segmented_continuation_note", None)
+            if callable(getter):
+                return str(getter() or "").strip() or None
+        except Exception:  # noqa: BLE001 - 固定提示取不到不影响回答
+            logger.warning("segmented continuation note unavailable", exc_info=True)
+        return None
+
+    def _continuation_resume_note(self) -> str | None:
+        try:
+            from agent import prompts as _prompts
+
+            getter = getattr(_prompts, "segmented_continuation_resume_note", None)
+            if callable(getter):
+                return str(getter() or "").strip() or None
+        except Exception:  # noqa: BLE001
+            logger.warning("segmented continuation resume note unavailable", exc_info=True)
+        return None
+
+    async def _stage_answers(self, *, force: bool = False) -> bool:
+        """轻量暂存已交付段落：内容变化才写，非强制调用至少间隔 1.2s；失败绝不上抛。"""
+        store = self.answer_store
+        if store is None:
+            return True
+        answers = self.delivered_answers()
+        if not answers:
+            return True
+        import json as _json
+
+        status = self._active_answer_status()
+        if not self._segments and self._archived_answers:
+            status = str(self._archived_answers[-1].get("status") or STATUS_COMPLETE)
+        sig = _json.dumps([answers, status], ensure_ascii=False, sort_keys=True)
+        now = time.monotonic()
+        if not force:
+            if sig == self._last_stage_sig:
+                return True
+            if self._last_stage_at and (now - self._last_stage_at) < 1.2:
+                return True
+        try:
+            call = store.stage
+            try:
+                result = call(
+                    turn_id=str(self.turn_id or ""),
+                    user_message_id=self.user_message_id,
+                    answers=answers,
+                    status=status,
+                    force=force,
+                )
+            except TypeError:
+                result = call(
+                    turn_id=str(self.turn_id or ""),
+                    user_message_id=self.user_message_id,
+                    answers=answers,
+                    status=status,
+                )
+            if hasattr(result, "__await__"):
+                result = await result
+            ok = bool(result)
+        except Exception:  # noqa: BLE001 - 暂存失败不能让轮次崩 / 不能重放工具
+            logger.warning("answer segment staging failed", exc_info=True)
+            return False
+        self._last_stage_sig = sig
+        self._last_stage_at = time.monotonic()
+        return ok
+
+    def begin_topic_continuation(
+        self, topic_id: str, *, answer_id: str | None = None, epoch: int | None = None
+    ) -> str:
+        """经用户确认的换题续作：归档旧逻辑回答（保留旧话题身份），开始新代次。
+
+        - 旧回答的 answer_id / topic_id / delivery_epoch 永久保留（不再追加）；
+        - 新回答身份稳定：ans_<short>_e<epoch>，默认 epoch = 旧 epoch + 1；
+        - 幂等：同一目标话题重复调用不再递增代次。
+        """
+        target = str(topic_id or "").strip()
+        existing = self._pending_continuation
+        if existing is not None and str(existing.get("target_topic") or "") == target:
+            return self.answer_id
+        self._archive_active(STATUS_COMPLETE)
+        new_epoch = int(epoch or (self._delivery_epoch + 1))
+        new_answer = str(answer_id or continuation_answer_id(short_turn_id(self.turn_id), new_epoch))
+        self._delivery_epoch = new_epoch
+        self.answer_id = new_answer
+        self.topic_id = target or self.topic_id
+        self._segments = []
+        self._pending_continuation = {"target_topic": target, "answer_id": new_answer, "delivery_epoch": new_epoch}
+        self._continuation_started_topic = target
+        return self.answer_id
+
+    async def _finalize_aborted(self, status: str) -> None:
+        """中断 / 失败：已交付段保留并如实标未完成；强制暂存后绝不再撤回正文。"""
+        for seg in self._segments:
+            if seg.status in (STATUS_STREAMING, STATUS_SEALED):
+                seg.status = status
+        await self._stage_answers(force=True)
+        if self._paused_for_questions or self._delivery_suppressed:
+            pass
+
+    async def _finalize_failed_delivery(self) -> None:
+        """异常中断：已交付段标 failed，halt 状态记录，强制暂存（不撤回、不重写）。"""
+        for seg in self._segments:
+            if seg.status in (STATUS_STREAMING, STATUS_SEALED):
+                seg.status = STATUS_FAILED
+        if not self._stop_code:
+            self._stop_code = "interrupted"
+            self._stop_reason = "本轮执行中断，已交付的正文保留为未完成状态。"
+            self._stop_by = "system"
+        try:
+            await self._stage_answers(force=True)
+        except Exception:  # noqa: BLE001 - 暂存失败不改变失败事实
+            logger.warning("failed-delivery staging failed", exc_info=True)
+        answers = self.delivered_answers() if not self._delivery_suppressed else []
+        self._failure_answers = answers
+        self._failure_final_content = str(answers[-1].get("content") or "") if answers else ""
+
+    def _failed_result(self, reason: str) -> TurnResult:
+        answers = list(self._failure_answers or [])
+        segs = [dict(s) for a in answers for s in (a.get("segments") or [])]
+        return TurnResult(
+            final_content=self._failure_final_content or None,
+            phase=LoopPhase.STOPPED,
+            iterations_used=self.budget.used_iterations,
+            tokens_used=self.budget.used_tokens,
+            tool_calls_made=0,
+            warnings=list(self._warnings),
+            verification=self.turn_facts.declaration,
+            stop_reason_code=self._stop_code or "interrupted",
+            stop_reason=self._stop_reason or reason,
+            stopped_by=self._stop_by or "system",
+            final_answer_id=(str(segs[-1].get("segment_id") or "") or None) if segs else None,
+            formal_answer=bool(answers),
+            paused_for_questions=self._paused_for_questions,
+            question_group_id=self._question_group_id,
+            delivery_body_suppressed=self._delivery_suppressed,
+            segments=segs,
+            answers=answers,
+            final_delivery_status="failed",
+        )
+
     async def _emit_assistant(self, payload: dict) -> None:
         # 回答身份（契约 K2）：只有「非 interim 且确实有正文」的发布才算正式回答段。
+        # Phase 3C（契约 §4）：每个 ASSISTANT 载荷都补齐身份字段；interim（过程区）
+        # 不属于正式正文段：answer_id/topic 仍带上下文，但 segment_id 为空、段序号 0。
+        payload = dict(payload)
+        interim = payload.get("interim") is True
+        delta_id = str(payload.get("delta_id") or "")
+        stored = self._segment_by_id(delta_id) if not interim else None
+        identity = answer_identity_fields(
+            turn_id=self.turn_id,
+            delta_id=delta_id,
+            answer_id=(stored.answer_id if stored is not None else (None if interim else self.answer_id)),
+            topic_id=(stored.topic_id if stored is not None else (None if interim else self.topic_id)),
+            delivery_epoch=(stored.delivery_epoch if stored is not None else self._delivery_epoch),
+            segment_id=None if interim else (stored.segment_id if stored is not None else (delta_id or None)),
+            sequence=(stored.sequence if stored is not None else (0 if interim else len(self._segments) + 1)),
+        )
+        identity["mode"] = "snapshot"
+        identity["append"] = ""
+        for _k, _v in identity.items():
+            payload.setdefault(_k, _v)
+        released = bool(
+            not interim and delta_id and delta_id in getattr(self, "_released_segments", set())
+        )
+        if released:
+            # 本段已获逐段交付授权（DECISION_OPEN 下仍允许这一段正式正文）：
+            # 前端按这个服务端事实放行该段，不是整轮 ANSWERABLE。
+            payload["delivery_authorized"] = True
+        else:
+            payload.pop("delivery_authorized", None)
         if payload.get("interim") is False and str(payload.get("content") or "").strip():
-            delta_id = payload.get("delta_id")
-            if isinstance(delta_id, str) and delta_id:
-                self._last_answer_delta_id = delta_id
+            if isinstance(payload.get("delta_id"), str) and payload.get("delta_id"):
+                self._last_answer_delta_id = payload["delta_id"]
+            if stored is not None and stored.status == STATUS_STREAMING:
+                stored.content = str(payload.get("content") or "")
+            elif stored is None and not self._is_interim_delta(payload):
+                # 第一次对正式段发布（可能只是收尾快照 / 一次性交付）：登记成一个正式段。
+                stored = self._register_segment(str(payload.get("delta_id") or ""), str(payload.get("content") or ""), streaming=bool(payload.get("streaming")))
         await self._emit(EventType.ASSISTANT, payload)
 
     def _absorb_stream_role(self, stream: _AssistantStream) -> None:
@@ -3204,6 +3844,10 @@ class AgentLoop:
         """
         if self._fallback_used or self.is_cancelled():
             return None
+        if self._has_delivered_segments():
+            # Phase 3C：本轮已经有正式交付正文段 —— 不再是「整轮没有回答内容」，
+            # 不得为补空而额外调用模型（兜底仍然只服务零交付的空回答）。
+            return None
         if self._call_buffer_outcome is not None and not self._call_buffer_outcome.complete:
             # 已经生成过内容（只是没能完整保存/读取）：**不得**再让模型重写一遍
             # 来「找回原文」（契约 §1.4：不重新调用模型伪造找回原文）。
@@ -3358,6 +4002,7 @@ class AgentLoop:
         self._call_undeclared = False
         self._call_buffer_outcome = None
         self._call_gate_text = ""
+        self._call_published_segment = False
         # 系统提示只发给这一次调用（不写回对话记录）：内容角色协议 / 兜底要求。
         request_messages = messages
         if hint:
@@ -3586,6 +4231,12 @@ class AgentLoop:
             answer_expected=self._answer_expected,
             # 规划交付轮同样整段缓冲正文（不流式发）：等本批工具结果确定再说。
             gate=self._gate_active or self._delivery_plan,
+            allow_declared_formal=bool(getattr(self, "_call_may_publish_segment", False)),
+            authorize_delivery=(
+                getattr(self, "_authorize_segment_delivery", None)
+                if getattr(self, "_call_may_publish_segment", False)
+                else None
+            ),
             spill_dir=self._spill_dir,
             memory_limit=self._undeclared_memory_limit,
             spill_limit=self._undeclared_spill_limit,

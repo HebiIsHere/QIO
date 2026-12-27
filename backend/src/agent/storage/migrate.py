@@ -186,6 +186,10 @@ REQUIRED_OBJECTS: dict[str, tuple[str, ...]] = {
         # （「有一组问题在等回答」这件事没了），只有「回答」或「不回答」能解除门禁；
         # 补偿迁移 90 里有对应 CREATE TABLE / INDEX。
         "question_groups",
+        # Phase 3C（迁移 95/96）：分段回答的轻量暂存 / 收口元数据（每个 answer_key 一行）。
+        # 缺表时不假装有暂存：AnswerSegmentStore.stage 记日志并返回 False（正式回答仍由
+        # save_normal_answer 在 messages 里保存）；补偿迁移 96 里有对应 CREATE TABLE / INDEX。
+        "answer_segments",
     ),
     "columns": (
         "turn_journal.owner_instance_id",
@@ -395,6 +399,10 @@ REQUIRED_OBJECTS: dict[str, tuple[str, ...]] = {
         # 全部话题消息；补偿迁移 94 里有对应 CREATE INDEX。列进清单后，「版本已登记
         # 但索引被删」的存量库会在启动时被补偿迁移补回（不改数据）。
         "idx_messages_fragment_created_id",
+        # Phase 3C（迁移 95/96）：answer_segments 的按轮次 / 按逻辑回答身份的检索索引。
+        # 补偿迁移 96 里有对应 CREATE INDEX。
+        "idx_answer_segments_turn",
+        "idx_answer_segments_answer",
     ),
 }
 

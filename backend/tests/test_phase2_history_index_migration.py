@@ -79,11 +79,13 @@ def _index_columns(conn: sqlite3.Connection, name: str) -> list[tuple[str, int]]
 def _rollback_to_v92(conn: sqlite3.Connection) -> None:
     """把「全量迁移后的库」退回到 v92 形状（= 第二阶段 B 改动之前的存量库）。
 
-    迁移 93/94 只创建一个索引（94 是纯 DDL 补偿入口），所以「删掉新索引 + 删掉
-    93/94 的版本行」与 92 版代码建出来的库形状一致；随后用真实 apply_migrations
-    走正式升级路径（含 repair_branch_schema 与按对象复核）。
+    迁移 93/94 只创建一个索引（94 是纯 DDL 补偿入口）；Phase 3C 之后又追加了 95/96
+    （answer_segments 分段暂存表 + 两个索引，96 是补偿入口）。退回 v92 形状时同时
+    删掉 93 的索引与 95 新建的表（DROP TABLE 一并删掉它的索引），再删版本行；随后
+    用真实 apply_migrations 走正式升级路径（含 repair_branch_schema 与按对象复核）。
     """
     conn.execute(f"DROP INDEX IF EXISTS {INDEX_NAME}")
+    conn.execute("DROP TABLE IF EXISTS answer_segments")
     conn.execute("DELETE FROM schema_version WHERE version > ?", (V92,))
     assert _current_version(conn) == V92
     assert INDEX_NAME not in _index_names(conn)
@@ -305,7 +307,13 @@ def test_upgrade_from_v92_preserves_data_and_adds_index(tmp_path: Path):
         plan_before = _plan(conn, PAGE_SQL, ("t1", "9999-01-01T00:00:00+00:00", "zzz", 201))
         assert not any(INDEX_NAME in line for line in plan_before), plan_before
         assert any("USING INDEX idx_messages_fragment" in line for line in plan_before), plan_before
-        assert missing_objects(conn)["indexes"] == [INDEX_NAME]
+        # Phase 3C：v92 样本里没有 answer_segments 表（95/96 建的对象），如实列为缺失；
+        # 缺失清单按 REQUIRED_OBJECTS 登记顺序（idx_messages_fragment_created_id 在前）。
+        assert missing_objects(conn) == {
+            "tables": ["answer_segments"],
+            "columns": [],
+            "indexes": [INDEX_NAME, "idx_answer_segments_turn", "idx_answer_segments_answer"],
+        }
 
         started = time.perf_counter()
         assert apply_migrations(conn) == SCHEMA_VERSION
@@ -315,8 +323,13 @@ def test_upgrade_from_v92_preserves_data_and_adds_index(tmp_path: Path):
         assert INDEX_NAME in _index_names(conn)
         assert missing_objects(conn) == {"tables": [], "columns": [], "indexes": []}
 
-        # 数据面：所有业务表行数与内容摘要逐一相同；外键无悬挂
-        assert _table_snapshot(conn) == before_snapshot
+        # 数据面：所有既有业务表行数与内容摘要逐一相同；外键无悬挂。
+        # Phase 3C（95/96）新增的 answer_segments 是空的暂存表（v92 样本里还不存在）。
+        after_snapshot = _table_snapshot(conn)
+        assert {
+            name: value for name, value in after_snapshot.items() if name != "answer_segments"
+        } == before_snapshot
+        assert after_snapshot["answer_segments"]["rows"] == 0
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         assert [
             [row["id"]] for row in conn.execute(
@@ -325,12 +338,23 @@ def test_upgrade_from_v92_preserves_data_and_adds_index(tmp_path: Path):
             )
         ] == [[row["id"]] for row in before_page]
 
-        # 既有表 / 索引的 DDL 一字不改，新增的恰好只有目标索引
-        assert _schema_sql(conn).keys() - before_sql.keys() == {INDEX_NAME}
+        # 既有表 / 索引的 DDL 一字不改；新增的是 93 的目标索引 + Phase 3C（95/96）的
+        # answer_segments 表与两个检索索引（纯追加，不重建任何既有对象）。
+        p3c_objects = {
+            "answer_segments",
+            "idx_answer_segments_answer",
+            "idx_answer_segments_turn",
+        }
+        assert _schema_sql(conn).keys() - before_sql.keys() == {INDEX_NAME} | p3c_objects
         for name, sql in before_sql.items():
             assert _schema_sql(conn)[name] == sql, f"{name} 的建对象语句被改动了"
         assert before_indexes <= _index_names(conn)
+        # messages 表只多了目标索引；Phase 3C 的两个索引属于新表 answer_segments。
         assert _index_names(conn) - before_indexes == {INDEX_NAME}
+        assert {
+            "idx_answer_segments_turn",
+            "idx_answer_segments_answer",
+        } <= _index_names(conn, "answer_segments")
 
         # 升级后：候选集查询走覆盖索引，不再需要临时 B 树排整段话题消息
         plan_after = _plan(conn, PAGE_SQL, ("t1", "9999-01-01T00:00:00+00:00", "zzz", 201))

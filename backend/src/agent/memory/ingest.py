@@ -42,6 +42,7 @@ class MemoryWriter:
         topic_id: str,
         fragment_id: str | None,
         turn_id: str | None,
+        cross_topic_fragment: bool = False,
     ) -> Fragment:
         """确定这条消息该写进哪个 Fragment。
 
@@ -51,6 +52,13 @@ class MemoryWriter:
         binding = None
         if turn_id and self.bindings is not None:
             binding = self.bindings.binding_for(turn_id)
+        # Phase 3C: an archived answer of the SAME turn, delivered before an approved
+        # topic switch established a linked continuation.  Its topic/fragment were
+        # recorded for that logical answer; the live turn binding now points at the
+        # target topic, so the binding topic check is explicitly bypassed here while
+        # the explicit fragment must still belong to topic_id (no cloning / moving).
+        if binding is not None and cross_topic_fragment and binding.topic_id != topic_id:
+            binding = None
         if binding is not None:
             if binding.topic_id != topic_id:
                 raise BindingMismatch(
@@ -88,6 +96,7 @@ class MemoryWriter:
         fragment_id: str | None = None,
         turn_id: str | None = None,
         answer_key: str | None = None,
+        cross_topic_fragment: bool = False,
     ) -> tuple[str, Fragment | None]:
         """Append one message; returns (message_id, closed_fragment).
 
@@ -101,7 +110,10 @@ class MemoryWriter:
         （保持 NULL，不参与唯一约束）。
         """
         fragment = self._resolve_fragment(
-            topic_id=topic_id, fragment_id=fragment_id, turn_id=turn_id
+            topic_id=topic_id,
+            fragment_id=fragment_id,
+            turn_id=turn_id,
+            cross_topic_fragment=cross_topic_fragment,
         )
         message_id = new_id("msg")
         now = self._now()

@@ -75,6 +75,12 @@ class EventType(str, Enum):
     # 载荷 {content, interim, streaming, delta_id, seq}；
     # 顺序与去重按 (delta_id, seq) 单调，bus 的合并键是
     # (type, turn_id, delta_id) —— 不同 delta 不会互相覆盖。
+    # Phase 3C（契约 §4）：生产者始终发布权威累计快照（protocol_version=2 时附加
+    # segment_id / answer_id / topic_id / delivery_epoch / mode="snapshot" 等身份字段）。
+    # 只有带 `assistant_stream=v2` 的订阅连接才由 bus 在该连接实际发出过的正文之上
+    # 编码出 `mode="append", append=<新后缀>, base_seq=<上次 seq>, seq=<本次 seq>`，
+    # 并省略 content 以省字节；收尾 / 校准 / interim / 非严格前缀一律仍是 full snapshot。
+    # 没有这条连接的 opt-in 时载荷与旧协议完全相同（id / ts 不变）。
     ASSISTANT = "ASSISTANT"
     ANCHOR = "ANCHOR"
     # 推测切换：只表示「可能属于另一个话题，等你确认」，Anchor 没变（见 spec 第 29~30 条）

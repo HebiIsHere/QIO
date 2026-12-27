@@ -1008,6 +1008,7 @@ function removeOne(id: string) {
           :reveal="!!message.streaming && !message.assistantGrew"
           :cps="ui.typewriterCps"
           :pace-ms="message.paceMs ?? null"
+          :streaming="!!message.streaming && message.interim !== true"
         />
         <p v-if="verifiedText" class="verified-note mono" role="note" data-qio-fit>
           {{ verifiedText }}

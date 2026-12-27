@@ -143,6 +143,8 @@ async def test_undeclared_text_is_held_until_the_call_ends():
         Completion(message=ChatMessage(role="assistant", content="这是一段还没有声明的文字"))
     )
     assert len(events) == 1
+    # Phase 3C（协议 v2）：生产者载荷附加协议版本 / 快照模式 / 身份字段（增量由连接层编码）；
+    # 消息正文与角色语义不变，旧客户端忽略新增字段仍按累计快照消费。
     assert events[0] == {
         "content": "这是一段还没有声明的文字",
         "interim": False,
@@ -152,6 +154,11 @@ async def test_undeclared_text_is_held_until_the_call_ends():
         "stage_id": None,
         "call_ids": [],
         "role_evidence": "undeclared_answer",
+        "protocol_version": 2,
+        "mode": "snapshot",
+        "append": "",
+        "segment_id": "dl_x_1",
+        "segment_seq": 1,
     }
     assert stream.answer_text == "这是一段还没有声明的文字"
     assert stream.undeclared_answer_used is True
@@ -998,7 +1005,11 @@ async def test_cancel_mid_stream_keeps_confirmed_answer_text():
     assert published[-1]["content"] == "已经确认的一段"
     assert published[-1]["interim"] is False
     assert published[-1]["role_evidence"] == "declared_answer"
-    assert result.final_content is None  # 取消不落成「正常回答」
+    # Phase 3C（契约 §2）：用户停止后已交付正文保留并如实记录未完成状态；
+    # 不再是旧协议的「取消即 final_content=None」——执行未完成（stopped），正文不撤回。
+    assert result.cancelled is True and result.final_delivery_status == "stopped"
+    assert result.final_content == "已经确认的一段"
+    assert result.answers and result.answers[-1]["segments"][-1]["status"] == "stopped"
 
 
 async def test_cancel_with_undeclared_text_releases_it_to_the_process_area():
@@ -1314,12 +1325,20 @@ async def test_text_compat_declared_answer_ignores_late_tool_blocks():
                         tool_calls=[ToolCall(id="c1", name="echo", arguments={"text": "hi"})],
                     )
                 )
-            # 声明回答：模型违反「声明之后不要再请求工具」，仍回了一个工具调用
+            # 声明回答 + 仍请求一个实际提供的工具（Phase 3C：合法、照常执行）
+            if len(self.calls) == 2:
+                return Completion(
+                    message=ChatMessage(
+                        role="assistant",
+                        content=ANSWER_MARKER + "\n这是正式回答",
+                        tool_calls=[ToolCall(id="c9", name="echo", arguments={"text": "again"})],
+                    )
+                )
+            # 工具真实结果回填后的继续回答：同一逻辑回答的下一段（不重复前文）
             return Completion(
                 message=ChatMessage(
                     role="assistant",
-                    content=ANSWER_MARKER + "\n这是正式回答",
-                    tool_calls=[ToolCall(id="c9", name="echo", arguments={"text": "again"})],
+                    content=ANSWER_MARKER + "\n补充说明：刚执行的工具结果已经收到。",
                 )
             )
 
@@ -1331,21 +1350,26 @@ async def test_text_compat_declared_answer_ignores_late_tool_blocks():
     loop = AgentLoop(adapter, registry, bus, turn_id="turn_1")
     result = await loop.run("hi")
 
-    # 两次调用都带全套工具（角色只看声明）；迟到的工具调用**不执行**
-    assert adapter.calls == [["echo"], ["echo"]]
-    assert tool.runs == 1
-    assert result.final_content == "这是正式回答"
-    assert len(_events(bus, "TOOL_START")) == 1  # 只执行了工作轮那一次
-    assert any("工具" in w for w in result.warnings)
+    # Phase 3C（契约 §6.2）：声明正式回答不再结束执行循环 —— 声明之后模型仍请求的工具
+    # 照常走原注册 / 权限 / 执行管线（没有迟到工具警告）；text 兼容档正文仍是 JSON
+    # 协议块，不把它当作正文展示。每一次真实请求都带同一套工具定义。
+    assert adapter.calls == [["echo"], ["echo"], ["echo"]]
+    assert tool.runs == 2, "声明之后请求的合法工具被真实执行（不是旧协议的跳过）"
+    assert result.final_content == "这是正式回答\n\n补充说明：刚执行的工具结果已经收到。"
+    assert len(_events(bus, "TOOL_START")) == 2  # 工作轮一次 + 声明后工具一次
     warnings = _events(bus, "WARNING")
-    assert any(w["code"] == "answer_declared_with_tool_calls" for w in warnings)
+    assert not any(w.get("code") == "answer_declared_with_tool_calls" for w in warnings)
+    # 工具结果回填后模型继续给出正式正文（第三/四次调用仍是声明回答）→ 同一逻辑回答
+    assert len(result.answers) == 1 and result.answers[0]["segments"]
     # 声明不展示；text 档的 JSON 协议块也不当作正文
     assistant = _events(bus, "ASSISTANT")
     assert all(ANSWER_MARKER not in (e["content"] or "") for e in assistant)
     assert all("tool_calls" not in (e["content"] or "") for e in assistant)
     answers = [e for e in assistant if not e["interim"]]
-    assert answers and answers[-1]["content"] == "这是正式回答"
-    assert answers[-1]["role_evidence"] == "declared_answer"
+    # 两个正文段各自是独立 delta_id（不重复、不覆盖）：最后一段是工具结果之后的补充正文。
+    assert [a["content"] for a in answers] == ["这是正式回答", "补充说明：刚执行的工具结果已经收到。"]
+    assert len({a["delta_id"] for a in answers}) == 2
+    assert all(a["role_evidence"] == "declared_answer" for a in answers)
 
 
 # ---- 去重与合并键 -----------------------------------------------------------
@@ -2432,28 +2456,35 @@ async def test_work_note_then_tool_then_declared_answer():
     assert not [e for e in work if answer in (e["content"] or "")], "答案不得在过程区留副本"
 
 
-async def test_late_tool_call_after_declaration_is_not_executed_and_warns():
-    """声明之后的迟到工具调用：不执行 + 可见警告，按已声明的回答收尾。"""
-    answer = "这是正式回答，工具不会再执行。"
+async def test_declared_answer_then_tool_executes_and_continues_same_answer():
+    """Phase 3C（契约 §6.2 / §6.3）：声明正式回答后请求的合法普通工具仍被执行；
+    已交付正文封存保留，工具结果回填后同一条逻辑回答追加新的正文段（不重复、不撤回）。
+    旧预期「声明后工具一律不执行 + 迟到警告」被新契约取代（见 docs/performance/phase3c.md）。"""
+    first = "这是声明之后交付的正文。"
+    second = "工具执行完成后的补充正文。"
     adapter = FakeStreamAdapter(
         [
             StreamScript(
-                text=f"{ANSWER_MARKER}\n{answer}",
+                text=f"{ANSWER_MARKER}\n{first}",
                 tool_calls=[ScriptedToolCall(id="c1", name="echo", arguments={"text": "hi"})],
-            )
+            ),
+            StreamScript(text=f"{ANSWER_MARKER}\n{second}"),
         ]
     )
     bus = EventBus()
-    loop = AgentLoop(adapter, _registry(), bus, turn_id="turn_1")
+    registry = _registry()
+    loop = AgentLoop(adapter, registry, bus, turn_id="turn_1")
     result = await loop.run("hi")
 
-    assert result.tool_calls_made == 0, "声明之后的工具调用不得执行"
-    assert result.final_content == answer
-    assert len(adapter.requests) == 1
-    assert _events(bus, "TOOL_START") == []
+    assert result.tool_calls_made == 1, "声明后的普通工具照常经注册管线执行（没有被跳过）"
+    assert len(adapter.requests) == 2
+    assert len(_events(bus, "TOOL_START")) == 1
+    assert result.final_content == first + "\n\n" + second
+    assert len(result.answers) == 1 and len(result.answers[0]["segments"]) == 2
+    assert result.answers[0]["segments"][0]["content"] == first
+    assert result.answers[0]["segments"][1]["content"] == second
     warnings = _events(bus, "WARNING")
-    assert warnings, "必须给出可见警告，不能静默忽略工具调用"
-    assert any("工具" in str(w.get("message") or "") for w in warnings), warnings
+    assert not any(w.get("code") == "answer_declared_with_tool_calls" for w in warnings)
 
 
 async def test_turn_without_any_answer_gets_at_most_one_fallback_call():
