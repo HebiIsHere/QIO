@@ -941,3 +941,198 @@ def test_structured_message_bodies_with_cycles_and_deep_nesting_are_redacted_saf
     for _ in range(120):
         deepest = deepest["layer"]
     _assert_preserved_raw(deepest["note"], raw_deep, "结构化深嵌套正文原输入")
+
+# ---------- 阶段三 A 验收回归：引号敏感绑定 / 数值格式 / 模板绑定层级 ----------
+
+
+@pytest.mark.parametrize("form", ["double", "single", "spaced", "json", "python_dict"])
+def test_quoted_named_percent_sensitive_bindings_redact_and_keep_neighbors(form):
+    raw = _synthetic("plain")
+    if redact_module.registered_secret_count() != 0:
+        raise AssertionError("本用例要求未登记模拟敏感值")
+    cases = {
+        "double": ('token="%(v)s" user="%(user)s" attempts=%(attempts)d', 'token="***redacted***" user="alice-visible" attempts=7'),
+        "single": ("token='%(v)s' user='%(user)s' attempts=%(attempts)d", "token='***redacted***' user='alice-visible' attempts=7"),
+        "spaced": ('api_key = "%(v)s" note = \'%(note)s\' attempts = %(attempts)d', 'api_key = "***redacted***" note = \'ordinary-note\' attempts = 7'),
+        "json": ('{"api_key":"%(v)s","note":"%(note)s","attempts":%(attempts)d}', '{"api_key":"***redacted***","note":"ordinary-note","attempts":7}'),
+        "python_dict": ("{'password': '%(v)s', 'note': '%(note)s', 'attempts': %(attempts)d}", "{'password': '***redacted***', 'note': 'ordinary-note', 'attempts': 7}"),
+    }
+    template, expected = cases[form]
+    mapping = {"v": raw, "user": "alice-visible", "note": "ordinary-note", "attempts": 7}
+    original = dict(mapping)
+    logger, stream, records = _recording_logger("named.quoted." + form)
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        logger.info(template, mapping)
+    out, err = stream.getvalue(), stderr.getvalue()
+    _assert_not_exposed(out, raw, f"{form} 未登记命名参数最终输出")
+    _assert_not_exposed(err, raw, f"{form} 未登记命名参数错误输出")
+    _assert_no_logging_failure(out, err, f"{form} 引号敏感命名模板")
+    if out != expected + "\n" or err:
+        raise AssertionError(f"{form} 引号敏感命名模板格式或相邻普通字段被改变")
+    if len(records) != 1 or type(records[0].args) is not dict or set(records[0].args) != set(original):
+        raise AssertionError(f"{form} 命名模板参数容器形状/键集合被改动")
+    args = records[0].args
+    if args["v"] != REDACTED or type(args["v"]) is not str:
+        raise AssertionError(f"{form} 绑定参数没有替换为字符串固定占位")
+    for key, value in original.items():
+        if key != "v" and (args[key] != value or type(args[key]) is not type(value)):
+            raise AssertionError(f"{form} 相邻非敏感命名参数值或类型被改动：{key}")
+    if mapping != original:
+        raise AssertionError(f"{form} 命名参数 mapping 原输入被改写")
+
+
+def test_quoted_sensitive_binding_redacts_unregistered_value_in_format_failure_output(monkeypatch):
+    raw = _synthetic("plain")
+    logger, _, _ = _recording_logger("named.quoted.failure")
+    stderr = io.StringIO()
+    monkeypatch.setattr(logging, "raiseExceptions", True)
+    with contextlib.redirect_stderr(stderr):
+        # 模板故意缺少一个占位符参数触发 logging 错误诊断；Arguments 不能带出敏感原文。
+        logger.warning('token="%(v)s" missing=%(missing)s', {"v": raw, "keep": "failure-keep-note"})
+    err = stderr.getvalue()
+    _assert_not_exposed(err, raw, "引号模板格式化失败诊断 stderr")
+    if "Logging error" not in err or "failure-keep-note" not in err or REDACTED not in err:
+        raise AssertionError("引号模板错误诊断丢失了场景信息或固定占位")
+
+
+def test_numeric_named_percent_placeholders_bound_to_sensitive_values_redact_without_losing_diagnostics():
+    raw = _synthetic("plain")
+    raw_int = 700000 + uuid.uuid4().int % 100000
+    raw_float = 10.0 + (uuid.uuid4().int % 90000) / 1000.0
+    raw_float_text = f"{raw_float:.2f}"
+    if redact_module.registered_secret_count() != 0:
+        raise AssertionError("本用例要求未登记模拟敏感值")
+    template = (
+        "token=%(v)s secret_count=%(v_int)d padded_secret=%(v_padded)05d "
+        "password_ratio=%(v_fee).2f count=%(count)d ratio=%(ratio).2f note=%(note)s"
+    )
+    payload = {"v": raw, "v_int": raw_int, "v_padded": raw_int, "v_fee": raw_float, "count": 7, "ratio": 1.5, "note": "typed-tail-visible"}
+    original = dict(payload)
+    logger, stream, records = _recording_logger("named.numeric")
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        logger.info(template, payload)
+    out, err = stream.getvalue(), stderr.getvalue()
+    for raw_value, label in ((raw, "字符串"), (str(raw_int), "整数"), (raw_float_text, "浮点")):
+        _assert_not_exposed(out, raw_value, f"数值敏感命名格式 {label}值最终输出")
+        _assert_not_exposed(err, raw_value, f"数值敏感命名格式 {label}值错误输出")
+    _assert_no_logging_failure(out, err, "数值敏感命名格式")
+    expected = "token=***redacted*** secret_count=***redacted*** padded_secret=***redacted*** password_ratio=***redacted*** count=7 ratio=1.50 note=typed-tail-visible"
+    if out != expected + "\n" or err:
+        raise AssertionError("数值敏感命名占位符脱敏后的日志格式、普通数值语义或相邻字段被改变")
+    if len(records) != 1 or type(records[0].args) is not dict or set(records[0].args) != set(original):
+        raise AssertionError("数值敏感命名模板参数容器形状/键集合被改动")
+    args = records[0].args
+    for key in ("v", "v_int", "v_padded", "v_fee"):
+        if args[key] != REDACTED or type(args[key]) is not str:
+            raise AssertionError(f"数值敏感命名参数未替换为字符串固定占位：{key}")
+    for key, expected_type in {"count": int, "ratio": float, "note": str}.items():
+        if args[key] != original[key] or type(args[key]) is not expected_type:
+            raise AssertionError(f"非敏感命名参数值或类型被改动：{key}")
+    if payload != original or type(payload["v_int"]) is not int or type(payload["v_fee"]) is not float:
+        raise AssertionError("命名参数 mapping 原输入值或数值类型被改写")
+
+
+def test_escaped_percent_literals_stay_literal_while_real_sensitive_placeholder_is_encoded_safely():
+    raw = _synthetic("plain")
+    raw_float = 10.0 + (uuid.uuid4().int % 90000) / 1000.0
+    template = "token=%(v)s literal=100%% done escaped=%%(v_fee)d password_ratio=%%%(v_fee).2f"
+    mapping = {"v": raw, "v_fee": raw_float}
+    original = dict(mapping)
+    logger, stream, records = _recording_logger("named.escaped_percent")
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        logger.info(template, mapping)
+    out, err = stream.getvalue(), stderr.getvalue()
+    for raw_value, label in ((raw, "普通字符串"), (f"{raw_float:.2f}", "浮点")):
+        _assert_not_exposed(out, raw_value, f"转义百分号模板 {label}最终输出")
+        _assert_not_exposed(err, raw_value, f"转义百分号模板 {label}错误输出")
+    _assert_no_logging_failure(out, err, "转义百分号模板")
+    expected = "token=***redacted*** literal=100% done escaped=%(v_fee)d password_ratio=%***redacted***"
+    if out != expected + "\n" or err:
+        raise AssertionError("转义百分号字面未被保留，或真正敏感数值占位符未安全格式化")
+    if len(records) != 1 or type(records[0].args) is not dict or mapping != original:
+        raise AssertionError("转义百分号模板的参数形状或 mapping 原输入被改写")
+    args = records[0].args
+    for key in ("v", "v_fee"):
+        if args[key] != REDACTED or type(args[key]) is not str:
+            raise AssertionError(f"转义百分号模板的敏感命名参数未替换为字符串固定占位：{key}")
+
+
+def test_template_secret_params_bind_only_direct_mapping_and_keep_nested_protections():
+    raw_top = _synthetic("plain")
+    raw_password = _synthetic("nested")
+    raw_token = _synthetic("token")
+    raw_api_key = _synthetic("api")
+    registered = _synthetic("known")
+    shaped = _fake_token()
+    raw_cycle = _synthetic("cycle")
+    raw_deep = _synthetic("deep")
+    _must_register(registered)
+    shared = {"v": "shared-v-visible", "note": "shared-note-visible"}
+    meta = {
+        "v": "ordinary-text", "password": raw_password, "token": raw_token, "api_key": raw_api_key,
+        "registered_note": f"prefix {registered} suffix", "shaped_note": shaped,
+        "left": shared, "right": shared, "items": [{"v": "list-v-visible", "token": raw_token}],
+        "pair": ({"v": "tuple-v-visible", "api_key": raw_api_key}, "tuple-tail-visible"),
+    }
+    cyclic = {"v": "cycle-v-visible", "password": raw_cycle, "note": "cycle-note-visible"}
+    cyclic["self"] = cyclic
+    deep = {"v": "deep-v-visible", "password": raw_deep}
+    for _ in range(120):
+        deep = {"layer": deep}
+    payload = {"v": raw_top, "meta": meta, "cyclic": cyclic, "deep": deep}
+    logger, stream, records = _recording_logger("named.scope")
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        logger.info("token=%(v)s payload=%(meta)s cyclic=%(cyclic)s deep=%(deep)s", payload)
+    out, err = stream.getvalue(), stderr.getvalue()
+    for raw_value, label in ((raw_top, "顶层 v"), (registered, "嵌套已登记值"), (shaped, "嵌套内容规则假令牌"), (raw_cycle, "循环敏感字段"), (raw_deep, "超深嵌套敏感字段")):
+        _assert_not_exposed(out, raw_value, f"模板绑定作用域 {label}最终输出")
+        _assert_not_exposed(err, raw_value, f"模板绑定作用域 {label}错误输出")
+    _assert_no_logging_failure(out, err, "模板绑定作用域")
+    if len(records) != 1 or type(records[0].args) is not dict or err:
+        raise AssertionError("模板绑定作用域参数容器形状被改动或写了错误输出")
+    cleaned = records[0].args
+    if cleaned["v"] != REDACTED or type(cleaned["v"]) is not str:
+        raise AssertionError("模板绑定作用域顶层 v 未替换为字符串固定占位")
+    cleaned_meta = cleaned["meta"]
+    if type(cleaned_meta) is not dict or set(cleaned_meta) != set(meta) or cleaned_meta["v"] != "ordinary-text":
+        raise AssertionError("模板产生的敏感参数名被误用到嵌套普通字段 meta.v 或改变了形状")
+    for key in ("password", "token", "api_key"):
+        if cleaned_meta[key] != REDACTED:
+            raise AssertionError(f"嵌套自身敏感字段未遮盖：{key}")
+    registered_note = cleaned_meta["registered_note"]
+    if REDACTED not in registered_note or not registered_note.startswith("prefix ") or not registered_note.endswith(" suffix"):
+        raise AssertionError("嵌套普通字段的已登记值遮盖或保留诊断文本失败")
+    if REDACTED not in cleaned_meta["shaped_note"] or shaped in cleaned_meta["shaped_note"]:
+        raise AssertionError("嵌套普通字段的密钥形状内容规则失效")
+    for side in ("left", "right"):
+        if cleaned_meta[side] != {"v": "shared-v-visible", "note": "shared-note-visible"}:
+            raise AssertionError(f"共享普通子对象在不同位置的内容不一致或被误遮盖：{side}")
+    if type(cleaned_meta["items"]) is not list or cleaned_meta["items"][0] != {"v": "list-v-visible", "token": REDACTED}:
+        raise AssertionError("模板绑定作用域在嵌套 list 中误遮盖普通 v、丢失形状或未遮盖自身 token")
+    if type(cleaned_meta["pair"]) is not tuple or cleaned_meta["pair"] != ({"v": "tuple-v-visible", "api_key": REDACTED}, "tuple-tail-visible"):
+        raise AssertionError("模板绑定作用域在嵌套 tuple 中误遮盖普通 v、丢失形状/相邻项或未遮盖自身 api_key")
+    cleaned_cycle = cleaned["cyclic"]
+    if type(cleaned_cycle) is not dict or cleaned_cycle.get("v") != "cycle-v-visible" or cleaned_cycle.get("password") != REDACTED or cleaned_cycle.get("note") != "cycle-note-visible" or cleaned_cycle.get("self") != REDACTED:
+        raise AssertionError("模板绑定作用域循环嵌套的普通/敏感字段或回边安全占位处理丢失")
+    if REDACTED not in str(cleaned["deep"]):
+        raise AssertionError("模板绑定作用域超深嵌套没有固定安全占位")
+    for visible in ("token=***redacted***", "ordinary-text", "cycle-v-visible", "shared-v-visible", "list-v-visible", "tuple-v-visible", "tuple-tail-visible"):
+        if visible not in out:
+            raise AssertionError(f"模板绑定作用域普通诊断内容或固定占位未进入最终日志：{visible}")
+    if payload["v"] != raw_top or meta["v"] != "ordinary-text" or shared != {"v": "shared-v-visible", "note": "shared-note-visible"}:
+        raise AssertionError("模板绑定作用域原输入普通值被改写")
+    for container, key, raw_value in ((meta, "password", raw_password), (meta, "token", raw_token), (meta, "api_key", raw_api_key), (meta, "shaped_note", shaped), (meta["items"][0], "token", raw_token), (meta["pair"][0], "api_key", raw_api_key), (cyclic, "password", raw_cycle)):
+        _assert_preserved_raw(container[key], raw_value, f"模板绑定作用域原输入 {key}")
+    if meta["registered_note"] != f"prefix {registered} suffix" or meta["left"] is not shared or meta["right"] is not shared or meta["items"][0]["v"] != "list-v-visible" or meta["pair"][0]["v"] != "tuple-v-visible" or meta["pair"][1] != "tuple-tail-visible":
+        raise AssertionError("模板绑定作用域原输入相邻普通内容或共享引用被改写")
+    if cyclic["self"] is not cyclic or cyclic["v"] != "cycle-v-visible":
+        raise AssertionError("循环嵌套原输入引用或普通 v 被改动")
+    deepest = deep
+    for _ in range(120):
+        deepest = deepest["layer"]
+    _assert_preserved_raw(deepest["v"], "deep-v-visible", "超深嵌套原输入 v")
+    _assert_preserved_raw(deepest["password"], raw_deep, "超深嵌套原输入 password")

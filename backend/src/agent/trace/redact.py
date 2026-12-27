@@ -376,6 +376,17 @@ _PERCENT_DIRECTIVE = re.compile(
     r"%(?:\([^)]+\))?[-#0 +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa%]"
 )
 
+# 命名 %-指令单独拆出转换类型：只用于「敏感绑定参数的占位符改写」，不匹配位置占位。
+# 连续百分号只有最后一个处于奇数位时才开始真正的转换指令；它前面的成对 %%
+# 是字面转义，先捕获在 literal 里，改写时原样保留。偶数个（纯字面）不匹配。
+_NAMED_PERCENT_DIRECTIVE = re.compile(
+    r"(?<!%)(?P<literal>(?:%%)*)%\((?P<param>[^)]+)\)[-#0 +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?(?P<conversion>[diouxXeEfFgGcrsa%])"
+)
+
+# REDACTED 是字符串：%s/%r/%a 可直接格式化它；数值/单字符转换（%d、%.2f、%x、
+# %c 等）仍要求数值或单字符，直接换入字符串会 TypeError。
+_REDACTED_SAFE_CONVERSIONS = frozenset("sra")
+
 
 def _percent_directive_count(text: str) -> int:
     return len(_PERCENT_DIRECTIVE.findall(text or ""))
@@ -385,21 +396,51 @@ def _percent_directive_count(text: str) -> int:
 # 保证极深但无环的输入也会在构造安全副本时停下，而不是等 CPython 的 RecursionError。
 _MAX_LOG_DEPTH = 64
 
-# 模板中「明确的敏感字段名 紧跟其对应命名占位符」。只用于把该占位符从 mapping
-# 里取的参数标成敏感；不对参数名（value/v）做规则，也不修改或删除模板。
+# 模板中「明确的敏感字段名 紧跟其对应命名占位符」（中间可有空白和引号）。只用于
+# 把该占位符从 mapping 里取的参数标成敏感；不对参数名（value/v）做规则，也不删除模板。
 _TEMPLATE_SECRET_PARAM = re.compile(
-    r"""(?i)(?<![\w-])['"]?(?P<field>[A-Za-z_][A-Za-z0-9_-]*)['"]?\s*[:=]\s*"""
+    r"""(?i)(?<![\w-])['"]?(?P<field>[A-Za-z_][A-Za-z0-9_-]*)['"]?\s*[:=]\s*["']?\s*(?:%%)*"""
     r"""%\((?P<param>[^)]+)\)[-#0 +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa%]"""
 )
 
 
 def _template_secret_params(template: str) -> frozenset[str]:
-    """返回日志模板中由明确敏感字段绑定的命名参数名（不改模板也不看参数值）。"""
+    """返回日志模板中由明确敏感字段绑定的命名参数名（不改模板也不看参数值）。
+
+    字段与占位符之间只放宽合法的空白及成对书写时的单/双引号（如 token="%(v)s"、
+    'api_key': '%(v)s'）；仍要求真正的命名占位符直接跟在明确敏感字段标记之后。
+    前导成对 %% 是字面转义而非指令：只有其后仍跟一个真正指令的奇数串才命中
+    （如 token=%%%(v).2f），纯字面 token=%%(v)d 不绑定。
+    """
     return frozenset(
         match.group("param")
         for match in _TEMPLATE_SECRET_PARAM.finditer(template or "")
         if is_secret_field(match.group("field"))
     )
+
+
+def _template_safe_for_redacted_args(
+    template: str, secret_params: frozenset[str]
+) -> str:
+    """构造安全模板副本：只把敏感绑定参数的数值型命名占位符改成 %s。
+
+    这些参数在 mapping 中一律被替换成字符串 REDACTED；%(v)d、%(v).2f、%(v)x
+    之类的转换仍要求数值，会触发 TypeError 连整条日志都丢掉。改写时把这个
+    敏感占位符整体规范为 %(v)s（不 Padding、不截断固定占位内容）；位置占位、
+    非敏感字段的类型/宽度/精度、原本就接受字符串的 %s/%r/%a 命名字段，以及
+    占位符之前的成对字面 %% 保持原样。
+    """
+    if not template or not secret_params:
+        return template
+
+    def _safe_directive(match: re.Match[str]) -> str:
+        if match.group("param") not in secret_params:
+            return match.group(0)
+        if match.group("conversion") in _REDACTED_SAFE_CONVERSIONS:
+            return match.group(0)
+        return match.group("literal") + f"%({match.group('param')})s"
+
+    return _NAMED_PERCENT_DIRECTIVE.sub(_safe_directive, template)
 
 
 def _redact_log_mapping(
@@ -413,6 +454,8 @@ def _redact_log_mapping(
 
     **不改 key 名**：%(name)s 按原键查 mapping，改名会让格式化失败。敏感键名的
     整个值一律替换（与 redact_value 同语义，不因类型不是字符串而放行原值）。
+    secret_params 来自模板并且只约束这一层的直接键；向子容器递归时不传递，嵌套
+    对象只按自身敏感字段名、已登记值与内容规则处理。
     **原地不动调用方对象**：复制容器；当前递归路径上的同一对象再次出现，或嵌套达到
     安全上限时，该位置换成固定占位，不把原始对象交给格式化器。
     """
@@ -430,7 +473,7 @@ def _redact_log_mapping(
                 out[key] = REDACTED
             else:
                 out[key] = _redact_arg_leaf(
-                    item, secret_params=secret_params, _depth=_depth + 1, _seen=seen
+                    item, _depth=_depth + 1, _seen=seen
                 )
         return out
     finally:
@@ -454,6 +497,8 @@ def _redact_arg_leaf(
       但换成字符串后 %s 的输出与原来完全一致，而 %r/%d 这类用法本来就少见；
       不这样做就没法检查对象内部文本，也就挡不住 'call failed: %s' % exc 这条路。
 
+    secret_params 只用于本次直接处理的 mapping 这一层；向 dict/list/tuple 的
+    子项递归时清空，避免把模板只绑定的顶层参数名误套到任意嵌套对象。
     循环检测只记录**当前递归路径**的对象身份并在返回时移除：同一正常子对象出现在
     不同字段不是循环，会各自完整保留。达到 _MAX_LOG_DEPTH 或遇到路径回边时，该位置
     使用固定 REDACTED；结果里没有可被 str()/repr() 再次无限展开的原对象或循环。
@@ -477,7 +522,7 @@ def _redact_arg_leaf(
         try:
             items = [
                 _redact_arg_leaf(
-                    item, secret_params=secret_params, _depth=_depth + 1, _seen=seen
+                    item, _depth=_depth + 1, _seen=seen
                 )
                 for item in value
             ]
@@ -497,14 +542,16 @@ def _redact_log_args(args: Any, *, secret_params: frozenset[str] = frozenset()) 
     AccessFormatter.formatMessage 会 `client_addr, method, full_path, http_version,
     status_code = record.args` **按位置解包**，args=None 直接 TypeError
     （每个 HTTP 请求往 stderr 打一条 traceback，访问日志全丢）。
+
+    secret_params 只作用于 dict 形态 mapping 的顶层键；位置 tuple、单值参数不适用。
     """
     if isinstance(args, dict):
+        # 只有 dict 形态的 mapping 顶层键才是模板命名参数的直接绑定层级。
         return _redact_log_mapping(args, secret_params=secret_params)
     if isinstance(args, tuple):
-        return tuple(
-            _redact_arg_leaf(value, secret_params=secret_params) for value in args
-        )
-    return _redact_arg_leaf(args, secret_params=secret_params)
+        # 位置参数不承接模板里命名敏感参数的绑定。
+        return tuple(_redact_arg_leaf(value) for value in args)
+    return _redact_arg_leaf(args)
 
 
 # 日志量远大于 trace：普通日志不该为了一条「没有任何可疑痕迹」的消息跑五条正则。
@@ -551,6 +598,10 @@ def _redact_log_record(record: logging.LogRecord) -> logging.LogRecord:
         template_params = frozenset()
     if record.args:
         record.args = _redact_log_args(record.args, secret_params=template_params)
+        # 敏感值已换成字符串 REDACTED：只在安全模板副本上让绑定的数值型命名
+        # 占位符改用兼容的 %s，否则 %(v)d / %(v).2f 会格式化失败、整条诊断丢失。
+        if isinstance(record.msg, str) and template_params:
+            record.msg = _template_safe_for_redacted_args(record.msg, template_params)
 
     # 2) 消息模板：只在不会动到占位符时替换
     if isinstance(record.msg, str) and record.msg:
