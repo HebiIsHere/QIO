@@ -8,7 +8,8 @@
 
 - 后端局部/性能/检索/话题/锚点：对应源码、测试、架构契约与实际调用；不必读全套视觉规范。
 - 数据库：数据结构、迁移契约、旧库升级及旧数据/旧字段兼容。
-- 前端/视觉/材料/授权：现行设计、组件、交互、无障碍与兼容；另读[授权规范](docs/product/board-access-and-authorization.md)、[历史材料边界](docs/product/historical-materials-and-memory.md)、[已知差距](docs/product/implementation-gaps.md)。
+- 前端/视觉：按任务查阅现行设计、组件实现、交互、无障碍与兼容要求。
+- 互动材料/授权：按实际影响查阅[授权规范](docs/product/board-access-and-authorization.md)、[历史材料边界](docs/product/historical-materials-and-memory.md)、[已知差距](docs/product/implementation-gaps.md)。
 - 术语/提示词/提问：术语规范、集中提示词与实际装配、待答/拒答/保存/续作及旧接口兼容。
 - 文档：相关现行依据与引用。发布/集成：另读 SETUP 完整流程。
 

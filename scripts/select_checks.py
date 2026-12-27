@@ -162,6 +162,86 @@ def _add_reason(reasons: dict[str, list[str]], key: str, line: str) -> None:
         reasons[key].append(line)
 
 
+_BACKEND_PYTEST = ("uv", "run", "--frozen", "pytest")
+_ROOT_PYTEST = ("python", "-B", "-m", "pytest")
+_FRONTEND_VITEST = ("npx", "vitest", "run")
+# 仅配置中实际使用的启动器/环境；其他命令保持原有完整 argv 去重，不猜语义。
+_TEST_RUNNER_PREFIXES: tuple[tuple[str, ...], ...] = (_BACKEND_PYTEST, _ROOT_PYTEST, _FRONTEND_VITEST)
+_TEST_CODE_EXTS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
+
+
+def _direct_test_spec(root: Path, path: str) -> dict | None:
+    """按已配置目录/命名约定识别真实测试文件的定向入口；不读取或执行测试内容。"""
+    if not _is_inside_file(root, path):
+        return None
+    name = path.rsplit("/", 1)[-1]
+    if path.startswith("backend/tests/"):
+        if name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py")):
+            return {
+                "title": f"直接验证变更测试：{path}",
+                "cwd": "backend",
+                "argv": list(_BACKEND_PYTEST) + [path[len("backend/"):], "-q"],
+                "targets": [path],
+            }
+        return None
+    if path.startswith(("scripts/tests/", "scripts/targeted-verify/")):
+        if name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py")):
+            return {
+                "title": f"直接验证变更测试：{path}",
+                "cwd": ".",
+                "argv": list(_ROOT_PYTEST) + [path, "-q"],
+                "targets": [path],
+            }
+        return None
+    if path.startswith("frontend/src/") and name.endswith((".test.ts", ".spec.ts")):
+        if len(name) > len(".test.ts"):
+            return {
+                "title": f"直接验证变更测试：{path}",
+                "cwd": "frontend",
+                "argv": list(_FRONTEND_VITEST) + [path[len("frontend/"):]],
+                "targets": [path],
+            }
+    return None
+
+
+def _looks_like_test_candidate(path: str) -> bool:
+    """测试外观或位于测试目录的代码文件；入口不能确认时交人工核对。"""
+    name = path.rsplit("/", 1)[-1]
+    if name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py")):
+        return True
+    if name.endswith(tuple(f".{marker}{ext}" for marker in ("test", "spec") for ext in _TEST_CODE_EXTS)):
+        return True
+    if path.startswith("backend/tests/") and name.endswith(".py"):
+        return True
+    if path.startswith(("scripts/tests/", "scripts/targeted-verify/")) and name.endswith(".py"):
+        return True
+    if path.startswith("frontend/src/") and name.endswith(_TEST_CODE_EXTS):
+        return any(part in ("__tests__", "__mocks__") for part in path.split("/")[2:-1])
+    return False
+
+
+def _runner_args(argv: Sequence[str]) -> dict | None:
+    """识别测试运行器及其（前导、目标、选项）形状；选项出现在中间时不猜目标语义。"""
+    for prefix in _TEST_RUNNER_PREFIXES:
+        if tuple(argv[:len(prefix)]) != prefix:
+            continue
+        rest = list(argv[len(prefix):])
+        targets: list[str] = []
+        index = 0
+        while index < len(rest) and not rest[index].startswith("-"):
+            targets.append(rest[index])
+            index += 1
+        options = rest[index:]
+        return {
+            "prefix": prefix,
+            "targets": targets,
+            "options": tuple(options),
+            "canonical": all(token.startswith("-") for token in options),
+            "has_target": any(not token.startswith("-") for token in rest),
+        }
+    return None
+
+
 def build_plan(changed_files: Sequence[str], *, mode: str, root: Path = REPO_ROOT) -> dict:
     """从变更路径生成稳定 JSON 计划。root 仅用于校验推荐命令目标。"""
     if mode not in ("worktree", "base", "files"):
@@ -178,6 +258,7 @@ def build_plan(changed_files: Sequence[str], *, mode: str, root: Path = REPO_ROO
     tier_for: dict[str, int] = {}
     from collections import defaultdict
     reasons: dict[str, list[str]] = defaultdict(list)
+    warnings: list[dict] = []
     tier_names = ("required", "adjacent", "manual")
 
     for rule in RULES:
@@ -204,27 +285,60 @@ def build_plan(changed_files: Sequence[str], *, mode: str, root: Path = REPO_ROO
                     _add_reason(reasons, check_id, f"{basis}：{tier_name}")
                     # 以上理由合并保留：同一检查被多条规则命中时不会只留在最后一条。
 
-    def ordered(tier: int, names: dict[str, str], available: dict[str, dict]) -> list[dict]:
+    # 变更测试自身优先于相邻规则：通用识别真实测试入口，不逐文件硬编码样本。
+    specs: dict[str, dict] = dict(CHECKS)
+    candidate_paths: set[str] = set()
+    unconfirmed_test_paths: list[str] = []
+    for path in normalized:
+        direct = _direct_test_spec(root, path)
+        if direct is not None:
+            did = f"direct-test:{path}"
+            specs[did] = direct
+            tier_for[did] = 0
+            candidate_paths.add(path)
+            _add_reason(
+                reasons,
+                did,
+                f"直接测试入口：变更测试文件真实存在，可确认为定向入口：{path}（cwd={direct['cwd']}；只生成建议，不自动执行）",
+            )
+        elif _looks_like_test_candidate(path):
+            candidate_paths.add(path)
+            unconfirmed_test_paths.append(path)
+    if unconfirmed_test_paths:
+        tier_for.setdefault("manual-test-entry", 2)
+        for path in unconfirmed_test_paths:
+            warnings.append({
+                "code": "test_entry_unconfirmed",
+                "message": f"无法确认测试执行入口：{path}；请人工核对真实入口与实际影响范围（删除/重命名时另核对旧、新路径）；未生成直接验证命令。",
+            })
+            _add_reason(
+                reasons,
+                "manual-test-entry",
+                f"无法确认测试执行入口，需人工核对：{path}；不生成直接验证命令，须核对真实执行方式及删除/重命名的旧、新路径影响。",
+            )
+
+    def ordered(tier: int, names: dict[str, str]) -> list[dict]:
         result: list[dict] = []
         for cid, hit_tier in tier_for.items():
             if hit_tier != tier:
                 continue
-            title = available.get(cid, {}).get("title") if cid in CHECKS else names.get(cid)
+            title = specs[cid].get("title") if cid in specs else names.get(cid)
             if not isinstance(title, str) or not title:
                 raise SelectionError(f"缺少检查说明：{cid}")
             result.append({"id": cid, "title": title, "reasons": reasons[cid]})
         return result
 
-    required_checks = ordered(0, MANUAL_CHECKS, CHECKS)
-    adjacent_checks = ordered(1, MANUAL_CHECKS, CHECKS)
-    manual_checks = ordered(2, MANUAL_CHECKS, CHECKS)
+    required_checks = ordered(0, MANUAL_CHECKS)
+    adjacent_checks = ordered(1, MANUAL_CHECKS)
+    manual_checks = ordered(2, MANUAL_CHECKS)
 
-    warnings: list[dict] = []
     commands: list[dict] = []
     seen_commands: dict[tuple[str, tuple[str, ...]], dict] = {}
+    # 同 cwd/前导/选项签名的测试目标归属：先出现的命令保留完整目标与原 argv。
+    target_owner: dict[tuple[str, tuple[str, ...], tuple[str, ...]], dict[str, dict]] = {}
     for check in required_checks + adjacent_checks:
         cid = check["id"]
-        spec = CHECKS.get(cid)
+        spec = specs.get(cid)
         if spec is None:
             raise SelectionError(f"检查 {cid} 没有命令定义")
         missing = [t for t in spec["targets"] if not _is_inside_file(root, t)]
@@ -237,18 +351,60 @@ def build_plan(changed_files: Sequence[str], *, mode: str, root: Path = REPO_ROO
             # 只要一个目标失效，整条命令就不提供给用户，避免虚假可执行结果。
             continue
         argv = list(spec["argv"])
+        runner = _runner_args(argv)
+        if runner is not None and not runner["has_target"]:
+            # 去重/合成/异常规则都不得退化为无可选目标的整套 pytest/Vitest。
+            warnings.append({
+                "code": "test_command_without_target",
+                "message": f"测试运行器命令缺少可选测试目标，已撤回（检查 {cid}）；不能提供可能触发整套测试的命令。",
+            })
+            continue
         key = (str(spec["cwd"]), tuple(argv))
         if key in seen_commands:
             existing = seen_commands[key]
             if cid not in existing["check_ids"]:
                 existing["check_ids"].append(cid)
             continue
+        if runner is not None and runner["canonical"] and runner["targets"]:
+            base = "" if str(spec["cwd"]) == "." else str(spec["cwd"]) + "/"
+            identities: list[str] = []
+            comparable = True
+            for target in runner["targets"]:
+                try:
+                    identities.append(normalize_repo_path(f"{base}{target}"))
+                except InputError:
+                    comparable = False
+                    break
+            if comparable:
+                signature = (str(spec["cwd"]), runner["prefix"], runner["options"])
+                owners = target_owner.setdefault(signature, {})
+                remaining: list[str] = []
+                for target, identity in zip(runner["targets"], identities):
+                    owner = owners.get(identity)
+                    if owner is None:
+                        remaining.append(target)
+                    elif cid not in owner["check_ids"]:
+                        # 直接/先出现的命令仍实际覆盖此目标；关联被覆盖检查并保留其检查项/理由。
+                        owner["check_ids"].append(cid)
+                if not remaining:
+                    # 全部目标已被更早兼容命令覆盖：不输出空命令，也不删除检查项。
+                    continue
+                prefix_len = len(runner["prefix"])
+                tail = argv[prefix_len + len(runner["targets"]):]
+                new_argv = argv[:prefix_len] + remaining + tail
+                entry = {"cwd": spec["cwd"], "argv": new_argv, "check_id": cid, "check_ids": [cid]}
+                seen_commands[(str(spec["cwd"]), tuple(new_argv))] = entry
+                commands.append(entry)
+                for identity in identities:
+                    owners.setdefault(identity, entry)
+                continue
         entry = {"cwd": spec["cwd"], "argv": argv, "check_id": cid, "check_ids": [cid]}
         seen_commands[key] = entry
         commands.append(entry)
 
     unmatched: list[str] = []
     known_paths = {p for rule in matched_rules for p in rule["matched_files"]}
+    known_paths.update(candidate_paths)
     for path in normalized:
         if path not in known_paths:
             unmatched.append(path)

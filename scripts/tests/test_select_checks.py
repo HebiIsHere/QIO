@@ -895,3 +895,386 @@ def test_docs_files_targets_real_example_database_and_mixed():
     assert "redaction-output-paths" in ids(files_plan("backend/src/agent/trace/redact.py", "frontend/src/styles/tokens.css", "README.md"), "required_checks")
     assert "manual-visual-interaction" in ids(files_plan("frontend/src/styles/tokens.css"), "manual_checks")
     assert "unknown/new.qqq" in unknown and "未确定范围" in unknown
+
+
+# ───────────────────── R1/R2 收尾定向回归（只生成建议，不运行产品测试） ─────────────────────
+
+BACKEND_PYTEST = ["uv", "run", "--frozen", "pytest"]
+ROOT_PYTEST = ["python", "-B", "-m", "pytest"]
+FRONTEND_VITEST = ["npx", "vitest", "run"]
+
+
+def direct_id(path: str) -> str:
+    return f"direct-test:{path}"
+
+
+def canonical_runner_targets(entry: dict, prefix: list[str]) -> list[str]:
+    """规范形状：runner 前缀、测试目标、尾部选项；仅返回目标 token（不重建命令）。"""
+    assert entry["argv"][:len(prefix)] == prefix, entry
+    targets: list[str] = []
+    seen_option = False
+    for token in entry["argv"][len(prefix):]:
+        if token.startswith("-"):
+            seen_option = True
+        else:
+            assert not seen_option, f"目标出现在选项之后，超出规范形状：{entry}"
+            targets.append(token)
+    return targets
+
+
+def synthetic_root(tmp_path: Path, *relative_files: str) -> Path:
+    root = tmp_path / "synthetic_root"
+    for rel in relative_files:
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# synthetic fixture\n", encoding="utf-8")
+    return root
+
+
+def synthetic_checks(*items: tuple[str, str, str, list[str], list[str]]) -> dict[str, dict]:
+    checks: dict[str, dict] = {}
+    for cid, title, cwd, argv, targets in items:
+        checks[cid] = {"title": title, "cwd": cwd, "argv": argv, "targets": targets}
+    return checks
+
+
+def synthetic_rule(*, required=(), adjacent=()) -> tuple[dict, ...]:
+    return ({"id": "r2-synthetic-rule", "title": "合成 R2 规则", "base": ("trigger.txt",),
+             "required": tuple(required), "adjacent": tuple(adjacent)},)
+
+
+@pytest.mark.parametrize("path, cwd, argv, kept_required, kept_adjacent", [
+    ("backend/tests/test_approval_budget_override.py", "backend",
+     ["tests/test_approval_budget_override.py", "-q"],
+     {"authorization-scope-engine", "authorization-approval-flow"},
+     {"authorization-tool-boundary", "authorization-ui", "redaction-output-paths"}),
+    ("backend/tests/test_approval_restart.py", "backend",
+     ["tests/test_approval_restart.py", "-q"],
+     {"authorization-scope-engine", "authorization-approval-flow"},
+     {"authorization-tool-boundary", "authorization-ui", "redaction-output-paths"}),
+    ("backend/tests/test_attachment_migration.py", "backend",
+     ["tests/test_attachment_migration.py", "-q"],
+     {"migrations-history-integrity", "migrations-execution-runtime", "migrations-upgrade-compat"}, set()),
+    ("frontend/src/interactive/render/__tests__/phase4a1-thumbnail-integration.test.ts", "frontend",
+     ["src/interactive/render/__tests__/phase4a1-thumbnail-integration.test.ts"],
+     set(), {"perf-frontend-correctness"}),
+    ("scripts/tests/test_release_signing.py", ".",
+     ["scripts/tests/test_release_signing.py", "-q"],
+     {"release-script-tests"}, {"release-gate-selftest", "minisign-verify-tests"}),
+])
+def test_r1_real_omitted_tests_are_direct_required_with_domains_kept(
+        path: str, cwd: str, argv: list[str], kept_required: set[str], kept_adjacent: set[str]):
+    plan = files_plan(path)
+    assert plan["status"] == "ok", plan["warnings"]
+    assert "target_missing" not in {w["code"] for w in plan["warnings"]}
+    did = direct_id(path)
+    direct = next(n for n in plan["required_checks"] if n["id"] == did)
+    assert direct["title"] == f"直接验证变更测试：{path}"
+    assert direct["reasons"] and any("真实存在" in r and "定向入口" in r and "不自动执行" in r for r in direct["reasons"])
+    assert did not in ids(plan, "adjacent_checks") | ids(plan, "manual_checks")
+    prefix = ROOT_PYTEST if path.startswith("scripts/") else (FRONTEND_VITEST if cwd == "frontend" else BACKEND_PYTEST)
+    entry = next(c for c in plan["commands"] if c["check_id"] == did)
+    assert (entry["cwd"], entry["argv"]) == (cwd, prefix + argv)
+    assert canonical_runner_targets(entry, prefix) == [argv[0]]
+    # 原有领域规则、分层与理由保留；必要验证目标仍由实际命令服务。
+    assert kept_required <= ids(plan, "required_checks")
+    assert kept_adjacent <= ids(plan, "adjacent_checks")
+    assert all(n["reasons"] for key in ("required_checks", "adjacent_checks") for n in plan[key])
+    served = {cid for c in plan["commands"] for cid in c["check_ids"]}
+    assert kept_required | kept_adjacent <= served
+
+
+@pytest.mark.parametrize("path, cwd, prefix, run_target", [
+    ("backend/tests/test_neutral_r1_new.py", "backend", BACKEND_PYTEST, "tests/test_neutral_r1_new.py"),
+    ("backend/tests/nested/neutral_r1_alt_test.py", "backend", BACKEND_PYTEST, "tests/nested/neutral_r1_alt_test.py"),
+    ("scripts/tests/test_neutral_r1_new.py", ".", ROOT_PYTEST, "scripts/tests/test_neutral_r1_new.py"),
+    ("scripts/targeted-verify/nested/test_neutral_r1_new.py", ".", ROOT_PYTEST,
+     "scripts/targeted-verify/nested/test_neutral_r1_new.py"),
+    ("frontend/src/features/__tests__/neutral-r1-new.spec.ts", "frontend", FRONTEND_VITEST,
+     "src/features/__tests__/neutral-r1-new.spec.ts"),
+    ("frontend/src/features/__tests__/neutral-r1-new.test.ts", "frontend", FRONTEND_VITEST,
+     "src/features/__tests__/neutral-r1-new.test.ts"),
+])
+def test_r1_new_test_files_use_generic_direct_entry_without_execution(
+        tmp_path: Path, monkeypatch, path: str, cwd: str, prefix: list[str], run_target: str):
+    root = synthetic_root(tmp_path, path)
+    def no_exec(*args, **kwargs):
+        raise AssertionError("生成直接测试建议不得执行子进程或测试")
+    monkeypatch.setattr(sc.subprocess, "run", no_exec)
+    plan = sc.build_plan([path], mode="files", root=root)
+    did = direct_id(path)
+    assert plan["status"] == "ok" and plan["warnings"] == [] and plan["unmatched_files"] == []
+    assert [n["id"] for n in plan["required_checks"]] == [did]
+    assert plan["adjacent_checks"] == [] and plan["manual_checks"] == [] and plan["matched_rules"] == []
+    assert plan["required_checks"][0]["title"] == f"直接验证变更测试：{path}"
+    assert plan["commands"] == [{"cwd": cwd, "argv": prefix + [run_target, "-q"] if prefix != FRONTEND_VITEST else prefix + [run_target],
+                                 "check_id": did, "check_ids": [did]}]
+    # 只返回建议文本，不实际运行 generator 推荐的测试。
+    assert sc.render_text(plan) and "未执行测试" in sc.render_text(plan)
+
+
+def test_r1_missing_or_unconfirmable_test_entries_need_manual_review(tmp_path: Path):
+    root = synthetic_root(
+        tmp_path,
+        "scripts/audit-verify-9/test_neutral_audit.py",
+        "scripts/final-verify-subagent/probe-neutral.probe.test.ts",
+        "frontend/src/__tests__/neutral-helper.ts",
+        "backend/tests/neutral_helper.py",
+    )
+    (root / "backend/tests/test_neutral_dir.py").mkdir(parents=True, exist_ok=True)
+    changed = [
+        "scripts/audit-verify-9/test_neutral_audit.py",
+        "scripts/final-verify-subagent/probe-neutral.probe.test.ts",
+        "frontend/src/__tests__/neutral-helper.ts",
+        "backend/tests/neutral_helper.py",
+        "backend/tests/test_neutral_dir.py",
+        "backend/tests/test_neutral_deleted.py",
+    ]
+    plan = sc.build_plan(changed, mode="files", root=root)
+    assert plan["status"] == "needs_manual_review"
+    assert plan["required_checks"] == plan["adjacent_checks"] == []
+    assert plan["commands"] == [] and plan["unmatched_files"] == []
+    unconfirmed = [w for w in plan["warnings"] if w["code"] == "test_entry_unconfirmed"]
+    assert [w["message"].split("；", 1)[0] for w in unconfirmed] == [f"无法确认测试执行入口：{p}" for p in sorted(changed)]
+    assert all("人工核对" in w["message"] for w in unconfirmed)
+    assert [m["id"] for m in plan["manual_checks"]] == ["manual-test-entry"]
+    manual = plan["manual_checks"][0]
+    assert manual["title"] == rules.MANUAL_CHECKS["manual-test-entry"] and manual["title"]
+    assert all(any(path in reason for reason in manual["reasons"]) for path in changed)
+    # 非测试外观的未知文件仍按原行为报告，不被人工测试提示替代。
+    unknown = sc.build_plan(["custom/neutral_r1_unknown.xyz"], mode="files", root=root)
+    assert unknown["unmatched_files"] == ["custom/neutral_r1_unknown.xyz"]
+    assert [w["code"] for w in unknown["warnings"]] == ["unmatched_file"] and unknown["commands"] == []
+
+def test_r1_ordinary_lowercase_test_suffix_outside_test_dirs_is_unmatched_not_a_test(tmp_path: Path):
+    root = synthetic_root(tmp_path, "frontend/src/features/latest.ts", "frontend/src/features/contest.ts")
+    for path in ("frontend/src/features/latest.ts", "frontend/src/features/contest.ts"):
+        plan = sc.build_plan([path], mode="files", root=root)
+        assert plan["status"] == "needs_manual_review"
+        assert plan["unmatched_files"] == [path] and [w["code"] for w in plan["warnings"]] == ["unmatched_file"]
+        assert plan["required_checks"] == plan["adjacent_checks"] == plan["manual_checks"] == [] and plan["commands"] == []
+
+
+def test_r1_symlinked_test_target_outside_root_is_not_recommended(tmp_path: Path):
+    root = synthetic_root(tmp_path, "backend/tests/placeholder.py")
+    outside = tmp_path / "outside_neutral_test.py"
+    outside.write_text("should not be executed or recommended\n", encoding="utf-8")
+    path = "backend/tests/test_neutral_symlink.py"
+    link = root / path
+    try:
+        link.symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("当前 Windows 环境不允许创建文件符号链接")
+    plan = sc.build_plan([path], mode="files", root=root)
+    assert plan["commands"] == [] and plan["required_checks"] == []
+    assert [w["code"] for w in plan["warnings"]] == ["test_entry_unconfirmed"]
+    assert plan["manual_checks"] and plan["manual_checks"][0]["id"] == "manual-test-entry"
+    assert plan["status"] == "needs_manual_review"
+
+
+def test_r1_rename_directly_recommends_new_path_and_keeps_old_impact(tmp_path: Path):
+    old = "backend/tests/test_approval_neutral_r1_old.py"
+    new = "backend/tests/test_approval_neutral_r1_new.py"
+    # 仅模拟仓库片段：新路径真实存在，旧路径已不存在；不碰真实业务测试。
+    root = synthetic_root(tmp_path, new)
+    plan = sc.build_plan([old, new], mode="files", root=root)
+    did = direct_id(new)
+    assert plan["changed_files"] == sorted([old, new]) and did in ids(plan, "required_checks")
+    assert direct_id(old) not in ids(plan, "required_checks") | ids(plan, "adjacent_checks") | ids(plan, "manual_checks")
+    direct = next(c for c in plan["commands"] if c["check_id"] == did)
+    assert direct["cwd"] == "backend" and direct["argv"] == BACKEND_PYTEST + ["tests/test_approval_neutral_r1_new.py", "-q"]
+    assert all(old not in c["argv"] for c in plan["commands"])
+    assert any(w["code"] == "test_entry_unconfirmed" and f"无法确认测试执行入口：{old}；" in w["message"] for w in plan["warnings"])
+    assert any(m["id"] == "manual-test-entry" and any(old in r for r in m["reasons"]) for m in plan["manual_checks"])
+    assert plan["status"] == "needs_manual_review"
+    # 旧路径仍进入既有领域规则的影响分析与推荐依据，不因旧命令撤回而丢失。
+    auth = next(r for r in plan["matched_rules"] if r["id"] == "authorization-core")
+    assert {old, new} <= set(auth["matched_files"])
+    for cid in ("authorization-scope-engine", "authorization-approval-flow", "authorization-tool-boundary"):
+        owners = [plan[key] for key in ("required_checks", "adjacent_checks")]
+        item = next(n for key in owners for n in key if n["id"] == cid)
+        assert any(old in reason for reason in item["reasons"]), (cid, item["reasons"])
+        assert any(new in reason for reason in item["reasons"]), (cid, item["reasons"])
+
+
+def test_r2_ask_user_tool_test_targets_are_recommended_once(capsys):
+    plan = files_plan("backend/src/agent/questions/tool.py")
+    assert plan["status"] == "ok"
+    backend_cmds = [c for c in plan["commands"] if c["cwd"] == "backend"]
+    by_primary = {c["check_id"]: c for c in backend_cmds}
+    targets_by_command = {c["check_id"]: canonical_runner_targets(c, BACKEND_PYTEST) for c in backend_cmds}
+    all_targets = [t for targets in targets_by_command.values() for t in targets]
+    expected = {
+        "ask-user-tool": ["tests/test_ask_user_tool.py", "tests/test_ask_user_loop.py"],
+        "ask-user-pending-store": ["tests/test_questions_store.py", "tests/test_questions_recovery.py", "tests/test_ask_user_resume.py"],
+        "ask-user-cross-layer": ["tests/test_ask_user_integration_flow.py", "tests/test_ask_user_integration_gate.py",
+                                 "tests/test_ask_user_delivery.py", "tests/test_questions_api.py"],
+    }
+    assert set(by_primary) == set(expected)
+    for cid, targets in expected.items():
+        assert targets_by_command[cid] == targets
+        assert by_primary[cid]["argv"] == BACKEND_PYTEST + targets + ["-q"]
+    assert len(all_targets) == len(set(all_targets)) == 9 and set(all_targets) == {t for v in expected.values() for t in v}
+    for name in ("test_ask_user_tool.py", "test_questions_store.py", "test_ask_user_resume.py"):
+        assert all_targets.count("tests/" + name) == 1, name
+    # 完全被更早兼容命令覆盖的相邻检查仍保留标题/理由/分层；它的 id 关联到实际覆盖它的命令。
+    assert "ask-user-backend-adjacent" not in by_primary
+    assert "ask-user-backend-adjacent" in by_primary["ask-user-tool"]["check_ids"]
+    assert "ask-user-backend-adjacent" in by_primary["ask-user-pending-store"]["check_ids"]
+    adj = next(n for n in plan["adjacent_checks"] if n["id"] == "ask-user-backend-adjacent")
+    assert adj["reasons"] and any("questions-backend" in r and "adjacent" in r for r in adj["reasons"])
+    assert {"ask-user-tool", "ask-user-pending-store"} <= ids(plan, "required_checks")
+    # 前端非测试 runner 的另一 cwd/框架命令原样保留。
+    frontend_cmds = [c for c in plan["commands"] if c["cwd"] == "frontend"]
+    assert len(frontend_cmds) == 1 and frontend_cmds[0]["check_id"] == "questions-ui"
+    assert frontend_cmds[0]["argv"] == rules.CHECKS["questions-ui"]["argv"] == FRONTEND_VITEST + [
+        "src/__tests__/questions-store.spec.ts", "src/__tests__/questions-modal.spec.ts", "src/__tests__/questions-resume-message.spec.ts"]
+    assert "questions-ui" in ids(plan, "adjacent_checks")
+    for c in plan["commands"]:
+        for prefix in (BACKEND_PYTEST, ROOT_PYTEST, FRONTEND_VITEST):
+            if c["argv"][:len(prefix)] == prefix:
+                assert canonical_runner_targets(c, prefix), f"不得输出无测试目标的 runner 命令：{c}"
+    # JSON 与文本源自同一份去重计划，展示命令逐条一致。
+    assert sc.main(["--files", "backend/src/agent/questions/tool.py", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload == plan
+    text = sc.render_text(payload)
+    for c in payload["commands"]:
+        assert sc._command_display(c) in text
+    for name in ("test_ask_user_tool.py", "test_questions_store.py", "test_ask_user_resume.py"):
+        assert text.count("tests/" + name) == 1, name
+
+
+def test_r2_real_frontend_partial_overlap_prefers_direct_then_keeps_rest():
+    path = "frontend/src/components/cardrefs/__tests__/r29-card-reference.test.ts"
+    plan = files_plan(path)
+    assert plan["status"] == "ok" and "interactive-materials" in ids(plan, "matched_rules")
+    assert {"materials-references", "materials-history-context"} <= ids(plan, "adjacent_checks") | ids(plan, "required_checks")
+    did = direct_id(path)
+    assert did in ids(plan, "required_checks") and "materials-references-ui" in ids(plan, "adjacent_checks")
+    expected_direct = ["src/components/cardrefs/__tests__/r29-card-reference.test.ts"]
+    # 既有相邻检查的原始目标顺序是一条兼容签名命令；仅去掉已由直接验证覆盖的目标。
+    original_adjacent = list(rules.CHECKS["materials-references-ui"]["argv"][len(FRONTEND_VITEST):])
+    assert path.removeprefix("frontend/") in original_adjacent
+    remaining = [t for t in original_adjacent if t not in expected_direct]
+    frontend_cmds = [c for c in plan["commands"] if c["cwd"] == "frontend"]
+    assert len(frontend_cmds) == 2 and len(remaining) == 3
+    first, second = frontend_cmds
+    assert first["check_id"] == did and first["check_ids"] == [did, "materials-references-ui"]
+    assert first["argv"] == FRONTEND_VITEST + expected_direct
+    assert second["check_id"] == "materials-references-ui" and second["check_ids"] == ["materials-references-ui"]
+    assert second["argv"] == FRONTEND_VITEST + remaining
+    all_frontend_targets = [t for c in frontend_cmds for t in canonical_runner_targets(c, FRONTEND_VITEST)]
+    assert len(all_frontend_targets) == len(set(all_frontend_targets)) == 4 and set(all_frontend_targets) == set(original_adjacent)
+    adj = next(n for n in plan["adjacent_checks"] if n["id"] == "materials-references-ui")
+    assert adj["reasons"] and any("interactive-materials" in r for r in adj["reasons"])
+    backend_cmds = [c for c in plan["commands"] if c["cwd"] == "backend"]
+    backend_ids = {c["check_id"] for c in backend_cmds}
+    assert "materials-references" in backend_ids and "materials-history-context" in backend_ids
+    for c in backend_cmds:
+        assert c["argv"] == rules.CHECKS[c["check_id"]]["argv"]
+
+
+def test_r2_synthetic_full_overlap_and_partial_overlap_keep_all_checks(tmp_path: Path, monkeypatch):
+    root = synthetic_root(tmp_path, "backend/tests/test_a.py", "backend/tests/test_b.py",
+                         "backend/tests/test_c.py", "backend/tests/test_d.py")
+    def run_pytest(*names: str, options: tuple[str, ...] = ("-q",)) -> list[str]:
+        return BACKEND_PYTEST + [f"tests/test_{name}.py" for name in names] + list(options)
+    checks = synthetic_checks(
+        ("first", "首个直接命令", "backend", run_pytest("a", "b"), ["backend/tests/test_a.py", "backend/tests/test_b.py"]),
+        ("again", "完全重叠的相邻命令", "backend", run_pytest("b", "a"), ["backend/tests/test_b.py", "backend/tests/test_a.py"]),
+    )
+    monkeypatch.setattr(sc, "CHECKS", checks)
+    monkeypatch.setattr(sc, "RULES", synthetic_rule(required=("first",), adjacent=("again",)))
+    plan = sc.build_plan(["trigger.txt"], mode="files", root=root)
+    assert plan["status"] == "ok" and plan["warnings"] == []
+    assert plan["commands"] == [{"cwd": "backend", "argv": run_pytest("a", "b"), "check_id": "first",
+                                "check_ids": ["first", "again"]}]
+    assert [n["id"] for n in plan["adjacent_checks"]] == ["again"]
+    assert plan["adjacent_checks"][0]["reasons"] and "again" not in {c["check_id"] for c in plan["commands"]}
+    assert ids(plan, "required_checks") == {"first"}
+    # 部分重叠：首个命令保留原顺序；后一命令仅保留未覆盖目标 c、d，且仍保持原顺序。
+    checks = synthetic_checks(
+        ("first", "首个直接命令", "backend", run_pytest("a", "b"), ["backend/tests/test_a.py", "backend/tests/test_b.py"]),
+        ("again", "部分重叠的相邻命令", "backend", run_pytest("c", "a", "d"),
+         ["backend/tests/test_c.py", "backend/tests/test_a.py", "backend/tests/test_d.py"]),
+        ("third", "由多条更早命令覆盖的相邻命令", "backend", run_pytest("b", "d"),
+         ["backend/tests/test_b.py", "backend/tests/test_d.py"]),
+    )
+    monkeypatch.setattr(sc, "CHECKS", checks)
+    monkeypatch.setattr(sc, "RULES", synthetic_rule(required=("first",), adjacent=("again", "third")))
+    plan = sc.build_plan(["trigger.txt"], mode="files", root=root)
+    assert plan["status"] == "ok" and plan["warnings"] == []
+    first, second = plan["commands"]
+    assert first["argv"] == run_pytest("a", "b") and first["check_id"] == "first"
+    assert first["check_ids"] == ["first", "again", "third"]
+    assert second["argv"] == run_pytest("c", "d") and second["check_id"] == "again"
+    assert second["check_ids"] == ["again", "third"]
+    assert [n["id"] for n in plan["adjacent_checks"]] == ["again", "third"]
+    assert all(n["reasons"] for n in plan["adjacent_checks"])
+    assert len(plan["commands"]) == 2
+    # 三个原始命令的并集完整保留，每个目标只由一条兼容命令实际执行。
+    observed = [t for c in plan["commands"] for t in canonical_runner_targets(c, BACKEND_PYTEST)]
+    assert (" ".join(observed).count("tests/test_a.py") == 1 and len(observed) == 4
+            and set(observed) == {"tests/test_a.py", "tests/test_b.py", "tests/test_c.py", "tests/test_d.py"})
+
+
+def test_r2_incompatible_options_or_environment_or_cwd_are_not_merged(tmp_path: Path, monkeypatch):
+    root = synthetic_root(tmp_path, "backend/tests/test_opt.py", "backend/tests/test_same.py",
+                         "tests/test_same.py", "scripts/tests/test_shared.py", "frontend/src/a.test.ts", "frontend/tests/test_opt.py")
+    target = "backend/tests/test_opt.py"
+    variants = [
+        ("opt-q", "仅 -q", "backend", BACKEND_PYTEST + ["tests/test_opt.py", "-q"], [target]),
+        ("opt-tb", "--tb", "backend", BACKEND_PYTEST + ["tests/test_opt.py", "-q", "--tb=short"], [target]),
+        ("opt-k-alpha", "-k alpha", "backend", BACKEND_PYTEST + ["tests/test_opt.py", "-q", "-k=alpha"], [target]),
+        ("opt-k-beta", "-k beta", "backend", BACKEND_PYTEST + ["tests/test_opt.py", "-q", "-k=beta"], [target]),
+        ("opt-no-q", "不加 -q", "backend", BACKEND_PYTEST + ["tests/test_opt.py"], [target]),
+        ("root-python", "root python", ".", ROOT_PYTEST + ["scripts/tests/test_shared.py", "-q"], ["scripts/tests/test_shared.py"]),
+        ("root-uv", "root uv", ".", ["uv", "run", "--frozen", "pytest", "scripts/tests/test_shared.py", "-q"],
+         ["scripts/tests/test_shared.py"]),
+        ("cwd-backend", "backend cwd", "backend", BACKEND_PYTEST + ["tests/test_same.py", "-q"], ["backend/tests/test_same.py"]),
+        ("cwd-root", "root cwd", ".", BACKEND_PYTEST + ["tests/test_same.py", "-q"], ["tests/test_same.py"]),
+        ("vitest-front", "Vitest 前端", "frontend", FRONTEND_VITEST + ["src/a.test.ts"], ["frontend/src/a.test.ts"]),
+        ("pytest-front-different", "不同框架前端 pytest", "frontend", BACKEND_PYTEST + ["tests/test_opt.py", "-q"], [target]),
+    ]
+    checks = synthetic_checks(*variants)
+    monkeypatch.setattr(sc, "CHECKS", checks)
+    monkeypatch.setattr(sc, "RULES", synthetic_rule(required=tuple(cid for cid, *_ in variants)))
+    plan = sc.build_plan(["trigger.txt"], mode="files", root=root)
+    assert plan["status"] == "ok" and plan["warnings"] == []
+    emitted = {c["check_id"]: c for c in plan["commands"]}
+    assert set(emitted) == {cid for cid, *_ in variants} and len(plan["commands"]) == len(variants)
+    for cid, _title, cwd, argv, _targets in variants:
+        assert emitted[cid]["argv"] == argv and emitted[cid]["cwd"] == cwd and emitted[cid]["check_ids"] == [cid]
+
+
+def test_r2_non_test_commands_keep_existing_exact_dedup(tmp_path: Path, monkeypatch):
+    root = synthetic_root(tmp_path, "scripts/check_docs.py")
+    argv = ["python", "-B", "scripts/check_docs.py"]
+    checks = synthetic_checks(
+        ("docs-first", "普通脚本一", ".", argv, ["scripts/check_docs.py"]),
+        ("docs-second", "普通脚本二", ".", list(argv), ["scripts/check_docs.py"]),
+    )
+    monkeypatch.setattr(sc, "CHECKS", checks)
+    monkeypatch.setattr(sc, "RULES", synthetic_rule(required=("docs-first", "docs-second")))
+    plan = sc.build_plan(["trigger.txt"], mode="files", root=root)
+    assert plan["commands"] == [{"cwd": ".", "argv": argv, "check_id": "docs-first",
+                                "check_ids": ["docs-first", "docs-second"]}]
+    assert [n["id"] for n in plan["required_checks"]] == ["docs-first", "docs-second"]
+
+
+@pytest.mark.parametrize("cwd, argv, target", [
+    ("backend", ["uv", "run", "--frozen", "pytest"], "backend/tests/test_empty.py"),
+    ("backend", ["uv", "run", "--frozen", "pytest", "-q"], "backend/tests/test_empty.py"),
+    ("frontend", ["npx", "vitest", "run"], "frontend/src/empty.test.ts"),
+    ("frontend", ["npx", "vitest", "run", "--reporter=verbose"], "frontend/src/empty.test.ts"),
+])
+def test_r2_empty_test_runner_is_never_offered(tmp_path: Path, monkeypatch, cwd: str, argv: list[str], target: str):
+    root = synthetic_root(tmp_path, target)
+    checks = synthetic_checks(("empty-runner", "缺少测试目标的合成检查", cwd, argv, [target]))
+    monkeypatch.setattr(sc, "CHECKS", checks)
+    monkeypatch.setattr(sc, "RULES", synthetic_rule(required=("empty-runner",)))
+    plan = sc.build_plan(["trigger.txt"], mode="files", root=root)
+    assert plan["commands"] == [], "没有测试目标的 pytest/Vitest 命令绝不能输出为可能的全量运行"
+    assert ids(plan, "required_checks") == {"empty-runner"}
+    assert "无可用推荐命令" in sc.render_text(plan)
