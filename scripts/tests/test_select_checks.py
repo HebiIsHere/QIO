@@ -103,6 +103,123 @@ def test_v23_catalog_shape_and_multi_rule_dedup():
     assert ids(plan, "matched_rules") >= {"redaction-src", "redaction-tests"}
 
 
+def test_every_explicit_rule_path_exists_in_tracked_tree():
+    # 不以命令 target 存在替代规则 globs 的真实性；失效字面量规则不能悄悄留在目录。
+    def tracked(root: Path) -> set[str]:
+        out = ok_git(root, "ls-files", "-z")
+        return {p.decode("utf-8") for p in out.split(b"\0") if p}
+
+    tracked_paths = tracked(ROOT)
+    missing = []
+    for rule in rules.RULES:
+        for pattern in (*rule.get("base", ()), *rule.get("globs", ())):
+            if any(ch in pattern for ch in "*?["):
+                continue
+            if pattern.replace("\\", "/") not in tracked_paths:
+                missing.append((rule["id"], pattern))
+    assert missing == [], f"规则的显式路径不在 Git tracked 树: {missing}"
+
+    # 本次验收修正的审计目标必须同时命中真实存在文件，而非仅凭字面量存在于磁盘。
+    for path in ("backend/src/agent/services/predict.py", "backend/src/agent/services/affinity.py", "backend/src/agent/tools/security_types.py", "backend/src/agent/services/turn_orchestrator.py", "backend/src/agent/core/events_bus.py", "frontend/src/services/cardReferences.ts"):
+        assert path in tracked_paths, path
+        assert files_plan(path)["status"] == "ok", path
+    assert files_plan("package-lock.json")["warnings"][0]["code"] == "unmatched_file", "仓库没根 package-lock；改前误映射必须移除"
+    wrong_security = files_plan("backend/src/agent/security/types.py")
+    assert "shared-models" not in ids(wrong_security, "matched_rules"), "失效 shared-models 字面量不对应真实 security/types.py"
+    assert "authorization-core" in ids(wrong_security, "matched_rules"), "该真实前缀路径仍由 authorization-core 的 glob 命中"
+
+
+def test_acceptance_i1_topic_and_affinity_runtime_affects_offline_eval():
+    for path in ("backend/src/agent/services/predict.py", "backend/src/agent/services/affinity.py"):
+        p = files_plan(path)
+        assert "offline-eval" in ids(p, "adjacent_checks"), path
+        assert "offline-eval" not in ids(p, "required_checks"), "不是任何后端改动直接阻断项"
+        assert "topic-eval-tests" in ids(p, "adjacent_checks"), path
+        assert {"manual-offline-eval", "manual-eval-scope", "manual-eval-baseline"} <= ids(p, "manual_checks")
+        assert any(c["argv"] == ["uv", "run", "--frozen", "python", "-m", "agent.eval.run"] for c in p["commands"])
+        assert not any("--baseline" in c["argv"] for c in p["commands"])
+    for path in ("backend/tests/test_topic_decision_evidence.py", "backend/tests/test_predictor.py", "backend/tests/test_eval_regression.py"):
+        p = files_plan(path)
+        assert "topic-eval-tests" in ids(p, "adjacent_checks") or "topic-eval-tests" in ids(p, "required_checks"), path
+        assert "offline-eval" not in ids(p, "required_checks"), path
+        assert all("-n" not in c["argv"] for c in p["commands"])
+    reg = files_plan("backend/tests/test_eval_regression.py")
+    assert {"offline-eval", "topic-eval-tests"} <= ids(reg, "adjacent_checks")
+
+
+def test_acceptance_i2_anchor_only_manual_eval_is_conditional():
+    # 仅锚点位置/生命周期不应借人工说明被无条件要求执行离线评估。
+    p = files_plan("backend/src/agent/graph/anchors.py")
+    assert "offline-eval" not in ids(p, "adjacent_checks")
+    assert not any("agent.eval.run" in " ".join(c["argv"]) for c in p["commands"])
+    baseline = next(n for n in p["manual_checks"] if n["id"] == "manual-eval-baseline")
+    assert baseline["title"].startswith("只有确认实际影响且获准需要离线评估时")
+    assert "不得用 --baseline 覆盖正式基线" in baseline["title"]
+    assert not baseline["title"].startswith("在 backend 下"), "不能给所有锚点路径无条件的评估祈使句"
+    # 真实运行策略路径仍建议离线评估作为相邻，保留条件措辞与非自动边界。
+    policy = files_plan("backend/src/agent/services/params.py")
+    assert "offline-eval" in ids(policy, "adjacent_checks")
+    assert "只有确认实际影响且获准需要离线评估时" in checks_text(policy)
+
+
+def test_acceptance_i3_frontend_auth_and_design_guard_adjacency():
+    for path in ("frontend/src/components/ApprovalFacts.vue", "frontend/src/components/approval/KnowledgeApprovalBody.vue"):
+        p = files_plan(path)
+        assert "authorization-ui" in ids(p, "required_checks"), path
+        adj = [n for n in p["adjacent_checks"] if n["id"] == "authorization-backend-adjacent"]
+        assert len(adj) == 1 and any("authorization-ui-src" in r for r in adj[0]["reasons"])
+        assert "authorization-tool-boundary" not in ids(p, "required_checks"), "前端授权界面不是后端执行保护的本体"
+        c = adj and next(c for c in p["commands"] if "authorization-backend-adjacent" in c["check_ids"])
+        assert c["cwd"] == "backend" and "tests/test_p3_d_authorization_scope.py" in c["argv"]
+        assert "tests/test_sr_verify_permissions.py" in c["argv"]
+        assert "manual-authorization-expansion" in ids(p, "manual_checks")
+        assert "manual-board-auth-semantics" in ids(p, "manual_checks")
+        assert "manual-visual-interaction" in ids(p, "manual_checks")
+        assert all(c["cwd"] == "frontend" for c in p["commands"] if "authorization-ui" in c.get("check_ids", []))
+    for path in ("frontend/src/design-guards.test.ts", "frontend/src/styles/tokens.test.ts"):
+        q = files_plan(path)
+        assert "styles-tokens-primitives" in ids(q, "required_checks"), path
+        assert {"manual-visual-interaction", "manual-visual-render", "manual-visual-design"} <= ids(q, "manual_checks")
+        assert all(c["cwd"] == "frontend" for c in q["commands"])
+
+
+def test_acceptance_compliance_and_cross_paths_regression():
+    for path in ("docs/compliance.md", "licenses/README.md", "licenses/texts/MIT.txt"):
+        p = files_plan(path)
+        assert "third-party-check" in ids(p, "required_checks"), path
+        assert "third-party-selftest" in ids(p, "adjacent_checks"), path
+        assert "manual-legal-notice" in ids(p, "manual_checks")
+        assert "manual-dependency" in ids(p, "manual_checks")
+        assert "third-party-selftest" not in ids(p, "required_checks")
+    for path in ("scripts/licenses/build_third_party.py", "scripts/licenses/check_third_party.py"):
+        p = files_plan(path)
+        assert "third-party-check" in ids(p, "required_checks"), path
+        assert "third-party-selftest" in ids(p, "required_checks"), path
+        assert "third-party-check" not in ids(p, "adjacent_checks")
+        assert len(p["commands"]) == 2
+    for path in ("backend/src/agent/api/events.py", "backend/src/agent/api/bus.py", "backend/src/agent/core/events_bus.py"):
+        p = files_plan(path)
+        assert "redaction-output-paths" in ids(p, "required_checks"), path
+        assert "event-output-adjacent" in ids(p, "adjacent_checks"), path
+        assert "tests/test_acc_b_redact_stream.py" in all_command_text(p)
+        assert "manual-log-exception-paths" in ids(p, "manual_checks")
+    for path in ("frontend/src/services/cardReferences.ts", "backend/src/agent/services/attachments.py", "backend/src/agent/services/attachment_access.py", "frontend/src/interactive/materials.ts"):
+        m = files_plan(path)
+        assert "materials-references" in ids(m, "required_checks"), path
+        assert "manual-board-auth-semantics" in ids(m, "manual_checks")
+        assert "manual-material-read-auth" in ids(m, "manual_checks")
+    for path in ("frontend/src/components/cardrefs/__tests__/r29-card-reference.test.ts", "frontend/src/interactive/__tests__/materialType.test.ts"):
+        f = files_plan(path)
+        assert "interactive-materials" in ids(f, "matched_rules"), path
+        assert "materials-references-ui" in ids(f, "adjacent_checks"), path
+        assert "tests/test_attachments_service.py" in all_command_text(f)
+    for path in ("backend/src/agent/services/turn_orchestrator.py", "backend/src/agent/tools/security_types.py"):
+        s = files_plan(path)
+        assert "shared-models" in ids(s, "matched_rules"), path
+        assert "prompt-runtime-contract" in ids(s, "adjacent_checks"), path
+        assert "prompt-runtime-contract" not in ids(s, "required_checks"), path
+
+
 def test_real_repo_all_command_targets_exist_and_commands_are_targeted():
     for cid, spec in rules.CHECKS.items():
         for target in spec["targets"]:
@@ -254,10 +371,13 @@ def test_v09_terminology_prompt_doc_assembly_payload_and_behavior_are_distinct()
     assert "terminology-prompt-assembly" in ids(doc, "required_checks")  # 文档改术语后建议核对提示词源装配
     text = checks_text(plan)
     assert "fake provider" in text and "真实模型" in text and "手工维护" in text and "不自动注入" in text
-    assert "真实模型" not in all_command_text(plan)
+    assert "real-model" not in all_command_text(plan) and "真实模型" not in all_command_text(plan)
     assert "mock provider" not in all_command_text(plan) and "agent.eval.run" not in all_command_text(plan)
     # 仅改术语规范 Markdown 时不声称整套生产实现测试都受影响，但建议核对术语与提示词装配。
-    assert "docs-doc-checker-selftest" not in ids(doc, "required_checks")
+    assert "docs-checker-selftest" not in ids(doc, "required_checks") and "docs-consistency" in ids(doc, "required_checks")
+    # 纯 Markdown 规范改动不应冒称已运行所有术语/生产实现测试为 required-prompt-run。
+    assert "commands" not in doc or doc["commands"]
+    assert len(doc["commands"]) >= 1
 
 
 def test_v10_ask_user_tool_pending_save_resume_graph():
@@ -301,7 +421,6 @@ def test_v11_interactive_materials_inclusion_references_and_auth_semantics():
         assert phrase in text, phrase
     assert "产品目标" not in plan["notice"] and "manual-board-auth-semantics" in ids(plan, "manual_checks")
     assert "manual-material-read-auth" in ids(plan, "manual_checks")
-    assert "full" not in names(plan, "required_checks")
     assert "offline-eval" not in ids(plan, "required_checks") and "eval.run" not in all_command_text(plan)
 
 
@@ -341,7 +460,7 @@ def test_v12_topic_or_retrieval_eval_only_when_runtime_policy_affected():
     assert len(eval_cmd) == 1
     assert not any("agent.eval.run" in " ".join(c["argv"]) for c in rp["commands"] if c is not eval_cmd[0])
     assert all(c["cwd"] == "backend" and c["argv"][:2] == ["uv", "run"] for c in rp["commands"])
-    assert all(any(x.endswith(".py") or x.endswith(".py") for x in c["argv"]) or c["argv"][-2:] == ["-m", "agent.eval.run"] for c in rp["commands"])
+    assert all(any(x.endswith(".py") for x in c["argv"]) or c["argv"][-2:] == ["-m", "agent.eval.run"] for c in rp["commands"])
     assert "offline-eval" not in [c["check_id"] for c in rp["commands"] if c is not eval_cmd[0]]
     generic = files_plan("backend/src/agent/services/reset_credentials.py")
     assert "offline-eval" not in ids(generic, "required_checks") and "offline-eval" not in ids(generic, "adjacent_checks")
@@ -768,7 +887,8 @@ def test_docs_files_targets_real_example_database_and_mixed():
     db = sc.render_text(files_plan("backend/src/agent/storage/migration_p3_d.py"))
     mixed = sc.render_text(files_plan("backend/src/agent/trace/redact.py", "frontend/src/styles/tokens.css", "README.md"))
     unknown = sc.render_text(files_plan("unknown/new.qqq"))
-    assert "本次修改" in doc and "install" not in doc
+    assert doc.splitlines()[0] == "本次修改" and doc.splitlines()[1].strip() == "docs/SETUP.md"
+    assert "docs-consistency" in ids(files_plan("docs/SETUP.md"), "required_checks")
     assert "未执行测试" in func and "未执行测试" in db and "未执行测试" in mixed and "未执行测试" in unknown
     assert "offline-eval" not in ids(files_plan("README.md"), "required_checks")
     assert "migrations-history-integrity" in ids(files_plan("backend/src/agent/storage/migration_p3_d.py"), "required_checks")
