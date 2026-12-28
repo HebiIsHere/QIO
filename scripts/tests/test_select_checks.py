@@ -1278,3 +1278,55 @@ def test_r2_empty_test_runner_is_never_offered(tmp_path: Path, monkeypatch, cwd:
     assert plan["commands"] == [], "没有测试目标的 pytest/Vitest 命令绝不能输出为可能的全量运行"
     assert ids(plan, "required_checks") == {"empty-runner"}
     assert "无可用推荐命令" in sc.render_text(plan)
+
+# ───────────────────── 集成：Phase 3C/最终精简的最小规则映射 ─────────────────────
+
+def test_integration_p3c_rule_mapping_is_targeted_and_keeps_report_manual():
+    plan = files_plan("backend/src/agent/core/loop.py", "backend/src/agent/services/answer_segments.py",
+                      "frontend/src/components/MarkdownContent.vue", "backend/src/agent/api/bus.py")
+    req = ids(plan, "required_checks")
+    assert {"answer-segment-delivery", "answer-segment-persistence", "incremental-sse-events", "long-reply-render"} <= req
+    # 规则只指向真实存在的定向测试文件，且没有把全量测试/整套评估变成推荐命令。
+    targets = [t for c in plan["commands"] for t in rules.CHECKS[c["check_id"]]["targets"]]
+    assert targets and all((ROOT / t).is_file() for t in targets)
+    assert not any(" -k " in " ".join(c["argv"]) or c["argv"][-1:] == [] for c in plan["commands"])
+    for c in plan["commands"]:
+        assert c["argv"][:3] not in (["uv", "run", "--frozen"],) or "pytest" in c["argv"]
+    # 测试文件自身直接推荐该文件（直接测试入口优先于规则）。
+    direct = files_plan("backend/tests/test_p3c_segment_persistence.py")
+    assert any(c["argv"][-1] == "-q" and any(x.endswith("test_p3c_segment_persistence.py") for x in c["argv"]) for c in direct["commands"])
+    # 历史性能报告/原始证据只进入人工追溯与普通文档一致性检查，不自动推荐整套性能验证流程。
+    report = files_plan("docs/performance/phase3a.md", "docs/performance/phase3a-data/summary.json")
+    assert [c["check_id"] for c in report["commands"]] == ["docs-consistency"]
+    assert ids(report, "manual_checks") == {"manual-doc-refs", "manual-performance"}
+    assert report["unmatched_files"] == []
+
+
+def test_integration_selector_does_not_expand_p3c_improvements_into_full_suites():
+    for path, check in (("frontend/src/stores/session.ts", "assistant-stream-delivery-ui"),
+                        ("frontend/src/interactive/render/boardImageResourcePool.ts", "perf-frontend-correctness"),
+                        ("backend/src/agent/services/topic_application.py", "topic-switch-after-delivery")):
+        plan = files_plan(path)
+        ids_all = {c["check_id"] for c in plan["commands"]}
+        assert check in ids_all or (path.endswith("boardImageResourcePool.ts") and check in ids(plan, "adjacent_checks"))
+        for c in plan["commands"]:
+            argv = c["argv"]
+            if argv[0] == "uv":
+                assert argv[:4] == ["uv", "run", "--frozen", "pytest"] and any(x.startswith("tests/test_") for x in argv)
+            elif argv[0] == "npx":
+                assert argv[:3] == ["npx", "vitest", "run"] and any(x.startswith("src/") for x in argv)
+
+
+@pytest.mark.parametrize("path", [
+    "backend/src/agent/core/answer_segments.py", "backend/src/agent/services/answer_segments.py",
+    "backend/src/agent/api/bus.py", "backend/src/agent/services/topic_application.py",
+    "frontend/src/stores/session.ts", "frontend/src/components/MarkdownContent.vue",
+    "frontend/src/stores/interactive.ts", "docs/performance/phase3c.md",
+])
+def test_integration_mapped_paths_have_no_unmatched_gap_or_dead_target(path):
+    plan = files_plan(path)
+    assert plan["unmatched_files"] == [] and not any(w["code"] == "target_missing" for w in plan["warnings"])
+    assert plan["warnings"] == [], plan["warnings"]
+    for c in plan["commands"]:
+        spec = rules.CHECKS[c["check_id"]]
+        assert all((ROOT / t).is_file() for t in spec["targets"])

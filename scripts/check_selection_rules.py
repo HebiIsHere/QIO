@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-RULES_VERSION = "phase4-v1"
+RULES_VERSION = "phase4-v2"
 
 
 def _backend(*files: str) -> list[str]:
@@ -272,6 +272,47 @@ CHECKS: dict[str, dict[str, object]] = {
         "cwd": "frontend", "argv": _frontend("src/interactive/render/__tests__/phase3b-a-viewportCulling.test.ts", "src/interactive/render/__tests__/phase4a1-image-resource-pool.test.ts"),
         "targets": ["frontend/src/interactive/render/__tests__/phase3b-a-viewportCulling.test.ts", "frontend/src/interactive/render/__tests__/phase4a1-image-resource-pool.test.ts"],
     },
+    # ---- Phase 3C 分段正式回答/持久化/增量 SSE/长回复渲染与最终精简（离线定向回归，非性能基准） ----
+    "answer-segment-delivery": {
+        "title": "分段正式回答交付/收尾/工具与提问续作定向回归（非正式性能基准）",
+        "cwd": "backend", "argv": _backend("test_p3c_stream_closeout", "test_p3c_lead_integration", "test_p3c_topic_switch_delivered", "test_p3c_ask_user_after_delivery", "test_streaming_deltas", "test_stage_protocol"),
+        "targets": [f"backend/tests/{n}.py" for n in ("test_p3c_stream_closeout", "test_p3c_lead_integration", "test_p3c_topic_switch_delivered", "test_p3c_ask_user_after_delivery", "test_streaming_deltas", "test_stage_protocol")],
+    },
+    "answer-segment-persistence": {
+        "title": "分段回答暂存/正式保存/恢复幂等与旧消息兼容（非正式性能基准，不代表升级全程）",
+        "cwd": "backend", "argv": _backend("test_p3c_segment_persistence", "test_p3c_answer_metadata_closeout"),
+        "targets": ["backend/tests/test_p3c_segment_persistence.py", "backend/tests/test_p3c_answer_metadata_closeout.py"],
+    },
+    "ask-user-after-delivery": {
+        "title": "交付正文后的提问暂停/续作与已交付正文保留（离线）",
+        "cwd": "backend", "argv": _backend("test_p3c_ask_user_after_delivery"),
+        "targets": ["backend/tests/test_p3c_ask_user_after_delivery.py"],
+    },
+    "topic-switch-after-delivery": {
+        "title": "已交付正文归属/目标话题续作与重放幂等（离线）",
+        "cwd": "backend", "argv": _backend("test_p3c_topic_switch_delivered"),
+        "targets": ["backend/tests/test_p3c_topic_switch_delivered.py"],
+    },
+    "incremental-sse-events": {
+        "title": "增量 SSE 协议/重连重放与事件序号/身份/迟到事件回归（离线，非性能基准）",
+        "cwd": "backend", "argv": _backend("test_p3c_incremental_sse", "test_events", "test_sse_replay", "test_events_overflow_resync", "test_bus_replay_policy", "test_turn_state_sequences", "test_turn_identity_events"),
+        "targets": [f"backend/tests/{n}.py" for n in ("test_p3c_incremental_sse", "test_events", "test_sse_replay", "test_events_overflow_resync", "test_bus_replay_policy", "test_turn_state_sequences", "test_turn_identity_events")],
+    },
+    "assistant-stream-delivery-ui": {
+        "title": "前端增量正文合并/稳定身份/迟到与序号校准/交付范围定向回归（非性能基准）",
+        "cwd": "frontend", "argv": _frontend("src/__tests__/p3c_assistant_merge.test.ts", "src/__tests__/p3c_delivery_scope.test.ts", "src/__tests__/p3c_events_protocol.test.ts", "src/stores/__tests__/eventOwnership.test.ts", "src/stores/__tests__/turnSequences.test.ts"),
+        "targets": ["frontend/src/__tests__/p3c_assistant_merge.test.ts", "frontend/src/__tests__/p3c_delivery_scope.test.ts", "frontend/src/__tests__/p3c_events_protocol.test.ts", "frontend/src/stores/__tests__/eventOwnership.test.ts", "frontend/src/stores/__tests__/turnSequences.test.ts"],
+    },
+    "long-reply-render": {
+        "title": "长回复 Markdown 流式合并调度与旧流式渲染回归（非视觉验收）",
+        "cwd": "frontend", "argv": _frontend("src/__tests__/p3c_markdown_schedule.test.ts", "src/components/__tests__/MarkdownStreaming.test.ts"),
+        "targets": ["frontend/src/__tests__/p3c_markdown_schedule.test.ts", "frontend/src/components/__tests__/MarkdownStreaming.test.ts"],
+    },
+    "board-state-render-slim": {
+        "title": "互动板状态/画布/Lite 绘制的最终精简定向保护（非全量，非视觉验收）",
+        "cwd": "frontend", "argv": _frontend("src/interactive/__tests__/boardCanvas.test.ts", "src/interactive/__tests__/boardPerCardGroupLookup.test.ts", "src/components/interactive/__tests__/phase3b-e-lite-layer.test.ts", "src/stores/__tests__/pm032-board-save-isolation.test.ts"),
+        "targets": ["frontend/src/interactive/__tests__/boardCanvas.test.ts", "frontend/src/interactive/__tests__/boardPerCardGroupLookup.test.ts", "frontend/src/components/interactive/__tests__/phase3b-e-lite-layer.test.ts", "frontend/src/stores/__tests__/pm032-board-save-isolation.test.ts"],
+    },
     # ---- 依赖、合规、验证脚本自身 ----
     "third-party-check": {
         "title": "第三方声明覆盖率与许可合规检查（离线，不安装依赖）",
@@ -383,9 +424,33 @@ RULES = (
          required=("docs-consistency",), adjacent=(), manual=("manual-release",)),
     dict(id="release-root-config", title="发布/构建脚本", globs=("scripts/build_*.ps1", "scripts/build_*.py"),
          required=(), adjacent=(), manual=("manual-release",)),
+    # ---- Phase 3C / 最终精简（规则只给路径级建议；历史报告/数据不自动触发性能流程） ----
+    dict(id="answer-segment-core", title="分段正式回答核心（分段、交付与流式合并）", globs=("backend/src/agent/core/answer_segments.py", "backend/src/agent/core/loop.py"),
+         required=("answer-segment-delivery",), adjacent=("answer-segment-persistence",), manual=("manual-prompt-behavior", "manual-performance")),
+    dict(id="answer-segment-services", title="回答分段暂存/持久化与恢复", globs=("backend/src/agent/services/answer_segments.py", "backend/src/agent/services/answer_persistence.py", "backend/src/agent/services/topic_recovery.py", "backend/src/agent/services/turn_orchestrator.py", "backend/src/agent/memory/ingest.py"),
+         required=("answer-segment-persistence",), adjacent=("answer-segment-delivery", "incremental-sse-events"), manual=("manual-shared-deps", "manual-shared-callers")),
+    dict(id="answer-stream-sse-core", title="逐连接增量 SSE 与控制事件编码", globs=("backend/src/agent/api/bus.py", "backend/src/agent/api/server.py"),
+         required=("incremental-sse-events",), adjacent=("answer-segment-delivery",), manual=("manual-redaction-coverage", "manual-shared-callers")),
+    dict(id="answer-segment-events", title="事件与轮询/事件序号身份", globs=("backend/src/agent/api/events.py",),
+         required=("incremental-sse-events",), adjacent=("answer-segment-delivery",), manual=("manual-shared-deps", "manual-shared-callers")),
+    dict(id="topic-application-segment", title="已交付正文后的话题切换续作", globs=("backend/src/agent/services/topic_application.py",),
+         adjacent=("topic-switch-after-delivery", "answer-segment-persistence"), manual=("manual-topic-board-binding", "manual-shared-callers")),
+    dict(id="answer-stream-frontend", title="前端增量正文合并、身份范围、迟到/序号校准", globs=("frontend/src/stores/session.ts", "frontend/src/stores/events.ts", "frontend/src/services/events.ts"),
+         required=("assistant-stream-delivery-ui",), adjacent=("long-reply-render",), manual=("manual-shared-deps", "manual-shared-callers")),
+    dict(id="answer-render-frontend", title="长回复 Markdown 增量合并与渲染调度", globs=("frontend/src/components/MarkdownContent.vue", "frontend/src/components/MessageItem.vue"),
+         required=("long-reply-render",), adjacent=("assistant-stream-delivery-ui",), manual=("manual-visual-interaction",)),
+    dict(id="board-final-slim-src", title="互动板最终精简（状态/画布/Lite 绘制保护）", globs=("frontend/src/stores/interactive.ts", "frontend/src/components/interactive/BoardCanvas.vue", "frontend/src/components/interactive/BoardLiteLayer.vue"),
+         required=("board-state-render-slim",), adjacent=("perf-frontend-correctness",), manual=("manual-performance", "manual-visual-interaction")),
+    dict(id="p3c-adjacent-event-ui", title="事件身份/轮询序列前端回归", globs=("frontend/src/stores/__tests__/eventOwnership.test.ts", "frontend/src/stores/__tests__/turnSequences.test.ts"),
+         required=("assistant-stream-delivery-ui",), adjacent=("incremental-sse-events",), manual=("manual-shared-deps", "manual-shared-callers")),
+    dict(id="answer-segment-events-tests", title="分段/增量 SSE 与事件回归测试", globs=("backend/tests/test_p3c_*.py", "backend/tests/test_events.py", "backend/tests/test_sse_replay.py", "backend/tests/test_events_overflow_resync.py", "backend/tests/test_bus_replay_policy.py", "backend/tests/test_turn_state_sequences.py", "backend/tests/test_turn_identity_events.py"),
+         required=("incremental-sse-events",), adjacent=("answer-segment-delivery", "answer-segment-persistence"), manual=("manual-more-domains",)),
+    dict(id="answer-ui-tests", title="前端分段交付/渲染/精简保护测试自身", globs=("frontend/src/__tests__/p3c_*.test.ts", "frontend/src/stores/__tests__/eventOwnership.test.ts", "frontend/src/stores/__tests__/turnSequences.test.ts", "frontend/src/interactive/__tests__/boardCanvas.test.ts", "frontend/src/interactive/__tests__/boardPerCardGroupLookup.test.ts", "frontend/src/components/interactive/__tests__/phase3b-e-lite-layer.test.ts", "frontend/src/stores/__tests__/pm032-board-save-isolation.test.ts", "frontend/src/components/__tests__/MarkdownStreaming.test.ts"),
+         adjacent=("assistant-stream-delivery-ui", "long-reply-render", "board-state-render-slim"), manual=("manual-more-domains", "manual-test-entry")),
+    dict(id="answer-history-reports", title="性能报告与历史证据（只读追溯，不自动推荐性能验证）", globs=("docs/performance/**/*.md", "docs/performance/**/*", "docs/status/history/performance-*.md"),
+         manual=("manual-doc-refs", "manual-performance")),
 )
 
-# 人工检查的说明（程序无法独立判断的语义、视觉、兼容边界）。
 MANUAL_CHECKS = {
     "manual-doc-refs": "核对改动后的引用、链接、现行命令和目标范围；check_docs 只覆盖部分文档，不能代替语义核对。",
     "manual-agent-guidance": "核对根指令入口、按任务阅读与必要约束仍在；范围仅此文档治理，不固化新设计。",

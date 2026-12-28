@@ -114,13 +114,22 @@ accepted ──▶ running ──┬──▶ completed
 
 - 每个被受理的 turn **恰好**一个 `TURN_START` 与**恰好**一个 `TURN_END`
   （后者在 `finally` 里收口，异常路径也不例外）；
-- `TURN_END` 带 `{turn_id, status, final_content, error}`，`final_content` 是最终回答的
-  唯一权威来源；`ERROR` 只表示「出错了」，永远不承担结束 turn 的职责；
+- `TURN_END` 带 `{turn_id, status, final_content, error}`，并沿用旧字段作为兼容入口；
+  自第三阶段 C 起，若 `TurnResult` 带 `answers`，它同时携带 `answers`（按逻辑回答列出
+  `answer_id/topic_id/delivery_epoch/content/segments/status`）、`segments`、
+  `final_answer_id` 与 `final_delivery_status`。逐段校准时前端以 `answers/segments`
+  为准，不拿合并后的 `final_content` 覆盖各独立段；旧生产端或缺少 `answers` 时，
+  `final_content` 仍按旧协议校准最后一条正式回答。`ERROR` 只表示「出错了」，永远不承担
+  结束 turn 的职责；
 - `AgentLoop` 只负责 planning/act/observe，不发 turn 事件 —— 它同时被 subagent、
   维护任务、工具开发流水线复用，这些都不是 turn；
 - `POST /api/turns` 在受理时就返回 `{turn_id, status}`，前端不必从 SSE 里猜请求身份；
 - 取消检查点覆盖模型调用前后、工具调用前后、下一次迭代前、持久化最终回答前、
   收尾记忆处理前：取消后不再发起新的模型/工具调用，也不把后续内容保存成正常最终回答。
+- 第三阶段 C 的多段交付不改变“每个 turn 一条 `TURN_END`”的边界：`TurnResult.answers`
+  记录本次轮次中一个或多个**逻辑回答**（同一连续交互），每个逻辑回答由有序的正式
+  **段（正式回答段）**组成，最终保存为一条 `assistant` 消息；已交付段在取消、失败或
+  提问暂停时保留并如实表示状态。
 
 ### 4.2.1 工具执行状态（终态可恢复）
 
@@ -552,9 +561,9 @@ uv run --frozen pytest
 | 事件 | 产生方 | 消费方 | 用户可见 | 用途 |
 | --- | --- | --- | --- | --- |
 | `TURN_START` | `core/turn.py::TurnManager` | `stores/events.ts` | 是（全局轻状态） | 一轮开始；`notify=true` 表示系统驱动的轮 |
-| `TURN_END` | 同上（`finally`，恰好一次） | `stores/events.ts` | 是 | 唯一终态 + 最终回答的唯一权威来源 |
+| `TURN_END` | 同上（`finally`，恰好一次） | `stores/events.ts` | 是 | 唯一终态；兼容字段 `final_content` 仍是最终回答入口，带 `answers/segments` 时逐段校准优先，不能把合并全文覆写各独立段 |
 | `TURN_QUEUE` | 同上 | `QueueChip.vue` | 是（有排队时） | 排队 / 取消快照 |
-| `ASSISTANT` | `core/loop.py` | `stores/events.ts` → `TurnProcess.vue` | 是 | 真实流式的**累计快照**：`{content, interim, streaming, delta_id, seq, stage_id, call_ids}`；`interim=true` 是工具轮的过程旁白（归当前阶段），`interim=false` 是正式回答；`streaming=false` 的收尾快照交付已确认全文（取消/失败时也发，保证已显示文字不丢） |
+| `ASSISTANT` | `core/loop.py`（总线的权威事件仍保存**累计快照**） | `stores/events.ts` → `TurnProcess.vue` | 是 | 消息内容：`{content, interim, streaming, delta_id, seq, stage_id, call_ids}`；`interim=true` 是工具轮的过程旁白（归当前阶段），`interim=false` 是正式回答。第三阶段 C 的新正式段还带 `protocol_version=2`、`segment_id`、`answer_id`、`topic_id`、`delivery_epoch`。只有连接显式请求 `assistant_stream=v2` 时，服务端才在同一连接的发送边界把严格前缀增长编码为 `mode=append`（带 `append/base_seq`、不含 `content`）；首次、重连、RESYNC、收尾/校准、非前缀或角色变化一律回完整快照。`streaming=false` 的收尾快照交付已确认正文（取消/失败时也发，保证已显示文字不丢）。详见 §25。 |
 | `TOOL_START` | `core/loop.py`（转发 `tool/start`） | 工具卡 | 是 | 工具开始执行（卡片立即进入运行态） |
 | `TOOL_END` | 同上（`tool/end`） | 同一张工具卡（按 `call_id`） | 是 | 结果 / 失败原因 / 耗时，原地更新 |
 | `STAGE` | `services/app.py`（由 `AgentLoop` 的阶段 sink 触发，先落库再广播） | `stores/events.ts` → `TurnProcess.vue` | 是 | 模型自主决定的**阶段**与阶段说明：`{turn_id, stage_id, index, status, name, text, kind, op, narrative_id, call_id, call_ids, created_at}`；工具按 `stage_id` 归属，不靠相邻位置 |
@@ -568,7 +577,7 @@ uv run --frozen pytest
 | `FALLBACK` | `services/app.py`（进入兼容文本模式那一次） | 一次性轻提示 | 是（仅降级时） | 能力降级说明，不重复、不阻塞 |
 | `CREDENTIAL_STATUS` | `api/server.py`（凭据增删改）+ `turn_orchestrator` | `stores/events.ts` | 仅当阻止功能 | 凭据可用性（不含内部标识） |
 | `ANCHOR` | `services/app.py::_publish_anchor_event` | `stores/events.ts` | 是（话题行） | 当前位置变化 |
-| `TOPIC_PHASE` | `core/loop.py`（`AgentLoop.set_topic_phase`） | `stores/events.ts` → `session.applyTopicPhase` | 是（阶段行） | 话题阶段（P1-02 输出边界）：`{phase, operation_id?, approval_id?, turn_id, target_topic_id?, recovery?}`；phase ∈ `decision_open / awaiting_confirmation / executing / context_preparing / answerable / recoverable_failure`。只有 `answerable` 允许发布正式回答；其它阶段只表示受控处理状态 |
+| `TOPIC_PHASE` | `core/loop.py`（`AgentLoop.set_topic_phase`） | `stores/events.ts` → `session.applyTopicPhase` | 是（阶段行） | 话题阶段（P1-02 输出边界，第三阶段 C 按交付范围修订）：`{phase, operation_id?, approval_id?, turn_id, target_topic_id?, recovery?}`；phase ∈ `decision_open / awaiting_confirmation / executing / context_preparing / answerable / recoverable_failure`。正常 `decision_open` 仅在服务端逐段授权并携带合法身份时允许交付正式段；等待确认、执行、上下文准备与可恢复失败阶段不因旧授权放行新正文，已存在段仍可收尾校准。详见 §21.3 与 §25 |
 | `TOPIC_SWITCH_SUGGESTED` | 已退役（保留枚举用于历史重放归类，**没有生产者**） | `stores/events.ts`（无副作用兼容） | 否 | 旧的「推测切换待确认」；本轮起换题统一为「模型调用原工具 + 程序建申请」，不再发布 |
 | `USAGE` | `core/loop.py` | `stores/events.ts` | 否（仅 Developer Mode） | 单轮 token / 迭代 / 工具计数 |
 | `WARNING` | `services/app.py::make_warning`、`core/loop.py` | `ConversationView.vue` | 是 | 非致命提示 |
@@ -631,7 +640,7 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
   （内联接管期间抑制自动弹窗；弹窗显示时内联让位，收起后内联重新接管）；
   非当前轮 / 恢复路径仍走全局入口。
 
-### 12.1.3 真实流式与输出角色
+### 12.1.3 真实流式与输出角色（第三阶段 C 语义修订见 §25）
 
 正文增量从 provider 经 adapter → 主循环 → SSE → 前端逐段到达，**不等待完整响应**：
 
@@ -666,7 +675,7 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
     **按序完整**放行（不丢字）；**无工具调用** → 一次性交付到正式回答区（`{interim:false, streaming:false}`、
     同 `delta_id`、`role_evidence="undeclared_answer"`），**不重新生成、不搬动、过程区不留副本**
     （协议未遵守的降级路径，不冒充流式）；取消/断流/服务关闭/重启会清理暂存文件；
-  - **声明之后的迟到工具调用**：**不执行**该工具并发出**可见警告**，按已声明的回答收尾（不隐藏真实工具调用）；
+  - **声明之后的工具调用（第三阶段 C 修订）**：`[[QIO:ANSWER]]` 现在表示后续正文可以交付给用户，不表示整个任务结束。正式回答开始交付后，模型仍可按真实权限继续调用普通工具、话题工具或统一提问；已交付正文保留，不全量重放。`_AssistantStream` 的实际工具信号会冻结已交付范围；如果工具信号先到，或声明碎片随后出现工具，未获授权的迟到碎片不提升为正式正文。工具执行后按真实结果继续生成并交付后续段；模型/上下文边界与写入事务见 §25。旧“声明后不再请求工具、按已声明回答收尾”的规则仅作历史说明，不是现行契约。
   - **冲突/非法**（不在开头、被拆坏、重复、出现在已放行正文之后）→ 按「未声明」处理；
   - **兜底**：整轮结束时**完全没有回答内容** → 最多发**一次** `tools=[]` 的调用要求给出最终回答。
   判据里**不包含**经过多少时间、文案像不像答案、暂未收到工具增量、`kind` 变化。
@@ -675,10 +684,13 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
   额外调用只在「确实调用过工具」或「整轮没有回答内容」时发生，**不再为同一答案重复生成**。
   协议说明由 `prompts.CONTENT_ROLE_PROTOCOL` 单一常量注入三档（native / anthropic / text 兼容档）。
 * **前端渲染**：`interim=false` 的增量**实时**渲染在正式回答容器（`.message.assistant`）里，同一
-  `delta_id` 只产生一条消息、累计快照就地更新；打字机只用于「一次整段到达」的文本（旧路径），
-  真正的增量流式**不做节流动画**（收到多少立刻显示多少）；断流/失败**不得**把已发布的正式回答标回过程区。
+  `delta_id` 只产生一条消息；v2 增量协议在同一逻辑回答的多段间按 `segment_id` 归属，
+  已合并显示在同一正式消息中。旧协议仍累计快照就地更新；打字机只用于「一次整段到达」的文本
+  （旧路径）。流式 Markdown 只在非 reveal 增长时按约 80ms（上限 240ms）合并最新原文再解析，
+  首帧与结束立即，最终以权威快照/TURN_END 校准（§25）。断流/失败**不得**把已发布的正式回答标回过程区。
 * **顺序与去重**：`(delta_id, seq)` 单调；发布按字符数或时间合并，不逐字符发、不逐字符写盘。
-  `TURN_END.final_content` 是权威全文，只用于校准，不再次追加。
+  自第三阶段 C 起：带 `answers` 的 `TURN_END` 以逐段 `segments` 为权威校准来源，
+  `final_content` 仍兼容旧读法，不再次追加；无 `answers` 的旧结果沿用 `final_content` 校准。
 * 工具调用的名称与参数碎片只在 adapter 内组装，攒成合法 JSON 才交给执行器；
   未完成的参数绝不执行，工具参数与内部推理不会出现在正式回答里。
 * 事件总线把 `ASSISTANT` 视为可合并事件，合并键为 `(type, turn_id, delta_id)`。
@@ -768,8 +780,13 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
   双击/重复确认/重复回调/网络重放/超时重试/刷新恢复至多消费一次，已成功操作返回既有结果。
   稳定操作 ID **不延长**有效期；收起/重试/刷新都不续期。
 - **执行链**：批准 → 目标/名称重校验 → 原工具（`TopicNavigationService` 唯一导航写入者）→
-  `rebind_turn_to_topic` 把本轮提问与绑定搬到目标话题（只搬本轮这一条）→ 重建目标话题上下文 →
-  继续生成正式回答。提问、回答、轮次记录同属目标话题，不产生重复用户消息，不复制原话题全部历史。
+  `rebind_turn_to_topic` → 重建目标话题上下文 → 继续生成正式回答。未交付正文的轮次沿用
+  原有搬迁路径：本轮提问、绑定与回答归目标话题，不产生重复用户消息、不复制原话题全部历史。
+  **已经正式交付正文后**（第三阶段 C）：旧回答及其所交付正文留在原话题，原用户消息与原
+  绑定不改写；目标话题以新逻辑回答身份 `ans_<short_turn>_e<delivery_epoch>` 建立关联续作，
+  只重建目标话题的系统上下文和原请求原文，不携带旧话题历史、工具结果或附件材料；
+  目标上下文准备失败时不退回旧上下生成新正文（§25）。批准不是已切换：等待、执行、目标
+  上下文准备与实际可回答、失败分别由 `TOPIC_PHASE`/导航事实表达。
 - 拒绝 / 取消申请：不执行工具，在原话题生成正式回答（整轮不标用户停止）；`TopicDiscussionGuard`
   记录拒绝范围（同轮重复申请拦截、跨轮同开放片段的拒绝进入下一轮证据）。关闭弹窗只收起。
 
@@ -779,16 +796,20 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
   `publishes_formal_answer()`。轮内走向：
   `decision_open → (awaiting_confirmation ⇒ executing) → context_preparing → answerable`；
   失败走 `recoverable_failure`（不得发布正式回答）。
-- **`decision_open` 期间不发布任何正式正文**（不发明细 delta、不 one-shot、不写正式消息）。
-  后端缓冲该次模型调用响应，直到知道工具集合：含话题工具调用 → 整段丢弃（不改成「过程说明」发出）；
-  **只有普通工具调用（搜索/读取等）或过程说明 → 仍是工作轮，保持决策开放**：正文按既有过程区
-  口径交付，本轮不进入 `answerable`（普通检索不等于话题决策完成，后续话题工具不被当迟到调用）。
-  只有准备发布正式答案（无工具调用 / 已声明回答）时才检查发布前提，满足才一次性
-  `streaming=false` 交付并转 `answerable`，之后的回答调用恢复流式。
-  原生工具模式与 text 兼容档都覆盖；无法在流中途知道工具集合的适配器整段缓冲（时延取舍如实记录）。
-  有话题申请桥的轮里，**普通工具轮之后的首个正式回答**仍在决策门内整段缓冲并一次性交付
-  （`streaming=false`），不先发布再改判；进入 `answerable` 之后的后续回答调用恢复流式。
-  这是 F01 的明确时延取舍：宁可不提前关闭话题决策，也不把工具轮后的首答伪造成实时流。
+- **`decision_open` 的正常聊天场景（第三阶段 C 修订）**：不为整轮全局设 `ANSWERABLE`，
+  而是只对当前正式段做逐段交付授权。`interim` 过程说明仍不进入正式回答；声明后的
+  第一处正式段可以在满足真实门槛后立即流式交付，即使该轮之后仍可能发起普通工具、话题
+  工具、`ask_user` 或审批。服务端工具信号先到时冻结正文范围，未获授权的迟到声明碎片
+  不提升为正式正文；不含工具信号的合法已声明普通回答可提前发布。
+  **工具轮与过程说明**仍是工作轮、保持决策开放；不能把普通检索当成话题决策已完成，也
+  不会把后续合法工具说成“迟到调用”。规划档 `delivery=plan` 与前置条件不满足的轮次仍
+  整段缓冲/整段丢弃，不冒充已交付。
+  **话题申请/确认/执行/上下文准备阶段**：等待确认、批准后执行或上下文准备中不因旧
+  `delivery_authorized` 新开或追加正式段；已经原样存在的旧段可同身份收尾校准，不能回退
+  到旧话题重造。批准换题后，已交付旧正文仍归旧话题；目标话题的新逻辑回答采用新
+  `answer_id/delivery_epoch/topic_id`，回复经目标话题上下文重建后续作，旧代次、旧话题或
+  缺完整身份的迟到 v2 帧被隔离，不新建、不拼接；拒绝换题则保持原身份并允许后续合法段。
+  这些限制按 `turn_id/segment_id/answer_id/topic_id/delivery_epoch` 校验，详见 §25。
 - **发布前提**：进入 `answerable` 前必须确认没有未完成话题操作（等待确认 / 已批准未执行 /
   执行中 / 查重冲突待确认 / 同参数版本待合法重试）、没有未消费的待重建上下文；若发生过真实
   话题操作，`navigation_applied && turn_ownership && context_ready` 必须全部为真。
@@ -1224,11 +1245,16 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
   当服务端事件流完整性受损（RESYNC）时，被丢弃的 QUESTIONS_CHANGED 客户端收不到，前端把该控制事件作为独立核对信号传给恢复入口，在有效快照 + 按序重放后按读取开始序号判断是否已有覆盖，没有才补读一次待答；不依赖是否收到原事件。
 - **工具与循环**：`ask_user` 两种模式都可见；身份只从 `questions/runtime.py` 的
   当前轮绑定取。含 ask_user 的批次只执行它，成功即暂停本轮（`TurnResult.paused_for_questions`），
-  不发布正文、不落正式回答；其它工具 `awaiting_input` 语义不变。续作由
-  `AppContext.start_question_continuation` 同步执行 `reserve → mark_continuation_turn →
-  activate`，续作消息含原请求与逐题答案，程序消息按 `question_resume` 展示/继承。
+  其它工具 `awaiting_input` 语义不变。**第三阶段 C 修订**：若本轮此前已经正式交付
+  正文，提问暂停只丢弃当前模型调用里未正式交付的缓冲，不删除、不撤回已经交付的正文；
+  保存与记忆按已交付逻辑回答如实收口，空正文或 plan 抑制的旧式暂停仍不落正文。
+  续作由 `AppContext.start_question_continuation` 同步执行 `reserve → mark_continuation_turn →
+  activate`，续作消息含原请求与逐题答案，程序消息按 `question_resume` 展示/继承；
+  提问续作是新轮次/新逻辑回答身份，保留已保存正文与答案，不重跑模型或工具，失败时答案
+  保留并可重试。收起/稍后回答只是收起通知仍待答，拒答是拒答，都不是正式整组提交。
 - **规划交付限制**：`delivery=plan` 的互动规划轮把正文整段缓冲；本批成功提问或
-  `board_propose_intents` 成功时丢弃正文且不落库（只弹窗/只出卡）；无提案无提问时正常收尾。
+  `board_propose_intents` 成功时丢弃该次调用正文且不落库（只弹窗/只出卡）；无提案无提问时正常收尾。
+  **已正式交付的分段正文**不因后续工具或提问而丢失；本限制只作用于被保留的未交付调用正文。
 - **前端**：`stores/questions.ts` 是待答与门禁唯一来源（pending/retryable/expanded/
   drafts/submitState/errors/dismissedGroupId）；`AskUserModal.vue` 复用 QModal 与
   modalArbiter（审批优先），×/Esc/稍后回答同一 collapse，草稿按组与题保存；Composer
@@ -1261,5 +1287,37 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
 - **Range 与完整 GET 的区别**：普通 Range GET（包括多段及 If-Range 不匹配后回退到 200 的情形）保留授权、来源核对与既有安全响应头，但直接由 `FileResponse` 提供：206、416 或多段结果及其 `Content-Range`、`ETag`、`Last-Modified` 等响应头沿用文件读取框架的行为，请求头带 Range 即不计算完整图片摘要、不捕获完整内存快照，也不返回 `X-QIO-Content-Version`。即使回退成完整 200 也不带此版本头，因此 Range 读取不能被当作可共享的原图版本确认。无 Range 的完整位图 GET 在同一次打开句柄的不可变快照上同时取摘要和返回字节，才绑定版本头并保留 `Accept-Ranges: bytes` 兼容头；`verify` JSON 无论是否带 Range 头都只回到同一授权后的版本确认路径。无法给出可信版本的完整 GET 仍可按兼容路径读取但不带版本头、不能成为可复用源。这是现状与限制；分辨率选型、临时实验阈值与未确认收益不写入本架构。
 - 详细实测、限制与未完成项见 `docs/performance/phase3b.md` 与 `docs/performance/phase3b-data/`。
 - 收尾修复（R1–R5）：`liteHitTest.ts` 以空间索引候选 + `pickLiteCard` 统一轻量卡命中；BoardCanvas 统一 pointerdown/dblclick 入口、`activation` 短期 pin、`RecentCardActivation` 与工具栏 owner 完整挂载；折叠卡命中按 60px 折叠行。`boardViewState` 分桶 + `useReadingScrollPosition` 恢复正文/阅读展开/预览内层滚动位置，跨板身份隔离。`cardVisualModel`/`cardPainter` 以 header/body/footer 分区成对 save/restore 绘制，修复标题裁剪。`stableCardIndex`/`transientGeometry` 分离稳定几何与手势覆盖，`liveCardById` 等稳定索引替代逐帧全板 Map，`visualCache` 有界按成本 LRU。详见 `docs/performance/phase3b-closeout.md`。
+
+## 25. 第三阶段 C 分段正式回答、增量 SSE 与长回复渲染（2026-12-27；R1–R5 / 最终精简修订）
+
+本节是当前实现契约的精简架构说明；历史测量与验收边界见 [phase3c.md](performance/phase3c.md)、[phase3c-contract.md](performance/phase3c-contract.md) 与 [final-optimization.md](performance/final-optimization.md)。它只说明**当前生效机制**，不把历史实验、A2 或未采用路线写成能力。
+
+### 25.1 分段正式回答
+
+- **正式声明与任务继续**：`[[QIO:ANSWER]]` 只授予所跟随后续正文的正式交付身份，不把整轮判成结束；正式正文交付后仍可按真实权限调用普通工具、话题工具、`ask_user` 或审批。工具完成后依据真实结果继续回答。已正式交付的正文不可因之后工具调用、提问、审批、停止或恢复而消失。
+- **字段与状态**：新正式段带 `protocol_version=2`、`segment_id`（与 `delta_id` 同级稳定身份）、`answer_id`、`sequence`（1 开始）、`topic_id`、`delivery_epoch`；`tool_call_ids` 可记录产生该段的工具，可在封存后补齐。段状态为 `streaming | sealed | complete | stopped | interrupted | failed`（业务暂停由独立状态记录；段生命周期与逻辑回答业务状态不混用）。一个逻辑回答由有序段组成，段之间用 `join_answer_segments` 保留段内原文、以恰好一个空行连接。
+- **声明驱动与工具信号**：判定仍按 `core/loop.py` 的 `_AssistantStream` 增量前缀解析，声明本身不展示；`interim=true` 是过程旁白，`interim=false` 才是正式段。真实工具信号先到时冻结当前正文范围并禁止迟到首次逐段授权。`DECISION_OPEN` 正常聊天只对有真实授权且身份完整的正式段交付，不为整轮全局设 `ANSWERABLE`；等待确认、执行、上下文准备、可恢复失败不因旧 `delivery_authorized` 新开或追加正文，但已有段可原位 final 收尾校准。
+- **逻辑回答、执行轮与消息**：`TurnResult.answers` 每个逻辑回答记录 `answer_id/topic_id/delivery_epoch/status/content/segments`，`TurnResult.segments` 是交付段扁平列表；`final_answer_id` 是最后交付段身份，`final_delivery_status` 是 `complete|stopped|interrupted|failed|paused`。一次轮次可有多个逻辑回答（如批准换题续作），每个逻辑回答的已交付段最终合并为**一条**正式 `assistant` 消息和一份合并正文，下一轮模型历史仍读单条合并正文、不重复注入各段或工具日志。
+- **持久化与异常恢复**：`answer_segments` 按逻辑回答暂存轻量行（迁移 95/96，见 §9）。`save_normal_answer` 事务内在 `messages.raw.answer_segments` 保留 `protocol_version/answer_id/topic_id/delivery_epoch/delivery_status` 与各段 `segment_id/delta_id/answer_id/sequence/topic_id/status/delivery_epoch/tool_call_ids/start_offset/end_offset`；只保留最终合并正文上的精确 Python str 半开区间，不复制各段正文、工具参数或详细结果，不重复记忆。旧消息无该元数据时按单段 legacy 读取。`read_answer_segments` 优先从正式消息按区间精确还原，避免按换行猜分界；暂存行 `answered` 只是生命周期并清正文，不等于业务 `complete`。取消/失败/异常保留已交付段并记真实状态；显式恢复收件箱/`retry-answer` 只补存已交付暂存，不调模型、不重跑工具，不把未完成当 `complete`。硬进程崩溃最多丢失最后一次约 1.2 秒节流暂存窗口内的未暂存增长，不保证逐字零丢失。
+- **最终代码精简**：最终分支删除无消费者的状态、重复等价封装、无调用辅助与静态不可达读取分支（如 `_formalDeliveryScopes`/`afterEpoch`、`merge_raw_answer_metadata`、重复 `read_answer_segments` 分支、互动板只写不读的绘制状态/空判断），并把暂存节流的空/时间判断前移到完整快照构造之前；保留的恢复、会话、权限、图片租约与旧协议边界不可因“精简”而恢复或删除（见 `docs/performance/final-optimization.md` §2/§7）。这些删除由调用方核对与定向回归保护，不是新的性能测量。
+
+### 25.2 增量 SSE 与完整快照
+
+- **两种协议并存**：总线和历史事件保存的始终是权威的完整累计快照。只有显式 `/api/events?assistant_stream=v2` opt-in 连接才由 `api/bus.py` 的 `_AssistantStreamEncoder` 在订阅者取到事件之后、SSE 格式化之前，把符合严格前缀增长的新正式流式事件编码为 `mode=append`，带 `append` 新后缀和 `base_seq`（上次已发 seq），省略 `content`；总线和旧连接载荷不被修改。未 opt-in、任何旧客户端或旧生产端仍收旧累计快照（没有 `mode/append` 转换；额外身份字段可忽略）。
+- **身份与字段**：正式段的稳定范围为 `(turn_id, delta_id/segment_id, answer_id, topic_id, delivery_epoch, role/interim)`；事件仍带 `seq`、`streaming`、`delta_id`、`call_ids` 等旧字段，v2 额外带 `protocol_version`、`segment_id`、`answer_id`、`topic_id`、`delivery_epoch`。编码器仅在 `protocol_version=2`、`interim=false`、`streaming=true`、同身份 predecessor 存在、`seq` 严格大于上次、且新正文以上次实际发出内容为**严格前缀**时 append；首次、重连、RESYNC/溢出、`streaming=false` final、校准、被替换正文、非前缀（脱敏 holdback 等）、interim 或角色/身份变化均为快照。每连接状态有界（活动身份 64），`TURN_END` 清理对应状态。
+- **前端合并、序号和迟到隔离**：`frontend` 只在相同身份、非 interim、`event.base_seq === 当前 assistantSeq`、seq 前进且没有 gap 时拼接 `append`；收到 `force seq`/final 的校准规则在 `session.ts::assistantSnapshotSeqAccepted` 与普通快照共用：缺省 seq 或尚未收到 seq 时放行，低 seq 拒绝，同 seq 仅 final 校准放行，更高 seq 放行。重复/低序 append 幂等忽略；`base_seq`、身份或角色不匹配时不拼接并标 `assistantStreamGap`，保留最后可信正文，等待权威快照；最终快照可替换并清除 gap。旧协议无 v2 身份时保持旧 `deliver` 行为。
+- **迟到、乱序与话题**：`stores/session.ts` 的 `resolveFormalSegmentDelivery` 按当前轮、当前话题阶段、已有 scope 与 turn/answer/topic/delivery_epoch 授权校验；批准换题后旧答案留旧话题并在目标话题使用新 `answer_id`/`delivery_epoch`，旧代次、错话题/错回答、缺完整身份的 v2 孤立正文不能新建或追加，只能对既有原段做同身份收尾校准。`TURN_END.answers` 是逐段权威：缺失的合法正式段按 turn/answer/segment/sequence/工具归属恢复，保序幂等，不跨轮/错题、不把过程说明提升为正式；旧生产端无 `answers` 时仍以 `final_content` 校准旧回答。断线重连/历史恢复读服务端权威快照、持久化消息/分段或恢复收件箱，不依靠丢失的传输帧猜全量。
+- **保留累计快照的原因**：新连接/重连/校准和非前缀内容必须重新得到权威全文才能重建，历史与旧客户端也依赖累计正文；增量只减少同一连接上的重复传输，不能取代快照作为兼容与恢复手段。
+
+### 25.3 长回复渲染与最终校准
+
+- `MarkdownContent.vue` 对非 reveal 的流式正式段合并解析：`MARKDOWN_STREAM_INTERVAL_MS=80`、最长等待 `240ms`；第一处可见内容与结束/reveal 边界立即解析，期间定时器每拍只解析当时最新原文，不逐帧重复处理完整长文本；卸载/停流清理定时器并丢弃过期 job。只用于流式增长合并，不改视觉、排版或安全过滤；非流式与历史记录走既有同步渲染，最终权威快照/`TURN_END.answers` 校准后与历史显示一致。
+- `MessageItem.vue` 只在确实流式增长的非过程正式段启用流式渲染；已增量增长的正式段设置 `reveal=false`，不叠加打字机。未完成 Markdown 由既有渲染管线处理，结束立即 flush 并保证最终 HTML 完整；不把中间不完整片段当最终正文，不因工具/审批/暂停删除已交付段。具体组件行为由 `p3c_markdown_schedule.test.ts`、`p3c_assistant_merge.test.ts`、`p3c_delivery_scope.test.ts` 与 `p3c_events_protocol.test.ts` 保护。
+
+### 25.4 提问、审批与话题切换协作
+
+- `ask_user` 是现行统一主路径：成功批量只执行提问工具、本轮暂停待答，收起/稍后仍是待答、拒答是拒答、只有正式整组提交才保存并触发续作；已交付正文在暂停前保留，不撤回、不删除，计划档的未交付调用正文仍按原抑制规则。旧 `board_wait_for_input` 仅为历史兼容，不建立统一待答组/门禁或答案续作。
+- 工具扩权/授权范围不扩大；已交付正文后的工具、审批、上下文准备与恢复均受真实权限和阶段门限制，不因已交付就默认允许后续写入或跨话题携带旧上下文。批准换题后的新逻辑回答目标上下文仅由目标话题 system + 原请求重建，不复制旧话题历史或附件；失败时保留旧话题已交付事实并报告目标上下文准备失败。跨话题迟到的旧段不得进入新话题；拒绝换题则同一 answer/epoch 继续合法分段。
+- 最终优化的等价清理不改变上述状态机、旧协议、权限、数据兼容或视觉交互；没有新增产品设计、性能优化或 UI 改版。
 
 
