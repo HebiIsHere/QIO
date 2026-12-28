@@ -417,3 +417,192 @@ describe("R5 unified formal delivery scope (events.route + Pinia store)", () => 
     expect(formal(session)[0].answerId).toBeUndefined();
   });
 });
+
+describe("R5-1/R5-2 late subset/calibration regressions (events.route + Pinia store)", () => {
+  /** 合法批准换题：decision_open → awaiting_confirmation → executing → context_preparing → answerable。 */
+  function switchToTopicB(events: ReturnType<typeof useEventStore>) {
+    phase(events, { phase: "decision_open" });
+    phase(events, { phase: "awaiting_confirmation", target_topic_id: "topic_b" });
+    phase(events, { phase: "executing", target_topic_id: "topic_b" });
+    phase(events, { phase: "context_preparing", target_topic_id: "topic_b" });
+    phase(events, { phase: "answerable", target_topic_id: "topic_b" });
+  }
+
+  /** 旧话题先到 seq1 A1 / seq3 A1A2，合法换题后新话题 B 正文先到。 */
+  function oldTopicThenSwitched() {
+    const ctx = setup("topic_a");
+    ctx.events.route(v2("dl_a", "A1", { seq: 1, identity: A, status: "streaming" }));
+    ctx.events.route(v2("dl_a", "A1A2", { seq: 3, identity: A, status: "streaming" }));
+    switchToTopicB(ctx.events);
+    ctx.events.route(v2("dl_b", "新话题正文", { seq: 1, identity: B, status: "streaming" }));
+    return ctx;
+  }
+
+  it("R5-1: topic B/epoch 2 formal body first; late topic A/epoch 1 body must not join formal answer", () => {
+    const { events, session } = setup("topic_b");
+    events.route(v2("dl_b", "新话题正文", { seq: 1, identity: B, status: "streaming" }));
+    events.route(v2("dl_old", "旧话题正文", { seq: 1, identity: A, status: "streaming" }));
+    const list = formal(session);
+    expect(list.map((m) => m.content)).toEqual(["新话题正文"]);
+    expect(list[0].answerId).toBe("ans_t1_e2");
+    expect(list[0].topicId).toBe("topic_b");
+    expect(list[0].deliveryEpoch).toBe(2);
+    // 孤立正文不建「已批准换题」预告；身份沿用既有 scope / pending。
+    expect(session._formalDeliveryPending).toBeNull();
+    expect(session._formalDeliveryScope?.topicId).toBe("topic_b");
+    expect(session._formalDeliveryScope?.deliveryEpoch).toBe(2);
+  });
+
+  it("R5-1 keeps: phase-less normal streaming answer with no new scope still delivers", () => {
+    const { events, session } = setup("topic_a");
+    events.route(v2("dl_a", "正常正文", { seq: 1, identity: A, status: "streaming" }));
+    events.route(v2("dl_a", "", { seq: 2, identity: A, mode: "append", append: "，继续", base_seq: 1, status: "streaming" }));
+    expect(formal(session).map((m) => [m.answerId, m.topicId, m.deliveryEpoch, m.content])).toEqual([["ans_t1", "topic_a", 1, "正常正文，继续"]]);
+    expect(session._formalDeliveryPending).toBeNull();
+  });
+
+  it("R5-1 keeps: phase-less same answer/topic/epoch new segmentId still delivers as another formal segment", () => {
+    const { events, session } = setup("topic_a");
+    events.route(v2("dl_a", "甲正文", { seq: 1, identity: A, status: "streaming" }));
+    events.route(v2("dl_a2", "乙正文", { seq: 1, identity: A, status: "streaming" }));
+    expect(
+      formal(session).map((m) => [m.assistantDeltaId, m.answerId, m.topicId, m.deliveryEpoch, m.content]),
+    ).toEqual([
+      ["dl_a", "ans_t1", "topic_a", 1, "甲正文"],
+      ["dl_a2", "ans_t1", "topic_a", 1, "乙正文"],
+    ]);
+    expect(session._formalDeliveryPending).toBeNull();
+  });
+
+  it("R5-1 keeps: phase-less existing old-topic segment still calibrates in place", () => {
+    const { events, session } = setup("topic_b");
+    const seeded: StreamMessage = {
+      id: "seed_old_a",
+      role: "assistant",
+      content: "旧话题正文",
+      contentType: "text",
+      createdAt: "2026-12-27T00:00:00Z",
+      interim: false,
+      streaming: true,
+      turnId: TURN,
+      assistantDeltaId: "dl_old",
+      segmentId: "dl_old",
+      assistantSeq: 1,
+      answerId: A.answer_id,
+      topicId: A.topic_id,
+      deliveryEpoch: A.delivery_epoch,
+      protocolVersion: 2,
+      segmentStatus: "streaming",
+    };
+    session.messages.push(seeded);
+    events.route(v2("dl_b", "新话题正文", { seq: 1, identity: B, status: "streaming" }));
+    events.route(v2("dl_old", "旧话题正文（原位收尾校准）", { seq: 9, identity: A, streaming: false, status: "complete" }));
+    const list = formal(session);
+    expect(list.map((m) => m.content)).toEqual(["旧话题正文（原位收尾校准）", "新话题正文"]);
+    expect(list.map((m) => [m.assistantDeltaId, m.answerId, m.topicId, m.deliveryEpoch])).toEqual([
+      ["dl_old", "ans_t1", "topic_a", 1],
+      ["dl_b", "ans_t1_e2", "topic_b", 2],
+    ]);
+    expect(list[0].assistantSeq).toBe(9);
+    expect(list[0].streaming).toBeFalsy();
+    expect(session._formalDeliveryPending).toBeNull();
+  });
+
+  it("R5-2: after legal switch, late old-topic seq 2 final snapshot must not overwrite delivered seq 3 A1A2", () => {
+    const { events, session } = oldTopicThenSwitched();
+    expect(session.stage).toBe("answerable");
+    expect(formal(session).map((m) => m.content)).toEqual(["A1A2", "新话题正文"]);
+    events.route(v2("dl_a", "A1", { seq: 2, identity: A, streaming: false, status: "complete" }));
+    const list = formal(session);
+    expect(list.map((m) => [m.assistantDeltaId, m.answerId, m.topicId, m.deliveryEpoch])).toEqual([
+      ["dl_a", "ans_t1", "topic_a", 1],
+      ["dl_b", "ans_t1_e2", "topic_b", 2],
+    ]);
+    expect(list.map((m) => m.content)).toEqual(["A1A2", "新话题正文"]);
+    expect(list[0].assistantSeq).toBe(3);
+    expect(session._formalDeliveryPending).toBeNull();
+  });
+
+  it("R5-2 keeps: a legal same-seq final snapshot still calibrates the old-topic segment", () => {
+    const { events, session } = oldTopicThenSwitched();
+    events.route(v2("dl_a", "A1A2（同序号收尾校准）", { seq: 3, identity: A, streaming: false, status: "complete" }));
+    const old = formal(session)[0];
+    expect(old.content).toBe("A1A2（同序号收尾校准）");
+    expect(old.assistantSeq).toBe(3);
+    expect(old.streaming).toBeFalsy();
+    expect(old.segmentStatus).toBe("complete");
+    expect(formal(session)[1].content).toBe("新话题正文");
+  });
+
+  it("R5-2: higher-seq final snapshot calibrates and retains effective seq; later lower seq cannot roll back, same seq still calibrates", () => {
+    const { events, session } = oldTopicThenSwitched();
+    events.route(v2("dl_a", "A1A2A3（更高序号收尾校准）", { seq: 5, identity: A, streaming: false, status: "complete" }));
+    let old = formal(session)[0];
+    expect(old.content).toBe("A1A2A3（更高序号收尾校准）");
+    expect(old.assistantSeq).toBe(5);
+    events.route(v2("dl_a", "A1（迟到低序号）", { seq: 4, identity: A, streaming: false, status: "complete" }));
+    old = formal(session)[0];
+    expect(old.content).toBe("A1A2A3（更高序号收尾校准）");
+    expect(old.assistantSeq).toBe(5);
+    events.route(v2("dl_a", "A1A2A3（校准后同序号收尾）", { seq: 5, identity: A, streaming: false, status: "complete" }));
+    old = formal(session)[0];
+    expect(old.content).toBe("A1A2A3（校准后同序号收尾）");
+    expect(old.assistantSeq).toBe(5);
+    expect(formal(session).map((m) => m.topicId)).toEqual(["topic_a", "topic_b"]);
+  });
+
+  it("R5-2 keeps: TURN_END.answers still authoritatively calibrates delivered old-topic segments", () => {
+    const { events, session } = oldTopicThenSwitched();
+    events.route(
+      end([
+        answer(A, [{ segment_id: "dl_a", content: "A1（TURN_END 权威收尾）" }]),
+        answer(B, [{ segment_id: "dl_b", content: "新话题正文" }]),
+      ]),
+    );
+    const list = formal(session);
+    expect(list.map((m) => [m.assistantDeltaId, m.answerId, m.topicId, m.deliveryEpoch])).toEqual([
+      ["dl_a", "ans_t1", "topic_a", 1],
+      ["dl_b", "ans_t1_e2", "topic_b", 2],
+    ]);
+    expect(list.map((m) => m.content)).toEqual(["A1（TURN_END 权威收尾）", "新话题正文"]);
+    expect(list.every((m) => !m.streaming)).toBe(true);
+  });
+
+  it("R5-1 (F review): an incomplete-identity v2 snapshot cannot create a formal segment after a scope exists", () => {
+    const { events, session } = setup("topic_b");
+    events.route(v2("dl_b", "新话题正文", { seq: 1, identity: B, status: "streaming" }));
+    events.route(ev("ASSISTANT", {
+      turn_id: TURN,
+      segment_id: "dl_missing_identity",
+      delta_id: "dl_missing_identity",
+      protocol_version: 2,
+      mode: "snapshot",
+      content: "缺身份的迟到正文",
+      seq: 1,
+      streaming: true,
+      interim: false,
+    }));
+    expect(formal(session).map((m) => m.content)).toEqual(["新话题正文"]);
+    expect(session._formalDeliveryPending).toBeNull();
+  });
+
+  it("R5-1 (F review): an incomplete-identity v2 append cannot bypass unified scope delivery", () => {
+    const { events, session } = setup("topic_b");
+    events.route(v2("dl_b", "新话题正文", { seq: 1, identity: B, status: "streaming" }));
+    events.route(ev("ASSISTANT", {
+      turn_id: TURN,
+      delta_id: "dl_b",
+      protocol_version: 2,
+      mode: "append",
+      append: "，缺身份增量",
+      base_seq: 1,
+      seq: 2,
+      streaming: true,
+      interim: false,
+    }));
+    expect(formal(session).map((m) => m.content)).toEqual(["新话题正文"]);
+    expect(formal(session)[0].assistantSeq).toBe(1);
+    expect(formal(session)[0].streaming).toBe(true);
+    expect(formal(session)[0].assistantStreamGap).toBe(true);
+  });
+});

@@ -1984,7 +1984,6 @@ interface FormalDeliveryPending {
   topicId: string | null;
   answerId: string | null;
   deliveryEpoch: number | null;
-  afterEpoch: number | null;
 }
 
 type FormalDeliveryDecision = "deliver" | "calibrate" | "defer" | "reject";
@@ -2017,6 +2016,19 @@ function sameAssistantIdentity(
     nullableText(message.topicId) === identity.topicId &&
     nullableInt(message.deliveryEpoch) === identity.deliveryEpoch
   );
+}
+
+/**
+ * Phase 3C R5-2：v2 收尾快照 / 最终校准共用的序号接受规则。
+ * 旧 / 缺省 seq、尚无已收 seq 不参与判定；低 seq 拒绝；同 seq 只在最终校准（final）时接受；高 seq 接受。
+ */
+export function assistantSnapshotSeqAccepted(
+  existing: Pick<StreamMessage, "assistantSeq">,
+  seq: number | null,
+  final: boolean,
+): boolean {
+  if (seq === null || existing.assistantSeq === undefined) return true;
+  return seq > existing.assistantSeq || (final && seq === existing.assistantSeq);
 }
 
 
@@ -3008,7 +3020,6 @@ const sessionStoreDefinition = defineStore("session", {
     /** Phase 3C R4/R5: authoritative delivery scope for the current turn. */
     _formalDeliveryTurnId: null as string | null,
     _formalDeliveryScope: null as FormalDeliveryScope | null,
-    _formalDeliveryScopes: [] as FormalDeliveryScope[],
     _formalDeliveryPending: null as FormalDeliveryPending | null,
     /** 上下文准备失败后的恢复事实（retryAnswer 的入口凭据；非失败阶段为 null）。 */
     topicRecovery: null as TopicAnswerRecovery | null,
@@ -5052,7 +5063,6 @@ const sessionStoreDefinition = defineStore("session", {
     _resetFormalDelivery() {
       this._formalDeliveryTurnId = null;
       this._formalDeliveryScope = null;
-      this._formalDeliveryScopes = [];
       this._formalDeliveryPending = null;
     },
 
@@ -5211,14 +5221,12 @@ const sessionStoreDefinition = defineStore("session", {
        */
       if (phase === "context_preparing") {
         const targetTopic = normalizePositionId(input.target_topic_id);
-        const currentScope = this._formalDeliveryScope;
         const previous = this._formalDeliveryPending;
         this._formalDeliveryPending = {
           turnId,
           topicId: targetTopic ?? previous?.topicId ?? null,
           answerId: null,
           deliveryEpoch: null,
-          afterEpoch: currentScope?.deliveryEpoch ?? previous?.afterEpoch ?? null,
         };
       } else if (phase === "answerable") {
         // 后端 answerable 带目标话题（新代次）；旧 / 拒绝路径不带新身份。
@@ -5242,7 +5250,6 @@ const sessionStoreDefinition = defineStore("session", {
             topicId: targetTopic,
             answerId: hintedAnswer,
             deliveryEpoch: hintedEpoch,
-            afterEpoch: currentScope?.deliveryEpoch ?? null,
           };
         }
       }
@@ -5259,7 +5266,10 @@ const sessionStoreDefinition = defineStore("session", {
       };
     },
 
-    _sameFormalScope(scope: FormalDeliveryScope | null, identity: AssistantStreamIdentity): boolean {
+    _sameFormalScope(
+      scope: FormalDeliveryScope | null,
+      identity: Pick<AssistantStreamIdentity, "answerId" | "topicId" | "deliveryEpoch">,
+    ): boolean {
       return Boolean(
         scope &&
           scope.answerId === identity.answerId &&
@@ -5288,7 +5298,6 @@ const sessionStoreDefinition = defineStore("session", {
       if (this._formalDeliveryTurnId !== scope.turnId) {
         this._formalDeliveryTurnId = scope.turnId;
         this._formalDeliveryScope = scope;
-        this._formalDeliveryScopes = [];
         return;
       }
       if (!current) {
@@ -5297,7 +5306,6 @@ const sessionStoreDefinition = defineStore("session", {
       }
       if (this._sameFormalScope(current, scope)) return;
       if (scope.deliveryEpoch > current.deliveryEpoch) {
-        this._formalDeliveryScopes = [...this._formalDeliveryScopes, current];
         this._formalDeliveryScope = scope;
       }
     },
@@ -5325,12 +5333,22 @@ const sessionStoreDefinition = defineStore("session", {
 
       // 旧生产端 / 无阶段事实的 v2 路径：保持 pushAssistant 既有合并与断档判定语义。
       if (phase === null) {
-        // 旧协议 / 无阶段事实：保持既有合并行为；首个真实交付的 v2 正式段是当前轮
-        // 的交付身份基线（后续段只按权威 TURN_END / 该身份校准，不从孤立帧改代次）。
-        if (fullScope && this._formalDeliveryTurnId !== turnId && !isAppend) {
+        // 旧协议不进入这里（只有 v2 + segment_id 的正式帧才会路由到此）。
+        // append 的断档 / 不跨身份拼接由 pushAssistant 继续判定；这里绝不能把
+        // 缺身份 / 旧代次 / 别的 topic 或 answer 的孤立快照放行成新正文。
+        if (isAppend) return "deliver";
+        if (!fullScope) return "reject";
+        if (this._formalDeliveryTurnId !== turnId) {
           this._adoptFormalDeliveryScope(fullScope);
+          return "deliver";
         }
-        return "deliver";
+        const sameTurnScope = scope?.turnId === turnId ? scope : null;
+        if (sameTurnScope && this._sameFormalScope(sameTurnScope, identity)) return "deliver";
+        const existing = this._formalSegmentByIdentity(turnId, identity);
+        // 已建立交付身份后，已存在的旧话题 / 旧代次段仍可原位收尾校准。
+        if (existing && finalCalibration) return "calibrate";
+        // 更旧 / 其它 topic / answer 的孤立正文不得在当前身份下新建，也不推进代次或建 pending。
+        return "reject";
       }
       if (!fullScope || !segmentId) return "reject";
       const sameTurnScope = scope?.turnId === turnId ? scope : null;
@@ -7043,9 +7061,7 @@ const sessionStoreDefinition = defineStore("session", {
           // **总是**应用。即使此前本地用了 legacy 的 assistantSeq 去重口径（比如把
           // interim→formal 提升过快导致当前 seq 偏大），或处于断档状态，也必须
           // 以最终快照为准。规则是「seq >= 现有 seq」，更旧的迟到重复快照仍丢弃。
-          if (seq !== null && existing.assistantSeq !== undefined && seq < existing.assistantSeq) {
-            return;
-          }
+          if (!assistantSnapshotSeqAccepted(existing, seq, true)) return;
           const clearsGap = existing.assistantStreamGap === true;
           if (clearsGap) delete existing.assistantStreamGap;
           this._touchAssistantDelta(existing, false);
@@ -7072,14 +7088,7 @@ const sessionStoreDefinition = defineStore("session", {
         // 去重：seq 不大于已收最大值的一律丢弃（重连重放 / 重复事件不回退）。
         // 提升是角色变化而不是重复：后端补发的累计快照可能带同一个 seq，必须放行；
         // 收尾快照允许 seq == 当前值（同一最后状态再确认一次）。
-        if (
-          !promoting &&
-          seq !== null &&
-          existing.assistantSeq !== undefined &&
-          (seq < existing.assistantSeq || (seq === existing.assistantSeq && !v2Final))
-        ) {
-          return;
-        }
+        if (!promoting && !assistantSnapshotSeqAccepted(existing, seq, v2Final)) return;
         // 权威 v2 快照最先落地：断档标记在 touch 之前清除（否则 final 快照会被
         // 「断档中不标完成」的守卫挡住）。身份归位、内容整体替换；旧协议不写身份字段。
         const clearingGap = v2Snapshot && !interim && existing.assistantStreamGap === true;

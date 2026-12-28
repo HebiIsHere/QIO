@@ -8,6 +8,7 @@ import {
 } from "../services/events";
 import {
   useSessionStore,
+  assistantSnapshotSeqAccepted,
   type MessageFactsPayload,
   type RuntimeAnchorSnapshot,
   type ToolExecutionSnapshot,
@@ -820,7 +821,13 @@ export const useEventStore = defineStore("events", {
                   segmentId: stringOrNull(d.segment_id) ?? deltaId,
                 });
                 if (!target) break;
+                // R5-2：与 pushAssistant 的 v2 收尾快照同一序号规则 —— 低于已收 seq 的
+                // 迟到快照不得覆盖；同 seq / 更高 seq 才校准正文并保留有效序号。
+                const seqRaw = numberOrNull(d.seq);
+                const seq = seqRaw === null ? null : Math.trunc(seqRaw);
+                if (!assistantSnapshotSeqAccepted(target, seq, true)) break;
                 session._applyAnswerCalibration(target, content, "", undefined);
+                if (seq !== null) target.assistantSeq = seq;
                 target.segmentStatus = stringOrNull(d.status) ?? target.segmentStatus ?? null;
                 target.protocolVersion = 2;
                 target.assistantDeltaId = target.assistantDeltaId || deltaId || undefined;
