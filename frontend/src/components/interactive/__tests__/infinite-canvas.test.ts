@@ -204,11 +204,19 @@ describe("负坐标：拖动只改本次应移动的对象", () => {
     expect(labels).toEqual(["选择卡片", "移动卡片"]);
   });
 
-  it("负坐标卡片正常渲染：世界层坐标就是板面坐标（不做任何偏移补偿）", async () => {
+  it("负坐标卡片视口外可裁剪、回到视野后按原坐标渲染（不做偏移补偿）", async () => {
     store.board = board([mkCard("neg", -8000, -6000)]);
     mountCanvas();
     await flushFrame();
+    // Phase 3B：视口外的负坐标卡片允许不挂载完整 DOM（裁剪不截断业务数据）。
+    const offscreen = wrapper!.findAll('[data-im="card"]').find((item) => item.attributes("data-card-id") === "neg");
+    expect(offscreen).toBeUndefined();
+    expect(store.board!.cards.find((c) => c.id === "neg")).toMatchObject({ x: -8000, y: -6000 });
+    // 用生产 locate-card 把它移回视野；重新挂载后世界层坐标仍是原始板面坐标。
+    window.dispatchEvent(new CustomEvent("qio:interactive:locate-card", { detail: { cardId: "neg" } }));
+    await flushFrame(4);
     const card = wrapper!.findAll('[data-im="card"]').find((item) => item.attributes("data-card-id") === "neg")!;
+    expect(card).toBeTruthy();
     const style = card.element.getAttribute("style") ?? "";
     expect(style).toContain("left: -8000px");
     expect(style).toContain("top: -6000px");
