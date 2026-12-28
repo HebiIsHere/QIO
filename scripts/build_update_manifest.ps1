@@ -21,7 +21,14 @@ param(
   [string]$BaseUrl = "https://qio-dl.oss-cn-beijing.aliyuncs.com",
   [switch]$SkipSign,
   # 上一版的安装树（可选）：给了就为「两边都有、内容不同」的文件生成增量补丁
-  [string]$PreviousTree = ""
+  [string]$PreviousTree = "",
+  # 兼容旧客户端的基线树（可选，分号分隔多个目录）：只把「相对每一棵旧式基线都真的变了」
+  # 的文件写进清单。0.3.6/0.3.7 的 apply 会把清单里的全部文件交给助手替换（它们不写
+  # plan.json）；若清单列了它们本地未变的文件，prepare 会跳过该文件、staging 里没有它，
+  # 退出应用后助手就会 swap-failed。因此恢复增量清单时必须用 -CompatibilityTrees 指定
+  # 仍在支持的「旧式」基线（当前为 0.3.6;0.3.7；0.3.8 已写 plan.json，可按计划安全跳过
+  # 未变文件，不要把它列进来）。不传时保持原行为：清单列出完整目标文件树。
+  [string]$CompatibilityTrees = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -78,6 +85,61 @@ Get-ChildItem -Path $TreeDir -Recurse -File | Sort-Object FullName | ForEach-Obj
   })
 }
 if ($files.Count -eq 0) { throw "树目录里没有文件：$TreeDir" }
+
+# ---------------------------------------------------------------- 旧客户端兼容过滤（可选）
+# 规则：目标文件必须相对每一棵旧式基线都发生了变化（基线里没有这个文件也算变化）。
+# 只要它在某一棵旧式基线里哈希相同，那个版本的客户端就会把该项判为 Skip，而旧版 apply
+# 仍会按清单全量构造 job，退出后找不到 staging 文件 —— 这是 0.3.6 → 0.3.8 的事故形态。
+$compatDirs = @()
+if ($CompatibilityTrees -and $CompatibilityTrees.Trim()) {
+  $compatDirs = @($CompatibilityTrees.Split(';') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+  foreach ($dir in $compatDirs) {
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "兼容基线树目录不存在：$dir" }
+  }
+}
+if ($compatDirs.Count -gt 0) {
+  $fullCount = $files.Count
+  $compatFiles = New-Object System.Collections.Generic.List[object]
+  $dropped = 0
+  foreach ($entry in $files) {
+    $rel = ([string]$entry.path) -replace '/', '\'
+    $baseCount = 0
+    $sameCount = 0
+    $sameIn = @()
+    foreach ($dir in $compatDirs) {
+      $basePath = Join-Path $dir $rel
+      if (Test-Path -LiteralPath $basePath -PathType Leaf) {
+        $baseCount++
+        if ((Get-Sha256 $basePath) -eq $entry.sha256) {
+          $sameCount++
+          $sameIn += (Split-Path $dir -Leaf)
+        }
+      }
+    }
+    if ($baseCount -eq $compatDirs.Count -and $sameCount -eq $compatDirs.Count) {
+      # 所有旧式基线里都是同一份内容：谁都不用换这个文件。
+      $dropped++
+      continue
+    }
+    if ($sameCount -gt 0) {
+      # 某棵旧式基线里已经是新内容、另一棵却不是：旧版 apply 会把清单全部交给助手，
+      # 这一项在“已一致”的旧版上会被 Skip、staging 里没有它，退出后必定 swap-failed；
+      # 不列它又会让另一棵旧基线留下旧文件。没有一条清单能同时安全满足，拒绝生成。
+      $labels = $sameIn -join ', '
+      throw ("兼容清单冲突：{0} 与旧基线 [{1}] 内容相同，但与其它旧基线不同；" -f $entry.path, $labels +
+        "无法让旧式客户端都安全通过（把冲突基线移出 -CompatibilityTrees 或先统一基线内容）")
+    }
+    # 相对每一棵旧式基线都不同（缺失也算不同）：列入清单，旧版会整文件下载到 staging。
+    $compatFiles.Add($entry)
+  }
+  if ($compatFiles.Count -eq 0) {
+    throw "兼容清单没留下任何文件（目标文件相对所有旧基线都未变化）：拒绝生成空清单"
+  }
+  $files = $compatFiles
+  $totalBytes = 0
+  foreach ($entry in $files) { $totalBytes += [long]$entry.size }
+  Write-Host ("  旧客户端兼容过滤：{0} 棵基线，完整树 {1} 个文件 → 清单 {2} 个文件（剔除各基线一致的 {3} 个）" -f $compatDirs.Count, $fullCount, $files.Count, $dropped)
+}
 
 # ---------------------------------------------------------------- 增量补丁（可选）
 # 只对「上一版也有、但内容变了」的文件生成补丁。客户端只有本地哈希等于 base_sha256 时才会用，

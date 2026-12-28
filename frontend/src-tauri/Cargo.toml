@@ -1,6 +1,6 @@
 [package]
 name = "qio"
-version = "0.3.8"
+version = "0.3.9"
 description = "QIO desktop shell"
 license = "MIT"
 edition = "2021"

@@ -190,11 +190,26 @@ powershell -File scripts\publish_release.ps1 -Version X.Y.Z
 
 （没装 PowerShell 7 就用系统自带的 `powershell`；两个脚本都已兼容 Windows PowerShell 5.1。）
 
-增量补丁是自动接线的：发布 X.Y.Z 时，`publish_release.ps1` 会读**已发布清单**里的 version，
-找本机 `dist\.update-tree\<那个版本>`，找到就传给 `build_update_manifest.ps1 -PreviousTree`
-生成 FastCDC 补丁；找不到就只发文件级增量（客户端跳过未变文件），**不会让发布失败**。
-所以每次发布后 `dist\.update-tree\<刚发布的版本>` 要保留，下一版生成补丁要用它；
-想指定别的基线就显式传 `-PreviousTree <目录>`。
+增量补丁是自动接线的：发布 X.Y.Z 时，`publish_release.ps1` 会读已发布清单中的 version，
+找本机 `dist\.update-tree\<该版本>`，把它传给 `build_update_manifest.ps1 -PreviousTree` 生成 FastCDC 补丁；
+找不到就只发文件级增量（客户端跳过未变文件），不会让发布失败。每次发布后要保留
+`dist\.update-tree\<刚发布的版本>`，下一版生成补丁要用它；指定别的基线可显式传 `-PreviousTree <目录>`。
+
+恢复增量清单时还要注意旧客户端兼容：0.3.6/0.3.7 不写更新计划，发现清单里未变化的文件时会
+跳过下载而仍把完整清单交给助手。此时应先把对应版本的**官方安装包**解出真实安装目录（不要用
+`target\release` 的构建输出，NSIS 安装的文件哈希可能与构建输出不同），再执行：
+
+```powershell
+# TreeDir 是本次 0.3.9 安装包解出的真实安装目录；PreviousTree 是上一版真实安装目录（生成补丁）；
+# CompatibilityTrees 只列仍在使用的旧式客户端基线，0.3.8 已写 plan.json，不列入。
+powershell -File scripts\publish_release.ps1 -Version 0.3.9 -UnsignedRelease \
+  -TreeDir <0.3.9解出的目录> -PreviousTree <0.3.8解出的目录> \
+  -CompatibilityTrees "<0.3.6解出的目录>;<0.3.7解出的目录>"
+```
+
+`build_update_manifest.ps1` 会把相对每一棵旧式基线都未变化的文件从清单剔除；若同一个文件在
+某棵旧式基线已经和本次相同、在另一棵不同，无法同时兼容时生成会直接失败，应移出冲突基线或
+先统一基线内容。
 
 两条硬规则：
 

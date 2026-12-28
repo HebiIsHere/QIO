@@ -39,6 +39,13 @@ param(
   # 上一版安装树：给了就为「两边都有、内容不同」的文件生成增量补丁。
   # 留空则自动探测：读已发布清单的 version，找 dist\.update-tree\<该版本>。
   [string]$PreviousTree = "",
+  # 本次要发布的应用文件树（可选，通常是刚从安装包解出的真实安装目录）。
+  # 留空则由 build_update_manifest.ps1 从构建输出组装 .update-tree\<版本>。
+  [string]$TreeDir = "",
+  # 兼容旧客户端的基线树（可选，分号分隔）：清单只保留相对这些基线都变化了的文件，
+  # 避免 0.3.6/0.3.7（不写 plan.json、但 apply 按清单全量构造 job）在退出后失败。
+  # 目前应传 "<0.3.6树>;<0.3.7树>"（0.3.8 已写 plan.json，可安全跳过未变文件）。
+  [string]$CompatibilityTrees = "",
   # 显式「无 Authenticode 发布」：与 0.3.5/0.3.6 一致。闸门把两项签名检查记 WARN，
   # 台账里写 authenticode=unsigned；不传这个开关时，缺证书仍然阻断发布。
   [switch]$UnsignedRelease,
@@ -127,9 +134,22 @@ if ($NoIncremental) {
   $prevTree = Resolve-PreviousTree -Explicit $PreviousTree -DistDir $DistDir -ManifestUrl ($publicBase + "/updates/qio-update.json")
   $manifestArgs = @{ Version = $Version; OutDir = $DistDir }
   if ($prevTree) { $manifestArgs["PreviousTree"] = $prevTree }
+  if ($TreeDir) { $manifestArgs["TreeDir"] = $TreeDir }
+  if ($CompatibilityTrees) { $manifestArgs["CompatibilityTrees"] = $CompatibilityTrees }
   & (Join-Path $PSScriptRoot "build_update_manifest.ps1") @manifestArgs
   if ($LASTEXITCODE -ne 0) { throw "增量更新清单生成失败" }
   $treeForThisVersion = Join-Path $DistDir (".update-tree\" + $Version)
+  if ($TreeDir) {
+    # 发布使用的是外部解出的真实安装树：保留到 dist\.update-tree\<版本>，
+    # 让上传与校验读取同一棵树，也给下一版生成补丁留下基线。
+    $resolvedTree = (Resolve-Path -LiteralPath $TreeDir).Path
+    if ((Test-Path -LiteralPath $treeForThisVersion) -and ((Resolve-Path -LiteralPath $treeForThisVersion).Path -ne $resolvedTree)) {
+      Remove-Item -LiteralPath $treeForThisVersion -Recurse -Force
+    }
+    if (-not (Test-Path -LiteralPath $treeForThisVersion)) {
+      Copy-Item -LiteralPath $resolvedTree -Destination $treeForThisVersion -Recurse -Force
+    }
+  }
   if (Test-Path $treeForThisVersion) {
     Write-Host ("  保留这次的应用树：{0}（下一版生成补丁要用，别清理）" -f $treeForThisVersion)
   }
@@ -347,10 +367,18 @@ if (-not $SkipOss) {
     Write-Host "== 上传应用文件 =="
     $treeRoot = Join-Path $DistDir (".update-tree\" + $Version)
     if (-not (Test-Path $treeRoot)) { throw "缺增量更新树目录：$treeRoot" }
+    $v2 = Join-Path $DistDir "updates\qio-update.json"
+    if (-not (Test-Path $v2)) { throw "缺增量清单：$v2" }
+    $v2Manifest = Get-Content -Raw $v2 | ConvertFrom-Json
+    $manifestPaths = @($v2Manifest.files | ForEach-Object { [string]$_.path })
+    if ($manifestPaths.Count -eq 0) { throw "增量清单 files 为空：$v2" }
+    # 只上传清单实际引用的应用文件：兼容过滤时清单可能只含变化文件，其余未变化文件
+    # 不需要重复上传，否则匿名校验的「文件数 = 已上传文件数」会失真。
     $count = 0
-    Get-ChildItem -Path $treeRoot -Recurse -File | ForEach-Object {
-      $relative = $_.FullName.Substring($treeRoot.Length).TrimStart('\', '/') -replace '\\', '/'
-      Send-OssPut -Key ("app/" + $Version + "/" + $relative) -Path $_.FullName -ContentType "application/octet-stream"
+    foreach ($rel in $manifestPaths) {
+      $src = Join-Path $treeRoot ($rel -replace '/', '\')
+      if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { throw "清单引用的文件不在应用树里：$rel" }
+      Send-OssPut -Key ("app/" + $Version + "/" + $rel) -Path $src -ContentType "application/octet-stream"
       $count++
     }
     Write-Host ("  应用文件：" + $count + " 个")
@@ -366,7 +394,6 @@ if (-not $SkipOss) {
     }
 
     # 4) 升级清单与签名：必须在整包入口之前
-    $v2 = Join-Path $DistDir "updates\qio-update.json"
     $v2sig = Join-Path $DistDir "updates\qio-update.json.sig"
     if (-not (Test-Path $v2) -or -not (Test-Path $v2sig)) { throw "缺增量清单或签名：$v2 / $v2sig" }
     Send-OssPut -Key "updates/qio-update.json" -Path $v2 -ContentType "application/json"
