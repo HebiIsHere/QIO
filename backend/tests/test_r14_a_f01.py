@@ -359,17 +359,18 @@ async def test_plain_answer_without_tools_still_delivers_after_answerable():
 
 
 # ---------------------------------------------------------------------------
-# 4) 已声明回答 + 普通工具调用：不执行工具、按已声明回答收尾（既有语义保持）
+# 4) 已声明回答 + 普通工具调用：Phase 3C 合法普通工具照常执行并继续同一逻辑回答
 # ---------------------------------------------------------------------------
 
 
-async def test_declared_answer_with_ordinary_tool_calls_is_not_executed():
+async def test_declared_answer_with_ordinary_tool_calls_executes_and_continues():
     adapter = FakeStreamAdapter(
         [
             StreamScript(
                 text=ANSWER_MARKER + "\n最终回答",
                 tool_calls=[_ordinary_call()],
-            )
+            ),
+            StreamScript(text=ANSWER_MARKER + "\n工具结果后的补充回答。"),
         ]
     )
     registry, _, lookup_tool = _registry()
@@ -379,14 +380,19 @@ async def test_declared_answer_with_ordinary_tool_calls_is_not_executed():
 
     result = await asyncio.wait_for(loop.run("直接回答"), timeout=15)
 
-    assert lookup_tool.executed == 0, "声明回答之后的工具调用不得执行"
-    assert result.final_content == "最终回答"
+    assert lookup_tool.executed == 1, "声明之后合法注册的普通工具照常执行"
     assert result.formal_answer is True
-    assert "answer_declared_with_tool_calls" in _warning_codes(events)
-    answerable_at = _answerable_index(events)
-    formal_at = _first_formal_index(events)
-    assert answerable_at is not None and formal_at is not None
-    assert answerable_at < formal_at
+    assert result.tool_calls_made == 1
+    assert "answer_declared_with_tool_calls" not in _warning_codes(events)
+    # R2：本响应的工具信号先于首段授权出现 → 首段不取得迟到授权；
+    # 工具真实结果回填后的下一段在同一逻辑回答中正式交付，不重复前文。
+    assert len(result.answers) == 1
+    assert [seg["content"] for seg in result.answers[0]["segments"]] == [
+        "工具结果后的补充回答。",
+    ]
+    assert result.final_content == "工具结果后的补充回答。"
+    formal = _assistant(events, interim=False)
+    assert len(formal) == 1 and formal[0]["content"] == "工具结果后的补充回答。"
 
 
 # ---------------------------------------------------------------------------

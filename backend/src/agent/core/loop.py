@@ -1866,6 +1866,9 @@ class AgentLoop:
         stages.failed_stage = ""
         stages.failure = ""
         self._topic_stages = stages
+        # Case A：本轮尚未交付正式正文，整轮（同一逻辑回答）归属到目标话题；
+        # 后续 TurnResult.answers 的 topic_id 与保存片段必须指向目标话题。
+        self.topic_id = topic_id
         self.set_topic_phase(TopicPhase.ANSWERABLE, target_topic_id=topic_id)
         await self.flush_topic_phase_events()
         return True

@@ -418,7 +418,7 @@ class FragmentManager:
 
     def messages(self, fragment_id: str) -> list[sqlite3.Row]:
         return self.conn.execute(
-            "SELECT * FROM messages WHERE fragment_id = ? ORDER BY created_at",
+            "SELECT * FROM messages WHERE fragment_id = ? ORDER BY created_at, rowid",
             (fragment_id,),
         ).fetchall()
 

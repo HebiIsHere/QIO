@@ -466,10 +466,10 @@ async def test_s4_save_transaction_atomic_and_shared_across_records(app, monkeyp
     real_finalize = topic_recovery._finalize_answer_locked
     state = {"fail": True}
 
-    def _flaky_finalize(conn, execution, answer_id):  # noqa: ANN001
+    def _flaky_finalize(conn, execution, answer_id, **kwargs):  # noqa: ANN001
         if state["fail"]:
             raise RuntimeError("注入：收口失败（答案行与记录收口必须同一事务）")
-        return real_finalize(conn, execution, answer_id)
+        return real_finalize(conn, execution, answer_id, **kwargs)
 
     monkeypatch.setattr(topic_recovery, "_finalize_answer_locked", _flaky_finalize)
 

@@ -774,7 +774,13 @@ def test_setup_same_document_heading_link_passes_and_bad_section_fails(tmp_path)
     errors: list[str] = []
     check.check_maintained_links(errors, docs=[setup])
     assert errors == [], errors
-    bad = tmp_path / 'SETUP.md'
+    repo_copy = tmp_path / 'repo'
+    (repo_copy / 'docs').mkdir(parents=True)
+    (repo_copy / 'scripts' / 'tests').mkdir(parents=True)
+    for name in ('check_selection_rules.py', 'select_checks.py'):
+        (repo_copy / 'scripts' / name).write_text('', encoding='utf-8')
+    (repo_copy / 'scripts' / 'tests' / 'test_select_checks.py').write_text('', encoding='utf-8')
+    bad = repo_copy / 'docs' / 'SETUP.md'
     bad.write_text(good.replace('#模型调用与验证边界)', '#不存在的模型章节)'), encoding='utf-8')
     errors = []
     check.check_maintained_links(errors, docs=[bad])

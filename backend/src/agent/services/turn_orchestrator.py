@@ -560,14 +560,7 @@ class TurnOrchestrator:
                     "tool_calls": result.tool_calls_made,
                 }
                 ctx.trace.write("delivered_answers_saved_on_cancel", str(len(delivered)))
-            # 取消轮的等待结果保持既有形状 {"ok": False, "reason": "cancelled"}（旧调用方
-            # 精确断言该形状）；已交付段的 TURN_END 事实放在 ctx.delivered_turn_result，
-            # 由 _emit_turn_end 读取，不改变 wait()/HTTP 的旧响应契约。
-            turn_facts = ctx.result.get("turn") if isinstance(ctx.result, dict) else None
-            if isinstance(turn_facts, dict):
-                turn_facts["cancelled"] = True
-                ctx.delivered_turn_result = dict(turn_facts)
-            ctx.result = {"ok": False, "reason": "cancelled"}
+            self._mark_cancelled_result(ctx)
             app.bindings.mark_status(ctx.turn_id, "cancelled")
             app.trace_store.finish(ctx.turn_id, "cancelled")
             return
@@ -585,6 +578,7 @@ class TurnOrchestrator:
         }
         if ctx.cancelled:
             # 答案已经落库（用户能看见），但不再做收尾记忆处理
+            self._mark_cancelled_result(ctx)
             app.bindings.mark_status(ctx.turn_id, "cancelled")
             app.trace_store.finish(
                 ctx.turn_id, "cancelled", final_topic=final_topic, final_preview=ctx.final_content or ""
@@ -593,6 +587,7 @@ class TurnOrchestrator:
         with tracer.phase("memory_post"):
             await self.post_turn(ctx, adapter, plan, final_topic)
         if ctx.cancelled:
+            self._mark_cancelled_result(ctx)
             app.bindings.mark_status(ctx.turn_id, "cancelled")
             app.trace_store.finish(
                 ctx.turn_id, "cancelled", final_topic=final_topic, final_preview=ctx.final_content or ""
@@ -606,6 +601,20 @@ class TurnOrchestrator:
             self.finish(ctx, plan, result, final_topic)
 
     # -- stages -----------------------------------------------------------
+
+    @staticmethod
+    def _mark_cancelled_result(ctx) -> None:
+        """取消后对外结果必须保持 {"ok": False, "reason": "cancelled"}。
+
+        已交付正文的逐段事实放在 ctx.delivered_turn_result 供 TURN_END 校准；
+        不把取消窗口中被提前写入的 ok=True 结果交给 wait()/HTTP。
+        """
+        turn_facts = ctx.result.get("turn") if isinstance(ctx.result, dict) else None
+        if isinstance(turn_facts, dict):
+            turn_facts = dict(turn_facts)
+            turn_facts["cancelled"] = True
+            ctx.delivered_turn_result = turn_facts
+        ctx.result = {"ok": False, "reason": "cancelled"}
 
     def _begin_trace(self, ctx):
         """打开这一轮的 Trace 时间窗，并登记排队等待时长。

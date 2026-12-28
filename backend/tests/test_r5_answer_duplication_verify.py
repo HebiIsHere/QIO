@@ -222,26 +222,30 @@ async def test_illegal_declaration_falls_back_without_duplication(provider, chun
     assert joined.count(body) <= 2, ("同一个答案出现了多份", joined[:300])
 
 
-# ---- 5. 迟到工具调用：不执行 + 可见 WARNING -----------------------------------------
+# ---- 5. 声明后工具调用：Phase 3C 合法工具执行并继续同一逻辑回答 ----------------------
 
 
-async def test_late_tool_call_after_declaration_warns_and_is_not_executed(provider):
+async def test_declared_tool_executes_and_continues_without_late_warning(provider):
     provider.script.set(
         [
             {
                 "chunks": [ANSWER_MARK + "\n", "答案先到。"],
                 "chunk_delay_ms": 10,
                 "tool_chunks": [{"id": "r5_late", "name": "echo", "args_fragments": ['{"text": "late"}']}],
-            }
+            },
+            {"chunks": [ANSWER_MARK + "\n", "工具后的补充正文。"], "chunk_delay_ms": 10},
         ]
     )
     registry, tool = _registry()
     loop = AgentLoop(_native_adapter(provider), registry, EventBus(), turn_id="r5_declared_late_tool")
-    await asyncio.wait_for(loop.run("回答我"), timeout=60)
+    result = await asyncio.wait_for(loop.run("回答我"), timeout=60)
 
-    assert tool.seen == [], ("已声明回答之后的工具调用不得执行", tool.seen)
+    assert tool.seen == [{"text": "late"}], ("声明之后合法注册的普通工具应执行一次", tool.seen)
+    assert "答案先到。" in (result.final_content or "")
+    assert "工具后的补充正文。" in (result.final_content or "")
+    assert len(result.answers) == 1 and len(result.answers[0]["segments"]) == 2
     warnings = _warnings(loop)
-    assert warnings, ("迟到工具调用必须给一条可见警告（契约 §1.1 第 4 条）", [w for w in warnings])
+    assert not any(w.get("code") == "answer_declared_with_tool_calls" for w in warnings), warnings
 
 
 # ---- 6. text 兼容档：一次交付、不重复 ------------------------------------------------
