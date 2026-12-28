@@ -38,7 +38,9 @@ Agent 可以在对话中创建自己的工具，与内置工具并列注册，�
 | 分层结构、并发契约、沙箱安全契约 | [`docs/architecture.md`](docs/architecture.md) |
 | 最近一次验收结果与遗留问题 | [`docs/release-qualification.md`](docs/release-qualification.md) |
 | 安装与运行 | [`docs/SETUP.md`](docs/SETUP.md) |
-| 前端设计规范与组件 | [`docs/frontend-design.md`](docs/frontend-design.md)、[`docs/frontend-components.md`](docs/frontend-components.md) |
+| 现行产品规范与设计决策 | [产品规范入口](docs/product/README.md)、[负责人决策记录](docs/product/decisions.md)、[设计原则](docs/product/design-principles.md) |
+| 前端设计的历史资料（现行星球维护见设计原则所指章节） | [`docs/frontend-design.md`](docs/frontend-design.md)、[`docs/frontend-components.md`](docs/frontend-components.md) |
+| 设置保存、互动板授权与历史材料边界 | [设置保存](docs/product/settings-behavior.md)、[授权](docs/product/board-access-and-authorization.md)、[历史材料与记忆](docs/product/historical-materials-and-memory.md) |
 | 协作约定（含 AI 助手约定） | [`AGENTS.md`](AGENTS.md) |
 
 ## 运行
@@ -69,21 +71,14 @@ npm ci
 npm run tauri dev
 ```
 
-测试：
+本地验证按影响选范围，以下四类互不替代：**本地定向验证**是直接相关的用例或相邻回归；**后端完整测试**的现行统一入口是 `scripts/run_backend_suite.py`，由它编排并行组与串行组并汇总结果；**离线评估**在涉及话题判断、检索、锚点延续及其运行逻辑、预算或工具策略变更时执行，普通界面、纯样式、文档或无关局部修改无需重跑；**GitHub Actions** 是按自身触发条件运行的远程矩阵，本地执行不表示远程已运行。各入口的实际命令、参数、worker 约束、JUnit 约定与离线评估的对照要求、基线文件及写入副作用，只在 [SETUP 的验证章节](docs/SETUP.md#8-验证) 维护，不在此重复，也不把本地定向验证当作发布或完整验收。
 
-```
-cd backend
-uv run --frozen pytest
+此前 README 列出的裸 `pytest` 示例不是现行后端完整入口：它只是一次 pytest 调用，没有入口脚本的并行组与串行组两阶段编排；用于定向时仅覆盖传入的文件或 nodeid，不加筛选时是按 `backend/pyproject.toml` 的 `testpaths` 收集的一次调用，不能当作完整入口或 CI 结果。
 
-cd frontend
-npm ci
-npm test
-```
-
-一键拉起后端 + 前端：`python scripts/e2e_up.py`（关闭用 `scripts/e2e_down.py`）。
+本地联调参考：`python scripts/e2e_up.py`（关闭用 `scripts/e2e_down.py`）；实际启动前查 SETUP 及当前任务的隔离要求，不擅重启其他任务实例。
 
 CI（`.github/workflows/ci.yml`）在 push / PR 上跑：后端 Python 3.11 与 3.12 全量测试、
-前端类型检查 + 测试 + 构建、Rust `cargo check`；不需要任何真实 API Key。
+前端类型检查 + 测试 + 构建、Rust `cargo check`；不需要任何真实 API Key。常规自动化与默认回归使用模拟模型；用户正常使用时按真实配置调用，经授权的专项真实实测另按 [模型调用与验证边界](docs/SETUP.md#模型调用与验证边界) 执行。
 
 ## 技术栈
 

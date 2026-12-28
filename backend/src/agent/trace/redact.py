@@ -320,10 +320,13 @@ def preview(value: Any, limit: int = 400, *, secret_fields: set[str] | None = No
     if isinstance(value, str):
         text = value
     else:
+        # 序列化失败时也只能回退到**已打码**的 cleaned：普通 dict 的 str() 是单引号的
+        # Python repr（不是 JSON），拿原 value 去 str() 再走 redact_text 认不出字段结构。
+        cleaned = redact_any(value, secret_fields=secret_fields)
         try:
-            text = json.dumps(redact_any(value, secret_fields=secret_fields), ensure_ascii=False)
+            text = json.dumps(cleaned, ensure_ascii=False)
         except (TypeError, ValueError):
-            text = str(value)
+            text = str(cleaned)
     text = redact_text(text, secret_fields=secret_fields)
     return text if len(text) <= limit else text[:limit] + "…"
 
@@ -368,44 +371,185 @@ _previous_factory = None
 # %-格式指令（含宽度/精度/长度修饰与 %%）。只用来数「模板里的占位符有没有被动过」，
 # 不做格式化本身。
 _PERCENT_DIRECTIVE = re.compile(
-    r"%[-#0 +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa%]"
+    # 命名占位符 %(name)s 也是 % 模板的一部分：少了它，模板里的 %(api_key)s 被
+    # kv 规则吃掉后计数不变，会被误当成安全替换，导致字段名和已脱敏值一起消失。
+    r"%(?:\([^)]+\))?[-#0 +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa%]"
 )
+
+# 命名 %-指令单独拆出转换类型：只用于「敏感绑定参数的占位符改写」，不匹配位置占位。
+# 连续百分号只有最后一个处于奇数位时才开始真正的转换指令；它前面的成对 %%
+# 是字面转义，先捕获在 literal 里，改写时原样保留。偶数个（纯字面）不匹配。
+_NAMED_PERCENT_DIRECTIVE = re.compile(
+    r"(?<!%)(?P<literal>(?:%%)*)%\((?P<param>[^)]+)\)[-#0 +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?(?P<conversion>[diouxXeEfFgGcrsa%])"
+)
+
+# REDACTED 是字符串：%s/%r/%a 可直接格式化它；数值/单字符转换（%d、%.2f、%x、
+# %c 等）仍要求数值或单字符，直接换入字符串会 TypeError。
+_REDACTED_SAFE_CONVERSIONS = frozenset("sra")
 
 
 def _percent_directive_count(text: str) -> int:
     return len(_PERCENT_DIRECTIVE.findall(text or ""))
 
 
-def _redact_arg_leaf(value: Any) -> Any:
-    """按**叶子**打码一个 % 参数，并尽量保持类型。
+# 日志对象和日志模板共享的递归安全上限。路径身份检测挡住循环引用；深度上限
+# 保证极深但无环的输入也会在构造安全副本时停下，而不是等 CPython 的 RecursionError。
+_MAX_LOG_DEPTH = 64
+
+# 模板中「明确的敏感字段名 紧跟其对应命名占位符」（中间可有空白和引号）。只用于
+# 把该占位符从 mapping 里取的参数标成敏感；不对参数名（value/v）做规则，也不删除模板。
+_TEMPLATE_SECRET_PARAM = re.compile(
+    r"""(?i)(?<![\w-])['"]?(?P<field>[A-Za-z_][A-Za-z0-9_-]*)['"]?\s*[:=]\s*["']?\s*(?:%%)*"""
+    r"""%\((?P<param>[^)]+)\)[-#0 +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa%]"""
+)
+
+
+def _template_secret_params(template: str) -> frozenset[str]:
+    """返回日志模板中由明确敏感字段绑定的命名参数名（不改模板也不看参数值）。
+
+    字段与占位符之间只放宽合法的空白及成对书写时的单/双引号（如 token="%(v)s"、
+    'api_key': '%(v)s'）；仍要求真正的命名占位符直接跟在明确敏感字段标记之后。
+    前导成对 %% 是字面转义而非指令：只有其后仍跟一个真正指令的奇数串才命中
+    （如 token=%%%(v).2f），纯字面 token=%%(v)d 不绑定。
+    """
+    return frozenset(
+        match.group("param")
+        for match in _TEMPLATE_SECRET_PARAM.finditer(template or "")
+        if is_secret_field(match.group("field"))
+    )
+
+
+def _template_safe_for_redacted_args(
+    template: str, secret_params: frozenset[str]
+) -> str:
+    """构造安全模板副本：只把敏感绑定参数的数值型命名占位符改成 %s。
+
+    这些参数在 mapping 中一律被替换成字符串 REDACTED；%(v)d、%(v).2f、%(v)x
+    之类的转换仍要求数值，会触发 TypeError 连整条日志都丢掉。改写时把这个
+    敏感占位符整体规范为 %(v)s（不 Padding、不截断固定占位内容）；位置占位、
+    非敏感字段的类型/宽度/精度、原本就接受字符串的 %s/%r/%a 命名字段，以及
+    占位符之前的成对字面 %% 保持原样。
+    """
+    if not template or not secret_params:
+        return template
+
+    def _safe_directive(match: re.Match[str]) -> str:
+        if match.group("param") not in secret_params:
+            return match.group(0)
+        if match.group("conversion") in _REDACTED_SAFE_CONVERSIONS:
+            return match.group(0)
+        return match.group("literal") + f"%({match.group('param')})s"
+
+    return _NAMED_PERCENT_DIRECTIVE.sub(_safe_directive, template)
+
+
+def _redact_log_mapping(
+    value: dict,
+    *,
+    secret_params: frozenset[str] = frozenset(),
+    _depth: int = 0,
+    _seen: set[int] | None = None,
+) -> dict:
+    """打码一个 dict 形态的日志值：键名命中敏感字段的值整体替换，嵌套值递归。
+
+    **不改 key 名**：%(name)s 按原键查 mapping，改名会让格式化失败。敏感键名的
+    整个值一律替换（与 redact_value 同语义，不因类型不是字符串而放行原值）。
+    secret_params 来自模板并且只约束这一层的直接键；向子容器递归时不传递，嵌套
+    对象只按自身敏感字段名、已登记值与内容规则处理。
+    **原地不动调用方对象**：复制容器；当前递归路径上的同一对象再次出现，或嵌套达到
+    安全上限时，该位置换成固定占位，不把原始对象交给格式化器。
+    """
+    if _depth >= _MAX_LOG_DEPTH:
+        return REDACTED
+    seen = set() if _seen is None else _seen
+    ident = id(value)
+    if ident in seen:
+        return REDACTED
+    seen.add(ident)
+    try:
+        out: dict = {}
+        for key, item in value.items():
+            if isinstance(key, str) and (key in secret_params or is_secret_field(key)):
+                out[key] = REDACTED
+            else:
+                out[key] = _redact_arg_leaf(
+                    item, _depth=_depth + 1, _seen=seen
+                )
+        return out
+    finally:
+        seen.remove(ident)
+
+
+def _redact_arg_leaf(
+    value: Any,
+    *,
+    secret_params: frozenset[str] = frozenset(),
+    _depth: int = 0,
+    _seen: set[int] | None = None,
+) -> Any:
+    """按**叶子**打码一个 % 参数或结构化日志正文（含 dict/tuple 容器里的值），并尽量保持类型。
 
     * str → 打码后的字符串；
     * int / float / bool / None → 原样（uvicorn 的 status_code 之类要靠类型）；
+    * dict → 仍是 dict：敏感字段名的值整体替换，嵌套值递归；
+    * list / tuple → 保持原容器类型，逐项递归；
     * 其它对象（异常、自定义对象）→ 取其文本形态再打码。这里**确实换了类型**，
       但换成字符串后 %s 的输出与原来完全一致，而 %r/%d 这类用法本来就少见；
       不这样做就没法检查对象内部文本，也就挡不住 'call failed: %s' % exc 这条路。
+
+    secret_params 只用于本次直接处理的 mapping 这一层；向 dict/list/tuple 的
+    子项递归时清空，避免把模板只绑定的顶层参数名误套到任意嵌套对象。
+    循环检测只记录**当前递归路径**的对象身份并在返回时移除：同一正常子对象出现在
+    不同字段不是循环，会各自完整保留。达到 _MAX_LOG_DEPTH 或遇到路径回边时，该位置
+    使用固定 REDACTED；结果里没有可被 str()/repr() 再次无限展开的原对象或循环。
     """
     if isinstance(value, str):
         return redact_text(value)
     if value is None or isinstance(value, (int, float, bool)):
         return value
+    if isinstance(value, dict):
+        return _redact_log_mapping(
+            value, secret_params=secret_params, _depth=_depth, _seen=_seen
+        )
+    if isinstance(value, (list, tuple)):
+        if _depth >= _MAX_LOG_DEPTH:
+            return REDACTED
+        seen = set() if _seen is None else _seen
+        ident = id(value)
+        if ident in seen:
+            return REDACTED
+        seen.add(ident)
+        try:
+            items = [
+                _redact_arg_leaf(
+                    item, _depth=_depth + 1, _seen=seen
+                )
+                for item in value
+            ]
+        finally:
+            seen.remove(ident)
+        return tuple(items) if isinstance(value, tuple) else items
     try:
         return redact_text(str(value))
-    except Exception:  # noqa: BLE001 - 连 str() 都失败的怪对象：原样留着，不打码也不崩
-        return value
+    except Exception:  # noqa: BLE001 - 连 str() 都失败的怪对象：不能回退泄露原对象
+        return REDACTED
 
 
-def _redact_log_args(args: Any) -> Any:
+def _redact_log_args(args: Any, *, secret_params: frozenset[str] = frozenset()) -> Any:
     """打码 % 参数，**保持容器形状**：tuple 还是 tuple、dict 还是 dict、长度不变。
 
     为什么不能像第一版那样「先合成消息再把 args 清空」：uvicorn 的
     AccessFormatter.formatMessage 会 `client_addr, method, full_path, http_version,
     status_code = record.args` **按位置解包**，args=None 直接 TypeError
     （每个 HTTP 请求往 stderr 打一条 traceback，访问日志全丢）。
+
+    secret_params 只作用于 dict 形态 mapping 的顶层键；位置 tuple、单值参数不适用。
     """
     if isinstance(args, dict):
-        return {key: _redact_arg_leaf(value) for key, value in args.items()}
+        # 只有 dict 形态的 mapping 顶层键才是模板命名参数的直接绑定层级。
+        return _redact_log_mapping(args, secret_params=secret_params)
     if isinstance(args, tuple):
+        # 位置参数不承接模板里命名敏感参数的绑定。
         return tuple(_redact_arg_leaf(value) for value in args)
     return _redact_arg_leaf(args)
 
@@ -430,13 +574,14 @@ def _redact_log_record(record: logging.LogRecord) -> logging.LogRecord:
     """把一条日志记录打码（只做本地替换，值不出进程）。
 
     **不动 record.args 的容器形状**：tuple 还是 tuple、dict 还是 dict、长度与简单类型的
-    元素原样保留，只对字符串叶子打码。第一版为了避开「在模板上误伤 %s」而改成
-    「先合成消息、再 args=None」，结果把 uvicorn 的访问日志打成了每个请求一条
-    TypeError（AccessFormatter 按位置解包 record.args）—— 那是一条真实产品缺陷。
+    元素原样保留；dict 与嵌套容器里的敏感字段名同样按字段规则打码。第一版为了避开
+    「在模板上误伤 %s」而改成「先合成消息、再 args=None」，结果把 uvicorn 的访问日志
+    打成了每个请求一条 TypeError（AccessFormatter 按位置解包 record.args）—— 那是
+    一条真实产品缺陷。
 
     现在的做法是两条互不冲突的规则：
 
-    1. args 按叶子打码（形状不变）→ 格式化时值已经干净；
+    1. args 按叶子打码（形状不变；容器内的字典按敏感字段名处理）→ 格式化时值已经干净；
     2. msg 模板只有在**%-指令数量不变**时才替换 —— 上一次的坑正是「模板里的
        `token=%s` 被 kv 规则吃掉 %s」，导致 'not all arguments converted'。
        数量变了就保留原模板：这时值仍然由第 1 条挡着，格式化出来的文本是干净的
@@ -444,9 +589,19 @@ def _redact_log_record(record: logging.LogRecord) -> logging.LogRecord:
 
     exc_info 的栈文本与 stack_info 依旧单独打码（它们不经过 msg/args）。
     """
-    # 1) % 参数：保持形状，按叶子打码
+    # 1) % 参数：先取模板中明确的敏感字段↔命名参数绑定，再保持形状按叶子打码。
+    # mapping 参数名（value/v）可被任何正常模板的明确敏感标记遮盖；普通绑定、
+    # 位置参数和其它 mapping 参数仍保留原类型与值（未登记普通值不靠形状猜）。
+    if isinstance(record.msg, str):
+        template_params = _template_secret_params(record.msg)
+    else:
+        template_params = frozenset()
     if record.args:
-        record.args = _redact_log_args(record.args)
+        record.args = _redact_log_args(record.args, secret_params=template_params)
+        # 敏感值已换成字符串 REDACTED：只在安全模板副本上让绑定的数值型命名
+        # 占位符改用兼容的 %s，否则 %(v)d / %(v).2f 会格式化失败、整条诊断丢失。
+        if isinstance(record.msg, str) and template_params:
+            record.msg = _template_safe_for_redacted_args(record.msg, template_params)
 
     # 2) 消息模板：只在不会动到占位符时替换
     if isinstance(record.msg, str) and record.msg:
@@ -455,6 +610,10 @@ def _redact_log_record(record: logging.LogRecord) -> logging.LogRecord:
             record.msg
         ):
             record.msg = cleaned
+    # 3) 结构化正文（dict/list/tuple 直接作为 msg，没有模板占位符）：复用同一
+    #    安全递归与敏感字段/已登记值/内容规则，复制而非改写调用方原对象。
+    elif isinstance(record.msg, (dict, list, tuple)):
+        record.msg = _redact_arg_leaf(record.msg, _seen=set())
     if record.exc_info and not record.exc_text:
         try:
             text = "".join(traceback.format_exception(*record.exc_info))
@@ -467,6 +626,8 @@ def _redact_log_record(record: logging.LogRecord) -> logging.LogRecord:
     if record.stack_info:
         # stack_info=True 渲染的是另一段文本（formatStack），同样不经过 msg。
         record.stack_info = redact_text(str(record.stack_info))
+    # 已知边界：logger(..., extra={...}) 的字段由 Logger.makeRecord 在工厂返回之后
+    # 才写入 record.__dict__，因此不经过 LogRecordFactory；不在本函数的覆盖范围。
     return record
 
 

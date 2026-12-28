@@ -1,30 +1,28 @@
-# QIO 项目约定（AI 助手必读）
+# QIO 项目开发约定
 
-- 前端设计规范：`docs/superpowers/specs/2026-08-09-qio-frontend-design.md`
-- 颜色一律用 `var(--*)`（`frontend/src/styles/tokens.css`），禁止硬编码色值。
-- 字体三声部：标题/话题=衬线，正文=无衬线，数据/时间/密钥=等宽。
-- 星球渲染：透明球 + SDF 融合环（内粗外细 10/6.5/4px），禁止另加额外水波；聚焦距离 2.25。
-- 改了前端代码：IAB 需带新参数强制刷新；改了后端：重启 uvicorn（无热加载）。
+## 一、按任务读现行依据
 
-## 事实来源与文档
+现行规范、源码、契约与验证证据分别说明目标、实现与验证。历史仅供追溯，旧任务、分支与所有权不自动约束当前任务。目标不写成现有能力，当前实现也不等于永久目标。
 
-- 进度、已知限制：`docs/status.md`。结构契约：`docs/architecture.md`。跑法：`docs/SETUP.md`。
-- 产品术语标准：`docs/QIO-Terminology.md`（页面、互动板、话题、字段、操作与旧称的唯一命名来源）。改用户文案、模型提示词、工具结果字段或验收描述前先按它统一名称；模型可见摘录以文末 `qio-model-terms` 区块为准。
-- 改了实现就同步改 `docs/status.md`；三处里程碑状态必须一致（`python scripts/check_docs.py` 会查）。
-- 不写会过期的硬编码数字（测试数、事件数、表数），要数字就跑命令。
+入口：[产品规范](docs/product/README.md)·[设计原则](docs/product/design-principles.md)·[决策记录](docs/product/decisions.md)·[状态](docs/status.md)·[架构](docs/architecture.md)·[SETUP](docs/SETUP.md)·[术语](docs/QIO-Terminology.md)·[前端维护](docs/frontend-design.md#现行维护说明星球稳定实现)
 
-## 改动后的验证
+- 后端局部/性能/检索/话题/锚点：对应源码、测试、架构契约与实际调用；不必读全套视觉规范。
+- 数据库：数据结构、迁移契约、旧库升级及旧数据/旧字段兼容。
+- 前端/视觉：按任务查阅现行设计、组件实现、交互、无障碍与兼容要求。
+- 互动材料/授权：按实际影响查阅[授权规范](docs/product/board-access-and-authorization.md)、[历史材料边界](docs/product/historical-materials-and-memory.md)、[已知差距](docs/product/implementation-gaps.md)。
+- 术语/提示词/提问：术语规范、集中提示词与实际装配、待答/拒答/保存/续作及旧接口兼容。
+- 文档：相关现行依据与引用。发布/集成：另读 SETUP 完整流程。
 
-- 后端：`cd backend; uv run --frozen pytest`（必须全绿）。
-- 前端：`npx vue-tsc --noEmit` + `npm test`。
-- 改了前端：实际起应用并用截图做视觉检查（窄窗口、滚动、代码块溢出）。
-- 改了 runtime / 预算 / 工具策略：除受影响测试外，重跑 `uv run --frozen python -m agent.eval.run` 对比基线。
-- 改了依赖（三套锁文件里任何一套）：跑 `python scripts/licenses/build_third_party.py` 重新生成第三方声明并提交生成物，
-  否则 `python scripts/licenses/check_third_party.py` 会在 CI 判红。合规口径与已知边界见 `docs/compliance.md`。
+## 二、产品、数据与安全
 
-## 硬性约束
+- 产品语义以现行规范为准；日常维护不改稳定行为，保留交互、兼容、无障碍与设计判断。视觉由独立设计系统负责，未定视觉事项不擅定。
+- 文案、提示词、工具结果与验收统一产品术语；术语摘录手工维护，不自动进入生产提示词。行为、契约、限制或验收变化同步有效文档，不写过期统计。
+- 迁移只能追加，禁止擅改；保留旧数据、旧字段及必要兼容。Golden 通过不等于升级与数据保留已验证。
+- 日志、事件、Trace、错误及测试输出不得泄露密钥原文；新输出路径遵循统一脱敏。受限子进程不是安全沙箱。
+- 扩权须重新审批，旧授权不自动扩大；区分读取、纳入、修改权限、隐藏、已确认授权与历史材料。局部保护不代表完整保障；不伪造结果、性能或安全结论。
 
-- 改 schema 只能追加新迁移，禁止修改历史迁移。
-- 任何日志、事件、Trace、错误信息、测试输出都不得出现密钥原文；新增输出路径必须过 `agent/trace/redact.py`。
-- 安全表述必须诚实：受限子进程不是安全沙箱；工具扩大能力必须重新审批。
-- 不要引入以真实 API Key 或联网为前提的测试；模型调用一律用 fake/mock provider。
+## 三、验证与模型边界
+
+- 按影响验证：先用 `python -B scripts/select_checks.py` 取定向建议（参数见 SETUP），结合实际调用关系补足。只建议、不执行；未识别或未验证须人工确定并如实报告。不默认全量测试、构建或 CI；不扩大用户限定范围，不干扰其他任务。
+- 发布、集成或要求完整验证时按 SETUP 与发布流程执行；本地与远程 Actions 分别判断，核实触发与跳过机制，`[skip ci]` 不是默认要求。离线评估仅按实际相关影响与 SETUP 条件执行，不自动运行或覆盖正式基线。
+- 默认自动化用 fake/mock provider，不依赖真实 API Key、付费模型或外网；真实模型专项须明确授权并如实区分。依赖声明变动同步重生成第三方声明并合规。`scripts/check_docs.py` 只查部分一致性，不代替业务与实现核对。

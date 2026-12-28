@@ -186,6 +186,57 @@ async def test_ask_batch_failure_does_not_pause_and_other_calls_stay_unexecuted(
     assert [m.tool_call_id for m in tool_messages] == ["c1"]
 
 
+async def test_real_ask_user_without_runtime_binding_does_not_pause_the_loop(db_conn):
+    """缺可信提问绑定要走真实失败结果：不假暂停、不落库，同批其它调用仍不执行。"""
+    import json
+
+    from agent.questions import service as question_service
+    from agent.questions import store as question_store
+    from agent.questions.tool import AskUserTool
+
+    service = AskUserTool(db_conn, instance_id="qio_loop_unbound")
+    echo = _Echo()
+    bus = _CollectBus()
+    adapter = FakeStreamAdapter(
+        [
+            StreamScript(
+                tool_calls=[
+                    ScriptedToolCall(
+                        id="c1",
+                        name="ask_user",
+                        arguments={"questions": [{"kind": "text", "prompt": "继续吗？"}]},
+                    ),
+                    ScriptedToolCall(id="c2", name="echo", arguments={"text": "不该执行"}),
+                ]
+            ),
+            StreamScript(text=prompts.ANSWER_MARKER + "\n提问没有启动，先说明现状。"),
+        ]
+    )
+    loop = AgentLoop(adapter, _registry(service, echo), bus, turn_id="turn_ask_unbound")
+
+    result = await loop.run("帮我整理材料")
+
+    assert result.paused_for_questions is False
+    assert result.question_group_id == ""
+    assert result.formal_answer is True
+    assert result.final_content == "提问没有启动，先说明现状。"
+    assert echo.calls == []
+    assert len(adapter.requests) == 2
+    # 模型收到的是程序生成的真实失败结果，而不是把提问当成已提交给用户。
+    tool_messages = [m for m in adapter.requests[1]["messages"] if m.role == "tool"]
+    assert [m.tool_call_id for m in tool_messages] == ["c1"]
+    envelope = json.loads(tool_messages[0].content)
+    assert envelope["ok"] is False
+    assert envelope["code"] == "question_unavailable"
+    # 拒绝发生在写库前：没有悬空 waiting 待答组，也没有等待输入事件。
+    assert db_conn.execute("SELECT COUNT(*) FROM question_groups").fetchone()[0] == 0
+    assert question_store.latest_waiting(db_conn, instance_id="qio_loop_unbound") is None
+    assert question_service.active_gate(db_conn, instance_id="qio_loop_unbound") is None
+    assert not [
+        data for data in bus.of(EventType.TOOL_END) if data.get("status") == "awaiting_input"
+    ]
+
+
 async def test_plan_delivery_drops_streamed_body_when_propose_succeeds():
     echo = _Echo()
     propose = _Propose()

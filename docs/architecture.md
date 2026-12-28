@@ -1,7 +1,7 @@
 # QIO 架构文档
 
 版本：v0.9（Turn Runtime / Trace / 预算 / 能力安全重构后，2026-09-12）
-实现进度与已知限制看 `docs/status.md`；产品、界面部件、互动板字段与话题操作的标准名看 `docs/QIO-Terminology.md`；本文只描述**结构与契约**。
+实现进度与已知限制看 `docs/status.md`；产品、界面部件、互动板字段与话题操作的标准名看 `docs/QIO-Terminology.md`；本文主要描述**实际结构与契约**。产品目标、设计原则与负责人已确认的要求见 [现行产品规范](product/README.md) 和 [决策记录](product/decisions.md)，不能由本文的当前实现反推产品目标已经实现。
 
 ---
 
@@ -441,13 +441,13 @@ turn 结束 → trace.finish(status, duration)
 ### 7.2 Eval 管线（离线，不在关键路径）
 
 ```
-backend/evals/*.jsonl  →  agent/eval/run.py  →  指标 JSON  →  与 backend/evals/baseline.json 对比
+backend/evals/{topic_prediction,retrieval,anchor_continuation}/cases.jsonl  →  agent/eval/run.py  →  指标 JSON（仅打印）  →  与 backend/evals/baseline.json 或另存的修改前结果对照
 ```
 
 - 完全离线、确定性，不调用付费模型，不依赖网络
-- 覆盖话题预判与记忆检索两类
-- 用途是**防止退化**：调阈值/权重前先跑基线，改动后对比
-- Eval 不属于运行时关键路径：它失败不应影响对话功能，也不作为功能开关
+- 覆盖话题判断、记忆检索与锚点延续；样例位于 `backend/evals/topic_prediction/`、`backend/evals/retrieval/` 与 `backend/evals/anchor_continuation/`
+- 用途是**防止退化**：调阈值/权重前先跑基线，改动后对比。入口与参数语义（包括 `--baseline` 会覆盖 `backend/evals/baseline.json` 的副作用）只以 [SETUP 的离线评估](SETUP.md#离线评估agentevalrun) 为准
+- Eval 不属于运行时关键路径：它失败不应影响对话功能，也不作为功能开关；它是独立入口，不等同于定向测试、后端完整测试套件或 GitHub Actions 远程矩阵
 
 ---
 
@@ -522,23 +522,15 @@ backend/evals/*.jsonl  →  agent/eval/run.py  →  指标 JSON  →  与 backen
 
 ## 11. 环境与验证
 
-准确的安装与运行命令以 `docs/SETUP.md` 和 `.github/workflows/ci.yml` 为准（两者必须一致）。日常改动后的验证至少包括：
+准确的安装与运行命令以 `docs/SETUP.md` 和 `.github/workflows/ci.yml` 为准（两者须一致）。下面不是现行完整命令表，也不替代 SETUP 的完整入口、发布闸门与按范围选择的验证。常规自动化测试和日常回归默认使用模拟模型，不能据此禁止正常产品按真实配置调用或把真实专项实测纳入默认 CI；授权、费用、数据及验证结论的边界见 [模型调用与验证边界](SETUP.md#模型调用与验证边界)。
+
+**现行入口以 SETUP 为准。** 本地定向验证是按影响只跑单个文件或 nodeid 的直接相关用例；后端完整测试的现行统一入口是 `scripts/run_backend_suite.py`，由它分并行组与串行组两阶段编排并汇总结果（实际调用方式、参数、worker 约束与 JUnit 约定见 [SETUP 的验证章节](SETUP.md#8-验证)）。裸 pytest 不是现行完整后端入口：它只是一次 pytest 调用，不按该入口分成并行组与串行组；用于前述定向用例时范围由传入路径或 nodeid 决定，若不筛选则按 `backend/pyproject.toml` 的 `testpaths` 收集到 `tests` 下的用例（会包含由 `conftest.py` 自动标记的 serial 用例，却不会像入口脚本那样把它们隔离到第二阶段）。离线评估、前端类型检查/测试、测试分区校验和 GitHub Actions 的各自命令只在 SETUP 维护，不在此重复；CI 的 `docs`、后端矩阵、后端 Windows、前端与 Rust 各任务和工作流的触发条件见 `ci.yml`，本地执行不表示远程已运行。
+
+历史示例（原 §11 概览的后端一行，仅供查阅，不是现行命令，也不替代上面的现行入口）：
 
 ```powershell
-# 文档一致性（里程碑状态、被引用的路径与命令、硬编码数字）
-python scripts/check_docs.py
-
-# 后端
 cd backend
 uv run --frozen pytest
-
-# 评测基线（离线确定性，改阈值前后各跑一次）
-uv run --frozen python -m agent.eval.run
-
-# 前端
-cd ..\frontend
-npx vue-tsc --noEmit
-npm test
 ```
 
 端到端联调参考脚本：`scripts/e2e_up.py` / `scripts/e2e_down.py`（拉起后端与前端并记录 pid）。
@@ -1201,15 +1193,18 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
   消息历史/片段接口只附轻量 `cardRefs`（refId/archiveId/cardId/version/title/kind/availability）；
   `GET /api/fragments/{id}/messages?card_id=` 在 SQL 中按真实整话题分页过滤。模型侧只有第 13 个板面工具
   `reference_board_cards`，身份来自 `interactive.runtime` 可信上下文，服务端校验消息/板/卡/版本/参与范围。
-  历史卡片进入上下文走 `services/context.py` 的 `card_references` 块（只读、有界），当前版参与状态仍由
-  既有可见范围规则决定。
+  历史卡片进入上下文走 `services/context.py` 的 `card_references` 块（原为只读、有界），当前版参与状态仍由
+  既有可见范围规则决定。归档、引用条目的只读或保留不等于 QIO 当前获准重新读取其完整内容；[Q012 的读时权限目标](product/historical-materials-and-memory.md)要求不能用历史完整原件或独立副本绕开限制。这里记录的是既有结构，尚不足以证明历史读取、重试和副本清理的全部边界已与目标对齐。
 - **前端身份与转场**：`stores/boardSwitch` 只登记「已批准的操作身份」，`events.ts` 只在
   `acceptPositionState` 接受且 `origin=topic_operation` 时消费一次；转场组件
   `BoardTopicTransition.vue` 以 `[data-im="interactive-stage"]` 为几何来源，临时挂载同一个
   `usePlanetScene`（不新建常驻场景），三段 800/920/800ms，主轨迹非线性，减少动态/无 WebGL/投影失败
   降级为同位置即时切换；导航权威始终是 session/events，动效只展示。
 
-## 23. 统一提问（ask_user）与待答门禁（2026-12-12）
+<a id="23-统一提问ask_user与待答门禁2026-12-12"></a>
+<a id="统一提问ask_user与待答门禁"></a>
+
+## 24. 统一提问（ask_user）与待答状态（2026-12-12）
 
 - **存储与状态机**：迁移 89/90 追加 `question_groups`：`question_group_id`、原 `turn_id`、
   可信 `topic_id`、`mode`（normal|interactive）、`delivery`（chat|plan）、可选的
@@ -1238,8 +1233,12 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
   drafts/submitState/errors/dismissedGroupId）；`AskUserModal.vue` 复用 QModal 与
   modalArbiter（审批优先），×/Esc/稍后回答同一 collapse，草稿按组与题保存；Composer
   与互动提交区共用 `sendBlockedReason`/`submitBlockedReason`，全局只有一个「回答问题」入口。
-- **兼容边界**：旧 `board_waiting` 只读兼容、不迁移；板上普通聊天不再自动续作 waiting
-  提交；执行轮提问的 group.delivery 以 plan 记录并由活跃认领还原。
+- **兼容边界**：旧 `board_waiting` 读取接口仍返回历史记录供展示，不迁移到 `question_groups`；旧 `board_wait_for_input` 仍注册为互动板工具，可继续写入旧等待记录，但两者都不属于当前推荐主提问路径，也不走统一问题状态、门禁和答案续作。板上普通聊天不再因存在旧等待记录而自动续作原提交；显式续作、统一提问的续作各自按其绑定处理。执行轮提问的 group.delivery 以 plan 记录并由活跃认领还原。
+- **当前参与范围与授权边界**：现行提交参与以 `participation` 字段为依据；`hidden=true` 与遗留 `code`／`url` 卡仍强制排除，`participation` 缺失或不合法时才按其余旧数据规则推算，`hidden` 与旧勾选入口仍做兼容镜像写入。取消纳入只改变交付范围，不影响用户查看、编辑和保存；QIO 的提交轮读取以程序绑定的冻结快照为据，快照缺失须明确失败，不回退到当前板面。
+- **当前授权检查不是撤销联动**：纳入不是任意修改授权，查看许可也不等于编辑许可。已确认意图的写卡工具核对有效授权快照、`allowed_actions` 与 `write_card_ids`：`_validate_scope` 在提案或更新时检查可见性，`_authorization_valid` 与 `_authorization_gate` 核对意图状态、旧授权及版本；`authorize_operation` 核动作范围并保幂等，`begin_operation` 写操作账本，`board_update_card`／`board_move_card` 的目标须在旧写范围内，并须满足 `check_expected_versions`／写事务 CAS 的对象版本约束。`_card_signature` 按 `models.card_participation` 的有效参与状态签名：正文等内容、有效参与状态等影响内容含义的变化可能使最终版本推进；单独改隐藏而有效参与状态未变时，最终保存后的版本可能不变（编辑函数中间主动加版本不等于最终权威版本一定增加，以保存前后签名比较为准）。期望版本不符时，`check_expected_versions`／`write_board_cas` 只拒绝该过期写入，保护内容不被旧操作覆盖；对象 CAS 不能替代授权撤回，版本未变不能推导权限仍有效，版本冲突也不是撤权。撤回写入授权和重新纳入后不得复用旧许可、恢复路径须重新核对等目标见 [互动板材料访问与任务授权](product/board-access-and-authorization.md)。
+- **已知实现边界（静态核对，未改代码、未动态验证）**：取消纳入或隐藏本身未使旧写入授权自动失效；`recover_intent` 对暂停、失败或部分完成的意图仍可能在旧授权被判定有效时恢复 `approved` 并推进授权版本，未见因当前参与变化重新确认。因此上述产品目标尚未证明完整落地；这是静态部分控制差距，不表示已经没有授权检查，也不是已复现的越权事故。对象版本、授权版本、动作范围及冻结快照各自的作用仍保留，后续独立验证与开发登记见 [实现差距与后续事项](product/implementation-gaps.md)。取消纳入/隐藏不删除本人卡片和历史，历史归档保留也不再推导 QIO 可继续使用受限原始材料的当前许可，读时权限及源副本边界见 [历史材料与记忆边界](product/historical-materials-and-memory.md)。
+
+> 标题兼容定位：此前标题「统一提问（ask_user）与待答门禁（2026-12-12）」的原 GitHub 自动锚点为 `#23-统一提问ask_user与待答门禁2026-12-12`，上述兼容锚点保留旧链接的定位目标；无编号锚点和现行标题见 §24。
 
 ## 互动板渲染层（第三阶段 B）
 
@@ -1249,6 +1248,17 @@ explanation 时补上模型文案，`description` / `access` / `capabilities` / 
 - `cardLod.ts` 用屏幕字号连续计算文字细节；`cardVisualModel.ts`/`textTexture.ts` 从真实文字文档与成果卡 Markdown AST 生成排版纹理；`cardPainter.ts` 与 `BoardLiteLayer.vue` 用每板唯一共享 Canvas2D 绘制轻量卡的时间/位置/颜色/图片/选中态，不创建逐卡 Canvas/DOM。
 - `thumbnailCache.ts` 与 `attachmentScheduler.ts` 提供有界字节预算缓存、引用计数租约、inflight 合并、visible 优先、切板 abort/丢弃迟到结果与 WebView2 fallback；首次原始附件传输不降低。
 - `interactionPins.ts` 与 `boardViewState.ts` 保护编辑/输入法/拖拽/尺寸/菜单/预览/冲突/焦点等交互对象，并跨重挂载保留临时查看状态；不写正式板面、不排保存。
+
+### 互动板共享图片资源（第四阶段 A1）
+
+以下结构以已落地的 A1 稳定实现为准，不引入尚在对比的 A2 路线。
+
+- **用途与共享范围**：`frontend/src/components/interactive/BoardCanvas.vue` 为每个板面创建并持有一个 `boardImageResourcePool.ts` 的内存资源池，与 `attachmentScheduler.ts` 同生命周期。原图显示/详情经 `attachmentPreview.ts` 和 `services/attachments.ts` 的 `fetchAttachmentImageSource` 共享完整原图 `Blob`；轻量渲染的缩略任务经调度器 `acquireSource` 向池借原图、解码成缩略图后立刻归还原图租约。资源在同板、同访问范围、同附件间复用；不跨板、不跨后端连接共享，也不按卡身份、尺寸、缩放、卡版本或普通编辑分桶。每个显示组件自己创建和撤销 Object URL，不为分发复制原图底层缓冲。
+- **原图与缩略图职责分开**：`boardImageResourcePool.ts` 管完整原图及其版本有效性、读取并发和内存预算；`thumbnailCache.ts` 只存解码后的缩略位图，按实际位图字节预算和引用计数出租，不接管原图租约。调度器按显示宽度与设备像素比选档、可见任务优先、同任务键合并 inflight，完成后只保留解码后的缩略图；切板或资源失效会中止任务并丢弃迟到结果。缩略复用只减少后续同键的读取/解码，不能据此声称首次原图传输被消除。
+- **读取与复用的并发**：同池同键的并发原图读取加入同一个 inflight 操作，每个消费者各有独立租约；消费者的字节上限仍单独检查。内容读取与原图校验各有界排队。最后一个消费者离开后先保留短暂交接窗口；期间有新消费者可复用已排定的任务，否则归零后取消底层请求，已取消的迟到读取不发布。
+- **内容版本与校验**：服务端在授权和来源核对后用当下真实文件字节摘要，以及文件身份、大小、修改时间和生命周期事实生成不透明内容版本，完整 GET 响应通过 `X-QIO-Content-Version` 返回（仅受支持的位图，`api/server.py` 暴露给受信前端）。版本不采用登记的旧哈希或任意卡版本。只有带可信版本的已读原图才进入可复用缓存；缺失版本时可交给当前等待者一次但不缓存，也不能用于后续复用。`services/attachments.ts` 经同一授权路由的 `?verify=1&expected=<版本>` JSON 只确认内容与权限仍有效，不返回图片字节。非显式详情在短暂新鲜窗口内可直接复用；详情或显式重校验总是 verify。内容变化或版本不符使旧条目与旧租约失效并通知下游清除旧缩略图，再取新内容；校验或读取失败不得冒充已确认。
+- **文件变化、隔离及释放**：显式删除、重定位/刷新、附件事件或内容变化使相应条目、待校验项、inflight 和现行租约失效；终态不可访问（拒绝、缺失、等待批准等）阻止自动重取直到显式重试。池实例随板面切换或卸载，先释放下游租约再释放池自身；后端 `services/backend.ts` 连接代次重置会广播失效并丢弃旧范围的资源、在途读取和迟到结果，在新访问范围到来时隔离。旧请求自身触发的权限拒绝与无关的连接重置分开处理，迟到结果不能覆盖或阻塞新范围。已发放的旧租约会被立即标记失效并通知，但实际释放仍由持有它的消费者完成；缓存淘汰不会强拆正在显示的资源。
+- **Range 与完整 GET 的区别**：普通 Range GET（包括多段及 If-Range 不匹配后回退到 200 的情形）保留授权、来源核对与既有安全响应头，但直接由 `FileResponse` 提供：206、416 或多段结果及其 `Content-Range`、`ETag`、`Last-Modified` 等响应头沿用文件读取框架的行为，请求头带 Range 即不计算完整图片摘要、不捕获完整内存快照，也不返回 `X-QIO-Content-Version`。即使回退成完整 200 也不带此版本头，因此 Range 读取不能被当作可共享的原图版本确认。无 Range 的完整位图 GET 在同一次打开句柄的不可变快照上同时取摘要和返回字节，才绑定版本头并保留 `Accept-Ranges: bytes` 兼容头；`verify` JSON 无论是否带 Range 头都只回到同一授权后的版本确认路径。无法给出可信版本的完整 GET 仍可按兼容路径读取但不带版本头、不能成为可复用源。这是现状与限制；分辨率选型、临时实验阈值与未确认收益不写入本架构。
 - 详细实测、限制与未完成项见 `docs/performance/phase3b.md` 与 `docs/performance/phase3b-data/`。
 - 收尾修复（R1–R5）：`liteHitTest.ts` 以空间索引候选 + `pickLiteCard` 统一轻量卡命中；BoardCanvas 统一 pointerdown/dblclick 入口、`activation` 短期 pin、`RecentCardActivation` 与工具栏 owner 完整挂载；折叠卡命中按 60px 折叠行。`boardViewState` 分桶 + `useReadingScrollPosition` 恢复正文/阅读展开/预览内层滚动位置，跨板身份隔离。`cardVisualModel`/`cardPainter` 以 header/body/footer 分区成对 save/restore 绘制，修复标题裁剪。`stableCardIndex`/`transientGeometry` 分离稳定几何与手势覆盖，`liveCardById` 等稳定索引替代逐帧全板 Map，`visualCache` 有界按成本 LRU。详见 `docs/performance/phase3b-closeout.md`。
 

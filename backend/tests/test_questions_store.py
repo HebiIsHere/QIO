@@ -435,6 +435,49 @@ def test_retry_continuation_requires_answered_group(db_conn: sqlite3.Connection)
     assert excinfo.value.code == models.CODE_CONTINUATION_NOT_READY
 
 
+def test_declined_group_rejects_late_continuation_retry_and_survives_recover(
+    db_conn: sqlite3.Connection,
+):
+    group_id = _group_id(_create(db_conn))
+    declined = service.decline_group(db_conn, group_id, request_id="decl-1")
+    revision_after_decline = declined["revision"]
+    calls: list[str] = []
+
+    with pytest.raises(service.QuestionStateError) as excinfo:
+        service.retry_continuation(
+            db_conn,
+            group_id,
+            request_id="retry-after-decline",
+            start_continuation=_starter(calls),
+        )
+    assert excinfo.value.code == models.CODE_QUESTION_DECLINED
+    assert calls == []
+
+    # 重启恢复只接管 waiting / 可重试续作；已拒答是终态，迟到的重试仍不能续作。
+    report = service.recover(db_conn, instance_id="inst_after_restart")
+    assert report["interrupted"] == 0 and report["takenOver"] == 0
+    with pytest.raises(service.QuestionStateError) as again:
+        service.retry_continuation(
+            db_conn,
+            group_id,
+            request_id="retry-after-restart",
+            start_continuation=_starter(calls),
+        )
+    assert again.value.code == models.CODE_QUESTION_DECLINED
+
+    stored = service.get_group(db_conn, group_id)
+    assert stored is not None
+    assert stored.state == models.GROUP_DECLINED
+    assert stored.answers == [] and stored.answer_request_id == ""
+    assert stored.continuation_state == models.CONTINUATION_NONE
+    assert stored.continuation_turn_id == ""
+    assert stored.decline_request_id == "decl-1"
+    assert service.revision(db_conn) == revision_after_decline
+    assert service.active_gate(db_conn, instance_id="inst_after_restart") is None
+    assert service.retryable_group(db_conn, instance_id="inst_after_restart") is None
+    assert calls == []
+
+
 def test_missing_starter_marks_turn_unavailable(db_conn: sqlite3.Connection):
     group_id = _group_id(_create(db_conn))
     result = service.submit_answers(

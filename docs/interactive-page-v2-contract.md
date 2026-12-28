@@ -3,6 +3,9 @@
 > 基线：origin/feat/conversation-page-v2 = 13ec09357cd1477348635096a3999eb2e4ef8298
 > 集成分支：feat/interactive-page-v2，工作区 D:\\qio-dev\\qio-interactive-v2
 > 本文件由 Lead 维护；子智能体只读，不直接修改本文件。
+>
+> 历史适用范围（第二阶段 A，2026-12-20）：本文件是 2026-10 互动页 v2 阶段冻结记录；文中的并行分工、“当前”阶段和「子智能体只读」约束仅适用于当时。
+> §5.1 以 `participation` 表示卡片提交参与的方向现行有效；原文对 `checked`／`hidden` 的概括以 `docs/architecture.md` 的现行兼容边界及旧数据规则为准（`hidden=true` 强制排除，旧字段保留迁移和镜像写入）。现行开发指令以 `AGENTS.md`、有效架构说明和 `docs/SETUP.md` 为准。
 
 ## 1. 阶段与并行边界
 

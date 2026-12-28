@@ -320,6 +320,7 @@ def test_message_refs_are_deduped_and_summaries_are_batched(conn, service):
 
 def test_detach_only_unlinks_this_reference(conn, service):
     _message(conn, message_id="msg_detach")
+    _message(conn, message_id="msg_detach_other")
     state = _save(conn, [_text_card(content="保留的引用"), _text_card(content="要解绑的引用", card_id="c_text_2")])
     keep = _archive(conn, service, state=state, card_id="c_text")
     drop = _archive(conn, service, state=state, card_id="c_text_2")
@@ -331,7 +332,19 @@ def test_detach_only_unlinks_this_reference(conn, service):
         archives=[keep, drop],
         attachments=service,
     )
+    # 另一条消息也引用同一份归档：解绑本消息的引用，不能连带删掉它的关联或归档。
+    other_refs = card_references.attach_to_message(
+        conn,
+        message_id="msg_detach_other",
+        board_id=BOARD_ID,
+        topic_id=TOPIC_ID,
+        archives=[drop["archiveId"]],
+        attachments=service,
+    )
+    assert len(other_refs) == 1
+    other_ref_id = other_refs[0]["refId"]
     drop_ref = next(item for item in refs if item["cardId"] == "c_text_2")
+    assert other_ref_id != drop_ref["refId"]
 
     first = card_references.detach_reference(conn, drop_ref["refId"])
     assert first["ok"] is True and first["detached"] is True
@@ -351,6 +364,30 @@ def test_detach_only_unlinks_this_reference(conn, service):
     # 另一条引用不受影响
     keep_ref = next(item for item in refs if item["cardId"] == "c_text")
     assert card_references.reference_detail(conn, keep_ref["refId"], attachments=service)["state"] == "active"
+    # 另一条消息对同一归档的引用在首次解绑和幂等重试后都保留
+    for _ in range(2):
+        other_summaries = card_references.message_ref_summaries(
+            conn, ["msg_detach_other"], attachments=service
+        )
+        assert [
+            (item["refId"], item["archiveId"])
+            for item in other_summaries["msg_detach_other"]
+        ] == [(other_ref_id, drop["archiveId"])]
+        other_detail = card_references.reference_detail(
+            conn, other_ref_id, attachments=service
+        )
+        assert other_detail is not None and other_detail["state"] == "active"
+    # 原始关联行保留历史：本消息的活动引用只剩 keep，drop 行明确为 detached 墓碑。
+    other_rows = _ref_rows(conn, "msg_detach_other")
+    assert [(row["id"], row["state"]) for row in other_rows] == [(other_ref_id, "active")]
+    detach_rows = _ref_rows(conn, "msg_detach")
+    assert sorted((row["id"], row["state"]) for row in detach_rows) == sorted(
+        [(keep_ref["refId"], "active"), (drop_ref["refId"], "detached")]
+    )
+    assert conn.execute(
+        "SELECT COUNT(*) AS n FROM interactive_card_archives WHERE id = ?",
+        (drop["archiveId"],),
+    ).fetchone()["n"] == 1
 
 
 def test_deleted_card_keeps_history_readable(client, conn, service):
