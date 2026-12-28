@@ -107,10 +107,6 @@ ACTIVATION_ORDER_TIMEOUT = 60.0
 #: 放行之后取消要如实回「已开始」，所以这两类事实都要在有界历史里留一段时间。
 PREPARE_HISTORY = 64
 
-#: 准备标识历史（已取消 / 已开始）的容量：重复取消要幂等回「已取消」，
-#: 放行之后取消要如实回「已开始」，所以这两类事实都要在有界历史里留一段时间。
-PREPARE_HISTORY = 64
-
 # 适配器（供应商）异常的类名：见 adapters/errors.py 的归一化分类。
 # 只按**类名**分类，不解析错误正文去猜厂商内容（与 services/verify.py 同一口径）。
 # tests/test_turn_timing_facts.py 有一条防漂移断言：这张表必须覆盖 ProviderError 家族。

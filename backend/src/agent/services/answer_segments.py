@@ -327,16 +327,6 @@ def build_saved_answer_metadata(
     }
 
 
-def merge_raw_answer_metadata(
-    raw: dict[str, Any] | None, metadata: dict[str, Any] | None
-) -> dict[str, Any]:
-    """Return a new messages.raw dict preserving verification facts + metadata."""
-    payload: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}
-    if metadata:
-        payload[ANSWER_METADATA_KEY] = metadata
-    return payload
-
-
 def metadata_only_from_staged(
     staged: dict[str, Any],
     *,
@@ -840,24 +830,6 @@ class AnswerSegmentStore:
             self._record_failure("mark_continuation", exc)
             return False
 
-    # -- final-save handshake (called inside save_normal_answer's transaction) --
-
-    def mark_answered_in_tx(
-        self,
-        conn: sqlite3.Connection,
-        *,
-        answer_key: str,
-        message_id: str,
-    ) -> bool:
-        """Mark the staged row answered and clear staged text (same transaction).
-
-        Delegates to the module-level helper (topic_recovery calls that directly
-        inside its save transaction; see mark_answer_segments_answered).
-        """
-        return mark_answer_segments_answered(
-            conn, answer_key=answer_key, message_id=message_id
-        )
-
     # -- read helpers (tests / recovery) ------------------------------------
 
     def get(self, *, turn_id: str, answer_id: str | None = None, user_message_id: str | None = None, answer_key: str | None = None) -> dict[str, Any] | None:
@@ -886,22 +858,6 @@ class AnswerSegmentStore:
         except Exception:  # noqa: BLE001
             logger.warning("answer_segments: read failed", exc_info=True)
             return None
-
-    def list_for_turn(self, turn_id: str) -> list[dict[str, Any]]:
-        """All snapshots of a turn in delivery order (epoch, first staged at)."""
-        try:
-            conn = self._conn()
-            if conn is None or not _table_available(conn):
-                return []
-            rows = conn.execute(
-                f"SELECT {_COLUMNS} FROM {ANSWER_SEGMENTS_TABLE} WHERE turn_id = ? "
-                "ORDER BY delivery_epoch ASC, first_staged_at ASC, answer_key ASC",
-                (str(turn_id or ""),),
-            ).fetchall()
-            return [_row_to_snapshot(r) for r in rows]
-        except Exception:  # noqa: BLE001
-            logger.warning("answer_segments: list failed", exc_info=True)
-            return []
 
 
 # Re-exported module-level helpers (usable by tests / recovery without an app).
@@ -1061,10 +1017,6 @@ def read_answer_segments(
                     )
                     if saved:
                         return saved
-        if snapshot is not None and message_row is None:
-            snap = _row_to_snapshot(snapshot)
-            if snap.get("status") != "answered" and snap.get("segments"):
-                return snap["segments"]
     except Exception:  # noqa: BLE001 - read helper tolerates half-migrated DBs
         logger.warning("answer_segments: snapshot read failed", exc_info=True)
     # Legacy old message without metadata: one assistant message, merged content.

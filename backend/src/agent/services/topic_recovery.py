@@ -3702,7 +3702,6 @@ async def restore_answer_segment(
             "恢复记录状态已经变化，请刷新后重试",
             _answer_segment_record_dict(conn, staged),
         )
-    record_view = _answer_segment_record_dict(conn, staged)
     existing = _find_answer_by_key(conn, key)
     if existing is not None:
         # Idempotent already-saved: never rewrite body / status, clear the

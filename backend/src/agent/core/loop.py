@@ -253,13 +253,11 @@ class _AssistantStream:
         self._authorize_delivery = authorize_delivery
         # 阶段门内已经拿到本段正式回答授权（gate 取消、后续走正式流式）。
         self._delivery_authorized = False
-        self._auth_attempted = False
         # 首次工具调用信号后冻结正文范围：之后同一调用的文字一律不再进正式回答。
         self._formal_frozen = False
         # Phase 3C（R2）：本调用第一次出现工具调用信号（只针对这一条流 / 模型调用）。
         # 工具信号之后再补完的回答声明不再有资格获得逐段正式交付授权。
         self._tool_signal_seen = False
-        self._provisional_body = ""
         self._publish_ms = publish_ms
         self._publish_chars = publish_chars
         self._clock = clock
@@ -3501,15 +3499,8 @@ class AgentLoop:
         self._segments.append(seg)
         return seg
 
-    @staticmethod
-    def _confirmed_text(text: str) -> str:
-        return str(text or "")
-
     def _has_delivered_segments(self) -> bool:
         return any(seg.content.strip() for seg in self._segments)
-
-    def delivered_formal_count(self) -> int:
-        return sum(1 for seg in self._segments if seg.content.strip())
 
     def has_live_delivery(self) -> bool:
         """当前逻辑回答是否已有正式交付的正文段（供话题桥 / orchestrator 只读判断）。"""
@@ -3746,10 +3737,20 @@ class AgentLoop:
             self._stage_dirty = False
             return True
         async with self._stage_lock:
-            answers = self.delivered_answers()
-            if not answers:
+            # 空交付先清 dirty（与 delivered_answers() 为空同义），再检查节流：
+            # 窗口内不构造完整答案快照、不查询/序列化，保留 dirty 交给唯一延迟任务。
+            if not self._segments and not self._archived_answers:
                 self._stage_dirty = False
                 return True
+            now = self._stage_clock()
+            if not force and self._last_stage_at and (now - self._last_stage_at) < self._stage_interval:
+                # 先检查节流再序列化 / 查询 / 写库：窗口内不触碰 store，也不为每个
+                # token 序列化完整回答；保留 dirty，由唯一延迟任务在到点时补存。
+                self._stage_dirty = True
+                if self._stage_task is None or self._stage_task.done():
+                    self._schedule_stage_timer()
+                return True
+            answers = self.delivered_answers()
             import json as _json
 
             status = self._active_answer_status()
@@ -3760,14 +3761,6 @@ class AgentLoop:
             if self._paused_for_questions and not self.is_cancelled():
                 status = "paused"
             revision = self._stage_revision
-            now = self._stage_clock()
-            if not force and self._last_stage_at and (now - self._last_stage_at) < self._stage_interval:
-                # 先检查节流再序列化 / 查询 / 写库：窗口内不触碰 store，也不为每个
-                # token 序列化完整回答；保留 dirty，由唯一延迟任务在到点时补存。
-                self._stage_dirty = True
-                if self._stage_task is None or self._stage_task.done():
-                    self._schedule_stage_timer()
-                return True
             sig = _json.dumps([answers, status], ensure_ascii=False, sort_keys=True)
             if not force and sig == self._last_stage_sig:
                 if revision == self._stage_revision:

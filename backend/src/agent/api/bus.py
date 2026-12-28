@@ -300,7 +300,7 @@ class _AssistantStreamEncoder:
         if not isinstance(content, str) or data.get("mode") not in (None, "snapshot"):
             # 生产者只发快照；出现非快照 / 缺正文的 v2 帧时不猜测、不拼接：
             # 原样透传并清掉该段状态，避免下一次 append 基于未知的客户端文本。
-            self._forget_identity(identity)
+            self._drop_identity(identity)
             return event
 
         # 身份（含角色 / interim）变化：同一段的旧状态作废，绝不让新角色继承旧前缀。
@@ -349,9 +349,6 @@ class _AssistantStreamEncoder:
             self._sent.popitem(last=False)
 
     def _drop_identity(self, identity: _AssistantIdentity) -> None:
-        self._sent.pop(identity, None)
-
-    def _forget_identity(self, identity: _AssistantIdentity) -> None:
         self._sent.pop(identity, None)
 
     def _drop_other_identities_for_delta(self, identity: _AssistantIdentity) -> None:

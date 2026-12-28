@@ -131,14 +131,3 @@ def answer_identity_fields(
     if turn_id:
         payload["turn_id"] = turn_id
     return payload
-
-
-def is_strict_prefix(prev: str, cur: str) -> bool:
-    return len(cur) > len(prev) and cur.startswith(prev)
-
-
-def incremental_append(prev: str | None, cur: str) -> str | None:
-    """Return the strictly-new suffix when `prev` is a strict prefix of `cur`."""
-    if prev is None or not is_strict_prefix(prev, cur):
-        return None
-    return cur[len(prev):]
