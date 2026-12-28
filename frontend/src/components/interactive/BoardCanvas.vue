@@ -1257,12 +1257,6 @@ const linkGeometry = computed(() =>
 );
 const groupAnchors = computed(() => linkGeometry.value.groupAnchors);
 const cardAnchors = computed(() => linkGeometry.value.cardAnchors);
-const renderRectById = computed(() => {
-  const map = new Map<string, V2Rect>();
-  for (const card of renderedCards.value) map.set(card.id, cardRect(card));
-  for (const group of displayGroups.value) map.set(group.id, groupRect(group));
-  return map;
-});
 const liveLinkIds = computed(() => {
   const link = editingLinkId.value;
   const draft = linkDraft.value;

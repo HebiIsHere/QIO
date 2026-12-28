@@ -3209,8 +3209,6 @@ export const useInteractiveStore = defineStore("interactive", () => {
     saveRecoveryByBoard.delete(targetBoardId);
   }
   function endSaveRecoveryRound(targetBoardId: string): void {
-    if (saveRecoveryRoundByBoard.has(targetBoardId)) {
-    }
     saveRecoveryRoundByBoard.delete(targetBoardId);
   }
   /**

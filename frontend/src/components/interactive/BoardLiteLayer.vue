@@ -64,8 +64,6 @@ let dprWatcher: MediaQueryList | null = null;
 let dprListener: (() => void) | null = null;
 let measuredSize: ViewSize = { w: 0, h: 0 };
 let observedDpr = 1;
-let lastPaintedKey = "";
-let paintFailed = false;
 let previousTier: CardRenderTier | undefined;
 let previousTierBoard = "";
 
@@ -223,7 +221,6 @@ function drawNow(): void {
   if (!(size.w > 0) || !(size.h > 0)) {
     try { if (typeof ctx.clearRect === "function") ctx.clearRect(0, 0, canvas.width, canvas.height); } catch { /* ignore */ }
     paintedCount.value = 0;
-    lastPaintedKey = "";
     return;
   }
   if (!Number.isFinite(props.view?.scale) || props.view.scale <= 0) {
@@ -265,11 +262,8 @@ function drawNow(): void {
       tier,
     });
     paintedCount.value = result.paintedCardIds.length;
-    paintFailed = false;
-    lastPaintedKey = [props.boardId, props.view.scale, props.view.x, props.view.y, size.w, size.h, dpr, result.paintedCardIds.length].join("|");
   } catch {
     // 绘制失败绝不崩板：try 清空但不覆盖业务；下次重绘可恢复。
-    paintFailed = true;
     paintedCount.value = 0;
     try { if (typeof ctx.clearRect === "function") ctx.clearRect(0, 0, canvas.width, canvas.height); } catch { /* ignore */ }
   }
@@ -315,7 +309,6 @@ function teardown(): void {
   paintedCount.value = 0;
   previousTier = undefined;
   previousTierBoard = "";
-  lastPaintedKey = "";
 }
 
 onMounted(onComponentMounted);
