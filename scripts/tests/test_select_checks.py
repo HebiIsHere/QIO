@@ -1330,3 +1330,40 @@ def test_integration_mapped_paths_have_no_unmatched_gap_or_dead_target(path):
     for c in plan["commands"]:
         spec = rules.CHECKS[c["check_id"]]
         assert all((ROOT / t).is_file() for t in spec["targets"])
+
+
+@pytest.mark.parametrize("path, required, adjacent, expected_targets", [
+    (
+        "backend/src/agent/api/recovery_routes.py",
+        "answer-segment-persistence",
+        set(),
+        {"test_p3c_segment_persistence.py", "test_p3c_answer_metadata_closeout.py"},
+    ),
+    (
+        "backend/src/agent/core/turn.py",
+        "answer-segment-delivery",
+        {"answer-segment-persistence", "incremental-sse-events"},
+        {"test_p3c_stream_closeout.py", "test_p3c_lead_integration.py"},
+    ),
+])
+def test_integration_selector_maps_final_answer_paths_to_targeted_checks(
+    path, required, adjacent, expected_targets
+):
+    plan = files_plan(path)
+    assert plan["status"] == "ok", (path, plan["warnings"])
+    assert plan["unmatched_files"] == []
+    assert plan["warnings"] == []
+    assert required in ids(plan, "required_checks")
+    assert adjacent <= ids(plan, "adjacent_checks")
+    assert required not in ids(plan, "adjacent_checks")
+    assert plan["commands"]
+    for c in plan["commands"]:
+        assert c["cwd"] == "backend"
+        assert c["argv"][:4] == ["uv", "run", "--frozen", "pytest"]
+        assert c["argv"][-1] == "-q"
+        assert len(c["argv"]) >= 6
+        assert c["argv"][4:-1] and all(x.startswith("tests/test_") for x in c["argv"][4:-1])
+    assert all("-k" not in c["argv"] and "-n" not in c["argv"] for c in plan["commands"])
+    targets = {t for c in plan["commands"] for t in rules.CHECKS[c["check_id"]]["targets"]}
+    assert expected_targets <= {Path(t).name for t in targets}
+    assert all((ROOT / t).is_file() for t in targets)

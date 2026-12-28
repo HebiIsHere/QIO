@@ -517,6 +517,8 @@ backend/evals/{topic_prediction,retrieval,anchor_continuation}/cases.jsonl  → 
 于是正文只为最终一页的 `limit + 1` 行读取，读取量与话题累计消息数无关。「候选筛选」与「正文读取」
 是同一页读取里明确分开的两步，游标、`has_more`、`next_before` 与页内升序语义不变。
 
+**分段回答暂存、最终保存与异常恢复（Phase 3C）**：迁移 95 追加 `answer_segments` 表，按逻辑回答的 `answer_key` 暂存已交付正文、归属、身份、状态和紧凑段落元数据；相关索引为按轮次的 `idx_answer_segments_turn` 与按逻辑回答身份的 `idx_answer_segments_answer`。每个逻辑回答只有一行；暂存是已交付段落的可恢复快照和派生缓存，正式回答仍只在 `messages` 中保存为一条合并消息，`messages.raw.answer_segments` 保留分段身份、状态和精确正文区间。正常 `save_normal_answer` 收口时在同一事务写入正式消息并清空暂存正文，保留仅含元数据的暂存行；保存失败时保留正文暂存供显式恢复，旧消息没有分段元数据时按单段 legacy 读取。显式恢复收件箱 / `retry-answer` 只补存已交付暂存，不重复保存、不重新调用模型或工具，也不把未完成状态标成 `complete`。迁移 96 是统一的纯 DDL 补偿入口（重放迁移 94 与 95 的建对象语句，不修改数据），当前补偿入口已推进至 96，负责在版本已登记但对象缺失时补建 `answer_segments` 及索引。此前迁移 93 建立 `messages(fragment_id, created_at DESC, id DESC)` 历史分页索引、迁移 94 是其当时的补偿入口；这两项保留为历史事实，在各自当时生效，仍是当前补偿链的历史组成部分。
+
 **执行记录与工具预览的读取范围（Phase 2）**：历史页的 `intent_execution` 装饰只从**本页涉及的记录**
 出发——先按本页 `submission_id` 经 `board_submission_turns` 找到历次轮次再按 `messages.turn_id` 读消息，
 只有提交绑定不完整或尝试编号露出缺口时才做一次按本页 `record_key` / `submission_id` 精确匹配的受限补读
