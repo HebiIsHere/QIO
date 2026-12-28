@@ -7,7 +7,7 @@
 - 开发基线：`origin/perf/qio-038-phase3c` = `869e595b0e3119f7273c9087ed997f2f2fb55166`（2026-12-28 fetch 后核对，无更新）。
 - 独立 worktree：`D:\qio-dev\worktrees\qio-p3c-final`；分支 `perf/qio-038-final-optimization`。未改动 `D:\qio-dev\qio` 或其他 worktree。
 - 复用现有前端 `node_modules` 与后端 `.venv`（worktree 内 junction），未安装依赖、未运行生产构建或打包。
-- 推送后最终本地/远端完整 SHA 与 Actions 查询结果见最终回复；只普通推送独立分支，没有 PR、标签、版本发布，没有修改工作流或手动派发 CI。
+- 首次推送与核对：独立分支 `perf/qio-038-final-optimization` 普通推送成功，推送端点 SHA `b48dc2ae63cf0d6b0e75f7ea9d4ffc6099f9fb60`；本地 `HEAD` 与远端引用 `refs/heads/perf/qio-038-final-optimization` 完整 SHA 一致。GitHub Actions `gh run list --commit` / `--branch` 均返回 `[]`，commit check-runs `total_count=0`，没有产生 CI。只普通推送独立分支，没有 PR、标签、版本发布，没有修改工作流或手动派发 CI。本文档提交后最终 SHA 以最终回复与 `git rev-parse HEAD` / `git ls-remote` 为准。
 
 ## 2. 实际精简的模块与等价依据
 
@@ -106,4 +106,4 @@
 ## 9. 独立复核与提交
 
 - 独立只读审查 Agent F 初次结论为 **CHANGES_REQUIRED**：阻断项为无阶段路径在已有 scope 后遇到缺 `answer_id/topic_id/delivery_epoch` 的 v2 snapshot/append 仍可绕过（Lead 已按 TDD 先复现再修复，并保留既有的 append 断档标记契约）；文档曾短暂使用旧统计，现已按最终工作区精确复核。其余逐项（删除项无消费者、旧数据/协议、工具审批/记忆、取消恢复、保存幂等、草稿/撤销、视觉/范围）审查无阻断，另有 `_stage_answers` 时钟前移的微小时序差异非阻断观察。Lead 随后请 F 对缺身份边界作一次定向只读复核，结果见最终回复与提交说明。
-- 待提交与推送后回填：各提交 SHA、最终本地/远端 SHA、远端分支链接、Actions 运行记录。
+- 首次推送提交（生产与验证文档已入库）：`bc6435f6d5a4c22c22dc1fc0daa32eef307ad8fd`、`7e36bcdec2d4c1a37ac0a8d5368f29746d9240ec`、`b5c7f7922c726ef12dae4600cd26f5d8d79ae014`、`b48dc2ae63cf0d6b0e75f7ea9d4ffc6099f9fb60`。远端分支：https://github.com/HebiIsHere/QIO/tree/perf/qio-038-final-optimization 。首次推送后 Actions 无运行；本段回填提交本身亦带 `[skip ci]`，最终本地/远端 SHA 与运行记录见最终回复。
