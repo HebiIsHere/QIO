@@ -68,6 +68,8 @@ class _SlowEmbedding:
         self.calls = 0
         self.saved: list[list[str]] = []
         self.on_call = None  # 可选钩子：第一次嵌入时回调（测试用来制造「期间发生变化」）
+        #: R9-F：记录每次「慢推理」实际占用的时间窗口（供收窄测量窗口用）。
+        self.marks: list[tuple[float, float]] = []
         self._topic_vectors: dict[str, np.ndarray] = {}
 
     # -- 接口 -------------------------------------------------------------
@@ -80,7 +82,9 @@ class _SlowEmbedding:
         if self.on_call is not None:
             hook, self.on_call = self.on_call, None
             hook()
+        started = time.perf_counter()
         time.sleep(self.delay)  # 同步阻塞：这就是「慢推理」
+        self.marks.append((started, time.perf_counter()))
         return np.stack([self._vector(t) for t in texts]).astype(np.float32)
 
     def topic_vectors(self, topic_ids):
@@ -273,12 +277,22 @@ async def test_health_probe_stays_responsive_while_slow_prediction_runs(
     slow = _SlowEmbedding(delay=SLOW_STIMULUS_SECONDS)
     monkeypatch.setattr(ctx.predictor, "embedding", slow)
 
-    result, gap_ms = await _measure_loop_lag(
+    result, gaps = await _collect_loop_gaps(
         lambda: _start_turn(ctx, monkeypatch, "帮我看看这段代码", topic)
     )
 
     assert result["ok"] is True
     assert slow.calls >= 1, "这一轮应该真的走到了嵌入（否则测的不是慢推理）"
+    assert slow.marks, "这一轮应该真的走到了慢推理（否则测的不是慢推理）"
+    # R9-F/W4：只统计与慢推理刺激窗口重叠的 gap，整轮里无关的同步段与共享
+    # runner 调度抖动不算“推理占住事件循环”。回归时（推理被搬回事件循环）
+    # 刺激窗口内必然出现 ≈ 刺激时长的 gap，检测力不降（见同文件
+    # test_a_slow_retrieval_does_not_stall_the_turn_loop）。
+    stimulus_gaps = [
+        gap[0] for gap in gaps if any(gap[1] < mark[1] and gap[2] > mark[0] for mark in slow.marks)
+    ]
+    assert stimulus_gaps, "测量窗口没有覆盖到刺激段，无法判断（不是通过）"
+    gap_ms = max(stimulus_gaps)
     budget = loop_stall_budget_ms(SLOW_STIMULUS_SECONDS * 1000)
     assert gap_ms < budget, (
         f"慢推理期间事件循环被占住 {gap_ms:.0f} ms（预算 {budget:.0f} ms = "

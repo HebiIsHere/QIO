@@ -69,7 +69,10 @@ async def _run(ctx: AppContext, message: str, topic_id: str) -> str:
     adapter = _Adapter()
     ctx.build_adapter = AsyncMock(return_value=adapter)
     tctx = ctx.turns.submit(message, topic_id)
-    await ctx.turns.wait(tctx.turn_id, timeout=10)
+    # 超时与同仓库其它整轮 heavy 用例同口径（60s）：共享 runner 上单轮可在 50s 级，
+    # 10s 会在轮次尚未跑完时静默返回 None，随后空 prompt 的失败看起来像注入缺失。
+    result = await ctx.turns.wait(tctx.turn_id, timeout=60)
+    assert result is not None and result.get("ok") is True, f"这一轮没有正常完成：{result}"
     return "\n".join(adapter.prompts)
 
 
