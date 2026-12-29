@@ -40,12 +40,11 @@ def _free_port() -> int:
 
 
 @pytest.fixture()
-def http_server(tmp_path: Path):
+def http_server(tmp_path: Path, db_conn):
     """真的起一个 uvicorn（独立线程 + 独立端口），走真实 HTTP。"""
     import uvicorn
 
-    conn = connect(tmp_path / "r5_http.db")
-    apply_migrations(conn)
+    conn = db_conn
     settings = Settings(data_dir=tmp_path / "data")
     app = create_app(settings, conn)
     ctx = app.state.ctx

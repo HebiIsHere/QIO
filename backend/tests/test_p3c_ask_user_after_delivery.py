@@ -25,8 +25,6 @@ from agent.services import topic_recovery
 from agent.services.answer_segments import AnswerSegmentStore
 from agent.services.app import AppContext
 from agent.services.turn_orchestrator import TurnOrchestrator, _Plan
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 TURN = "turn_p3c_b_ask"
 DELIVERED_A = "已经正式交付给用户的 A 段正文"
@@ -35,12 +33,8 @@ TOPIC_NAME = "交付后提问话题"
 
 
 @pytest.fixture()
-def app(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "p3c_b_ask.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    return ctx
+def app(app_ctx) -> AppContext:
+    return app_ctx
 
 
 class _Trace:

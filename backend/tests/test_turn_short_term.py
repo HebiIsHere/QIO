@@ -1,4 +1,4 @@
-﻿"""run_turn integration: short-term injection, topic switch migration, fragment tiers."""
+"""run_turn integration: short-term injection, topic switch migration, fragment tiers."""
 
 from __future__ import annotations
 
@@ -16,11 +16,7 @@ from agent.storage.migrate import apply_migrations
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
+def ctx(app_ctx):
     return app_ctx
 
 

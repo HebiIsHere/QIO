@@ -45,12 +45,8 @@ pytestmark = pytest.mark.topic_application
 
 
 @pytest.fixture()
-def app(tmp_path: Path) -> AppContext:
-    conn = connect(tmp_path / "r14c_f10.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    yield ctx
+def app(app_ctx):
+    return app_ctx
 
 
 class FakeApprovals:

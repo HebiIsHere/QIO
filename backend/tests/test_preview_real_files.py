@@ -24,8 +24,6 @@ from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.interactive import materials as materials_service
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 from fixtures.preview import (
     CODE_TEXT,
     DOCX_HEADING,
@@ -43,11 +41,9 @@ BOARD_ID = "board_real_files"
 
 
 @pytest.fixture()
-def client(tmp_path: Path):
-    conn = connect(tmp_path / "real_files.db")
-    apply_migrations(conn)
+def client(db_conn, tmp_path: Path):
     settings = Settings(data_dir=tmp_path / "data")
-    app = create_app(settings, conn)
+    app = create_app(settings, db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     with TestClient(app) as c:
         yield c

@@ -36,8 +36,6 @@ from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.services.file_identity import identity_of
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 PNG_PREFIX = b"\x89PNG\r\n\x1a\n"
 GATE_TIMEOUT = 2.0
@@ -64,18 +62,13 @@ async def _live(app):
 
 
 @pytest.fixture()
-def runtime(tmp_path):
+def runtime(db_conn, tmp_path):
     data_dir = tmp_path / "data"
     (data_dir / "attachments").mkdir(parents=True, exist_ok=True)
-    conn = connect(tmp_path / "phase4a1_fix_runtime.db")
-    apply_migrations(conn)
-    app = create_app(Settings(data_dir=data_dir, dev_insecure=True), conn)
+    app = create_app(Settings(data_dir=data_dir, dev_insecure=True), db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     app.state.ctx.attachments.data_dir = data_dir
-    try:
-        yield app
-    finally:
-        conn.close()
+    yield app
 
 
 async def _register_source(ac: httpx.AsyncClient, path: Path) -> dict:

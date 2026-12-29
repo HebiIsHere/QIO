@@ -36,8 +36,6 @@ from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.services.file_identity import identity_of
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 TOKEN = "phase4a1-test-session-token-not-a-real-secret"
 PNG_PREFIX = b"\x89PNG\r\n\x1a\n"
@@ -56,12 +54,10 @@ def _pin_attachment_data_dir(app, tmp_path: Path) -> None:
     app.state.ctx.attachments.data_dir = data_dir
 
 
-def _build_client(tmp_path: Path, *, session_token: str = "", dev_insecure: bool = True) -> TestClient:
-    conn = connect(tmp_path / "phase4a1_image_version.db")
-    apply_migrations(conn)
+def _build_client(db_conn, tmp_path: Path, *, session_token: str = "", dev_insecure: bool = True) -> TestClient:
     app = create_app(
         Settings(data_dir=tmp_path / "data", session_token=session_token, dev_insecure=dev_insecure),
-        conn,
+        db_conn,
     )
     app.state.ctx.credentials._kr = MemoryKeyring()
     _pin_attachment_data_dir(app, tmp_path)
@@ -69,8 +65,8 @@ def _build_client(tmp_path: Path, *, session_token: str = "", dev_insecure: bool
 
 
 @pytest.fixture()
-def client(tmp_path: Path):
-    with _build_client(tmp_path) as c:
+def client(tmp_path: Path, db_conn):
+    with _build_client(db_conn, tmp_path) as c:
         yield c
 
 
@@ -524,8 +520,8 @@ def test_copy_version_reflects_current_path_stat_and_identity(client: TestClient
 # ---------------------------------------------------------------------------
 
 
-def test_content_version_verify_requires_session_token(tmp_path: Path):
-    with _build_client(tmp_path, session_token=TOKEN) as c:
+def test_content_version_verify_requires_session_token(tmp_path: Path, db_conn):
+    with _build_client(db_conn, tmp_path, session_token=TOKEN) as c:
         auth = {"Authorization": f"Bearer {TOKEN}"}
         source = tmp_path / "受保护版本图.png"
         data = _png(b"guard-me")

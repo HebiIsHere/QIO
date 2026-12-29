@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import dataclasses
+import asyncio
 import sqlite3
 from types import SimpleNamespace
 from pathlib import Path
@@ -18,6 +19,12 @@ from pathlib import Path
 import pytest
 
 import conftest
+from agent.api.bus import EventBus
+from agent.config import Settings
+from agent.credentials.store import MemoryKeyring
+from agent.services import heavy as heavy_service
+from agent.services.app import AppContext
+from agent.services.lifecycle import CloseReport
 from agent.storage.migrate import apply_migrations, current_version
 from agent.storage.schema import SCHEMA_VERSION
 
@@ -142,3 +149,129 @@ def test_spy_proves_real_migration_path_calls_apply_migrations(monkeypatch, tmp_
         assert current_version(conn) == SCHEMA_VERSION, "spy 之后真实迁移仍必须实际发生"
     finally:
         conn.close()
+
+
+def test_db_conn_event_and_template_build_report_measured_durations(
+    db_template, db_conn, db_conn_events, request
+):
+    """DB 统计字段必须是实测毫秒数（给 worker 汇总插件读取）。"""
+    events = [event for event in db_conn_events if event["nodeid"] == request.node.nodeid]
+    assert events, "db_conn fixture 没有记录事件"
+    duration = events[-1]["duration_ms"]
+    assert isinstance(duration, (int, float)) and duration >= 0.0
+    assert conftest.DB_TEMPLATE_BUILD_MS, "模板构建耗时没有记录"
+    assert all(isinstance(ms, (int, float)) and ms >= 0.0 for ms in conftest.DB_TEMPLATE_BUILD_MS)
+    assert db_template.built_ms in conftest.DB_TEMPLATE_BUILD_MS
+
+
+def test_app_ctx_uses_db_conn_and_isolated_bus_keyring(
+    app_ctx, db_conn, db_conn_events, tmp_path, request
+):
+    """app_ctx 复用 db_conn 的连接，但有自己的 EventBus / MemoryKeyring 和 tmp_path 设置。"""
+    assert isinstance(app_ctx, AppContext)
+    assert app_ctx.conn is db_conn
+    assert app_ctx.settings.data_dir == tmp_path
+    assert isinstance(app_ctx.bus, EventBus)
+    assert isinstance(app_ctx.credentials._kr, MemoryKeyring)
+    events = [event for event in db_conn_events if event["nodeid"] == request.node.nodeid]
+    assert events and events[-1]["mode"] == "template_clone"
+
+
+def test_app_ctx_instances_have_independent_bus_and_keyring(app_ctx, db_template, tmp_path):
+    """不同 AppContext 实例不能共享 EventBus / 凭据后端（无进程级可变共享）。"""
+    conn = conftest.clone_template_db(db_template, tmp_path / "second.db")
+    other = AppContext(Settings(data_dir=tmp_path / "second"), conn, EventBus())
+    other.credentials._kr = MemoryKeyring()
+    try:
+        assert app_ctx.bus is not other.bus
+        assert app_ctx.credentials._kr is not other.credentials._kr
+        assert app_ctx.conn is not other.conn
+    finally:
+        asyncio.run(other.aclose())
+        conn.close()
+
+
+@pytest.fixture()
+def _force_real_migrations_env(monkeypatch):
+    monkeypatch.setenv("QIO_TEST_REAL_MIGRATIONS", "1")
+
+
+@pytest.fixture()
+def _forced_real_app_ctx(_force_real_migrations_env, app_ctx):
+    return app_ctx
+
+
+def test_env_forces_real_migrations_for_app_ctx(
+    _forced_real_app_ctx, db_conn, db_conn_events, request
+):
+    """QIO_TEST_REAL_MIGRATIONS 在 app_ctx/db_conn 装配前生效：走真实迁移而不是模板克隆。"""
+    events = [event for event in db_conn_events if event["nodeid"] == request.node.nodeid]
+    assert events and events[-1]["mode"] == "real_migrations"
+    assert current_version(db_conn) == SCHEMA_VERSION
+
+
+class _FakeConnection:
+    closed = False
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class _FakeContext:
+    def __init__(self, report=None, error: BaseException | None = None) -> None:
+        self.report = report
+        self.error = error
+        self.aclose_calls = 0
+
+    async def aclose(self):
+        self.aclose_calls += 1
+        if self.error is not None:
+            raise self.error
+        return self.report
+
+
+def test_app_ctx_clean_close_allows_db_release(monkeypatch):
+    kept: dict[int, object] = {}
+    monkeypatch.setattr(conftest, "_KEEP_OPEN_DB_CONNS", kept)
+    conn = _FakeConnection()
+    ctx = _FakeContext(report=CloseReport(clean=True))
+    assert conftest._close_app_context(ctx, conn) is True
+    assert ctx.aclose_calls == 1
+    assert kept == {}
+
+
+@pytest.mark.parametrize(
+    "ctx",
+    [
+        _FakeContext(error=RuntimeError("aclose failed")),
+        _FakeContext(report=CloseReport(clean=False, unfinished=("background",), detail="still running")),
+    ],
+)
+def test_app_ctx_unconfirmed_close_never_releases_db(monkeypatch, ctx):
+    kept: dict[int, object] = {}
+    monkeypatch.setattr(conftest, "_KEEP_OPEN_DB_CONNS", kept)
+    monkeypatch.setattr(heavy_service, "wait_for_heavy_work", lambda **kwargs: _async_done())
+    conn = _FakeConnection()
+    assert conftest._close_app_context(ctx, conn) is False
+    assert kept[id(conn)] is conn
+    # 即使随后重活等待成功，也因 aclose 未确认干净而不得关闭连接。
+    assert conftest._release_db_connection(conn) is False
+    assert conn.closed is False
+
+
+async def _async_done() -> None:
+    return None
+
+
+def test_db_release_keeps_connection_open_when_heavy_wait_fails(monkeypatch):
+    kept: dict[int, object] = {}
+    monkeypatch.setattr(conftest, "_KEEP_OPEN_DB_CONNS", kept)
+
+    async def _boom(**kwargs):
+        raise RuntimeError("heavy work still running")
+
+    monkeypatch.setattr(heavy_service, "wait_for_heavy_work", _boom)
+    conn = _FakeConnection()
+    assert conftest._release_db_connection(conn) is False
+    assert conn.closed is False, "等待失败时关闭连接会导致工作线程 use-after-free"
+    assert kept[id(conn)] is conn

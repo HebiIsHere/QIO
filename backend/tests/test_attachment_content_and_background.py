@@ -54,9 +54,8 @@ def _pin_attachment_data_dir(app, tmp_path: Path) -> None:
 
 
 @pytest.fixture()
-def client(tmp_path: Path):
-    conn = connect(tmp_path / "content_api.db")
-    apply_migrations(conn)
+def client(tmp_path: Path, db_conn):
+    conn = db_conn
     app = create_app(Settings(data_dir=tmp_path / "data"), conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     _pin_attachment_data_dir(app, tmp_path)
@@ -65,9 +64,8 @@ def client(tmp_path: Path):
 
 
 @pytest.fixture()
-def async_app(tmp_path: Path):
-    conn = connect(tmp_path / "content_async.db")
-    apply_migrations(conn)
+def async_app(tmp_path: Path, db_conn):
+    conn = db_conn
     app = create_app(Settings(data_dir=tmp_path / "data"), conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     _pin_attachment_data_dir(app, tmp_path)

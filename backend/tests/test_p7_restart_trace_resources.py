@@ -33,8 +33,12 @@ def _make_ctx(db_path, data_dir) -> tuple[AppContext, object]:
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    app_ctx, _ = _make_ctx(tmp_path / "app.db", tmp_path / "data")
+def app_ctx_data_dir(tmp_path):
+    return tmp_path / "data"
+
+
+@pytest.fixture()
+def ctx(app_ctx) -> AppContext:
     return app_ctx
 
 

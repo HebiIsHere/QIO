@@ -49,10 +49,8 @@ class _SuggestionAdapter:
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
-    return AppContext(Settings(data_dir=tmp_path), conn, EventBus())
+def ctx(app_ctx):
+    return app_ctx
 
 
 def _seed_active_knowledge(ctx: AppContext, content: str, category: str = "general_fact") -> str:

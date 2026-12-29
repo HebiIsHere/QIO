@@ -1105,12 +1105,8 @@ def _wire_model(app: AppContext, adapter) -> None:
 
 
 @pytest.fixture()
-def answer_app(tmp_path):
-    conn = connect(tmp_path / "r16_f_answer.db")
-    apply_migrations(conn)
-    app = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app.credentials._kr = MemoryKeyring()
-    return app
+def answer_app(app_ctx) -> AppContext:
+    return app_ctx
 
 
 def _prepare_answer(app: AppContext, *, turn_id: str = "turn_f", name: str = "答案话题"):

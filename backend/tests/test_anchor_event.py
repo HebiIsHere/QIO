@@ -1,4 +1,4 @@
-﻿"""ANCHOR 事件：agent 切换/创建话题后实时广播新锚点。"""
+"""ANCHOR 事件：agent 切换/创建话题后实时广播新锚点。"""
 from __future__ import annotations
 
 import asyncio
@@ -16,10 +16,8 @@ from agent.tools.base import ToolResult
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
-    return AppContext(Settings(data_dir=tmp_path), conn, EventBus())
+def ctx(app_ctx):
+    return app_ctx
 
 
 async def _collect_anchor(ctx: AppContext):

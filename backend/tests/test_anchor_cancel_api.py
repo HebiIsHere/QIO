@@ -22,9 +22,8 @@ from agent.storage.migrate import apply_migrations
 
 
 @pytest.fixture()
-def client(tmp_path: Path) -> TestClient:
-    conn = connect(tmp_path / "nav.db")
-    apply_migrations(conn)
+def client(tmp_path: Path, db_conn) -> TestClient:
+    conn = db_conn
     settings = Settings(data_dir=tmp_path)
     app = create_app(settings, conn)
     ctx: AppContext = app.state.ctx

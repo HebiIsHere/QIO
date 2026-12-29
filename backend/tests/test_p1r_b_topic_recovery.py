@@ -43,12 +43,8 @@ ANSWER_MARKER = "[[QIO:ANSWER]]"
 
 
 @pytest.fixture()
-def app(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "topic_recovery.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    return ctx
+def app(app_ctx) -> AppContext:
+    return app_ctx
 
 
 class FakeAdapter:

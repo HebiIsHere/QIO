@@ -5,8 +5,10 @@
 禁止再用「全文是否相等」判断同一次回答」；§C3 注释也必须完整交付。
 
 场景：一轮里工具失败 → 后端事实台账产生系统注释（core/turn_facts.py 的
-ANNOTATION_HEADER）。本文件在**后端出口**钉住事实，并把它**真实捕获**成前端可复放的
-夹具（docs/acc/acc-f-f11-events.json，已归一化 volatile 字段），供前端真实 store 用例消费。
+ANNOTATION_HEADER）。本文件在**后端出口**钉住事实，并在本次用例临时目录里**真实捕获**
+归一化后的复放夹具，验证捕获本身可用；测试不写受版本跟踪的 docs/acc 文件（避免先跑后端
+再跑前端时覆盖前端复放夹具）。确需刷新 docs/acc/acc-f-f11-events.json 供前端复放时，
+显式设置 QIO_UPDATE_ACC_FIXTURES=1。
 
 冻结契约裁定（Lead 2026-10-09，§C1/§C3 对齐）：系统核对注释由后端以**独立字段**
 annotation（兼容命名 final_annotation）随 TURN_END 交付；final_content 保持**纯正文**，
@@ -26,6 +28,7 @@ annotation（兼容命名 final_annotation）随 TURN_END 交付；final_content
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -128,7 +131,7 @@ def _norm_data(data: dict) -> dict:
     return out
 
 
-def _write_fixture(app) -> int:
+def _write_fixture(app, target: Path = FIXTURE_PATH) -> int:
     rows = []
     for index, event in enumerate(_events(app)):
         if event.type.value not in FIXTURE_TYPES:
@@ -141,14 +144,14 @@ def _write_fixture(app) -> int:
                 "data": _norm_data(dict(event.data)),
             }
         )
-    FIXTURE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    FIXTURE_PATH.write_text(
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
         json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8"
     )
     return len(rows)
 
 
-async def test_tool_failure_annotation_is_complete_and_body_is_unique(app):
+async def test_tool_failure_annotation_is_complete_and_body_is_unique(app, tmp_path):
     adapter = FakeStreamAdapter(
         [
             StreamScript(tool_calls=[ScriptedToolCall(id="c_accf11", name=TOOL_NAME, arguments={})]),
@@ -205,8 +208,14 @@ async def test_tool_failure_annotation_is_complete_and_body_is_unique(app):
         {"occurrences": occurrences, "events": len(contents)},
     )
 
-    written = _write_fixture(app)
-    assert FIXTURE_PATH.exists(), "前端复放夹具没有写出"
+    # 默认只写本次用例的 tmp_path：测试不得改动受版本跟踪的 docs/acc 夹具，
+    # 否则同一工作区先跑后端再跑前端会读到刚被覆盖的夹具（本地验收/开发污染）。
+    # 确需刷新供前端复放的夹具时显式设 QIO_UPDATE_ACC_FIXTURES=1。
+    captured = tmp_path / "acc-f-f11-events.json"
+    written = _write_fixture(app, captured)
+    assert captured.exists(), "本次真实事件捕获没有写出"
+    if os.environ.get("QIO_UPDATE_ACC_FIXTURES") == "1":
+        _write_fixture(app, FIXTURE_PATH)
     print(
         "[诊断] F11 后端出口：status=%s 正文纯净=%s 注释长度=%d 正文出现次数=%d 夹具事件=%d"
         % (end.get("status"), ANNOTATION_HEADER not in final, len(note), occurrences, written)

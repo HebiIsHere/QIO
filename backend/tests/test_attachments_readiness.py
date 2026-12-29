@@ -35,8 +35,6 @@ from agent.api.server import create_app
 from agent.credentials.store import MemoryKeyring
 from agent.services import attachments as attachments_mod
 from agent.services.attachments import AttachmentService, DiskOutcome
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 GATE_DEADLINE = 30.0
 
@@ -281,12 +279,10 @@ class _CountingAdapter:
 
 
 @pytest.fixture()
-def async_app(tmp_path: Path):
-    conn = connect(tmp_path / "readiness_http.db")
-    apply_migrations(conn)
+def async_app(db_conn, tmp_path: Path):
     from agent.config import Settings
 
-    app = create_app(Settings(data_dir=tmp_path / "data"), conn)
+    app = create_app(Settings(data_dir=tmp_path / "data"), db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     # 测试污染防护：QIO_DATA_DIR 会覆盖 Settings(data_dir=...)，再钉一次附件落点
     app.state.ctx.attachments.data_dir = tmp_path / "data"

@@ -28,6 +28,7 @@ def env(db_conn):
     return db_conn
 
 
+@pytest.mark.real_migrations
 def test_migration_50_number_columns_tables_and_idempotent(db_conn):
     assert migration_p3_b.MIGRATION[0] == 50
     assert set(migration_p3_b.added_columns()) == {

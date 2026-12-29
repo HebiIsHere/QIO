@@ -98,9 +98,8 @@ class _LiveServer:
 
 
 @pytest.fixture()
-def live(tmp_path: Path):
-    conn = connect(tmp_path / "r7_cancel.db")
-    apply_migrations(conn)
+def live(tmp_path: Path, db_conn):
+    conn = db_conn
     app = create_app(Settings(data_dir=tmp_path / "data"), conn)
     ctx = app.state.ctx
     ctx.credentials._kr = MemoryKeyring()

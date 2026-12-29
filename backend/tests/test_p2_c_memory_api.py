@@ -28,8 +28,6 @@ from agent.api.server import create_app
 from agent.config import Settings
 from agent.knowledge.lifecycle import KnowledgeService
 from agent.maintenance.models import MaintenanceAnswerOutcome, PendingItemView
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 
 # ---------------------------------------------------------------------------
@@ -96,9 +94,8 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _make_app(tmp_path, *, maintenance_tables: bool = True):
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
+def _make_app(db_conn, tmp_path, *, maintenance_tables: bool = True):
+    conn = db_conn
     if maintenance_tables:
         _create_maintenance_tables(conn)
     else:
@@ -322,8 +319,8 @@ class FakeScheduler:
 # ---------------------------------------------------------------------------
 
 
-def test_pending_list_separates_handlers_and_uses_frozen_fields(tmp_path):
-    conn, _app, client = _make_app(tmp_path)
+def test_pending_list_separates_handlers_and_uses_frozen_fields(tmp_path, db_conn):
+    conn, _app, client = _make_app(db_conn, tmp_path)
     proposal = _pending_knowledge(
         conn, content="用户偏好五里关火锅", source="main_chat", evidence_ids=["frag_1", "msg_2"]
     )
@@ -380,8 +377,8 @@ def test_pending_list_separates_handlers_and_uses_frozen_fields(tmp_path):
     assert question_view["batch_id"] is None
 
 
-def test_pending_list_filters_by_kind_and_status(tmp_path):
-    conn, _app, client = _make_app(tmp_path)
+def test_pending_list_filters_by_kind_and_status(tmp_path, db_conn):
+    conn, _app, client = _make_app(db_conn, tmp_path)
     _pending_knowledge(conn)
     _insert_question(conn, item_id="mi_a", status="awaiting_answer")
     _insert_question(conn, item_id="mi_b", status="deferred")
@@ -411,8 +408,8 @@ def test_pending_list_filters_by_kind_and_status(tmp_path):
     assert client.get("/api/memory/pending", params={"limit": 0}).status_code == 400
 
 
-def test_pending_list_reports_truncation(tmp_path):
-    conn, _app, client = _make_app(tmp_path)
+def test_pending_list_reports_truncation(tmp_path, db_conn):
+    conn, _app, client = _make_app(db_conn, tmp_path)
     for index in range(3):
         _insert_question(
             conn,
@@ -428,8 +425,8 @@ def test_pending_list_reports_truncation(tmp_path):
     assert [item["id"] for item in body["items"]] == ["mi_0", "mi_1"]
 
 
-def test_pending_empty_state(tmp_path):
-    _conn, _app, client = _make_app(tmp_path)
+def test_pending_empty_state(tmp_path, db_conn):
+    _conn, _app, client = _make_app(db_conn, tmp_path)
     body = client.get("/api/memory/pending").json()
     assert body["items"] == []
     assert body["total"] == 0
@@ -437,9 +434,10 @@ def test_pending_empty_state(tmp_path):
     assert body["warnings"] == []
 
 
-def test_pending_without_migration_47_is_honest(tmp_path):
+@pytest.mark.real_migrations
+def test_pending_without_migration_47_is_honest(tmp_path, db_conn):
     """本分支没有 B 的迁移 47：读取如实 available=false，写动作 503，不伪造数据。"""
-    conn, _app, client = _make_app(tmp_path, maintenance_tables=False)
+    conn, _app, client = _make_app(db_conn, tmp_path, maintenance_tables=False)
     _pending_knowledge(conn)
 
     pending = client.get("/api/memory/pending").json()
@@ -466,8 +464,8 @@ def test_pending_without_migration_47_is_honest(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_answer_uses_maintenance_runner_and_does_not_touch_main_chat(tmp_path):
-    conn, app, client = _make_app(tmp_path)
+def test_answer_uses_maintenance_runner_and_does_not_touch_main_chat(tmp_path, db_conn):
+    conn, app, client = _make_app(db_conn, tmp_path)
     _insert_question(conn, item_id="mi_q1")
     runner = FakeRunner(conn)
     app.state.ctx.maintenance_runner = runner
@@ -495,8 +493,8 @@ def test_answer_uses_maintenance_runner_and_does_not_touch_main_chat(tmp_path):
     )
 
 
-def test_answer_requires_runner_and_does_not_change_data(tmp_path):
-    conn, _app, client = _make_app(tmp_path)
+def test_answer_requires_runner_and_does_not_change_data(tmp_path, db_conn):
+    conn, _app, client = _make_app(db_conn, tmp_path)
     _insert_question(conn, item_id="mi_q1")
     # 整合后 AppContext 会真正初始化维护执行器；这里显式模拟「执行器不可用」。
     _app.state.ctx.maintenance_runner = None
@@ -509,8 +507,8 @@ def test_answer_requires_runner_and_does_not_change_data(tmp_path):
     assert row["status"] == "awaiting_answer"
 
 
-def test_answer_validation_and_handler_separation(tmp_path):
-    conn, app, client = _make_app(tmp_path)
+def test_answer_validation_and_handler_separation(tmp_path, db_conn):
+    conn, app, client = _make_app(db_conn, tmp_path)
     _insert_question(conn, item_id="mi_q1")
     proposal = _pending_knowledge(conn)
     runner = FakeRunner(conn)
@@ -544,8 +542,8 @@ def test_answer_validation_and_handler_separation(tmp_path):
     assert runner.answer_calls == []
 
 
-def test_answer_runner_failure_is_reported(tmp_path):
-    conn, app, client = _make_app(tmp_path)
+def test_answer_runner_failure_is_reported(tmp_path, db_conn):
+    conn, app, client = _make_app(db_conn, tmp_path)
     _insert_question(conn, item_id="mi_q1")
     runner = FakeRunner(conn)
     runner.answer_error = RuntimeError("模型输出不可解析")
@@ -560,8 +558,8 @@ def test_answer_runner_failure_is_reported(tmp_path):
     assert row["status"] == "awaiting_answer"
 
 
-def test_defer_persists_and_keeps_item_visible(tmp_path):
-    conn, app, client = _make_app(tmp_path)
+def test_defer_persists_and_keeps_item_visible(tmp_path, db_conn):
+    conn, app, client = _make_app(db_conn, tmp_path)
     _insert_question(conn, item_id="mi_q1")
     runner = FakeRunner(conn)
     app.state.ctx.maintenance_runner = runner
@@ -588,8 +586,8 @@ def test_defer_persists_and_keeps_item_visible(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_maintenance_batches_list_and_detail(tmp_path):
-    conn, _app, client = _make_app(tmp_path)
+def test_maintenance_batches_list_and_detail(tmp_path, db_conn):
+    conn, _app, client = _make_app(db_conn, tmp_path)
     _insert_batch(
         conn,
         batch_id="mb_1",
@@ -654,8 +652,8 @@ def test_maintenance_batches_list_and_detail(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_restore_preview_uses_runner(tmp_path):
-    _conn, app, client = _make_app(tmp_path)
+def test_restore_preview_uses_runner(tmp_path, db_conn):
+    _conn, app, client = _make_app(db_conn, tmp_path)
     runner = FakeRunner(app.state.ctx.conn)
     runner.preview_result = {
         "batch_id": "mb_1",
@@ -699,8 +697,8 @@ def test_restore_preview_uses_runner(tmp_path):
     )
 
 
-def test_restore_requires_confirm_and_returns_blocked_parts(tmp_path):
-    _conn, app, client = _make_app(tmp_path)
+def test_restore_requires_confirm_and_returns_blocked_parts(tmp_path, db_conn):
+    _conn, app, client = _make_app(db_conn, tmp_path)
     runner = FakeRunner(app.state.ctx.conn)
     app.state.ctx.maintenance_runner = runner
 
@@ -757,8 +755,8 @@ def test_restore_requires_confirm_and_returns_blocked_parts(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_maintenance_status_reports_unavailable_or_real_state(tmp_path):
-    _conn, app, client = _make_app(tmp_path)
+def test_maintenance_status_reports_unavailable_or_real_state(tmp_path, db_conn):
+    _conn, app, client = _make_app(db_conn, tmp_path)
     # 整合后 AppContext 会真正初始化调度器：先验证真实状态可用。
     real = client.get("/api/memory/maintenance/status").json()
     assert real["available"] is True
@@ -790,8 +788,8 @@ def test_maintenance_status_reports_unavailable_or_real_state(tmp_path):
         "maintenance_restore",
     ],
 )
-def test_knowledge_source_label_maps_maintenance_keys(tmp_path, source):
-    conn, _app, client = _make_app(tmp_path)
+def test_knowledge_source_label_maps_maintenance_keys(tmp_path, source, db_conn):
+    conn, _app, client = _make_app(db_conn, tmp_path)
     ks = KnowledgeService(conn)
     item = ks.create(
         category="general_fact",

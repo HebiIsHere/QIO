@@ -43,13 +43,8 @@ PAGE_KEYS = {"messages", "tool_records", "has_more", "next_before"}
 
 
 @pytest.fixture()
-def ctx(tmp_path):
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
-    yield app_ctx
-    conn.close()
+def ctx(app_ctx):
+    return app_ctx
 
 
 def _topic(ctx: AppContext, name: str) -> str:

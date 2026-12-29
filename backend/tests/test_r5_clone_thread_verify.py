@@ -40,9 +40,8 @@ COPY_LIMIT = 100_000_000
 
 
 @pytest.fixture()
-def app(tmp_path: Path):
-    conn = connect(tmp_path / "r5_clone.db")
-    apply_migrations(conn)
+def app(tmp_path: Path, db_conn):
+    conn = db_conn
     settings = Settings(data_dir=tmp_path / "data")
     app = create_app(settings, conn)
     app.state.ctx.credentials._kr = MemoryKeyring()

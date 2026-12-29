@@ -26,8 +26,6 @@ from agent.services.turn_orchestrator import (
     TopicContextRebuildError,
     TurnOrchestrator,
 )
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 
 class FakeAdapter:
@@ -39,11 +37,7 @@ class FakeAdapter:
 
 
 @pytest.fixture()
-def app(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "closures.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
+def app(app_ctx) -> AppContext:
     return app_ctx
 
 

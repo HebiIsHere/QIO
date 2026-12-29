@@ -38,12 +38,8 @@ ANSWER = "[[QIO:ANSWER]]"
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "r14_f_nav.db")
-    apply_migrations(conn)
-    app = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app.credentials._kr = MemoryKeyring()
-    return app
+def ctx(app_ctx) -> AppContext:
+    return app_ctx
 
 
 class ScriptedAdapter:

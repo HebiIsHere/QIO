@@ -29,19 +29,15 @@ from fastapi.testclient import TestClient
 from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 TERMINAL = ("ready", "failed", "changed", "missing", "cancelled")
 MARKER = "R4-D 原始附件内容：只有这个副本里才有的标记 7f3a"
 
 
 @pytest.fixture()
-def client(tmp_path: Path):
-    conn = connect(tmp_path / "r4_retry.db")
-    apply_migrations(conn)
+def client(db_conn, tmp_path: Path):
     settings = Settings(data_dir=tmp_path / "data")
-    app = create_app(settings, conn)
+    app = create_app(settings, db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     # 隔离：Settings(data_dir=...) 会被全局默认覆盖（实测仍是 D:\QIO-data），钉住附件服务的落盘根目录。
     app.state.ctx.attachments.data_dir = tmp_path / "data"

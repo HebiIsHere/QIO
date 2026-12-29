@@ -37,8 +37,6 @@ from agent.services.predict import TopicPrediction
 from agent.services.topic_application import TopicApplicationBridge
 from agent.services.topic_decision import build_candidates
 from agent.services.tool_router import CORE_TOOLS, ToolRouter
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 from agent.tools.base import ToolResult
 from agent.tools.topic_lookup import LookupTopicTool
 
@@ -46,12 +44,13 @@ ANSWER_MARKER = "[[QIO:ANSWER]]"
 
 
 @pytest.fixture()
-def app(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "r14e_lookup.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path / "data"), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    return ctx
+def app_ctx_data_dir(tmp_path):
+    return tmp_path / "data"
+
+
+@pytest.fixture()
+def app(app_ctx) -> AppContext:
+    return app_ctx
 
 
 # ---------------------------------------------------------------------------

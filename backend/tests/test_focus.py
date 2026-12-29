@@ -1,4 +1,4 @@
-﻿"""片段偏置（从这里开始）：锚点 API、聚焦块生成、注入组装、session context。"""
+"""片段偏置（从这里开始）：锚点 API、聚焦块生成、注入组装、session context。"""
 
 from __future__ import annotations
 
@@ -20,11 +20,7 @@ from agent.storage.migrate import apply_migrations
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
+def ctx(app_ctx):
     return app_ctx
 
 

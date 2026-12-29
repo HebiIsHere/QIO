@@ -36,8 +36,6 @@ from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.services import derived_tasks as dt
 from agent.services.app import AppContext
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 from agent.prompts import PROMPTS
 
@@ -119,10 +117,8 @@ class _ScriptedAdapter:
         return Completion(message=ChatMessage(role="assistant", content=value))
 
 
-def _app(tmp_path: Path) -> AppContext:
-    conn = connect(tmp_path / "f05.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
+def _app(db_conn, tmp_path: Path) -> AppContext:
+    ctx = AppContext(Settings(data_dir=tmp_path), db_conn, EventBus())
     ctx.credentials._kr = MemoryKeyring()
     return ctx
 
@@ -181,8 +177,8 @@ def _mention_edges(ctx: AppContext, topic_id: str) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def test_summary_late_result_cannot_overwrite_newer_generation(tmp_path):
-    ctx = _app(tmp_path)
+def test_summary_late_result_cannot_overwrite_newer_generation(tmp_path, db_conn):
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
     topic_id = sealed.topic_id
     # 前提：节点服务对实体是**惰性**的（默认提到 2 次才建节点），所以先让新代的
@@ -291,8 +287,8 @@ def test_summary_late_result_cannot_overwrite_newer_generation(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_entities_late_result_cannot_write_cards_after_losing_ownership(tmp_path):
-    ctx = _app(tmp_path)
+def test_entities_late_result_cannot_write_cards_after_losing_ownership(tmp_path, db_conn):
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
     version = int(sealed.content_version)
     task_id, _ = dt.enqueue(ctx.conn, dt.KIND_ENTITIES, sealed.id, version)
@@ -326,8 +322,8 @@ def test_entities_late_result_cannot_write_cards_after_losing_ownership(tmp_path
 # ---------------------------------------------------------------------------
 
 
-def test_knowledge_late_result_cannot_write_entries_after_losing_ownership(tmp_path):
-    ctx = _app(tmp_path)
+def test_knowledge_late_result_cannot_write_entries_after_losing_ownership(tmp_path, db_conn):
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
     version = int(sealed.content_version)
     dt.enqueue(ctx.conn, dt.KIND_SUMMARY, sealed.id, version)
@@ -363,8 +359,8 @@ def test_knowledge_late_result_cannot_write_entries_after_losing_ownership(tmp_p
 # ---------------------------------------------------------------------------
 
 
-def test_hold_rejects_superseded_generation_and_rolls_back(tmp_path):
-    ctx = _app(tmp_path)
+def test_hold_rejects_superseded_generation_and_rolls_back(tmp_path, db_conn):
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
     version = int(sealed.content_version)
     dt.enqueue(ctx.conn, dt.KIND_SUMMARY, sealed.id, version)
@@ -396,9 +392,9 @@ def test_hold_rejects_superseded_generation_and_rolls_back(tmp_path):
     ctx.conn.close()
 
 
-def test_hold_matches_owner_and_state(tmp_path):
+def test_hold_matches_owner_and_state(tmp_path, db_conn):
     """合法所有者 + running + 代次正确 ⇒ hold 放行（不是一律拒绝）。"""
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
     version = int(sealed.content_version)
     dt.enqueue(ctx.conn, dt.KIND_SUMMARY, sealed.id, version)
@@ -420,9 +416,9 @@ def test_hold_matches_owner_and_state(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_cancel_path_still_releases_task_back_to_queue(tmp_path):
+def test_cancel_path_still_releases_task_back_to_queue(tmp_path, db_conn):
     """取消照旧：CancelledError 原样抛出，任务由 release 放回队列（不留永久 running）。"""
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
     version = int(sealed.content_version)
     dt.enqueue(ctx.conn, dt.KIND_SUMMARY, sealed.id, version)
@@ -455,8 +451,8 @@ def test_cancel_path_still_releases_task_back_to_queue(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_hold_rejects_task_owned_by_another_instance(tmp_path):
-    ctx = _app(tmp_path)
+def test_hold_rejects_task_owned_by_another_instance(tmp_path, db_conn):
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
     version = int(sealed.content_version)
     dt.enqueue(ctx.conn, dt.KIND_SUMMARY, sealed.id, version)

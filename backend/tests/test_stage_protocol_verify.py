@@ -29,8 +29,6 @@ from agent.adapters.base import ChatMessage, Completion, ToolCall
 from agent.api.bus import EventBus
 from agent.config import Settings
 from agent.services.app import AppContext
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 # 契约 §1.3 的字段表
 STAGE_FIELDS = (
@@ -53,10 +51,8 @@ STAGE_OPS = {"start", "update", "next", "end"}
 # ---- 夹具：真 AppContext + 假 adapter，跑完整一轮 --------------------------------
 
 
-def _app_ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "stage-verify.db")
-    apply_migrations(conn)
-    return AppContext(Settings(data_dir=tmp_path), conn, EventBus())
+def _app_ctx(db_conn, tmp_path) -> AppContext:
+    return AppContext(Settings(data_dir=tmp_path), db_conn, EventBus())
 
 
 class _PlanAdapter:
@@ -140,8 +136,8 @@ def test_stage_module_exists():
 # ---- 2. op 语义：start / next（契约 §1.2 规则 2、3） ----------------------------
 
 
-async def test_start_then_next_creates_two_ordered_stages(tmp_path):
-    ctx = _app_ctx(tmp_path)
+async def test_start_then_next_creates_two_ordered_stages(tmp_path, db_conn):
+    ctx = _app_ctx(db_conn, tmp_path)
     topic = ctx.topics.nodes.create_topic("阶段验证").id
     adapter = _PlanAdapter(
         [
@@ -211,14 +207,14 @@ async def test_start_then_next_creates_two_ordered_stages(tmp_path):
     assert by_call.get("c2") == second_id, by_call
 
 
-async def test_stage_events_always_carry_created_at(tmp_path):
+async def test_stage_events_always_carry_created_at(tmp_path, db_conn):
     """契约 §1.3 的字段表把 created_at 写成时间字符串：每个 STAGE 事件都该带。
 
     实测（2026-10-06，集成分支 8d52634）：一轮的收口事件
     {op: "end", status: "done", narrative_id: null, text: "", created_at: null}
     的 created_at 是 null。前端排序有兜底，所以影响小；但这是字段级偏差，如实记录。
     """
-    ctx = _app_ctx(tmp_path)
+    ctx = _app_ctx(db_conn, tmp_path)
     topic = ctx.topics.nodes.create_topic("阶段时间戳").id
     adapter = _PlanAdapter(
         [
@@ -236,9 +232,9 @@ async def test_stage_events_always_carry_created_at(tmp_path):
     assert not missing, ("契约 §1.3：每个 STAGE 事件都要带 created_at", missing)
 
 
-async def test_stage_start_does_not_open_second_stage(tmp_path):
+async def test_stage_start_does_not_open_second_stage(tmp_path, db_conn):
     """契约 §1.2 规则 2：已有阶段时再给 op=start 等价于 update，不新开。"""
-    ctx = _app_ctx(tmp_path)
+    ctx = _app_ctx(db_conn, tmp_path)
     topic = ctx.topics.nodes.create_topic("阶段不新开").id
     adapter = _PlanAdapter(
         [
@@ -262,8 +258,8 @@ async def test_stage_start_does_not_open_second_stage(tmp_path):
 # ---- 3. 非法与缺失：只更新说明，不改变阶段集合（契约 §1.2 规则 1、4） -------------
 
 
-async def test_illegal_stage_op_is_ignored(tmp_path):
-    ctx = _app_ctx(tmp_path)
+async def test_illegal_stage_op_is_ignored(tmp_path, db_conn):
+    ctx = _app_ctx(db_conn, tmp_path)
     topic = ctx.topics.nodes.create_topic("非法 op").id
     adapter = _PlanAdapter(
         [
@@ -290,9 +286,9 @@ async def test_illegal_stage_op_is_ignored(tmp_path):
     assert "伪造阶段" not in names, names
 
 
-async def test_narrative_without_stage_gets_implicit_system_stage(tmp_path):
+async def test_narrative_without_stage_gets_implicit_system_stage(tmp_path, db_conn):
     """契约 §1.2 规则 1：没有阶段时的第一条说明建立系统兜底的隐式阶段。"""
-    ctx = _app_ctx(tmp_path)
+    ctx = _app_ctx(db_conn, tmp_path)
     topic = ctx.topics.nodes.create_topic("隐式阶段").id
     adapter = _PlanAdapter(
         [
@@ -313,8 +309,8 @@ async def test_narrative_without_stage_gets_implicit_system_stage(tmp_path):
 # ---- 4. 长度与脱敏（契约 §1.2 规则 5） ------------------------------------------
 
 
-async def test_stage_name_and_text_are_capped_and_redacted(tmp_path):
-    ctx = _app_ctx(tmp_path)
+async def test_stage_name_and_text_are_capped_and_redacted(tmp_path, db_conn):
+    ctx = _app_ctx(db_conn, tmp_path)
     topic = ctx.topics.nodes.create_topic("截断脱敏").id
     long_name = "阶段名" * 40
     long_text = "说明" * 200
@@ -347,8 +343,8 @@ async def test_stage_name_and_text_are_capped_and_redacted(tmp_path):
 # ---- 5. 模型不能伪造状态、不能结束整轮（契约 §1.2 规则 6、§1.3 末条） ------------
 
 
-async def test_stage_text_cannot_end_turn_or_change_result(tmp_path):
-    ctx = _app_ctx(tmp_path)
+async def test_stage_text_cannot_end_turn_or_change_result(tmp_path, db_conn):
+    ctx = _app_ctx(db_conn, tmp_path)
     topic = ctx.topics.nodes.create_topic("伪造状态").id
     adapter = _PlanAdapter(
         [
@@ -381,10 +377,10 @@ async def test_stage_text_cannot_end_turn_or_change_result(tmp_path):
 # ---- 6. 持久化与历史回放（契约 §1.4） ------------------------------------------
 
 
-async def test_stage_is_persisted_in_message_raw_and_replayable(tmp_path):
+async def test_stage_is_persisted_in_message_raw_and_replayable(tmp_path, db_conn):
     import json
 
-    ctx = _app_ctx(tmp_path)
+    ctx = _app_ctx(db_conn, tmp_path)
     topic = ctx.topics.nodes.create_topic("阶段持久化").id
     adapter = _PlanAdapter(
         [

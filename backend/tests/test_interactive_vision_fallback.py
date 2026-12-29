@@ -70,16 +70,8 @@ class _Request:
 
 
 @pytest.fixture()
-def ctx(tmp_path):
-    from agent.storage.db import connect
-    from agent.storage.migrate import apply_migrations
-
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
-    yield app_ctx
-    conn.close()
+def ctx(app_ctx):
+    return app_ctx
 
 
 @pytest.fixture()

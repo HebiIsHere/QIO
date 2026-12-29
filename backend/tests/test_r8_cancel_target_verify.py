@@ -54,9 +54,8 @@ def provider():
 
 
 @pytest.fixture()
-def app(tmp_path: Path, provider):
-    conn = connect(tmp_path / "r8_cancel.db")
-    apply_migrations(conn)
+def app(tmp_path: Path, provider, db_conn):
+    conn = db_conn
     app = create_app(Settings(data_dir=tmp_path / "data"), conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     app.state.ctx.attachments.data_dir = tmp_path / "data"

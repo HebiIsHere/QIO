@@ -53,10 +53,6 @@ def _record(task_id: str, *, outcome: str = "completed", cancelled: bool = False
     )
 
 
-def _db(tmp_path: Path, name: str = "fu2_notifications.db") -> sqlite3.Connection:
-    conn = connect(tmp_path / name)
-    apply_migrations(conn)
-    return conn
 
 
 def _rows(conn: sqlite3.Connection) -> list[sqlite3.Row]:
@@ -88,9 +84,10 @@ def test_no_silent_drop_over_legacy_capacity():
     assert queue.take()["task_id"] == ids[0]
 
 
-def test_persisted_queue_keeps_250_rows(tmp_path: Path):
+@pytest.mark.real_migrations
+def test_persisted_queue_keeps_250_rows(tmp_path: Path, db_conn):
     """DB 模式：250 条全部落库、可逐条读回（重启也不丢）。"""
-    conn = _db(tmp_path)
+    conn = db_conn
     manager = _manager()
     queue = SubtaskNotificationQueue(manager, conn=conn)
     ids = [f"task_{index:03d}" for index in range(LEGACY_CAPACITY + 50)]
@@ -119,8 +116,8 @@ def test_enqueue_is_not_delivery():
     assert record.notified is False
 
 
-def test_enqueue_does_not_write_delivered_at(tmp_path: Path):
-    conn = _db(tmp_path)
+def test_enqueue_does_not_write_delivered_at(tmp_path: Path, db_conn):
+    conn = db_conn
     queue = SubtaskNotificationQueue(_manager(), conn=conn)
     assert queue.enqueue("task_a", _record("task_a")) is True
     row = _rows(conn)[0]
@@ -133,8 +130,8 @@ def test_enqueue_does_not_write_delivered_at(tmp_path: Path):
 # ---------------------------------------------------------------------------
 
 
-def test_failed_delivery_keeps_row_with_attempt_and_error(tmp_path: Path):
-    conn = _db(tmp_path)
+def test_failed_delivery_keeps_row_with_attempt_and_error(tmp_path: Path, db_conn):
+    conn = db_conn
     queue = SubtaskNotificationQueue(_manager(), conn=conn)
     queue.enqueue("task_fail", _record("task_fail"))
 
@@ -161,8 +158,8 @@ def test_failed_delivery_keeps_row_with_attempt_and_error(tmp_path: Path):
     assert queue.take() is None, "已交付的永不重投"
 
 
-def test_mark_delivered_is_idempotent_and_only_once(tmp_path: Path):
-    conn = _db(tmp_path)
+def test_mark_delivered_is_idempotent_and_only_once(tmp_path: Path, db_conn):
+    conn = db_conn
     queue = SubtaskNotificationQueue(_manager(), conn=conn)
     queue.enqueue("task_once", _record("task_once"))
     item = queue.take()
@@ -176,8 +173,8 @@ def test_mark_delivered_is_idempotent_and_only_once(tmp_path: Path):
 # ---------------------------------------------------------------------------
 
 
-def test_duplicate_enqueue_is_idempotent(tmp_path: Path):
-    conn = _db(tmp_path)
+def test_duplicate_enqueue_is_idempotent(tmp_path: Path, db_conn):
+    conn = db_conn
     queue = SubtaskNotificationQueue(_manager(), conn=conn)
     assert queue.enqueue("task_dup", _record("task_dup")) is True
     assert queue.enqueue("task_dup", _record("task_dup")) is False
@@ -185,16 +182,16 @@ def test_duplicate_enqueue_is_idempotent(tmp_path: Path):
     assert queue.pending_count() == 1
 
 
-def test_cancelled_and_non_notify_outcomes_are_not_queued(tmp_path: Path):
-    conn = _db(tmp_path)
+def test_cancelled_and_non_notify_outcomes_are_not_queued(tmp_path: Path, db_conn):
+    conn = db_conn
     queue = SubtaskNotificationQueue(_manager(), conn=conn)
     assert queue.enqueue("task_cancel", _record("task_cancel", cancelled=True)) is False
     assert queue.enqueue("task_quiet", _record("task_quiet", outcome="running")) is False
     assert _rows(conn) == []
 
 
-def test_restart_recovers_undelivered_and_does_not_redeliver_delivered(tmp_path: Path):
-    conn = _db(tmp_path)
+def test_restart_recovers_undelivered_and_does_not_redeliver_delivered(tmp_path: Path, db_conn):
+    conn = db_conn
     first = SubtaskNotificationQueue(_manager(), conn=conn)
     for task_id in ("task_1", "task_2", "task_3"):
         first.enqueue(task_id, _record(task_id))
@@ -214,8 +211,8 @@ def test_restart_recovers_undelivered_and_does_not_redeliver_delivered(tmp_path:
     assert third.pending_count() == 2
 
 
-def test_payload_and_origin_roundtrip(tmp_path: Path):
-    conn = _db(tmp_path)
+def test_payload_and_origin_roundtrip(tmp_path: Path, db_conn):
+    conn = db_conn
     queue = SubtaskNotificationQueue(_manager(), conn=conn)
     record = _record("task_payload")
     record.full_content = "完整结果正文"
@@ -239,9 +236,10 @@ def test_missing_table_is_reported_not_silently_ignored(tmp_path: Path):
     assert "subtask_notifications" in str(excinfo.value)
 
 
-def test_missing_repairable_column_is_reported(tmp_path: Path):
+@pytest.mark.real_migrations
+def test_missing_repairable_column_is_reported(tmp_path: Path, db_conn):
     """表存在但缺可修复列：初始化如实报错并指名列（不静默把通知投进坏表）。"""
-    conn = _db(tmp_path)
+    conn = db_conn
     # 重建一张「表在、状态列没了」的坏表（delivered_at 上有索引，SQLite 不允许 DROP COLUMN；
     # 重建更接近真实的形状损坏：迁移半截 / 被外部工具改过）。
     conn.execute("DROP TABLE subtask_notifications")
@@ -295,8 +293,9 @@ def test_required_objects_include_notification_table_and_index():
             )
 
 
-def test_fresh_database_gets_notification_table_and_index(tmp_path: Path):
-    conn = _db(tmp_path)
+@pytest.mark.real_migrations
+def test_fresh_database_gets_notification_table_and_index(tmp_path: Path, db_conn):
+    conn = db_conn
     columns = {
         str(row[1]) for row in conn.execute("PRAGMA table_info(subtask_notifications)")
     }
@@ -354,9 +353,10 @@ def test_version_70_old_database_upgrades_to_72(tmp_path: Path):
     assert recorded_before <= _versions(conn), "历史版本行不得被删"
 
 
-def test_version_recorded_but_table_missing_is_repaired(tmp_path: Path):
+@pytest.mark.real_migrations
+def test_version_recorded_but_table_missing_is_repaired(tmp_path: Path, db_conn):
     """版本号已到 72、对象却被删：按 REQUIRED_OBJECTS 重放补偿补齐（不只看版本号）。"""
-    conn = _db(tmp_path)
+    conn = db_conn
     conn.execute("DROP TABLE subtask_notifications")
     assert "subtask_notifications" not in _tables(conn)
 
@@ -386,12 +386,10 @@ def _tables(conn: sqlite3.Connection) -> set[str]:
 import types  # noqa: E402
 
 
-def _app_ctx(tmp_path: Path):
+def _app_ctx(db_conn, tmp_path: Path):
     from agent.services.app import AppContext
 
-    conn = connect(tmp_path / "app_notifications.db")
-    apply_migrations(conn)
-    return AppContext(Settings(data_dir=tmp_path), conn, EventBus())
+    return AppContext(Settings(data_dir=tmp_path), db_conn, EventBus())
 
 
 def _row(conn: sqlite3.Connection, task_id: str) -> sqlite3.Row:
@@ -403,8 +401,8 @@ def _row(conn: sqlite3.Connection, task_id: str) -> sqlite3.Row:
 
 
 @pytest.mark.asyncio
-async def test_pump_writes_delivered_at_only_after_submit_accepted(tmp_path: Path, monkeypatch):
-    ctx = _app_ctx(tmp_path)
+async def test_pump_writes_delivered_at_only_after_submit_accepted(tmp_path: Path, monkeypatch, db_conn):
+    ctx = _app_ctx(db_conn, tmp_path)
     assert ctx.subtask_notifications.enqueue("task_pump", _record("task_pump")) is True
 
     def boom(*_args, **_kwargs):
@@ -438,8 +436,8 @@ async def test_pump_writes_delivered_at_only_after_submit_accepted(tmp_path: Pat
 
 
 @pytest.mark.asyncio
-async def test_failed_delivery_is_retried_by_scheduled_retry(tmp_path: Path, monkeypatch):
-    ctx = _app_ctx(tmp_path)
+async def test_failed_delivery_is_retried_by_scheduled_retry(tmp_path: Path, monkeypatch, db_conn):
+    ctx = _app_ctx(db_conn, tmp_path)
     ctx.subtask_notification_retry_delay = 0
     ctx.subtask_notifications.enqueue("task_retry", _record("task_retry"))
     calls = {"n": 0}
@@ -463,8 +461,8 @@ async def test_failed_delivery_is_retried_by_scheduled_retry(tmp_path: Path, mon
 
 
 @pytest.mark.asyncio
-async def test_restart_resume_delivers_undelivered_only(tmp_path: Path):
-    ctx = _app_ctx(tmp_path)
+async def test_restart_resume_delivers_undelivered_only(tmp_path: Path, db_conn):
+    ctx = _app_ctx(db_conn, tmp_path)
     ctx.subtask_notifications.enqueue("task_done", _record("task_done"))
     ctx.subtask_notifications.enqueue("task_left", _record("task_left"))
     item = ctx.subtask_notifications.take()
@@ -495,10 +493,10 @@ async def test_restart_resume_delivers_undelivered_only(tmp_path: Path):
 
 @pytest.mark.asyncio
 async def test_pump_uses_deterministic_request_id_and_dedupes_in_process(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch, db_conn
 ):
     """确定性 request_id + 进程内查重：已受理但 delivered_at 没落库时不得重复提交。"""
-    ctx = _app_ctx(tmp_path)
+    ctx = _app_ctx(db_conn, tmp_path)
     ctx.subtask_notifications.enqueue("task_req", _record("task_req"))
     captured: list[dict] = []
 

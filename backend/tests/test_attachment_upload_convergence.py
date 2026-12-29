@@ -28,8 +28,6 @@ from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.services import attachments as attachments_mod
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 #: 分块数必须超过队列容量，才能确定性地制造「工作线程已退出、队列没有消费者」
 CHUNKS = 20
@@ -55,10 +53,8 @@ def _pin_attachment_data_dir(app, tmp_path: Path) -> None:
 
 
 @pytest.fixture()
-def async_app(tmp_path: Path):
-    conn = connect(tmp_path / "upload_convergence.db")
-    apply_migrations(conn)
-    app = create_app(Settings(data_dir=tmp_path / "data"), conn)
+def async_app(db_conn, tmp_path: Path):
+    app = create_app(Settings(data_dir=tmp_path / "data"), db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     _pin_attachment_data_dir(app, tmp_path)
     return app

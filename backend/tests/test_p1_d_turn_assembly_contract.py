@@ -36,12 +36,13 @@ USER_HEADING = "【用户消息】"
 
 
 @pytest.fixture()
-def ctx(tmp_path: Path) -> AppContext:
-    conn = connect(tmp_path / "turn.db")
-    apply_migrations(conn)
-    application = AppContext(Settings(data_dir=tmp_path / "data"), conn, EventBus())
-    application.credentials._kr = MemoryKeyring()
-    return application
+def app_ctx_data_dir(tmp_path: Path) -> Path:
+    return tmp_path / "data"
+
+
+@pytest.fixture()
+def ctx(app_ctx) -> AppContext:
+    return app_ctx
 
 
 def _seed_topic_history(ctx: AppContext, topic: str, rounds: int = 3) -> None:

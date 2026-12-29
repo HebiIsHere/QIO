@@ -32,8 +32,6 @@ from agent.credentials.store import MemoryKeyring
 from agent.graph.anchors import AnchorService
 from agent.services import topic_recovery
 from agent.services.app import AppContext
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 from agent.tools.approval import ApprovalResult
 
 # 本文件验证真实话题申请交互：关闭 conftest 的旧测试自动批准兜底。
@@ -48,12 +46,8 @@ ANSWER = "[[QIO:ANSWER]]"
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "p1r_f_p1.db")
-    apply_migrations(conn)
-    app = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app.credentials._kr = MemoryKeyring()
-    return app
+def ctx(app_ctx) -> AppContext:
+    return app_ctx
 
 
 class ScriptedAdapter:

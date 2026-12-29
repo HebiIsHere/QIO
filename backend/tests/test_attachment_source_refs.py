@@ -29,8 +29,6 @@ from agent.services.attachments import (
     REFERENCE_MISSING,
 )
 from agent.services.file_identity import identity_of
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 from agent.tools.attachment_tools import ReadAttachmentTool
 
 CAPTURED: dict[str, dict] = {}
@@ -42,11 +40,9 @@ def service(db_conn, tmp_path: Path) -> AttachmentService:
 
 
 @pytest.fixture()
-def client(tmp_path: Path):
-    conn = connect(tmp_path / "attachments_refs.db")
-    apply_migrations(conn)
+def client(db_conn, tmp_path: Path):
     settings = Settings(data_dir=tmp_path / "data")
-    app = create_app(settings, conn)
+    app = create_app(settings, db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     with TestClient(app) as c:
         yield c

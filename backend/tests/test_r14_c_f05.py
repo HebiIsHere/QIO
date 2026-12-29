@@ -28,20 +28,14 @@ from agent.services import navigation_version
 from agent.services.app import AppContext
 from agent.services.topic_application import TopicApplicationBridge
 from agent.services.topic_operation import DecisionStatus
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 from agent.tools.approval import ApprovalResult
 
 pytestmark = pytest.mark.topic_application
 
 
 @pytest.fixture()
-def app(tmp_path: Path) -> AppContext:
-    conn = connect(tmp_path / "r14c_f05.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    yield ctx
+def app(app_ctx) -> AppContext:
+    return app_ctx
 
 
 class FakeApprovals:

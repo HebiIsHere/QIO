@@ -47,9 +47,8 @@ REASON_KEYWORDS = {
 
 
 @pytest.fixture()
-def app(tmp_path: Path):
-    conn = connect(tmp_path / "r6_reason.db")
-    apply_migrations(conn)
+def app(tmp_path: Path, db_conn):
+    conn = db_conn
     app = create_app(Settings(data_dir=tmp_path / "data"), conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     app.state.ctx.attachments.data_dir = tmp_path / "data"

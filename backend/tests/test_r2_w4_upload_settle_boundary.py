@@ -50,9 +50,8 @@ NO_EARLY_RETURN_WINDOW = 1.0
 
 
 @pytest.fixture()
-def async_app(tmp_path: Path):
-    conn = connect(tmp_path / "w4b_upload_boundary.db")
-    apply_migrations(conn)
+def async_app(tmp_path: Path, db_conn):
+    conn = db_conn
     app = create_app(Settings(data_dir=tmp_path / "data"), conn)
     ctx = app.state.ctx
     ctx.credentials._kr = MemoryKeyring()

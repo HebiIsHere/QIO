@@ -27,8 +27,6 @@ from agent.core.loop import AgentLoop
 from agent.credentials.store import MemoryKeyring
 from agent.services.answer_segments import AnswerSegmentStore
 from agent.services.app import AppContext
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 from agent.tools.base import Tool, ToolResult
 from agent.tools.registry import ToolRegistry
 
@@ -49,12 +47,8 @@ class _Echo(Tool):
 
 
 @pytest.fixture()
-def app(tmp_path):
-    conn = connect(tmp_path / 'p3c_stream_closeout.db')
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    return ctx
+def app(app_ctx) -> AppContext:
+    return app_ctx
 
 
 def _terminal_row(conn):

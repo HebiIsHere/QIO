@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+from contextlib import suppress
 
 import pytest
 
 from agent.tools.base import ToolResult
 from agent.tools.spec import SubagentBudget, ToolDefinition, validate_tool_proposal
+from support.async_wait import wait_until
 
 
 # ---------- spec ----------
@@ -78,11 +80,11 @@ async def test_task_manager_concurrency_and_results():
 
     ids = [tm.submit("t", lambda n=i: slow(n)) for i in range(4)]
     assert len(ids) == 4
-    # 全部完成后 peak <= 2
-    await asyncio.sleep(0.5)
+    # 等全部任务真正进入终态后再断言并发峰值与结果，不靠固定 sleep 猜时长。
+    for i, tid in enumerate(ids):
+        status, result = await tm.await_result(tid, timeout=5.0)
+        assert status == "done" and result is not None and f"result-{i}" in result.content
     assert peak <= 2, f"peak concurrency {peak} > 2"
-    status, result = await tm.await_result(ids[0], timeout=1)
-    assert status == "done" and result is not None and "result-0" in result.content
     assert tm.record_info(ids[3]).status == "done"
 
 
@@ -215,7 +217,14 @@ async def test_task_manager_notify_callback():
 
     tid = tm.submit("t", work)
     tm.register_notify(tid, lambda tid_, rec: notified.append(tid_))
-    await asyncio.sleep(0.3)
+    status, _ = await tm.await_result(tid, timeout=5.0)
+    assert status == "done"
+    await wait_until(
+        lambda: notified == [tid],
+        timeout=5.0,
+        description="任务完成时必须调用注册的通知回调",
+        state=lambda: list(notified),
+    )
     assert notified == [tid]
 
 
@@ -265,8 +274,9 @@ async def test_evicted_record_lookup_is_not_a_fake_done():
     status, result = await tm.await_result(first, timeout=2)
     assert status == "done" and result.content == "value"
 
-    tm.submit("t2", lambda: _ok("other"))  # 触发 prune，把上一条挤出去
-    await asyncio.sleep(0.05)
+    second = tm.submit("t2", lambda: _ok("other"))  # 触发 prune，把上一条挤出去
+    status, _ = await tm.await_result(second, timeout=2)
+    assert status == "done"
     assert tm.record_info(first) is None
     status, result = await tm.await_result(first, timeout=0.05)
     assert (status, result) == ("not_found", None)
@@ -315,7 +325,12 @@ async def test_queued_task_not_marked_running():
     first = tm.submit("t", blocking)
     second = tm.submit("t", quick)
     await started.wait()
-    await asyncio.sleep(0.01)  # 让第二个任务跑到 semaphore 之前
+    await wait_until(
+        lambda: bus.statuses(second) == ["queued"],
+        timeout=5.0,
+        description="排队任务应在抢到 semaphore 之前广播 queued",
+        state=lambda: bus.statuses(second),
+    )  # 等第二个任务跑到 semaphore 之前并发出 queued
 
     assert tm.record_info(first).status == "running"
     assert tm.record_info(second).status == "queued"
@@ -428,9 +443,21 @@ async def test_subagent_status_event_emitted():
     async def work():
         return ToolResult(ok=True, content="ok")
 
-    tm.submit("sub_tool", work)
-    await asyncio.sleep(0.3)
+    tid = tm.submit("sub_tool", work)
+    status, _ = await tm.await_result(tid, timeout=5.0)
+    assert status == "done"
+    await wait_until(
+        lambda: any(
+            '"type": "SUBAGENT_STATUS"' in chunk or "SUBAGENT_STATUS" in chunk
+            for chunk in events
+        ),
+        timeout=5.0,
+        description="任务状态变化应通过事件总线广播 SUBAGENT_STATUS",
+        state=lambda: list(events),
+    )
     consumer.cancel()
+    with suppress(asyncio.CancelledError):
+        await consumer
     types = []
     for chunk in events:
         if '"type": "SUBAGENT_STATUS"' in chunk or "SUBAGENT_STATUS" in chunk:
@@ -589,7 +616,12 @@ async def test_await_task_tool_notify_and_timeout():
     tid = tm.submit("t", slow)
     r = await await_tool.run(task_id=tid, notify=True, timeout=60)
     assert r.ok and "通知" in r.content
-    await asyncio.sleep(0.3)
+    await wait_until(
+        lambda: notified == [tid],
+        timeout=5.0,
+        description="await_task(notify=True) 注册的通知处理应被调用",
+        state=lambda: list(notified),
+    )
     assert notified == [tid]
     # 任务已完成后再 await 直接返回
     r2 = await await_tool.run(task_id=tid, timeout=1)
@@ -597,4 +629,3 @@ async def test_await_task_tool_notify_and_timeout():
     # 不存在
     r3 = await await_tool.run(task_id="ghost")
     assert r3.ok is False
-

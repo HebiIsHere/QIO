@@ -21,19 +21,13 @@ from agent.services.affinity import TopicMode
 from agent.services.app import AppContext
 from agent.services import topic_decision as decision_module
 from agent.services.predict import TopicPrediction
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 # 本文件验证话题申请的真实审批交互：关闭 conftest 的旧测试自动批准兜底。
 pytestmark = pytest.mark.topic_application
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "wiring.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
+def ctx(app_ctx) -> AppContext:
     return app_ctx
 
 

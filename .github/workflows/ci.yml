@@ -2,24 +2,36 @@ name: CI
 
 on:
   push:
-    # 默认：所有分支 push 都跑完整矩阵（main 门禁、普通分支门禁、本轮集成分支门禁都不动）。
-    # 例外：本轮并行子智能体的工作分支（fix/pm-*、verify/pm-*）**不自动跑完整矩阵**。
-    #   它们本来就只在本地 merge、永不 push（本轮约定），排除只是防止误推时烧掉一次完整矩阵；
+    # 所有分支 push 都进入 CI；是否完整矩阵由 plan job 根据事件/引用/变更文件计算
+    # （scripts/targeted-verify/ci_plan.py）。安全优先、默认 full：
+    #   * pull_request、push 到 main、tag push、release/releases 系分支（大小写不敏感）、
+    #     workflow_dispatch、测试基础设施/CI/脚本/依赖清单/迁移/打包/未知路径、无法可靠
+    #     读取 git 历史或 diff、浅克隆、新分支 before=0000、删除/重命名、多提交 push、
+    #     混合变更 → 全部 job 真跑（full）；
+    #   * 只有普通非 main、非 release 分支的单提交 push 才可能降级：纯白名单文档 → 仅 docs；
+    #     仅 frontend/src/**（不含 src-tauri/共享配置/依赖）→ frontend + backend（Linux 两版本；
+    #     后端跨语言测试会读取前端源码）；
+    #     仅 frontend/src-tauri/src/**/*.rs → rust + rust-windows + frontend（前端测试会读取
+    #     Rust 源码）。
+    # 例外：本轮并行子智能体的工作分支（fix/pm-*、verify/pm-*）**不自动触发 CI**。
+    #   它们本来就只在本地 merge、永不 push（本轮约定），排除只是防止误推时烧额度；
     #   这些分支上的验证入口是 workflow_dispatch 的 targeted-verify.yml（指定 ref + 完整 SHA
     #   + 单项筛选）。
-    # 本轮集成分支 fix/post-merge-* **保留 push 触发**：它的一次 push 就是本轮**唯一一次**
-    #   完整矩阵（含 install e2e）。之后合入 main 时按交付文档的 [skip ci] 策略推送，
-    #   不再产生第二次完整矩阵。
-    # 这两条 ! 排除只针对本轮子工作分支名；本轮结束后删除即可恢复全分支完整矩阵。
-    # 改动这里必须同步 scripts/targeted-verify/verify_workflow_contract.py 的契约断言
-    # （它会因此变红，提醒改动者确认 main、普通分支与集成分支的门禁没有被误伤）。
+    # 本轮集成分支 fix/post-merge-* **保留 push 触发**：它的一次 push 是唯一一次完整矩阵
+    #   （含 install e2e）。
+    # 这两条 ! 排除只针对本轮子工作分支名；本轮结束后删除即可恢复全分支触发。
+    # 改动这里必须同步 scripts/targeted-verify/verify_workflow_contract.py 的契约断言。
     branches:
       - "**"
       - "!fix/pm-*"
       - "!verify/pm-*"
+    # tag push 也是发布门禁：plan 强制 full，且 concurrency 不会取消 tag 运行。
+    tags:
+      - "**"
   pull_request:
-  # **按完整 SHA 锁定**的手动完整矩阵（供未来使用；本轮不依赖它）。所有 job 与 push/PR 完全
-  # 相同（没有任何 job 按事件条件跳过），只在 ci-dedup-preflight 里多做一次身份校验：
+  # **按完整 SHA 锁定**的手动完整矩阵（供未来使用；本轮不依赖它）。plan job 对
+  # workflow_dispatch 强制 full（所有 job 都执行，不会被事件条件跳过），并在
+  # ci-dedup-preflight 里多做一次身份校验：
   # checkout 输入 ref 之后断言实际 HEAD == expected_sha，不一致立即 fail（复用
   # scripts/targeted-verify/verify_sha.py，与 targeted-verify.yml 是同一份实现）。
   #
@@ -45,27 +57,22 @@ on:
         required: true
         type: string
 
-# ── 触发去重（2026-10-26 本轮）────────────────────────────────────────────────
-# 目标：同一提交的多种事件不要跑两套完整矩阵，同时不降低门禁覆盖。
-#   * push：github.sha = 被推分支的提交；
-#   * pull_request：github.sha 是**合成合并提交**（refs/pull/N/merge），与 push 的分支提交
-#     不是同一个 SHA —— 只用 github.sha 时「同一提交的 push 运行 + PR 运行」会各跑一套。
-#     所以去重键取 PR 头提交：github.event.pull_request.head.sha，非 PR 事件回退 github.sha。
-#   * workflow_dispatch：github.sha 是 dispatch 所选 ref 的尖端提交；上面的校验要求
-#     ref 尖端 == expected_sha，所以键仍然等于**实际受测提交**。
-#   * 用提交而不是分支/PR 号作键：新提交（修复推送）是不同键，照常跑门禁；旧运行不会被
-#     新提交误杀（不同代码本来就要各自验证）。完整矩阵失败后的修复推送策略见交付文档
-#     （不写进 workflow：那是提交信息层面的做法，不是 workflow 配置）。
-#   * 这里**不声称**「PR 头提交的运行与 main 合并提交的运行被去重」：它们是两个不同提交
-#     （PR 上是 head SHA，main push 上是 merge SHA），各自一次完整矩阵是两条独立门禁。
-#     若仓库保护同时要求两者，台账如实记两次不同 SHA 的完整运行，不拿 concurrency 冒充去重。
-#     可行的减负：用 fast-forward/rebase 让 main SHA 与已验证 head 相同；或只在 main push
-#     上跑完整矩阵、PR 上跑 targeted-verify（本轮不这样改，PR 门禁保持完整矩阵）。
+# ── 触发去重（分级门禁改造）──────────────────────────────────────────────────
+# 目标：同一 PR/同一分支的新提交取消旧运行；但 main、tag、release 分支与
+# workflow_dispatch（显式 SHA 验收）不得被普通分支 push 取消，也不得与 PR 共享同一个键：
+#   * PR：按 PR 号分组（并发取消旧 PR 运行）；不与同 SHA 的分支 push 共享（PR 验证的是
+#     refs/pull/N/merge 合成提交，push 验证的是分支提交，验证结果不能混用）；
+#   * 普通分支 push：按分支分组（新提交取消旧提交），不再按 SHA 分组；
+#   * main / release* 分支（大小写不敏感：release/Release/RELEASE/releases...）、tag：按
+#     ref + SHA 分组（不同提交不会互相取消排队中的运行）且 cancel-in-progress=false，永不取消；
+#   * workflow_dispatch：按 expected_sha 分组且 cancel-in-progress=false（显式 SHA 验收
+#     的每次运行都保留）；dispatch 的 SHA 身份仍由 ci-dedup-preflight 用 verify_sha.py
+#     真实校验。
 # 证据：ci-dedup-preflight 每个 run 都打印事件/ref/提交/PR 头 SHA/dispatch 输入/去重键，
 # 事后可以核对「哪个提交留下了几次 run」。
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.head.sha || github.sha }}
-  cancel-in-progress: true
+  group: "ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'workflow_dispatch' && format('dispatch-{0}', inputs.expected_sha) || github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main' && !startsWith(github.ref_name, 'release') && !startsWith(github.ref_name, 'Release') && !startsWith(github.ref_name, 'RELEASE') && !contains(github.ref_name, 'release') && format('branch-{0}', github.ref_name) || format('ref-{0}-{1}-{2}', github.ref_type, github.ref_name, github.sha) }}"
+  cancel-in-progress: "${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main' && !startsWith(github.ref_name, 'release') && !startsWith(github.ref_name, 'Release') && !startsWith(github.ref_name, 'RELEASE') && !contains(github.ref_name, 'release')) }}"
 
 # CI never needs real API keys: all model tests use fake/mock providers and
 # offline fixtures. External-network tests are not merge blockers.
@@ -79,6 +86,55 @@ env:
 # Image: ubuntu-24.04。所以这里显式钉住已验证的版本；将来要升级 Ubuntu 26 时一次性替换所有
 # ubuntu-24.04 并重跑 CI，不要靠 latest 漂移。
 jobs:
+  # 分级验证计划。默认 full；只有普通非 main/release 分支的单提交 push 才可能降级。
+  # 分类规则全部在 scripts/targeted-verify/ci_plan.py（纯函数 + 单测），本 job 只负责
+  # 读取 git 事实并产出 flags；读不到/浅克隆/多提交/删除重命名等由分类器回退 full。
+  # 该 job 的 checkout 同样显式检出 dispatch 的 expected_sha，保持与测试 job 同一受测提交。
+  plan:
+    name: plan verification tier
+    runs-on: ubuntu-24.04
+    outputs:
+      docs: ${{ steps.plan.outputs.docs }}
+      backend: ${{ steps.plan.outputs.backend }}
+      frontend: ${{ steps.plan.outputs.frontend }}
+      rust: ${{ steps.plan.outputs.rust }}
+      rust_windows: ${{ steps.plan.outputs.rust_windows }}
+      windows: ${{ steps.plan.outputs.windows }}
+      install: ${{ steps.plan.outputs.install }}
+      frozen: ${{ steps.plan.outputs.frozen }}
+      full: ${{ steps.plan.outputs.full }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.expected_sha || github.sha }}
+          # push 需要 base..head 的完整 git 事实；其它事件分类器强制 full，不需要全历史。
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
+          persist-credentials: false
+      - name: Compute verification plan
+        id: plan
+        shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
+          PLAN_EVENT_NAME: ${{ github.event_name }}
+          PLAN_REF_NAME: ${{ github.ref_name }}
+          PLAN_REF_TYPE: ${{ github.ref_type }}
+          PLAN_BASE_SHA: ${{ github.event.before }}
+          PLAN_HEAD_SHA: ${{ github.sha }}
+          PLAN_FORCED: ${{ github.event.forced }}
+        run: |
+          python scripts/targeted-verify/ci_plan.py \
+            --event-name "$PLAN_EVENT_NAME" \
+            --ref-name "$PLAN_REF_NAME" \
+            --ref-type "$PLAN_REF_TYPE" \
+            --base "$PLAN_BASE_SHA" \
+            --head "$PLAN_HEAD_SHA" \
+            --forced "$PLAN_FORCED" \
+            --github-output "$GITHUB_OUTPUT"
+      # 分类器的纯函数单测跟着 plan job 每次真跑（stdlib unittest，无额外依赖）。
+      - name: Classifier unit tests
+        run: |
+          python scripts/targeted-verify/test_ci_plan.py
+
   # 去重 / 身份证据。push、PR 事件只记录身份；workflow_dispatch 还要**真实校验**：
   # checkout 输入 ref 后断言实际 HEAD == expected_sha，不一致立即 fail（调用的是
   # scripts/targeted-verify/verify_sha.py —— 与 targeted-verify.yml 同一份实现，不是两套口径）。
@@ -135,16 +191,18 @@ jobs:
           echo "pr merge sha   : ${{ github.event.pull_request.merge_commit_sha }}"
           echo "dispatch ref   : ${{ inputs.ref }}"
           echo "expected sha   : ${{ inputs.expected_sha }}"
-          echo "tested commit  : ${{ github.event.pull_request.head.sha || github.sha }}"
-          echo "dedup key      : ci-${{ github.workflow }}-${{ github.event.pull_request.head.sha || github.sha }}"
-          echo "去重说明        : push 用分支提交 SHA；PR 用 PR 头提交 SHA；dispatch 的键是所选 ref 尖端"
-          echo "                  （上面的校验要求它等于 expected_sha）。不同提交是不同键，各自跑门禁。"
-          echo "重复矩阵口径    : PR head 运行（合并前门禁）与 main merge 运行（发布后门禁）是两个不同"
-          echo "                  提交、两次完整运行；concurrency 不跨 SHA 去重，台账据实记录。";
+          echo "tested commit  : ${{ github.sha }}"
+          echo "dedup group    : PR 按 PR 号 / dispatch 按 expected_sha / 其它按 ref_type-ref_name"
+          echo "cancel policy  : 仅 PR 与普通非 main/release 分支 push 取消旧运行；"
+          echo "                 main、release*、tag、dispatch 永不取消，也不与普通分支 push 同组。"
+          echo "去重说明        : PR 与同 SHA 的 push 不再共享键（PR 验证 refs/pull/N/merge、push 验证分支提交）；"
+          echo "                 同 PR / 同分支的新提交取消旧运行；main/tag/release/dispatch 各自保留完整矩阵。";
 
   docs:
     name: docs consistency
     runs-on: ubuntu-24.04
+    needs: plan
+    if: needs.plan.outputs.docs == 'true'
     steps:
       # dispatch: 检出被 preflight 校验的 expected_sha；push/PR 回退 github.sha（与默认 checkout 同一提交）。
       - uses: actions/checkout@v5
@@ -191,6 +249,8 @@ jobs:
   backend:
     name: backend (py${{ matrix.python-version }})
     runs-on: ubuntu-24.04
+    needs: plan
+    if: needs.plan.outputs.backend == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -237,7 +297,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: backend-junit-py${{ matrix.python-version }}
-          path: backend/junit/*.xml
+          # junit/ 下同时有分阶段 XML 与 runner 生成的 test-performance.json /
+          # test-performance-summary.md 等非 XML 统计产物，必须一起保留。
+          path: backend/junit/*
           if-no-files-found: warn
           retention-days: 14
       # Actions 的原始日志必须登录才能下载；**注解是公开可读的**。
@@ -301,6 +363,8 @@ jobs:
   backend-windows:
     name: backend (windows-latest)
     runs-on: windows-latest
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
     defaults:
       run:
         working-directory: backend
@@ -333,7 +397,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: backend-junit-windows
-          path: backend/junit/*.xml
+          path: backend/junit/*
           if-no-files-found: warn
           retention-days: 14
       - name: Summarize test failures
@@ -389,6 +453,8 @@ jobs:
   frontend:
     name: frontend
     runs-on: ubuntu-24.04
+    needs: plan
+    if: needs.plan.outputs.frontend == 'true'
     defaults:
       run:
         working-directory: frontend
@@ -405,15 +471,19 @@ jobs:
       - name: Clean install
         run: npm ci
       - name: Typecheck
-        run: npx vue-tsc --noEmit
+        run: |
+          npm run typecheck
       - name: Tests
         run: npm test
       - name: Build
-        run: npm run build
+        run: |
+          npm run build:ci
 
   rust:
     name: rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    needs: plan
+    if: needs.plan.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -492,6 +562,8 @@ jobs:
   rust-windows:
     name: rust (windows-latest)
     runs-on: windows-latest
+    needs: plan
+    if: needs.plan.outputs.rust_windows == 'true'
     defaults:
       run:
         working-directory: frontend/src-tauri
@@ -523,6 +595,8 @@ jobs:
   frozen-worker:
     name: frozen worker (windows)
     runs-on: windows-latest
+    needs: plan
+    if: needs.plan.outputs.frozen == 'true'
     steps:
       # dispatch: 检出被 preflight 校验的 expected_sha；push/PR 回退 github.sha（与默认 checkout 同一提交）。
       - uses: actions/checkout@v5
@@ -586,6 +660,8 @@ jobs:
   install-e2e:
     name: install e2e (windows-latest)
     runs-on: windows-latest
+    needs: plan
+    if: needs.plan.outputs.install == 'true'
     timeout-minutes: 45
     steps:
       # dispatch: 检出被 preflight 校验的 expected_sha；push/PR 回退 github.sha（与默认 checkout 同一提交）。
@@ -757,3 +833,32 @@ jobs:
             }
           }
           exit $code
+
+  # 汇总门禁：plan 要求执行的 job 必须真的 success，未要求的必须 skipped。
+  # 被跳过/失败/取消都必须让 gate 红，不能用空任务伪装通过（scripts/targeted-verify/ci_gate.py）。
+  ci-gate:
+    name: ci gate
+    runs-on: ubuntu-24.04
+    needs:
+      - plan
+      - ci-dedup-preflight
+      - docs
+      - backend
+      - backend-windows
+      - frontend
+      - rust
+      - rust-windows
+      - frozen-worker
+      - install-e2e
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.expected_sha || github.sha }}
+      - name: Verify planned jobs actually succeeded
+        shell: bash
+        env:
+          NEEDS_JSON: ${{ toJson(needs) }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          python scripts/targeted-verify/ci_gate.py

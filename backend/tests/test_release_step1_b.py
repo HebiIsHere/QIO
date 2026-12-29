@@ -307,18 +307,6 @@ async def test_cancelled_work_does_not_clobber_running_or_later_work(monkeypatch
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture()
-def app_ctx(tmp_path: Path):
-    conn = connect(tmp_path / "release_step1_b.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    try:
-        yield ctx
-    finally:
-        conn.close()
-
-
 async def test_schedule_derived_work_hands_snapshot_to_real_drain(app_ctx, monkeypatch):
     """编排器派发路径的接线：每次派发解析一次，并把这份快照交给真实 drain。"""
     ctx = app_ctx

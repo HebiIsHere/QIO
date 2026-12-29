@@ -40,8 +40,7 @@ from agent.services import topic_recovery
 from agent.services.app import AppContext
 from agent.services.navigation_version import current as current_nav_version
 from agent.services.topic_operation import TopicStages
-from agent.storage.db import connect, transaction
-from agent.storage.migrate import apply_migrations
+from agent.storage.db import transaction
 
 ANSWER = "[[QIO:ANSWER]]"
 RECOVERY_TABLE = "topic_recovery_records"
@@ -186,12 +185,9 @@ def _wire(app: AppContext, orchestrator, adapter) -> None:
 
 
 @pytest.fixture()
-def app(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "r16_d_answer_execution.db")
-    apply_migrations(conn)
-    # 迁移 83 未合并：幂等补列后按新权威语义测试（集成后为真实迁移）。
-    _ensure_r16_run_columns(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
+def app(db_conn, tmp_path) -> AppContext:
+    _ensure_r16_run_columns(db_conn)
+    ctx = AppContext(Settings(data_dir=tmp_path), db_conn, EventBus())
     ctx.credentials._kr = MemoryKeyring()
     return ctx
 

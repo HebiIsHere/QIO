@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
+from time import perf_counter
 
 import pytest
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # 0. 测试进程内的线程上限 —— 必须最早设置（在任何 numpy / onnxruntime /
@@ -55,59 +59,12 @@ REAL_MIGRATIONS_MARKER = 'real_migrations'
 #   不能与并行组的其它用例同时跑（入口脚本第二阶段 -m serial -p no:xdist）。
 SERIAL_MARKER = 'serial'
 
-# 显式串行清单（文件级）。这些文件里的用例要么启动真实进程树并断言清理语义，
-# 要么使用固定端口 / 严格时序阈值 / 共享系统资源；放进并行组会互相抢资源、
-# 或让阈值在负载下抖动。只标记真正需要独占的用例，不要用它掩盖失败。
-# 契约 §5 要求「标记 serial 并写清原因」；条目必须保持可核对（见
-# tests/test_test_infra_partition.py）。
-SERIAL_MODULES: dict[str, str] = {
-    # 固定端口 8731 / 8732 起真实 uvicorn；断言事件循环停顿阈值（严格时序）；
-    # 还会加载仓库里的真实 ONNX 模型（与并行 worker 抢 CPU 会让阈值失真）。
-    'test_interactive_during_heavy_work.py': '固定端口 + 真 uvicorn + 严格事件循环停顿阈值 + 真实 ONNX 模型',
-    # Windows 原生 taskkill /T /F /PID 的进程树清理，以及同名诱饵进程不得被误杀。
-    'test_sr_b_process_cleanup.py': '真实 Windows taskkill 进程树清理 + 同名诱饵存活断言',
-    # 真实 sleep 子/孙进程 + tasklist 取证 + 固定 1s 宽窗口（进程清理/严格时序）。
-    'test_sr_verify_process.py': '真实进程树超时/取消收割 + tasklist 取证 + 固定宽窗口',
-    # 真实 Job Object / 句柄与进程树清理断言（进程清理）。
-    'test_tool_isolation.py': '真实 Job Object / 句柄关闭的进程树清理断言',
-    # POSIX 进程组/会话清理语义（Linux 上会按进程组收割；Windows 跳过）。
-    'test_main_closeout_process_group_scope.py': 'POSIX 进程组清理语义（进程组/会话共享）',
-    # 真实 worker 子进程的超时/取消进程树清理协议。
-    'test_sandbox_worker.py': '真实 worker 子进程的超时/取消进程树清理协议',
-    # 容器/受限子进程路径的进程与输出保护（进程边界桩 + 真实进程树清理）。
-    'test_sandbox_executor.py': '容器/受限子进程路径的进程与输出保护（真实子进程）',
-    # 严格时序：慢读取注入 0.3s 后断言事件循环停摆 < 0.25s（并行负载下会抖动）。
-    'test_acc_a_f21_scheduling.py': '严格时序：事件循环停摆阈值（并行负载下抖动）',
-}
-
-# 显式串行清单（用例级）：同一个文件里只有个别用例需要独占的，写 nodeid 前缀。
-SERIAL_NODEIDS: dict[str, str] = {
-    'test_container_images.py::test_real_docker_lists_and_removes_only_orphan_images': (
-        'requires_docker：真实 docker 镜像构建/删除，共享 docker 守护进程资源'
-    ),
-    'test_dev_workflow_integration.py::test_full_dev_workflow_registers_tool': (
-        'requires_docker：真实容器执行，共享 docker 守护进程资源'
-    ),
-    'test_dev_tools.py::test_dev_run_tests_pass_and_fail': (
-        'requires_docker：真实容器执行，共享 docker 守护进程资源'
-    ),
-    # 真实双线程 + 两个 SQLite 连接抢同一个审批行：断言「恰一方成功」。
-    # 并行组里其它 worker 同时压 SQLite（WAL + busy_timeout）时，两个线程的
-    # BEGIN IMMEDIATE 可能都拿到写锁窗口，CAS 的「恰一方成功」不变量在负载下抖动
-    # （CI py3.12 实测 sum(...)==2）。它测的是严格时序下的并发不变量，属于
-    # 「严格时序」类，放进串行组才稳定；语义与断言一个字都没改。
-    'test_r9h4_approval.py::test_approve_and_cancel_race_only_one_state_transition': (
-        '严格时序：真实双线程 + 两个 SQLite 连接并发推进同一审批行，断言恰一方成功'
-    ),
-    'test_r9h4_approval.py::test_two_connections_only_one_advances_same_confirmation_stage': (
-        '严格时序：真实双线程 + 两个 SQLite 连接并发推进同一确认阶段'
-    ),
-    'test_r9h4_approval.py::test_duplicate_claim_only_one_attempt': (
-        '严格时序：真实双线程 + 两个 SQLite 连接并发领取同一审批'
-    ),
-}
+# 显式串行清单的唯一维护来源：support/serial_registry.py（文件级 / 用例级 + 原因）。
+# 这里继续导入为模块属性，保持既有测试中的 conftest.SERIAL_MODULES / SERIAL_NODEIDS 可读。
+from support.serial_registry import SERIAL_MODULES, SERIAL_NODEIDS
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config, items):  # noqa: ANN001
     '''把显式串行清单落成 pytest.mark.serial（不改各测试文件本身）。'''
     del config
@@ -163,12 +120,10 @@ def _open_template_readonly(path: Path) -> sqlite3.Connection:
 @pytest.fixture(scope='session')
 def db_template(tmp_path_factory: pytest.TempPathFactory) -> DbTemplate:
     '''用当前代码 + 真实迁移生成 worker 专属空白模板（每个 worker 一次）。'''
-    import time
-
     # tmp_path_factory 在 xdist 下是 worker 专属 basetemp（pytest-<n>），不与他人共享。
     template_dir = tmp_path_factory.mktemp('qio-db-template')
     template_path = template_dir / 'template.db'
-    started = time.perf_counter()
+    started = perf_counter()
     writer = connect(template_path)
     try:
         apply_migrations(writer)
@@ -178,7 +133,8 @@ def db_template(tmp_path_factory: pytest.TempPathFactory) -> DbTemplate:
         version_row = writer.execute('SELECT MAX(version) FROM schema_version').fetchone()
     finally:
         writer.close()
-    built_ms = (time.perf_counter() - started) * 1000.0
+    built_ms = (perf_counter() - started) * 1000.0
+    DB_TEMPLATE_BUILD_MS.append(built_ms)
     source = _open_template_readonly(template_path)
     template = DbTemplate(
         path=template_path,
@@ -230,6 +186,60 @@ def _wants_real_migrations(request: pytest.FixtureRequest) -> bool:
 # 基础设施自测用：记录每个 db_conn 实际走的路径（模板克隆 / 真实迁移）。
 # 只在测试进程内存在，不影响生产，也不参与任何断言以外的逻辑。
 DB_CONN_EVENTS: list[dict[str, object]] = []
+# 每个 worker 的模板构建耗时（毫秒，实测；由 run_backend_suite 的插件读取统计）。
+DB_TEMPLATE_BUILD_MS: list[float] = []
+# app_ctx / db_conn 收尾无法确认后台执行单元结束时，这里保留强引用且不关闭连接：
+# 线程/协程仍可能使用它，盲目 close 会导致 SQLite C 层 use-after-free（进程崩溃）。
+# 每个测试的库都在自己的 tmp_path，不跨用例共享；仅失败收尾路径会保留到进程结束。
+_KEEP_OPEN_DB_CONNS: dict[int, object] = {}
+
+
+def _keep_db_connection_open(conn: object, reason: str) -> None:
+    _KEEP_OPEN_DB_CONNS[id(conn)] = conn
+    logger.warning('数据库连接保持打开（%s），未确认后台结束；不关闭以免 use-after-free', reason)
+
+
+def _release_db_connection(conn: sqlite3.Connection) -> bool:
+    '''等待重活线程结束后关闭连接；任何无法确认安全的情况都保持连接打开。'''
+    try:
+        from agent.services.heavy import wait_for_heavy_work
+
+        asyncio.run(wait_for_heavy_work(timeout=30.0))
+    except Exception:  # noqa: BLE001 - 收尾等待失败不能吞掉测试结果，但绝不盲目关连接
+        logger.warning('heavy work drain before db close failed', exc_info=True)
+        _keep_db_connection_open(conn, 'heavy work drain failed')
+        return False
+    if id(conn) in _KEEP_OPEN_DB_CONNS:
+        # app_ctx.aclose() 没有确认所有后台执行单元结束：连接同样必须保持打开。
+        return False
+    conn.close()
+    return True
+
+
+def _close_app_context(ctx: object, conn: sqlite3.Connection) -> bool:
+    '''按生产 AppContext.aclose() 的真实生命周期收尾；失败/不干净时不释放连接。'''
+    try:
+        report = asyncio.run(ctx.aclose())  # type: ignore[union-attr]
+    except Exception:  # noqa: BLE001 - 清理失败留证据，不能据此关闭可能仍在用的连接
+        logger.warning('app_ctx.aclose failed; keeping db connection open', exc_info=True)
+        _keep_db_connection_open(conn, 'app_ctx aclose failed')
+        return False
+    try:
+        from agent.services.lifecycle import close_decision
+
+        decision = close_decision(report)
+    except Exception:  # noqa: BLE001 - 报告无法判定同样按不安全处理
+        logger.warning('app_ctx close report could not be evaluated', exc_info=True)
+        _keep_db_connection_open(conn, 'app_ctx close report failed')
+        return False
+    if not decision.close_database:
+        logger.warning(
+            'app_ctx close did not confirm background work finished (%s); keeping db connection open',
+            getattr(report, 'detail', ''),
+        )
+        _keep_db_connection_open(conn, 'app_ctx close not clean')
+        return False
+    return True
 
 
 @pytest.fixture()
@@ -241,6 +251,7 @@ def db_conn_events() -> list[dict[str, object]]:
 @pytest.fixture()
 def db_conn(tmp_path: Path, request: pytest.FixtureRequest, db_template: DbTemplate):
     target = tmp_path / 'test.db'
+    started = perf_counter()
     if _wants_real_migrations(request):
         # 迁移/升级/旧版本/结构缺失/自愈/初始化/持久性用例：逐次对独立空库
         # 真实重放迁移，不看模板。改名/改造这条分支要同步 real_migrations 清单。
@@ -249,27 +260,51 @@ def db_conn(tmp_path: Path, request: pytest.FixtureRequest, db_template: DbTempl
     else:
         conn = clone_template_db(db_template, target)
         mode = 'template_clone'
+    duration_ms = (perf_counter() - started) * 1000.0
     DB_CONN_EVENTS.append(
         {
             'nodeid': request.node.nodeid,
             'mode': mode,
             'path': str(target),
             'template': str(db_template.path),
+            'duration_ms': duration_ms,
         }
     )
     yield conn
     # 阶段四 CI 崩溃收口：heavy 线程里可能仍有正在执行的任务（装配/预测提交会读写
     # 同一个共享 SQLite 连接）。关闭连接前先等工作线程真正结束，否则 CPython sqlite3
     # C 层会在「连接已关闭、线程仍使用」时崩溃（Windows access violation / Linux SIGSEGV）。
-    try:
-        from agent.services.heavy import wait_for_heavy_work
+    _release_db_connection(conn)
 
-        asyncio.run(wait_for_heavy_work(timeout=30.0))
-    except Exception:  # noqa: BLE001 - 收尾等待失败也不能吞掉测试结果，但绝不盲目关连接
-        import logging
 
-        logging.getLogger(__name__).warning('heavy work drain before db close failed', exc_info=True)
-    conn.close()
+@pytest.fixture()
+def app_ctx_data_dir(tmp_path: Path) -> Path:
+    '''app_ctx 的数据目录语义：默认 tmp_path（绝大多数既有 ctx fixture 如此）。
+
+    需要 tmp_path/'data' 的用例可覆盖本 fixture，而不必复制整套数据库/应用夹具：
+
+        @pytest.fixture()
+        def app_ctx_data_dir(tmp_path):
+            return tmp_path / "data"
+    '''
+    return tmp_path
+
+
+@pytest.fixture()
+def app_ctx(db_conn, app_ctx_data_dir: Path):
+    '''函数级统一 AppContext：复用 db_conn（模板克隆/真实迁移），独立 EventBus 与 MemoryKeyring。
+
+    清理顺序：先走生产 AppContext.aclose()（停后台/维护/turn/任务/重活线程/阻塞执行器），
+    只有确认干净才允许后续 db_conn teardown 关闭连接；未确认时保留连接不关闭。
+    '''
+    from agent.api.bus import EventBus
+    from agent.credentials.store import MemoryKeyring
+    from agent.services.app import AppContext
+
+    ctx = AppContext(Settings(data_dir=app_ctx_data_dir), db_conn, EventBus())
+    ctx.credentials._kr = MemoryKeyring()
+    yield ctx
+    _close_app_context(ctx, db_conn)
 
 
 # 下面保留原有 fixtures（no_real_model_calls / fake_verify / settings）不变。

@@ -1,4 +1,4 @@
-﻿"""M12: tool trace persistence + maintenance scheduler."""
+"""M12: tool trace persistence + maintenance scheduler."""
 
 from __future__ import annotations
 
@@ -20,11 +20,7 @@ from agent.tools.registry import ToolRegistry
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
+def ctx(app_ctx):
     return app_ctx
 
 
@@ -57,6 +53,7 @@ class ScriptedAdapter:
         return Completion(message=ChatMessage(role="assistant", content="done"))
 
 
+@pytest.mark.real_migrations
 def test_migration_v6_tool_calls_table(db_conn: sqlite3.Connection):
     rows = db_conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name='tool_calls'"

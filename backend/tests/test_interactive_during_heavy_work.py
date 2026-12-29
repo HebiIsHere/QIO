@@ -30,7 +30,6 @@ import pytest
 from agent.adapters.base import ChatMessage, Completion
 from agent.api.bus import EventBus
 from agent.config import Settings
-from agent.credentials.store import MemoryKeyring
 from agent.services.app import AppContext
 from agent.storage.db import connect
 from agent.storage.migrate import apply_migrations
@@ -160,11 +159,7 @@ class _SlowRecall:
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
+def ctx(app_ctx) -> AppContext:
     return app_ctx
 
 
@@ -510,14 +505,12 @@ async def test_a_normal_turn_still_commits_the_topic_vector(
 
 
 async def test_prediction_is_reused_for_the_same_input_and_model_identity(
-    tmp_path, monkeypatch
+    db_conn, monkeypatch
 ):
     """重复计算按「输入 + 模型身份」复用：同一段文本只嵌入一次。"""
     from agent.selector.onnx import OnnxEmbeddingBackend
 
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
-    backend = OnnxEmbeddingBackend(conn, model_dir=None)
+    backend = OnnxEmbeddingBackend(db_conn, model_dir=None)
     # 手工构造可用的后端：不依赖真实模型，只验证缓存行为
     backend._session = object()
     backend._tokenizer = object()

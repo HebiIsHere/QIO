@@ -30,16 +30,10 @@ from agent.services.topic_decision import (
     render_topic_decision_note,
 )
 from agent.services.predict import TopicPrediction
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "p1r_a.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
+def ctx(app_ctx) -> AppContext:
     return app_ctx
 
 

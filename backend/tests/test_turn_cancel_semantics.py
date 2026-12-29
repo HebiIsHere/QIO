@@ -146,9 +146,8 @@ async def test_cancelled_queued_turn_is_not_recoverable_after_restart(tmp_path):
 
 
 @pytest.fixture()
-def client(tmp_path):
-    conn = connect(tmp_path / "cancel_api.db")
-    apply_migrations(conn)
+def client(tmp_path, db_conn):
+    conn = db_conn
     app = create_app(Settings(data_dir=tmp_path), conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     with TestClient(app) as c:

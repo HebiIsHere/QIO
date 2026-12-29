@@ -57,10 +57,9 @@ RUNTIME_ANCHOR_FIELDS = {
 
 
 @pytest.fixture()
-def client(tmp_path) -> TestClient:
+def client(tmp_path, db_conn) -> TestClient:
     """真实 create_app（真实迁移 + 临时 SQLite）的 HTTP 客户端。"""
-    conn = connect(tmp_path / "r15_b_r3.db")
-    apply_migrations(conn)
+    conn = db_conn
     settings = Settings(data_dir=tmp_path)
     app = create_app(settings, conn)
     app.state.ctx.credentials._kr = MemoryKeyring()

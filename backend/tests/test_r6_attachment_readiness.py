@@ -66,9 +66,8 @@ class _CountingAdapter:
 
 
 @pytest.fixture()
-def async_app(tmp_path: Path):
-    conn = connect(tmp_path / "r6_readiness.db")
-    apply_migrations(conn)
+def async_app(tmp_path: Path, db_conn):
+    conn = db_conn
     from agent.config import Settings
 
     app = create_app(Settings(data_dir=tmp_path / "data"), conn)

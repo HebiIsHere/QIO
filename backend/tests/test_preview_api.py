@@ -23,8 +23,7 @@ from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.interactive import board_store
 from agent.services import preview as preview_service
-from agent.storage.db import connect, transaction
-from agent.storage.migrate import apply_migrations
+from agent.storage.db import transaction
 from fixtures.preview import (
     DOCX_HEADING,
     PDF_TITLE,
@@ -40,11 +39,9 @@ CARD_ID = "card_0001"
 
 
 @pytest.fixture()
-def client(tmp_path: Path):
-    conn = connect(tmp_path / "preview_api.db")
-    apply_migrations(conn)
+def client(db_conn, tmp_path: Path):
     settings = Settings(data_dir=tmp_path / "data")
-    app = create_app(settings, conn)
+    app = create_app(settings, db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     # 预览路由现在由 create_app 内部注册（server.py 里的 register_preview_routes(app)）。
     # 测试不再手动注册一次：重复注册会让同一路径出现两条相同路由，从而掩盖

@@ -51,9 +51,8 @@ class _ThreadRecordingConn:
 
 
 @pytest.fixture()
-def client(tmp_path: Path):
-    conn = connect(tmp_path / "concurrency.db")
-    apply_migrations(conn)
+def client(tmp_path: Path, db_conn):
+    conn = db_conn
     app = create_app(Settings(data_dir=tmp_path / "data"), conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     with TestClient(app) as c:

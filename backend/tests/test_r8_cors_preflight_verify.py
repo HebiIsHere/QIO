@@ -22,8 +22,6 @@ import pytest
 from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 PREPARE_HEADER = "x-qio-prepare-id"
 DEFAULT_HEADERS = "authorization,content-type,x-qio-session"
@@ -38,27 +36,25 @@ TRUSTED_ORIGINS = [
 UNTRUSTED_ORIGINS = ["http://evil.example", "https://tauri.localhost.evil.example"]
 
 
-def _build_app(tmp_path: Path, *, dev_insecure: bool):
+def _build_app(db_conn, tmp_path: Path, *, dev_insecure: bool):
     # **不碰 os.environ**：conftest 用 os.environ.setdefault("QIO_DEV_INSECURE","1") 给整个测试会话兜底，
     # 这里若 pop 掉它，同一进程里**之后**跑的用例（settings/runtime_state/turn/verify…）会因为
     # Host: testserver 不是回环地址而全部 403 host_not_loopback（CI 实测事故）。
     # Settings 的 dev_insecure 本来就是显式字段，直接传即可。
-    conn = connect(tmp_path / ("r8_cors_%s.db" % ("dev" if dev_insecure else "prod")))
-    apply_migrations(conn)
-    app = create_app(Settings(data_dir=tmp_path / "data", dev_insecure=dev_insecure), conn)
+    app = create_app(Settings(data_dir=tmp_path / "data", dev_insecure=dev_insecure), db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     app.state.ctx.attachments.data_dir = tmp_path / "data"
     return app
 
 
 @pytest.fixture()
-def dev_app(tmp_path: Path):
-    return _build_app(tmp_path, dev_insecure=True)
+def dev_app(tmp_path: Path, db_conn):
+    return _build_app(db_conn, tmp_path, dev_insecure=True)
 
 
 @pytest.fixture()
-def prod_app(tmp_path: Path):
-    return _build_app(tmp_path, dev_insecure=False)
+def prod_app(tmp_path: Path, db_conn):
+    return _build_app(db_conn, tmp_path, dev_insecure=False)
 
 
 def _client(app):

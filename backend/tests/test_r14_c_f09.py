@@ -29,11 +29,8 @@ from agent.storage.migrate import apply_migrations
 
 
 @pytest.fixture()
-def app(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "r14c_f09.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    yield ctx
+def app(app_ctx):
+    return app_ctx
 
 
 def _record(guard: TopicDiscussionGuard, **overrides) -> RefusedAttempt:

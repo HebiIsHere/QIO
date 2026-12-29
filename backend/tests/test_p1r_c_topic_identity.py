@@ -35,8 +35,6 @@ from agent.services.topic_operation import (
     TopicOperation,
     operation_scope,
 )
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 from agent.tools.approval import ApprovalResult
 
 # 真实审批交互：关闭 conftest 对旧测试的「话题申请视为同意」兜底。
@@ -49,12 +47,8 @@ pytestmark = pytest.mark.topic_application
 
 
 @pytest.fixture()
-def app(tmp_path: Path) -> AppContext:
-    conn = connect(tmp_path / "p1r_c.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    yield ctx
+def app(app_ctx) -> AppContext:
+    return app_ctx
 
 
 class FakeApprovals:

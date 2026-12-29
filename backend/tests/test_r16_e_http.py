@@ -69,9 +69,12 @@ def _backend(tmp_path: Path, name: str = "r16e_http.db"):
 
 
 @pytest.fixture()
-def backend(tmp_path: Path):
-    with _backend(tmp_path) as pair:
-        yield pair
+def backend(db_conn, tmp_path: Path):
+    app = create_app(Settings(data_dir=tmp_path), db_conn)
+    ctx = app.state.ctx
+    ctx.credentials._kr = MemoryKeyring()
+    with TestClient(app) as client:
+        yield client, ctx
 
 
 def _seed_topic(ctx, name: str) -> str:
