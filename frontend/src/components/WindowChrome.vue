@@ -40,21 +40,37 @@ import { useEventStore } from "../stores/events";
 import { useUpdaterStore } from "../stores/updater";
 import { useModalArbiterStore } from "../stores/modalArbiter";
 import { useSessionStore } from "../stores/session";
+import { useInteractiveStore } from "../stores/interactive";
 import { useNotificationsStore } from "../stores/notifications";
 import QIcon from "./ui/QIcon.vue";
 import GlobalIssueEntry from "./feedback/GlobalIssueEntry.vue";
 import ConversationModeSwitch from "./conversation/ConversationModeSwitch.vue";
 import { vQioTip } from "../composables/useQioTip";
-import { CLOSE_BEHAVIOR_OPTIONS, type CloseBehavior } from "../services/quitGuard";
+import {
+  CLOSE_BEHAVIOR_OPTIONS,
+  QUIT_RECONCILE_AFTER_MS,
+  QUIT_STATUS_POLL_MS,
+  abortQuitAfterShellAbort,
+  abortQuitPreparation,
+  beginQuitGuard,
+  beginQuitPreparation,
+  type CloseBehavior,
+} from "../services/quitGuard";
 import {
   ackCloseRequest,
+  ackQuitPrepare,
   cancelCloseRequest,
+  continueQuitWait,
+  forceQuit,
+  getQuitStatus,
   listenCaptionHover,
   listenShellEvent,
   listenWindowState,
   noteShellQuit,
   requestClose,
+  sendQuitReady,
   setHitRegions,
+  type QuitStatus,
   type QioHitRegions,
   type WindowRectPx,
 } from "../services/desktop";
@@ -94,7 +110,6 @@ const askOpen = ref(false);
  */
 const currentCloseRequestId = ref<string | null>(null);
 const rememberChoice = ref(false);
-const busy = ref(false);
 
 /* ---- 关闭请求 ID 的墓碑与代次（#12） ---- */
 const ENDED_CLOSE_REQUEST_LIMIT = 32;
@@ -159,9 +174,126 @@ interface ChromeFailure {
   retryLabel: string;
 }
 const chromeFailure = ref<ChromeFailure | null>(null);
-/** 退出请求 10 秒仍未结束：应用还在运行，就必须结束「正在退出」的等待态并给可重试入口。 */
-const QUIT_PENDING_TIMEOUT_MS = 10_000;
-let quitTimer: ReturnType<typeof setTimeout> | null = null;
+
+/* ------------------------------------------------------------------
+ * 退出状态机（QIO 退出专项）
+ *
+ * - preparing：冻结输入/点击，阻止新业务写入；允许保存准备完成；失败可取消重试；
+ * - closing  ：保存完成后的最终守卫：断开 SSE，等壳退出 / 事件 / 状态对账；
+ * - failed   ：壳已进入关闭但未验证（后端可能仍在收尾）：不提供取消继续使用，
+ *              只提供「继续等待」（qio_quit_continue_wait）与二次确认后的「强制退出」。
+ *
+ * 不再用固定 10s 把「还在正常退出」误报成失败；壳事件与 qio_quit_status 才是事实来源。
+ * 只有慢于 QUIT_RECONCILE_AFTER_MS（壳正常预算 20.2s 之后）才主动对账。
+ * ------------------------------------------------------------------ */
+const QUIT_BUSY_SHOW_AFTER_MS = 250;
+const QUIT_STATUS_TIMEOUT_MS = 1_000;
+/** 本地保存准备的有界等待：超时后进入可撤销失败态；底层保存继续，不取消请求。 */
+const QUIT_PREPARE_TIMEOUT_MS = 4_000;
+const QUIT_PREPARE_TIMED_OUT = Symbol("quit-prepare-timeout");
+type SavePreparationResult = { ok: boolean; detail?: string };
+const QUIT_CONTINUE_WAIT_TIMEOUT_MS = 20_000;
+const QUIT_FORCE_TIMEOUT_MS = 6_000;
+type QuitStage = "idle" | "preparing" | "closing" | "waiting" | "unknown" | "failed";
+const quitStage = ref<QuitStage>("idle");
+const quitBusyVisible = ref(false);
+const quitStatus = ref<QuitStatus | null>(null);
+const quitFailureDetail = ref("");
+const forceConfirmOpen = ref(false);
+const forcePending = ref(false);
+const continueWaitPending = ref(false);
+const busy = computed(() => quitStage.value !== "idle");
+const quitFrozen = computed(() => quitStage.value !== "idle");
+const quitWaitingText = computed(() => {
+  const raw = String(quitStatus.value?.detail || quitFailureDetail.value || "").trim();
+  return `退出仍在进行：${raw || "后端还在收尾与核验，尚未确认退出"}。可以继续等待核验；当前不会自动强制结束进程。`;
+});
+const quitUnknownText = computed(() => {
+  const raw = String(quitFailureDetail.value || "").trim();
+  return `无法确认退出状态：${raw || "状态查询没有响应"}。应用仍打开；可以继续等待核验，或确认后强制退出。`;
+});
+const quitFinalText = computed(() => {
+  const raw = String(quitFailureDetail.value || quitStatus.value?.detail || "").trim();
+  const survivors = Array.isArray(quitStatus.value?.survivors) ? quitStatus.value?.survivors.length : 0;
+  const survivorsText = survivors > 0 ? `（仍有 ${survivors} 个后端进程未退出）` : "";
+  const reason = raw ? (raw.startsWith("退出") ? raw : `退出没有完成：${raw}`) : "退出没有完成：后端收尾失败或未能核验";
+  return `${reason}${survivorsText}。应用仍打开；可以继续等待核验，确认后也可以强制退出。`;
+});
+/** 是否提供真正可用的强制退出：unknown 无状态可查时也允许确认后尝试；其余按壳的 canForce。 */
+const quitForceAvailable = computed(() => {
+  if (quitStage.value === "unknown") return true;
+  if (quitStage.value === "failed" || quitStage.value === "waiting") {
+    return quitStatus.value?.canForce !== false;
+  }
+  return false;
+});
+
+/* ---- 退出期间冻结输入与点击：遮罩 + inert + 捕获阶段拦截 ---- */
+let frozenInertRestore: Array<{ el: HTMLElement; inert: boolean }> = [];
+function isQuitInteractiveTarget(target: EventTarget | null): boolean {
+  const node = target as HTMLElement | null;
+  return Boolean(node && typeof node.closest === "function" && node.closest("[data-quit-interactive]"));
+}
+function setQuitInert(on: boolean): void {
+  if (on) {
+    if (frozenInertRestore.length) return;
+    const root = chromeRoot.value;
+    const parent = root?.parentElement ?? null;
+    const targets: HTMLElement[] = [];
+    if (parent) {
+      for (const child of Array.from(parent.children)) {
+        if (child !== root && child instanceof HTMLElement) targets.push(child);
+      }
+    }
+    if (root) {
+      for (const selector of [".window-controls", ".chrome-left", ".chrome-actions", ".drag-surface"]) {
+        const el = root.querySelector<HTMLElement>(selector);
+        if (el) targets.push(el);
+      }
+    }
+    for (const el of targets) {
+      frozenInertRestore.push({ el, inert: el.inert });
+      el.inert = true;
+    }
+    return;
+  }
+  for (const { el, inert } of frozenInertRestore) el.inert = inert;
+  frozenInertRestore = [];
+}
+watch(
+  quitFrozen,
+  (frozen) => {
+    setQuitInert(frozen);
+    if (!frozen) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !isQuitInteractiveTarget(active)) active.blur();
+  },
+  { flush: "sync" },
+);
+const QUIT_BLOCKED_DOM_EVENTS = [
+  "beforeinput",
+  "input",
+  "paste",
+  "cut",
+  "drop",
+  "compositionstart",
+  "compositionupdate",
+  "click",
+  "mousedown",
+  "pointerdown",
+  "touchstart",
+  "contextmenu",
+] as const;
+function blockQuitDomEvent(event: Event): void {
+  if (!quitFrozen.value) return;
+  if (isQuitInteractiveTarget(event.target)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  event.stopImmediatePropagation?.();
+}
+if (typeof document !== "undefined") {
+  for (const name of QUIT_BLOCKED_DOM_EVENTS) document.addEventListener(name, blockQuitDomEvent, true);
+}
 
 const session = useSessionStore();
 const updater = useUpdaterStore();
@@ -228,6 +360,9 @@ let shell: ShellWindow | null = null;
 let unlisten: (() => void) | null = null;
 let unlistenClose: (() => void) | null = null;
 let unlistenTrayQuit: (() => void) | null = null;
+let unlistenQuitPrepare: (() => void) | null = null;
+let unlistenQuitAborted: (() => void) | null = null;
+let unlistenQuitFailed: (() => void) | null = null;
 let unlistenWindowState: (() => void) | null = null;
 let unlistenCaptionHover: (() => void) | null = null;
 let chromeResizeObserver: ResizeObserver | null = null;
@@ -315,23 +450,641 @@ watch(
 
 // ── R9 §11：关闭请求 / ask 确认框（壳负责真正的关闭行为，这里只做 UI）─────────────
 
-function clearQuitTimer() {
-  if (quitTimer) {
-    clearTimeout(quitTimer);
-    quitTimer = null;
+/* ------------------------------------------------------------------
+ * 退出状态机辅助：计时器 / 进度反馈 / 保留与断开 SSE / 状态对账
+ * ------------------------------------------------------------------ */
+let quitBusyTimer: ReturnType<typeof setTimeout> | null = null;
+let quitReconcileTimer: ReturnType<typeof setTimeout> | null = null;
+let quitFlowToken = 0;
+let activePrepareRequestId: string | null = null;
+let lastShellRequestId: string | null = null;
+let locallyAbortedPrepareId: string | null = null;
+let sseDisconnectedForQuit = false;
+let sseWasActiveForQuit = false;
+const settledQuitRequestIds: string[] = [];
+
+function errorTextOf(err: unknown): string {
+  if (err instanceof Error) return err.message || "";
+  return String(err ?? "");
+}
+
+/** 有界等待一个异步核对：IPC 失联时也要在预算内给出明确状态，不能永远只显示「正在退出」。 */
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, fallback: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(fallback);
+    }, timeoutMs);
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
+}
+
+function payloadDetailOf(payload: unknown): string {
+  if (!payload || typeof payload !== "object") return "";
+  const raw = (payload as { detail?: unknown }).detail;
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+function parseQuitStatus(payload: unknown): QuitStatus | null {
+  if (!payload || typeof payload !== "object") return null;
+  const state = (payload as { state?: unknown }).state;
+  if (typeof state !== "string") return null;
+  return payload as QuitStatus;
+}
+
+function rememberSettledQuitRequest(requestId: string | null): void {
+  if (!requestId) return;
+  const existing = settledQuitRequestIds.indexOf(requestId);
+  if (existing >= 0) settledQuitRequestIds.splice(existing, 1);
+  settledQuitRequestIds.push(requestId);
+  if (settledQuitRequestIds.length > 16) settledQuitRequestIds.shift();
+}
+
+function isSettledQuitRequest(requestId: string | null): boolean {
+  return Boolean(requestId && settledQuitRequestIds.includes(requestId));
+}
+
+function stopBusyIndicator(): void {
+  if (quitBusyTimer) {
+    clearTimeout(quitBusyTimer);
+    quitBusyTimer = null;
+  }
+  quitBusyVisible.value = false;
+}
+
+function clearQuitReconcile(): void {
+  if (quitReconcileTimer) {
+    clearTimeout(quitReconcileTimer);
+    quitReconcileTimer = null;
   }
 }
 
-/** 退出请求发出后应用仍在运行：结束等待态，显示可重试/可取消的真实状态。 */
-function noteQuitStillRunning() {
-  clearQuitTimer();
-  busy.value = false;
+function clearQuitTimers(): void {
+  stopBusyIndicator();
+  clearQuitReconcile();
+}
+
+/** 退出稍慢（默认 250ms）才显示现有「正在退出 QIO…」；快速退出不闪现任何新增 UI。 */
+function armBusyIndicator(): void {
+  if (quitBusyTimer) clearTimeout(quitBusyTimer);
+  quitBusyTimer = setTimeout(() => {
+    quitBusyTimer = null;
+    if (
+      quitStage.value === "preparing" ||
+      quitStage.value === "closing" ||
+      quitStage.value === "waiting"
+    ) {
+      quitBusyVisible.value = true;
+    }
+  }, QUIT_BUSY_SHOW_AFTER_MS);
+}
+
+function nextQuitFlowToken(): number {
+  quitFlowToken += 1;
+  return quitFlowToken;
+}
+
+function isCurrentQuitFlow(token: number): boolean {
+  return token === quitFlowToken;
+}
+
+function currentQuitStage(): QuitStage {
+  return quitStage.value;
+}
+
+function disconnectSseForQuit(): void {
+  if (sseDisconnectedForQuit) return;
+  try {
+    const events = useEventStore() as unknown as {
+      connected?: boolean;
+      _source?: unknown;
+      disconnect(): void;
+    };
+    sseWasActiveForQuit = Boolean(events.connected || events._source);
+    events.disconnect();
+    sseDisconnectedForQuit = true;
+  } catch (err) {
+    console.warn("[qio] 退出时断开事件流失败", err);
+  }
+}
+
+function reconnectSseAfterQuitAbort(): void {
+  if (!sseDisconnectedForQuit) return;
+  const shouldReconnect = sseWasActiveForQuit;
+  sseDisconnectedForQuit = false;
+  sseWasActiveForQuit = false;
+  if (!shouldReconnect) return;
+  try {
+    (useEventStore() as unknown as { connect(): void }).connect();
+  } catch (err) {
+    console.warn("[qio] 退出撤销后恢复事件流失败", err);
+  }
+}
+
+function resetQuitStateIdle(): void {
+  clearQuitTimers();
+  quitStage.value = "idle";
+  quitStatus.value = null;
+  quitFailureDetail.value = "";
+  forceConfirmOpen.value = false;
+  forcePending.value = false;
+  continueWaitPending.value = false;
+  activePrepareRequestId = null;
+}
+
+/** 壳明确 abort / 状态证明未在退出：后端尚未 shutdown，可安全恢复使用。 */
+function handleSafeAbort(detail: string, notify = true): void {
+  const wasActive = quitStage.value !== "idle";
+  const hadQuitFailure = chromeFailure.value?.kind === "quit";
+  quitFlowToken += 1;
+  abortQuitAfterShellAbort();
+  reconnectSseAfterQuitAbort();
+  resetQuitStateIdle();
+  if (!notify || !wasActive || hadQuitFailure) return;
   chromeFailure.value = {
     kind: "quit",
-    text: "退出还没有完成：QIO 仍在运行。可以重试，或先取消继续使用。",
+    text: detail
+      ? `退出已取消：${detail}。QIO 仍在运行，可以重试退出，或取消后继续使用。`
+      : "退出已取消。QIO 仍在运行，可以重试退出，或取消后继续使用。",
     retryLabel: "重试退出",
   };
 }
+
+function armQuitReconcile(delayMs: number = QUIT_RECONCILE_AFTER_MS): void {
+  clearQuitReconcile();
+  quitReconcileTimer = setTimeout(() => {
+    quitReconcileTimer = null;
+    void reconcileQuitStatus();
+  }, delayMs);
+}
+
+/** 到 4s 仍未退出：向壳对账。仍在 closing/preparing 就进入「仍在收尾」明确状态（不是失败）。 */
+async function reconcileQuitStatus(): Promise<void> {
+  const stage = currentQuitStage();
+  if (stage !== "closing" && stage !== "waiting") return;
+  const token = quitFlowToken;
+  const status = await withTimeout(getQuitStatus(), QUIT_STATUS_TIMEOUT_MS, null);
+  if (!isCurrentQuitFlow(token)) return;
+  const now = currentQuitStage();
+  if (now !== "closing" && now !== "waiting") return;
+  if (!status) {
+    enterQuitUnknown("无法确认退出状态：状态查询没有响应");
+    return;
+  }
+  applyQuitStatus(status, token);
+}
+
+function applyQuitStatus(status: QuitStatus, token: number = quitFlowToken): void {
+  if (!isCurrentQuitFlow(token)) return;
+  if (
+    quitStage.value !== "closing" &&
+    quitStage.value !== "waiting" &&
+    quitStage.value !== "unknown" &&
+    quitStage.value !== "failed"
+  ) {
+    return;
+  }
+  quitStatus.value = status;
+  if (status.state === "failed") {
+    enterFinalFailure(status.detail || "");
+    return;
+  }
+  if (status.state === "idle") {
+    // 最终失败后不再提供「取消继续使用」假路径；只保留继续等待 / 确认强制退出。
+    if (quitStage.value === "failed") return;
+    handleSafeAbort(status.detail || "壳当前没有在退出");
+    return;
+  }
+  // preparing / closing / verified：还在关闭流程里。给明确的「仍在收尾」状态，
+  // 不误报失败、不自动强杀；继续等待与周期对账可用。
+  if (quitStage.value !== "waiting") {
+    quitStage.value = "waiting";
+    quitFailureDetail.value = "";
+    forceConfirmOpen.value = false;
+    forcePending.value = false;
+    continueWaitPending.value = false;
+    armBusyIndicator();
+  }
+  armQuitReconcile(QUIT_STATUS_POLL_MS);
+}
+
+/** 启动最终不可撤销守卫：先断 SSE，再由调用方发退出请求 / ready(true)。 */
+function enterFinalQuitGuard(): void {
+  beginQuitGuard();
+  chromeFailure.value = null;
+  quitStage.value = "closing";
+  quitStatus.value = null;
+  quitFailureDetail.value = "";
+  forceConfirmOpen.value = false;
+  forcePending.value = false;
+  continueWaitPending.value = false;
+  disconnectSseForQuit();
+  armBusyIndicator();
+  armQuitReconcile();
+}
+
+/** 壳已进入关闭但未验证（failed）：保留最终守卫，不提供取消继续使用。 */
+function enterFinalFailure(detail: string): void {
+  beginQuitGuard();
+  chromeFailure.value = null;
+  quitStage.value = "failed";
+  quitFailureDetail.value = detail || quitStatus.value?.detail || "后端收尾失败或未能核验";
+  forceConfirmOpen.value = false;
+  forcePending.value = false;
+  continueWaitPending.value = false;
+  stopBusyIndicator();
+  clearQuitReconcile();
+  disconnectSseForQuit();
+}
+
+/** 状态查询不可用 / 超时：进入明确的「无法确认退出状态」处理态（继续等待 + 确认强制退出）。 */
+function enterQuitUnknown(detail: string): void {
+  beginQuitGuard();
+  chromeFailure.value = null;
+  quitStage.value = "unknown";
+  quitFailureDetail.value = detail || "状态查询没有响应";
+  forceConfirmOpen.value = false;
+  forcePending.value = false;
+  continueWaitPending.value = false;
+  stopBusyIndicator();
+  clearQuitReconcile();
+  disconnectSseForQuit();
+}
+
+async function runSavePreparation(options: { retry?: boolean } = {}): Promise<SavePreparationResult> {
+  const reasons: string[] = [];
+  try {
+    const chat = session.prepareDraftForQuit();
+    if (!chat.ok) reasons.push(chat.detail || "聊天草稿没有保存到本机");
+  } catch (err) {
+    reasons.push("聊天草稿保存检查失败：" + (errorTextOf(err) || "原因未知"));
+  }
+  try {
+    const interactive = useInteractiveStore();
+    const drafts = await interactive.prepareDraftsForQuit({ retry: options.retry === true });
+    if (!drafts.ok) reasons.push(drafts.detail || "互动板草稿还没有保存成功");
+  } catch (err) {
+    reasons.push("互动板草稿保存检查失败：" + (errorTextOf(err) || "原因未知"));
+  }
+  try {
+    const interactive = useInteractiveStore();
+    const board = await interactive.prepareBoardForQuit();
+    if (!board.ok) reasons.push(board.detail || "互动板改动还没有保存成功");
+  } catch (err) {
+    reasons.push("互动板保存检查失败：" + (errorTextOf(err) || "原因未知"));
+  }
+  return reasons.length ? { ok: false, detail: reasons.join("；") } : { ok: true };
+}
+
+/** 有界等待保存准备：超时不取消底层保存（数据不丢），迟到结果由调用方 token/阶段失效忽略。 */
+async function runSavePreparationBounded(
+  options: { retry?: boolean } = {},
+): Promise<SavePreparationResult | typeof QUIT_PREPARE_TIMED_OUT> {
+  const preparation = runSavePreparation(options).catch((err) => ({
+    ok: false,
+    detail: "退出保存准备异常：" + (errorTextOf(err) || "原因未知"),
+  }));
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeout = new Promise<typeof QUIT_PREPARE_TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(QUIT_PREPARE_TIMED_OUT), QUIT_PREPARE_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([preparation, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/** 保存准备超时：回到可撤销失败态，允许重试 / 取消继续使用（底层保存仍在后台继续）。 */
+function showQuitPrepareTimeout(): void {
+  abortQuitPreparation();
+  stopBusyIndicator();
+  clearQuitReconcile();
+  quitStage.value = "idle";
+  chromeFailure.value = {
+    kind: "quit",
+    text: "退出准备超时，保存尚未确认，QIO 仍在运行；可重试退出，或取消继续使用。",
+    retryLabel: "重试退出",
+  };
+}
+
+/** request_close(quit) / qio_quit_ready 失败后向壳对账，避免把已开始关闭误判成可取消。 */
+async function reconcileAfterIpcFailure(token: number, reason: string): Promise<void> {
+  const status = await withTimeout(getQuitStatus(), QUIT_STATUS_TIMEOUT_MS, null);
+  if (!isCurrentQuitFlow(token) || quitStage.value !== "closing") return;
+  if (!status) {
+    enterQuitUnknown(`${reason}；状态查询没有响应`);
+    return;
+  }
+  if (status.state === "idle") {
+    handleSafeAbort(reason);
+    return;
+  }
+  applyQuitStatus(status, token);
+}
+
+/** 前端自己点退出：先保存准备，成功后才启动最终守卫并调用 request_close(prepared=true)。 */
+async function beginUserQuit(options: { retry?: boolean } = {}): Promise<void> {
+  if (quitStage.value !== "idle") return;
+  const token = nextQuitFlowToken();
+  activePrepareRequestId = null;
+  beginQuitPreparation();
+  chromeFailure.value = null;
+  quitStatus.value = null;
+  quitFailureDetail.value = "";
+  forceConfirmOpen.value = false;
+  forcePending.value = false;
+  continueWaitPending.value = false;
+  quitStage.value = "preparing";
+  armBusyIndicator();
+  const preparation = await runSavePreparationBounded({ retry: options.retry === true });
+  if (!isCurrentQuitFlow(token) || quitStage.value !== "preparing") return;
+  if (preparation === QUIT_PREPARE_TIMED_OUT) {
+    // 让迟到的保存结果彻底失效；底层保存请求不取消，继续在后台完成。
+    nextQuitFlowToken();
+    showQuitPrepareTimeout();
+    return;
+  }
+  if (!preparation.ok) {
+    abortQuitPreparation();
+    stopBusyIndicator();
+    clearQuitReconcile();
+    quitStage.value = "idle";
+    chromeFailure.value = {
+      kind: "quit",
+      text: `退出准备失败：${preparation.detail ?? "草稿没有全部保存成功"}。草稿尚未全部保存，QIO 仍在运行；可以重试退出，或取消后继续使用。`,
+      retryLabel: "重试退出",
+    };
+    return;
+  }
+  enterFinalQuitGuard();
+  try {
+    const outcome = await requestClose("quit", { prepared: true });
+    if (!isCurrentQuitFlow(token) || currentQuitStage() !== "closing") return;
+    // 壳快速返回 quitting=true 即正常受理；之后只由事件 / 状态核对决定结果。
+    if (outcome && outcome.quitting === true) return;
+    await reconcileAfterIpcFailure(token, "壳没有接受退出请求");
+  } catch (err) {
+    if (!isCurrentQuitFlow(token) || currentQuitStage() !== "closing") return;
+    await reconcileAfterIpcFailure(token, `发送退出请求失败：${errorTextOf(err) || "原因未知"}`);
+  }
+}
+
+/** 壳发起准备：立即 ACK（不等待），做保存准备；成功才进入最终守卫并 ready(true)。 */
+async function onShellQuitPrepare(payload?: unknown): Promise<void> {
+  const requestId = closeRequestIdOf(payload);
+  if (!requestId) return;
+  lastShellRequestId = requestId;
+  // 先立即 ACK：即使 ACK 调用本身失联 / 失败，也不阻塞本地保存准备。
+  void ackQuitPrepare(requestId);
+  // 已进入关闭 / 失败 / 处理态：协议允许忽略后续 prepare（壳已经准备好关闭或已失败）。
+  if (
+    quitStage.value === "closing" ||
+    quitStage.value === "waiting" ||
+    quitStage.value === "unknown" ||
+    quitStage.value === "failed"
+  ) {
+    return;
+  }
+  if (quitStage.value === "preparing" && activePrepareRequestId === requestId) return;
+  const token = nextQuitFlowToken();
+  locallyAbortedPrepareId = null;
+  activePrepareRequestId = requestId;
+  beginQuitPreparation();
+  chromeFailure.value = null;
+  quitStatus.value = null;
+  quitFailureDetail.value = "";
+  forceConfirmOpen.value = false;
+  forcePending.value = false;
+  continueWaitPending.value = false;
+  quitStage.value = "preparing";
+  armBusyIndicator();
+  const preparation = await runSavePreparationBounded({ retry: false });
+  if (!isCurrentQuitFlow(token) || activePrepareRequestId !== requestId) return;
+  if (preparation === QUIT_PREPARE_TIMED_OUT) {
+    nextQuitFlowToken();
+    activePrepareRequestId = null;
+    locallyAbortedPrepareId = requestId;
+    rememberSettledQuitRequest(requestId);
+    // 壳仍在等 ready 时立刻告知失败，让壳 abort（后端尚未 shutdown，可安全继续使用）。
+    void sendQuitReady(requestId, false, "退出准备超时，保存尚未确认");
+    showQuitPrepareTimeout();
+    return;
+  }
+  if (!preparation.ok) {
+    activePrepareRequestId = null;
+    locallyAbortedPrepareId = requestId;
+    rememberSettledQuitRequest(requestId);
+    // 壳还在等 ready：用 ok=false 触发 abort（后端尚未 shutdown，应用可继续用）。
+    void sendQuitReady(requestId, false, preparation.detail ?? "保存准备失败");
+    abortQuitPreparation();
+    stopBusyIndicator();
+    clearQuitReconcile();
+    quitStage.value = "idle";
+    chromeFailure.value = {
+      kind: "quit",
+      text: `退出准备失败：${preparation.detail ?? "草稿没有全部保存成功"}。QIO 仍在运行；可以重试退出，或取消后继续使用。`,
+      retryLabel: "重试退出",
+    };
+    return;
+  }
+  enterFinalQuitGuard();
+  const accepted = await sendQuitReady(requestId, true);
+  if (!isCurrentQuitFlow(token) || activePrepareRequestId !== requestId) return;
+  if (accepted !== true) {
+    await reconcileAfterIpcFailure(
+      token,
+      accepted === false ? "壳没有接受这次退出准备" : "无法确认壳是否接受了退出准备",
+    );
+  }
+}
+
+/** 壳通知进入关闭（新壳在 prepare 后发；旧壳直接发）：置最终守卫、断 SSE。 */
+function onShellQuitRequested(payload?: unknown): void {
+  const requestId = closeRequestIdOf(payload);
+  if (requestId) lastShellRequestId = requestId;
+  nextQuitFlowToken();
+  activePrepareRequestId = null;
+  if (quitStage.value === "failed") return;
+  if (quitStage.value === "waiting" || quitStage.value === "unknown") {
+    // 已经在明确处理态：壳的关闭通知确认它仍在收尾，不把已有状态降级 / 清掉。
+    quitStage.value = "waiting";
+    quitFailureDetail.value = "";
+    forceConfirmOpen.value = false;
+    forcePending.value = false;
+    continueWaitPending.value = false;
+    if (requestId) rememberSettledQuitRequest(requestId);
+    disconnectSseForQuit();
+    armBusyIndicator();
+    armQuitReconcile();
+    return;
+  }
+  if (quitStage.value !== "closing") {
+    noteShellQuit();
+    // 旧测试替身 / 旧壳里 noteShellQuit 可能没落到守卫：这里确保最终守卫已置上。
+    beginQuitGuard();
+    chromeFailure.value = null;
+    quitStatus.value = null;
+    quitFailureDetail.value = "";
+    forceConfirmOpen.value = false;
+    forcePending.value = false;
+    continueWaitPending.value = false;
+    quitStage.value = "closing";
+  }
+  if (requestId) rememberSettledQuitRequest(requestId);
+  disconnectSseForQuit();
+  armBusyIndicator();
+  armQuitReconcile();
+}
+
+/** 壳已进入关闭但预算耗尽 / 核验失败：应用仍打开，不可撤销。 */
+function onShellQuitFailed(payload?: unknown): void {
+  const status = parseQuitStatus(payload);
+  if (!status) return;
+  nextQuitFlowToken();
+  activePrepareRequestId = null;
+  quitStatus.value = status;
+  enterFinalFailure(status.detail || "");
+}
+
+/** 壳 abort：只发生在后端 shutdown 之前，可安全取消并继续使用。 */
+function onShellQuitAborted(payload?: unknown): void {
+  const requestId = closeRequestIdOf(payload);
+  const detail = payloadDetailOf(payload);
+  if (quitStage.value === "failed") return;
+  if (requestId && requestId === locallyAbortedPrepareId) {
+    locallyAbortedPrepareId = null;
+    rememberSettledQuitRequest(requestId);
+    return;
+  }
+  if (requestId && (isSettledQuitRequest(requestId) || (activePrepareRequestId && requestId !== activePrepareRequestId))) {
+    return;
+  }
+  if (quitStage.value === "idle") {
+    activePrepareRequestId = null;
+    return;
+  }
+  if (requestId) rememberSettledQuitRequest(requestId);
+  handleSafeAbort(detail || "壳取消了这次退出");
+}
+
+/** 继续等待：只调用 qio_quit_continue_wait 重试等待/核验，不重复发起关闭。 */
+async function handleContinueWait(): Promise<void> {
+  const stage = quitStage.value;
+  if (
+    (stage !== "failed" && stage !== "unknown" && stage !== "waiting") ||
+    continueWaitPending.value ||
+    forcePending.value
+  ) {
+    return;
+  }
+  continueWaitPending.value = true;
+  forceConfirmOpen.value = false;
+  const token = quitFlowToken;
+  try {
+    const status = await withTimeout(continueQuitWait(), QUIT_CONTINUE_WAIT_TIMEOUT_MS, null);
+    if (!isCurrentQuitFlow(token)) return;
+    if (!status) {
+      const detail = "继续等待失败：无法获取退出状态（详见日志），请稍后重试";
+      if (quitStage.value === "failed") quitFailureDetail.value = detail;
+      else enterQuitUnknown(detail);
+      return;
+    }
+    quitStatus.value = status;
+    if (status.state === "failed") {
+      enterFinalFailure(status.detail || "");
+      return;
+    }
+    if (status.state === "idle") {
+      if (quitStage.value === "failed") {
+        if (status.detail) quitFailureDetail.value = status.detail;
+        return;
+      }
+      handleSafeAbort(status.detail || "壳当前没有在退出");
+      return;
+    }
+    if (status.state === "closing" || status.state === "verified" || status.state === "preparing") {
+      quitStage.value = "waiting";
+      quitFailureDetail.value = "";
+      forceConfirmOpen.value = false;
+      forcePending.value = false;
+      armBusyIndicator();
+      armQuitReconcile(QUIT_STATUS_POLL_MS);
+      return;
+    }
+  } finally {
+    if (isCurrentQuitFlow(token)) continueWaitPending.value = false;
+  }
+}
+
+function requestForceQuit(): void {
+  const stage = quitStage.value;
+  if (stage !== "failed" && stage !== "unknown" && stage !== "waiting") return;
+  if (forcePending.value || continueWaitPending.value) return;
+  // unknown 时拿不到 canForce；failed / waiting 按壳给的 canForce 判断（closing 为 true）。
+  if (stage !== "unknown" && quitStatus.value?.canForce === false) return;
+  forceConfirmOpen.value = true;
+}
+
+function cancelForceQuit(): void {
+  if (forcePending.value) return;
+  forceConfirmOpen.value = false;
+}
+
+/** 二次确认后的强制退出：明确风险说明已在面板展示，这里才真正调用 qio_force_quit。 */
+async function confirmForceQuit(): Promise<void> {
+  const stage = quitStage.value;
+  if (
+    (stage !== "failed" && stage !== "unknown" && stage !== "waiting") ||
+    forcePending.value ||
+    !forceConfirmOpen.value
+  ) {
+    return;
+  }
+  if (stage !== "unknown" && quitStatus.value?.canForce === false) return;
+  forcePending.value = true;
+  const token = quitFlowToken;
+  try {
+    const status = await withTimeout(forceQuit(), QUIT_FORCE_TIMEOUT_MS, null);
+    if (!isCurrentQuitFlow(token)) return;
+    forceConfirmOpen.value = false;
+    if (!status) {
+      quitFailureDetail.value = "强制退出请求没有送达壳（详见日志）；可以稍后重试";
+      return;
+    }
+    quitStatus.value = status;
+    if (status.state === "failed") {
+      enterFinalFailure(status.detail || "强制退出后仍有进程没有退出");
+      return;
+    }
+    if (status.state === "closing" || status.state === "verified" || status.state === "preparing") {
+      quitStage.value = "waiting";
+      quitFailureDetail.value = "";
+      armBusyIndicator();
+      armQuitReconcile(QUIT_STATUS_POLL_MS);
+      return;
+    }
+    quitFailureDetail.value = "强制退出没有生效：壳当前不在可强制的关闭流程中";
+  } finally {
+    if (isCurrentQuitFlow(token)) forcePending.value = false;
+  }
+}
+
 
 /** 标题条 X / 系统关闭的统一动作：把关闭请求交给壳，由壳按设置执行。 */
 async function requestWindowClose() {
@@ -404,7 +1157,7 @@ async function chooseTray() {
   }
 }
 
-/** 退出 QIO：壳自己完成后端收尾/进程树核验/退出；前端只置守卫。 */
+/** 退出 QIO：先冻结新操作并完成保存准备，成功后才启动最终守卫、让壳退出。 */
 async function chooseQuit() {
   if (busy.value) return;
   if (askOpen.value) leaveCloseAsk();
@@ -412,25 +1165,7 @@ async function chooseQuit() {
   rememberEndedCloseRequest(currentCloseRequestId.value);
   currentCloseRequestId.value = null;
   chromeFailure.value = null;
-  busy.value = true;
-  // 有界等待：壳正常会在预算内退出（页面不再返回）；如果 10 秒后页面还在，
-  // 说明退出没有完成 —— 必须结束「正在退出」并给出重试，而不是永远锁死 busy。
-  clearQuitTimer();
-  quitTimer = setTimeout(noteQuitStillRunning, QUIT_PENDING_TIMEOUT_MS);
-  try {
-    await requestClose("quit");
-    // 壳会 app.exit(0)：正常路径下这里不会返回；返回说明退出没完成。
-    noteQuitStillRunning();
-  } catch (err) {
-    console.error("[qio] 请求退出失败（壳可能已经退出）", err);
-    clearQuitTimer();
-    busy.value = false;
-    chromeFailure.value = {
-      kind: "quit",
-      text: "退出请求没有完成：QIO 仍在运行。可以重试，或先取消继续使用。",
-      retryLabel: "重试退出",
-    };
-  }
+  await beginUserQuit();
 }
 
 /** 失败状态条上的「重试」：重放同一个真实动作（不是假按钮）。 */
@@ -446,10 +1181,14 @@ async function retryChromeAction() {
     await chooseTray();
     return;
   }
-  await chooseQuit();
+  // 重试退出要真正重发失败草稿 / 删除，而不是空转一次就再次失败。
+  await beginUserQuit({ retry: true });
 }
 
 function dismissChromeFailure() {
+  if (chromeFailure.value?.kind === "quit") {
+    abortQuitPreparation();
+  }
   chromeFailure.value = null;
 }
 
@@ -594,6 +1333,20 @@ watch(askOpen, async (open) => {
 });
 
 function onKeydown(e: KeyboardEvent) {
+  if (quitFrozen.value) {
+    // 冻结期间只允许退出状态面板里的控件接收键盘；其余输入全部拦在捕获阶段。
+    if (!isQuitInteractiveTarget(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation?.();
+      return;
+    }
+    if (e.key === "Escape" && forceConfirmOpen.value) {
+      e.preventDefault();
+      cancelForceQuit();
+    }
+    return;
+  }
   if (!askOpen.value) return;
   if (e.key === "Escape") {
     e.preventDefault();
@@ -736,16 +1489,22 @@ onMounted(async () => {
     unlistenClose = await listenShellEvent("qio://close-requested", (payload) => {
       void onShellCloseRequested(payload);
     });
-    // 壳侧退出（托盘菜单 / 系统关闭 quit）：前端只置守卫、断开 SSE 长连接，
-    // 让后端 uvicorn 不必等这条连接就能在预算内退出（否则只能被超时强杀）。
-    unlistenTrayQuit = await listenShellEvent("qio://quit-requested", () => {
-      noteShellQuit();
-      busy.value = true;
-      try {
-        useEventStore().disconnect();
-      } catch (err) {
-        console.warn("[qio] 退出时断开事件流失败（不影响壳侧退出）", err);
-      }
+    // 退出协议（与 Rust 侧一致）：
+    // - quit-prepare：壳发起保存准备握手，立即 ACK，保存完成后 ready；
+    // - quit-requested：进入关闭（新壳在 prepare 后发；旧壳直接发），置最终守卫、断 SSE；
+    // - quit-aborted：后端尚未 shutdown，退出可安全撤销；
+    // - quit-failed：已进入关闭但未验证（预算耗尽 / 核验失败），应用仍打开、不可撤销。
+    unlistenTrayQuit = await listenShellEvent("qio://quit-requested", (payload) => {
+      onShellQuitRequested(payload);
+    });
+    unlistenQuitPrepare = await listenShellEvent("qio://quit-prepare", (payload) => {
+      void onShellQuitPrepare(payload);
+    });
+    unlistenQuitAborted = await listenShellEvent("qio://quit-aborted", (payload) => {
+      onShellQuitAborted(payload);
+    });
+    unlistenQuitFailed = await listenShellEvent("qio://quit-failed", (payload) => {
+      onShellQuitFailed(payload);
     });
     /* 窗口状态 / hover 通道（旧壳/浏览器里静默降级为空取消函数） */
     unlistenWindowState = await listenWindowState(() => {
@@ -782,13 +1541,24 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   disposed = true;
-  clearQuitTimer();
+  quitFlowToken += 1;
+  clearQuitTimers();
+  setQuitInert(false);
+  for (const name of QUIT_BLOCKED_DOM_EVENTS) {
+    document.removeEventListener(name, blockQuitDomEvent, true);
+  }
   unlisten?.();
   unlisten = null;
   unlistenClose?.();
   unlistenClose = null;
   unlistenTrayQuit?.();
   unlistenTrayQuit = null;
+  unlistenQuitPrepare?.();
+  unlistenQuitPrepare = null;
+  unlistenQuitAborted?.();
+  unlistenQuitAborted = null;
+  unlistenQuitFailed?.();
+  unlistenQuitFailed = null;
   unlistenWindowState?.();
   unlistenWindowState = null;
   unlistenCaptionHover?.();
@@ -990,8 +1760,11 @@ onBeforeUnmount(() => {
       </div>
     </Transition>
 
+    <!-- 退出准备 / 关闭 / 异常处理期间冻结背后的输入与点击；状态面板自身在更高层且可交互。 -->
+    <div v-if="quitFrozen" class="quit-freeze" data-quit-freeze aria-hidden="true"></div>
+
     <!-- 标题条操作失败：留在仍可见的界面里，给真实重试与取消；不写进已关闭的弹窗、不永远 busy。 -->
-    <div v-if="chromeFailure" class="chrome-failure" role="alert">
+    <div v-if="chromeFailure" class="chrome-failure" role="alert" data-quit-interactive>
       <span class="chrome-failure__text">{{ chromeFailure.text }}</span>
       <span class="chrome-failure__actions">
         <button
@@ -1013,8 +1786,70 @@ onBeforeUnmount(() => {
       </span>
     </div>
 
-    <!-- 退出进行中：给用户一个明确的「正在退出」反馈；此期间按钮不可再触发 -->
-    <div v-if="busy" class="close-busy" role="status">
+    <!-- 退出超过约 4s 的明确处理态：仍在收尾 / 无法确认 / 已失败。无「取消继续使用」假路径。 -->
+    <div
+      v-if="quitStage === 'waiting' || quitStage === 'unknown' || quitStage === 'failed'"
+      class="chrome-failure chrome-failure--final"
+      :class="{ 'chrome-failure--waiting': quitStage === 'waiting' }"
+      role="alert"
+      :data-quit-final="quitStage === 'failed' ? '1' : undefined"
+      :data-quit-waiting="quitStage === 'waiting' ? '1' : undefined"
+      :data-quit-unknown="quitStage === 'unknown' ? '1' : undefined"
+      data-quit-interactive
+    >
+      <span class="chrome-failure__text">
+        {{ quitStage === 'waiting' ? quitWaitingText : quitStage === 'unknown' ? quitUnknownText : quitFinalText }}
+      </span>
+      <span class="chrome-failure__actions">
+        <template v-if="forceConfirmOpen">
+          <span class="chrome-failure__risk" data-quit-force-risk>
+            强制退出会立即放弃优雅收尾并结束后端进程树，未保存的改动可能丢失。确认后才会执行。
+          </span>
+          <button
+            class="qio-btn mini quiet"
+            type="button"
+            data-quit-force-cancel
+            :disabled="forcePending"
+            @click="cancelForceQuit"
+          >
+            返回等待
+          </button>
+          <button
+            class="qio-btn mini danger"
+            type="button"
+            data-quit-force-confirm
+            :disabled="forcePending"
+            @click="confirmForceQuit"
+          >
+            确认强制退出
+          </button>
+        </template>
+        <template v-else>
+          <button
+            class="qio-btn mini"
+            type="button"
+            data-quit-continue-wait
+            :disabled="continueWaitPending || forcePending"
+            @click="handleContinueWait"
+          >
+            继续等待
+          </button>
+          <button
+            v-if="quitForceAvailable"
+            class="qio-btn mini danger"
+            type="button"
+            data-quit-force
+            :disabled="forcePending || continueWaitPending"
+            @click="requestForceQuit"
+          >
+            强制退出
+          </button>
+        </template>
+      </span>
+    </div>
+
+    <!-- 退出进行中（稍慢才显示）：给用户一个明确的「正在退出」反馈；此期间按钮不可再触发 -->
+    <div v-if="quitBusyVisible" class="close-busy" role="status">
       <span class="close-busy__dot" aria-hidden="true"></span>
       正在退出 QIO…
     </div>
@@ -1494,6 +2329,15 @@ onBeforeUnmount(() => {
 
 /* ---- R9 §11：关闭确认框与退出反馈 ---- */
 
+/* 退出准备 / 关闭 / 异常处理期间冻结背后的点击与输入（状态面板在更高层且标记 data-quit-interactive）。 */
+.quit-freeze {
+  position: fixed;
+  inset: var(--window-frame-inset);
+  z-index: 3;
+  background: transparent;
+  pointer-events: auto;
+}
+
 /* 关闭确认框：盖住整个窗口（fixed 相对视口），轻遮罩 + 轻模糊；比标题条自身再高一层。 */
 .close-ask-scrim {
   position: fixed;
@@ -1619,7 +2463,7 @@ onBeforeUnmount(() => {
   top: calc(var(--chrome-top) + 10px);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 2;
+  z-index: 4;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1642,6 +2486,24 @@ onBeforeUnmount(() => {
   gap: 6px;
   flex: none;
 }
+/* 慢退出 / 无法确认 / 最终失败：仍用同一条状态条样式，只允许继续等待或二次确认强制退出，不提供取消。 */
+.chrome-failure--final {
+  align-items: flex-start;
+  max-width: min(720px, calc(100vw - 2 * var(--window-frame-inset) - 32px));
+}
+.chrome-failure--final .chrome-failure__actions {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+.chrome-failure--waiting {
+  border-color: var(--border-subtle);
+}
+.chrome-failure__risk {
+  flex: 1 1 100%;
+  color: var(--text-secondary);
+  text-align: left;
+}
 @media (max-width: 520px) {
   .chrome-failure {
     flex-direction: column;
@@ -1652,13 +2514,13 @@ onBeforeUnmount(() => {
   }
 }
 
-/* 退出进行中的轻量反馈：不拦截输入（壳马上就要退出），只说明正在发生什么。 */
+/* 退出进行中的轻量反馈：稍慢才显示；输入由 .quit-freeze 冻结，这里只说明正在发生什么。 */
 .close-busy {
   position: fixed;
   left: 50%;
   bottom: calc(var(--window-frame-inset) + 24px);
   transform: translateX(-50%);
-  z-index: 2;
+  z-index: 4;
   display: inline-flex;
   align-items: center;
   gap: 8px;

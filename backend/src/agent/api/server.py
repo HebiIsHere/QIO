@@ -23,7 +23,7 @@ import contextlib
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import AsyncIterator
+from typing import Any, AsyncIterator
 
 # anyio 是 starlette（fastapi 的依赖）自带的取消原语：收尾等待要屏蔽外层取消时用它，
 # 见 _settle_upload_worker。它必然随 fastapi 一起安装，不是新增依赖。
@@ -103,6 +103,45 @@ DEV_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
 # 实例心跳间隔（契约 C1）：远小于 HEARTBEAT_TTL（90s），
 # 正常运行时始终「心跳新鲜」；崩溃时停止，靠 TTL + pid 兜底判死。
 HEARTBEAT_INTERVAL_SECONDS = 30.0
+
+# 关闭行为跨壳一致性：PUT /api/settings/ui 成功后把规范化值写到数据目录的纯文本
+# 侧信道文件；壳侧（C）同步读取即可即时生效，不依赖 HTTP 往返。值域与 API 校验一致。
+UI_CLOSE_BEHAVIOR_FILE = "ui-close-behavior"
+UI_CLOSE_BEHAVIORS = ("ask", "tray", "quit")
+
+
+def _write_ui_close_behavior(data_dir: Any, behavior: str) -> bool:
+    """原子写入关闭行为侧信道（同目录 tmp + os.replace）；失败只记 warning、不抛。
+
+    只接受规范化值 ask / tray / quit（非法值忽略，不覆盖已有文件）。文件属于运行时
+    数据目录，不涉及 DB / 迁移；重置清目录时自然清掉。
+    """
+    log = logging.getLogger(__name__)
+    value = str(behavior or "").strip()
+    if value not in UI_CLOSE_BEHAVIORS:
+        log.warning("非法的 ui.close_behavior=%r：未写入侧信道文件", behavior)
+        return False
+    target = Path(data_dir) / UI_CLOSE_BEHAVIOR_FILE
+    tmp_path = target.with_name(f"{target.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(tmp_path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(value)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, target)
+        return True
+    except Exception:  # noqa: BLE001 - 侧信道写失败不能让设置保存失败
+        log.warning(
+            "写入 ui-close-behavior 侧信道失败（设置已保存，壳侧会回退读取）：%s",
+            target,
+            exc_info=True,
+        )
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except Exception:  # noqa: BLE001
+            pass
+        return False
 
 
 #: GET /content 只把「确定安全、可内联查看」的类型如实告诉浏览器（并始终带 nosniff）。
@@ -508,6 +547,63 @@ def _submission_basis(ctx) -> dict:
     return submission_basis(ctx)
 
 
+async def _stream_events_until_shutdown(
+    bus: EventBus,
+    shutdown: Any,
+    last_event_id: str | None,
+    assistant_stream: str | None,
+) -> AsyncIterator[str]:
+    """SSE 字节流：关停信号一到就结束，不让 uvicorn 干等长连接超时。
+
+    正常运行时与 `bus.stream()` 行为一致（只是把「读下一个事件」与「关停信号」
+    一起等）；关停开始时：
+
+    * 尚未连接 / 刚连上的订阅立即结束（关停期间不建立新的长连接）；
+    * 已经连着的订阅被唤醒，生成器主动收尾（关闭内层 bus 流、释放订阅者），
+      这样 uvicorn 的 graceful shutdown 不必等 SSE 连接自己断开；
+    * 关停先到时不取消/不影响 bus 的其它订阅者：只结束这一条连接。
+
+    客户端断开时同样走 finally 清理，不泄漏未完成的读任务或等待任务。
+    """
+    if shutdown.is_shutting_down():
+        return
+    inner = bus.stream(last_event_id, assistant_stream=assistant_stream)
+    shutdown_waiter = asyncio.ensure_future(shutdown.wait_for_shutdown())
+    pending_next: asyncio.Task | None = None
+    try:
+        while True:
+            if shutdown.is_shutting_down():
+                break
+            pending_next = asyncio.ensure_future(inner.__anext__())
+            done, _pending = await asyncio.wait(
+                {pending_next, shutdown_waiter},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if pending_next in done:
+                try:
+                    chunk = pending_next.result()
+                except StopAsyncIteration:
+                    pending_next = None
+                    break
+                pending_next = None
+                yield chunk
+                continue
+            # 关停先到：主动结束这条事件流。
+            break
+    finally:
+        if pending_next is not None and not pending_next.done():
+            pending_next.cancel()
+        if pending_next is not None:
+            with contextlib.suppress(BaseException):
+                await pending_next
+        with contextlib.suppress(BaseException):
+            await inner.aclose()
+        if not shutdown_waiter.done():
+            shutdown_waiter.cancel()
+        with contextlib.suppress(BaseException):
+            await shutdown_waiter
+
+
 def create_app(
     settings: Settings,
     conn: sqlite3.Connection,
@@ -644,23 +740,46 @@ def create_app(
         heartbeat_stop = asyncio.Event()
 
         async def _instance_heartbeat() -> None:
-            while not heartbeat_stop.is_set():
-                try:
-                    await asyncio.wait_for(heartbeat_stop.wait(), timeout=HEARTBEAT_INTERVAL_SECONDS)
-                except asyncio.TimeoutError:
-                    pass
-                if heartbeat_stop.is_set():
-                    return
-                try:
-                    ctx.instances.heartbeat()
-                except Exception:  # noqa: BLE001 - 心跳失败不能杀死后台任务
-                    hb_log.warning("instance heartbeat failed", exc_info=True)
+            # 心跳也是周期轮询：关停一开始（退出路由 / lifespan / 进程信号）就停，
+            # 不能等到 30s 的间隔走完，更不能在干净退出标记写入后还去写库。
+            shutdown_wait = asyncio.ensure_future(shutdown.wait_for_shutdown())
+            heartbeat_wait = asyncio.ensure_future(heartbeat_stop.wait())
+            try:
+                while True:
+                    if (
+                        shutdown_wait.done()
+                        or shutdown.is_shutting_down()
+                        or heartbeat_stop.is_set()
+                    ):
+                        return
+                    await asyncio.wait(
+                        {shutdown_wait, heartbeat_wait},
+                        timeout=HEARTBEAT_INTERVAL_SECONDS,
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    if (
+                        shutdown_wait.done()
+                        or shutdown.is_shutting_down()
+                        or heartbeat_stop.is_set()
+                    ):
+                        return
+                    try:
+                        ctx.instances.heartbeat()
+                    except Exception:  # noqa: BLE001 - 心跳失败不能杀死后台任务
+                        hb_log.warning("instance heartbeat failed", exc_info=True)
+            finally:
+                for waiter in (shutdown_wait, heartbeat_wait):
+                    if not waiter.done():
+                        waiter.cancel()
+                await asyncio.gather(shutdown_wait, heartbeat_wait, return_exceptions=True)
 
         heartbeat_task = asyncio.create_task(_instance_heartbeat())
         report = None
         try:
             yield
         finally:
+            # 关停信号先发（幂等）：还在跑的 SSE 长连接据此主动结束，不拖住 uvicorn。
+            shutdown.signal_shutdown()
             heartbeat_stop.set()
             heartbeat_task.cancel()
             try:
@@ -907,7 +1026,7 @@ def create_app(
         raw_stream = request.query_params.get("assistant_stream")
         assistant_stream = raw_stream if raw_stream == "v2" else None
         return StreamingResponse(
-            bus.stream(cursor, assistant_stream=assistant_stream),
+            _stream_events_until_shutdown(bus, shutdown, cursor, assistant_stream),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
@@ -1407,7 +1526,7 @@ def create_app(
     DEFAULT_TYPEWRITER_CPS = 50
     # 关闭行为：ask = 原生/前端确认框；tray = 隐藏窗口继续运行；quit = 真正退出。
     # 默认 ask 是契约规定：第一次遇到关闭按钮的人必须先被问一次，而不是被静默杀掉或藏起来。
-    CLOSE_BEHAVIORS = ("ask", "tray", "quit")
+    CLOSE_BEHAVIORS = UI_CLOSE_BEHAVIORS
     DEFAULT_CLOSE_BEHAVIOR = "ask"
 
     def _close_behavior() -> str:
@@ -1426,7 +1545,7 @@ def create_app(
             parsed = json.loads(raw)
         except (TypeError, ValueError):
             # 损坏的偏好不应该让整页打不开：如实返回 None（使用默认布局）。
-            logger.warning("conversation_layout 无法解析，已忽略并使用默认布局")
+            logging.getLogger(__name__).warning("conversation_layout 无法解析，已忽略并使用默认布局")
             return None
         return parsed if isinstance(parsed, dict) else None
 
@@ -1509,6 +1628,9 @@ def create_app(
                     detail=f"close_behavior must be one of {list(CLOSE_BEHAVIORS)}",
                 )
             ctx.settings_store.set("ui.close_behavior", str(behavior))
+            # 跨壳一致性：DB 成功写入后原子更新数据目录侧信道，供壳同步读取即时生效。
+            # 写失败只记 warning，不让设置保存失败（DB 仍是权威）。
+            _write_ui_close_behavior(ctx.settings.data_dir, str(behavior))
             result["close_behavior"] = behavior
         if len(result) == 1:
             # 不接受「什么都不改」的 PUT：它会让调用方误以为某一项已经被保存。

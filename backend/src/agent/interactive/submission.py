@@ -2774,6 +2774,11 @@ def _schedule_understanding(
                 _run,
                 # 底层执行单元探针：理解记录是否已到终结状态（同步、零参）。
                 unit_finished=lambda: _understanding_is_settled(conn, understanding_id),
+                # shutdown_policy="cancel"：关闭开始即取消模型请求，不等 drain 窗口。
+                # 被取消的这一次由 _run 的 CancelledError 分支落成 failed + 可读中断原因，
+                # 快照保留、attempt 不动，可从原快照重试；旧 attempt 的迟到结果由
+                # baseline/attempt 核对丢弃，不会污染新代次。
+                shutdown_policy="cancel",
             )
         except BackgroundClosed as exc:
             detail = (

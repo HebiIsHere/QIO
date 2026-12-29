@@ -68,8 +68,16 @@ DEFAULT_CANCEL_TIMEOUT = 2.0
 # 必须**有界**：三档加起来就是关闭耗时的硬上限，不会无限等下去。
 DEFAULT_FINAL_TIMEOUT = 2.0
 
-# 句柄已经结束、只剩底层探针未确认时，重新探测的最小间隔（秒）。
-# 探针是同步布尔查询，不该把 CPU 打满，也不该把 grace 窗口睡过去。
+# 关闭策略（最小退出策略标识，默认保守）：
+# * "drain"：先等自然收尾（最多 timeout），再取消（默认，行为保守不变）；
+# * "cancel"：关闭一开始就优先取消（只给「已证明取消后可安全恢复/释放认领」的调用方显式标记）。
+SHUTDOWN_POLICY_DRAIN = "drain"
+SHUTDOWN_POLICY_CANCEL = "cancel"
+SHUTDOWN_POLICIES = frozenset({SHUTDOWN_POLICY_DRAIN, SHUTDOWN_POLICY_CANCEL})
+DEFAULT_SHUTDOWN_POLICY = SHUTDOWN_POLICY_DRAIN
+
+# 句柄已经结束、只剩底层探针未确认时，重新探测的间隔（秒）。
+# 探针是同步布尔查询，不该把 CPU 打满，也不该把确认窗口睡过去。
 _UNIT_PROBE_INTERVAL = 0.005
 
 # 挂在 app 上的属性名（Lead 的 aclose 接线按这个名字取注册表）。
@@ -111,6 +119,17 @@ def _as_unit_probe(source: Any) -> Callable[[], bool] | None:
     raise TypeError("unit_finished 必须是 None、带 is_set() 的对象或零参可调用")
 
 
+def _as_shutdown_policy(value: Any) -> str:
+    """把退出策略归一成最小字符串常量；只接受 drain / cancel（默认保守 drain）。"""
+    if value is None:
+        return DEFAULT_SHUTDOWN_POLICY
+    policy = str(value).strip().lower()
+    if policy not in SHUTDOWN_POLICIES:
+        allowed = " / ".join(sorted(SHUTDOWN_POLICIES))
+        raise ValueError(f"shutdown_policy 只能是 {allowed}，收到 {value!r}")
+    return policy
+
+
 @dataclass(frozen=True)
 class BackgroundHandle:
     """一个已登记的后台任务的句柄。
@@ -123,6 +142,8 @@ class BackgroundHandle:
     name: str
     task: asyncio.Task
     unit_finished: Callable[[], bool] | None = None
+    # 最小退出策略标识（"drain" 默认保守 / "cancel" 关闭开始即取消）。
+    shutdown_policy: str = DEFAULT_SHUTDOWN_POLICY
 
     @property
     def done(self) -> bool:
@@ -285,6 +306,7 @@ class BackgroundTasks:
         *,
         replace: bool = False,
         unit_finished: Callable[[], bool] | Any | None = None,
+        shutdown_policy: str = DEFAULT_SHUTDOWN_POLICY,
     ) -> BackgroundHandle:
         """登记一个后台协程。
 
@@ -295,6 +317,11 @@ class BackgroundTasks:
         子进程、外部副作用这类）：取消协程不会停掉它，所以关闭只在探针确认之后
         才把这一份算作收尾。可以传 `asyncio.Event` 或零参可调用。
 
+        `shutdown_policy` 是最小退出策略标识：默认 `"drain"`（先等后取消，保守）；
+        调用方只有在**已证明取消后可安全恢复**（例如认领过代次校验后放回队列）时
+        才显式传 `"cancel"` —— 关闭一开始就立即取消，不等满 timeout。同名去重沿用
+        已有句柄的策略（不因后来者而改变在跑任务的退出方式）。
+
         关闭之后抛 :class:`BackgroundClosed` —— 这是「先拒绝新建」的落点，
         调用方不得在这里静默改成同步执行：派生工作必须留在持久队列里等恢复。
         """
@@ -303,6 +330,7 @@ class BackgroundTasks:
         if not name:
             raise ValueError("后台任务必须有名字：关闭与去重都按名字判定")
         probe = _as_unit_probe(unit_finished)
+        policy = _as_shutdown_policy(shutdown_policy)
         if not replace:
             existing = self.handle(name)
             if existing is not None:
@@ -317,7 +345,9 @@ class BackgroundTasks:
                 raise RuntimeError("后台任务需要运行中的事件循环") from exc
 
         task = loop.create_task(self._invoke(factory), name=f"{self.name}:{name}")
-        handle = BackgroundHandle(name=name, task=task, unit_finished=probe)
+        handle = BackgroundHandle(
+            name=name, task=task, unit_finished=probe, shutdown_policy=policy
+        )
         self._handles[name] = handle
         task.add_done_callback(lambda finished, key=name, owned=handle: self._retire(key, owned))
         return handle
@@ -359,39 +389,125 @@ class BackgroundTasks:
     ) -> ShutdownReport:
         """拒绝新建 → 有界等待 → 取消 → 取消确认 → final grace → 如实回报。
 
-        三档等待都有硬上限（`timeout` / `cancel_timeout` / `final_timeout`），
-        所以关闭耗时是有界的，**绝不为一个卡住的后台任务无限等待**。
+        退出策略（`BackgroundHandle.shutdown_policy`）：
 
-        幂等：可以重复调用；第二次调用不再等待/取消任何东西（句柄已清空）。
+        * `"drain"`（默认，保守）：先给在跑的协程一个自然收尾窗口（`timeout`），
+          等不到才取消；`"cancel"` 的句柄不消耗 drain 窗口 —— 关闭一开始立即
+          投递取消（调用方已证明取消后可安全恢复/释放认领）。
+        * 「确认」窗口保留：被取消/自然结束的句柄仍要等到 `settled`
+          （`handle.done() and unit_confirmed()`）才算 clean —— 协程取消后线程 /
+          子进程在几十毫秒内确认结束时，会在 cancel / final grace 内等到并算干净。
+        * 已经结束的 asyncio 句柄（含「句柄结束、底层探针未确认」的幽灵）没有可
+          defer 的协程、也投递不了取消：**不空耗 drain 的 10s 等待**，但仍给它
+          cancel + final 的短确认窗口（默认最多 cancel_timeout + final_timeout），
+          探针一直不确认才如实进 `still_running`。
+
+        统一预算：所有阶段共享同一把 `loop.time()` 单调时钟和同一个总 deadline
+        （`timeout + cancel_timeout + final_timeout`）。每个阶段的实际 deadline 取
+        「当前时刻 + 本阶段预算」与总 deadline 的较小值 ⇒ 前一阶段被拖长时后续
+        阶段只会拿到剩余预算，不会每阶段重新计满而串行累加。cancel 策略句柄的
+        确认窗口从「关闭开始即取消」那一刻起算（上限 cancel_timeout +
+        final_timeout）；drain 句柄的确认窗口从它被取消那一刻起算，同样受总
+        deadline 约束。窗口用尽即返回，**绝不为一个卡住的后台任务无限等待**。
+
+        诚实语义不变：句柄被取消了不等于底层执行单元结束；`clean` 只认
+        `settled`（句柄结束 **且** 探针确认），未确认的进 `still_running` /
+        `unfinished` 并留在账上。
+
+        幂等：可以重复调用；第二次调用不会再等待/取消已经收尾的句柄（未确认的
+        幽灵仍会如实报出）。
         """
         self._closed = True
         report = ShutdownReport(phases=[PHASE_REJECT_NEW])
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        wait_budget = max(0.0, float(timeout))
+        cancel_budget = max(0.0, float(cancel_timeout))
+        final_budget = max(0.0, float(final_timeout))
+        overall_deadline = started + wait_budget + cancel_budget + final_budget
 
         # 进入关闭流程这一刻的账目快照（在跑的句柄 + 未确认结束的幽灵）。
-        # 每个阶段都**重新判定 settled**：句柄结束 ≠ 底层执行单元结束，
-        # 底层探针可能在句柄取消之后仍然为 False。
         pending = [handle for handle in self._tracked() if not handle.settled]
+        if not pending:
+            report.phases.append(PHASE_VERIFY)
+            self._prune_ghosts()
+            for name, handle in list(self._handles.items()):
+                if handle.settled:
+                    self._handles.pop(name, None)
+            report.detail = _detail_for(report, name=self.name)
+            return report
 
-        await self._spend(phase=PHASE_WAIT, pending=pending, budget=timeout, report=report)
-        report.waited = sum(1 for handle in pending if handle.settled)
+        cancel_policy = [
+            handle for handle in pending if handle.shutdown_policy == SHUTDOWN_POLICY_CANCEL
+        ]
+        drain_policy = [
+            handle for handle in pending if handle.shutdown_policy != SHUTDOWN_POLICY_CANCEL
+        ]
 
-        remaining = [handle for handle in pending if not handle.settled]
-        if remaining:
+        # 1) cancel 策略：关闭开始立即取消，不等 drain 的 timeout。
+        immediate_cancelled = 0
+        for handle in cancel_policy:
+            if not handle.done and handle.cancel():
+                immediate_cancelled += 1
+        report.cancelled += immediate_cancelled
+        if immediate_cancelled:
             report.phases.append(PHASE_CANCEL)
-            for handle in remaining:
-                # 只对「asyncio 句柄还没结束」的投递取消。句柄已经结束、底层还在跑的，
-                # 取消句柄没有意义（task.cancel() 返回 False），只能等探针确认。
-                if not handle.done and handle.cancel():
-                    report.cancelled += 1
-            await self._spend(
-                phase=PHASE_CANCEL_GRACE, pending=remaining, budget=cancel_timeout, report=report
+
+        # 2) drain 策略：给「协程还在跑」的句柄自然收尾窗口并等 settled（含探针
+        #    确认）；已经 done 的幽灵不耗 drain 的 10s 等待（它没有可 defer 的协程）。
+        draining = [handle for handle in drain_policy if not handle.done]
+        wait_deadline = min(loop.time() + wait_budget, overall_deadline)
+        if draining:
+            await self._wait_for_settled(
+                phase=PHASE_WAIT,
+                targets=[(handle, wait_deadline) for handle in draining],
+                report=report,
             )
-            still = [handle for handle in remaining if not handle.settled]
-            if still:
-                # 最后一档：吞掉取消、延迟退出的协程在这里结束；再不动就如实回报。
-                await self._spend(
-                    phase=PHASE_FINAL_GRACE, pending=still, budget=final_timeout, report=report
-                )
+        report.waited = sum(1 for handle in drain_policy if handle.settled)
+
+        # 3) 剩下的活跃句柄：取消（cancel 策略已投递；drain 策略在这里补投递）。
+        #    「取消」只对 asyncio 句柄还没结束的投递；句柄已结束、探针未确认的幽灵
+        #    取消无从投递，但下面仍进入 cancel / final 的确认窗口等探针。
+        remaining = [handle for handle in pending if not handle.settled]
+        cancel_at = loop.time()
+        alive = [handle for handle in remaining if not handle.done]
+        newly_cancelled = 0
+        for handle in alive:
+            if handle.shutdown_policy == SHUTDOWN_POLICY_DRAIN and handle.cancel():
+                newly_cancelled += 1
+        report.cancelled += newly_cancelled
+        if remaining and PHASE_CANCEL not in report.phases:
+            report.phases.append(PHASE_CANCEL)
+
+        # cancel 策略句柄从关闭开始（取消已投递）起算确认窗口；
+        # drain 句柄从它被取消的时刻起算；开始时就是幽灵（done、探针未确认）的
+        # drain 句柄同样只给从关闭开始起算的短确认窗口。
+        was_running = {id(handle) for handle in draining}
+        cancel_grace_deadlines: list[tuple[BackgroundHandle, float]] = []
+        final_deadlines: dict[int, float] = {}
+        for handle in remaining:
+            if handle.shutdown_policy == SHUTDOWN_POLICY_CANCEL:
+                grace = min(started + cancel_budget, overall_deadline)
+                final = min(started + cancel_budget + final_budget, overall_deadline)
+            elif id(handle) in was_running:
+                grace = min(cancel_at + cancel_budget, overall_deadline)
+                final = min(grace + final_budget, overall_deadline)
+            else:
+                grace = min(started + cancel_budget, overall_deadline)
+                final = min(started + cancel_budget + final_budget, overall_deadline)
+            cancel_grace_deadlines.append((handle, grace))
+            final_deadlines[id(handle)] = final
+
+        await self._wait_for_settled(
+            phase=PHASE_CANCEL_GRACE, targets=cancel_grace_deadlines, report=report
+        )
+        still = [handle for handle in remaining if not handle.settled]
+        if still:
+            await self._wait_for_settled(
+                phase=PHASE_FINAL_GRACE,
+                targets=[(handle, final_deadlines[id(handle)]) for handle in still],
+                report=report,
+            )
 
         report.phases.append(PHASE_VERIFY)
         self._prune_ghosts()
@@ -413,38 +529,53 @@ class BackgroundTasks:
             logger.warning("%s", report.detail)
         return report
 
-    async def _spend(
+    async def _wait_for_settled(
         self,
         *,
         phase: str,
-        pending: list[BackgroundHandle],
-        budget: float,
+        targets: list[tuple[BackgroundHandle, float]],
         report: ShutdownReport,
     ) -> None:
-        """在一个**有界**窗口里等 `pending` 收尾；窗口用尽即返回（不抛、不无限等）。
+        """在**同一把单调时钟的绝对 deadline** 内等这些句柄 `settled`。
 
-        阶段名只在「确实有东西要等」时记进 `phases`，这样 report 能区分
-        「正常结束（没走到取消）」与「取消/延迟取消（走满了后面的档）」。
+        `targets` 是 (句柄, 绝对 deadline)：不同退出策略 / 取消时刻的确认窗口
+        可以不同，但都受同一个总 deadline 约束。句柄结束后仍按
+        `unit_confirmed()` 轮询探针（几十毫秒内确认的线程/子进程会等到），
+        直到该句柄的确认窗口用尽；未确认的留给 verify 如实回报。
+
+        阶段名只在确实还有句柄可等、且窗口未过期时记进 `phases`；窗口用尽即
+        返回，不抛、不无限等。
         """
-        budget = max(0.0, float(budget))
-        waiting = [handle for handle in pending if not handle.settled]
+        loop = asyncio.get_running_loop()
+        waiting = [
+            (handle, deadline)
+            for handle, deadline in targets
+            if not handle.settled and deadline > loop.time()
+        ]
         if not waiting:
             return
         report.phases.append(phase)
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + budget
         while True:
-            if all(handle.settled for handle in waiting):
+            now = loop.time()
+            waiting = [
+                (handle, deadline)
+                for handle, deadline in waiting
+                if not handle.settled and deadline > now
+            ]
+            if not waiting:
                 return
-            left = deadline - loop.time()
+            left = min(deadline for _handle, deadline in waiting) - now
             if left <= 0:
-                return
-            alive = [handle.task for handle in waiting if not handle.done]
+                continue
+            alive = [handle.task for handle, _deadline in waiting if not handle.done]
+            probe_only = any(handle.done for handle, _deadline in waiting)
             if alive:
+                # 有探针尚未确认时缩短等待粒度，别把探针确认睡过去。
+                timeout = min(left, _UNIT_PROBE_INTERVAL) if probe_only else left
                 # asyncio.wait 不新建 Task：句柄里那条协程自己结束才算 done。
-                await asyncio.wait(alive, timeout=left)
+                await asyncio.wait(alive, timeout=timeout)
             else:
-                # 句柄都结束了，只剩底层探针未确认：按间隔重探，别把 grace 睡过去。
+                # 句柄都结束了，只剩底层探针未确认：按间隔重探。
                 await asyncio.sleep(min(_UNIT_PROBE_INTERVAL, left))
 
 

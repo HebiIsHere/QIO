@@ -22,6 +22,9 @@ from agent.selector.tokenize import tokenize
 from agent import prompts
 from agent.services import automation as automation_service
 from agent.services.background import (
+    DEFAULT_CANCEL_TIMEOUT,
+    DEFAULT_FINAL_TIMEOUT,
+    SHUTDOWN_POLICY_CANCEL,
     BackgroundClosed,
     BackgroundHandle,
     BackgroundTasks,
@@ -732,7 +735,19 @@ class MaintenanceScheduler:
         `replace=True`：同类审批等待只有最近一次需要被追踪（关闭时不会被漏掉，
         也不会让注册表随维护轮次无限增长）。
         """
-        return self._approvals.register(f"{kind}", factory, replace=True)
+        # 退出策略 cancel：关闭时等待中的审批等待应立即取消（不空等 drain 10s），
+        # 有效 waiting 审批由退出路由的快照/恢复兜底留给重启（不是用户取消）。
+        return self._approvals.register(
+            f"{kind}", factory, replace=True, shutdown_policy=SHUTDOWN_POLICY_CANCEL
+        )
+
+    def begin_shutdown(self) -> None:
+        """同步置位「关闭中」：立即拒绝新的维护请求（手动 / 周期）。
+
+        `stop()` 的第一件事也是它；`AppContext.aclose()` 在关闭一开始就调用，
+        这样还没等到维护停止的 await，新的维护就已经进不来。
+        """
+        self._closing = True
 
     def start(self) -> None:
         """启动调度器。
@@ -798,7 +813,12 @@ class MaintenanceScheduler:
         """
         if self._closing:
             return None, False
-        handle = self._runs.register(RUN_NAME, factory)
+        # 退出策略 cancel：`run_once` 的取消路径已明确（CancelledError 原样抛出、
+        # 取消不是失败、下次启动可重跑；状态文件位置由各维护模块自行守恒），
+        # 所以关闭时立即取消，不先等满 drain 的 10s。
+        handle = self._runs.register(
+            RUN_NAME, factory, shutdown_policy=SHUTDOWN_POLICY_CANCEL
+        )
         if handle is self._run_handle:
             return handle, False
         self._run_handle = handle
@@ -933,7 +953,9 @@ class MaintenanceScheduler:
         # 与工具清理挂在同一份后台注册表里：关闭时有界等待 / 取消 / 如实回报。
         try:
             handle = self._runs.register(
-                KNOWLEDGE_RUN_NAME, lambda: scheduler.maybe_run(manual=True)
+                KNOWLEDGE_RUN_NAME,
+                lambda: scheduler.maybe_run(manual=True),
+                shutdown_policy=SHUTDOWN_POLICY_CANCEL,
             )
         except BackgroundClosed:
             return {
@@ -1065,7 +1087,7 @@ class MaintenanceScheduler:
             self._running = False
 
     async def stop(self) -> dict:
-        """停止维护并**如实报告**：关闭中 → 停周期循环 → 有界等待/取消 → 确认终止。
+        """停止维护并**如实报告**：关闭中 → 停周期循环 → 并行有界等待/取消 → 确认终止。
 
         返回契约（与 aclose() 冻结）：
 
@@ -1075,44 +1097,94 @@ class MaintenanceScheduler:
         * pending：取消后仍未确认结束的名字；
         * reason：一句话原因（尽到告知义务，不吞问题）。
 
-        等待沿用 services/background.py 的有界预算（默认 10 + 2 + 2 秒），
-        所以关闭耗时始终有上限：不会因为一个卡住的任务无限等待。
+        退出策略与并行：
+
+        * 周期循环、知识维护检查循环、在跑的那一轮、维护发起的审批等待**同时**
+          停止/等待（不再先等 2 个循环、再等 2 份注册表各自 10+2+2 串行累加）；
+        * 维护内部注册表的句柄显式标记为 `cancel` 策略：关闭开始立即取消，
+          取消确认 + final grace 仍有界（默认 2 + 2 秒），且未确认结束照样
+          进 pending ⇒ clean=False（不写干净退出、不释放 DB / adapter）；
+        * 循环任务用同一把 `loop.time()` 预算有界等待；超过窗口仍未结束的循环
+          如实进 pending，绝不假装结束。
         """
-        self._closing = True
-        # 1) 先停周期循环：它可能正好在 await 一轮维护，取消之后不会再发起新的。
+        self.begin_shutdown()
+        loop = asyncio.get_running_loop()
+        # 循环任务的取消确认窗口与 background 的取消 + final 档对齐（有界）。
+        loops_deadline = loop.time() + DEFAULT_CANCEL_TIMEOUT + DEFAULT_FINAL_TIMEOUT
+
+        # 1) 先同步取消两个周期循环：它们可能正好在 await 一轮维护；取消之后
+        #    不会再发起新的（_tick / run_manual / _start_run 都检查 _closing）。
         loop_task, self._task = self._task, None
-        if loop_task is not None and not loop_task.done():
-            loop_task.cancel()
-            try:
-                await loop_task
-            except asyncio.CancelledError:
-                pass
-            except Exception:  # noqa: BLE001 - 关闭阶段不能再抛
-                logger.warning("maintenance loop ended with an error", exc_info=True)
-        # 1b) 知识维护检查循环：同一关闭生命周期，有界等待并如实记录是否确认结束。
-        knowledge_pending: list[str] = []
         knowledge_task, self._knowledge_task = self._knowledge_task, None
-        if knowledge_task is not None and not knowledge_task.done():
-            knowledge_task.cancel()
-            try:
-                await asyncio.wait_for(knowledge_task, timeout=10.0)
-            except asyncio.CancelledError:
-                pass
-            except asyncio.TimeoutError:
-                knowledge_pending.append("knowledge_maintenance")
-                logger.error("知识维护检查循环在关闭等待窗口内未确认结束")
-            except Exception:  # noqa: BLE001 - 关闭阶段不能再抛
-                logger.warning("knowledge maintenance loop ended with an error", exc_info=True)
-        # 2) 在跑的那一轮 + 维护发起的等待：有界等待 → 取消 → 确认结束。
-        run_report = await self._runs.shutdown()
-        approval_report = await self._approvals.shutdown()
-        pending = sorted(
-            set(run_report.unfinished)
-            | set(run_report.still_running)
-            | set(approval_report.unfinished)
-            | set(approval_report.still_running)
-            | set(knowledge_pending)
+        for task in (loop_task, knowledge_task):
+            if task is not None and not task.done():
+                task.cancel()
+
+        async def _collect_loops() -> list[str]:
+            """有界等待两个循环结束；未结束的循环如实回报名字。"""
+            still: list[str] = []
+            waiting: dict[asyncio.Task, str] = {}
+            for task, label in (
+                (loop_task, "maintenance_loop"),
+                (knowledge_task, "knowledge_maintenance"),
+            ):
+                if task is None:
+                    continue
+                if task.done():
+                    try:
+                        await task
+                    except asyncio.CancelledError:
+                        pass
+                    except Exception:  # noqa: BLE001 - 关闭阶段不能再抛
+                        logger.warning("%s ended with an error", label, exc_info=True)
+                else:
+                    waiting[task] = label
+            while waiting:
+                left = loops_deadline - loop.time()
+                done, _pending = await asyncio.wait(set(waiting), timeout=max(0.0, left))
+                for task in list(waiting):
+                    if task not in done:
+                        continue
+                    label = waiting.pop(task)
+                    try:
+                        await task
+                    except asyncio.CancelledError:
+                        pass
+                    except Exception:  # noqa: BLE001 - 关闭阶段不能再抛
+                        logger.warning("%s ended with an error", label, exc_info=True)
+                if not done:
+                    break
+            for label in waiting.values():
+                still.append(label)
+                logger.error("%s 在关闭等待窗口内未确认结束", label)
+            return still
+
+        # 2) 在跑的那一轮 + 维护发起的等待 + 两个循环：**并行**收尾，各自有界。
+        #    注册表在 shutdown() 的第一个同步语句置位 closed，之后不会有新维护进入。
+        loops_result, runs_result, approvals_result = await asyncio.gather(
+            _collect_loops(),
+            self._runs.shutdown(),
+            self._approvals.shutdown(),
+            return_exceptions=True,
         )
+        pending_names: set[str] = set()
+        if isinstance(loops_result, BaseException):
+            logger.warning("maintenance loops stop failed", exc_info=loops_result)
+            pending_names.add("maintenance_loop")
+        else:
+            pending_names.update(str(name) for name in loops_result)
+        for label, result in (
+            ("maintenance:run", runs_result),
+            ("maintenance-approval", approvals_result),
+        ):
+            if isinstance(result, BaseException):
+                # 注册表停止本身失败：不能当成「没有未结束的东西」。
+                logger.warning("%s shutdown failed", label, exc_info=result)
+                pending_names.add(label)
+                continue
+            pending_names.update(str(name) for name in result.unfinished)
+            pending_names.update(str(name) for name in result.still_running)
+        pending = sorted(pending_names)
         clean = not pending
         phases: list[str] = []
         reason: str | None = None
@@ -1182,5 +1254,4 @@ class MaintenanceScheduler:
             raise
         except Exception:  # noqa: BLE001 - 一次失败不能杀死调度器
             logger.warning("maintenance tick failed", exc_info=True)
-
 

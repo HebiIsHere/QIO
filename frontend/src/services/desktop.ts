@@ -22,20 +22,50 @@ export interface CloseOutcome {
   detail: string;
 }
 
+export interface RequestCloseOptions {
+  /** 前端已完成保存准备并进入最终守卫；壳据此跳过 prepare 握手直接关闭。 */
+  prepared?: boolean;
+}
+
+/** 壳退出状态（qio_quit_status / continue_wait / force_quit 返回值，camelCase）。 */
+export interface QuitStatus {
+  state: "idle" | "preparing" | "closing" | "failed" | "verified";
+  backendPid?: number | null;
+  graceful?: boolean;
+  forced?: boolean;
+  verified?: boolean;
+  survivors?: unknown[];
+  detail?: string;
+  canForce?: boolean;
+}
+
+export type ShellEventName =
+  | "qio://close-requested"
+  | "qio://quit-requested"
+  | "qio://quit-prepare"
+  | "qio://quit-aborted"
+  | "qio://quit-failed";
+
 /** 是否在 Tauri 壳里（浏览器预览没有它：窗口按钮/关闭行为都不出现）。 */
 export function inTauriShell(): boolean {
   return Boolean((globalThis as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
 }
 
 /** 调用壳的统一关闭入口（R9 §11：标题条/系统关闭/Alt+F4 都走这里）。 */
-export async function requestClose(action: CloseAction): Promise<CloseOutcome> {
+export async function requestClose(
+  action: CloseAction,
+  options: RequestCloseOptions = {},
+): Promise<CloseOutcome> {
   const { invoke } = await import("@tauri-apps/api/core");
-  return (await invoke("request_close", { action })) as CloseOutcome;
+  // prepared 只在明确为 true 时带上：旧壳没有该参数时按缺省 false 处理。
+  const args: Record<string, unknown> = { action };
+  if (options.prepared === true) args.prepared = true;
+  return (await invoke("request_close", args)) as CloseOutcome;
 }
 
 /** 监听壳发来的事件（关闭问询 / 退出通知）。浏览器预览里返回空取消函数。 */
 export async function listenShellEvent(
-  event: "qio://close-requested" | "qio://quit-requested",
+  event: ShellEventName,
   handler: (payload?: unknown) => void,
 ): Promise<() => void> {
   if (!inTauriShell()) return () => {};
@@ -135,6 +165,89 @@ export async function cancelCloseRequest(requestId?: string | null): Promise<She
 /** 退出通知到达时置前端守卫：不再发起新 turn（退出本身由壳完成）。 */
 export function noteShellQuit(): void {
   beginQuitGuard();
+}
+
+/* ------------------------------------------------------------------------- *
+ * 退出保存准备握手（与 Rust 侧协议一一对应）
+ *
+ * - 壳发起：qio://quit-prepare { request_id } → 立即 qio_quit_prepare_ack(requestId) →
+ *   保存准备 → qio_quit_ready(requestId, ok, detail?)；ok=false 时壳 abort。
+ * - 前端发起：保存准备 → 最终守卫 + 断 SSE → request_close({ action:"quit", prepared:true })。
+ * - 异常处理：qio_quit_status 对账；qio_quit_continue_wait 只等/核验不重发关闭；
+ *   qio_force_quit 仅在壳 state=failed 时生效（用户二次确认后调用）。
+ *
+ * 这些命令失败时返回 null（调用方给出可读状态），不把「壳不可达」伪装成成功或失败结论。
+ * ------------------------------------------------------------------------- */
+
+/** 确认收到壳的退出准备请求；false = 过期/已 abort/已在关闭，前端不应重试。 */
+export async function ackQuitPrepare(requestId: string): Promise<boolean | null> {
+  if (!inTauriShell()) return null;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const result = await invoke("qio_quit_prepare_ack", { requestId });
+    return result === true;
+  } catch (err) {
+    console.warn("[qio] 确认退出准备请求失败", err);
+    return null;
+  }
+}
+
+/** 汇报保存准备结果；true = 当前请求接受（ok=true 立即承诺进入 closing）。 */
+export async function sendQuitReady(
+  requestId: string,
+  ok: boolean,
+  detail?: string,
+): Promise<boolean | null> {
+  if (!inTauriShell()) return null;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const args: Record<string, unknown> = { requestId, ok };
+    if (detail) args.detail = detail;
+    const result = await invoke("qio_quit_ready", args);
+    return result === true;
+  } catch (err) {
+    console.warn("[qio] 汇报退出准备结果失败", err);
+    return null;
+  }
+}
+
+/** 查询壳当前退出状态；IPC 不可用时返回 null。 */
+export async function getQuitStatus(): Promise<QuitStatus | null> {
+  if (!inTauriShell()) return null;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const result = await invoke("qio_quit_status");
+    return result && typeof result === "object" ? (result as QuitStatus) : null;
+  } catch (err) {
+    console.warn("[qio] 查询退出状态失败", err);
+    return null;
+  }
+}
+
+/** 继续等待 / 重新核验当前关闭任务（不重复发起关闭）；返回最新状态或 null。 */
+export async function continueQuitWait(): Promise<QuitStatus | null> {
+  if (!inTauriShell()) return null;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const result = await invoke("qio_quit_continue_wait");
+    return result && typeof result === "object" ? (result as QuitStatus) : null;
+  } catch (err) {
+    console.warn("[qio] 继续等待退出结果失败", err);
+    return null;
+  }
+}
+
+/** 用户确认后的强制退出（仅壳 state=failed 生效）；返回最新状态或 null。 */
+export async function forceQuit(): Promise<QuitStatus | null> {
+  if (!inTauriShell()) return null;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const result = await invoke("qio_force_quit");
+    return result && typeof result === "object" ? (result as QuitStatus) : null;
+  } catch (err) {
+    console.warn("[qio] 强制退出请求失败", err);
+    return null;
+  }
 }
 
 /* ------------------------------------------------------------------------- *

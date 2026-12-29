@@ -2060,6 +2060,15 @@ class AppContext:
         数据库连接的关闭由调用方决定（`create_app(..., close_db_on_shutdown=True)`
         时在 lifespan 的最后一步），保证不会出现「后台任务还在写，DB 已经关了」。
         """
+        # 0) 尽早关闸：维护调度同步进入 closing（新维护立即拒绝）；后台注册表的
+        #    closed 闸门会在 shutdown() 的第一个同步语句置位。两者都在任何等待之前
+        #    完成，因此 aclose() 期间不会再有新的派生 / 维护工作进入。
+        begin_shutdown = getattr(self.maintenance, "begin_shutdown", None)
+        if callable(begin_shutdown):
+            try:
+                begin_shutdown()
+            except Exception:  # noqa: BLE001 - 取消失败不阻止其它收尾
+                logger.warning("maintenance begin_shutdown failed", exc_info=True)
         # FU2-D：先取消待执行的「通知投递延迟重试」句柄（库里的待投递记录保留，
         # 下次启动由 _prime_subtask_notification_delivery 继续投递）。
         try:
@@ -2068,11 +2077,6 @@ class AppContext:
             logging.getLogger(__name__).warning(
                 "cancel notification retry failed", exc_info=True
             )
-        # R9：先停审批后台执行器（取消在途执行任务；waiting 审批不取消，供重启恢复）。
-        try:
-            await self.approvals.aclose()
-        except Exception:  # noqa: BLE001 - 取消失败不能阻止其它收尾
-            logging.getLogger(__name__).warning("approvals aclose failed", exc_info=True)
         # A05：派生工作在 turn 收尾时调度。必须先关它，否则 turns.shutdown() 之后
         # 仍可能有提炼协程在写库。`close_background` 会等/取消并如实回报
         # 「句柄取消了」与「底层执行单元确认结束」的区别。
@@ -2085,7 +2089,43 @@ class AppContext:
             for name in (background_registry.registered() if background_registry is not None else ())
             if str(name).startswith(UNDERSTANDING_TASK_PREFIX)
         )
-        report = await close_background(background_registry)
+        # 1) 三个互相独立的收尾并行进行（各自有界，总耗时取最长而不是串行相加）：
+        #    * 后台派生注册表（先启动并让出一次 ⇒ 保留「后台最先停、闸门先关」的
+        #      可观察顺序，随后才允许其它收尾开始）；
+        #    * 维护（周期 / 知识维护循环 + 在跑的一轮 + 维护发起的审批等待）；
+        #    * 审批后台执行器（取消在途执行任务；waiting 审批不取消，供重启恢复）。
+        #    三者都不依赖 turns.shutdown()，且被 turns/task 的收尾依赖（先停）。
+        background_task = asyncio.ensure_future(close_background(background_registry))
+        await asyncio.sleep(0)
+        maintenance_task = asyncio.ensure_future(self.maintenance.stop())
+        approvals_task = asyncio.ensure_future(self.approvals.aclose())
+        background_result, maintenance_report, approvals_result = await asyncio.gather(
+            background_task,
+            maintenance_task,
+            approvals_task,
+            return_exceptions=True,
+        )
+        if isinstance(background_result, BaseException):
+            # 关闭本身失败：不能当成「后台都结束了」——按不干净报告继续收尾其它部分。
+            logger.warning("background shutdown failed", exc_info=background_result)
+            report = CloseReport(
+                clean=False,
+                unfinished=("background",),
+                detail="后台任务关闭过程失败：无法确认执行单元已结束",
+            )
+        else:
+            report = background_result
+        if isinstance(approvals_result, BaseException):
+            logger.warning("approvals aclose failed", exc_info=approvals_result)
+        if isinstance(maintenance_report, BaseException):
+            logger.warning("maintenance stop failed", exc_info=maintenance_report)
+            maintenance_report = {
+                "clean": False,
+                "unfinished": True,
+                "pending": ["maintenance"],
+                "reason": "维护关闭过程失败：无法确认执行单元已结束",
+                "phases": ("maintenance_unfinished",),
+            }
         # F06：维护有自己的执行单元（周期循环 + 手动触发的那一轮 + 维护发起的审批等待）。
         # stop() 先拒绝新维护，再有界等待/取消并**确认**执行单元终止，返回如实报告；
         # 未确认结束时合并进下面同一份 CloseReport ⇒ clean=False / unfinished 有名字，
@@ -2094,7 +2134,6 @@ class AppContext:
             PHASE_MAINTENANCE_STOPPED,
             PHASE_MAINTENANCE_UNFINISHED,
         )
-        maintenance_report = await self.maintenance.stop()
         if isinstance(maintenance_report, dict):
             reported_phases = tuple(
                 str(phase) for phase in maintenance_report.get("phases") or ()

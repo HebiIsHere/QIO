@@ -497,16 +497,17 @@ CREATE TABLE IF NOT EXISTS approval_history (
   - quit：进入真正退出流程。
 - 托盘（Tauri 2 `TrayIconBuilder`）：图标 + 菜单"显示主窗口 / 退出 QIO"；恢复窗口 = show + unminimize + focus；
   隐藏后必须能恢复，不能出现后端被重新拉起/重复实例。
-- 真正退出流程（直接退出与托盘退出共用）：
-  1. 前端守卫 `quitting=true`，不再发起新 turn；
-  2. 调用后端 `POST /api/lifecycle/shutdown`：后端停止接受新工作（503）、保存状态、有界等待收尾
-     （常量 `SHUTDOWN_GRACE_SECONDS`，初值 8.0，按安装版实测调整并记录）、结束本实例管理的执行/子智能体/子进程、
-     持久化有效待审批（waiting 不取消，供重启恢复）；返回 `{done, report}` 或超时 `{timeout:true}`；
-  3. 壳等待 sidecar 退出（按 pid 的进程树，非进程名），超时用 `taskkill /PID <pid> /T /F` 兜底并核验 pid 已消失；
-  4. 退出应用。整个过程可重复调用不出错（幂等）。
-- 复用现有实例归属、Job Object、按 pid 清理；绝不按进程名批量结束。
-- 区分"停止当前执行"（取消 turn/操作，不退出）与"退出软件"（不永久取消有效待审批）。
-- 后端 lifespan/aclose 必须在退出流程中获得执行机会（壳不能直接杀进程了事）。
+- 真正退出流程（标题条/系统关闭/Alt+F4/托盘退出共用，两阶段）：
+  1. **准备阶段（可撤销）**：前端先停止新用户操作与业务写入（`quitGuard` 的 preparing 阶段仍放行互动板草稿/正文保存与退出接口），完成聊天草稿（本机落盘回读）、互动板草稿（在途保存/删除核对）与互动板正文/结构（复用 saveNow 真实回执、dirty/冲突/影响确认核对）的保存准备。前端自查与壳发起握手均以 4s 为界；失败/超时进入可撤销失败态，允许重试或取消继续使用，不关闭后端。
+  2. 壳发起的退出先 emit `qio://quit-prepare {request_id}`，前端立即 `qio_quit_prepare_ack`，保存完成后再 `qio_quit_ready(ok)`；1.2s 未 ACK 视为前端失联（有界继续），收到 ACK 后 4s 未 ready 或 `ok=false` 则中止并 emit `qio://quit-aborted`，不调用后端 shutdown。前端点退出时完成准备后直接 `request_close(quit, prepared=true)`。
+  3. **最终关闭阶段（不可撤销）**：`begin_quit()` 幂等闸门；emit `qio://quit-requested` 并断开 SSE；调用后端 `POST /api/lifecycle/shutdown`。后端停止接受新工作（503，读与退出接口放行）、主动唤醒/结束 SSE 与长连接、停止新后台/维护调度、有界等待取消可恢复任务并确认底层执行单元、保留有效 waiting 审批；返回 `{done, report}` 或超时 `{timeout:true}`。`SHUTDOWN_GRACE_SECONDS` 仍为 8.0，是路由等待上界而非实际退出耗时。
+  4. 壳以**同一份单调 deadline（15s）**完成 HTTP 收尾、等待本实例后端进程树（root+后代 pid，进程句柄核验）与最终核验，不再把 HTTP 12s / 等待 15s / 强核验 5s 串行叠加。交互式退出预算耗尽**不自动强杀**：进入 `failed`（`qio://quit-failed`），应用保持打开，仅提供真实“继续等待”（重验已记录名单，不重发关闭）与需用户二次确认的“强制退出”（一次 5s 核验）；preparing 阶段拒绝强制，closing 阶段可在用户确认风险后接管。
+  5. 只有 `verified && survivors.is_empty()` 才清理本实例归属记录并以 0 退出；未核验/仍有幸存保持记录、非 0 退出且不虚报干净。`CloseRequested` 一律拦截；`ExitRequested` 仅放行壳自身已授权退出/重启交接；`RunEvent::Exit` 不把未核验当干净。
+  6. 退出流程重复/并发调用幂等，不重复启动关闭任务；重试只发生在可撤销的准备阶段。
+- 关闭行为读取：`QIO_CLOSE_BEHAVIOR` 环境覆盖 > `<data_dir>/ui-close-behavior` sidecar（`PUT /api/settings/ui` 成功后原子写入，外部 API 修改也即时一致）> 前端同步缓存 > 后端 HTTP 兜底（仅前两者缺失/非法时）> ask；正常关闭不等待后端 HTTP。
+- 复用现有实例归属、Job Object、按已核验 pid/句柄清理；绝不按进程名批量结束。用户确认的强制退出仍只按本实例 pid 名单。
+- 区分“停止当前执行”（取消 turn/操作，不退出）与“退出软件”（不永久取消有效待审批）。
+- 后端 lifespan/aclose 必须在退出流程中获得执行机会（壳不能直接杀进程了事）；`POST /api/lifecycle/shutdown` 触发后仍由 lifespan 共享同一 aclose 任务，并按 `close_decision()` 决定是否释放 adapter/关闭数据库。
 
 ---
 

@@ -8,6 +8,7 @@
  * 之后的事件；客户端另有一张有界去重表（防重复消费历史事件）。
  */
 import { authHeaders, resolveBackend } from "./backend";
+import { isQuitFinal } from "./quitGuard";
 
 export interface AgentEvent {
   type: string;
@@ -115,6 +116,11 @@ async function fetchEventsTicket(
 }
 
 export function connectEvents(onEvent: (event: AgentEvent) => void): EventStreamHandle {
+  // 最终退出守卫生效后不再建立任何新的 SSE 连接（退出时由壳/WindowChrome 断流，
+  // 后台恢复流程若再调用 connect 也不允许把长连接重新拉起来）。
+  if (isQuitFinal()) {
+    return { onopen: null, onerror: null, close() {} };
+  }
   const seen = new Set<string>();
   const order: string[] = [];
   let lastEventId: string | null = null;
@@ -150,7 +156,7 @@ export function connectEvents(onEvent: (event: AgentEvent) => void): EventStream
   }
 
   function scheduleReconnect() {
-    if (closed || retryTimer) return;
+    if (closed || retryTimer || isQuitFinal()) return;
     source?.close();
     source = null;
     // ticket 是一次性的 → 必须自己重连（EventSource 自带的自动重连会复用已消费的 URL）
@@ -163,7 +169,7 @@ export function connectEvents(onEvent: (event: AgentEvent) => void): EventStream
   }
 
   async function open(): Promise<void> {
-    if (closed) return;
+    if (closed || isQuitFinal()) return;
     let url: string;
     ticketAbort?.abort();
     ticketAbort = new AbortController();

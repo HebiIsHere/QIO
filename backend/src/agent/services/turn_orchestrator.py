@@ -3494,7 +3494,11 @@ class TurnOrchestrator:
         # 关闭时全部能被等/被取消。
         name = f"derived_work:{fragment_id}" if fragment_id else "derived_work"
         try:
-            registry.register(name, _run)
+            # shutdown_policy="cancel"：关闭开始即取消，不走 drain 等待窗口。
+            # 安全性由 MemoryLifecycle._drain_batch 保证：取消时把当前 + 后续尚未执行
+            # 的已认领任务按「所有权 + 代次」释放回持久队列（已完成的前序任务不回滚、
+            # 不重复；旧代次迟到结果由 hold 丢弃）；下一次启动/认领继续做。
+            registry.register(name, _run, shutdown_policy="cancel")
         except BackgroundClosed:
             # 关闭流程已经开始：不再新建派生工作。这一份工作没有丢 ——
             # 派生任务仍在持久队列里，下一次启动由恢复路径接手。

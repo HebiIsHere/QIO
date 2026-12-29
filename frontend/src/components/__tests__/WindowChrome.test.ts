@@ -53,6 +53,11 @@ const mocks = vi.hoisted(() => {
   const ack = vi.fn(async () => {});
   const syncBehavior = vi.fn(async () => {});
   const noteQuit = vi.fn();
+  const ackQuitPrepare = vi.fn(async () => true);
+  const sendQuitReady = vi.fn(async () => true);
+  const getQuitStatus = vi.fn(async () => null);
+  const continueQuitWait = vi.fn(async () => null);
+  const forceQuit = vi.fn(async () => null);
   const listen = vi.fn(async (event: string, cb: (payload?: unknown) => void) => {
     listeners.set(event, cb);
     return unlisten;
@@ -74,6 +79,11 @@ const mocks = vi.hoisted(() => {
     ack,
     syncBehavior,
     noteQuit,
+    ackQuitPrepare,
+    sendQuitReady,
+    getQuitStatus,
+    continueQuitWait,
+    forceQuit,
     listen,
     getUISettings,
     updateCloseBehavior,
@@ -88,6 +98,11 @@ vi.mock("../../services/desktop", () => ({
   ackCloseRequest: mocks.ack,
   syncCloseBehaviorToShell: mocks.syncBehavior,
   noteShellQuit: mocks.noteQuit,
+  ackQuitPrepare: mocks.ackQuitPrepare,
+  sendQuitReady: mocks.sendQuitReady,
+  getQuitStatus: mocks.getQuitStatus,
+  continueQuitWait: mocks.continueQuitWait,
+  forceQuit: mocks.forceQuit,
   /* 0.3.2 窗口通道：WindowChrome 会上报命中区、监听状态与 caption-hover */
   setHitRegions: vi.fn(async () => true),
   listenWindowState: vi.fn(async () => mocks.unlisten),
@@ -525,12 +540,12 @@ describe("WindowChrome ask 确认框（壳侧判定，前端只做 UI）", () =>
     w.unmount();
   });
 
-  it("选「退出 QIO」：调壳 request_close(quit)，由壳完成后端收尾与进程树核验", async () => {
+  it("选「退出 QIO」：先完成保存准备，再调壳 request_close(quit, { prepared: true })", async () => {
     const w = await mountChrome("ask");
     await emitCloseRequested();
     await w.find('[role="dialog"] button.danger').trigger("click");
     await flushPromises();
-    expect(mocks.requestClose).toHaveBeenCalledWith("quit");
+    expect(mocks.requestClose).toHaveBeenCalledWith("quit", { prepared: true });
     w.unmount();
   });
 
@@ -547,14 +562,19 @@ describe("WindowChrome ask 确认框（壳侧判定，前端只做 UI）", () =>
     w.unmount();
   });
 
-  it("壳侧退出通知（托盘菜单 / quit）：只置守卫并显示退出进度，不再 invoke 业务命令", async () => {
+  it("壳侧退出通知（旧壳 / 托盘 quit）：只置守卫、断 SSE，稍慢显示退出进度，不再 invoke 业务命令", async () => {
     const w = await mountChrome("ask");
     const cb = mocks.listeners.get("qio://quit-requested");
     expect(cb).toBeTypeOf("function");
-    cb?.();
+    cb?.({ request_id: "old-shell-quit" });
     await flushPromises();
-    expect(w.find(".close-busy").exists()).toBe(true);
+    // 快速退出不闪「正在退出」；稍慢（>250ms）才显示现有提示。
+    expect(w.find(".close-busy").exists()).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await nextTick();
+    expect(w.find(".close-busy").text()).toContain("正在退出 QIO…");
     expect(mocks.noteQuit).toHaveBeenCalledTimes(1);
+    expect(mocks.requestClose).not.toHaveBeenCalled();
     w.unmount();
   });
 });

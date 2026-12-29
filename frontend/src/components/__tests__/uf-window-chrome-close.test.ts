@@ -44,12 +44,18 @@ const mocks = vi.hoisted(() => {
   const ack = vi.fn(async () => {});
   const syncBehavior = vi.fn(async () => {});
   const noteQuit = vi.fn();
+  const ackQuitPrepare = vi.fn(async () => true);
+  const sendQuitReady = vi.fn(async () => true);
+  const getQuitStatus = vi.fn(async () => ({ state: "idle", backendPid: null, graceful: false, forced: false, verified: false, survivors: [], detail: "", canForce: false }));
+  const continueQuitWait = vi.fn(async () => null);
+  const forceQuit = vi.fn(async () => null);
   const listen = vi.fn(async (event: string, cb: (payload?: unknown) => void) => {
     listeners.set(event, cb);
     return unlisten;
   });
   return {
-    win, unlisten, resizeUnlisten, listeners, state, push, requestClose, ack, syncBehavior, noteQuit, listen,
+    win, unlisten, resizeUnlisten, listeners, state, push, requestClose, ack, syncBehavior, noteQuit,
+    ackQuitPrepare, sendQuitReady, getQuitStatus, continueQuitWait, forceQuit, listen,
   };
 });
 
@@ -61,6 +67,11 @@ vi.mock("../../services/desktop", () => ({
   ackCloseRequest: mocks.ack,
   syncCloseBehaviorToShell: mocks.syncBehavior,
   noteShellQuit: mocks.noteQuit,
+  ackQuitPrepare: mocks.ackQuitPrepare,
+  sendQuitReady: mocks.sendQuitReady,
+  getQuitStatus: mocks.getQuitStatus,
+  continueQuitWait: mocks.continueQuitWait,
+  forceQuit: mocks.forceQuit,
   /* 0.3.2 窗口通道：WindowChrome 会上报命中区、监听状态与 caption-hover */
   setHitRegions: vi.fn(async () => true),
   listenWindowState: vi.fn(async () => mocks.unlisten),
@@ -192,20 +203,38 @@ describe("关闭失败必须可见、可重试、不锁死 busy", () => {
     w.unmount();
   });
 
-  it("退出请求返回但应用仍在运行：结束「正在退出」等待态并给重试/取消，不永远 busy", async () => {
+  it("退出请求正常返回 quitting=true：视为已受理，不误报失败、不提供假取消", async () => {
     const w = await mountChrome();
     await emitCloseRequested();
     await w.find('[role="dialog"]').findAll("button").find((b) => b.text() === "退出 QIO")!.trigger("click");
     await flushPromises();
-    expect(mocks.requestClose).toHaveBeenCalledWith("quit");
-    // 壳没有退出（测试替身 resolve）：必须结束 busy 并给出可见状态
-    expect(w.find(".close-busy").exists()).toBe(false);
+    expect(mocks.requestClose).toHaveBeenCalledWith("quit", { prepared: true });
+    // 壳已接受退出：没有失败状态条，也没有「取消继续使用」假路径；回执保持最终守卫。
+    expect(w.find(".chrome-failure").exists()).toBe(false);
+    expect(w.find("[data-quit-final]").exists()).toBe(false);
+    expect(w.find("[data-quit-freeze]").exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("退出请求 IPC 失败且壳状态仍为 idle：给出可重试 / 可取消状态，重试会真的再发请求", async () => {
+    mocks.requestClose.mockRejectedValueOnce(new Error("ipc pipe broken"));
+    const w = await mountChrome();
+    await emitCloseRequested();
+    await w.find('[role="dialog"]').findAll("button").find((b) => b.text() === "退出 QIO")!.trigger("click");
+    await flushPromises();
+    await flushPromises();
+    expect(mocks.getQuitStatus).toHaveBeenCalled();
     const failure = w.find(".chrome-failure");
     expect(failure.exists()).toBe(true);
-    expect(failure.text()).toContain("退出还没有完成");
+    expect(failure.text()).toContain("发送退出请求失败");
     expect(failure.find(".chrome-failure__cancel").exists()).toBe(true);
-    await failure.find(".chrome-failure__cancel").trigger("click");
+    // 可安全取消：冻结解除，继续使用。
+    expect(w.find("[data-quit-freeze]").exists()).toBe(false);
+
+    await failure.find(".chrome-failure__retry").trigger("click");
     await flushPromises();
+    expect(mocks.requestClose).toHaveBeenCalledTimes(2);
+    expect(mocks.requestClose).toHaveBeenLastCalledWith("quit", { prepared: true });
     expect(w.find(".chrome-failure").exists()).toBe(false);
     w.unmount();
   });

@@ -65,13 +65,14 @@ mod window_ipc {
 }
 
 use backend_lifecycle::{
-    descendant_pids, process_alive, stop_pids, stop_tree_by_pid, stop_verified_tree, StopFailure,
-    StopReport, STOP_VERIFY_BUDGET,
+    capture_tree_pids, decide_exit, finish_backend_tree, force_stop_tracked, process_alive,
+    stop_pids, stop_tree_by_pid, stop_verified_tree, wait_tracked_exit, Deadline, QuitReport,
+    StopFailure, StopReport, QUIT_TOTAL_BUDGET, STOP_VERIFY_BUDGET,
+};
+use close_request::{
+    ForceStart, PrepareOutcome, QuitCoordinator, QuitState, QuitStatus,
 };
 use qio_core::ownership;
-// 按 pid 结束整棵树只在 Windows 的退出/兜底路径上用（非 Windows 没有 job，也没有 taskkill 语义）。
-#[cfg(windows)]
-use qio_core::ownership::kill_tree_by_pid;
 use serde::Serialize;
 // R9 §11（W5）：托盘图标/菜单 + 把「关闭请求」交给前端处理的事件。
 use tauri::menu::{Menu, MenuItem};
@@ -1093,7 +1094,7 @@ mod backend_job {
             let mut spawner = spawn_spawner(30);
             let pid = spawner.id();
             std::thread::sleep(Duration::from_secs(2));
-            assert!(crate::kill_tree_by_pid(pid), "taskkill /T 应返回成功");
+            assert!(qio_core::ownership::kill_tree_by_pid(pid), "taskkill /T 应返回成功");
             let deadline = Instant::now() + Duration::from_secs(15);
             while process_alive(pid) && Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(200));
@@ -1183,22 +1184,12 @@ struct RestoreResult {
     detail: String,
 }
 
-/// 真正退出时：等 sidecar（后端进程树）自行退出的预算。
-///
-/// 后端退出路由的有界收尾预算是 8 秒（契约 §11），之后 uvicorn 还要走 lifespan
-/// （数据库按 close_decision 关闭）。这里留足余量；仍未退出才用
-/// `taskkill /PID <pid> /T /F` 兜底并核验 pid 消失 —— 绝不按进程名批量结束。
-const QUIT_SIDECAR_WAIT: Duration = Duration::from_secs(15);
-
 /// 「ask」档下通知前端弹确认框后，等前端 ACK 的兜底窗口。
 ///
 /// 真机安装版实测（2026-10-22，install_e2e）：前端在启动握手失败/WebView 异常时
 /// 事件可能送达不了或页面卡死 —— 这时点 X 不能「没有任何反应」。超过这个窗口没有 ACK，
 /// 壳自己按「最小化到托盘」兜底（可逆、不退出），并留下日志。
 const ASK_FALLBACK_WAIT: Duration = Duration::from_millis(1800);
-
-/// 壳侧退出时 POST /api/lifecycle/shutdown 的读超时（后端有界收尾 8s + 余量）。
-const SHUTDOWN_HTTP_TIMEOUT: Duration = Duration::from_secs(12);
 
 /// 启动阶段清理 WebView 时给「刚退出的 WebView2 子进程」留的等待窗口。
 ///
@@ -1216,34 +1207,6 @@ struct ResetStartResult {
     preflight: bool,
     status: reset::ResetStatus,
     detail: String,
-}
-
-/// 真正退出时的进程收尾结果（只报告真实事实）。
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct QuitReport {
-    backend_pid: Option<u32>,
-    /// 后端进程树在预算内自行退出（没有触发强制结束）
-    graceful: bool,
-    /// 是否动用了 taskkill 兜底
-    forced: bool,
-    /// pid 核验结论：树内进程是否全部确认消失（false 时 survivors 非空）
-    verified: bool,
-    survivors: Vec<u32>,
-    detail: String,
-}
-
-impl QuitReport {
-    fn no_backend() -> Self {
-        Self {
-            backend_pid: None,
-            graceful: true,
-            forced: false,
-            verified: true,
-            survivors: Vec::new(),
-            detail: "本实例没有在跑的后端，无需结束".to_string(),
-        }
-    }
 }
 
 /// `request_close` 的返回值：前端据此决定「弹确认框 / 已隐藏 / 已在退出」。
@@ -1306,6 +1269,17 @@ struct ShellRuntime {
     /// ask 档关闭请求的单一状态机（#12）：重复关闭复用同一 request_id，
     /// 回执/取消/超时只认当前 ID，迟到的旧事件不能再影响新请求。
     close_requests: close_request::CloseCoordinator,
+    /// 交互式退出（真正退出）的单一状态机：准备握手（可撤销）/ 最终关闭（不可撤销）/
+    /// 失败待处理；重复 quit 复用同一任务，failed 后只允许继续等待或用户确认强制退出。
+    quits: QuitCoordinator,
+    /// 已授权退出（exit_app 调度后置位）：ExitRequested 只放行这类退出与 Tauri 重启交接，
+    /// 防止默认关窗/外部退出请求绕过准备与收尾。
+    exit_authorized: AtomicBool,
+    /// exit_app 已调度（幂等）：并发路径不重复 app.exit。
+    exit_scheduled: AtomicBool,
+    /// 后端进程树是否**已核验停止**（从未拉起 / 更新准备成功 / 重置已验证 / 退出 verified）。
+    /// RunEvent::Exit 的兜底清理只在这个事实为真时删本实例记录，绝不把未确认当干净。
+    backend_verified_stopped: AtomicBool,
     /// 重置命令的幂等闸门：重复点击只产生一次重置。
     reset_running: AtomicBool,
     /// 启动时解析出的 WebView 持久数据目录（Tauri 按 bundle identifier 解析）。
@@ -1373,20 +1347,22 @@ impl ShellRuntime {
     ///
     /// 只在本机内存里用，绝不打印。环境变量优先是必要的：后端在 QIO_SESSION_TOKEN
     /// 已提供时**不会**再写令牌文件（见 backend/api/auth.py），此时壳仍要能连自己后端。
-    fn backend_token(&self) -> Option<String> {
+    fn backend_token_within(&self, cap: Duration) -> Option<String> {
         if let Ok(token) = std::env::var("QIO_SESSION_TOKEN") {
             let token = token.trim().to_string();
             if !token.is_empty() {
                 return Some(token);
             }
         }
-        read_token_file(&self.token_path, Duration::from_millis(1200))
+        // 退出路径从共享 deadline 的剩余里取；不让令牌等待先吃掉一部分预算。
+        read_token_file(&self.token_path, cap.min(Duration::from_millis(1200)))
     }
 
     /// 极简本机 HTTP 客户端：只服务「壳侧读关闭行为 / 请求后端有界收尾」两条兜底路径。
     ///
     /// 不引入 HTTP 依赖（reqwest 只被 updater 插件间接使用）：请求是固定的短 JSON，
-    /// 连 127.0.0.1 固定端口，读超时有界；失败一律返回 None，由调用方决定降级。
+    /// 连 127.0.0.1 固定端口；连接/写/读超时全部从**同一份** deadline 的剩余里取；
+    /// 失败一律返回 None，由调用方决定降级。
     fn backend_http(
         &self,
         method: &str,
@@ -1394,7 +1370,19 @@ impl ShellRuntime {
         body: Option<&str>,
         timeout: Duration,
     ) -> Option<(u16, String)> {
-        let token = self.backend_token().unwrap_or_default();
+        self.backend_http_until(method, path, body, Deadline::after(timeout))
+    }
+
+    fn backend_http_until(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&str>,
+        deadline: Deadline,
+    ) -> Option<(u16, String)> {
+        let token = self
+            .backend_token_within(deadline.remaining())
+            .unwrap_or_default();
         let payload = body.unwrap_or("");
         let mut request = format!(
             "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\nAccept: application/json\r\n",
@@ -1410,10 +1398,22 @@ impl ShellRuntime {
         request.push_str(payload);
 
         let addr = SocketAddr::from(([127, 0, 0, 1], self.port));
-        let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(900)).ok()?;
-        let _ = stream.set_read_timeout(Some(timeout));
-        let _ = stream.set_write_timeout(Some(Duration::from_millis(900)));
+        let connect_budget = deadline.cap(Duration::from_millis(900));
+        if connect_budget.is_zero() {
+            return None;
+        }
+        let mut stream = TcpStream::connect_timeout(&addr, connect_budget).ok()?;
+        let write_budget = deadline.cap(Duration::from_millis(900));
+        if write_budget.is_zero() {
+            return None;
+        }
+        let _ = stream.set_write_timeout(Some(write_budget));
         stream.write_all(request.as_bytes()).ok()?;
+        let read_budget = deadline.remaining();
+        if read_budget.is_zero() {
+            return None;
+        }
+        let _ = stream.set_read_timeout(Some(read_budget));
         let mut response = String::new();
         // 读失败（对端提前关连接）也可能已经拿到完整响应，按已有字节解析。
         let _ = stream.read_to_string(&mut response);
@@ -1440,42 +1440,37 @@ impl ShellRuntime {
         }
     }
 
-    /// 壳侧解析关闭行为（只在后台线程里调用；HTTP 读有 3s 上界）。
+    /// 壳侧解析关闭行为：**优先用同步事实**（sidecar 文件 / 前端缓存），不每次关闭都等后端 HTTP。
     ///
-    /// 优先级：无人值守环境覆盖（真机脚本） > **后端设置（每次现读）** > 前端同步的缓存 > ask。
-    ///
-    /// 为什么后端设置排在缓存前：设置可能被 API/别的界面改过（真机脚本就是这么做的），
-    /// 用启动时缓存会让「改成 tray 了但这次关闭还弹框」。后端不可达（崩溃/启动中）时
-    /// 才退回前端同步的缓存，再不行按 ask（先问用户，绝不静默退出或藏起来）。
+    /// 优先级：无人值守环境覆盖（真机脚本） > `<data_dir>/ui-close-behavior` sidecar（后端
+    /// 在 PUT /api/settings/ui 后原子写入，外部 API 修改也能即时一致） > 前端
+    /// `qio_set_close_behavior` 同步的缓存 > 缓存与 sidecar 都缺失/非法时读后端设置（3s 上界）
+    /// > ask。
     fn resolve_close_behavior(&self) -> String {
-        if let Some(forced) = close_behavior_override() {
-            return forced;
+        let override_value = close_behavior_override();
+        let sidecar = if override_value.is_none() {
+            read_close_behavior_sidecar()
+        } else {
+            None
+        };
+        let cached = lock(&self.close_behavior).clone();
+        if override_value.is_none() && sidecar.is_none() && cached.is_none() {
+            log::warn!(
+                "[qio] 壳侧没有关闭行为 sidecar/缓存：回退读取后端设置（HTTP 有 3s 上界）"
+            );
         }
-        if let Some(from_backend) = self.fetch_backend_close_behavior() {
-            return from_backend;
-        }
-        if let Some(cached) = lock(&self.close_behavior).clone() {
-            log::warn!("[qio] 读不到后端关闭行为，使用前端同步的缓存：{cached}");
-            return cached;
-        }
-        log::warn!("[qio] 读不到关闭行为（后端不可达且前端未同步）：按 ask 处理");
-        "ask".to_string()
+        resolve_close_behavior_order(override_value, sidecar, cached, || {
+            self.fetch_backend_close_behavior()
+        })
     }
 
-    /// 壳侧真正退出：**不依赖前端**。
-    ///
-    /// 1. POST /api/lifecycle/shutdown（后端有界收尾；aclose 获得执行机会，有效 waiting 审批保留）；
-    /// 2. 按 pid 等本实例后端进程树自行退出（预算见 QUIT_SIDECAR_WAIT）；
-    /// 3. 仍不退出才 taskkill /PID <pid> /T /F，再按事前 pid 名单核验 pid 消失；
-    /// 4. 调用方随后 app.exit(0)，RunEvent::Exit 的 shutdown_runtime 负责删 lease/令牌文件。
-    fn shell_quit(&self) -> QuitReport {
-        log::info!("[qio] 壳侧退出：先请求后端有界收尾（POST /api/lifecycle/shutdown）");
-        match self.backend_http(
-            "POST",
-            "/api/lifecycle/shutdown",
-            Some("{}"),
-            SHUTDOWN_HTTP_TIMEOUT,
-        ) {
+    /// 向后端发有界关闭请求：与等待/核验共享同一 deadline（全部从剩余预算取）。
+    fn request_backend_shutdown(&self, deadline: Deadline) {
+        log::info!(
+            "[qio] 退出：先请求后端有界收尾（POST /api/lifecycle/shutdown，剩余预算 {:?}）",
+            deadline.remaining()
+        );
+        match self.backend_http_until("POST", "/api/lifecycle/shutdown", Some("{}"), deadline) {
             Some((status, response)) => {
                 let body = response.split("\r\n\r\n").nth(1).unwrap_or("");
                 log::info!(
@@ -1484,10 +1479,9 @@ impl ShellRuntime {
                 );
             }
             None => log::warn!(
-                "[qio] 后端退出收尾请求失败（后端可能已经退出/未就绪）；继续按 pid 结束本实例进程树"
+                "[qio] 后端退出收尾请求失败或预算耗尽（后端可能已经退出/未就绪）；继续按 pid 名单核验本实例进程树"
             ),
         }
-        self.quit_backend_and_verify()
     }
 
     /// 删除本实例的归属记录（lease + 旧版镜像）与会话令牌文件。
@@ -1532,98 +1526,30 @@ impl ShellRuntime {
         true
     }
 
-    /// 等本实例后端进程树自然退出；超时**只按 pid** 结束整棵树并核验 pid 消失。
+    /// 后端收尾 + 进程树核验（交互退出与重置重启共用；HTTP/等待/核验共享同一 deadline）。
     ///
-    /// 为什么先记名单：root 先退出时，onefile 的 child 会被 reparent（父 pid 变化），
-    /// 之后再也无法从 root 反查它。名单是「整棵树都走了」的唯一依据。
-    fn quit_backend_and_verify(&self) -> QuitReport {
+    /// * `allow_force=false`（交互退出）：预算耗尽进入 failed，**不自动强杀**；
+    /// * `allow_force=true`（重置重启专用路径，保留既有自动 force 语义）：预算耗尽才强制结束。
+    ///
+    /// 只有核验通过（verified 且无幸存）才记下「后端已核验停止」，退出时据此决定是否清理记录。
+    fn finish_backend_after_shutdown(
+        &self,
+        allow_force: bool,
+        on_tracked: impl FnOnce(&[u32]),
+    ) -> (QuitReport, Vec<u32>) {
         let Some(pid) = self.backend_pid() else {
             log::info!("[qio] 真正退出：本实例没有在跑的后端");
-            return QuitReport::no_backend();
+            self.backend_verified_stopped.store(true, Ordering::SeqCst);
+            return (QuitReport::no_backend(), Vec::new());
         };
-        let mut tracked = vec![pid];
-        tracked.extend(descendant_pids(pid));
-        tracked.sort_unstable();
-        tracked.dedup();
-        log::info!(
-            "[qio] 真正退出：等待后端 pid {pid} 的进程树自行退出（树内 {tracked:?}，预算 {QUIT_SIDECAR_WAIT:?}）"
-        );
-        let deadline = Instant::now() + QUIT_SIDECAR_WAIT;
-        while Instant::now() < deadline {
-            if tracked.iter().all(|pid| !process_alive(*pid)) {
-                let detail = format!(
-                    "后端进程树已在预算内自行退出（pid {pid}，树内 {} 个进程）",
-                    tracked.len()
-                );
-                log::info!("[qio] {detail}");
-                return QuitReport {
-                    backend_pid: Some(pid),
-                    graceful: true,
-                    forced: false,
-                    verified: true,
-                    survivors: Vec::new(),
-                    detail,
-                };
-            }
-            std::thread::sleep(Duration::from_millis(50));
+        let (report, tracked) =
+            finish_backend_tree(pid, QUIT_TOTAL_BUDGET, allow_force, on_tracked, |deadline| {
+                self.request_backend_shutdown(deadline);
+            });
+        if report.verified && report.survivors.is_empty() {
+            self.backend_verified_stopped.store(true, Ordering::SeqCst);
         }
-
-        log::warn!(
-            "[qio] 后端在 {QUIT_SIDECAR_WAIT:?} 内没有自行退出：按 pid 结束整棵树（taskkill /PID {pid} /T /F，绝不按进程名）"
-        );
-        let mut forced = false;
-        if process_alive(pid) {
-            forced = true;
-            match stop_tree_by_pid(pid, STOP_VERIFY_BUDGET) {
-                Ok(report) => {
-                    log::info!("[qio] 强制结束本实例后端进程树：{}", report.detail);
-                }
-                Err(StopFailure { detail, survivors }) => {
-                    log::error!("[qio] 强制结束后端进程树失败：{detail}（幸存 {survivors:?}）");
-                }
-            }
-        }
-        // root 可能刚刚退出、名单里的孤儿后代还在：按同一份 pid 名单再清一次。
-        let leftover: Vec<u32> = tracked
-            .iter()
-            .copied()
-            .filter(|pid| process_alive(*pid))
-            .collect();
-        if !leftover.is_empty() {
-            forced = true;
-            let _ = stop_pids(&leftover, STOP_VERIFY_BUDGET);
-        }
-        // 核验：名单里必须一个都不剩。还有活着的就如实报告（壳退出时 Job Object 句柄
-        // 关闭由系统兜底，但那不是「已经确认结束」）。
-        let survivors: Vec<u32> = tracked
-            .iter()
-            .copied()
-            .filter(|pid| process_alive(*pid))
-            .collect();
-        let verified = survivors.is_empty();
-        let detail = if verified {
-            format!(
-                "后端进程树已结束并核验 pid 消失（pid {pid}，树内 {} 个进程，强制={forced}）",
-                tracked.len()
-            )
-        } else {
-            format!(
-                "后端进程树仍有进程存活 {survivors:?}（pid {pid}）；无法确认已结束，壳退出时由 Job Object 兜底"
-            )
-        };
-        if verified {
-            log::info!("[qio] {detail}");
-        } else {
-            log::error!("[qio] {detail}");
-        }
-        QuitReport {
-            backend_pid: Some(pid),
-            graceful: false,
-            forced,
-            verified,
-            survivors,
-            detail,
-        }
+        (report, tracked)
     }
 
     /// 拉起后端 + Job Object 指派 + 归属记录。
@@ -1652,6 +1578,8 @@ impl ShellRuntime {
         }
         let pid = child.pid();
         *lock(&self.child) = Some(child);
+        // 新后端已拉起：在它被核验停止之前，任何退出都不能清理本实例记录。
+        self.backend_verified_stopped.store(false, Ordering::SeqCst);
         // 同一安装目录重复启动：先认一认已有实例（只记日志，不阻断合法实例），
         // 顺手清掉已退出实例留下的记录 —— 绝不覆盖别人的记录。
         if let Some(install_dir) = ownership::shell_install_dir() {
@@ -1713,6 +1641,7 @@ impl ShellRuntime {
             let mut phase = lock(&self.phase);
             match *phase {
                 BackendPhase::Stopped => {
+                    self.backend_verified_stopped.store(true, Ordering::SeqCst);
                     return Ok(StopReport::already_stopped(
                         "本实例后端已经结束过，无需重复结束",
                     ))
@@ -1736,6 +1665,7 @@ impl ShellRuntime {
             }
             let Some(pid) = self.backend_pid() else {
                 *phase = BackendPhase::Stopped;
+                self.backend_verified_stopped.store(true, Ordering::SeqCst);
                 return Ok(StopReport::already_stopped("本实例没有在跑的后端"));
             };
             *phase = BackendPhase::Stopping;
@@ -1749,7 +1679,10 @@ impl ShellRuntime {
             // 外壳在结束后端的过程中退出了：退出阶段优先，不要把它改回去（更不要报"已结束"）
             log::info!("[qio] 结束后端期间外壳正在退出：保持退出阶段");
             return match outcome {
-                Ok(report) => Ok(report),
+                Ok(report) => {
+                    self.backend_verified_stopped.store(true, Ordering::SeqCst);
+                    Ok(report)
+                }
                 Err(StopFailure { detail, .. }) => Err(detail),
             };
         }
@@ -1759,6 +1692,7 @@ impl ShellRuntime {
                 let _ = lock(&self.child).take();
                 *lock(&self.residual_pids) = Vec::new();
                 *phase = BackendPhase::Stopped;
+                self.backend_verified_stopped.store(true, Ordering::SeqCst);
                 Ok(report)
             }
             Err(StopFailure { detail, survivors }) => {
@@ -1884,7 +1818,9 @@ impl ShellRuntime {
     ///
     /// 重复调用是幂等的（已经处于重置阶段直接成功）；退出/恢复等冲突阶段拒绝。
     fn begin_reset_gate(&self) -> Result<(), String> {
-        if self.is_quitting() {
+        // 退出准备阶段也可撤销但不可与重置并行：两者都会改变后端生命周期，
+        // 必须互斥（否则 reset 可能在退出准备途中被 begin_quit 抢占阶段）。
+        if self.is_quitting() || self.quits.is_active() {
             return Err("应用正在退出，不能再开始重置".to_string());
         }
         let mut phase = lock(&self.phase);
@@ -2047,7 +1983,9 @@ impl ShellRuntime {
     /// * 结束只走已核验的进程句柄（见 [`backend_lifecycle::stop_verified_tree`]），
     ///   核验之后不再按 pid 重新定位。
     fn stop_backend_for_reset(&self, journal: &reset::ResetJournal) -> Result<(), String> {
-        let report = self.shell_quit();
+        // 重置是专用路径：保留既有「预算耗尽后自动 force」语义（allow_force=true），
+        // 交互式退出不走这里（allow_force=false，失败进入 failed、不自动强杀）。
+        let (report, _tracked) = self.finish_backend_after_shutdown(true, |_| {});
         if !report.verified {
             return Err(format!("后台进程没有全部退出：{}", report.detail));
         }
@@ -2200,7 +2138,7 @@ impl ShellRuntime {
         let pid = reset::spawn_relaunch()?;
         log::info!("[qio] 已拉起重置后的新进程 pid {pid}；本进程退出以释放 WebView/数据库句柄");
         self.cleanup_instance_records();
-        exit_app(app, 0);
+        exit_app(self, app, 0);
         Ok(())
     }
 
@@ -2870,31 +2808,96 @@ fn start_backend_in_background(app: tauri::AppHandle, runtime: Arc<ShellRuntime>
     });
 }
 
-/// 退出：先关生命周期闸门（后台准备/恢复不许再拉起后端），再收进程与记录。
+/// 进程真正退出时的兜底收尾（RunEvent::Exit）。
+///
+/// **只在后端已被核验停止时**才清理本实例记录（交互退出 verified、重置/更新准备已验证、
+/// 或从未拉起后端）。准备中/关闭中/失败/强制后仍有幸存时，记录是「本实例可能还有后台进程」
+/// 的唯一事实源，必须保留 —— 绝不把未确认当干净退出；也不在这里抢杀/中断后端（退出任务
+/// 自己按预算收尾，Job Object 句柄随进程消失兜底）。
 fn shutdown_runtime(runtime: &ShellRuntime) {
-    let mut phase = lock(&runtime.phase);
-    *phase = BackendPhase::Exiting;
-    if let Some(child) = lock(&runtime.child).take() {
-        if runtime.job_active.load(Ordering::SeqCst) {
-            // job 生效：杀掉 launcher 就够，系统会带走 job 里整棵树
-            let _ = child.kill();
-        } else {
-            // job 没生效：必须按 pid 结束整棵树，否则 onefile 的 child 会留下
-            // 锁住 qio-backend.exe（安装器报 Can't write 的根因）
-            #[cfg(windows)]
-            {
-                let _ = kill_tree_by_pid(child.pid());
+    runtime.quitting.store(true, Ordering::SeqCst);
+    let verified = runtime.backend_verified_stopped.load(Ordering::SeqCst);
+    if !verified {
+        log::warn!(
+            "[qio] 进程退出时后端未经核验停止（quit state={}）：保留本实例记录不清理，不当作干净退出",
+            runtime.quits.state().label()
+        );
+        return;
+    }
+    // 已核验：收掉旧 child 句柄（进程应已退出；不再 taskkill，避免对已退出的 pid 做无效动作）。
+    let _ = lock(&runtime.child).take();
+    // 记录是「本安装实例还活着」的事实源：只删**自己那一份**（+ 旧版镜像里记的正是自己时
+    // 才删镜像）。别人的记录一律不动（2026-10-05 §7 缺陷）。重复清理幂等。
+    runtime.cleanup_instance_records();
+}
+
+/// 关闭行为 sidecar 文件名（后端在 PUT /api/settings/ui 成功后原子写入 data_dir 下）。
+const CLOSE_BEHAVIOR_SIDECAR_FILE: &str = "ui-close-behavior";
+
+/// 归一化并校验关闭行为取值（ask / tray / quit）；非法值返回 None。
+fn parse_close_behavior(raw: &str) -> Option<String> {
+    let value = raw.trim().to_ascii_lowercase();
+    if value == "ask" || value == "tray" || value == "quit" {
+        Some(value)
+    } else {
+        None
+    }
+}
+
+/// 读取 `<data_dir>/ui-close-behavior` sidecar（后端设置变更的即时同步通道）。
+///
+/// 只做一次小文件读取、不发 HTTP；文件缺失/不可读/取值非法一律返回 None 回退到缓存/后端。
+fn read_close_behavior_sidecar_at(path: &Path) -> Option<String> {
+    let raw = match std::fs::read_to_string(path) {
+        Ok(raw) => raw,
+        Err(err) => {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                log::warn!(
+                    "[qio] 读取关闭行为 sidecar 失败（{}）：{err}；回退到缓存/后端",
+                    path.display()
+                );
             }
-            #[cfg(not(windows))]
-            {
-                let _ = child.kill();
-            }
+            return None;
+        }
+    };
+    match parse_close_behavior(&raw) {
+        Some(value) => Some(value),
+        None => {
+            log::warn!(
+                "[qio] 关闭行为 sidecar 取值非法（{raw:?}）：忽略并回退到缓存/后端"
+            );
+            None
         }
     }
-    // 记录是「本安装实例还活着」的事实源：退出（任何路径）只删**自己那一份**
-    // （+ 旧版镜像里记的正是自己时才删镜像）。别人的记录一律不动 ——
-    // 旧实现删的是固定文件名，先退出的实例会把后启动实例的记录删掉（2026-10-05 §7 缺陷）。
-    runtime.cleanup_instance_records();
+}
+
+fn read_close_behavior_sidecar() -> Option<String> {
+    read_close_behavior_sidecar_at(&data_dir().join(CLOSE_BEHAVIOR_SIDECAR_FILE))
+}
+
+/// 关闭行为解析的纯逻辑：优先级 = 环境覆盖 > sidecar（后端 API 同步） > 前端同步缓存 >
+/// 后端设置兜底 > ask。
+///
+/// 有 sidecar 或缓存时**不调用** `read_backend`：壳不再为每次关闭等一次后端 HTTP。
+fn resolve_close_behavior_order(
+    override_value: Option<String>,
+    sidecar: Option<String>,
+    cached: Option<String>,
+    read_backend: impl FnOnce() -> Option<String>,
+) -> String {
+    if let Some(value) = override_value {
+        return value;
+    }
+    if let Some(value) = sidecar {
+        return value;
+    }
+    if let Some(value) = cached {
+        return value;
+    }
+    if let Some(value) = read_backend() {
+        return value;
+    }
+    "ask".to_string()
 }
 
 /// 无人值守关闭覆盖：`QIO_CLOSE_BEHAVIOR` 环境变量（ask / tray / quit）。
@@ -2969,18 +2972,410 @@ fn hide_main_window(app: &tauri::AppHandle, reason: &str) {
     }
 }
 
-/// 退出应用（已在本实例进程树/记录收尾之后调用）。
+/// 退出应用（调用方已按核验结论决定是否清理实例记录）。
 ///
 /// 优先把 app.exit 调度到主线程：Tauri 的 request_exit 在非主线程偶尔会
 /// "failed to send message to the webview" → 直接 std::process::exit，RunEvent::Exit
-/// 不执行（安装版实测导致 lease 残留，install_e2e A-119）。调度失败才退回直接 exit；
-/// 无论如何，调用方已显式 cleanup_instance_records()，记录不会残留。
-fn exit_app(app: &tauri::AppHandle, code: i32) {
+/// 不执行。调度失败才退回直接 exit。
+///
+/// `exit_authorized` 必须先置位：`RunEvent::ExitRequested` 只放行我们自己的退出与 Tauri
+/// 重启交接，默认关窗/外部退出请求在此之前一律 `prevent_exit`。
+/// `exit_scheduled` 保证并发路径（正常退出任务 / continue_wait / force）只调度一次。
+fn exit_app(runtime: &ShellRuntime, app: &tauri::AppHandle, code: i32) {
+    runtime.exit_authorized.store(true, Ordering::SeqCst);
+    if runtime.exit_scheduled.swap(true, Ordering::SeqCst) {
+        log::info!("[qio] 退出已调度（exit {code}），忽略重复的 exit_app");
+        return;
+    }
     let handle = app.clone();
     if let Err(err) = app.run_on_main_thread(move || handle.exit(code)) {
-        log::warn!("[qio] 主线程退出调度失败（直接退出）：{err}");
+        log::warn!("[qio] 主线程退出调度失败（直接退出 exit {code}）：{err}");
         app.exit(code);
     }
+}
+
+/// 给前端发退出相关事件（best effort；前端失联不阻塞壳侧退出）。
+fn emit_quit_event<T: Serialize + Clone>(app: &tauri::AppHandle, event: &str, payload: T) {
+    if let Err(err) = app.emit(event, payload) {
+        log::warn!("[qio] 发送退出事件 {event} 失败：{err}");
+    }
+}
+
+/// reset 与交互退出的互斥判定（调用方必须持有 phase 锁）：
+/// * 重置正在执行时禁止开始退出（避免 reset 与 prepare/begin_quit 抢阶段）；
+/// * 重置已失败但未重启（reset_running=false）时允许退出，避免重置失败后无法关闭应用；
+/// * 已进入最终退出（Exiting）时不再开始新的退出流程。
+fn quit_start_block_reason(phase: BackendPhase, reset_running: bool) -> Option<&'static str> {
+    match phase {
+        BackendPhase::Resetting if reset_running => Some("正在重置 QIO，暂不能退出"),
+        BackendPhase::Exiting => Some("应用已经在退出中，忽略重复的退出请求"),
+        _ => None,
+    }
+}
+
+/// 发起/复用唯一一次交互式退出（统一 ask 选退出 / 托盘退出 / 标题条 request_close 的真实退出）。
+///
+/// * 准备阶段（可撤销）：不改 quitting/phase，只发 `qio://quit-prepare` 并等前端有界准备；
+///   前端保存失败/超时 → 回 idle、发 `qio://quit-aborted`，应用可继续使用，**绝不关后端**；
+/// * 最终关闭阶段（不可撤销）：进入 closing 后才 `begin_quit()`、发 `qio://quit-requested`，
+///   由唯一的后台任务做后端收尾与核验；
+/// * 失败待处理阶段：核验未通过/预算耗尽 → failed（不自动强杀），发 `qio://quit-failed`。
+///
+/// 重复调用（任意阶段）只返回当前状态：不启动第二个关闭任务、不绕过准备或收尾。
+/// `prepared=true` 表示前端已停止新操作、保存完成并启动最终守卫：跳过 prepare 等待。
+fn start_quit_flow(
+    app: &tauri::AppHandle,
+    runtime: &Arc<ShellRuntime>,
+    prepared: bool,
+) -> Result<CloseOutcome, String> {
+    // 与 begin_reset_gate 用同一把 phase 锁串行化：reset 与 quit 只能有一个先建立状态，
+    // 避免「quit 通过 resetting 检查后 reset 又把阶段改成 Resetting」的竞态。
+    let begin = {
+        let phase = lock(&runtime.phase);
+        if let Some(reason) =
+            quit_start_block_reason(*phase, runtime.reset_running.load(Ordering::SeqCst))
+        {
+            return Err(reason.to_string());
+        }
+        runtime.quits.begin(prepared, Instant::now())
+    };
+    if begin.owner {
+        // 用户已经选了退出：结束等待中的关闭询问（若还在等）。
+        runtime.close_requests.complete(close_request::Phase::Completed);
+        if begin.emits_prepare() {
+            // 先发准备事件、再启动唯一的退出任务：前端据此在 QUIT_PREPARE_ACK_WAIT 内 ack
+            // 并保存，再 qio_quit_ready；prepared=true 的路径不发（前端已准备好）。
+            emit_quit_event(
+                app,
+                "qio://quit-prepare",
+                serde_json::json!({ "request_id": begin.request_id }),
+            );
+        }
+        let handle = app.clone();
+        let worker = Arc::clone(runtime);
+        let request_id = begin.request_id.clone();
+        std::thread::spawn(move || run_quit_task(handle, worker, request_id));
+        log::info!(
+            "[qio] 发起退出：request_id {}（prepared={}，{}）",
+            begin.request_id,
+            prepared,
+            if prepared {
+                "跳过准备等待"
+            } else {
+                "等待前端有界保存准备"
+            }
+        );
+    } else {
+        log::info!(
+            "[qio] 忽略重复的退出请求：复用 request_id {}（当前状态 {}）",
+            begin.request_id,
+            begin.state
+        );
+    }
+    let status = runtime.quits.status();
+    Ok(CloseOutcome {
+        action: "quitting".to_string(),
+        hidden: false,
+        quitting: true,
+        detail: if begin.owner && !prepared {
+            "正在等待前端完成保存准备".to_string()
+        } else if status.detail.is_empty() {
+            "正在退出".to_string()
+        } else {
+            status.detail
+        },
+    })
+}
+
+/// 唯一的退出后台任务：准备等待 → 最终关闭 → 后端收尾/核验 → 退出或 failed。
+fn run_quit_task(app: tauri::AppHandle, runtime: Arc<ShellRuntime>, request_id: String) {
+    // 1) 准备阶段（prepared=true 已直接进入 closing，这里立即 Proceed）。
+    let frontend_offline = match runtime.quits.wait_prepare(&request_id) {
+        PrepareOutcome::Proceed { frontend_offline } => frontend_offline,
+        PrepareOutcome::Aborted { detail } => {
+            // 后端一个字节都没动：退出中止，应用回到可继续使用状态。
+            log::warn!("[qio] 退出已中止（后端尚未关闭，应用可继续使用）：{detail}");
+            // 只有当前确实回到 idle（没有新退出请求接管）才发中止事件；
+            // 若前端已重试、新请求正在准备/关闭，旧任务的迟到通知不得干扰新请求。
+            if runtime.quits.state() == QuitState::Idle {
+                emit_quit_event(
+                    &app,
+                    "qio://quit-aborted",
+                    serde_json::json!({ "request_id": request_id, "detail": detail }),
+                );
+            } else {
+                log::info!(
+                    "[qio] 跳过旧退出任务的中止通知：当前已有新退出（{}）",
+                    runtime.quits.state().label()
+                );
+            }
+            return;
+        }
+    };
+    if frontend_offline {
+        log::warn!(
+            "[qio] 前端未在 {}ms 内应答退出准备：按失联继续退出（request_id {request_id}）",
+            close_request::QUIT_PREPARE_ACK_WAIT.as_millis()
+        );
+    }
+
+    // 等待期间状态可能已变：准备被中止，或用户在 closing 阶段已确认强制接管（failed/forcing）。
+    // 只有仍处于 closing 时本任务才继续做最终关闭；绝不与强制退出并发启动另一套收尾。
+    if runtime.quits.state() != QuitState::Closing {
+        log::warn!(
+            "[qio] 退出状态已变为 {}（已中止或已被用户强制接管）：本退出任务停止",
+            runtime.quits.state().label()
+        );
+        return;
+    }
+
+    // 2) 最终关闭阶段：不可撤销。begin_quit 是幂等闸门；owner 唯一，所以这里只会成功一次。
+    if !runtime.begin_quit() {
+        // 防御：退出闸门已被其它路径占用。绝不启动第二个关闭任务，也不谎报干净。
+        log::error!("[qio] 退出闸门已被占用：不启动第二个关闭任务（request_id {request_id}）");
+        let tracked = runtime
+            .backend_pid()
+            .map(capture_tree_pids)
+            .unwrap_or_default();
+        let status = runtime
+            .quits
+            .mark_failed(
+                &request_id,
+                "退出流程冲突：未重复启动关闭任务，应用保持打开",
+                tracked,
+            );
+        emit_quit_event(&app, "qio://quit-failed", status);
+        return;
+    }
+    // 拿到闸门后、发最终守卫前再次确认没有被用户确认的强制退出接管（极小窗口）。
+    if runtime.quits.state() != QuitState::Closing {
+        log::warn!(
+            "[qio] 退出状态已变为 {}：放弃发最终守卫/启动优雅收尾（由接管方负责）",
+            runtime.quits.state().label()
+        );
+        return;
+    }
+    log::info!(
+        "[qio] 进入最终关闭阶段：request_id {request_id}，通知前端最终退出守卫并开始后端收尾"
+    );
+    emit_quit_event(
+        &app,
+        "qio://quit-requested",
+        serde_json::json!({ "request_id": request_id }),
+    );
+
+    // 3) 后端收尾 + 进程树核验：共享 15s deadline、预算耗尽不自动强杀（交互退出）。
+    //    若用户在此时确认强制退出（closing→failed/forcing），立即停止优雅收尾，由强制任务接管。
+    if runtime.quits.state() != QuitState::Closing {
+        log::warn!(
+            "[qio] 用户确认的强制退出已接管（{}）：不启动优雅后端收尾",
+            runtime.quits.state().label()
+        );
+        return;
+    }
+    // 等待前把 root+后代名单发布给状态机：用户在 closing 阶段确认强制退出时，
+    // 即使 root 先退出、child 仍活着，也按这份名单真实核验（不漏杀、不虚报）。
+    let tracked_publisher = Arc::clone(&runtime);
+    let tracked_request = request_id.clone();
+    let (report, tracked) = runtime.finish_backend_after_shutdown(false, |tracked| {
+        tracked_publisher
+            .quits
+            .publish_tracked(&tracked_request, tracked);
+    });
+    let Some(status) = runtime.quits.finish_if_closing(&request_id, report, tracked) else {
+        // 已被中止/强制退出接管/请求过期：不覆盖结论、不发失败通知、不自行退出（接管方负责）。
+        log::warn!(
+            "[qio] 退出结论未应用：状态已被接管（当前 {}），由接管方决定最终退出",
+            runtime.quits.state().label()
+        );
+        return;
+    };
+    let decision = decide_exit(status.verified, &status.survivors);
+    log::info!(
+        "[qio] 退出核验：state={} backend_pid={:?} graceful={} forced={} verified={} survivors={:?} exit_code={} cleanup={}",
+        status.state,
+        status.backend_pid,
+        status.graceful,
+        status.forced,
+        status.verified,
+        status.survivors,
+        decision.exit_code,
+        decision.cleanup_records
+    );
+    if decision.verified {
+        // 只有核验通过才清理本实例记录并退出（exit 0）。
+        if decision.cleanup_records {
+            runtime.cleanup_instance_records();
+        }
+        exit_app(&runtime, &app, decision.exit_code);
+    } else {
+        // 失败待处理：应用保持打开；退出已不可撤销，只提供继续等待 / 用户确认后的强制退出。
+        // **不清理实例记录**（记录是未确认后台进程的唯一事实源）。
+        log::error!(
+            "[qio] 退出未完成（{}）：幸存 {:?}；保持打开，等待继续等待或用户确认强制退出",
+            status.detail,
+            status.survivors
+        );
+        emit_quit_event(&app, "qio://quit-failed", status);
+    }
+}
+
+/// `qio_quit_continue_wait` 的实现：对当前退出做真正的等待/重新核验，绝不启动第二个关闭任务。
+fn continue_wait_quit(app: &tauri::AppHandle, runtime: &Arc<ShellRuntime>) -> QuitStatus {
+    match runtime.quits.state() {
+        QuitState::Idle | QuitState::Preparing | QuitState::Verified => runtime.quits.status(),
+        QuitState::Closing => {
+            // 真正等当前退出任务结束（不重复启动）；超时防御返回当前状态。
+            runtime
+                .quits
+                .wait_until_settled(QUIT_TOTAL_BUDGET + Duration::from_secs(2))
+        }
+        QuitState::Failed => {
+            if runtime.quits.is_forcing() {
+                log::info!("[qio] 继续等待退出：用户确认的强制收尾正在进行，返回当前状态");
+                return runtime.quits.status();
+            }
+            let mut tracked = runtime.quits.tracked();
+            if tracked.is_empty() {
+                if let Some(pid) = runtime.backend_pid() {
+                    tracked = capture_tree_pids(pid);
+                }
+            }
+            log::info!(
+                "[qio] 继续等待退出：重新核验幸存进程（名单 {tracked:?}，最多 {STOP_VERIFY_BUDGET:?}）"
+            );
+            let survivors = wait_tracked_exit(&tracked, STOP_VERIFY_BUDGET);
+            let status = if survivors.is_empty() {
+                runtime.quits.finish_reverify(
+                    Vec::new(),
+                    format!("继续等待后幸存进程已全部退出并完成核验（原名单 {tracked:?}）"),
+                )
+            } else {
+                runtime.quits.finish_reverify(
+                    survivors.clone(),
+                    format!("继续等待后仍有进程存活 {survivors:?}；可再次等待或确认强制退出"),
+                )
+            };
+            let decision = decide_exit(status.verified, &status.survivors);
+            log::info!(
+                "[qio] 继续等待退出结论：state={} verified={} survivors={:?}",
+                status.state,
+                status.verified,
+                status.survivors
+            );
+            if decision.verified {
+                runtime.backend_verified_stopped.store(true, Ordering::SeqCst);
+                if decision.cleanup_records {
+                    runtime.cleanup_instance_records();
+                }
+                exit_app(runtime, app, decision.exit_code);
+            }
+            status
+        }
+    }
+}
+
+/// `qio_force_quit` 的实现：仅在 closing / failed 且用户确认后强制结束本实例后端树并退出。
+fn force_quit_now(app: &tauri::AppHandle, runtime: &Arc<ShellRuntime>) -> QuitStatus {
+    let phase = runtime.quits.state();
+    if !matches!(phase, QuitState::Closing | QuitState::Failed) {
+        let status = runtime.quits.status();
+        log::warn!(
+            "[qio] 忽略无效的强制退出请求：当前状态 {}（只有 closing/failed 才允许强制）",
+            status.state
+        );
+        return status;
+    }
+    if runtime.quits.is_forcing() {
+        return runtime.quits.status();
+    }
+    if phase == QuitState::Closing && !runtime.is_quitting() {
+        // 刚进入 closing 但唯一退出任务还没拿到闸门：此刻强制会与它的 begin_quit 竞态。
+        // 返回当前状态让前端稍后重试（窗口只有毫秒级，实际 force 都在数秒后）。
+        log::info!("[qio] 强制退出：最终关闭收尾尚未开始，返回当前状态（稍后重试）");
+        return runtime.quits.status();
+    }
+    // closing 阶段名单尚未回填：先按当前本实例后端树（root + 后代）抓一份待核验名单。
+    let mut current_tracked = runtime.quits.tracked();
+    if current_tracked.is_empty() {
+        if let Some(pid) = runtime.backend_pid() {
+            current_tracked = capture_tree_pids(pid);
+        }
+    }
+    if current_tracked.is_empty() {
+        log::warn!(
+            "[qio] 忽略强制退出：当前没有可核验的本实例后端进程名单（状态 {}）",
+            phase.label()
+        );
+        return runtime.quits.status();
+    }
+    let ForceStart::Owner {
+        request_id,
+        tracked: owner_tracked,
+    } = runtime.quits.begin_force()
+    else {
+        let status = runtime.quits.status();
+        log::warn!(
+            "[qio] 忽略无效的强制退出请求：当前状态 {}（已结束/正在强制/非当前请求）",
+            status.state
+        );
+        return status;
+    };
+    let tracked = if owner_tracked.is_empty() {
+        current_tracked
+    } else {
+        owner_tracked
+    };
+    let from_closing = phase == QuitState::Closing;
+    log::warn!(
+        "[qio] 用户已确认风险（{}）：开始强制结束本实例后端进程树（只按 pid 名单 {tracked:?}，预算 {STOP_VERIFY_BUDGET:?}）；日志明确标记为用户强制",
+        if from_closing { "closing 阶段放弃等待优雅收尾" } else { "failed 阶段" }
+    );
+    let survivors = force_stop_tracked(&tracked, STOP_VERIFY_BUDGET);
+    let detail = if survivors.is_empty() {
+        format!("用户确认后已强制结束本实例后端进程树并核验 pid 消失（原名单 {tracked:?}）")
+    } else {
+        format!(
+            "用户确认后强制结束本实例后端进程树，但仍有进程存活 {survivors:?}；保留实例记录，不报干净退出"
+        )
+    };
+    let status = runtime
+        .quits
+        .finish_force(&request_id, survivors, detail, true, tracked);
+    let decision = decide_exit(status.verified, &status.survivors);
+    if decision.cleanup_records {
+        runtime.cleanup_instance_records();
+    }
+    if decision.verified {
+        runtime.backend_verified_stopped.store(true, Ordering::SeqCst);
+    }
+    if decision.verified {
+        log::info!(
+            "[qio] 强制退出已核验：{}（exit {}）",
+            status.detail,
+            decision.exit_code
+        );
+    } else {
+        log::error!(
+            "[qio] 强制退出未通过核验：{}（exit {}，保留实例记录）",
+            status.detail,
+            decision.exit_code
+        );
+    }
+    // 先让本次 IPC 把真实状态返回给前端，再调度退出（无论是否核验通过都退出：
+    // 用户已确认风险；仍未退出干净时用非零退出码 + 保留记录如实表达）。
+    schedule_forced_exit(app, runtime, decision.exit_code);
+    status
+}
+
+/// 强制退出后的退出调度：留一个很短的回执窗口，让前端收到最终 QuitStatus，再退出应用。
+fn schedule_forced_exit(app: &tauri::AppHandle, runtime: &Arc<ShellRuntime>, code: i32) {
+    let handle = app.clone();
+    let runtime = Arc::clone(runtime);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(150));
+        exit_app(&runtime, &handle, code);
+    });
 }
 
 /// 系统关闭请求的**壳侧**处理（按 pid 收尾，不依赖前端 IPC）。
@@ -2989,11 +3384,19 @@ fn exit_app(app: &tauri::AppHandle, code: i32) {
 /// 此时若关闭行为只在前端判定，点 X 就是「没有任何反应」。所以：
 /// * 先由壳自己解析设置（前端同步的缓存 / 直接读后端 / 环境覆盖）；
 /// * tray 直接在壳里 hide；
-/// * quit 直接在壳里走「POST 后端收尾 → 等/结束后端进程树 → app.exit」；
+/// * quit 走统一的 `start_quit_flow`：先发 `qio://quit-prepare` 等前端有界保存准备，
+///   再进入最终关闭（`begin_quit` + `qio://quit-requested` + 后端收尾/核验）；
 /// * ask 才通知前端弹框；前端 1.8s 内没有 ACK 就隐藏到托盘兜底（可逆、不退出）。
 fn handle_shell_close(app: tauri::AppHandle, runtime: Arc<ShellRuntime>) {
     if runtime.is_resetting() {
         log::info!("[qio] 重置进行中：忽略窗口关闭请求（不可逆操作不能被误关）");
+        return;
+    }
+    if runtime.quits.is_active() {
+        log::info!(
+            "[qio] 已有退出流程（{}）：忽略重复的窗口关闭请求",
+            runtime.quits.state().label()
+        );
         return;
     }
     let behavior = runtime.resolve_close_behavior();
@@ -3001,25 +3404,9 @@ fn handle_shell_close(app: tauri::AppHandle, runtime: Arc<ShellRuntime>) {
     match behavior.as_str() {
         "tray" => hide_main_window(&app, "ui.close_behavior=tray"),
         "quit" => {
-            runtime.close_requests.complete(close_request::Phase::Completed);
-            if !runtime.begin_quit() {
-                return;
+            if let Err(detail) = start_quit_flow(&app, &runtime, false) {
+                log::warn!("[qio] 无法启动退出：{detail}");
             }
-            // 通知前端置退出守卫（best effort；前端不可用不影响壳完成退出）。
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.emit("qio://quit-requested", ());
-            }
-            let report = runtime.shell_quit();
-            log::info!(
-                "[qio] 壳侧退出完成：后端 pid {:?}，graceful={}，forced={}，verified={}，survivors={:?}",
-                report.backend_pid,
-                report.graceful,
-                report.forced,
-                report.verified,
-                report.survivors
-            );
-            runtime.cleanup_instance_records();
-            exit_app(&app, 0);
         }
         _ => {
             // 单一状态机（#12）：等待中的请求复用同一个 request_id，回执/超时/取消都只认它。
@@ -3057,7 +3444,10 @@ fn handle_shell_close(app: tauri::AppHandle, runtime: Arc<ShellRuntime>) {
             std::thread::sleep(runtime.close_requests.fallback());
             // 只有「仍是 waiting-ack 的同一 ID」才会被这个回调结束；确认框已经打开时
             // 不会再被误藏进托盘，迟到的旧 ID 也一律无效。
-            if runtime.close_requests.expire(&request_id) && !runtime.is_quitting() {
+            if runtime.close_requests.expire(&request_id)
+                && !runtime.is_quitting()
+                && !runtime.quits.is_active()
+            {
                 log::warn!(
                     "[qio] 前端 {:?} 内没有确认收到关闭请求（request_id {request_id}；启动握手/WebView 异常）：壳兜底隐藏到托盘",
                     ASK_FALLBACK_WAIT
@@ -3068,34 +3458,34 @@ fn handle_shell_close(app: tauri::AppHandle, runtime: Arc<ShellRuntime>) {
     }
 }
 
-/// 托盘菜单「退出 QIO」：直接由壳执行真正退出（不再等前端接手）。
+/// 托盘菜单「退出 QIO」：恢复窗口让用户看到退出/保存/失败状态，再走统一退出流程
+/// （壳发起 → `qio://quit-prepare` 有界保存准备握手）。
 fn request_quit_from_tray(app: &tauri::AppHandle) {
     let Some(state) = app.try_state::<Arc<ShellRuntime>>() else {
         log::warn!("[qio] 托盘退出：运行时状态尚未注册，直接请求退出");
-        app.exit(0);
-        return;
+        // 运行时尚未注册说明退出流程/后端都还没起来：没有需要核验的后端。
+        std::process::exit(0);
     };
-    if !state.begin_quit() {
+    let runtime = Arc::clone(state.inner());
+    if runtime.reset_running.load(Ordering::SeqCst) {
+        log::info!("[qio] 重置进行中：忽略托盘退出（不可逆操作不能被误关）");
         return;
     }
-    let runtime = Arc::clone(state.inner());
-    let handle = app.clone();
+    if runtime.quits.is_active() {
+        log::info!(
+            "[qio] 已有退出流程（{}）：忽略重复的托盘退出",
+            runtime.quits.state().label()
+        );
+        return;
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
-        let _ = window.emit("qio://quit-requested", ());
     }
-    std::thread::spawn(move || {
-        let report = runtime.shell_quit();
-        log::info!(
-            "[qio] 托盘退出完成：verified={}，survivors={:?}",
-            report.verified,
-            report.survivors
-        );
-        runtime.cleanup_instance_records();
-        exit_app(&handle, 0);
-    });
+    if let Err(detail) = start_quit_flow(app, &runtime, false) {
+        log::warn!("[qio] 托盘退出未启动：{detail}");
+    }
 }
 
 /// 创建系统托盘：图标（应用自身图标）+ 菜单「显示主窗口 / 退出 QIO」。
@@ -3141,24 +3531,38 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 ///
 /// * `ask`（默认）：返回 `action=ask`，由前端弹确认框（最小化到托盘 / 退出 QIO / 取消）；
 /// * `tray`：`window.hide()`，后端与前端继续运行；托盘可恢复；
-/// * `quit`：进入真正退出流程（只按 pid 等/结束后端进程树并核验 pid 消失）。
+/// * `quit`：**立即返回** `{action:"quitting",hidden:false,quitting:true}`；真实收尾由唯一的
+///   后台退出任务完成：前端未 prepared 时先走有界保存准备握手（`qio://quit-prepare`），
+///   `prepared=true` 时跳过准备等待直接进入后端关闭；绝不在 IPC 里等到后端收尾结束。
 ///
-/// 幂等：退出闸门由 `AtomicBool` 保证只有一个调用者执行退出收尾；已在退出时返回
-/// `action=quitting`，前端不再重复弹框、也不会重新拉起后端。
+/// 幂等：任何进行中的退出（preparing/closing/failed/verified）都只返回 `quitting`，
+/// 不重复启动关闭任务、不绕过准备或收尾。准备阶段可撤销（保存失败/超时 → `qio://quit-aborted`，
+/// 应用可继续使用）；进入最终关闭后才不可撤销。
 #[tauri::command]
-async fn request_close(
+fn request_close(
     app: tauri::AppHandle,
     state: tauri::State<'_, Arc<ShellRuntime>>,
     action: Option<String>,
+    prepared: Option<bool>,
 ) -> Result<CloseOutcome, String> {
     let runtime = Arc::clone(state.inner());
     let action = action.unwrap_or_else(|| "ask".to_string());
-    if runtime.is_quitting() {
+    // 壳发起后前端已完成保存、再次以 prepared=true 调用 request_close(quit)：
+    // 推进同一个请求到 closing（仍是唯一 owner 任务，不另起任务、不绕过收尾）。
+    if runtime.quits.state() == QuitState::Preparing && action == "quit" && prepared == Some(true) {
+        return start_quit_flow(&app, &runtime, true);
+    }
+    if runtime.quits.is_active() || runtime.is_quitting() {
+        let status = runtime.quits.status();
         return Ok(CloseOutcome {
             action: "quitting".to_string(),
             hidden: false,
             quitting: true,
-            detail: "已经在退出中，忽略重复的关闭请求".to_string(),
+            detail: if status.detail.is_empty() {
+                "已经在退出中，忽略重复的关闭请求".to_string()
+            } else {
+                status.detail
+            },
         });
     }
     match action.as_str() {
@@ -3194,47 +3598,108 @@ async fn request_close(
                 detail: "已最小化到系统托盘，QIO 继续运行".to_string(),
             })
         }
-        "quit" => {
-            if !runtime.begin_quit() {
-                return Ok(CloseOutcome {
-                    action: "quitting".to_string(),
-                    hidden: false,
-                    quitting: true,
-                    detail: "已经在退出中".to_string(),
-                });
-            }
-            // 前端选择「退出 QIO」：壳自己完成「后端有界收尾 → 等/结束后端进程树 → 退出」，
-            // 不再要求前端先发 HTTP（前端卡住时也必须能退出）。
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.emit("qio://quit-requested", ());
-            }
-            let runtime_for_task = Arc::clone(&runtime);
-            let report = tauri::async_runtime::spawn_blocking(move || runtime_for_task.shell_quit())
-                .await
-                .map_err(|err| format!("退出收尾任务失败：{err}"))?;
-            log::info!(
-                "[qio] 真正退出：后端 pid {:?}，graceful={}，forced={}，verified={}，survivors={:?}",
-                report.backend_pid,
-                report.graceful,
-                report.forced,
-                report.verified,
-                report.survivors
-            );
-            // 退出应用：先显式删本实例记录（RunEvent::Exit 可能因非主线程 request_exit
-            // 失败而不执行）；然后调度到主线程退出（重复清理幂等）。
-            runtime.cleanup_instance_records();
-            exit_app(&app, 0);
-            Ok(CloseOutcome {
-                action: "quitting".to_string(),
-                hidden: false,
-                quitting: true,
-                detail: report.detail,
-            })
-        }
+        "quit" => start_quit_flow(&app, &runtime, prepared.unwrap_or(false)),
         other => Err(format!(
             "未知的关闭动作：{other}（只接受 ask / tray / quit）"
         )),
     }
+}
+
+/// 前端收到 `qio://quit-prepare` 后立即回执「在线且正在保存」。
+///
+/// 返回 true = 该 request_id 仍是当前 preparing 的退出且 ack 已记录（重复 ack 幂等 true，
+/// 但不延长保存窗口）；false = 过期/已中止/已进入 closing，前端不应再依赖这次准备。
+#[tauri::command]
+fn qio_quit_prepare_ack(
+    state: tauri::State<'_, Arc<ShellRuntime>>,
+    request_id: String,
+) -> bool {
+    let accepted = state.quits.ack(&request_id, Instant::now());
+    if accepted {
+        log::info!("[qio] 前端已确认收到退出准备：request_id {request_id}");
+    } else {
+        log::warn!(
+            "[qio] 忽略无效的退出准备回执：request_id {request_id}（当前状态 {}）",
+            state.quits.state().label()
+        );
+    }
+    accepted
+}
+
+/// 前端保存准备完成。`ok=false` 时在调用后端 shutdown **之前**中止退出（回 idle，
+/// 由退出任务发 `qio://quit-aborted`）；`ok=true` 进入最终关闭（不可撤销）。
+///
+/// 返回 false 只表示 request_id 已过期/太晚（已中止或已进入 closing/failed/verified），
+/// 前端不要重试，改查 `qio_quit_status`。
+#[tauri::command]
+fn qio_quit_ready(
+    state: tauri::State<'_, Arc<ShellRuntime>>,
+    request_id: String,
+    ok: bool,
+    detail: Option<String>,
+) -> bool {
+    let result = state.quits.ready(&request_id, ok, detail.as_deref());
+    if result.accepted {
+        if result.aborted {
+            log::warn!(
+                "[qio] 前端保存准备失败/取消：退出已中止（后端尚未关闭）：request_id {request_id}，{}",
+                result.detail
+            );
+        } else {
+            log::info!("[qio] 前端保存准备完成：request_id {request_id}，进入最终关闭阶段");
+        }
+    } else {
+        log::warn!(
+            "[qio] 忽略过期/太晚的 qio_quit_ready：request_id {request_id}（当前状态 {}）",
+            state.quits.state().label()
+        );
+    }
+    result.accepted
+}
+
+/// 当前退出状态（前端对账用；不做任何状态转换）。
+#[tauri::command]
+fn qio_quit_status(state: tauri::State<'_, Arc<ShellRuntime>>) -> QuitStatus {
+    state.quits.status()
+}
+
+/// 真正等待/重新核验当前退出：closing 时等当前任务结束、failed 时对幸存名单做有界重新核验；
+/// 绝不重复启动关闭任务。语义见 continue_wait_quit。
+#[tauri::command]
+async fn qio_quit_continue_wait(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Arc<ShellRuntime>>,
+) -> Result<QuitStatus, String> {
+    let runtime = Arc::clone(state.inner());
+    let fallback = Arc::clone(state.inner());
+    let handle = app.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || continue_wait_quit(&handle, &runtime))
+        .await
+        .unwrap_or_else(|err| {
+            log::error!("[qio] 继续等待退出任务失败：{err}");
+            fallback.quits.status()
+        }))
+}
+
+/// 仅在用户明确确认风险后由前端调用：强制结束本实例后端树并退出。
+///
+/// 只有 state=closing/failed 才执行（preparing 阶段应先用 ready(false) 中止，拒绝强制）；
+/// 其他状态只返回当前状态、不做任何强制。仍有 survivors 时
+/// 如实保持 failed（verified=false、forced=true、保留实例记录）并以非零退出码退出。
+#[tauri::command]
+async fn qio_force_quit(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Arc<ShellRuntime>>,
+) -> Result<QuitStatus, String> {
+    let runtime = Arc::clone(state.inner());
+    let fallback = Arc::clone(state.inner());
+    let handle = app.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || force_quit_now(&handle, &runtime))
+        .await
+        .unwrap_or_else(|err| {
+            log::error!("[qio] 强制退出任务失败：{err}");
+            fallback.quits.status()
+        }))
 }
 
 /// 前端在 ui.load()/保存设置后同步关闭行为：给壳侧兜底用（不改变后端设置）。
@@ -3450,6 +3915,13 @@ fn main() {
         // 壳侧关闭行为兜底：前端会同步一次；未同步时壳自己读后端设置。
         close_behavior: Mutex::new(None),
         close_requests: close_request::CloseCoordinator::new(ASK_FALLBACK_WAIT),
+        // 交互式退出的单一状态机（准备握手 / 最终关闭 / failed 待处理）。
+        quits: QuitCoordinator::with_defaults(),
+        // 只有 exit_app 调度后（或 Tauri 重启交接）才放行 ExitRequested。
+        exit_authorized: AtomicBool::new(false),
+        exit_scheduled: AtomicBool::new(false),
+        // 启动时尚未拉起后端：没有需要核验的后端进程。拉起时置 false，核验停止后置 true。
+        backend_verified_stopped: AtomicBool::new(true),
         reset_running: AtomicBool::new(false),
         webview_data_dir: Mutex::new(None),
         startup_reset: Mutex::new(None),
@@ -3681,17 +4153,23 @@ fn main() {
         // ask / tray / quit（前端只负责 ask 的确认框）。
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // 任何关闭都先拦下：默认关窗会销毁窗口并触发 ExitRequested/Exit，可能绕过
+                // 保存准备握手与后端收尾（尤其退出中）。真正的退出只由退出任务在核验后
+                // 通过 exit_app 触发；ExitRequested 还有第二道闸门（见 run 回调）。
+                api.prevent_close();
                 let app = window.app_handle();
                 let Some(state) = app.try_state::<Arc<ShellRuntime>>() else {
                     log::warn!("[qio] 关闭请求：运行时状态尚未注册，忽略（等待初始化完成）");
-                    api.prevent_close();
                     return;
                 };
-                if state.is_quitting() {
-                    // 真正退出流程由壳自己 app.exit(0)：这里不再拦截系统关闭。
+                if state.quits.is_active() || state.is_quitting() {
+                    // 已有退出流程（准备/最终关闭/失败待处理/已核验）：不重复进入，也不放行默认关窗。
+                    log::info!(
+                        "[qio] 已有退出流程（{}）：忽略重复的窗口关闭（已阻止默认关窗）",
+                        state.quits.state().label()
+                    );
                     return;
                 }
-                api.prevent_close();
                 let runtime = Arc::clone(state.inner());
                 let handle = app.clone();
                 std::thread::spawn(move || handle_shell_close(handle, runtime));
@@ -3705,6 +4183,12 @@ fn main() {
             qio_set_close_behavior,
             qio_close_ack,
             qio_close_cancel,
+            // 退出准备握手 / 状态查询 / 继续等待 / 用户确认后的强制退出（与前端 D 的协议）。
+            qio_quit_prepare_ack,
+            qio_quit_ready,
+            qio_quit_status,
+            qio_quit_continue_wait,
+            qio_force_quit,
             qio_prepare_for_update,
             qio_restore_backend,
             qio_refresh_updater_proxy,
@@ -3738,7 +4222,23 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(move |app, event| match event {
-            RunEvent::Exit | RunEvent::ExitRequested { .. } => {
+            RunEvent::ExitRequested { api, code, .. } => {
+                // 默认的「窗口都没了 → 退出」/外部退出请求不得绕过退出流程：只有我们自己
+                // 通过 exit_app 调度的退出（exit_authorized 已置位）或 Tauri 重启交接放行。
+                let restart = code == Some(tauri::RESTART_EXIT_CODE);
+                if restart
+                    || runtime.exit_authorized.load(Ordering::SeqCst)
+                    || runtime.quits.is_verified()
+                {
+                    return;
+                }
+                log::warn!(
+                    "[qio] 阻止未经核验的退出请求（quit state={}，code={code:?}）：退出必须由退出任务完成收尾",
+                    runtime.quits.state().label()
+                );
+                api.prevent_exit();
+            }
+            RunEvent::Exit => {
                 // 0.3.2：先停 poll（join 最多一个 8ms 周期）、销毁 overlay，再收尾后端。
                 shutdown_window_layer(app);
                 shutdown_runtime(&runtime);
@@ -3755,6 +4255,15 @@ mod tests {
     fn temp_dir(name: &str) -> PathBuf {
         let mut dir = std::env::temp_dir();
         dir.push(format!("qio-model-sync-{}-{}", name, std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// 本轮 C 新增测试专用临时目录（%TEMP%\qio-pm-exit-c-*；测试结束清理）。
+    fn pm_exit_temp_dir(name: &str) -> PathBuf {
+        let mut dir = std::env::temp_dir();
+        dir.push(format!("qio-pm-exit-c-{}-{}", name, std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -3976,4 +4485,172 @@ mod tests {
 
     // 代理相关的测试（优先级、总预算、系统代理值解析、可达性、有界解析器）随实现一起
     // 挪到了 `updater_net`；跑命令的硬超时测试在 `qio_core::ownership`。
+
+    #[test]
+    fn close_behavior_prefers_sidecar_then_cache_over_backend_http() {
+        let mut backend_calls = 0usize;
+        // sidecar（后端 API 同步）压过旧的前端缓存。
+        let resolved = resolve_close_behavior_order(None, Some("tray".into()), Some("quit".into()), || {
+            backend_calls += 1;
+            Some("ask".into())
+        });
+        assert_eq!(resolved, "tray");
+        assert_eq!(backend_calls, 0, "有 sidecar 时不得回读后端 HTTP");
+
+        // sidecar 缺失（None）时回退前端同步缓存。
+        let resolved = resolve_close_behavior_order(None, None, Some("tray".into()), || {
+            backend_calls += 1;
+            Some("quit".into())
+        });
+        assert_eq!(resolved, "tray", "sidecar 缺失时回退缓存");
+        assert_eq!(
+            backend_calls, 0,
+            "有前端同步缓存时不得每次关闭都去等后端 HTTP"
+        );
+
+        // 环境覆盖优先于 sidecar 与缓存。
+        let resolved = resolve_close_behavior_order(Some("quit".into()), Some("tray".into()), Some("ask".into()), || {
+            backend_calls += 1;
+            Some("tray".into())
+        });
+        assert_eq!(resolved, "quit", "QIO_CLOSE_BEHAVIOR 环境覆盖优先");
+        assert_eq!(backend_calls, 0);
+
+        // sidecar 与缓存都缺失才读后端设置。
+        let resolved = resolve_close_behavior_order(None, None, None, || {
+            backend_calls += 1;
+            Some("quit".into())
+        });
+        assert_eq!(resolved, "quit", "sidecar 与缓存缺失时才读后端设置");
+        assert_eq!(backend_calls, 1);
+
+        let resolved = resolve_close_behavior_order(None, None, None, || None);
+        assert_eq!(resolved, "ask", "都不可用时安全回退 ask");
+    }
+
+    #[test]
+    fn close_behavior_sidecar_parses_valid_values_and_falls_back_on_missing_or_invalid() {
+        // 解析：大小写/首尾空白容忍；非法值返回 None（调用方回退缓存/后端）。
+        assert_eq!(parse_close_behavior("tray"), Some("tray".to_string()));
+        assert_eq!(parse_close_behavior(" QUIT\n"), Some("quit".to_string()));
+        assert_eq!(parse_close_behavior("ask\r\n"), Some("ask".to_string()));
+        assert_eq!(parse_close_behavior("hide"), None);
+        assert_eq!(parse_close_behavior(""), None);
+
+        // 文件：合法值即时生效（覆盖旧内容）；缺失/非法返回 None。
+        let dir = pm_exit_temp_dir("close-behavior-sidecar");
+        let path = dir.join("ui-close-behavior");
+        assert_eq!(read_close_behavior_sidecar_at(&path), None, "缺失文件必须安全回退");
+        fs::write(&path, b"tray\n").unwrap();
+        assert_eq!(read_close_behavior_sidecar_at(&path), Some("tray".to_string()));
+        fs::write(&path, b"quit").unwrap();
+        assert_eq!(
+            read_close_behavior_sidecar_at(&path),
+            Some("quit".to_string()),
+            "API 改设置后 sidecar 覆写应即时生效"
+        );
+        fs::write(&path, b"not-a-behavior").unwrap();
+        assert_eq!(read_close_behavior_sidecar_at(&path), None, "非法值回退缓存/后端");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn quit_start_is_blocked_only_while_reset_is_running_or_exit_started() {
+        // 重置执行中：拒绝新退出；重置失败（reset_running=false）后：允许退出。
+        assert!(quit_start_block_reason(BackendPhase::Resetting, true).is_some());
+        assert!(quit_start_block_reason(BackendPhase::Resetting, false).is_none());
+        // 已进入最终退出：不再开始新的退出流程。
+        assert!(quit_start_block_reason(BackendPhase::Exiting, false).is_some());
+        assert!(quit_start_block_reason(BackendPhase::Exiting, true).is_some());
+        // 其它阶段（启动准备/运行/停止/恢复）允许发起退出。
+        for phase in [
+            BackendPhase::Preparing,
+            BackendPhase::Running,
+            BackendPhase::Stopping,
+            BackendPhase::Stopped,
+            BackendPhase::Restoring,
+        ] {
+            assert!(
+                quit_start_block_reason(phase, true).is_none(),
+                "{phase:?} 不应阻止退出"
+            );
+        }
+    }
+
+    #[test]
+    fn reset_gate_rejects_quit_in_preparation_and_allows_after_abort() {
+        let dir = pm_exit_temp_dir("reset-quit-gate");
+        let runtime = test_runtime(&dir, false);
+        let first = runtime.quits.begin(false, Instant::now());
+        assert!(first.owner);
+        assert!(
+            runtime.begin_reset_gate().is_err(),
+            "退出准备阶段（可撤销）也不得与重置并行"
+        );
+        // 保存失败中止退出后：回到可用状态，重置可以开始；重置期间 quit 起始被阻止。
+        assert!(runtime.quits.ready(&first.request_id, false, Some("save failed")).aborted);
+        assert_eq!(runtime.quits.state(), QuitState::Idle);
+        assert!(runtime.begin_reset_gate().is_ok());
+        let phase = *lock(&runtime.phase);
+        assert_eq!(phase, BackendPhase::Resetting);
+        runtime.reset_running.store(true, Ordering::SeqCst);
+        assert!(
+            quit_start_block_reason(phase, runtime.reset_running.load(Ordering::SeqCst)).is_some(),
+            "重置执行期间不得开始交互退出"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn test_runtime(dir: &Path, verified_stopped: bool) -> ShellRuntime {
+        ShellRuntime {
+            port: 0,
+            token_path: dir.join("session.token"),
+            models_dir: Mutex::new(None),
+            python_dir: Mutex::new(None),
+            child: Mutex::new(None),
+            lease_path: Mutex::new(None),
+            residual_pids: Mutex::new(Vec::new()),
+            job: None,
+            job_active: AtomicBool::new(false),
+            phase: Mutex::new(BackendPhase::Running),
+            quitting: AtomicBool::new(false),
+            close_behavior: Mutex::new(None),
+            close_requests: close_request::CloseCoordinator::new(ASK_FALLBACK_WAIT),
+            quits: QuitCoordinator::with_defaults(),
+            exit_authorized: AtomicBool::new(false),
+            exit_scheduled: AtomicBool::new(false),
+            backend_verified_stopped: AtomicBool::new(verified_stopped),
+            reset_running: AtomicBool::new(false),
+            webview_data_dir: Mutex::new(None),
+            startup_reset: Mutex::new(None),
+        }
+    }
+
+    #[test]
+    fn shutdown_runtime_keeps_records_until_backend_is_verified_stopped() {
+        let dir = pm_exit_temp_dir("shutdown-runtime");
+        let lease_path = dir.join("sidecar.lease.test.json");
+        fs::write(&lease_path, b"{}").unwrap();
+        let runtime = test_runtime(&dir, false);
+        *lock(&runtime.lease_path) = Some(lease_path.clone());
+
+        // 未核验（如准备/关闭中/失败/强制后仍有幸存）：RunEvent::Exit 不得清理实例记录。
+        shutdown_runtime(&runtime);
+        assert!(
+            lease_path.exists(),
+            "未核验退出不得删除本实例 lease（否则无法核对残留后台进程）"
+        );
+        assert!(
+            lock(&runtime.lease_path).is_some(),
+            "未核验退出不得丢掉本实例记录路径"
+        );
+        assert!(runtime.is_quitting(), "退出兜底必须关闭退出闸门");
+
+        // 只有后端已核验停止（退出 verified / 更新准备成功 / 重置已验证）才清理记录。
+        runtime.backend_verified_stopped.store(true, Ordering::SeqCst);
+        shutdown_runtime(&runtime);
+        assert!(!lease_path.exists(), "已核验停止才允许清理本实例记录");
+        assert!(lock(&runtime.lease_path).is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
