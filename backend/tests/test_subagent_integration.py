@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import time
+
 import pytest
 from unittest.mock import AsyncMock
 
@@ -174,7 +176,17 @@ async def test_notify_turn_writes_feedback_memory(ctx: AppContext, monkeypatch):
     record = TaskRecord(task_id="task_t", tool="research_x", status="done",
                         result=ToolResult(ok=True, content="研究结果：清淡饮食"))
     await ctx._handle_subagent_notify("task_t", record)
-    await asyncio.sleep(0.5)
+    # 通知轮是后台任务：等待它真正被 TurnManager 受理并跑完，不靠固定 sleep 猜时长。
+    request_id = ctx._notification_request_id({"task_id": "task_t"})
+    deadline = time.perf_counter() + 10.0
+    notify_turn = None
+    while time.perf_counter() < deadline:
+        notify_turn = ctx.turns.lookup_request(request_id)
+        if notify_turn is not None:
+            break
+        await asyncio.sleep(0.01)
+    assert notify_turn is not None, "通知轮没有被受理"
+    await ctx.turns.wait(notify_turn.turn_id, timeout=10.0)
 
     rows = ctx.conn.execute(
         "SELECT role, content FROM messages WHERE fragment_id IN "
