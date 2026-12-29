@@ -266,10 +266,11 @@ def test_r3_source_digest_does_not_block_event_loop_and_reuses_one_server(tmp_pa
                     hb = asyncio.create_task(heartbeat())
                     req = asyncio.create_task(fetch())
                     # 每轮 await 都让给事件循环；同步摘要会令此循环被饿死直到计时线程 release。
-                    for _ in range(200):
-                        if entered.is_set():
-                            break
-                        await asyncio.sleep(0.01)
+                    # 用真实时间截止而非固定轮数：Windows 单调时钟粒度约 15.6ms，
+                    # sleep(0.01) 会被提前唤醒，固定 200 轮只耗几毫秒，worker 来不及进入摘要。
+                    deadline = time.perf_counter() + 15.0
+                    while not entered.is_set() and time.perf_counter() < deadline:
+                        await asyncio.sleep(0.05)
                     assert entered.is_set(), "源 GET 必须通过真实内容摘要边界"
                     # 若摘要在 worker：留出可观测的持有窗，让心跳多次 tick，然后主动放行。
                     # 若摘要在 loop：上面第一次 await 已被阻塞到计时线程 release（1.0s）才回来。
