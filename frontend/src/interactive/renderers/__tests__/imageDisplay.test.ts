@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Phase 2-C：图片显示比例的纯函数用例。
  *

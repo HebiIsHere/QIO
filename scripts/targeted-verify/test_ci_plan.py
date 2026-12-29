@@ -63,16 +63,90 @@ class ClassifyTierTests(unittest.TestCase):
             self.assertIn(path, referenced)
             self.assertNotIn(path, ci_plan.SAFE_DOC_PATHS)
 
-    def test_frontend_src_only_runs_frontend_and_backend(self):
+    def test_frontend_src_only_runs_frontend_and_targeted_cross_language_backend(self):
         # 后端跨语言测试会读取前端源码（test_event_protocol 等），因此 frontend/src 变更
-        # 必须同时跑 Linux backend 两个 Python 版本（windows 不跑）。
+        # 必须同时跑 frontend 与静态确认读取前端源码的定向后端测试（windows 不跑）。
         plan = push(["frontend/src/App.vue", "frontend/src/stores/__tests__/session.test.ts"])
         self.assertTrue(plan.frontend)
         self.assertTrue(plan.backend)
+        self.assertTrue(plan.backend_targeted)
+        self.assertEqual(plan.backend_targets, list(ci_plan.FRONTEND_CROSS_LANGUAGE_TESTS))
         self.assertFalse(plan.full)
         self.assertTrue(any("跨语言" in reason for reason in plan.reasons), plan.reasons)
         for flag in ("docs", "rust", "rust_windows", "windows", "install", "frozen"):
             self.assertFalse(getattr(plan, flag), flag)
+
+    def test_pure_backend_modules_run_only_their_mapped_test_files(self):
+        for module, targets in ci_plan.BACKEND_TARGETS.items():
+            with self.subTest(module=module):
+                plan = push([module])
+                self.assertFalse(plan.full)
+                self.assertTrue(plan.backend)
+                self.assertTrue(plan.backend_targeted)
+                self.assertEqual(plan.backend_targets, list(targets))
+                for flag in ("docs", "frontend", "rust", "rust_windows", "windows", "install", "frozen"):
+                    self.assertFalse(getattr(plan, flag), flag)
+
+    def test_pure_backend_test_file_runs_only_itself(self):
+        for path, targets in ci_plan.BACKEND_TEST_TARGETS.items():
+            with self.subTest(path=path):
+                plan = push([path])
+                self.assertFalse(plan.full)
+                self.assertTrue(plan.backend and plan.backend_targeted)
+                self.assertEqual(plan.backend_targets, list(targets))
+                for flag in ("docs", "frontend", "rust", "windows", "install", "frozen"):
+                    self.assertFalse(getattr(plan, flag), flag)
+
+    def test_pure_backend_module_with_its_test_stays_targeted(self):
+        module = "backend/src/agent/eval/boundary_eval.py"
+        plan = push([module, "backend/tests/test_boundary_eval_cases.py"])
+        self.assertFalse(plan.full)
+        self.assertEqual(plan.backend_targets, ["backend/tests/test_boundary_eval_cases.py"])
+
+    def test_removed_multiply_covered_backend_modules_force_full(self):
+        for path in ("backend/src/agent/adapters/model_context.py",
+                     "backend/src/agent/core/events_bus.py",
+                     "backend/src/agent/core/turn_facts.py",
+                     "backend/tests/test_model_context.py",
+                     "backend/tests/test_events_bus.py",
+                     "backend/tests/test_turn_facts.py"):
+            with self.subTest(path=path):
+                assert_full(self, push([path]), path)
+
+    def test_unlisted_or_shared_backend_paths_force_full(self):
+        for path in ("backend/src/agent/core/loop.py", "backend/src/agent/tools/base.py",
+                     "backend/src/agent/eval/boundary_cases.jsonl",
+                     "backend/tests/test_token_budget.py", "backend/tests/test_eval_regression.py",
+                     "backend/tests/conftest.py", "backend/tests/support/async_wait.py",
+                     "backend/tests/fixtures/answers.json", "scripts/targeted-verify/ci_plan.py",
+                     "scripts/targeted-verify/ci_gate.py",
+                     "scripts/targeted-verify/verify_workflow_contract.py",
+                     ".github/workflows/ci.yml"):
+            with self.subTest(path=path):
+                assert_full(self, push([path]), path)
+
+    def test_mixed_pure_backend_with_other_tiers_forces_full(self):
+        for paths in (
+            ["backend/src/agent/eval/boundary_eval.py", "frontend/src/App.vue"],
+            ["backend/src/agent/eval/boundary_eval.py", "docs/engineering-debt-f.md"],
+            ["backend/tests/test_boundary_eval_cases.py", "frontend/src-tauri/src/main.rs"],
+        ):
+            with self.subTest(paths=paths):
+                assert_full(self, push(paths), repr(paths))
+
+    def test_targeted_mappings_are_allowlisted_and_exist(self):
+        root = Path(__file__).resolve().parents[2]
+        for module, targets in ci_plan.BACKEND_TARGETS.items():
+            self.assertTrue((root / module).is_file(), module)
+            self.assertTrue(targets)
+            for target in targets:
+                self.assertIn(target, ci_plan.BACKEND_TEST_TARGETS)
+                self.assertTrue((root / target).is_file(), target)
+        for target in ci_plan.FRONTEND_CROSS_LANGUAGE_TESTS:
+            self.assertTrue((root / target).is_file(), target)
+        self.assertFalse(
+            set(ci_plan.BACKEND_TEST_TARGETS) & set(ci_plan.FRONTEND_CROSS_LANGUAGE_TESTS)
+        )
 
     def test_rust_source_only_runs_rust_pair_and_frontend(self):
         # 前端 design-guards / window-outline-native 测试递归读取 Rust 源码，
@@ -102,6 +176,11 @@ class ClassifyTierTests(unittest.TestCase):
             self.assertNotIn("/", path[len("docs/"):], path)
             self.assertTrue(path.endswith(".md"), path)
             self.assertTrue(ci_plan.classify_path(path) == "docs", path)
+
+    def test_frontend_shared_event_protocol_forces_full(self):
+        for path in sorted(ci_plan.FRONTEND_FULL_FALLBACK_PATHS):
+            with self.subTest(path=path):
+                assert_full(self, push([path]), path)
 
     def test_frontend_shared_config_or_deps_force_full(self):
         for path in ("frontend/package.json", "frontend/package-lock.json", "frontend/vite.config.ts",
@@ -160,6 +239,8 @@ class ClassifyForceFullTests(unittest.TestCase):
         assert_full(self, push(["docs/engineering-debt-f.md"], head_sha="0" * 40), "deleted branch")
         assert_full(self, push(["docs/engineering-debt-f.md"], base_sha=""), "missing base")
         assert_full(self, push(["docs/engineering-debt-f.md"], base_sha=None), "none base")
+        assert_full(self, push(["docs/engineering-debt-f.md"], head_sha=""), "missing head")
+        assert_full(self, push(["docs/engineering-debt-f.md"], head_sha=None), "none head")
 
     def test_multi_commit_or_unknown_commit_count_force_full(self):
         for count in (None, 0, 2, 5):
@@ -191,8 +272,11 @@ class PlanSerializationTests(unittest.TestCase):
         for flag in ci_plan.PLAN_FLAGS:
             self.assertTrue(payload[flag], flag)
         lines = dict(line.split("=", 1) for line in plan.to_github_output().splitlines())
-        self.assertEqual(set(lines), set(ci_plan.PLAN_FLAGS))
-        self.assertTrue(all(value == "true" for value in lines.values()))
+        self.assertEqual(set(lines), set(ci_plan.PLAN_FLAGS) | set(ci_plan.PLAN_EXTRA_FLAGS))
+        for flag in ci_plan.PLAN_FLAGS:
+            self.assertEqual(lines[flag], "true", flag)
+        self.assertEqual(lines["backend_targeted"], "false")
+        self.assertEqual(lines["backend_targets"], "")
 
     def test_single_tier_plan_github_output(self):
         plan = VerificationPlan(frontend=True)
@@ -224,8 +308,10 @@ class NameStatusTests(unittest.TestCase):
 
 def _needs(**flags):
     outputs = {flag: "true" for flag in ci_plan.PLAN_FLAGS if flag != "full"}
+    outputs.update({"backend_targeted": "false", "backend_targets": ""})
     if flags:
-        outputs.update({key: ("true" if value else "false") for key, value in flags.items()})
+        for key, value in flags.items():
+            outputs[key] = value if isinstance(value, str) else ("true" if value else "false")
     outputs.setdefault("full", "false")
     needs = {
         "plan": {"result": "success", "outputs": outputs},
@@ -289,6 +375,63 @@ class CiGateTests(unittest.TestCase):
     def test_non_object_needs_fails(self):
         self.assertTrue(ci_gate.evaluate_gate([]))
         self.assertTrue(ci_gate.evaluate_gate({}))
+
+    def _targeted_needs(self):
+        target = "backend/tests/test_boundary_eval_cases.py"
+        return _needs(backend=True, windows=False, frontend=False, docs=False, rust=False,
+                      rust_windows=False, frozen=False, install=False,
+                      backend_targeted=True, backend_targets=target)
+
+    def test_targeted_plan_passes_gate(self):
+        self.assertEqual(ci_gate.evaluate_gate(self._targeted_needs()), [])
+
+    def test_targeted_empty_list_fails(self):
+        needs = self._targeted_needs()
+        needs["plan"]["outputs"]["backend_targets"] = ""
+        problems = ci_gate.evaluate_gate(needs)
+        self.assertTrue(any("为空" in item for item in problems), problems)
+        needs = self._targeted_needs()
+        del needs["plan"]["outputs"]["backend_targets"]
+        self.assertTrue(ci_gate.evaluate_gate(needs))
+
+    def test_targeted_unknown_or_roguish_target_fails(self):
+        for target in ("backend/tests/test_loop.py", "backend/src/agent/core/events_bus.py",
+                       "tests/test_model_context.py; rm -rf /", "../backend/tests/test_model_context.py"):
+            with self.subTest(target=target):
+                needs = self._targeted_needs()
+                needs["plan"]["outputs"]["backend_targets"] = target
+                problems = ci_gate.evaluate_gate(needs)
+                self.assertTrue(any("未审计/非法" in item for item in problems), problems)
+
+    def test_targeted_but_backend_flag_false_fails(self):
+        needs = self._targeted_needs()
+        needs["plan"]["outputs"]["backend"] = "false"
+        needs["backend"]["result"] = "skipped"
+        problems = ci_gate.evaluate_gate(needs)
+        self.assertTrue(any("backend flag" in item for item in problems), problems)
+
+    def test_full_plan_with_targeted_flag_fails(self):
+        needs = _needs(full=True, backend_targeted=True, backend_targets="backend/tests/test_boundary_eval_cases.py")
+        problems = ci_gate.evaluate_gate(needs)
+        self.assertTrue(any("full=true" in item and "定向" in item for item in problems), problems)
+
+    def test_targeted_backend_job_wrongly_skipped_fails(self):
+        needs = self._targeted_needs()
+        needs["backend"]["result"] = "skipped"
+        problems = ci_gate.evaluate_gate(needs)
+        self.assertTrue(any("backend" in item and "skipped" in item for item in problems), problems)
+
+    def test_backend_targeted_true_but_job_success_while_not_required_fails(self):
+        needs = self._targeted_needs()
+        needs["backend-windows"]["result"] = "success"
+        problems = ci_gate.evaluate_gate(needs)
+        self.assertTrue(any("backend-windows" in item for item in problems), problems)
+
+    def test_targeted_targets_without_flag_fails(self):
+        needs = self._targeted_needs()
+        needs["plan"]["outputs"]["backend_targeted"] = "false"
+        problems = ci_gate.evaluate_gate(needs)
+        self.assertTrue(any("非空" in item for item in problems), problems)
 
 
 if __name__ == "__main__":

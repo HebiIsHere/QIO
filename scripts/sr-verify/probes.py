@@ -26,6 +26,7 @@ import asyncio
 import io
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -190,8 +191,18 @@ def kill_tree(pid: int) -> None:
 
 
 def write_evidence(name: str, payload: dict) -> Path:
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    path = OUTPUT_DIR / f"{name}.json"
+    # Tests must not dirty tracked evidence files. Direct CLI runs keep the
+    # documented output directory; pytest runs get an untracked temp directory
+    # (overridable when a caller explicitly wants a specific evidence folder).
+    override = os.environ.get("QIO_SR_VERIFY_OUTPUT_DIR")
+    if override:
+        output_dir = Path(override)
+    elif os.environ.get("PYTEST_CURRENT_TEST"):
+        output_dir = Path(tempfile.gettempdir()) / f"qio-sr-verify-{os.getpid()}"
+    else:
+        output_dir = OUTPUT_DIR
+    output_dir.mkdir(parents=True, exist_ok=True)
+    path = output_dir / f"{name}.json"
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
 

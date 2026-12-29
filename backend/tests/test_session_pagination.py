@@ -14,6 +14,7 @@ from agent.api.bus import EventBus
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.services.app import AppContext
+from agent.storage.db import transaction
 
 
 @pytest.fixture()
@@ -25,16 +26,23 @@ def _seed(ctx: AppContext, topic_id: str, count: int) -> list[str]:
     """写 count 条消息；故意让多条的 created_at 完全相同，考验游标稳定性。"""
     fragment = ctx.fragments.get_or_create_open(topic_id)
     ids: list[str] = []
+    rows: list[tuple[str, str, str, str, str, str]] = []
     for i in range(count):
         # 每 5 条共用一个时间戳：只按 created_at 分页会漏消息
         stamp = f"2026-01-01T00:{i // 5:02d}:{(i % 5):02d}+00:00"
         msg_id = f"m{i:04d}"
-        ctx.conn.execute(
-            "INSERT INTO messages (id, fragment_id, role, content, content_type, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (msg_id, fragment.id, "user" if i % 2 == 0 else "assistant", f"消息{i}", "text", stamp),
+        rows.append(
+            (msg_id, fragment.id, "user" if i % 2 == 0 else "assistant", f"消息{i}", "text", stamp)
         )
         ids.append(msg_id)
+    # connect() 是 autocommit：逐行 execute 会把每条种子都落盘，Windows CI 上 500 行
+    # 就是数秒。种子只供本用例读取，整批包进一个事务不改变行数、顺序或断言。
+    with transaction(ctx.conn):
+        ctx.conn.executemany(
+            "INSERT INTO messages (id, fragment_id, role, content, content_type, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            rows,
+        )
     return ids
 
 

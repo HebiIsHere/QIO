@@ -194,20 +194,32 @@ DB_TEMPLATE_BUILD_MS: list[float] = []
 _KEEP_OPEN_DB_CONNS: dict[int, object] = {}
 
 
+class AppContextCleanupError(RuntimeError):
+    '''app_ctx / db_conn 收尾出现真实故障（aclose 抛错 / 报告无法判定 / 重活等待失败）。
+
+    这类故障与「关闭报告未确认干净」不同：收尾本身没能跑完，必须以 teardown
+    error 如实暴露；同时数据库连接保持打开（可能仍有线程/协程在用）。
+    '''
+
+
 def _keep_db_connection_open(conn: object, reason: str) -> None:
     _KEEP_OPEN_DB_CONNS[id(conn)] = conn
     logger.warning('数据库连接保持打开（%s），未确认后台结束；不关闭以免 use-after-free', reason)
 
 
-def _release_db_connection(conn: sqlite3.Connection) -> bool:
+def _release_db_connection(conn: sqlite3.Connection, *, surface_errors: bool = False) -> bool:
     '''等待重活线程结束后关闭连接；任何无法确认安全的情况都保持连接打开。'''
     try:
         from agent.services.heavy import wait_for_heavy_work
 
         asyncio.run(wait_for_heavy_work(timeout=30.0))
-    except Exception:  # noqa: BLE001 - 收尾等待失败不能吞掉测试结果，但绝不盲目关连接
+    except Exception as exc:  # noqa: BLE001 - 收尾等待失败不能吞掉测试结果，但绝不盲目关连接
         logger.warning('heavy work drain before db close failed', exc_info=True)
         _keep_db_connection_open(conn, 'heavy work drain failed')
+        if surface_errors:
+            raise AppContextCleanupError(
+                'heavy work did not confirm idle before db close; db connection kept open'
+            ) from exc
         return False
     if id(conn) in _KEEP_OPEN_DB_CONNS:
         # app_ctx.aclose() 没有确认所有后台执行单元结束：连接同样必须保持打开。
@@ -216,21 +228,19 @@ def _release_db_connection(conn: sqlite3.Connection) -> bool:
     return True
 
 
-def _close_app_context(ctx: object, conn: sqlite3.Connection) -> bool:
-    '''按生产 AppContext.aclose() 的真实生命周期收尾；失败/不干净时不释放连接。'''
-    try:
-        report = asyncio.run(ctx.aclose())  # type: ignore[union-attr]
-    except Exception:  # noqa: BLE001 - 清理失败留证据，不能据此关闭可能仍在用的连接
-        logger.warning('app_ctx.aclose failed; keeping db connection open', exc_info=True)
-        _keep_db_connection_open(conn, 'app_ctx aclose failed')
-        return False
+def _evaluate_close_report(report: object, conn: object, *, surface_errors: bool) -> bool:
+    '''按生产 close_decision 判定能否释放连接；无法判定时保留连接不关闭。'''
     try:
         from agent.services.lifecycle import close_decision
 
-        decision = close_decision(report)
-    except Exception:  # noqa: BLE001 - 报告无法判定同样按不安全处理
+        decision = close_decision(report)  # type: ignore[arg-type]
+    except Exception as exc:  # noqa: BLE001 - 报告无法判定同样按不安全处理
         logger.warning('app_ctx close report could not be evaluated', exc_info=True)
         _keep_db_connection_open(conn, 'app_ctx close report failed')
+        if surface_errors:
+            raise AppContextCleanupError(
+                'app_ctx close report could not be evaluated; db connection kept open'
+            ) from exc
         return False
     if not decision.close_database:
         logger.warning(
@@ -240,6 +250,44 @@ def _close_app_context(ctx: object, conn: sqlite3.Connection) -> bool:
         _keep_db_connection_open(conn, 'app_ctx close not clean')
         return False
     return True
+
+
+async def _close_app_context_async(
+    ctx: object, conn: sqlite3.Connection, *, surface_errors: bool = True
+) -> bool:
+    '''在当前事件循环里执行生产 AppContext.aclose() 并判定连接能否释放。
+
+    app_ctx 夹具本身是 async，所以 aclose 跑在测试自己（pytest-asyncio 函数级
+    runner）的事件循环里：后台任务/锁/事件都归这个 loop 所有，不会出现「在新
+    loop 里等旧 loop 的 Task」或旧 loop 关闭后的回调报错。aclose 抛错或报告
+    无法判定时保留连接；surface_errors=True 时再抛出 AppContextCleanupError
+    （成为真实 teardown error，不覆盖原测试失败——pytest 会同时报告两者）。
+    '''
+    try:
+        report = await ctx.aclose()  # type: ignore[union-attr]
+    except Exception as exc:  # noqa: BLE001 - 清理失败留证据，不能据此关闭可能仍在用的连接
+        logger.warning('app_ctx.aclose failed; keeping db connection open', exc_info=True)
+        _keep_db_connection_open(conn, 'app_ctx aclose failed')
+        if surface_errors:
+            raise AppContextCleanupError(
+                'app_ctx.aclose() failed during teardown; db connection kept open'
+            ) from exc
+        return False
+    except BaseException:
+        # 取消/键盘中断等不能让连接在收尾状态未知时被后续关闭。
+        logger.warning('app_ctx.aclose interrupted; keeping db connection open', exc_info=True)
+        _keep_db_connection_open(conn, 'app_ctx aclose interrupted')
+        raise
+    return _evaluate_close_report(report, conn, surface_errors=surface_errors)
+
+
+def _close_app_context(ctx: object, conn: sqlite3.Connection) -> bool:
+    '''同步兼容入口（既有基础设施自测/辅助调用）：返回是否可释放连接。
+
+    测试夹具不再走这里——app_ctx 是 async 夹具，直接 await
+    _close_app_context_async，把收尾放在拥有这些异步资源的测试 loop 里。
+    '''
+    return asyncio.run(_close_app_context_async(ctx, conn, surface_errors=False))
 
 
 @pytest.fixture()
@@ -274,7 +322,7 @@ def db_conn(tmp_path: Path, request: pytest.FixtureRequest, db_template: DbTempl
     # 阶段四 CI 崩溃收口：heavy 线程里可能仍有正在执行的任务（装配/预测提交会读写
     # 同一个共享 SQLite 连接）。关闭连接前先等工作线程真正结束，否则 CPython sqlite3
     # C 层会在「连接已关闭、线程仍使用」时崩溃（Windows access violation / Linux SIGSEGV）。
-    _release_db_connection(conn)
+    _release_db_connection(conn, surface_errors=True)
 
 
 @pytest.fixture()
@@ -291,20 +339,32 @@ def app_ctx_data_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture()
-def app_ctx(db_conn, app_ctx_data_dir: Path):
+async def app_ctx(db_conn, app_ctx_data_dir: Path):
     '''函数级统一 AppContext：复用 db_conn（模板克隆/真实迁移），独立 EventBus 与 MemoryKeyring。
 
-    清理顺序：先走生产 AppContext.aclose()（停后台/维护/turn/任务/重活线程/阻塞执行器），
-    只有确认干净才允许后续 db_conn teardown 关闭连接；未确认时保留连接不关闭。
+    用 async 夹具是为了让收尾与测试运行在同一个 pytest-asyncio 事件循环里
+    （同步用例同样可用：由 pytest-asyncio 的函数级 runner 驱动该夹具；见
+    pyproject.toml 的 asyncio_mode = "auto"）。清理顺序：先 await 生产
+    AppContext.aclose()（停后台/维护/turn/任务/重活线程/阻塞执行器），只有
+    确认干净才允许后续 db_conn teardown 关闭连接；未确认时保留连接不关闭；
+    收尾自身抛错时保留连接并抛出真实 teardown error（pytest 同时保留原测试失败）。
     '''
+    ctx = _build_app_context(db_conn, app_ctx_data_dir)
+    try:
+        yield ctx
+    finally:
+        await _close_app_context_async(ctx, db_conn, surface_errors=True)
+
+
+def _build_app_context(db_conn, app_ctx_data_dir: Path):
+    '''构造函数级 AppContext（夹具与收尾自测共用；不在收尾路径里重复造轮子）。'''
     from agent.api.bus import EventBus
     from agent.credentials.store import MemoryKeyring
     from agent.services.app import AppContext
 
     ctx = AppContext(Settings(data_dir=app_ctx_data_dir), db_conn, EventBus())
     ctx.credentials._kr = MemoryKeyring()
-    yield ctx
-    _close_app_context(ctx, db_conn)
+    return ctx
 
 
 # 下面保留原有 fixtures（no_real_model_calls / fake_verify / settings）不变。

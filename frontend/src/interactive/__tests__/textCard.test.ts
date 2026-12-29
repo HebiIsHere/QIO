@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * 统一文字卡内容模型的契约测试（Lead 维护）。
  *

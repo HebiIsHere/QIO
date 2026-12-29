@@ -42,6 +42,9 @@ TOP_TESTS = 30
 TOP_FILES = 20
 TOP_PHASE = 20
 TOP_EVENTS = 20
+MD_TESTS = 20
+MD_FILES = 20
+MD_PHASE = 10
 TIME_FIELD_KEYS = (
     "seconds",
     "time",
@@ -121,6 +124,12 @@ def _read_junit(
                 raw = suite.get(key)
                 if raw is not None:
                     totals[key] += int(raw)
+        # pytest 9 + xdist 下 testsuite 的 tests 属性可能大于实际 testcase 元素数
+        # （与 run_backend_suite_support.summarize_junit_xml 的口径一致）；
+        # 执行覆盖核对应以 testcase 元素数为准，不能用 tests 属性。
+        testcases = sum(1 for _ in root.iter("testcase"))
+        if testcases:
+            totals["tests"] = testcases
     except (OSError, ET.ParseError, TypeError, ValueError) as exc:
         errors.append({"source": label, "error": f"{type(exc).__name__}: {exc}"})
         return None, "invalid"
@@ -209,6 +218,12 @@ def _parse_worker(
             "source": label,
             "error": "wall_seconds is not a non-negative finite number",
         })
+    raw_exitstatus = data.get("exitstatus")
+    exitstatus = (
+        raw_exitstatus
+        if isinstance(raw_exitstatus, int) and not isinstance(raw_exitstatus, bool)
+        else None
+    )
 
     all_raw = data.get("all_nodeids")
     if isinstance(all_raw, list):
@@ -263,6 +278,7 @@ def _parse_worker(
         "platform": platform,
         "python": python,
         "wall_seconds": wall,
+        "exitstatus": exitstatus,
         "all_nodeids": all_nodeids,
         "selected_nodeids": selected_nodeids,
         "results": results,
@@ -446,6 +462,33 @@ def _summarize_stage(
         _worker_load_entry(worker, suite_run, errors, unmeasured)
         for worker in sorted(stage_workers, key=lambda w: (w["worker"], w["file"]))
     ]
+    # Worker 墙钟 max/min：只看真正报告了墙钟的 worker；它是并行阶段尾部不均衡的
+    # 直接证据，与 sum_*（用例累计耗时）分开统计，不把累计耗时冒充墙钟。
+    timed_walls = [
+        entry
+        for entry in worker_loads
+        if isinstance(entry.get("wall_seconds"), (int, float))
+        and not isinstance(entry.get("wall_seconds"), bool)
+    ]
+    worker_wall: dict[str, Any] = {
+        "worker_wall_min_seconds": None,
+        "worker_wall_max_seconds": None,
+        "worker_wall_min_worker": None,
+        "worker_wall_max_worker": None,
+        "worker_wall_spread_seconds": None,
+    }
+    if timed_walls:
+        lowest = min(timed_walls, key=lambda entry: (float(entry["wall_seconds"]), entry["worker"]))
+        highest = max(timed_walls, key=lambda entry: (float(entry["wall_seconds"]), entry["worker"]))
+        worker_wall = {
+            "worker_wall_min_seconds": _rounded(lowest["wall_seconds"]),
+            "worker_wall_max_seconds": _rounded(highest["wall_seconds"]),
+            "worker_wall_min_worker": lowest["worker"],
+            "worker_wall_max_worker": highest["worker"],
+            "worker_wall_spread_seconds": _rounded(
+                float(highest["wall_seconds"]) - float(lowest["wall_seconds"])
+            ),
+        }
 
     results_workers = [worker for worker in stage_workers if worker["results_present"]]
     records_by_id: dict[str, dict[str, Any]] = {}
@@ -539,6 +582,13 @@ def _summarize_stage(
 
     wall = _number(suite_stage.get("wall_seconds"))
     wall_source = "suite-run.json" if wall is not None else None
+    if wall is None and stage not in JUNIT_FILES and len(stage_workers) == 1:
+        # 非执行阶段（如只做收集的 universe）没有 JUnit，suite-run 也可能不记它：
+        # 单个 worker 的墙钟就是该阶段墙钟；多个 worker 时取 max 只是下界，不冒充墙钟。
+        derived_wall = stage_workers[0]["wall_seconds"]
+        if derived_wall is not None:
+            wall = derived_wall
+            wall_source = "worker report"
     if wall is None:
         raw_wall = suite_stage.get("wall_seconds")
         if raw_wall is not None:
@@ -551,6 +601,11 @@ def _summarize_stage(
     raw_exit = suite_stage.get("exit_code")
     exit_code = raw_exit if isinstance(raw_exit, int) and not isinstance(raw_exit, bool) else None
     exit_source: str | None = "suite-run.json" if exit_code is not None else None
+    if exit_code is None and stage not in JUNIT_FILES and len(stage_workers) == 1:
+        derived_exit = stage_workers[0].get("exitstatus")
+        if isinstance(derived_exit, int) and not isinstance(derived_exit, bool):
+            exit_code = derived_exit
+            exit_source = "worker report"
     if exit_code is None:
         if raw_exit is not None:
             errors.append({
@@ -661,6 +716,7 @@ def _summarize_stage(
         "sum_call": sums["sum_call"],
         "sum_teardown": sums["sum_teardown"],
         "missing_phase_counts": phase_missing,
+        **worker_wall,
         "workers": worker_loads,
         "duplicate_nodeids": duplicates,
         "skip_reasons": skip_reasons,
@@ -883,12 +939,29 @@ def _aggregate_database(
         status = "measured"
     else:
         status = "partial"
+    # DB 初始化 = 每 worker 模板构建 + 每次测试模板克隆；db_total 另加真实迁移。
+    # 任一输入缺失时保持 null（不拿部分值当完整合计）。
+    def _sum_optional(*values: float | None) -> float | None:
+        if any(value is None for value in values):
+            return None
+        return _rounded(sum(float(value) for value in values))
+
+    db_init_seconds = _sum_optional(
+        aggregated["template_build_seconds"], aggregated["template_clone_seconds"]
+    )
+    db_total_seconds = _sum_optional(
+        aggregated["migration_seconds"],
+        aggregated["template_build_seconds"],
+        aggregated["template_clone_seconds"],
+    )
     return {
         "real_migrations": aggregated["real_migrations"],
         "template_clones": aggregated["template_clones"],
         "migration_seconds": aggregated["migration_seconds"],
         "template_clone_seconds": aggregated["template_clone_seconds"],
         "template_build_seconds": aggregated["template_build_seconds"],
+        "db_init_seconds": db_init_seconds,
+        "db_total_seconds": db_total_seconds,
         "slowest_events": top_events,
         "slowest_events_total": len(events),
         "status": status,
@@ -1157,6 +1230,7 @@ def _build_report(report_dir: Path) -> dict[str, Any]:
         "slowest_tests": slowest_tests,
         "slowest_files": _files_summary(all_records),
         "slowest_setup": top_phase("setup", TOP_PHASE),
+        "slowest_call": top_phase("call", TOP_PHASE),
         "slowest_teardown": top_phase("teardown", TOP_PHASE),
         "serial_tests": serial_tests,
         "serial_tests_total": serial_tests_total,
@@ -1196,12 +1270,15 @@ def _render_markdown(report: dict[str, Any]) -> str:
     lines.append("")
     lines.append("## 阶段")
     lines.append("")
+    stage_names = list(STAGE_ORDER) + [
+        stage for stage in report["stages"] if stage not in STAGE_ORDER
+    ]
     lines.append(
         "| stage | wall_s | collected | executed | passed | failed | skipped | errors | "
         "exit_code | validation_ok | sum_setup | sum_call | sum_teardown |"
     )
     lines.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |")
-    for stage in STAGE_ORDER:
+    for stage in stage_names:
         summary = report["stages"][stage]
         lines.append(
             "| " + " | ".join([
@@ -1222,12 +1299,13 @@ def _render_markdown(report: dict[str, Any]) -> str:
         )
     lines.append("")
     lines.append("墙钟（wall_s）与 sum_*（用例 setup/call/teardown 累计）分列；缺失显示 unmeasured。")
+    lines.append("universe 为仅收集阶段（有 marker 时运行的 --collect-only）：executed=0 属正常；其墙钟在 suite-run 未记录时取单 worker 报告（来源见 JSON wall_seconds_source）。")
     lines.append("")
     lines.append("## 数据库")
     lines.append("")
     database = report["database"]
-    lines.append("| real_migrations | template_clones | migration_s | template_clone_s | template_build_s | status |")
-    lines.append("| ---: | ---: | ---: | ---: | ---: | --- |")
+    lines.append("| real_migrations | template_clones | migration_s | template_clone_s | template_build_s | db_init_s | db_total_s | status |")
+    lines.append("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |")
     lines.append(
         "| " + " | ".join([
             _md_text(database["real_migrations"]),
@@ -1235,9 +1313,13 @@ def _render_markdown(report: dict[str, Any]) -> str:
             _md_seconds(database["migration_seconds"]),
             _md_seconds(database["template_clone_seconds"]),
             _md_seconds(database["template_build_seconds"]),
+            _md_seconds(database.get("db_init_seconds")),
+            _md_seconds(database.get("db_total_seconds")),
             database["status"],
         ]) + " |"
     )
+    lines.append("")
+    lines.append("db_init_s = template_build_s + template_clone_s（DB 初始化）；db_total_s = db_init_s + migration_s（真实迁移）；均为跨 worker 累计，不是墙钟。")
     events = database["slowest_events"]
     if events:
         lines.append("")
@@ -1251,27 +1333,71 @@ def _render_markdown(report: dict[str, Any]) -> str:
                 f"| {_md_text(event.get('stage'))}/{_md_text(event.get('worker'))} |"
             )
     lines.append("")
-    lines.append("## 慢测试 Top 10（JSON 为 Top 30）")
+    lines.append(f"## 慢测试 Top {MD_TESTS}（JSON 为 Top {TOP_TESTS}）")
     lines.append("")
     lines.append("| nodeid | time_s | setup | call | teardown | outcome |")
     lines.append("| --- | ---: | ---: | ---: | ---: | --- |")
-    for record in report["slowest_tests"][:10]:
+    for record in report["slowest_tests"][:MD_TESTS]:
         lines.append(
             f"| {_md_text(record['nodeid'])} | {_md_seconds(record['time'])} "
             f"| {_md_seconds(record['setup'])} | {_md_seconds(record['call'])} "
             f"| {_md_seconds(record['teardown'])} | {_md_text(record['outcome'])} |"
         )
     lines.append("")
-    lines.append("## 慢文件 Top 10（JSON 为 Top 20）")
+    lines.append(f"## 慢文件 Top {MD_FILES}（JSON 为 Top {TOP_FILES}）")
     lines.append("")
     lines.append("| file | tests | time_s | setup | call | teardown |")
     lines.append("| --- | ---: | ---: | ---: | ---: | ---: |")
-    for entry in report["slowest_files"][:10]:
+    for entry in report["slowest_files"][:MD_FILES]:
         lines.append(
             f"| {_md_text(entry['file'])} | {_md_text(entry['tests'])} "
             f"| {_md_seconds(entry['time'])} | {_md_seconds(entry['setup'])} "
             f"| {_md_seconds(entry['call'])} | {_md_seconds(entry['teardown'])} |"
         )
+    lines.append("")
+    lines.append(f"## 慢阶段 Top {MD_PHASE}（JSON 各为 Top {TOP_PHASE}）")
+    lines.append("")
+    for title, key, phase, label in (
+        ("慢 setup", "slowest_setup", "setup", "setup_s"),
+        ("慢 call", "slowest_call", "call", "call_s"),
+        ("清理（teardown）", "slowest_teardown", "teardown", "teardown_s"),
+    ):
+        lines.append(f"### {title} Top {MD_PHASE}")
+        lines.append("")
+        lines.append(f"| nodeid | worker | {label} | total_s | outcome |")
+        lines.append("| --- | --- | ---: | ---: | --- |")
+        for record in report[key][:MD_PHASE]:
+            lines.append(
+                f"| {_md_text(record['nodeid'])} | {_md_text(record['worker'])} "
+                f"| {_md_seconds(record[phase])} | {_md_seconds(record['time'])} "
+                f"| {_md_text(record['outcome'])} |"
+            )
+        lines.append("")
+    lines.append("## Worker 墙钟 max/min")
+    lines.append("")
+    lines.append("| stage | workers | min_s | max_s | spread_s | min_worker | max_worker |")
+    lines.append("| --- | ---: | ---: | ---: | ---: | --- | --- |")
+    for stage in stage_names:
+        summary = report["stages"][stage]
+        if summary.get("worker_wall_min_seconds") is None:
+            continue
+        timed_workers = [
+            entry for entry in report["workers"]
+            if entry["stage"] == stage and entry.get("wall_seconds") is not None
+        ]
+        lines.append(
+            "| " + " | ".join([
+                stage,
+                str(len(timed_workers)),
+                _md_seconds(summary["worker_wall_min_seconds"]),
+                _md_seconds(summary["worker_wall_max_seconds"]),
+                _md_seconds(summary["worker_wall_spread_seconds"]),
+                _md_text(summary["worker_wall_min_worker"]),
+                _md_text(summary["worker_wall_max_worker"]),
+            ]) + " |"
+        )
+    lines.append("")
+    lines.append("spread_s = max worker wall - min worker wall（尾部不均衡）；worker 墙钟与用例累计耗时（sum_*）分开统计。")
     lines.append("")
     lines.append("## Worker 负载")
     lines.append("")

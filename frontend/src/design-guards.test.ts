@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * 设计语言守卫（第四阶段）。
  *

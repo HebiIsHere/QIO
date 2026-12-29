@@ -33,6 +33,9 @@ SERIAL_NODEIDS: dict[str, str] = {
     'test_interactive_during_heavy_work.py::test_health_probe_stays_responsive_while_slow_prediction_runs': (
         '严格时序：慢推理期间事件循环停顿 < 300ms 预算'
     ),
+    'test_interactive_during_heavy_work.py::test_whole_turn_stays_responsive_while_slow_prediction_runs': (
+        '严格时序：整轮（含刺激窗口外）事件循环停顿 < 300ms 预算（600ms 慢预测刺激）'
+    ),
     'test_interactive_during_heavy_work.py::test_slow_retrieval_does_not_block_the_loop': (
         '严格时序：慢召回期间事件循环停顿 < 300ms 预算'
     ),

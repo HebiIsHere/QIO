@@ -24,7 +24,7 @@ import pytest
 
 from agent.api.bus import EventBus
 from agent.config import Settings
-from agent.storage.db import connect
+from agent.storage.db import connect, transaction
 from agent.storage.migrate import apply_migrations
 from agent.storage.schema import COMPENSATION_VERSION, MIGRATIONS, SCHEMA_VERSION
 from agent.tools.base import ToolResult
@@ -91,8 +91,12 @@ def test_persisted_queue_keeps_250_rows(tmp_path: Path, db_conn):
     manager = _manager()
     queue = SubtaskNotificationQueue(manager, conn=conn)
     ids = [f"task_{index:03d}" for index in range(LEGACY_CAPACITY + 50)]
-    for task_id in ids:
-        assert queue.enqueue(task_id, _record(task_id)) is True
+    # connect() 是 autocommit：250 次 enqueue 各自落盘，在 Windows CI 上单是入队就要
+    # 数秒。入队仍是逐条调用生产 enqueue（含去重/深度告警），只是把整批提交合成
+    # 一次；行数、FIFO 顺序和所有断言不变。
+    with transaction(conn):
+        for task_id in ids:
+            assert queue.enqueue(task_id, _record(task_id)) is True
     assert queue.pending_count() == len(ids)
     rows = _rows(conn)
     assert [row["task_id"] for row in rows] == ids

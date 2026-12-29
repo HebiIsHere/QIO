@@ -37,7 +37,6 @@ from test_fu_w1_support import (
     add_instance,
     add_turn,
     confirm_legacy_stopped,
-    migrated_conn,
     register_self,
     table_snapshot,
 )
@@ -56,9 +55,9 @@ def _row(conn, turn_id: str):
 # -- 可见性与分类 -------------------------------------------------------------
 
 
-def test_orphan_is_visible_and_classified(tmp_path):
+def test_orphan_is_visible_and_classified(db_conn):
     """孤儿必须在同一份清单里可见，并且类名与动作都要说明「先修复」。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     registry = register_self(conn, "me")
     add_instance(conn, "gone", exited=True, pid=111)
     add_turn(
@@ -88,9 +87,9 @@ def test_orphan_is_visible_and_classified(tmp_path):
     conn.close()
 
 
-def test_orphan_repair_then_continue(tmp_path):
+def test_orphan_repair_then_continue(db_conn):
     """真实形状的孤立 claim：repair → 回到可继续 → 继续成功，且只产生一个后继。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(
         conn,
@@ -124,9 +123,9 @@ def test_orphan_repair_then_continue(tmp_path):
     conn.close()
 
 
-def test_repair_refuses_a_record_that_was_really_resent(tmp_path):
+def test_repair_refuses_a_record_that_was_really_resent(db_conn):
     """已经真正重发过（有关联后继）的行不许被修复回可重发 —— 否则会执行两次。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(
         conn,
@@ -152,8 +151,8 @@ def test_repair_refuses_a_record_that_was_really_resent(tmp_path):
     conn.close()
 
 
-def test_repair_refuses_wrong_class_and_other_shapes(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_repair_refuses_wrong_class_and_other_shapes(db_conn):
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(conn, "turn_ready", status="interrupted", owner=None)
     add_turn(conn, "turn_done", status="completed", owner=None)
@@ -171,8 +170,8 @@ def test_repair_refuses_wrong_class_and_other_shapes(tmp_path):
 # -- 忽略：终态、原文保留、不产生后继 ---------------------------------------
 
 
-def test_ignore_orphan_is_terminal_and_no_longer_an_orphan(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_ignore_orphan_is_terminal_and_no_longer_an_orphan(db_conn):
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(
         conn,
@@ -205,9 +204,9 @@ def test_ignore_orphan_is_terminal_and_no_longer_an_orphan(tmp_path):
     conn.close()
 
 
-def test_dismissed_record_cannot_be_repaired_or_resent(tmp_path):
+def test_dismissed_record_cannot_be_repaired_or_resent(db_conn):
     """老的 `/api/turns/{id}/dismiss` 路径同样不再制造「孤儿形状」。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     journal = TurnJournal(conn)
     add_turn(conn, "turn_ack", status="interrupted", owner=None)
     assert journal.recoverable("turn_ack") is not None
@@ -227,8 +226,8 @@ def test_dismissed_record_cannot_be_repaired_or_resent(tmp_path):
     conn.close()
 
 
-def test_ignore_legacy_unowned_takes_over_first_without_successor(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_ignore_legacy_unowned_takes_over_first_without_successor(db_conn):
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(conn, "turn_legacy", status="queued", owner=None)
     journal = TurnJournal(conn, instance_id="me", registry=registry)
@@ -250,8 +249,8 @@ def test_ignore_legacy_unowned_takes_over_first_without_successor(tmp_path):
     conn.close()
 
 
-def test_ignore_refuses_unknown_owner_without_changing_anything(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_ignore_refuses_unknown_owner_without_changing_anything(db_conn):
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(conn, "turn_ghost", status="queued", owner="ghost")
     before = table_snapshot(conn, "turn_journal")
@@ -263,8 +262,8 @@ def test_ignore_refuses_unknown_owner_without_changing_anything(tmp_path):
     conn.close()
 
 
-def test_ignore_refuses_alive_owner(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_ignore_refuses_alive_owner(db_conn):
+    conn = db_conn
     registry = register_self(conn, "me")
     add_instance(conn, "live", exited=False, pid=222)
     add_turn(conn, "turn_live", status="running", owner="live")

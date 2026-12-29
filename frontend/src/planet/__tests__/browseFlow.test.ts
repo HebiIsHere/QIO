@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * 旋转 → 话题流（spec 第 5 / 8 / 49~50 条）。
  *

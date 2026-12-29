@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Phase 2-B 组端点 / 连线显示几何 / 组框折叠槽位（纯函数）。
  *

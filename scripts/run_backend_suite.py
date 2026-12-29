@@ -6,7 +6,7 @@
 
 两个阶段（都按 marker 分组，不按名字/路径排除任何测试）：
 
-1. 并行组：pytest -m "not serial [and (marker)]" -n N
+1. 并行组：pytest -m "not serial [and (marker)]" -n N --dist worksteal（可用 --dist 覆盖）
    JUnit: <junit-dir>/pytest-parallel.xml
 2. 串行组：pytest -m "serial [and (marker)]" -p no:xdist
    JUnit: <junit-dir>/pytest-serial.xml
@@ -21,6 +21,12 @@
   无 --marker 时 universe = all_nodeids；有 --marker 时额外一次 `--collect-only -m marker`
   得到环境筛选后的 universe（只在 marker 非空时，不重复多轮）；
 * 每个阶段 results 的 nodeid 集合 == selected_nodeids（防止 worker 崩溃/静默漏跑）。
+* 串行清单运行期校验：直接读取 backend/tests/support/serial_registry.py（唯一规则
+  来源，不导入 conftest/app/db/model），从本次真实 universe 独立派生注册集合 R，
+  校验 R ⊆ S、R ∩ P = ∅；正常全量运行中每条注册项须命中 >=1 个收集项，错误
+  参数化实例、缺失模块/函数与错放并行都会让最终结果非 0。marker 过滤掉的条目
+  （如 Windows 的 not requires_docker）记入 excluded；只有显式 --targeted 的
+  定向运行里被 collection 收窄而未收集到的条目才记入 unverified。
 
 只要传了 --junit-dir 就用它作 report_dir；没传时在系统临时目录建 report_dir（不污染仓库），
 仍然执行完整校验并打印证据路径。report_dir 下产出 suite-run.json（供 test_performance.py
@@ -56,8 +62,10 @@ if str(_SCRIPTS_DIR) not in sys.path:
 from run_backend_suite_support import (  # noqa: E402 - 需要先把 scripts/ 放进 sys.path
     STAGE_JUNIT,
     PartitionValidation,
+    SerialRegistryValidation,
     configure_output,
     junit_execution_errors,
+    load_serial_registry,
     load_worker_manifests,
     marker_and,
     stage_expression,
@@ -130,6 +138,48 @@ def _failed_cases(path: Path, limit: int = 10) -> list[str]:
     return failed[:limit]
 
 
+def _registry_report(registry: SerialRegistryValidation | None) -> dict[str, Any] | None:
+    """串行清单运行期校验的结构化取证（放进 suite-run.json 顶层）。"""
+    if registry is None:
+        return None
+    return {
+        "ok": registry.ok,
+        "entry_count": registry.entry_count,
+        "targeted": registry.targeted,
+        "expected_count": len(registry.expected),
+        "matched_entries": list(registry.matched_entries),
+        "excluded_entries": list(registry.excluded_entries),
+        "unverified_entries": list(registry.unverified_entries),
+        "missing_entries": list(registry.missing_entries),
+        "wrong_parallel": list(registry.wrong_parallel),
+        "not_serial": list(registry.not_serial),
+        "errors": list(registry.errors),
+    }
+
+
+def _print_registry_validation(
+    registry: SerialRegistryValidation | None,
+    prefix: str = "[suite]",
+    *,
+    show_errors: bool = True,
+) -> None:
+    if registry is None:
+        return
+    print(
+        f"{prefix} serial-registry entries={registry.entry_count} "
+        f"expected={len(registry.expected)} matched={len(registry.matched_entries)} "
+        f"excluded={len(registry.excluded_entries)} "
+        f"unverified={len(registry.unverified_entries)} "
+        f"missing={len(registry.missing_entries)} "
+        f"wrong_parallel={len(registry.wrong_parallel)} "
+        f"not_serial={len(registry.not_serial)} targeted={registry.targeted}",
+        flush=True,
+    )
+    if show_errors:
+        for error in registry.errors[:10]:
+            print(f"{prefix} registry ERROR {error[:1000]}", flush=True)
+
+
 def _run_stage(
     name: str,
     expression: str,
@@ -138,6 +188,7 @@ def _run_stage(
     junit_path: Path,
     workers: int,
     use_xdist: bool,
+    dist: str,
     manifest_dir: Path,
     extra_args: Sequence[str],
 ) -> dict[str, Any]:
@@ -145,6 +196,7 @@ def _run_stage(
     cmd = [sys.executable, "-m", "pytest", "-p", PLUGIN_NAME, "-m", expression]
     if use_xdist:
         cmd += ["-n", str(workers)]
+        cmd += ["--dist", dist]
     else:
         cmd += ["-p", "no:xdist"]
     cmd.append(f"--junitxml={junit_path}")
@@ -274,6 +326,7 @@ def collect_partition(
     extra_args: Sequence[str],
     *,
     evidence_dir: Path | None = None,
+    targeted: bool = False,
 ) -> PartitionCollectResult:
     """只读分区校验：并行/串行阶段各一次 collect-only；有 marker 时多一次 universe。
 
@@ -290,6 +343,7 @@ def collect_partition(
     stage_errors: dict[str, tuple[str, ...]] = {}
     stage_all: dict[str, tuple[str, ...]] = {}
     stage_selected: dict[str, tuple[str, ...]] = {}
+    registry_modules, registry_nodeids, registry_load_errors = load_serial_registry(backend_dir)
     for stage in STAGE_NAMES:
         _reset_manifests(manifest_dir, stage)
         expression = stage_expression(stage, marker)
@@ -360,6 +414,10 @@ def collect_partition(
             "serial": stage_selected.get("serial", ()),
         },
         universe_selected,
+        serial_modules=registry_modules,
+        serial_nodeids=registry_nodeids,
+        targeted=targeted,
+        registry_errors=registry_load_errors,
     )
     return PartitionCollectResult(
         validation=validation,
@@ -396,6 +454,31 @@ def _write_validation_evidence(
         lines.append(f"{label}: {len(values)}")
         for item in list(values)[:20]:
             lines.append(f"  - {item}")
+    registry = validation.registry
+    if registry is not None:
+        lines += ["", "serial registry:"]
+        lines.append(
+            f"targeted: {registry.targeted}; entries: {registry.entry_count}; "
+            f"expected: {len(registry.expected)}; "
+            f"matched entries: {len(registry.matched_entries)}; "
+            f"excluded: {len(registry.excluded_entries)}; "
+            f"unverified: {len(registry.unverified_entries)}; "
+            f"missing entries: {len(registry.missing_entries)}; "
+            f"wrong parallel: {len(registry.wrong_parallel)}; "
+            f"not serial: {len(registry.not_serial)}"
+        )
+        for label, values in (
+            ("missing registry entries", registry.missing_entries),
+            ("wrong parallel (R & P)", registry.wrong_parallel),
+            ("not serial (R - S)", registry.not_serial),
+            ("excluded by filter", registry.excluded_entries),
+            ("unverified (targeted run)", registry.unverified_entries),
+        ):
+            lines.append(f"{label}: {len(values)}")
+            for item in list(values)[:20]:
+                lines.append(f"  - {item}")
+        for error in registry.errors[:20]:
+            lines.append(f"  ! {error}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
@@ -468,6 +551,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--workers", type=int, default=4, help="并行组 xdist worker 数（默认 4；禁止 auto）")
     parser.add_argument(
+        "--dist",
+        default="worksteal",
+        choices=("worksteal", "load", "loadscope", "loadfile", "loadgroup"),
+        help="并行组 xdist 调度策略（默认 worksteal，避免长尾用例块堆积在单个 worker）",
+    )
+    parser.add_argument(
         "--junit-dir",
         default=None,
         help="JUnit/报告输出目录（相对调用者当前目录解析）；两个阶段分别写 pytest-parallel.xml / pytest-serial.xml",
@@ -490,6 +579,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="只做分区收集校验（复用 test_partition_check 的收集/校验逻辑，不执行测试）",
     )
+    parser.add_argument(
+        "--targeted",
+        action="store_true",
+        help="显式声明这是收窄 collection 的定向运行（配合 --pytest-arg 选择用例）："
+        "未收集到的串行清单条目记为 unverified 而不是缺失；全量运行不要传",
+    )
     args = parser.parse_args(argv)
     if args.workers < 1:
         parser.error("--workers 必须 >= 1")
@@ -506,7 +601,7 @@ def main(argv: list[str] | None = None) -> int:
     marker = args.marker.strip()
 
     if args.collect_only:
-        result = collect_partition(backend_dir, marker, extra)
+        result = collect_partition(backend_dir, marker, extra, targeted=args.targeted)
         validation = result.validation
         for error in result.errors[:10]:
             print(f"[suite] ERROR {error[:1000]}", flush=True)
@@ -518,6 +613,7 @@ def main(argv: list[str] | None = None) -> int:
             f"duplicate={len(validation.duplicate_nodeids)}",
             flush=True,
         )
+        _print_registry_validation(validation.registry, "[suite]", show_errors=False)
         print(f"[suite] evidence={result.evidence_dir}", flush=True)
         print("[suite] RESULT " + ("OK" if result.ok else "FAILED"), flush=True)
         return 0 if result.ok else 1
@@ -543,6 +639,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     started_at = datetime.now(timezone.utc).isoformat()
     suite_started = time.perf_counter()
+    registry_modules, registry_nodeids, registry_load_errors = load_serial_registry(backend_dir)
+    for error in registry_load_errors:
+        print(f"[suite] registry ERROR {error[:1000]}", flush=True)
     stages: dict[str, dict[str, Any]] = {}
     stage_errors: dict[str, list[str]] = {}
     stage_all: dict[str, tuple[str, ...]] = {}
@@ -558,6 +657,7 @@ def main(argv: list[str] | None = None) -> int:
             junit_path=junit_path,
             workers=args.workers,
             use_xdist=use_xdist,
+            dist=args.dist,
             manifest_dir=manifest_dir,
             extra_args=extra,
         )
@@ -645,6 +745,10 @@ def main(argv: list[str] | None = None) -> int:
             "serial": stage_selected.get("serial", ()),
         },
         marker_universe,
+        serial_modules=registry_modules,
+        serial_nodeids=registry_nodeids,
+        targeted=args.targeted,
+        registry_errors=registry_load_errors,
     )
     all_errors: list[str] = []
     for name in ("parallel", "serial", "universe"):
@@ -677,6 +781,7 @@ def main(argv: list[str] | None = None) -> int:
         },
         "stages": stages,
         "validation": {"ok": validation_ok, "errors": all_errors},
+        "serial_registry": _registry_report(validation.registry),
         "result": "OK" if suite_ok else "FAILED",
     }
     suite_report_path = report_dir / "suite-run.json"
@@ -697,7 +802,10 @@ def main(argv: list[str] | None = None) -> int:
         ):
             for item in list(values)[:5]:
                 print(f"[suite] {label}: {item}", flush=True)
+        _print_registry_validation(validation.registry, "[suite]")
         print(f"[suite] validation_evidence={evidence}", flush=True)
+    else:
+        _print_registry_validation(validation.registry, "[suite]", show_errors=False)
     _maybe_write_performance_report(report_dir)
     total_tests = 0
     total_failed = 0

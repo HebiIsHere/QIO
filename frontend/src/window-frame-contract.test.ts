@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * 0.3.2 窗口外框契约（源文本扫描，无需浏览器）。
  *
@@ -10,7 +11,15 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const SRC = resolve(process.cwd(), "src");
-const read = (rel: string) => readFileSync(resolve(SRC, rel), "utf8");
+// 只读源码快照：同一文件在多个断言里被反复读取，缓存一次即可（运行期文件不变）。
+const sourceCache = new Map<string, string>();
+const read = (rel: string): string => {
+  const cached = sourceCache.get(rel);
+  if (cached !== undefined) return cached;
+  const text = readFileSync(resolve(SRC, rel), "utf8");
+  sourceCache.set(rel, text);
+  return text;
+};
 const tokens = read("styles/tokens.css");
 const base = read("styles/base.css");
 const app = read("App.vue");

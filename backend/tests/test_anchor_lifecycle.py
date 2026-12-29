@@ -23,6 +23,7 @@ from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.graph.anchors import AnchorService
 from agent.services.app import AppContext
+from agent.storage.db import transaction
 from agent.tools.topic_tools import SwitchTopicTool
 
 
@@ -52,33 +53,35 @@ def _seed_fragment(
 
     frag_id = new_id("frag")
     now = _now()
-    ctx.conn.execute(
-        "INSERT INTO fragments (id, topic_id, summary, summary_version, created_at, closed_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (frag_id, topic_id, f"{title} 的摘要", 1, now, now if closed else None),
-    )
-    first = None
-    last = None
-    for i, (role, content) in enumerate(messages):
-        msg_id = f"{frag_id}_m{i}"
+    # 同一个片段的建片段 / 消息 / 索引是一组夹具种子；connect() 是 autocommit，
+    # 包进一个事务不改变行内容、顺序或任何断言，只减少一次种子里的多次落盘。
+    with transaction(ctx.conn):
         ctx.conn.execute(
-            "INSERT INTO messages (id, fragment_id, role, content, content_type, created_at) "
-            "VALUES (?, ?, ?, ?, 'text', ?)",
-            (msg_id, frag_id, role, content, now),
+            "INSERT INTO fragments (id, topic_id, summary, summary_version, created_at, closed_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (frag_id, topic_id, f"{title} 的摘要", 1, now, now if closed else None),
         )
-        first = first or msg_id
-        last = msg_id
-    ctx.conn.execute(
-        "UPDATE fragments SET start_message_id = ?, end_message_id = ? WHERE id = ?",
-        (first, last, frag_id),
-    )
-    if closed:
+        first = None
+        last = None
+        for i, (role, content) in enumerate(messages):
+            msg_id = f"{frag_id}_m{i}"
+            ctx.conn.execute(
+                "INSERT INTO messages (id, fragment_id, role, content, content_type, created_at) "
+                "VALUES (?, ?, ?, ?, 'text', ?)",
+                (msg_id, frag_id, role, content, now),
+            )
+            first = first or msg_id
+            last = msg_id
         ctx.conn.execute(
-            "INSERT INTO memory_index (id, fragment_id, topic_id, entity_ids, keywords, "
-            "title, token_estimate, created_at) VALUES (?, ?, ?, '[]', '[]', ?, 10, ?)",
-            (new_id("idx"), frag_id, topic_id, title, now),
+            "UPDATE fragments SET start_message_id = ?, end_message_id = ? WHERE id = ?",
+            (first, last, frag_id),
         )
-    ctx.conn.commit()
+        if closed:
+            ctx.conn.execute(
+                "INSERT INTO memory_index (id, fragment_id, topic_id, entity_ids, keywords, "
+                "title, token_estimate, created_at) VALUES (?, ?, ?, '[]', '[]', ?, 10, ?)",
+                (new_id("idx"), frag_id, topic_id, title, now),
+            )
     return frag_id
 
 

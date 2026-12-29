@@ -54,12 +54,16 @@ def _write_junit(
     failures: int = 0,
     errors: int = 0,
     skipped: int = 0,
+    testcases: int | None = None,
 ) -> None:
+    body = ""
+    if testcases is not None:
+        body = "".join('<testcase name="t"/>' for _ in range(testcases))
     _write_raw(
         path,
         '<?xml version="1.0" encoding="utf-8"?>'
         f'<testsuites><testsuite name="pytest" tests="{tests}" failures="{failures}" '
-        f'errors="{errors}" skipped="{skipped}" time="1.0"/></testsuites>',
+        f'errors="{errors}" skipped="{skipped}" time="1.0">{body}</testsuite></testsuites>',
     )
 
 
@@ -111,6 +115,7 @@ def _worker(
     *,
     xdist: bool | None = None,
     wall_seconds: Any = _UNSET,
+    exitstatus: Any = _UNSET,
     database: Any = _UNSET,
     platform: str = "TestOS",
     python: str = "3.12.0",
@@ -131,6 +136,8 @@ def _worker(
     }
     if wall_seconds is not _UNSET:
         data["wall_seconds"] = wall_seconds
+    if exitstatus is not _UNSET:
+        data["exitstatus"] = exitstatus
     if database is _UNSET:
         data["database"] = _database()
     elif database is not None:
@@ -792,3 +799,69 @@ def test_top_lists_limits_worker_load_and_event_ranking(tmp_path):
     assert database["slowest_events"][-1]["name"] == "ev-05"
     assert report["serial_tests"] == [] and report["serial_tests_total"] is None
     assert report["errors"] == []
+
+
+def test_junit_testcase_count_wins_over_inflated_testsuite_attr(tmp_path):
+    """pytest 9 + xdist 的 testsuite tests 属性可大于实际 testcase 数；
+    执行覆盖以 testcase 元素数为准（与 run_backend_suite_support 的口径一致）。"""
+    stages = {"parallel": {"exit_code": 0, "wall_seconds": 10.0, "validation_ok": True}}
+    _write_json(tmp_path / "suite-run.json", _suite_run(stages=stages, env_workers=1))
+    worker = _worker(
+        "parallel",
+        "gw0",
+        {
+            "tests/test_a.py::test_one": _result(0.1, 0.2, 0.05),
+            "tests/test_a.py::test_skip": _result(0.1, 0.0, 0.0, outcome="skipped", skip_reason="x"),
+        },
+        wall_seconds=9.0,
+    )
+    _write_worker(tmp_path, worker)
+    # 模拟 pytest 9 + xdist：tests 属性虚高（5），真实 testcase 只有 2 个。
+    _write_junit(tmp_path / "pytest-parallel.xml", tests=5, skipped=1, testcases=2)
+
+    report = _read_report(PERF.write_performance_report(tmp_path))
+    parallel = report["stages"]["parallel"]
+    assert parallel["junit"]["tests"] == 2
+    assert (parallel["executed"], parallel["passed"], parallel["skipped"]) == (2, 1, 1)
+    assert report["warnings"] == []
+    assert report["errors"] == []
+
+
+def test_universe_wall_and_exit_derive_from_single_worker_report(tmp_path):
+    """universe 只做收集、suite-run 不记它：单个 worker 的墙钟/退出码即阶段值，来源标 worker report。"""
+    stages = {
+        "parallel": {"exit_code": 0, "wall_seconds": 10.0, "validation_ok": True},
+        "serial": {"exit_code": 0, "wall_seconds": 2.0, "validation_ok": True},
+    }
+    _write_json(tmp_path / "suite-run.json", _suite_run(stages=stages, env_workers=1))
+    _write_worker(
+        tmp_path,
+        _worker("universe", "main", {}, xdist=False, wall_seconds=5.868, exitstatus=0),
+    )
+
+    report = _read_report(PERF.write_performance_report(tmp_path))
+    universe = report["stages"]["universe"]
+    assert universe["wall_seconds"] == 5.868
+    assert universe["wall_seconds_source"] == "worker report"
+    assert universe["exit_code"] == 0
+    assert universe["exit_code_source"] == "worker report"
+    assert universe["collected"] == 0 and universe["executed"] == 0
+    assert "stages.universe.wall_seconds" not in report["unmeasured"]
+    assert "stages.universe.exit_code" not in report["unmeasured"]
+    # 执行阶段仍以 suite-run 为准，不被单个 worker 的墙钟覆盖。
+    assert report["stages"]["parallel"]["wall_seconds"] == 10.0
+    assert report["stages"]["parallel"]["wall_seconds_source"] == "suite-run.json"
+
+
+def test_multi_worker_non_execution_stage_does_not_fake_stage_wall(tmp_path):
+    stages = {"parallel": {"exit_code": 0, "wall_seconds": 10.0, "validation_ok": True}}
+    _write_json(tmp_path / "suite-run.json", _suite_run(stages=stages, env_workers=1))
+    _write_worker(tmp_path, _worker("collect", "main", {}, xdist=False, wall_seconds=3.0, exitstatus=0))
+    _write_worker(tmp_path, _worker("collect", "aux", {}, xdist=False, wall_seconds=1.0, exitstatus=0))
+
+    report = _read_report(PERF.write_performance_report(tmp_path))
+    collect = report["stages"]["collect"]
+    assert collect["wall_seconds"] is None and collect["wall_seconds_source"] is None
+    assert collect["exit_code"] is None and collect["exit_code_source"] is None
+    assert "stages.collect.wall_seconds" in report["unmeasured"]
+    assert "stages.collect.exit_code" in report["unmeasured"]

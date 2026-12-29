@@ -2,7 +2,7 @@
 
 用法（repo 根或任意目录均可；脚本自己切到 backend 跑 pytest）：
 
-    python scripts/test_partition_check.py [--marker "not requires_docker"] [--backend-dir DIR]
+    python scripts/test_partition_check.py [--marker "not requires_docker"] [--backend-dir DIR] [--targeted]
 
 实现复用 scripts/run_backend_suite.py 的 collect_partition（同一套 marker 组合、插件清单、
 分区校验）：正常无 marker 时只做 2 次 pytest --collect-only（并行组、串行组各一次）；
@@ -12,6 +12,10 @@
 
 条件 skip 说明：--collect-only 只收集、不执行，skipif / importorskip 在并行组与串行组
 收集中走同一代码路径，因此不影响并集/交集判定；运行时 skip 计数见 JUnit / worker 清单。
+
+串行清单运行期校验复用 run_backend_suite_support.validate_suite_partition：正常运行
+要求每条注册项至少命中 1 个已收集用例；--targeted 仅用于显式声明 --extra-pytest-arg
+收窄了 collection 的定向运行（未收集到的注册项记为 unverified）。
 """
 
 from __future__ import annotations
@@ -57,6 +61,12 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="pytest 的工作目录（默认仓库 backend；自测用）",
     )
+    parser.add_argument(
+        "--targeted",
+        action="store_true",
+        help="声明 --extra-pytest-arg 收窄了 collection（定向运行）：未收集到的串行"
+        "清单条目记为 unverified 而不是缺失",
+    )
     args = parser.parse_args(argv)
     backend_dir = Path(args.backend_dir) if args.backend_dir else BACKEND_DIR
     if not backend_dir.is_absolute():
@@ -66,7 +76,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[partition] 全量 marker: {marker if marker else '(无)'}")
     print(f"[partition] 并行组 marker: {stage_expression('parallel', marker)}")
     print(f"[partition] 串行组 marker: {stage_expression('serial', marker)}")
-    result = collect_partition(backend_dir, marker, args.extra_pytest_arg)
+    result = collect_partition(
+        backend_dir, marker, args.extra_pytest_arg, targeted=args.targeted
+    )
     validation = result.validation
     union = validation.union_count
     print("[partition] 计数：")
@@ -78,6 +90,19 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  漏收（全量 - 并集） = {len(validation.missing)}")
     print(f"  多收（并集 - 全量） = {len(validation.unexpected)}")
     print(f"  重复 nodeid = {len(validation.duplicate_nodeids)}")
+    registry = validation.registry
+    if registry is not None:
+        print(
+            f"  串行清单条目 = {registry.entry_count} / 命中 = {len(registry.matched_entries)} "
+            f"/ 过滤排除 = {len(registry.excluded_entries)} "
+            f"/ 定向未验证 = {len(registry.unverified_entries)} "
+            f"/ 缺失 = {len(registry.missing_entries)} "
+            f"/ 错放并行 = {len(registry.wrong_parallel)} "
+            f"/ 未进串行 = {len(registry.not_serial)}"
+        )
+        _print_sample("串行清单缺失条目", registry.missing_entries)
+        _print_sample("串行清单错放并行用例", registry.wrong_parallel)
+        _print_sample("串行清单未进串行组用例", registry.not_serial)
     _print_sample("漏收用例", validation.missing)
     _print_sample("交集用例", validation.overlap)
     _print_sample("多收用例", validation.unexpected)

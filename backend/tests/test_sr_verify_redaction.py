@@ -16,15 +16,31 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 _HERE = Path(__file__).resolve().parents[2] / "scripts" / "sr-verify"
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import probes  # noqa: E402  (scripts/sr-verify/probes.py)
 
+pytestmark = pytest.mark.xdist_group("sr_verify_redaction")
+
+_cached_evidence: dict | None = None
+
+
+async def _evidence() -> dict:
+    """Run the deterministic probe once; all tests assert its shared result."""
+    global _cached_evidence
+    if _cached_evidence is None:
+        _cached_evidence = await probes.probe_redaction_bundle(
+            label="redaction_bus_sse"
+        )
+    return _cached_evidence
+
 
 async def test_sr_verify_registered_secret_not_in_sse_or_replay_bytes():
-    ev = await probes.probe_redaction_bundle(label="redaction_bus_sse")
+    ev = await _evidence()
     assert ev["registry_works"], "密钥登记表未生效（sanity 前提失败）"
     assert not ev["sse_raw_leaked"], (
         "反例：实时 SSE 字节含未打码的注册密钥原文（布尔取证，不展示原文）"
@@ -34,16 +50,16 @@ async def test_sr_verify_registered_secret_not_in_sse_or_replay_bytes():
 
 
 async def test_sr_verify_registered_secret_not_in_replay_bytes():
-    ev = await probes.probe_redaction_bundle(label="redaction_bus_sse")
+    ev = await _evidence()
     assert not ev["replay_raw_leaked"], "反例：重连重放的 SSE 字节含未打码密钥原文"
     assert ev["replay_has_marker"], "重放字节未含打码标记"
 
 
 async def test_sr_verify_structured_api_key_field_redacted():
-    ev = await probes.probe_redaction_bundle(label="redaction_bus_sse")
+    ev = await _evidence()
     assert not ev["api_key_raw_leaked"], "反例：结构化 api_key 字段值未打码（先打码再序列化缺失）"
 
 
 async def test_sr_verify_log_text_clean():
-    ev = await probes.probe_redaction_bundle(label="redaction_bus_sse")
+    ev = await _evidence()
     assert not ev["caplog_raw_leaked"], "日志文本含未打码的注册密钥原文（LogRecord 工厂被回退）"

@@ -162,6 +162,8 @@ CI_PLAN_FLAG_JOBS = (
     ("install", "install-e2e"),
 )
 CI_PLAN_FLAGS = tuple(flag for flag, _job in CI_PLAN_FLAG_JOBS) + ("full",)
+# plan 额外输出：定向后端模式与允许的测试文件列表（非 job flag，由 ci_gate 校验）。
+CI_PLAN_EXTRA_FLAGS = ("backend_targeted", "backend_targets")
 # 与 CI_REQUIRED_JOBS 一致：这些 job 都必须显式检出受测提交（含 plan / ci-gate）。
 CI_TEST_CHECKOUT_JOBS = CI_REQUIRED_JOBS + (CI_PLAN_JOB, CI_GATE_JOB)
 
@@ -888,8 +890,52 @@ def check_backend_suite(jobs, rep):
                 str((upload.get("with") or {}).get("if-no-files-found", "")) == "warn",
                 repr((upload.get("with") or {}).get("if-no-files-found")),
             )
+            upload_name = str((upload.get("with") or {}).get("name", ""))
+            rep.check(
+                "ci.yml/" + name + ": 主证据 artifact 名称含平台/版本（backend-evidence-*）",
+                upload_name.startswith("backend-evidence-")
+                and ("py${{ matrix.python-version }}" in upload_name if name == "backend"
+                     else "windows-py3.12" in upload_name),
+                "name=" + repr(upload_name),
+            )
+            rep.check(
+                "ci.yml/" + name + ": 主证据排除体积大的 workers/*.json（失败时单独上传）",
+                "!backend/junit/workers/**" in upload_path,
+                "path=" + repr(upload_path),
+            )
+            worker_uploads = [
+                step for step in (job.get("steps") or [])
+                if isinstance(step, dict)
+                and str(step.get("uses", "")).startswith("actions/upload-artifact@")
+                and "backend/junit/workers/*.json" in str((step.get("with") or {}).get("path", ""))
+            ]
+            rep.check(
+                "ci.yml/" + name + ": workers/*.json 仅在失败时单独上传",
+                bool(worker_uploads)
+                and all("failure()" in str(step.get("if", "")) for step in worker_uploads),
+                "steps=" + repr([str(step.get("name")) for step in worker_uploads]),
+            )
     # 非 pytest 的 worker 冒烟必须保留：去重删的是重复的 pytest 执行，不是冒烟。
     backend = jobs.get("backend") or {}
+    backend_entries = suite_entry_steps(backend)
+    if backend_entries:
+        entry, entry_text = backend_entries[0]
+        env = entry.get("env") if isinstance(entry.get("env"), dict) else {}
+        rep.check(
+            "ci.yml/backend: 入口绑定 plan 的 backend_targeted/backend_targets（定向模式由计划控制）",
+            str(env.get("BACKEND_TARGETED", "")).strip()
+            == DOLLAR + "{{ needs.plan.outputs.backend_targeted }}"
+            and str(env.get("BACKEND_TARGETS", "")).strip()
+            == DOLLAR + "{{ needs.plan.outputs.backend_targets }}",
+            repr(env),
+        )
+        rep.check(
+            "ci.yml/backend: 定向分支只接受 plan 的 backend/tests/test_*.py，拒绝空列表/缺失文件并写 pytest-targeted.xml",
+            all(token in entry_text for token in (
+                "backend/tests/test_*.py", "拒绝空跑", "[ ! -f", "pytest-targeted.xml",
+            )),
+            entry_text[:600],
+        )
     smoke = [step for step, text in step_run_texts(backend) if CI_BACKEND_SMOKE_SCRIPT in text]
     rep.check(
         "ci.yml/backend: 保留 frozen worker 源码冒烟（非 pytest，不因去重删掉）",
@@ -935,7 +981,7 @@ def check_plan_job(jobs, rep):
     rep.check("ci.yml/plan: 跑在固定 Linux runner " + CI_RUNNER_BACKEND,
               str(job.get("runs-on")) == CI_RUNNER_BACKEND, repr(job.get("runs-on")))
     outputs = job.get("outputs") if isinstance(job.get("outputs"), dict) else {}
-    for flag in CI_PLAN_FLAGS:
+    for flag in CI_PLAN_FLAGS + CI_PLAN_EXTRA_FLAGS:
         want = DOLLAR + "{{ steps.plan.outputs." + flag + " }}"
         rep.check("ci.yml/plan: 输出 flag " + flag + " 绑定 steps.plan.outputs." + flag,
                   outputs.get(flag) == want, repr(outputs.get(flag)))
@@ -1045,8 +1091,10 @@ def check_frontend_steps(jobs, rep):
 def check_gate_script(rep):
     """门禁脚本本身必须真会红：要求执行的 job skipped/failed/plan 失败/preflight 失败都不通过。"""
     from ci_gate import evaluate_gate
+    good_outputs = {flag: "true" for flag in CI_PLAN_FLAGS}
+    good_outputs.update({"backend_targeted": "false", "backend_targets": ""})
     good = {
-        "plan": {"result": "success", "outputs": {flag: "true" for flag in CI_PLAN_FLAGS}},
+        "plan": {"result": "success", "outputs": good_outputs},
         "ci-dedup-preflight": {"result": "success"},
     }
     for _flag, job_name in CI_PLAN_FLAG_JOBS:
@@ -1060,6 +1108,11 @@ def check_gate_script(rep):
         ("preflight 失败", lambda needs: needs["ci-dedup-preflight"].update({"result": "failure"})),
         ("未要求却运行成功", lambda needs: (needs["plan"]["outputs"].update({"frontend": "false"}),
                                       needs["frontend"].update({"result": "success"}))),
+        ("定向列表为空", lambda needs: needs["plan"]["outputs"].update({
+            "full": "false", "backend_targeted": "true", "backend_targets": ""})),
+        ("定向目标未审计", lambda needs: needs["plan"]["outputs"].update({
+            "full": "false", "backend_targeted": "true",
+            "backend_targets": "backend/tests/test_loop.py"})),
     )
     for label, mutate in mutations:
         needs = copy.deepcopy(good)
@@ -1120,12 +1173,35 @@ def check_plan_policy(rep, classifier=None):
     front_plan = _call_plan(classifier, ["frontend/src/App.vue"])
     rep.check(
         "分类策略：仅 frontend/src 必须 frontend + backend（后端跨语言测试会读取前端源码；"
-        "windows/docs/rust/install/frozen 不跑）",
+        "定向只跑静态确认的跨语言测试；windows/docs/rust/install/frozen 不跑）",
         bool(_plan_attr(front_plan, "frontend")) and bool(_plan_attr(front_plan, "backend"))
+        and bool(_plan_attr(front_plan, "backend_targeted"))
+        and list(_plan_attr(front_plan, "backend_targets") or [])
+        == list(ci_plan.FRONTEND_CROSS_LANGUAGE_TESTS)
         and not any(bool(_plan_attr(front_plan, flag))
                     for flag in ("docs", "rust", "rust_windows", "windows", "install", "frozen", "full")),
         repr(_plan_attr(front_plan, "reasons")),
     )
+    for module, targets in ci_plan.BACKEND_TARGETS.items():
+        plan = _call_plan(classifier, [module])
+        rep.check(
+            "分类策略：已审计纯逻辑后端模块 " + module + " → 仅定向 " + ", ".join(targets),
+            not bool(_plan_attr(plan, "full")) and bool(_plan_attr(plan, "backend"))
+            and bool(_plan_attr(plan, "backend_targeted"))
+            and list(_plan_attr(plan, "backend_targets") or []) == list(targets)
+            and not any(bool(_plan_attr(plan, flag))
+                        for flag in ("docs", "frontend", "rust", "rust_windows", "windows", "install", "frozen")),
+            repr(_plan_attr(plan, "reasons")),
+        )
+    for test_path, targets in ci_plan.BACKEND_TEST_TARGETS.items():
+        plan = _call_plan(classifier, [test_path])
+        rep.check(
+            "分类策略：已审计纯逻辑后端测试 " + test_path + " → 仅定向自身",
+            not bool(_plan_attr(plan, "full")) and bool(_plan_attr(plan, "backend"))
+            and bool(_plan_attr(plan, "backend_targeted"))
+            and list(_plan_attr(plan, "backend_targets") or []) == list(targets),
+            repr(_plan_attr(plan, "reasons")),
+        )
     rep.check(
         "分类策略：仅 frontend/src 的 reasons 说明后端跨语言测试读取前端源码",
         any("跨语言" in str(reason) or "跨语言测试" in str(reason)
@@ -1170,16 +1246,26 @@ def check_plan_policy(rep, classifier=None):
         "docs/unknown-new-report.md", "AGENTS.md", "README.md",
         "frontend/package.json", "frontend/package-lock.json", "frontend/vite.config.ts",
         "frontend/vitest.config.ts", "frontend/tsconfig.json", "frontend/index.html",
+        "frontend/src/services/events.ts", "frontend/src/stores/events.ts",
         "frontend/src-tauri/tauri.conf.json", "frontend/src-tauri/Cargo.toml", "frontend/src-tauri/build.rs",
         "backend/src/agent/services/app.py", "backend/tests/conftest.py",
         "backend/tests/support/serial_registry.py", "backend/uv.lock", "backend/pyproject.toml",
+        "backend/tests/test_token_budget.py", "backend/src/agent/eval/boundary_cases.jsonl",
+        "backend/src/agent/core/loop.py",
+        "backend/src/agent/adapters/model_context.py", "backend/src/agent/core/events_bus.py",
+        "backend/src/agent/core/turn_facts.py", "backend/tests/test_model_context.py",
+        "backend/tests/test_events_bus.py", "backend/tests/test_turn_facts.py",
         "scripts/run_backend_suite.py", "scripts/build_installer.ps1",
+        "scripts/targeted-verify/ci_plan.py", "scripts/targeted-verify/ci_gate.py",
+        "scripts/targeted-verify/verify_workflow_contract.py", "scripts/targeted-verify/test_ci_plan.py",
         ".github/workflows/ci.yml", "unknown/file.bin",
     )
     for path in risky_paths:
         expect_full("路径 " + path, paths=(path,))
     expect_full("混合 frontend + rust", paths=["frontend/src/App.vue", "frontend/src-tauri/src/main.rs"])
     expect_full("混合 docs + frontend", paths=[safe_doc, "frontend/src/App.vue"])
+    expect_full("混合 frontend + backend", paths=["frontend/src/App.vue", "backend/src/agent/eval/boundary_eval.py"])
+    expect_full("混合纯后端模块 + docs", paths=["backend/src/agent/eval/boundary_eval.py", safe_doc])
     expect_full("空变更列表", paths=[])
     expect_full("非 push 事件 pull_request", event_name="pull_request")
     expect_full("非 push 事件 workflow_dispatch", event_name="workflow_dispatch")
@@ -1439,22 +1525,51 @@ def _selftest_checkout_step():
 
 def _selftest_suite_steps(*, windows=False):
     """selftest 合成用例的合规 backend 步骤：唯一入口 + 分阶段 JUnit + 注解/上传。"""
-    entry_run = "uv run --frozen python ../scripts/run_backend_suite.py --workers 4 --junit-dir junit"
+    suite = "uv run --frozen python ../scripts/run_backend_suite.py --workers 4 --junit-dir junit"
     if windows:
-        entry_run += ' --marker "not requires_docker"'
+        suite += ' --marker "not requires_docker"'
+    entry_run = (
+        "set -euo pipefail\n"
+        "if [ \"${BACKEND_TARGETED}\" = \"true\" ]; then\n"
+        "  # 拒绝空跑；只接受 backend/tests/test_*.py\n"
+        "  if [ -z \"${BACKEND_TARGETS}\" ]; then echo 拒绝空跑; exit 1; fi\n"
+        "  if [ ! -f tests/x.py ]; then exit 1; fi\n"
+        "  uv run --frozen pytest -q --junitxml=junit/pytest-targeted.xml tests/x.py\n"
+        "else\n"
+        "  " + suite + "\n"
+        "fi"
+    )
+    entry = {"name": "Run backend suite (parallel + serial) or targeted plan", "run": entry_run}
+    if not windows:
+        entry["env"] = {
+            "BACKEND_TARGETED": DOLLAR + "{{ needs.plan.outputs.backend_targeted }}",
+            "BACKEND_TARGETS": DOLLAR + "{{ needs.plan.outputs.backend_targets }}",
+        }
+    upload_name = "backend-evidence-windows-py3.12" if windows else "backend-evidence-py${{ matrix.python-version }}"
+    worker_name = "backend-worker-manifests-windows" if windows else "backend-worker-manifests-py${{ matrix.python-version }}"
     return [
         {
             "name": "Real worker smoke (source)",
             "run": "uv run --frozen python ../scripts/frozen_worker_smoke.py --script src/agent/tool_worker.py",
         },
-        {"name": "Run backend suite (parallel + serial)", "run": entry_run},
+        entry,
         {
             "name": "Upload staged JUnit evidence",
             "if": "always()",
             "uses": "actions/upload-artifact@v4",
             "with": {
-                "name": "backend-junit",
-                "path": "backend/junit/*",
+                "name": upload_name,
+                "path": "backend/junit/*\n!backend/junit/workers/**",
+                "if-no-files-found": "warn",
+            },
+        },
+        {
+            "name": "Upload worker manifests on failure",
+            "if": "failure()",
+            "uses": "actions/upload-artifact@v4",
+            "with": {
+                "name": worker_name,
+                "path": "backend/junit/workers/*.json",
                 "if-no-files-found": "warn",
             },
         },
@@ -1538,7 +1653,8 @@ def selftest(verbose=False):
     ]
     good_ci["jobs"][CI_PLAN_JOB] = {
         "runs-on": CI_RUNNER_BACKEND,
-        "outputs": {flag: DOLLAR + "{{ steps.plan.outputs." + flag + " }}" for flag in CI_PLAN_FLAGS},
+        "outputs": {flag: DOLLAR + "{{ steps.plan.outputs." + flag + " }}"
+                    for flag in CI_PLAN_FLAGS + CI_PLAN_EXTRA_FLAGS},
         "steps": [
             _selftest_checkout_step(),
             {

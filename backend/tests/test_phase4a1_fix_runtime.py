@@ -38,7 +38,15 @@ from agent.credentials.store import MemoryKeyring
 from agent.services.file_identity import identity_of
 
 PNG_PREFIX = b"\x89PNG\r\n\x1a\n"
-GATE_TIMEOUT = 2.0
+#: 观测/产品响应预算（秒）：测试等待「超额 verify 应立即拒绝」「worker 应进入摘要闸门」
+#: 等可观测条件的上限；它只约束测试观察，不是闸门的保持时长。
+OBSERVE_TIMEOUT = 2.0
+#: 闸门自释放的防挂死上限（秒），必须远大于所有观测预算（这里最大观测等待为
+#: OBSERVE_TIMEOUT + 2.0）。正常路径由用例显式 release.set() 放行；只有超过它
+#: worker 才会自行放行并记 timed_out。所有计数断言前都显式断言 timed_out == 0，
+#: 因此自释放不会被静默当成产品行为，也不会把「只准入 8 个」误读成多完成/多准入
+#: （CI run 52511753522 的 `5 != 4` 即旧 2.0s 自释放落在 2.5s 观测预算内所致）。
+GATE_RELEASE_TIMEOUT = 15.0
 
 
 def _png(tag: bytes, total: int = 64) -> bytes:
@@ -127,13 +135,31 @@ def _assert_digest_ran_off_loop(gate: "DigestGate", loop_thread: int) -> None:
     )
 
 
-async def _wait_until(predicate, timeout: float, interval: float = 0.01) -> bool:
-    deadline = time.perf_counter() + timeout
-    while time.perf_counter() < deadline:
-        if predicate():
-            return True
-        await asyncio.sleep(interval)
-    return bool(predicate())
+async def _wait_tasks_done(tasks, count: int, timeout: float, *, description: str) -> None:
+    """显式等待 tasks 中第 count 个完成（asyncio.Event，不轮询、不忽略等待结果）。
+
+    旧实现把 `await _wait_until(...)` 的返回值丢掉：超时后仍继续做计数断言，
+    失败信息会绕到「5 != 4」这类下游现象上。现在超时直接显式失败并带出进度。
+    """
+    if count <= 0:
+        raise ValueError("count 必须 > 0")
+    done = asyncio.Event()
+    seen = {"n": 0}
+
+    def _on_done(_task: asyncio.Task) -> None:
+        seen["n"] += 1
+        if seen["n"] >= count:
+            done.set()
+
+    for task in tasks:
+        task.add_done_callback(_on_done)
+    try:
+        await asyncio.wait_for(done.wait(), timeout=timeout)
+    except asyncio.TimeoutError as exc:
+        raise AssertionError(
+            f"等待超时（{timeout}s）：{description}；"
+            f"已完成 {seen['n']}/{len(tasks)} 个任务"
+        ) from exc
 
 
 class DigestGate:
@@ -141,10 +167,13 @@ class DigestGate:
 
     wrapper 最终一定调用原来的 file_identity.content_sha256（真实读盘+hash）；
     闸门只在调用前等待/（可选）在读取前改文件/故障注入，并记录线程、实际 active。
+
+    ``release_timeout`` 只是防挂死上限，不是产品响应预算：测试必须显式
+    ``release.set()`` 才放行；真的触发超时会累计 ``timed_out``，用例必须对此失败。
     """
 
-    def __init__(self, timeout: float = GATE_TIMEOUT, *, fail_factory=None):
-        self.timeout = float(timeout)
+    def __init__(self, release_timeout: float = GATE_RELEASE_TIMEOUT, *, fail_factory=None):
+        self.release_timeout = float(release_timeout)
         self.fail_factory = fail_factory or (lambda: OSError("controlled digest read failure"))
         self.lock = threading.RLock()
         self.cond = threading.Condition(self.lock)
@@ -203,7 +232,7 @@ class DigestGate:
         try:
             if target:
                 if self.wait_in_digest:
-                    released = self.release.wait(self.timeout)
+                    released = self.release.wait(self.release_timeout)
                     if not released:
                         with self.cond:
                             self.timed_out += 1
@@ -261,7 +290,7 @@ async def _preflight_gated_get(ac, url: str, gate: DigestGate, loop_thread: int)
     held = False
     reached = False
     try:
-        reached = await asyncio.to_thread(gate.wait_active, 1, GATE_TIMEOUT + 2.0)
+        reached = await asyncio.to_thread(gate.wait_active, 1, OBSERVE_TIMEOUT + 2.0)
         with gate.lock:
             held = bool(gate.active > 0 and gate.timed_out == 0)
     finally:
@@ -311,7 +340,7 @@ async def test_digest_worker_thread_and_light_requests_progress(runtime, tmp_pat
     async with _live(runtime) as ac:
         ref = await _register_source(ac, source)
         url = _content_url(ref)
-        gate = DigestGate(GATE_TIMEOUT)
+        gate = DigestGate(GATE_RELEASE_TIMEOUT)
         _install_digest_hook(monkeypatch, gate)
         loop_thread = threading.get_ident()
         ticks = 0
@@ -329,7 +358,7 @@ async def test_digest_worker_thread_and_light_requests_progress(runtime, tmp_pat
         health = None
         health_ms = None
         try:
-            await asyncio.to_thread(gate.wait_active, 1, GATE_TIMEOUT + 2.0)
+            await asyncio.to_thread(gate.wait_active, 1, OBSERVE_TIMEOUT + 2.0)
             with gate.lock:
                 held = bool(gate.active > 0 and gate.timed_out == 0)
             if held:
@@ -384,7 +413,7 @@ async def test_concurrent_verify_peak_two_and_total_admitted_eight(runtime, tmp_
         initial = await ac.get(url)
         assert initial.status_code == 200 and initial.content == data
         token0 = _version_header(initial)
-        gate = DigestGate(GATE_TIMEOUT)
+        gate = DigestGate(GATE_RELEASE_TIMEOUT)
         _install_digest_hook(monkeypatch, gate)
         loop_thread = threading.get_ident()
         await _preflight_gated_get(ac, url, gate, loop_thread)
@@ -395,7 +424,9 @@ async def test_concurrent_verify_peak_two_and_total_admitted_eight(runtime, tmp_
         ]
         try:
             reached = await asyncio.to_thread(gate.wait_active, 2, 3.0)
-            await _wait_until(lambda: sum(t.done() for t in tasks) >= 12, 2.5)
+            await _wait_tasks_done(
+                tasks, 12, 2.5, description="20 个并发 verify 应立即拒绝 12 个（准入 8）"
+            )
             await asyncio.sleep(0.15)
             with gate.lock:
                 active_at_hold = gate.active
@@ -478,7 +509,7 @@ async def test_cancel_running_digest_keeps_slot_until_worker_finishes_then_recov
         initial = await ac.get(url)
         assert initial.status_code == 200 and initial.content == data
         token0 = _version_header(initial)
-        gate = DigestGate(GATE_TIMEOUT)
+        gate = DigestGate(GATE_RELEASE_TIMEOUT)
         _install_digest_hook(monkeypatch, gate)
         loop_thread = threading.get_ident()
         await _preflight_gated_get(ac, url, gate, loop_thread)
@@ -492,6 +523,8 @@ async def test_cancel_running_digest_keeps_slot_until_worker_finishes_then_recov
         done_extra = []
         active_after_cancel = None
         active_at_extra = None
+        calls_at_extra = 0
+        timed_out_at_extra = 0
         reached = False
         try:
             reached = await asyncio.to_thread(gate.wait_active, 2, 3.0)
@@ -509,11 +542,18 @@ async def test_cancel_running_digest_keeps_slot_until_worker_finishes_then_recov
             extra_tasks = [
                 asyncio.create_task(ac.get(url, params=params)) for _ in range(8)
             ]
-            await _wait_until(lambda: sum(t.done() for t in extra_tasks) >= 2, 2.5)
+            await _wait_tasks_done(
+                extra_tasks,
+                2,
+                2.5,
+                description="取消执行中的 A 后，8 个新 verify 应立即拒绝 2 个",
+            )
             await asyncio.sleep(0.1)
             done_extra = [t for t in extra_tasks if t.done()]
             with gate.lock:
                 active_at_extra = gate.active
+                calls_at_extra = len(gate.calls)
+                timed_out_at_extra = gate.timed_out
         finally:
             gate.release.set()
             if worker_b is not None:
@@ -524,6 +564,18 @@ async def test_cancel_running_digest_keeps_slot_until_worker_finishes_then_recov
                 )
         _assert_digest_ran_off_loop(gate, loop_thread)
         assert reached and active_at_extra == 2, "取消执行中的等待者不得提前释放 active 槽位"
+        assert timed_out_at_extra == 0, (
+            "闸门在观测窗口内自释放（已记 timed_out）：不能用提前完成的请求做准入计数：",
+            {
+                "active": active_at_extra,
+                "calls": calls_at_extra,
+                "timed_out": timed_out_at_extra,
+            },
+        )
+        assert calls_at_extra == 2, (
+            "放行前只应有 A（已取消但线程仍在跑）与 B 两个摘要真正开始：",
+            {"calls": calls_at_extra, "active": active_at_extra},
+        )
         assert len(done_extra) == 2, (
             "取消仍在执行的 A 后，B+worker A 仍占 2 个 active；8 个新 verify 只能入队 6 个、立即拒绝 2 个：",
             len(done_extra),
@@ -564,20 +616,52 @@ async def test_cancel_running_digest_keeps_slot_until_worker_finishes_then_recov
         done_before_release = 0
         active_batch = 0
         max_batch = 0
+        calls_at_hold = 0
+        timed_out_at_hold = 0
+        held_responses = []
         try:
             reached2 = await asyncio.to_thread(gate.wait_active, 2, 3.0)
-            await _wait_until(lambda: sum(t.done() for t in batch) >= 4, 2.5)
+            assert reached2, "恢复后的 12 并发没有 2 个摘要同时进入 worker"
+            await _wait_tasks_done(
+                batch,
+                4,
+                2.5,
+                description="稳定后 12 个并发 verify 应立即拒绝 4 个（恢复准入 8）",
+            )
             await asyncio.sleep(0.1)
-            done_before_release = sum(t.done() for t in batch)
+            held_tasks = [t for t in batch if t.done()]
+            done_before_release = len(held_tasks)
+            held_responses = [t.result() for t in held_tasks]
             with gate.lock:
                 active_batch = gate.active
                 max_batch = gate.max_active
+                calls_at_hold = len(gate.calls)
+                timed_out_at_hold = gate.timed_out
         finally:
             gate.release.set()
             batch_responses = await asyncio.wait_for(asyncio.gather(*batch), timeout=30.0)
         _assert_digest_ran_off_loop(gate, loop_thread)
         assert reached2 and active_batch == 2 and max_batch == 2
+        assert timed_out_at_hold == 0, (
+            "闸门在观测窗口内自释放（已记 timed_out）：提前完成的请求会把计数读成多准入：",
+            {
+                "active": active_batch,
+                "max": max_batch,
+                "calls": calls_at_hold,
+                "timed_out": timed_out_at_hold,
+                "done": done_before_release,
+            },
+        )
+        assert calls_at_hold == 2, (
+            "放行前只应有 2 个摘要真正开始，其余 6 个仍在排队：",
+            {"calls": calls_at_hold, "active": active_batch},
+        )
         assert done_before_release == 4, ("12 并发恢复后应仍只准入 8 个：", done_before_release)
+        assert len(held_responses) == 4
+        for resp in held_responses:
+            assert resp.status_code == 200, resp.text
+            body = resp.json()
+            assert body["ok"] is True and body["unchanged"] is False and body["content_version"] == ""
         resumed = [r for r in batch_responses if r.json()["content_version"]]
         rejected = [r for r in batch_responses if r.json()["content_version"] == ""]
         assert len(resumed) == 8 and len(rejected) == 4
@@ -620,7 +704,7 @@ async def test_cancel_queued_digest_withdraws_job_and_frees_admission(
             assert resp0.status_code == 200 and resp0.content == payloads[index]
             tokens.append(_version_header(resp0))
         assert len(set(tokens)) == 11, "11 个不同文件应有 11 个不同的当前版本"
-        gate = DigestGate(GATE_TIMEOUT)
+        gate = DigestGate(GATE_RELEASE_TIMEOUT)
         _install_digest_hook(monkeypatch, gate)
         loop_thread = threading.get_ident()
         await _preflight_gated_get(ac, urls[0], gate, loop_thread)
@@ -630,7 +714,9 @@ async def test_cancel_queued_digest_withdraws_job_and_frees_admission(
             params = {"verify": "1", "expected": tokens[index]}
             tasks.append(asyncio.create_task(ac.get(urls[index], params=params)))
             await asyncio.sleep(0)
-        await _wait_until(lambda: sum(t.done() for t in tasks) >= 2, 2.5)
+        await _wait_tasks_done(
+            tasks, 2, 2.5, description="10 个 verify 应立即拒绝 2 个（准入 8）"
+        )
         await asyncio.sleep(0.1)
         pending = [(i, t) for i, t in enumerate(tasks) if not t.done()]
         with gate.lock:
@@ -731,7 +817,7 @@ async def test_digest_failure_returns_no_token_and_releases_admission(
         initial = await ac.get(url)
         assert initial.status_code == 200 and initial.content == data
         token0 = _version_header(initial)
-        gate = DigestGate(GATE_TIMEOUT)
+        gate = DigestGate(GATE_RELEASE_TIMEOUT)
         _install_digest_hook(monkeypatch, gate)
         gate.release.set()  # 失败注入不等待；闸门只用于真实摘要峰值
         loop_thread = threading.get_ident()
@@ -772,7 +858,9 @@ async def test_digest_failure_returns_no_token_and_releases_admission(
         active_at_hold = max_at_hold = 0
         try:
             reached = await asyncio.to_thread(gate.wait_active, 2, 3.0)
-            await _wait_until(lambda: sum(t.done() for t in tasks) >= 2, 2.5)
+            await _wait_tasks_done(
+                tasks, 2, 2.5, description="恢复后 10 个并发 verify 应立即拒绝 2 个（准入 8）"
+            )
             await asyncio.sleep(0.1)
             done_before_release = sum(t.done() for t in tasks)
             with gate.lock:
@@ -827,7 +915,7 @@ async def test_change_during_digest_returns_empty_version_for_verify_and_get(
         first = await ac.get(url)
         assert first.status_code == 200 and first.content == v1
         token1 = _version_header(first)
-        gate = DigestGate(GATE_TIMEOUT)
+        gate = DigestGate(GATE_RELEASE_TIMEOUT)
         _install_digest_hook(monkeypatch, gate)
         loop_thread = threading.get_ident()
         key = _key(target)
@@ -851,7 +939,7 @@ async def test_change_during_digest_returns_empty_version_for_verify_and_get(
         reached_verify = False
         held_verify = False
         try:
-            reached_verify = await asyncio.to_thread(gate.wait_active, 1, GATE_TIMEOUT + 0.8)
+            reached_verify = await asyncio.to_thread(gate.wait_active, 1, OBSERVE_TIMEOUT + 0.8)
             with gate.lock:
                 held_verify = bool(gate.active > 0 and gate.timed_out == 0)
         finally:
@@ -877,7 +965,7 @@ async def test_change_during_digest_returns_empty_version_for_verify_and_get(
         reached_get = False
         held_get = False
         try:
-            reached_get = await asyncio.to_thread(gate.wait_active, 1, GATE_TIMEOUT + 0.8)
+            reached_get = await asyncio.to_thread(gate.wait_active, 1, OBSERVE_TIMEOUT + 0.8)
             with gate.lock:
                 held_get = bool(gate.active > 0 and gate.timed_out == 0)
         finally:
@@ -925,7 +1013,7 @@ async def test_authorization_precedes_digest_and_allow_runs_in_worker(
     async with _live(runtime) as ac:
         ref = await _register_source(ac, source)
         url = _content_url(ref)
-        gate = DigestGate(GATE_TIMEOUT)
+        gate = DigestGate(GATE_RELEASE_TIMEOUT)
         _install_digest_hook(monkeypatch, gate)
         gate.release.set()
         ctx = runtime.state.ctx
@@ -1049,7 +1137,7 @@ async def test_get_verify_agree_across_mtime_and_same_bytes_replacement(
             ref = _legacy_copy(runtime, source, data)
             target = Path(ref["stored_path"])
         url = _content_url(ref)
-        gate = DigestGate(GATE_TIMEOUT)
+        gate = DigestGate(GATE_RELEASE_TIMEOUT)
         gate.release.set()
         _install_digest_hook(monkeypatch, gate)
         loop_thread = threading.get_ident()
@@ -1104,3 +1192,57 @@ async def test_get_verify_agree_across_mtime_and_same_bytes_replacement(
         _assert_digest_ran_off_loop(gate, loop_thread)
         with gate.lock:
             assert gate.max_active <= 2 and gate.active == 0
+
+
+# ---------------------------------------------------------------------------
+# 10) 闸门装置自身：自释放必须可观测，等待超时必须显式失败（负向回归）
+# ---------------------------------------------------------------------------
+
+
+def test_digest_gate_self_release_is_observable_and_bounded():
+    """闸门超时自释放只能是防挂死上限，且必须留下 timed_out 证据。
+
+    观测预算（OBSERVE_TIMEOUT / 各用例的 2.5s 等待）与闸门保持上限必须分开；
+    若前者逼近后者，worker 会在用例仍读到「应被闸住」的计数前自释放
+    （CI run 52511753522：12 并发恢复本应恰好 4 个拒绝，却读成 5）。
+    """
+    assert GATE_RELEASE_TIMEOUT > OBSERVE_TIMEOUT * 5, (
+        "防挂死上限必须远大于观测预算：",
+        {"release": GATE_RELEASE_TIMEOUT, "observe": OBSERVE_TIMEOUT},
+    )
+    default_gate = DigestGate()
+    assert default_gate.release_timeout == GATE_RELEASE_TIMEOUT
+
+    short = DigestGate(0.05)
+    seen = []
+    finished = threading.Event()
+
+    def _worker():
+        try:
+            seen.append(short.enter("/nonexistent/负向回归.png", lambda _p: "hash", (), {}))
+        finally:
+            finished.set()
+
+    worker = threading.Thread(target=_worker, daemon=True)
+    worker.start()
+    assert finished.wait(5.0), "闸门自释放上限没有生效：worker 一直卡在 release.wait"
+    worker.join(timeout=5.0)
+    assert seen == ["hash"]
+    with short.lock:
+        assert short.timed_out == 1, ("自释放必须累计 timed_out：", short.timed_out)
+        assert short.calls[0].get("timed_out") is True
+        assert short.active == 0 and short.max_active == 1
+    short.arm()
+    with short.lock:
+        assert short.timed_out == 0, "arm() 必须清掉上一轮的 timed_out"
+
+
+async def test_rejection_observation_timeout_fails_loudly():
+    """等待不到应有的完成数时必须显式失败，不能像旧 _wait_until 那样被忽略。"""
+
+    class _NeverDone:
+        def add_done_callback(self, callback):
+            pass  # 故意永不完成
+
+    with pytest.raises(AssertionError, match="等待超时"):
+        await _wait_tasks_done([_NeverDone()], 1, 0.01, description="负向：应失败")

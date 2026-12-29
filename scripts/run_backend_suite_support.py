@@ -7,11 +7,12 @@ scripts/run_backend_suite.py（编排/执行）与 scripts/test_partition_check.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -19,6 +20,43 @@ WORKER_MANIFEST_SCHEMA_VERSION = 1
 STAGES = ("parallel", "serial")
 STAGE_JUNIT = {"parallel": "pytest-parallel.xml", "serial": "pytest-serial.xml"}
 JUNIT_KEYS = ("tests", "failures", "errors", "skipped")
+
+
+def load_serial_registry(backend_dir: Path) -> tuple[dict[str, str], dict[str, str], list[str]]:
+    """从 <backend_dir>/tests/support/serial_registry.py 读取串行清单（唯一规则来源）。
+
+    直接按文件加载纯数据模块，不导入 conftest/app/db/model。测试项目没有 tests/support/
+    目录时视为未启用串行清单（空清单）；目录存在而清单缺失/损坏/字段非法则报错，
+    不能静默跳过校验。
+    """
+    support_dir = backend_dir / "tests" / "support"
+    path = support_dir / "serial_registry.py"
+    if not path.is_file():
+        if support_dir.is_dir():
+            return {}, {}, [f"serial registry missing: {path}"]
+        return {}, {}, []
+    spec = importlib.util.spec_from_file_location("qio_serial_registry", path)
+    if spec is None or spec.loader is None:
+        return {}, {}, [f"serial registry unreadable: {path}"]
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as exc:  # noqa: BLE001 - 清单损坏必须变成校验错误
+        return {}, {}, [
+            f"serial registry unreadable: {path.name}: {type(exc).__name__}: {exc}"
+        ]
+    modules = getattr(module, "SERIAL_MODULES", None)
+    nodeids = getattr(module, "SERIAL_NODEIDS", None)
+    errors: list[str] = []
+    for label, value in (("SERIAL_MODULES", modules), ("SERIAL_NODEIDS", nodeids)):
+        if not isinstance(value, dict) or not all(
+            isinstance(key, str) and isinstance(reason, str)
+            for key, reason in value.items()
+        ):
+            errors.append(f"serial registry {label} must be dict[str, str]: {path.name}")
+    if errors:
+        return {}, {}, errors
+    return dict(modules), dict(nodeids), []
 
 
 def configure_output() -> None:
@@ -104,6 +142,23 @@ def junit_execution_errors(
 
 
 @dataclass(frozen=True)
+class SerialRegistryValidation:
+    """串行清单与本次运行真实收集/选择结果的运行期校验（纯数据）。"""
+
+    ok: bool
+    errors: tuple[str, ...]
+    entry_count: int
+    expected: tuple[str, ...]
+    matched_entries: tuple[str, ...]
+    excluded_entries: tuple[str, ...]
+    unverified_entries: tuple[str, ...]
+    missing_entries: tuple[str, ...]
+    wrong_parallel: tuple[str, ...]
+    not_serial: tuple[str, ...]
+    targeted: bool
+
+
+@dataclass(frozen=True)
 class PartitionValidation:
     """并行/串行分组与全量集合的校验结果（纯数据）。"""
 
@@ -119,6 +174,7 @@ class PartitionValidation:
     serial_count: int
     union_count: int
     intersection_count: int
+    registry: SerialRegistryValidation | None = None
 
 
 def _duplicates(values: Sequence[str]) -> list[str]:
@@ -132,6 +188,126 @@ def _sample(values: Sequence[str], limit: int = 5) -> str:
     if len(items) > limit:
         shown += f", ... (+{len(items) - limit})"
     return shown
+
+
+def _matches_module_entry(nodeid: str, module: str) -> bool:
+    """文件级规则：按 tests 相对文件名精确匹配（绝不做前缀匹配）。"""
+    location, _, _ = nodeid.partition("::")
+    return Path(location).name == module
+
+
+def _matches_nodeid_entry(nodeid: str, prefix: str) -> bool:
+    """用例级规则：与 conftest 相同的归一化，仅接受精确 nodeid 或参数化 `[` 后缀。"""
+    location, _, rest = nodeid.partition("::")
+    if not rest:
+        return False
+    normalized = f"{Path(location).name}::{rest}"
+    return normalized == prefix or normalized.startswith(prefix + "[")
+
+
+def validate_serial_registry(
+    universe: Sequence[str],
+    parallel: Sequence[str],
+    serial: Sequence[str],
+    *,
+    serial_modules: Mapping[str, str] | None = None,
+    serial_nodeids: Mapping[str, str] | None = None,
+    all_collected: Sequence[str] | None = None,
+    targeted: bool = False,
+) -> SerialRegistryValidation:
+    """从 universe 独立派生注册集合 R，并校验 R ⊆ S、R ∩ P = ∅ 与清单有效性。
+
+    R 只按 serial_registry 的模块/用例规则在 universe（本次运行 marker 过滤后的全量）
+    中匹配得到，不读取 pytest serial marker 或 serial 选择结果。每个命中实例都必须
+    落在 serial 组。正常全量运行中每条注册项须至少命中 1 个已收集用例；
+    命中 all_collected（marker 过滤前的全量收集）但不在 universe 的条目属于合法
+    marker 过滤（如 Windows 的 not requires_docker）。targeted=True 表示 collection
+    本身被 --pytest-arg 收窄，此时未命中条目记为 unverified，不作为注册失效；
+    已命中项与原因仍严格校验。
+    """
+    modules = dict(serial_modules or {})
+    nodeids = dict(serial_nodeids or {})
+    universe_set = set(universe)
+    parallel_set = set(parallel)
+    serial_set = set(serial)
+    full_set = set(all_collected) if all_collected is not None else universe_set
+
+    errors: list[str] = []
+    expected: set[str] = set()
+    matched_entries: list[str] = []
+    excluded_entries: list[str] = []
+    unverified_entries: list[str] = []
+    missing_entries: list[str] = []
+    wrong_parallel: set[str] = set()
+    not_serial: set[str] = set()
+    rules: list[tuple[str, str | None, str]] = []
+    for module, reason in modules.items():
+        if not module.strip() or "::" in module:
+            errors.append(f"serial registry module entry invalid: {module!r}")
+            continue
+        rules.append((module, None, reason))
+    for prefix, reason in nodeids.items():
+        location, _, rest = prefix.partition("::")
+        if not location.strip() or not rest.strip():
+            errors.append(
+                "serial registry nodeid entry invalid (expected <file>::<test>): "
+                f"{prefix!r}"
+            )
+            continue
+        rules.append((prefix, prefix, reason))
+    for label, prefix, reason in rules:
+        if not reason.strip():
+            errors.append(f"serial registry entry {label!r}: empty reason")
+        if prefix is None:
+            matches = sorted(n for n in universe_set if _matches_module_entry(n, label))
+            matches_full = {n for n in full_set if _matches_module_entry(n, label)}
+        else:
+            matches = sorted(n for n in universe_set if _matches_nodeid_entry(n, prefix))
+            matches_full = {n for n in full_set if _matches_nodeid_entry(n, prefix)}
+        if matches:
+            matched_entries.append(label)
+            expected.update(matches)
+            entry_parallel = sorted(set(matches) & parallel_set)
+            entry_not_serial = sorted(set(matches) - serial_set)
+            if entry_parallel:
+                wrong_parallel.update(entry_parallel)
+                errors.append(
+                    f"serial registry entry {label!r} matched parallel group: "
+                    f"{len(entry_parallel)} ({_sample(entry_parallel)})"
+                )
+            if entry_not_serial:
+                not_serial.update(entry_not_serial)
+                extra = sorted(set(entry_not_serial) - set(entry_parallel))
+                if extra:
+                    errors.append(
+                        f"serial registry entry {label!r} matched nodeids missing from "
+                        f"serial selection: {len(extra)} ({_sample(extra)})"
+                    )
+            continue
+        if matches_full:
+            excluded_entries.append(label)
+        elif targeted:
+            unverified_entries.append(label)
+        else:
+            missing_entries.append(label)
+            kind = "module" if prefix is None else "nodeid"
+            errors.append(
+                f"serial registry {kind} entry {label!r} matches no collected item "
+                "(missing module/function/parameter or stale entry)"
+            )
+    return SerialRegistryValidation(
+        ok=not errors,
+        errors=tuple(errors),
+        entry_count=len(modules) + len(nodeids),
+        expected=tuple(sorted(expected)),
+        matched_entries=tuple(matched_entries),
+        excluded_entries=tuple(excluded_entries),
+        unverified_entries=tuple(unverified_entries),
+        missing_entries=tuple(missing_entries),
+        wrong_parallel=tuple(sorted(wrong_parallel)),
+        not_serial=tuple(sorted(not_serial)),
+        targeted=targeted,
+    )
 
 
 def validate_partition(
@@ -205,6 +381,11 @@ def validate_suite_partition(
     stage_all: Mapping[str, Sequence[str]],
     stage_selected: Mapping[str, Sequence[str]],
     universe_selected: Sequence[str] | None = None,
+    *,
+    serial_modules: Mapping[str, str] | None = None,
+    serial_nodeids: Mapping[str, str] | None = None,
+    targeted: bool = False,
+    registry_errors: Sequence[str] = (),
 ) -> PartitionValidation:
     """校验运行器/分区脚本的完整不变量。
 
@@ -214,11 +395,13 @@ def validate_suite_partition(
     * universe_selected：有 --marker 时额外一次 --collect-only -m <marker> 的
       选中集合；无 --marker 时传 None，此时 universe = 全量 all_nodeids（取 serial）。
     """
-    errors: list[str] = []
+    errors: list[str] = list(registry_errors)
+    all_items: Sequence[str] = ()
     names = sorted(stage_all)
     baseline_name = "serial" if "serial" in stage_all else (names[0] if names else None)
     if baseline_name is not None:
-        baseline = set(stage_all[baseline_name])
+        all_items = stage_all[baseline_name]
+        baseline = set(all_items)
         for name in names:
             if name == baseline_name:
                 continue
@@ -242,7 +425,26 @@ def validate_suite_partition(
             universe = ()
     else:
         universe = universe_selected
-    return validate_partition(universe, parallel, serial, extra_errors=errors)
+    partition = validate_partition(universe, parallel, serial, extra_errors=errors)
+    if serial_modules is None and serial_nodeids is None:
+        return partition
+    registry = validate_serial_registry(
+        universe,
+        parallel,
+        serial,
+        serial_modules=serial_modules,
+        serial_nodeids=serial_nodeids,
+        all_collected=all_items,
+        targeted=targeted,
+    )
+    if registry.errors:
+        partition = validate_partition(
+            universe,
+            parallel,
+            serial,
+            extra_errors=errors + list(registry.errors),
+        )
+    return replace(partition, registry=registry)
 
 
 @dataclass(frozen=True)

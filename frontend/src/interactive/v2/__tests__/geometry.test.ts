@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * 互动页 v2 · Phase 2-A：统一几何 / 确定性避让 / 组缩放（纯函数）。
  *

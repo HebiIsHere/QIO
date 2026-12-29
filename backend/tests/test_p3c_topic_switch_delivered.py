@@ -392,7 +392,7 @@ async def test_rebuild_target_context_failure_raises_structured_preparable_error
     assert _fragment(app, facts.user_message_id) == facts.old_fragment
     assert any("topic_context_rebuild_failed" == k for k, _ in ctx.trace.writes)
     # 空结果同样必须抛结构化失败（不得返回旧 system）。
-    async def _empty(*args, **kwargs):  # noqa: ANN001, ANN002, ANN003
+    def _empty(*args, **kwargs):  # noqa: ANN001, ANN002, ANN003
         return []
 
     monkeypatch.setattr(app.context_assembler, "build_context_blocks", _empty)

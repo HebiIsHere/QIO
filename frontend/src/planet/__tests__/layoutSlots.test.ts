@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * 临时球面布局槽位（spec 第 14~17 条）。
  *

@@ -22,6 +22,7 @@ from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.interactive import board, board_store, card_references, models, records
 from agent.services.app import AppContext, SESSION_PAGE_MAX_LIMIT
+from agent.storage.db import transaction
 from agent.storage.tool_records import record_tool_call
 
 
@@ -107,12 +108,15 @@ def _seed(
         lambda i: f"2026-01-01T00:{i // 60 % 60:02d}:{i % 60:02d}+00:00"
     )
     ids = [f"{prefix}{i:04d}" for i in range(count)]
-    ctx.conn.executemany(
-        "INSERT INTO messages (id, fragment_id, role, content, content_type, raw, created_at)"
-        " VALUES (?,?,?,?,?,?,?)",
-        [(mid, frag, "user", mid, "text", "{}", stamp(i)) for i, mid in enumerate(ids)],
-    )
-    ctx.conn.commit()
+    # connect() 是 autocommit（isolation_level=None）：裸 executemany 会按行提交，
+    # 数百行种子在 Windows CI 上就是数十秒。整批种子同属一个夹具、只供本用例读取，
+    # 包进一个事务不改变行数、顺序或任何断言，只把提交次数降为 1。
+    with transaction(ctx.conn):
+        ctx.conn.executemany(
+            "INSERT INTO messages (id, fragment_id, role, content, content_type, raw, created_at)"
+            " VALUES (?,?,?,?,?,?,?)",
+            [(mid, frag, "user", mid, "text", "{}", stamp(i)) for i, mid in enumerate(ids)],
+        )
     return ids
 
 

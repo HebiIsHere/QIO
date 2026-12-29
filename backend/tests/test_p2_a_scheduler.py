@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -32,7 +33,6 @@ from test_p2_a_support import (
     add_changes,
     add_confirmed_turns,
     change_seq,
-    migrated_conn,
     outcome_failed,
     outcome_ok,
     pending_rows,
@@ -63,8 +63,8 @@ async def _wait_for_call(runner: FakeRunner, timeout: float = 5.0) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_defaults_match_contract(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_defaults_match_contract(db_conn):
+    conn = db_conn
     try:
         scheduler = _scheduler(conn)
         assert scheduler.enabled is True
@@ -87,8 +87,8 @@ def test_defaults_match_contract(tmp_path):
         conn.close()
 
 
-def test_settings_override_thresholds_and_interval(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_settings_override_thresholds_and_interval(db_conn):
+    conn = db_conn
     try:
         settings = FakeSettings(
             {
@@ -111,8 +111,8 @@ def test_settings_override_thresholds_and_interval(tmp_path):
         conn.close()
 
 
-async def test_no_pending_changes_do_not_accumulate_waiting_turns(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_no_pending_changes_do_not_accumulate_waiting_turns(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(conn, runner=runner)
@@ -134,8 +134,8 @@ async def test_no_pending_changes_do_not_accumulate_waiting_turns(tmp_path):
         conn.close()
 
 
-async def test_turn_id_is_deduplicated(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_turn_id_is_deduplicated(db_conn):
+    conn = db_conn
     try:
         scheduler = _scheduler(conn)
         add_changes(conn, 1)
@@ -151,8 +151,8 @@ async def test_turn_id_is_deduplicated(tmp_path):
         conn.close()
 
 
-async def test_waiting_turns_use_oldest_change_not_newest(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_waiting_turns_use_oldest_change_not_newest(db_conn):
+    conn = db_conn
     try:
         scheduler = _scheduler(conn)
         add_changes(conn, 1)  # created_turn_seq = 0
@@ -167,8 +167,8 @@ async def test_waiting_turns_use_oldest_change_not_newest(tmp_path):
         conn.close()
 
 
-async def test_new_change_does_not_reset_earlier_waiting_for_trigger(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_new_change_does_not_reset_earlier_waiting_for_trigger(db_conn):
+    conn = db_conn
     try:
         settings = FakeSettings({"knowledge_maintenance.waiting_turns": "4"})
         runner = FakeRunner()
@@ -190,8 +190,8 @@ async def test_new_change_does_not_reset_earlier_waiting_for_trigger(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-async def test_change_count_threshold_20_triggers(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_change_count_threshold_20_triggers(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(conn, runner=runner)
@@ -223,8 +223,8 @@ async def test_change_count_threshold_20_triggers(tmp_path):
         conn.close()
 
 
-async def test_below_both_thresholds_does_not_call_runner(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_below_both_thresholds_does_not_call_runner(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(conn, runner=runner)
@@ -245,8 +245,8 @@ async def test_below_both_thresholds_does_not_call_runner(tmp_path):
         conn.close()
 
 
-async def test_configurable_change_threshold(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_configurable_change_threshold(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(
@@ -265,8 +265,8 @@ async def test_configurable_change_threshold(tmp_path):
         conn.close()
 
 
-async def test_configurable_waiting_turns_threshold(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_configurable_waiting_turns_threshold(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(
@@ -286,8 +286,8 @@ async def test_configurable_waiting_turns_threshold(tmp_path):
         conn.close()
 
 
-async def test_configurable_max_changes_per_run(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_configurable_max_changes_per_run(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(
@@ -312,8 +312,8 @@ async def test_configurable_max_changes_per_run(tmp_path):
         conn.close()
 
 
-async def test_snapshot_takes_earliest_50_and_leaves_rest(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_snapshot_takes_earliest_50_and_leaves_rest(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(conn, runner=runner)
@@ -340,8 +340,8 @@ async def test_snapshot_takes_earliest_50_and_leaves_rest(tmp_path):
         conn.close()
 
 
-async def test_changes_added_during_run_are_left_for_next_batch(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_changes_added_during_run_are_left_for_next_batch(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(conn, runner=runner)
@@ -362,8 +362,8 @@ async def test_changes_added_during_run_are_left_for_next_batch(tmp_path):
         conn.close()
 
 
-async def test_outcome_processed_change_seq_advances_position(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_outcome_processed_change_seq_advances_position(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(conn, runner=runner)
@@ -378,8 +378,8 @@ async def test_outcome_processed_change_seq_advances_position(tmp_path):
         conn.close()
 
 
-async def test_outcome_processed_seq_is_clamped_to_snapshot_max(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_outcome_processed_seq_is_clamped_to_snapshot_max(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(conn, runner=runner)
@@ -392,8 +392,8 @@ async def test_outcome_processed_seq_is_clamped_to_snapshot_max(tmp_path):
         conn.close()
 
 
-async def test_success_resets_failure_state(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_success_resets_failure_state(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(conn, runner=runner, clock=FakeClock())
@@ -418,8 +418,8 @@ async def test_success_resets_failure_state(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-async def test_failure_keeps_position_and_blocks_retry(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_failure_keeps_position_and_blocks_retry(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(conn, runner=runner)
@@ -458,8 +458,8 @@ async def test_failure_keeps_position_and_blocks_retry(tmp_path):
         conn.close()
 
 
-async def test_runner_exception_is_isolated_and_redacted(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_runner_exception_is_isolated_and_redacted(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(conn, runner=runner)
@@ -478,8 +478,8 @@ async def test_runner_exception_is_isolated_and_redacted(tmp_path):
         conn.close()
 
 
-async def test_busy_skips_before_claiming(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_busy_skips_before_claiming(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         scheduler = _scheduler(conn, runner=runner)
@@ -493,8 +493,8 @@ async def test_busy_skips_before_claiming(tmp_path):
         conn.close()
 
 
-async def test_disabled_skips_until_enabled_again(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_disabled_skips_until_enabled_again(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         settings = FakeSettings({"knowledge_maintenance.enabled": "false"})
@@ -511,8 +511,8 @@ async def test_disabled_skips_until_enabled_again(tmp_path):
         conn.close()
 
 
-async def test_only_one_round_runs_at_a_time(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_only_one_round_runs_at_a_time(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         gate = asyncio.Event()
@@ -533,8 +533,8 @@ async def test_only_one_round_runs_at_a_time(tmp_path):
         conn.close()
 
 
-async def test_cancelled_run_releases_running_and_keeps_position(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_cancelled_run_releases_running_and_keeps_position(db_conn):
+    conn = db_conn
     try:
         runner = FakeRunner()
         runner.gate = asyncio.Event()
@@ -558,8 +558,8 @@ async def test_cancelled_run_releases_running_and_keeps_position(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-async def test_stale_running_is_recovered_as_interruption(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_stale_running_is_recovered_as_interruption(db_conn):
+    conn = db_conn
     try:
         clock = FakeClock()
         runner = FakeRunner()
@@ -590,8 +590,8 @@ async def test_stale_running_is_recovered_as_interruption(tmp_path):
         conn.close()
 
 
-async def test_fresh_running_flag_blocks_without_recovery(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_fresh_running_flag_blocks_without_recovery(db_conn):
+    conn = db_conn
     try:
         clock = FakeClock()
         runner = FakeRunner()
@@ -617,9 +617,9 @@ async def test_fresh_running_flag_blocks_without_recovery(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-async def test_accumulation_survives_restart(tmp_path):
-    path = tmp_path / "p2a.db"
-    conn = migrated_conn(tmp_path)
+async def test_accumulation_survives_restart(db_conn):
+    conn = db_conn
+    path = Path(db_conn.execute("PRAGMA database_list").fetchone()[2])
     try:
         scheduler1 = _scheduler(conn)
         add_changes(conn, 5)
@@ -658,9 +658,9 @@ async def test_accumulation_survives_restart(tmp_path):
         third.close()
 
 
-async def test_turn_dedup_survives_restart(tmp_path):
-    path = tmp_path / "p2a.db"
-    conn = migrated_conn(tmp_path)
+async def test_turn_dedup_survives_restart(db_conn):
+    conn = db_conn
+    path = Path(db_conn.execute("PRAGMA database_list").fetchone()[2])
     try:
         scheduler1 = _scheduler(conn)
         add_changes(conn, 1)
@@ -678,8 +678,8 @@ async def test_turn_dedup_survives_restart(tmp_path):
         reopened.close()
 
 
-async def test_maintenance_sources_do_not_form_trigger_loop(tmp_path):
-    conn = migrated_conn(tmp_path)
+async def test_maintenance_sources_do_not_form_trigger_loop(db_conn):
+    conn = db_conn
     try:
         from agent.maintenance.changes import record_effective_change
         from agent.maintenance.models import MAINTENANCE_ORIGINS

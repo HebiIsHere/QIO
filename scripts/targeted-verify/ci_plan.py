@@ -3,9 +3,12 @@
 安全优先：只有在「普通非 main、非 release 分支的单提交 push」且变更路径能
 无歧义归入单一低风险类别时才降级；其余一律 full（所有 job 真跑）。
 降级仍保留跨语言联动：
-  * 仅 frontend/src/** → frontend + backend（后端测试会读取前端源码）；
+  * 仅 frontend/src/** → frontend + backend 定向（只跑静态确认读取前端源码的跨语言测试）；
   * 仅 frontend/src-tauri/src/**/*.rs → rust + rust_windows + frontend（前端测试读取 Rust 源码）；
-  * 白名单顶层纯文档 → 仅 docs。
+  * 白名单顶层纯文档 → 仅 docs；
+  * 已审计的纯逻辑 backend 模块 → 对应单个测试文件（Linux py3.11/3.12，Windows 不跑）；
+  * 该测试文件自身变更 → 只跑该文件；
+  * 其余 backend/**、CI/脚本/依赖/迁移/共享设施 → full。
 
 纯函数 classify_changes() 可单测；CLI 入口只在 plan job 里读取 git 事实后调用它。
 脚本仅用标准库。
@@ -22,6 +25,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 PLAN_FLAGS = ("docs", "backend", "frontend", "rust", "rust_windows", "windows", "install", "frozen", "full")
+# 非 job 开关：backend 是否走定向测试（backend_targets 列出仓库相对测试路径，空格分隔）。
+PLAN_EXTRA_FLAGS = ("backend_targeted", "backend_targets")
 ZERO_SHA = "0" * 40
 
 # 已确认不会被 backend/frontend 测试或生产代码在运行期读取的顶层文档（显式白名单）。
@@ -175,6 +180,46 @@ REFERENCED_DOC_PATHS = frozenset((
 ))
 
 
+# 已审计的纯逻辑 backend 模块 -> 恰好覆盖它的测试文件（仓库相对路径）。
+# 只保留 boundary_eval（Agent F 复核）：仅被 test_boundary_eval_cases.py 导入，
+# 无其它生产调用方/测试；测试只读 boundary_cases.jsonl，不依赖 DB/app/Windows/串行资源。
+# 其余曾考虑的模块均已被证明被多个测试间接覆盖，必须回退 full：
+#   * model_context 经 AppContext/context registry 被 test_p1_b_context_blocks 等覆盖；
+#   * events_bus 经工具管线测试覆盖；
+#   * turn_facts 被 test_acc_f_11/20/25、test_fb_d_r5、test_knowledge_proposal_identity、
+#     test_records_facts_file_read 等覆盖。
+# 任何其它 backend 路径（含上述模块、services/loop/工具/迁移/测试基础设施/共享 fixture/
+# 协议/JSONL fixture）都不在表内 -> full。
+BACKEND_TARGETS: dict[str, tuple[str, ...]] = {
+    "backend/src/agent/eval/boundary_eval.py": ("backend/tests/test_boundary_eval_cases.py",),
+}
+# 单文件测试变更只允许这些已审计纯逻辑测试自身（无 DB/app/Windows/共享资源依赖）。
+BACKEND_TEST_TARGETS: dict[str, tuple[str, ...]] = {
+    test: (test,) for targets in BACKEND_TARGETS.values() for test in targets
+}
+# 静态扫描后端测试对 frontend/src 的真实读取（非注释/契约文字）：
+#   * test_event_protocol.py / test_attachment_upload_cors_preflight.py：rglob frontend/src；
+#   * test_p2_d_static_boundaries.py / test_p3_d_static_boundaries.py：读 PlanetView/vue；
+#   * test_p3_d_batch_api_content.py：rglob frontend/src/*.ts；
+#   * test_p4_d_automation_onboarding.py：读 OnboardingWizard.vue。
+# 其余 backend 测试不读取 frontend/src（test_interactive_during_heavy_work 只读
+# frontend/src-tauri/resources/models，不属于前端源码变更影响面）。
+FRONTEND_CROSS_LANGUAGE_TESTS: tuple[str, ...] = (
+    "backend/tests/test_attachment_upload_cors_preflight.py",
+    "backend/tests/test_event_protocol.py",
+    "backend/tests/test_p2_d_static_boundaries.py",
+    "backend/tests/test_p3_d_batch_api_content.py",
+    "backend/tests/test_p3_d_static_boundaries.py",
+    "backend/tests/test_p4_d_automation_onboarding.py",
+)
+# 共享事件协议是前后端跨语言动态契约：改动这两个文件即使只在前端目录也回退 full，
+# 不靠定向清单兜底（新增/改名事件、消费路由都需要完整后端与前端一起验证）。
+FRONTEND_FULL_FALLBACK_PATHS = frozenset((
+    "frontend/src/services/events.ts",
+    "frontend/src/stores/events.ts",
+))
+
+
 @dataclass(frozen=True)
 class VerificationPlan:
     docs: bool = False
@@ -186,6 +231,8 @@ class VerificationPlan:
     install: bool = False
     frozen: bool = False
     full: bool = False
+    backend_targeted: bool = False
+    backend_targets: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
     changed_paths: list[str] = field(default_factory=list)
 
@@ -193,10 +240,13 @@ class VerificationPlan:
         return asdict(self)
 
     def to_github_output(self) -> str:
-        """GITHUB_OUTPUT 行：每个 flag 一行 true/false（不含 reasons/changed_paths）。"""
-        return "\n".join(
+        """GITHUB_OUTPUT 行：job flags + backend_targeted + backend_targets（不含 reasons/changed_paths）。"""
+        lines = [
             f"{name}={str(bool(getattr(self, name))).lower()}" for name in PLAN_FLAGS
-        )
+        ]
+        lines.append(f"backend_targeted={str(bool(self.backend_targeted)).lower()}")
+        lines.append("backend_targets=" + " ".join(self.backend_targets))
+        return "\n".join(lines)
 
 
 def full_plan(reasons: list[str], changed_paths: list[str] | None = None) -> VerificationPlan:
@@ -237,23 +287,27 @@ def _normalize(paths: list[str] | tuple[str, ...]) -> list[str]:
 
 
 def classify_path(path: str) -> str:
-    """单路径归类：docs / frontend / rust / full（full = 未确认安全，强制全量）。"""
+    """单路径归类：docs / frontend / rust / backend_targeted / full（full = 未确认安全，强制全量）。"""
     if not path or path.startswith("/") or re.match(r"^[A-Za-z]:/", path):
         return "full"
     if ".." in path.split("/") or "\x00" in path:
         return "full"
     if path in SAFE_DOC_PATHS:
         return "docs"
+    if path in BACKEND_TARGETS or path in BACKEND_TEST_TARGETS:
+        return "backend_targeted"
     if path.startswith("frontend/src-tauri/"):
         # 纯 Rust 源码可跑 rust/rust-windows（并联动 frontend，因前端测试读取 Rust 源码）；
         # Cargo.toml/Cargo.lock/tauri.conf.json/build.rs/capabilities/icons 等打包或共享配置一律 full。
         if path.startswith("frontend/src-tauri/src/") and path.endswith(".rs"):
             return "rust"
         return "full"
+    if path in FRONTEND_FULL_FALLBACK_PATHS:
+        return "full"
     if path.startswith("frontend/src/"):
         return "frontend"
-    # backend/**（含测试/迁移/依赖清单）、.github/**、scripts/**、根文件、
-    # 其它未知路径、docs 下未列入白名单的路径 -> full。
+    # 未列入 BACKEND_TARGETS 的 backend/**（含测试/迁移/依赖清单/共享基础设施）、
+    # .github/**、scripts/**、根文件、其它未知路径、docs 下未列入白名单的路径 -> full。
     return "full"
 
 
@@ -320,11 +374,31 @@ def classify_changes(
         if categories == {"frontend"}:
             reasons.append(
                 "仅 frontend/src 下前端源码（不含共享配置/依赖/src-tauri）；"
-                "后端跨语言测试会读取前端源码（test_event_protocol 等）→ 同时跑 backend（Linux 两版本）"
+                "后端跨语言测试会读取前端源码（test_event_protocol 等）→ 同时跑 frontend 与 "
+                "定向 backend 跨语言测试（Linux 两版本，非整套后端）"
             )
             return VerificationPlan(
-                frontend=True, backend=True, reasons=reasons, changed_paths=paths
+                frontend=True, backend=True, backend_targeted=True,
+                backend_targets=list(FRONTEND_CROSS_LANGUAGE_TESTS),
+                reasons=reasons, changed_paths=paths,
             )
+        if categories == {"backend_targeted"}:
+            targets = sorted({
+                target
+                for path in paths
+                for target in (BACKEND_TARGETS.get(path) or BACKEND_TEST_TARGETS.get(path) or ())
+            })
+            if not targets:
+                force("定向规则未映射到任何测试文件")
+            else:
+                reasons.append(
+                    "仅已审计的纯逻辑后端模块/测试文件；只跑对应测试文件"
+                    "（Linux py3.11/3.12，Windows 不跑）"
+                )
+                return VerificationPlan(
+                    backend=True, backend_targeted=True, backend_targets=targets,
+                    reasons=reasons, changed_paths=paths,
+                )
         if categories == {"rust"}:
             reasons.append(
                 "仅 frontend/src-tauri/src 下 Rust 源码；"

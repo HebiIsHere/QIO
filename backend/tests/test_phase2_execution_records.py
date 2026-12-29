@@ -36,6 +36,7 @@ from agent.api.bus import EventBus
 from agent.config import Settings
 from agent.interactive import intent_service, records
 from agent.services.app import AppContext
+from agent.storage.db import transaction
 
 from test_p3_b_support import add_submission, intent_scope, intent_spec, make_board
 
@@ -367,12 +368,17 @@ def _build_scenario(conn: sqlite3.Connection, tmp_path, history_count: int) -> d
                 turn_id,
             )
         )
-    conn.executemany(
-        "INSERT INTO messages (id, fragment_id, role, content, content_type, model,"
-        " raw, created_at, storage_tier, turn_id)"
-        " VALUES (?, ?, 'user', ?, ?, NULL, ?, ?, 'hot', ?)",
-        history_rows,
-    )
+    # connect() 是 autocommit（isolation_level=None）：裸 executemany 会把 1 万行拆成
+    # 1 万次 WAL 提交/fsync，在 Windows CI 上单是造数据就要 200s+（Linux 仅数秒）。
+    # 这批行属于同一个测试夹具，包进一个事务不改变数据、规模或任何断言，只把提交
+    # 次数降为 1。decorate_messages 的计时/峰值/等价性断言都在事务提交之后测量。
+    with transaction(conn):
+        conn.executemany(
+            "INSERT INTO messages (id, fragment_id, role, content, content_type, model,"
+            " raw, created_at, storage_tier, turn_id)"
+            " VALUES (?, ?, 'user', ?, ?, NULL, ?, ?, 'hot', ?)",
+            history_rows,
+        )
 
     keys = {
         "A": records.build_record_key(submissions["A"], [intents["A"]]),

@@ -296,6 +296,37 @@ async def test_health_probe_stays_responsive_while_slow_prediction_runs(
     )
 
 
+async def test_whole_turn_stays_responsive_while_slow_prediction_runs(
+    ctx: AppContext, topic: str, monkeypatch
+):
+    """整轮都保持可响应：量的是**整轮最大**事件循环停顿，而不是只看刺激段。
+
+    513a244d 把 `test_health_probe_stays_responsive_while_slow_prediction_runs`
+    收窄为只断言与慢推理刺激窗口重叠的 gap（避免把共享 runner 的无关同步段、
+    调度抖动算成“推理占住循环”）。那条用例继续盯「推理本身已搬到 worker」；
+    本条补回「整轮没有别的同步重活占住事件循环」：同一种真实一轮（fake adapter
+    + 600ms 慢预测），按 `_measure_loop_lag` 取整轮最大 gap，预算仍是 300ms
+    （max，不是平均）。修复前推理在事件循环上时整轮 gap ≈ 600ms，仍会被抓住。
+    """
+    slow = _SlowEmbedding(delay=SLOW_STIMULUS_SECONDS)
+    monkeypatch.setattr(ctx.predictor, "embedding", slow)
+
+    result, gap_ms = await _measure_loop_lag(
+        lambda: _start_turn(ctx, monkeypatch, "帮我看看这段代码", topic)
+    )
+
+    assert result["ok"] is True, result
+    assert slow.calls >= 1, "这一轮应该真的走到了嵌入（否则测的不是慢推理）"
+    assert slow.marks, "这一轮应该真的走到了慢推理（否则测的不是慢推理）"
+    budget = loop_stall_budget_ms(SLOW_STIMULUS_SECONDS * 1000)
+    assert gap_ms < budget, (
+        f"整轮事件循环最大停顿 {gap_ms:.0f} ms（预算 {budget:.0f} ms = "
+        f"max({LOOP_STALL_BUDGET_MS:.0f}ms, {LOOP_STALL_BUDGET_FRACTION}×刺激 "
+        f"{SLOW_STIMULUS_SECONDS * 1000:.0f}ms)）——整轮（含慢推理刺激窗口之外的"
+        "同步段）都应保持可响应"
+    )
+
+
 async def test_slow_retrieval_does_not_block_the_loop(
     ctx: AppContext, topic: str, monkeypatch
 ):
@@ -682,6 +713,7 @@ async def test_maintenance_discards_results_when_a_new_turn_starts(
     class _Turns:
         active = None
 
+    real_turns = ctx.turns
     turns = _Turns()
     monkeypatch.setattr(ctx, "turns", turns)
 
@@ -707,6 +739,9 @@ async def test_maintenance_discards_results_when_a_new_turn_starts(
     slow.on_call = lambda: setattr(turns, "active", object())
 
     result = await ctx.maintenance.run_once()
+    # monkeypatch 先于 app_ctx 建立（autouse 夹具依赖），其撤销反而在 app_ctx
+    # 收尾之后；这里先还原真实 TurnManager，保证应用关闭走真实生命周期。
+    monkeypatch.setattr(ctx, "turns", real_turns)
 
     assert result["ok"] is True
     assert "contradiction_hits" not in result
