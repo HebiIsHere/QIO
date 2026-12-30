@@ -22,7 +22,7 @@ Windows 上 263 个直接调用 `apply_migrations/connect` 的测试文件占总
 - **数据库/应用夹具**：新增 `app_ctx` / `app_ctx_data_dir` 与安全收尾（`AppContext.aclose` → heavy drain → 仅在确认安全时关闭连接）；普通业务 fixture 改为复用每 worker 一次真实迁移生成的只读模板克隆；真实迁移/升级/兼容/修复/持久性测试保留或显式标 `real_migrations`。`real_migrations` 出现次数 39→48；`db_conn` 事件统计新增 `duration_ms`、`DB_TEMPLATE_BUILD_MS`。
 - **收集/运行器**：新增 `scripts/qio_suite_plugin.py` 与 `scripts/run_backend_suite_support.py`；运行器在正常两阶段执行中记录 all/selected/results 清单并交叉校验（跨 worker、跨阶段、marker universe 一次 collect-only、JUnit testcase 数与执行数一致），不再由自测反复全目录收集；基础设施自测改为 tmp_path 最小真实项目 + 真实 runner/xdist/JUnit 子进程。
 - **异步等待**：新增 `support/async_wait.py::wait_until`；subagent/通知/实体卡/交互慢推理路径的固定短睡眠改为任务完成/可观测状态等待，保留模拟延迟、性能刺激与所有原阈值。
-- **串行划分**：串行清单移到 `support/serial_registry.py`；`test_sandbox_executor.py` 23 条与 interactive 的 4 条非时序用例释放到并行组；串行注册项 14→27（精确到 nodeid），同平台串行收集 116→89（Linux）/113→86（Windows），每条保留独占原因。
+- **串行划分**：串行清单移到 `support/serial_registry.py`；`test_sandbox_executor.py` 23 条与 interactive 的 4 条非时序用例释放到并行组；串行注册项 14→28（精确到 nodeid），同平台串行收集 116→89（Linux）/113→86（Windows），每条保留独占原因。
 - **性能统计**：`scripts/test_performance.py` 从正式运行的 worker 清单/JUnit 生成 `test-performance.json` 与 `test-performance-summary.md`（墙钟与累计测试时间分列，数据库真实迁移/模板克隆计数与耗时，慢测试 Top30、慢文件 Top20、worker 负载等）；runner 在 `GITHUB_STEP_SUMMARY` 存在时追加摘要，统计失败不覆盖测试失败。
 - **CI/前端**：`frontend/package.json` 新增 `typecheck`、`build:ci`（本地 `npm run build` 不变）；CI 先 `typecheck` 再 `npm test` / `build:ci`，消除构建内重复 vue-tsc。新增 `scripts/targeted-verify/ci_plan.py` + `ci_gate.py`：PR、main、tag、release*、dispatch、测试基础设施/CI/依赖/迁移/未知/历史不可靠等一律 full；仅普通非 main/release 单提交 push 可降级：白名单纯文档→docs；纯 `frontend/src`→frontend+backend（后端跨语言测试读取前端源码）；纯 `frontend/src-tauri/src/**/*.rs`→rust+rust_windows+frontend（前端测试读取 Rust 源码）。并发按 PR 号/普通分支取消旧运行，main/tag/release*/dispatch 不取消；push 增加 tag 触发完整矩阵。
 
@@ -68,3 +68,9 @@ Windows 上 263 个直接调用 `apply_migrations/connect` 的测试文件占总
 - 本地完整后端测试：1 次（唯一一次，RESULT OK）。
 - 完整 GitHub Actions CI：待最终推送触发 1 次；额外手动 workflow 0 次，rerun 0 次。
 - 未运行：需要 Docker/真实安装包/真实模型的额外验证；由唯一一次 CI 对应 job 承担或如实标记未验证。
+
+## 集成后状态（2026-12-30）
+
+- 本分支与 `fix/pm-qio-exit-performance`（`7303df17`）在 `origin/main=513a244d` 上依次 `--no-ff` 集成；退出专项新增测试已全部进入统一全量入口，其中严格时序/真实端口 10 条登记到 `backend/tests/support/serial_registry.py`。
+- 合并后只读分区校验（`--marker "not requires_docker"`）：全量 8015 / 并行 7918 / 串行 97，并集=全量、交集 0、无漏收/多收/重复；串行清单条目 38（命中 35、过滤排除 3、缺失 0、错放并行 0）。
+- 本日志的本地完整运行、A/B 样本与前端/Rust 定向结果均为分支开发轮次的真实记录；合入后的最终本地全量与唯一一次完整 CI 结果以集成交付记录为准。

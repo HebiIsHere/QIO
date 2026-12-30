@@ -101,4 +101,38 @@ SERIAL_NODEIDS: dict[str, str] = {
     'test_r9h4_approval.py::test_duplicate_claim_only_one_attempt': (
         '严格时序：真实双线程 + 两个 SQLite 连接并发领取同一审批'
     ),
+    # 退出生命周期（fix/pm-qio-exit-performance）：以下用例直接断言墙钟耗时
+    # 或依赖真实 uvicorn 线程/端口；并行组负载会抖动阈值，按「严格时序阈值 /
+    # 真实端口」登记。其余退出/记忆/缓存一致性用例只等待事件或用例内数据库，
+    # 仍留在并行组。
+    'test_exit_lifecycle_a.py::test_cancel_policy_cancels_immediately_not_after_drain_timeout': (
+        '严格时序：cancel 策略必须在 drain 预算前立即返回（墙钟 < 1s）'
+    ),
+    'test_exit_lifecycle_a.py::test_drain_policy_waits_conservatively_then_cancels': (
+        '严格时序：drain 窗口 0.25s 与自然收尾 0.12s 的先后顺序'
+    ),
+    'test_exit_lifecycle_a.py::test_cancel_policy_probe_confirms_within_grace_is_still_clean': (
+        '严格时序：探针 50ms 后才确认，断言 0.04s <= 墙钟 < 1s'
+    ),
+    'test_exit_lifecycle_a.py::test_cancel_policy_with_unconfirmed_unit_probe_is_not_clean_but_bounded': (
+        '严格时序：未确认探针只走短确认窗口（墙钟 < 0.5s）'
+    ),
+    'test_exit_lifecycle_a.py::test_default_budget_probe_never_confirms_is_bounded_far_below_old_14s': (
+        '严格时序：默认 2+2s 确认窗口断言 2.5s <= 墙钟 < 8s'
+    ),
+    'test_exit_lifecycle_a.py::test_drain_ghost_skips_drain_wait_but_keeps_short_confirmation_window': (
+        '严格时序：已结束但未确认的句柄跳过 drain，墙钟 < 0.5s'
+    ),
+    'test_exit_lifecycle_a.py::test_shutdown_uses_remote_remaining_budget_not_per_phase_restart': (
+        '严格时序：事件循环被阻塞 0.3s 后，后续阶段必须共用剩余预算（墙钟 < 0.37s）'
+    ),
+    'test_exit_lifecycle_a.py::test_aclose_runs_background_and_maintenance_concurrently': (
+        '严格时序：两路 0.2s 收尾必须并行（墙钟 < 0.35s，串行会 >= 0.4s）'
+    ),
+    'test_exit_lifecycle_a.py::test_maintenance_stop_runs_registries_concurrently_and_stays_unclean': (
+        '严格时序：两路维护注册表并行停止（墙钟 < 0.8s，串行约 0.9s）'
+    ),
+    'test_exit_lifecycle_a.py::test_idle_exit_with_live_sse_connection_is_fast': (
+        '真实 uvicorn 线程 + 临时端口 + 真实 keep-alive SSE 连接；严格时序空闲退出 < 1s'
+    ),
 }
