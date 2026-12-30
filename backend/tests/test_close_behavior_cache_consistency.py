@@ -62,6 +62,18 @@ def _db_close_behavior(app) -> str:
     return app.state.ctx.settings_store.get("ui.close_behavior", "ask")
 
 
+def _pin_fresh_sidecar(side: Path, *, age_seconds: float = 60.0) -> None:
+    """用 os.utime 显式构造确定有效的新鲜 sidecar mtime（TTL 内且严格早于当前时钟）。
+
+    紧贴写入后立即读时，Windows 上 `st_mtime` 与 `time.time()` 的浮点换算可能相差
+    1 ULP（约 -2.4e-7s，日志显示 age=-0s），会被“未来时间戳不可信”保护判为无效。
+    这不是真实的未来时间；测试只固定“有效缓存”的 mtime，保留真实文件读写、
+    原有断言与生产侧的未来时间戳保护。
+    """
+    stamp = time.time() - age_seconds
+    os.utime(side, (stamp, stamp))
+
+
 def _replace_failure(src, dst):  # noqa: ANN001, ANN202
     raise OSError("simulated os.replace failure")
 
@@ -113,6 +125,7 @@ def test_replace_failure_invalidates_old_sidecar_and_get_repairs(
     assert repaired.json()["close_behavior"] == new_value
     assert side.read_text(encoding="utf-8") == new_value
     assert not marker.exists(), "GET 修复后应清理失效标记"
+    _pin_fresh_sidecar(side)
     assert (
         server_module._read_valid_close_behavior_sidecar(settings.data_dir) == new_value
     )
@@ -189,6 +202,7 @@ def test_concurrent_get_and_put_keep_new_sidecar_over_old_db_read(settings):
     assert side.read_text(encoding="utf-8") == "ask", (
         "并发 GET/PUT 后 sidecar 被旧 DB 值覆盖，存在丢失更新"
     )
+    _pin_fresh_sidecar(side)
     assert server_module._read_valid_close_behavior_sidecar(data_dir) == "ask"
 
 
@@ -287,6 +301,7 @@ def test_corrupt_wildcard_and_malformed_marker_are_conservatively_invalid(settin
     side, marker = _side(settings), _marker(settings)
     side.parent.mkdir(parents=True, exist_ok=True)
     side.write_text("quit", encoding="utf-8")
+    _pin_fresh_sidecar(side)
     assert (
         server_module._read_valid_close_behavior_sidecar(settings.data_dir) == "quit"
     )
@@ -321,6 +336,7 @@ def test_corrupt_wildcard_and_malformed_marker_are_conservatively_invalid(settin
         server_module._read_valid_close_behavior_sidecar(settings.data_dir) is None
     )
     side.write_text("tray", encoding="utf-8")
+    _pin_fresh_sidecar(side)
     assert (
         server_module._read_valid_close_behavior_sidecar(settings.data_dir) == "tray"
     )
@@ -380,6 +396,8 @@ def test_get_repairs_missing_corrupt_expired_and_mismatched_sidecar(
     assert side.read_text(encoding="utf-8") == "ask"
     assert not marker.exists()
 
+    # 固定为确定有效的新鲜缓存：随后 3 次 GET 必须判定“有效且匹配 DB”而不重写。
+    _pin_fresh_sidecar(side)
     # 2) 有效且与 DB 一致：GET 不得重写 sidecar（不每次 GET 都写）。
     calls: list[tuple[str, str]] = []
     real_replace = os.replace
@@ -408,6 +426,7 @@ def test_get_repairs_missing_corrupt_expired_and_mismatched_sidecar(
 
     # 5) 与 DB 不一致：GET 以 DB 为准重写。
     side.write_text("quit", encoding="utf-8")
+    _pin_fresh_sidecar(side)
     assert (
         server_module._read_valid_close_behavior_sidecar(settings.data_dir) == "quit"
     )
@@ -428,6 +447,7 @@ def test_get_cleans_residual_non_matching_marker_without_rewriting_sidecar(
         ),
         encoding="utf-8",
     )
+    _pin_fresh_sidecar(side)
     assert (
         server_module._read_valid_close_behavior_sidecar(settings.data_dir) == "quit"
     )
@@ -460,6 +480,7 @@ def test_successful_write_clears_invalidation_marker(settings):
     assert server_module._write_ui_close_behavior(settings.data_dir, "ask") is True
     assert side.read_text(encoding="utf-8") == "ask"
     assert not marker.exists()
+    _pin_fresh_sidecar(side)
     assert (
         server_module._read_valid_close_behavior_sidecar(settings.data_dir) == "ask"
     )
