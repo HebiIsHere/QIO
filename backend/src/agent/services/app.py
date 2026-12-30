@@ -2095,10 +2095,17 @@ class AppContext:
         #    * 维护（周期 / 知识维护循环 + 在跑的一轮 + 维护发起的审批等待）；
         #    * 审批后台执行器（取消在途执行任务；waiting 审批不取消，供重启恢复）。
         #    三者都不依赖 turns.shutdown()，且被 turns/task 的收尾依赖（先停）。
+        approvals_close = getattr(self.approvals, "aclose", None)
+
+        async def _close_approvals() -> None:
+            # 兼容没有后台执行器生命周期的审批替身/自定义实现；生产 ApprovalService 有 aclose。
+            if callable(approvals_close):
+                await approvals_close()
+
         background_task = asyncio.ensure_future(close_background(background_registry))
         await asyncio.sleep(0)
         maintenance_task = asyncio.ensure_future(self.maintenance.stop())
-        approvals_task = asyncio.ensure_future(self.approvals.aclose())
+        approvals_task = asyncio.ensure_future(_close_approvals())
         background_result, maintenance_report, approvals_result = await asyncio.gather(
             background_task,
             maintenance_task,
