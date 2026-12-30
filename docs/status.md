@@ -1,6 +1,6 @@
 # QIO 项目状态
 
-最后核对：2026-12-29
+最后核对：2026-12-30
 
 > **本页只回答「现在真的做到哪了」：当前实现范围、剩余差距与验证边界。** 2026-12-21 起，本页是第二阶段的当前状态入口，只保留概览与导航；历史核对记录、里程碑与开发日志已移至[历史记录入口](status/history/README.md)，不再代表现行状态，也不继续作为默认开发依据。2026-12-28 状态文档按两个冻结分支的集成关系更新；文档治理结构保留，性能历史原记录迁入[历史性能分卷](status/history/performance-P133-to-P134.md)。
 
@@ -66,6 +66,12 @@ QIO 是面向长对话的本地优先桌面 agent：对话以网状话题组织�
 
 ## 六、正在独立推进的工作与边界
 
+- **退出性能与数据安全专项（分支 `fix/pm-qio-exit-performance`，基于 `origin/main=513a244d`，未随 0.3.9 发布）**：桌面退出统一为「保存准备握手 → 最终关闭 → 后端有界收尾 → 进程树核验」。准备阶段可撤销（ack 1200ms / 保存 ready 4000ms），保存失败或超时在调用后端 shutdown 之前中止；最终关闭共享 15s 单调 deadline，交互退出不自动强杀，预算耗尽进入 failed，仅提供「继续等待」和用户二次确认后的强制退出（单次 5s）；退出码与实例记录只在真实核验通过且无幸存时按干净处理。后端 SSE 长连接收到退出信号即主动结束，后台派生 / 维护 / 审批等待按 cancel / drain 策略收尾并共享预算；派生记忆批量认领被取消时释放当前与后续已认领任务（保留代次 / 所有权校验）；`/api/lifecycle/shutdown` 字段与 CloseReport / close_decision 的诚实判定保持。前端在准备阶段冻结新操作与输入，按聊天草稿、互动板草稿、正文与结构的实际保存结果决定是否放行；4s 状态对账不把仍在关闭误报为失败；失败后不提供「取消继续使用」假路径。
+  真实测量（2026-12-30，本机、fake 本地 provider、隔离临时数据目录、串行单 worker）：e-bench 后端隔离 ABAB 各 3 次——带真实 SSE 的空闲退出 3652–3732ms → 607–677ms；模型请求中 3950–3970ms → 898–981ms；可恢复派生任务运行中 11954–11958ms（POST 8s 超时、report clean=false，最终 clean_exit 仍落库）→ 937–1026ms（clean=true）；维护运行中 11907–11952ms → 956–1713ms；异常慢上传连接 3722ms → 3741ms（均 ≤5s、clean=true；该场景只覆盖慢连接，不等价于不可取消线程或预算耗尽）。真实桌面（Lead，debug 壳）：弹窗 25.9–27.3ms；确认退出 qio.exe 842–882ms、后端 685–694ms；若把 WebView2 运行时 helper 计入「全部消失」，整树 1340–2341ms（>1s，WebView2 helper 回收主导，未强杀伪装）；WM_CLOSE 全链路整树 1391ms；挂起后端异常 4039.6ms 出现明确等待 / 强制确认，确认强制后 3582ms 内退出且无幸存；最后时刻输入（<400ms）草稿可恢复。独立反证 `counterproof_memory` 17/17 通过（基线仅 3 条取消释放断言失败、其余 14 条通过）；定向回归 77 + 130 passed（另有 1 条既有的 `test_derived_tasks.py::test_recover_stale_running_tasks_after_restart` 在基线与修改后单独运行均失败，非本轮回归），前端 13 文件 101 passed + vue-tsc 通过，Rust 定向 38 passed。
+  未验证边界：WebView2 helper 的回收尾时不由退出逻辑单独控制；异常预算耗尽（不可取消的工作单元）仅由注入时钟的 Rust 单测覆盖，未在真实后端进程上复现；真实用户长期运行、所有权限 / 杀软 / 厂商模型组合未验证；e-bench 只覆盖后端进程隔离，壳 / WebView / 保存握手由真实桌面验证与单测覆盖；本轮未跑全量测试、CI、安装包或发布。
+  最终收尾（2026-12-30，同分支）：① 前端 boot 成功即 `qio_frontend_ready`（不依赖监听注册成功；5 个退出监听齐备后再补发，壳在 preparing 时按同 request_id 重发 prepare 补收重载丢事件）；已就绪前端 1200ms 未 ACK 不再进入 closing，保持 preparing 可撤销异常等待（条件变量等待、无周期轮询），迟到 ACK 重新计 4000ms 保存窗口、迟到 ready 仍有效；壳侧在超时点自动/再次关闭/托盘退出可开原生确认（继续等待=默认 / 明确确认风险后强制退出 / 取消），取消仅准备阶段回 idle 且后端未关闭；从未就绪（启动失败 / 仅 splash / JS 未运行且无编辑数据）仍保留 1200ms 失联继续。② 关闭偏好 sidecar 原子写失败或旧文件删除失败时写独立失效标记 `ui-close-behavior.invalid`（旧 sidecar 原始字节 sha256 或 `*`，不依赖 `os.replace`），壳不再信任旧文件；壳仅在有效 sidecar（TTL 7 天、未命中标记）且与前端缓存不冲突时走缓存，否则 3s 有界回退后端、不可达用 `ask`；后端 `GET /api/settings/ui` 按 DB 权威值修复缓存并在同一 RLock 内与 PUT 串行；壳只读 sidecar。③ 进程树在 launch 时捕获 root 原始句柄并贯穿退出全程（`Arc<ProcessGuard>` 共享树），正常/异常/继续/强制只经已核验句柄终止；补抓后代校验父链、创建时间与新快照；身份不明或拿不到 root 句柄只计未核验幸存、绝不终止，不持全局状态锁做阻塞等待。④ 前端退出协调收敛到 `useQuitFlow.ts` 并精简 `WindowChrome`/`desktop`/`interactive`：`WindowChrome.vue` 2550→1761，新增 `useQuitFlow.ts` 644，两者合计 2550→2405（-145，-5.7%）；`interactive.ts` -48，`desktop.ts` 含就绪标识 401→463，`quitGuard.ts` -4。
+  最终收尾验证（本机、隔离临时数据目录、串行单 worker）：Python 定向 49 passed（缓存一致性 15、UI close behavior 6、settings UI 7、exit lifecycle 21；另记忆完整性子集 2 passed）；前端定向 15 文件 111 passed + 设计/契约守卫 6 文件 64 passed + `vue-tsc --noEmit` 通过；Rust `cargo test --bin qio` 194 passed / 5 ignored（`close_request::tests` 37、`backend_lifecycle::tests` 21、main 与其它模块 136）。真实桌面（同机、新 debug 壳、隔离数据目录）：关闭确认框 8–28ms（中位约 15ms；上轮同机参考 26–27ms）；空闲退出 qio.exe 952–1053ms（冷启动首次 1240ms；上轮同机参考 842–882ms，本轮未重建旧二进制做严格同轮 A/B，后端 shutdown 主路径未改）；已就绪前端阻塞 9s 后退出总 10.1s 内经历 1200ms 异常等待 → 迟到 ACK → 保存准备 → verified 退出 0，无强杀；前端持续阻塞时壳侧确认强制退出 3.1s 内 verified 退出 0；壳侧取消退出后应用与后端存活，解除阻塞后再次关闭正常退出 0；禁用前端 JS（从未初始化）时关闭 3.4s 内按失联继续退出 0 且未进入异常等待。
+  最终收尾未验证边界：真实 MessageBoxW 弹框的人工点击/焦点未自动验证（用 `QIO_ABNORMAL_EXIT_DIALOG=0|wait|force|cancel` 无头覆盖状态机与强制/取消路径）；三套缓存失效手段全部失败（无任何可写通道）时旧 sidecar 残留只能如实 error；缓存一致性仅保证单后端写者与进程内锁；未重建 `4695c458` 旧壳做严格同轮性能 A/B（同机重测并与上轮参考对照）；未跑全量测试、CI、安装包或发布。
 - **性能优化**：已合入的性能成果见本页、功能页与[历史性能分卷](status/history/performance-P133-to-P134.md)；报告中的测量只适用于各自样本与观测口径，不外推所有环境或所有板面规模。第四阶段 A2/B 未采用或仍为研究候选的路线不属于当前实现，不恢复完整 A2，不提前实施 B1/B2/B3。
 - **独立视觉设计（QIO Design System）**：负责视觉语言、标准组件、专属组件、材质、动画、图标、模板、主题与最终规范；目前没有将其最终规范写入本仓库默认入口，Q002/Q003/Q004/Q006 待其决定。性能线未改动视觉样式、布局或设计定案；本页不引用尚不存在的设计文件路径，也不自行定稿。
 

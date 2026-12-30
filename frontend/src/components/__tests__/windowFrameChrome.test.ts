@@ -32,6 +32,11 @@ vi.mock("../../services/desktop", () => ({
   ackCloseRequest: vi.fn(async () => {}),
   syncCloseBehaviorToShell: vi.fn(async () => {}),
   noteShellQuit: vi.fn(),
+  ackQuitPrepare: vi.fn(async () => true),
+  sendQuitReady: vi.fn(async () => true),
+  getQuitStatus: vi.fn(async () => null),
+  continueQuitWait: vi.fn(async () => null),
+  forceQuit: vi.fn(async () => null),
   setHitRegions: vi.fn(async (regions: unknown) => {
     mocks.hitRegions.push(regions);
     return true;

@@ -144,8 +144,10 @@ class MemoryLifecycle:
         fragment = self.fragments.get(task.fragment_id)
         if fragment is None:
             # 片段已经不存在（被清理）：任务没有意义了，判为完成，避免无限重试
-            derived_tasks.complete(self.conn, task.id, expected_generation=generation)
-            return True
+            # 用 complete 的返回值：旧代次迟到时 complete 会丢弃，不能谎报完成。
+            return derived_tasks.complete(
+                self.conn, task.id, expected_generation=generation
+            )
 
         messages = self.fragments.messages(fragment.id)
         if len(messages) != task.content_version:
@@ -172,20 +174,24 @@ class MemoryLifecycle:
             # **独立任务**登记，由实体任务自己认领/重试/留痕 —— 摘要这条失败不再
             # 顺带决定实体的成败。
             reason = outcome.error or "摘要模型不可用"
-            self._enqueue_entities_task(fragment.id, task.content_version)
-            self._record_failure(tracer, "summary_derivation_failed", reason)
-            derived_tasks.fail(self.conn, task.id, reason, expected_generation=generation)
-            return False
+            return self._fail_summary_task(
+                task,
+                generation,
+                fragment=fragment,
+                reason=reason,
+                tracer=tracer,
+            )
         if not run.coverage.complete:
             # 覆盖不完整（任何分段 / 合并失败都走不到这里，防御性兜底）：
             # 不得把「只覆盖了一部分」的结果写成完整摘要。
             reason = "摘要未覆盖完整片段（coverage.complete=false）"
-            self._enqueue_entities_task(fragment.id, task.content_version)
-            self._record_failure(tracer, "summary_derivation_failed", reason)
-            derived_tasks.fail(
-                self.conn, task.id, reason, expected_generation=generation
+            return self._fail_summary_task(
+                task,
+                generation,
+                fragment=fragment,
+                reason=reason,
+                tracer=tracer,
             )
-            return False
         summary = outcome.value
 
         # 降级标记写进片段数据本身（不只是 trace）：这段摘要是被本地修正过的，
@@ -275,6 +281,36 @@ class MemoryLifecycle:
             tracer.write("summaries", f"{fragment.id}:{summary.title or ''}")
         return True
 
+    def _fail_summary_task(
+        self,
+        task,
+        generation: int,
+        *,
+        fragment,
+        reason: str,
+        tracer,
+    ) -> bool:
+        """摘要失败：登记独立实体任务 + 标记任务失败，同一所有权事务内完成。
+
+        旧代次迟到（已被取消 / 重排后由新代次接手）时事务内的 hold 直接抛
+        TaskSuperseded：不登记实体任务、不改任务状态、不写 trace，也不谎报完成。
+        """
+        from agent.services import derived_tasks
+
+        try:
+            with derived_tasks.hold(
+                self.conn, task.id, expected_generation=generation
+            ):
+                self._enqueue_entities_task(fragment.id, int(task.content_version))
+                derived_tasks.fail(
+                    self.conn, task.id, reason, expected_generation=generation
+                )
+        except derived_tasks.TaskSuperseded as exc:
+            logger.info("摘要失败结果作废：%s", self._safe_exc(exc))
+            return False
+        self._record_failure(tracer, "summary_derivation_failed", reason)
+        return False
+
     # -- 实体提炼（独立派生任务）------------------------------------------
 
     def _enqueue_entities_task(self, fragment_id: str, content_version: int) -> str:
@@ -340,13 +376,15 @@ class MemoryLifecycle:
         generation = task.claim_generation
         fragment = self.fragments.get(task.fragment_id)
         if fragment is None:
-            derived_tasks.complete(self.conn, task.id, expected_generation=generation)
-            return True
+            return derived_tasks.complete(
+                self.conn, task.id, expected_generation=generation
+            )
         meta = dict(fragment.meta or {})
         if int(meta.get("entities_extracted_version") or 0) == int(task.content_version):
             # 这一版原文已经提炼过：任务被判完成（不重复调用模型、不重复写卡片）
-            derived_tasks.complete(self.conn, task.id, expected_generation=generation)
-            return True
+            return derived_tasks.complete(
+                self.conn, task.id, expected_generation=generation
+            )
 
         messages = self.fragments.messages(fragment.id)
         if len(messages) != task.content_version:
@@ -547,57 +585,90 @@ class MemoryLifecycle:
         # 上下文里的那一份并显式传下来）；这里不读任何实例可变状态。
         active_adapters = adapters
         done = 0
-        for task in derived_tasks.claim_due(self.conn, limit=limit, kinds=kinds):
-            task_adapter = self._task_adapter(task.kind, adapter, active_adapters)
-            if isinstance(task_adapter, UsageUnavailable):
-                # 用途不可用：这条任务如实失败（原因可读、可重试），不借用别人的模型。
-                derived_tasks.fail(
-                    self.conn,
-                    task.id,
-                    f"{task_adapter.reason_code}：{task_adapter.message}",
-                    expected_generation=task.claim_generation,
-                )
-                self._record_failure(
-                    tracer,
-                    f"{task.kind}_usage_unavailable",
-                    f"{task_adapter.reason_code}：{task_adapter.message}",
-                )
-                continue
-            if task_adapter is None:
-                # 连主 adapter 都没有（没有可用凭据）：同样是可重试的失败，不假装完成。
-                derived_tasks.fail(
-                    self.conn,
-                    task.id,
-                    "no_credential：没有可用于这条派生任务的模型凭据",
-                    expected_generation=task.claim_generation,
-                )
-                continue
+        # claim_due 一次会认领多条：先把整批落成局部列表，取消时才能把「当前 +
+        # 后续尚未执行」的已认领任务一起按所有权 / 代次放回队列（见下方 except）。
+        claimed = list(derived_tasks.claim_due(self.conn, limit=limit, kinds=kinds))
+        position = 0
+        try:
+            for position, task in enumerate(claimed):
+                task_adapter = self._task_adapter(task.kind, adapter, active_adapters)
+                if isinstance(task_adapter, UsageUnavailable):
+                    # 用途不可用：这条任务如实失败（原因可读、可重试），不借用别人的模型。
+                    derived_tasks.fail(
+                        self.conn,
+                        task.id,
+                        f"{task_adapter.reason_code}：{task_adapter.message}",
+                        expected_generation=task.claim_generation,
+                    )
+                    self._record_failure(
+                        tracer,
+                        f"{task.kind}_usage_unavailable",
+                        f"{task_adapter.reason_code}：{task_adapter.message}",
+                    )
+                    continue
+                if task_adapter is None:
+                    # 连主 adapter 都没有（没有可用凭据）：同样是可重试的失败，不假装完成。
+                    derived_tasks.fail(
+                        self.conn,
+                        task.id,
+                        "no_credential：没有可用于这条派生任务的模型凭据",
+                        expected_generation=task.claim_generation,
+                    )
+                    continue
+                try:
+                    runner = {
+                        derived_tasks.KIND_KNOWLEDGE: self.run_knowledge_task,
+                        derived_tasks.KIND_ENTITIES: self.run_entities_task,
+                    }.get(task.kind, self.run_summary_task)
+                    if await runner(task, task_adapter, tracer=tracer):
+                        done += 1
+                except asyncio.CancelledError:
+                    # 交给外层统一释放整批；这里不吞、也不把它当失败。
+                    raise
+                except Exception as exc:  # noqa: BLE001 - 单条任务失败不能中断整批
+                    logger.warning("derived task failed: %s", self._safe_exc(exc))
+                    derived_tasks.fail(
+                        self.conn,
+                        task.id,
+                        f"{type(exc).__name__}: {exc}",
+                        expected_generation=task.claim_generation,
+                    )
+            return done
+        except BaseException:
+            # 关闭 / 取消（M06）：不是失败 —— 当前任务与后续尚未执行的已认领任务
+            # 全部过「state=running + 代次 + 所有权」校验后放回队列；已完成的前序
+            # 任务状态已不是 running，release 命中 0 行，不回滚也不重复执行。
+            # release 自身失败只记录、不吞掉原来的取消；CancelledError 原样传播。
+            self._release_claimed_after_cancel(claimed[position:])
+            raise
+
+    def _release_claimed_after_cancel(self, tasks) -> int:
+        """取消 / 关闭时释放已认领任务（当前及后续尚未执行的），返回成功条数。
+
+        逐条走 derived_tasks.release() 的条件 UPDATE（state=running + claim_generation
+        + 本实例 owner）—— 每条天然是独立事务：某条 release 失败（例如数据库瞬时
+        错误）只记录并继续释放其余条目，不会吞掉正在传播的取消；完全没碰到的
+        后续任务仍保持 pending，代次不变，可被下一次 claim_due 重新调度。
+        """
+        from agent.services import derived_tasks
+
+        released = 0
+        for task in tasks:
             try:
-                runner = {
-                    derived_tasks.KIND_KNOWLEDGE: self.run_knowledge_task,
-                    derived_tasks.KIND_ENTITIES: self.run_entities_task,
-                }.get(task.kind, self.run_summary_task)
-                if await runner(task, task_adapter, tracer=tracer):
-                    done += 1
-            except asyncio.CancelledError:
-                # 关闭 / 取消（M06）：不是失败 —— 过代次校验后放回队列，
-                # 不留永久 running；被杀掉的这条任务的迟到结果会因代次不匹配被丢弃。
-                derived_tasks.release(
+                if derived_tasks.release(
                     self.conn,
                     task.id,
-                    expected_generation=task.claim_generation,
+                    expected_generation=getattr(task, "claim_generation", None),
                     reason="取消/关闭",
+                ):
+                    released += 1
+            except Exception as exc:  # noqa: BLE001 - 释放失败不得吞掉取消
+                logger.warning(
+                    "派生任务取消释放失败：task=%s %s",
+                    getattr(task, "id", "?"),
+                    self._safe_exc(exc),
                 )
-                raise
-            except Exception as exc:  # noqa: BLE001 - 单条任务失败不能中断整批
-                logger.warning("derived task failed: %s", self._safe_exc(exc))
-                derived_tasks.fail(
-                    self.conn,
-                    task.id,
-                    f"{type(exc).__name__}: {exc}",
-                    expected_generation=task.claim_generation,
-                )
-        return done
+        return released
 
     async def run_knowledge_task(self, task, adapter: BaseAdapter, *, tracer=None) -> bool:
         """执行一条知识派生任务。返回是否完成（失败会进可重试状态）。"""
@@ -607,8 +678,9 @@ class MemoryLifecycle:
         fragment = self.fragments.get(task.fragment_id)
         if fragment is None:
             # 片段已经不存在（被清理）：任务没有意义了，判为完成，避免无限重试
-            derived_tasks.complete(self.conn, task.id, expected_generation=generation)
-            return True
+            return derived_tasks.complete(
+                self.conn, task.id, expected_generation=generation
+            )
         summary = self._summary_for_fragment(fragment)
         if summary is None:
             # 摘要还没落库：不是结构错误，等摘要任务完成后重试

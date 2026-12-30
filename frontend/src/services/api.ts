@@ -3,7 +3,7 @@ import { authHeaders, resetBackend, resolveBackend } from "./backend";
 import { takeNextSendRequestId } from "./sendIdentity";
 import { assertSendAllowed } from "./sendGate";
 import type { ConversationLayoutPrefs, TaskDetail, TaskFeedPage } from "../conversation/contracts";
-import { isQuitting, type CloseBehavior } from "./quitGuard";
+import { allowsWriteDuringQuit, quitPhase, type CloseBehavior } from "./quitGuard";
 
 /** API 错误：带上状态码，调用方才能区分「没权限」和「真的坏了」。 */
 export class ApiError extends Error {
@@ -158,10 +158,17 @@ async function requestOnce<T>(
 export async function request<T>(path: string, init: RequestOptions = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const isRead = method === "GET";
-  // R9 §11：退出流程开始后不再发起新工作（前端守卫）。唯一例外是退出接口本身：
-  // 它必须能发出，否则「停止受理新工作」就变成了「连退出都做不了」。
-  if (!isRead && isQuitting() && path !== "/api/lifecycle/shutdown") {
-    throw new ApiError(503, path, "QIO 正在退出，不再发起新的请求");
+  // R9 §11 / 退出专项：退出准备阶段阻止新 turn 与业务写请求，但放行互动板草稿保存与
+  // 退出接口；最终关闭阶段不再放行草稿保存。退出接口本身必须能发出，否则
+  // 「停止受理新工作」就变成了「连退出都做不了」。
+  if (!isRead && !allowsWriteDuringQuit(path)) {
+    throw new ApiError(
+      503,
+      path,
+      quitPhase() === "final"
+        ? "QIO 正在退出，不再发起新的请求"
+        : "QIO 正在准备退出，不再发起新的操作",
+    );
   }
   const timeoutMs = init.timeoutMs ?? (isRead ? API_TIMEOUT_MS.read : API_TIMEOUT_MS.write);
   const retries = isRead ? Math.max(0, init.retries ?? 1) : 0;

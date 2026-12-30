@@ -3493,6 +3493,28 @@ const sessionStoreDefinition = defineStore("session", {
       };
     },
     /**
+     * 退出前的聊天草稿准备：立即落盘，并用**实际读回**确认最后输入 / 清空已经生效。
+     *
+     * `_flushDraftForRecovery` 的校验口径是「存储里必须是同一段非空文字」；
+     * 用户把草稿清空时记录会被删掉（读回为 null），这同样是已安全保存的状态。
+     * 除这两种情况外一律返回可读失败原因，由退出流程阻止退出并提示重试 / 取消。
+     */
+    prepareDraftForQuit(): { ok: boolean; detail?: string } {
+      const saved = this._flushDraftForRecovery();
+      if (saved.ok) return { ok: true };
+      const keeper = chatDraftKeeperFor(this as object);
+      const key = keeper?.currentKey;
+      const clearedSafely =
+        typeof key === "string" && key.length > 0 && isBlankText(this.draft) && !readDraft(key);
+      if (clearedSafely) return { ok: true };
+      return {
+        ok: false,
+        detail: saved.error
+          ? `聊天草稿没有保存到本机：${saved.error}`
+          : "聊天草稿没有保存到本机，暂时不能退出",
+      };
+    },
+    /**
      * §12.4 / M3：建立「这一次发送 = 那条失败记录的重发」的**显式关联**。
      *
      * 关联同时带上话题、记录 id、发送身份与**内容版本**：切话题、互换或记录被改写之后，

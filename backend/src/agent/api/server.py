@@ -12,18 +12,21 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
 import secrets
 import sqlite3
+import threading
+import time
 import uuid
 from collections import Counter, deque
 import contextlib
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import AsyncIterator
+from typing import Any, AsyncIterator, Callable
 
 # anyio 是 starlette（fastapi 的依赖）自带的取消原语：收尾等待要屏蔽外层取消时用它，
 # 见 _settle_upload_worker。它必然随 fastapi 一起安装，不是新增依赖。
@@ -103,6 +106,353 @@ DEV_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
 # 实例心跳间隔（契约 C1）：远小于 HEARTBEAT_TTL（90s），
 # 正常运行时始终「心跳新鲜」；崩溃时停止，靠 TTL + pid 兜底判死。
 HEARTBEAT_INTERVAL_SECONDS = 30.0
+
+# 关闭行为跨壳一致性（R9 契约 §11；问题 2 缓存一致性）：
+# PUT /api/settings/ui 成功后把规范化值写到数据目录的纯文本侧信道文件，壳侧（Rust）
+# 同步读取即可即时生效，不依赖 HTTP 往返。值域与 API 校验一致。
+UI_CLOSE_BEHAVIOR_FILE = "ui-close-behavior"
+UI_CLOSE_BEHAVIORS = ("ask", "tray", "quit")
+# 独立失效标记：原子替换失败（或旧文件删不掉）时，用它宣布旧 sidecar 不可再被信任。
+# 与 sidecar 同目录，JSON：{"version":1,"sha256":"<旧 sidecar 原始字节 sha256 或 *>",
+# "created_at":<unix 秒>,"reason":"..."}。必须与 frontend/src-tauri/src/main.rs 的
+# CLOSE_BEHAVIOR_INVALID_FILE / close_behavior_sidecar_invalidated 解析逻辑保持一致。
+UI_CLOSE_BEHAVIOR_INVALID_FILE = UI_CLOSE_BEHAVIOR_FILE + ".invalid"
+# sidecar 新鲜度 TTL：7 天；必须与 Rust 的 CLOSE_BEHAVIOR_SIDECAR_TTL 保持一致。
+# 过期 sidecar 不再被壳信任（回退后端确认）；成功写入 / GET 修复会刷新 mtime。
+UI_CLOSE_BEHAVIOR_TTL_SECONDS = 7 * 24 * 60 * 60
+
+# 后端是 sidecar 的唯一写者（壳只读、不写，避免壳用旧缓存覆盖后端新值）。
+# 进程内把写入/修复串行化（RLock 允许 GET 修复内部复用写入）；QIO 只有一个后端进程，
+# 不假设跨进程并发写；若未来多写者，需要额外的文件锁/代际号。
+_UI_CLOSE_BEHAVIOR_LOCK = threading.RLock()
+
+
+def _ui_close_behavior_path(data_dir: Any) -> Path:
+    return Path(data_dir) / UI_CLOSE_BEHAVIOR_FILE
+
+
+def _ui_close_behavior_invalidator_path(data_dir: Any) -> Path:
+    return Path(data_dir) / UI_CLOSE_BEHAVIOR_INVALID_FILE
+
+
+def _parse_ui_close_behavior_sidecar(raw: bytes) -> str | None:
+    """把 sidecar 原始字节归一化为 ask/tray/quit；非法/非 UTF-8 返回 None。"""
+    try:
+        value = raw.decode("utf-8").strip().lower()
+    except UnicodeDecodeError:
+        return None
+    return value if value in UI_CLOSE_BEHAVIORS else None
+
+
+def _ui_close_behavior_sha256(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _write_ui_close_behavior_invalidator(
+    target: Path, *, reason: str, log: logging.Logger
+) -> bool:
+    """写独立失效标记；**不经过 os.replace**（失败模拟会拦截 replace）。
+
+    标记直接截断写入并 fsync：即使只写了一半，壳侧也会把「损坏标记」保守地当成通配
+    失效（宁可不信任旧值，也不信任停更的缓存）。返回 True 即表示已立刻失效：旧 sidecar
+    的原始字节 sha256 与标记一致（或标记为通配 *）时不得再被当作有效 sidecar。
+
+    标记不依赖 wall clock、没有过期时间：残留的旧 sha 只可能命中相同旧内容，最多让壳
+    多一次保守的后端回读，绝不会让旧值重新被信任；成功写入或 GET 修复会 best-effort
+    清理它（见 _write_ui_close_behavior / _ensure_ui_close_behavior_sidecar）。
+    """
+    raw: bytes | None
+    try:
+        raw = target.read_bytes()
+    except FileNotFoundError:
+        raw = None
+    except OSError:
+        # 读不到旧字节就无法按内容精确失效：退化为通配失效（更保守）。
+        log.warning(
+            "读取旧 ui-close-behavior 原始字节失败，使用通配失效标记：%s",
+            target,
+            exc_info=True,
+        )
+        raw = None
+    payload = {
+        "version": 1,
+        "sha256": _ui_close_behavior_sha256(raw) if raw is not None else "*",
+        "created_at": int(time.time()),
+        "reason": reason,
+    }
+    marker = _ui_close_behavior_invalidator_path(target.parent)
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        with open(marker, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(payload, handle, ensure_ascii=False, sort_keys=True)
+            handle.flush()
+            os.fsync(handle.fileno())
+        return True
+    except Exception:  # noqa: BLE001
+        log.error(
+            "写入 ui-close-behavior 失效标记失败：%s（reason=%s）",
+            marker,
+            reason,
+            exc_info=True,
+        )
+        return False
+
+
+def _invalidate_ui_close_behavior_cache(
+    target: Path, *, reason: str, log: logging.Logger
+) -> None:
+    """写失败后让旧 sidecar 不可信：失效标记 → 删除旧文件 → 覆盖为非法内容。
+
+    顺序与原因：
+    1. 先写独立失效标记（不依赖 os.replace；成功即立刻失效，即使旧文件删不掉）；
+    2. 标记成功后仍尝试删除旧文件，减少残留与误读（删除失败也无妨，标记拦截旧内容）；
+    3. 标记写失败才退而求其次直接删除旧文件；
+    4. 删除也失败才尝试把旧文件直接写成非法内容（截断写，不经 replace）；
+    5. 全部失败如实记 error（此时旧文件仍可能在，壳若也读不到后端就只剩 ask 兜底）。
+    不写入任何新合法值：DB 已是新值，侧信道宁缺毋滥。
+    """
+    marker_written = _write_ui_close_behavior_invalidator(
+        target, reason=reason, log=log
+    )
+    if marker_written:
+        # 标记已成功写入：旧 sidecar 已立刻失效；仍尝试删除旧文件，减少残留和误读。
+        try:
+            target.unlink(missing_ok=True)
+        except Exception:  # noqa: BLE001
+            log.warning(
+                "ui-close-behavior 已写入失效标记，但删除旧 sidecar 失败（旧值仍会被标记拦截）：%s",
+                target,
+                exc_info=True,
+            )
+        return
+    # 标记没写成：退而求其次直接删旧文件（缺失的 sidecar 同样不会被信任）。
+    try:
+        target.unlink(missing_ok=True)
+        log.error(
+            "无法写入 ui-close-behavior 失效标记，已删除（或原本就不存在）旧 sidecar 使缓存失效：%s",
+            target,
+        )
+        return
+    except Exception:  # noqa: BLE001
+        log.error("删除旧 ui-close-behavior 失败，尝试覆盖为非法内容：%s", target, exc_info=True)
+    # 删除也失败：直接截断覆盖为非法内容（不经 os.replace，不能再依赖原子替换）。
+    try:
+        with open(target, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("!invalidated\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        log.error(
+            "无法写入失效标记或删除旧 ui-close-behavior，已将旧 sidecar 覆盖为非法内容（壳侧不会信任）：%s",
+            target,
+        )
+    except Exception:  # noqa: BLE001
+        log.error(
+            "ui-close-behavior 失效手段全部失败：旧 sidecar 仍可能被壳信任（reason=%s）：%s",
+            reason,
+            target,
+            exc_info=True,
+        )
+
+
+def _write_ui_close_behavior(data_dir: Any, behavior: str) -> bool:
+    """原子写入关闭行为侧信道（同目录 tmp + fsync + os.replace）；失败使旧缓存失效、不抛。
+
+    只接受规范化值 ask / tray / quit：非法值直接返回 False，**不触碰 sidecar、临时文件
+    或失效标记**（不覆盖、也不失效已有合法缓存）。
+
+    写失败时 DB 已是新值，旧 sidecar 绝不能再被信任：走 _invalidate_ui_close_behavior_cache
+    （失效标记 → 删除 → 覆盖非法内容），全部失败如实 error。成功写入后 best-effort 删除
+    失效标记（删不掉只会导致一次保守的后端回读，不会信任旧值）。
+    文件属于运行时数据目录，不涉及 DB / 迁移；重置清目录时自然清掉。
+    """
+    log = logging.getLogger(__name__)
+    value = str(behavior or "").strip()
+    if value not in UI_CLOSE_BEHAVIORS:
+        log.warning(
+            "非法的 ui.close_behavior=%r：未写入侧信道文件，也不触碰失效标记",
+            behavior,
+        )
+        return False
+    target = _ui_close_behavior_path(data_dir)
+    marker = _ui_close_behavior_invalidator_path(data_dir)
+    tmp_path = target.with_name(f"{target.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+    with _UI_CLOSE_BEHAVIOR_LOCK:
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with open(tmp_path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(value)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp_path, target)
+        except Exception:  # noqa: BLE001 - 侧信道写失败不能让设置保存失败
+            log.error(
+                "写入 ui-close-behavior 侧信道失败（设置仍已保存，正使旧缓存失效，壳侧会回退读取后端设置）：%s",
+                target,
+                exc_info=True,
+            )
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except Exception:  # noqa: BLE001
+                log.error(
+                    "清理 ui-close-behavior 临时文件失败：%s", tmp_path, exc_info=True
+                )
+            _invalidate_ui_close_behavior_cache(target, reason="write_failed", log=log)
+            return False
+        # 成功：原子替换后旧内容已不存在，best-effort 清理失效标记。
+        try:
+            marker.unlink(missing_ok=True)
+        except Exception:  # noqa: BLE001
+            log.warning(
+                "清理 ui-close-behavior 失效标记失败（残留标记只会导致下次读取保守回退后端，不会信任旧值）：%s",
+                marker,
+                exc_info=True,
+            )
+        return True
+
+
+def _close_behavior_invalidation_marker_hit(data_dir: Any, raw: bytes | None) -> bool:
+    """失效标记是否命中当前 sidecar 原始字节。
+
+    标记缺失 = False；标记损坏/不可读/字段非法 = True（保守失效，与 Rust 同语义）。
+    sidecar 已缺失时返回 False（缺失本身就无效，无需依赖标记内容）。
+    """
+    log = logging.getLogger(__name__)
+    marker = _ui_close_behavior_invalidator_path(data_dir)
+    try:
+        marker_bytes = marker.read_bytes()
+    except FileNotFoundError:
+        return False
+    except OSError:
+        log.warning(
+            "读取 ui-close-behavior 失效标记失败，保守视为已失效：%s",
+            marker,
+            exc_info=True,
+        )
+        return True
+    if raw is None:
+        return False
+    try:
+        parsed = json.loads(marker_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        log.warning("ui-close-behavior 失效标记损坏，保守视为已失效：%s", marker)
+        return True
+    if not isinstance(parsed, dict):
+        log.warning("ui-close-behavior 失效标记格式非法，保守视为已失效：%s", marker)
+        return True
+    expected = parsed.get("sha256")
+    if expected == "*":
+        return True
+    if (
+        not isinstance(expected, str)
+        or len(expected) != 64
+        or any(ch not in "0123456789abcdefABCDEF" for ch in expected)
+    ):
+        log.warning(
+            "ui-close-behavior 失效标记缺少合法 sha256，保守视为已失效：%s", marker
+        )
+        return True
+    return _ui_close_behavior_sha256(raw) == expected.lower()
+
+
+def _read_valid_close_behavior_sidecar(
+    data_dir: Any, *, now: float | None = None
+) -> str | None:
+    """返回可被信任的 sidecar 值；缺失/损坏/过期/被失效标记命中一律 None。
+
+    与 Rust `read_close_behavior_sidecar_at` 同语义：UTF-8 文本、归一化后值合法、
+    未被失效标记命中、mtime 距 now 不超过 UI_CLOSE_BEHAVIOR_TTL_SECONDS。
+    时钟策略：mtime 晚于 now（时钟回拨/未来时间戳）无法证明新鲜，同样视为无效，
+    交给 GET 修复或壳回退后端；不把未来时间戳当“永久新鲜”。
+    """
+    log = logging.getLogger(__name__)
+    target = _ui_close_behavior_path(data_dir)
+    try:
+        raw = target.read_bytes()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        log.warning("读取 ui-close-behavior 侧信道失败：%s", target, exc_info=True)
+        return None
+    if _close_behavior_invalidation_marker_hit(data_dir, raw):
+        log.warning("ui-close-behavior 被失效标记命中，忽略旧值：%s", target)
+        return None
+    value = _parse_ui_close_behavior_sidecar(raw)
+    if value is None:
+        log.warning("ui-close-behavior 内容损坏/非法，忽略旧值：%s", target)
+        return None
+    try:
+        mtime = target.stat().st_mtime
+    except OSError:
+        log.warning("无法读取 ui-close-behavior 修改时间：%s", target, exc_info=True)
+        return None
+    current = time.time() if now is None else now
+    age = current - mtime
+    if age < 0 or age > UI_CLOSE_BEHAVIOR_TTL_SECONDS:
+        log.warning(
+            "ui-close-behavior 已过期或修改时间不可信（age=%.0fs，TTL=%ss），忽略旧值：%s",
+            age,
+            UI_CLOSE_BEHAVIOR_TTL_SECONDS,
+            target,
+        )
+        return None
+    return value
+
+
+def _ensure_ui_close_behavior_sidecar(data_dir: Any, db_value: str) -> None:
+    """GET /api/settings/ui 时按 DB 权威值修复/预热 sidecar（不改变 GET 响应形状）。
+
+    只在 sidecar 缺失/损坏/过期/被失效标记命中/与 DB 值不一致时原子写回 DB 值并清理
+    标记；有效且与 DB 一致时不重写（不每次 GET 都落盘）。失败时 _write_ui_close_behavior
+    会重新写失效标记，因此不会误清标记；成功时它会 best-effort 删除标记。
+    额外：有效且与 DB 一致但残留一个“不命中当前内容”的旧标记时，只 best-effort 清标记
+    （不重写 sidecar），避免以后写回同一旧值时误命中。任何异常只记日志，不影响响应。
+    """
+    log = logging.getLogger(__name__)
+    with _UI_CLOSE_BEHAVIOR_LOCK:
+        try:
+            current = _read_valid_close_behavior_sidecar(data_dir)
+            marker = _ui_close_behavior_invalidator_path(data_dir)
+            if current == db_value:
+                if marker.exists():
+                    try:
+                        marker.unlink(missing_ok=True)
+                    except OSError:
+                        log.warning(
+                            "清理残留的 ui-close-behavior 失效标记失败：%s",
+                            marker,
+                            exc_info=True,
+                        )
+                return
+            if not _write_ui_close_behavior(data_dir, db_value):
+                log.error(
+                    "GET /api/settings/ui 未能修复 ui-close-behavior 侧信道"
+                    "（DB 值 %r 仍为权威，壳侧将回退 HTTP 读取）：%s",
+                    db_value,
+                    _ui_close_behavior_path(data_dir),
+                )
+        except Exception:  # noqa: BLE001 - 缓存修复失败不能影响设置读取
+            log.warning(
+                "GET /api/settings/ui 修复 ui-close-behavior 侧信道时异常（不影响响应）",
+                exc_info=True,
+            )
+
+
+def _read_db_close_behavior_and_ensure_sidecar(
+    data_dir: Any, read_db: Callable[[], str]
+) -> str:
+    """在锁内读取 DB 权威值并 ensure sidecar（GET /api/settings/ui 使用）。
+
+    锁覆盖「读 DB + 修复 sidecar」，与 PUT 的「写 DB + 写 sidecar」在同一把锁下串行：
+    * GET 先持锁：PUT 的 DB 写入与 sidecar 写入都要等 GET 完成，之后仍以新值覆盖，
+      不会出现“GET 读到旧 DB → PUT 写新 DB+新 sidecar → GET 把旧值写回 sidecar”的丢失更新；
+    * PUT 先持锁：GET 读到的一定是提交后的新 DB 值（随后 ensure 也写成新值）。
+    RLock 可重入，_ensure_ui_close_behavior_sidecar 内部再次加锁不会死锁。
+    仅在单进程内有效（QIO 单后端进程；多 worker/多进程同时写同一 data_dir 不支持）。
+    """
+    with _UI_CLOSE_BEHAVIOR_LOCK:
+        db_value = read_db()
+        _ensure_ui_close_behavior_sidecar(data_dir, db_value)
+        return db_value
 
 
 #: GET /content 只把「确定安全、可内联查看」的类型如实告诉浏览器（并始终带 nosniff）。
@@ -508,6 +858,63 @@ def _submission_basis(ctx) -> dict:
     return submission_basis(ctx)
 
 
+async def _stream_events_until_shutdown(
+    bus: EventBus,
+    shutdown: Any,
+    last_event_id: str | None,
+    assistant_stream: str | None,
+) -> AsyncIterator[str]:
+    """SSE 字节流：关停信号一到就结束，不让 uvicorn 干等长连接超时。
+
+    正常运行时与 `bus.stream()` 行为一致（只是把「读下一个事件」与「关停信号」
+    一起等）；关停开始时：
+
+    * 尚未连接 / 刚连上的订阅立即结束（关停期间不建立新的长连接）；
+    * 已经连着的订阅被唤醒，生成器主动收尾（关闭内层 bus 流、释放订阅者），
+      这样 uvicorn 的 graceful shutdown 不必等 SSE 连接自己断开；
+    * 关停先到时不取消/不影响 bus 的其它订阅者：只结束这一条连接。
+
+    客户端断开时同样走 finally 清理，不泄漏未完成的读任务或等待任务。
+    """
+    if shutdown.is_shutting_down():
+        return
+    inner = bus.stream(last_event_id, assistant_stream=assistant_stream)
+    shutdown_waiter = asyncio.ensure_future(shutdown.wait_for_shutdown())
+    pending_next: asyncio.Task | None = None
+    try:
+        while True:
+            if shutdown.is_shutting_down():
+                break
+            pending_next = asyncio.ensure_future(inner.__anext__())
+            done, _pending = await asyncio.wait(
+                {pending_next, shutdown_waiter},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if pending_next in done:
+                try:
+                    chunk = pending_next.result()
+                except StopAsyncIteration:
+                    pending_next = None
+                    break
+                pending_next = None
+                yield chunk
+                continue
+            # 关停先到：主动结束这条事件流。
+            break
+    finally:
+        if pending_next is not None and not pending_next.done():
+            pending_next.cancel()
+        if pending_next is not None:
+            with contextlib.suppress(BaseException):
+                await pending_next
+        with contextlib.suppress(BaseException):
+            await inner.aclose()
+        if not shutdown_waiter.done():
+            shutdown_waiter.cancel()
+        with contextlib.suppress(BaseException):
+            await shutdown_waiter
+
+
 def create_app(
     settings: Settings,
     conn: sqlite3.Connection,
@@ -644,23 +1051,46 @@ def create_app(
         heartbeat_stop = asyncio.Event()
 
         async def _instance_heartbeat() -> None:
-            while not heartbeat_stop.is_set():
-                try:
-                    await asyncio.wait_for(heartbeat_stop.wait(), timeout=HEARTBEAT_INTERVAL_SECONDS)
-                except asyncio.TimeoutError:
-                    pass
-                if heartbeat_stop.is_set():
-                    return
-                try:
-                    ctx.instances.heartbeat()
-                except Exception:  # noqa: BLE001 - 心跳失败不能杀死后台任务
-                    hb_log.warning("instance heartbeat failed", exc_info=True)
+            # 心跳也是周期轮询：关停一开始（退出路由 / lifespan / 进程信号）就停，
+            # 不能等到 30s 的间隔走完，更不能在干净退出标记写入后还去写库。
+            shutdown_wait = asyncio.ensure_future(shutdown.wait_for_shutdown())
+            heartbeat_wait = asyncio.ensure_future(heartbeat_stop.wait())
+            try:
+                while True:
+                    if (
+                        shutdown_wait.done()
+                        or shutdown.is_shutting_down()
+                        or heartbeat_stop.is_set()
+                    ):
+                        return
+                    await asyncio.wait(
+                        {shutdown_wait, heartbeat_wait},
+                        timeout=HEARTBEAT_INTERVAL_SECONDS,
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    if (
+                        shutdown_wait.done()
+                        or shutdown.is_shutting_down()
+                        or heartbeat_stop.is_set()
+                    ):
+                        return
+                    try:
+                        ctx.instances.heartbeat()
+                    except Exception:  # noqa: BLE001 - 心跳失败不能杀死后台任务
+                        hb_log.warning("instance heartbeat failed", exc_info=True)
+            finally:
+                for waiter in (shutdown_wait, heartbeat_wait):
+                    if not waiter.done():
+                        waiter.cancel()
+                await asyncio.gather(shutdown_wait, heartbeat_wait, return_exceptions=True)
 
         heartbeat_task = asyncio.create_task(_instance_heartbeat())
         report = None
         try:
             yield
         finally:
+            # 关停信号先发（幂等）：还在跑的 SSE 长连接据此主动结束，不拖住 uvicorn。
+            shutdown.signal_shutdown()
             heartbeat_stop.set()
             heartbeat_task.cancel()
             try:
@@ -907,7 +1337,7 @@ def create_app(
         raw_stream = request.query_params.get("assistant_stream")
         assistant_stream = raw_stream if raw_stream == "v2" else None
         return StreamingResponse(
-            bus.stream(cursor, assistant_stream=assistant_stream),
+            _stream_events_until_shutdown(bus, shutdown, cursor, assistant_stream),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
@@ -1407,7 +1837,7 @@ def create_app(
     DEFAULT_TYPEWRITER_CPS = 50
     # 关闭行为：ask = 原生/前端确认框；tray = 隐藏窗口继续运行；quit = 真正退出。
     # 默认 ask 是契约规定：第一次遇到关闭按钮的人必须先被问一次，而不是被静默杀掉或藏起来。
-    CLOSE_BEHAVIORS = ("ask", "tray", "quit")
+    CLOSE_BEHAVIORS = UI_CLOSE_BEHAVIORS
     DEFAULT_CLOSE_BEHAVIOR = "ask"
 
     def _close_behavior() -> str:
@@ -1426,12 +1856,18 @@ def create_app(
             parsed = json.loads(raw)
         except (TypeError, ValueError):
             # 损坏的偏好不应该让整页打不开：如实返回 None（使用默认布局）。
-            logger.warning("conversation_layout 无法解析，已忽略并使用默认布局")
+            logging.getLogger(__name__).warning("conversation_layout 无法解析，已忽略并使用默认布局")
             return None
         return parsed if isinstance(parsed, dict) else None
 
     @app.get("/api/settings/ui")
     async def get_ui_settings() -> dict:
+        # 锁内完成「读 DB + ensure sidecar」：与 PUT 的 close_behavior 更新串行，避免
+        # 并发/未来改为 sync def 或线程池时，GET 读到旧 DB 值后在 PUT 写入新 sidecar
+        # 之后又把旧值覆盖回去（丢失更新）。只读与修复逻辑都不改变响应形状。
+        close_behavior = _read_db_close_behavior_and_ensure_sidecar(
+            ctx.settings.data_dir, _close_behavior
+        )
         return {
             "typewriter_cps": ctx.settings_store.get_int(
                 "ui.typewriter_cps", DEFAULT_TYPEWRITER_CPS
@@ -1439,7 +1875,7 @@ def create_app(
             # 对话页布局偏好：只读回轻量偏好；读坏了返回 null，由前端回落默认值。
             "conversation_layout": _read_conversation_layout(),
             # 旧客户端没有这个字段时按默认，不报错（契约 §11）。
-            "close_behavior": _close_behavior(),
+            "close_behavior": close_behavior,
         }
 
     @app.put("/api/settings/ui")
@@ -1508,7 +1944,36 @@ def create_app(
                     status_code=400,
                     detail=f"close_behavior must be one of {list(CLOSE_BEHAVIORS)}",
                 )
-            ctx.settings_store.set("ui.close_behavior", str(behavior))
+            log = logging.getLogger(__name__)
+            # 与 GET 的「读 DB + ensure sidecar」共用同一把锁：DB 写入、sidecar 更新与
+            # 失败兜底失效作为一组串行执行，避免并发 PUT/GET（含未来线程池化）互相覆盖。
+            with _UI_CLOSE_BEHAVIOR_LOCK:
+                ctx.settings_store.set("ui.close_behavior", str(behavior))
+                # 跨壳一致性：DB 成功写入后原子更新数据目录侧信道，供壳同步读取即时生效。
+                # DB 是权威：写失败不让设置保存失败（响应仍返回新值、状态码不变），但必须
+                # 使旧 sidecar 失效并记明确错误，否则壳会继续执行旧行为（问题 2）。
+                if not _write_ui_close_behavior(ctx.settings.data_dir, str(behavior)):
+                    log.error(
+                        "ui.close_behavior 已保存到 DB=%r，但 ui-close-behavior 侧信道更新失败；"
+                        "旧缓存已按失效标记/删除/覆盖处理，壳侧将回退后端设置（后端可达）或 ask",
+                        behavior,
+                    )
+                    # 双保险：即使写入函数在早期异常/被替换时没完成失效，更新入口也必须保证
+                    # 旧缓存不可信。writer 已失效干净（旧文件不在且标记存在）时不重复覆盖精确标记。
+                    # 该兜底仍在同一锁内，避免并发 GET 修复刚写好新 sidecar 后被这里误失效。
+                    try:
+                        target = _ui_close_behavior_path(ctx.settings.data_dir)
+                        marker = _ui_close_behavior_invalidator_path(ctx.settings.data_dir)
+                        if target.exists() or not marker.exists():
+                            _invalidate_ui_close_behavior_cache(
+                                target, reason="write_failed", log=log
+                            )
+                    except Exception:  # noqa: BLE001 - 缓存失效兜底不能让设置保存失败
+                        log.error(
+                            "更新入口兜底失效 ui-close-behavior 缓存失败：%s",
+                            ctx.settings.data_dir,
+                            exc_info=True,
+                        )
             result["close_behavior"] = behavior
         if len(result) == 1:
             # 不接受「什么都不改」的 PUT：它会让调用方误以为某一项已经被保存。

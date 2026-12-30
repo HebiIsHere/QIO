@@ -142,7 +142,29 @@ def main(argv: list[str] | None = None) -> None:
     # R9 契约 §11（W5）：退出收尾（POST /api/lifecycle/shutdown）完成后，由这里让
     # uvicorn **优雅**停下 —— lifespan 的 finally 会再走一次同一个 aclose（幂等），
     # 数据库随后按 close_decision 关闭，进程自己退出。壳按 pid 等它消失，超时才兜底。
-    server = uvicorn.Server(
+    coordinator = getattr(app.state, "shutdown_coordinator", None)
+
+    class _QioServer(uvicorn.Server):
+        """收到进程退出信号时先唤醒协调器：结束 SSE 长连接后再优雅关闭。
+
+        否则 uvicorn 的 graceful shutdown 会先等所有连接（包括一直挂着的
+        `/api/events` SSE）直到 `timeout_graceful_shutdown`，白等数秒。
+        路由退出路径（POST /api/lifecycle/shutdown）已经通过 mark_requested()
+        发过信号；这里补齐 Ctrl+C / SIGTERM 等系统信号路径。幂等。
+        """
+
+        def handle_exit(self, sig: int, frame: object) -> None:  # type: ignore[override]
+            target = getattr(app.state, "shutdown_coordinator", None)
+            if target is not None:
+                try:
+                    target.mark_requested()
+                except Exception:  # noqa: BLE001 - 信号路径不能因为通知失败而卡住退出
+                    logging.getLogger("agent.main").warning(
+                        "shutdown signal notification failed", exc_info=True
+                    )
+            super().handle_exit(sig, frame)
+
+    server = _QioServer(
         uvicorn.Config(
             app,
             host=settings.host,
@@ -154,7 +176,6 @@ def main(argv: list[str] | None = None) -> None:
             timeout_graceful_shutdown=3,
         )
     )
-    coordinator = getattr(app.state, "shutdown_coordinator", None)
     if coordinator is not None:
         coordinator.set_exit_hook(lambda: setattr(server, "should_exit", True))
     server.run()

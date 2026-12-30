@@ -212,6 +212,10 @@ class ShutdownCoordinator:
         self._approvals_restored = 0
         self._exit_hook: Callable[[], None] | None = None
         self._exit_armed = False
+        # 关停信号：SSE 等长连接在退出开始时必须被主动唤醒并结束，不能等 uvicorn
+        # 的 graceful shutdown 超时。事件在第一次等待时（事件循环内）惰性创建。
+        self._shutdown_event: asyncio.Event | None = None
+        self._shutdown_signaled = False
 
     # -- 状态 --------------------------------------------------------------
 
@@ -224,8 +228,31 @@ class ShutdownCoordinator:
             return False
         self._requested_at = time.monotonic()
         self._requested_iso = _now_iso()
+        # 唤醒所有等待关停的长连接（SSE）：主动结束它们，减少 uvicorn 优雅退出等待。
+        self.signal_shutdown()
         logger.info("收到退出请求：停止受理新工作，开始有界收尾")
         return True
+
+    def signal_shutdown(self) -> None:
+        """通知等待方「关停已开始」（幂等、同步）：SSE 生成器等据此结束流。
+
+        与 :meth:`mark_requested` 分离：lifespan 收尾 / 进程信号路径也调用它，
+        但不一定代表壳侧发过退出路由请求（不改 `is_shutting_down` 的 503 闸门语义）。
+        """
+        self._shutdown_signaled = True
+        event = self._shutdown_event
+        if event is not None:
+            event.set()
+
+    async def wait_for_shutdown(self) -> None:
+        """等待关停信号（已请求/已通知则立即返回）。供 SSE 流与测试使用。"""
+        if self._shutdown_signaled or self._requested_at is not None:
+            return
+        if self._shutdown_event is None:
+            self._shutdown_event = asyncio.Event()
+        if self._shutdown_signaled or self._requested_at is not None:
+            return
+        await self._shutdown_event.wait()
 
     def snapshot(self) -> dict[str, Any]:
         return {

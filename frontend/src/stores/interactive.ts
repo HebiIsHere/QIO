@@ -153,6 +153,10 @@ const DRAFT_FLUSH_MAX_ROUNDS = 8;
  * 重新检查是有界的：失败会明确停在 error 等用户重试，不做无界自动重试。
  */
 const DRAFT_FLUSH_MAX_PASSES = 4;
+/** 退出准备：板面保存最多连续尝试轮数（保存期间候选更新会按现有机制再存一轮）。 */
+const QUIT_BOARD_SAVE_MAX_ROUNDS = 6;
+/** 退出准备：等待在途板面保存真实落定的上限（避免无响应保存无限冻结退出）。 */
+const QUIT_BOARD_SAVE_WAIT_MS = 15_000;
 /*
  * 卡片草稿的键一律走 `interactive/drafts.ts` 的构造函数（§11.1：两种记录身份都要能被识别与枚举）：
  * - `cardDraftKey(cardId)`      与服务器同步的草稿（内存与服务端草稿接口里的键）
@@ -7103,6 +7107,242 @@ writeSaveResultToStashedSession(ownerBoardId, {
     await flushDrafts();
   }
 
+  /**
+   * 一块板面（当前或暂存）是否还有阻止安全退出的草稿工作；返回可读原因。
+   * 当前板面的提示不带板面 ID，暂存板面带 ID 方便用户切回处理；未确认删除只在暂存提示里带键名。
+   */
+  function draftBookQuitBlock(book: DraftBoardBook, label: string, includeRemovalKey: boolean): string | null {
+    const conflictKey = Object.keys(book.conflicts).find((key) => Boolean(book.conflicts[key]));
+    if (conflictKey) return `${label}还有等待你选择的草稿冲突，处理后才安全退出`;
+    for (const state of Object.values(book.states)) {
+      if (state.status === "error") return `${label}草稿没有保存成功：${state.error ?? "原因未知"}`;
+    }
+    for (const state of Object.values(book.removalStates)) {
+      if (state.status === "error") return `${label}草稿删除还没有同步成功：${state.error ?? "原因未知"}`;
+    }
+    const unsaved = Object.keys(book.drafts).filter(
+      (key) => (book.keySeq.get(key) ?? 0) > (book.savedKeySeq.get(key) ?? 0),
+    );
+    if (unsaved.length > 0) return `${label}还有未保存的草稿（${unsaved[0]}）`;
+    if (book.removals.size > 0) {
+      const key = [...book.removals.keys()][0] ?? "";
+      if (includeRemovalKey) return `${label}还有未确认的草稿删除（${key}）`;
+      return book.removalStates[key]?.error ?? `${label}还有未确认的草稿删除`;
+    }
+    if (book.localRemovals.size > 0) {
+      const key = [...book.localRemovals.keys()][0] ?? "";
+      return book.localStates[key]?.error ?? `${label}还有本机草稿删除没有完成`;
+    }
+    return null;
+  }
+
+  /** 退出准备时检查所有板面（含切走后暂存的板面）是否还有未保存的草稿工作。 */
+  function draftQuitBlockReason(): string | null {
+    stashCurrentDraftBook();
+    const current = draftBooks.get(boardId.value);
+    const currentBlock = current ? draftBookQuitBlock(current, "互动板", false) : null;
+    if (currentBlock) return currentBlock;
+    for (const [ownerBoardId, book] of draftBooks) {
+      if (ownerBoardId === boardId.value) continue;
+      const block = draftBookQuitBlock(book, `互动板（${ownerBoardId}）`, true);
+      if (block) return block;
+    }
+    return null;
+  }
+
+  /** 等待当前草稿 runner 真正结束（不是只等某一份 Promise 就假设队列已清空）。 */
+  async function waitForDraftRunner(): Promise<void> {
+    while (draftInFlight) {
+      try {
+        await draftInFlight;
+      } catch {
+        // 各板面的失败已由 drain 写入状态；这里只负责等它结束
+      }
+    }
+  }
+
+  /**
+   * 退出前的互动板草稿准备：立即排空防抖、等待在途保存，并核对**实际保存结果**。
+   *
+   * - 防抖中的最后输入与草稿删除都通过既有 flushDrafts 立刻发出；
+   * - 在途保存会被等待（包括重复进入队列的 runner），不靠 Promise 完成就假定成功；
+   * - 任何失败 / 未决冲突 / 未确认删除 / 未完成本机删除都返回可读原因，阻止退出；
+   * - `retry: true` 只在用户明确「重试退出」时使用：解除同一失败版本的停住标记，
+   *   真正重发失败草稿 / 删除，而不是空转一次就再次失败。
+   */
+  async function prepareDraftsForQuit(
+    options: { retry?: boolean } = {},
+  ): Promise<{ ok: boolean; detail?: string }> {
+    if (options.retry) {
+      // retryDraftSave 本身会重写本机副本、解除失败标记并等待一次 flushDrafts。
+      await retryDraftSave();
+    }
+    for (let round = 0; round < 4; round += 1) {
+      await waitForDraftRunner();
+      await flushDrafts();
+      await waitForDraftRunner();
+      const blocked = draftQuitBlockReason();
+      if (blocked) return { ok: false, detail: blocked };
+      if (!hasDraftWork()) return { ok: true };
+    }
+    return { ok: false, detail: draftQuitBlockReason() ?? "互动板草稿还没有全部保存成功" };
+  }
+
+  /** 退出准备时等待所有在途板面保存（当前/暂存板面）真正落定；返回是否在时限内结束。 */
+  async function waitForBoardSavesForQuit(
+    timeoutMs: number = QUIT_BOARD_SAVE_WAIT_MS,
+  ): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    while (saveInFlightByBoard.size > 0) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) return false;
+      const pending = [...saveInFlightByBoard.values()].map((flight) =>
+        flight.done.catch(() => undefined),
+      );
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const finished = await Promise.race([
+        Promise.all(pending).then(() => true),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(false), remaining);
+        }),
+      ]);
+      if (timer) clearTimeout(timer);
+      if (!finished) return false;
+    }
+    return true;
+  }
+
+  function cancelCurrentBoardSaveTimer(): void {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    scheduledSaveBoardId = "";
+  }
+
+  /** 不能靠现有 saveNow 自动完成的阻断（读取失败 / 正文冲突 / 删除冲突 / 影响确认未决）。 */
+  function currentBoardQuitBlocker(): string | null {
+    if (boardEditBlockedReason.value !== null) return boardEditBlockedReason.value;
+    if (Object.keys(boardContentConflicts.value).length > 0) {
+      return (
+        saveError.value || "互动板正文还有等待你选择的冲突，请选择保留哪一份后再退出"
+      );
+    }
+    if (Object.keys(boardRemovalConflicts.value).length > 0) {
+      return saveError.value || "互动板删除还有等待你选择的冲突，请选择后再退出";
+    }
+    if (pendingImpact.value) {
+      return (
+        pendingImpact.value.note ||
+        "互动板这次改动需要先确认影响范围（可能暂停正在执行的任务），暂不能退出"
+      );
+    }
+    return null;
+  }
+
+  /** 一次保存尝试后仍不能算「已保存」的明确失败原因（不含只剩 dirty 的下一轮候选）。 */
+  function currentBoardQuitFailure(): string | null {
+    const blocker = currentBoardQuitBlocker();
+    if (blocker) return blocker;
+    if (impactCheckError.value) return impactCheckError.value;
+    const plan = recoveryPlanFor(boardId.value);
+    if (plan) {
+      return plan.reason
+        ? `互动板保存遇到冲突，正在等待恢复：${plan.reason}`
+        : "互动板保存遇到冲突，还在等待恢复完成，暂不能退出";
+    }
+    if (saveStatus.value === "error") {
+      return saveError.value || "互动板改动没有保存成功，暂不能退出";
+    }
+    if (dirty.value && !board.value) {
+      return "互动板还没有加载完成，未保存的改动暂时不能落盘";
+    }
+    return null;
+  }
+
+  /**
+   * 暂存板面（切走后留在 boardSaveSessions 里的其它板面）：
+   * 不静默丢弃、不偷切当前板面；不能安全在后台保存就明确拒绝并提示先切回。
+   */
+  function stashedBoardQuitFailure(): string | null {
+    for (const [ownerBoardId, session] of boardSaveSessions) {
+      if (ownerBoardId === boardId.value) continue;
+      if (session.pendingImpact) {
+        return `另一块板面（${ownerBoardId}）还有待确认的影响说明，请先切回该板面完成保存后再退出`;
+      }
+      if (session.impactCheckError) {
+        return `另一块板面（${ownerBoardId}）保存前检查失败：${session.impactCheckError}；请先切回处理后再退出`;
+      }
+      if (Object.keys(session.boardContentConflicts).length > 0) {
+        return `另一块板面（${ownerBoardId}）还有等待选择的正文冲突，请先切回处理后再退出`;
+      }
+      if (Object.keys(session.boardRemovalConflicts).length > 0) {
+        return `另一块板面（${ownerBoardId}）还有等待选择的删除冲突，请先切回处理后再退出`;
+      }
+      if (recoveryPlanFor(ownerBoardId)) {
+        return `另一块板面（${ownerBoardId}）的保存还在等待恢复，请先切回处理后再退出`;
+      }
+      if (session.saveStatus === "error") {
+        return `另一块板面（${ownerBoardId}）保存失败：${session.saveError ?? "原因未知"}；请先切回该板面完成保存后再退出`;
+      }
+      if (session.dirty) {
+        return `另一块板面（${ownerBoardId}）还有未保存的改动，请先切回该板面完成保存后再退出`;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 退出前的互动板正文/结构保存准备：复用现有 saveNow（影响确认 / 冲突处理 / 版本校验 /
+   * 暂存会话 / 在途记录），不新建第二套保存。
+   *
+   * - 先清掉当前板面的防抖 saveTimer；dirty 或上次失败时调用 saveNow()；
+   * - 等待所有在途保存真正落定；保存期间候选更新导致 dirty 仍为 true 时，
+   *   清掉重排的防抖再存一轮（有界），直到 dirty=false 或明确失败；
+   * - 失败不吞：dirty 仍为 true / saveStatus error / 冲突未选 / 影响确认未决 / 恢复未完成
+   *   都返回可读原因；
+   * - 暂存的其他板面不切板偷存：有未保存工作时拒绝退出并保留其本机候选记录。
+   */
+  async function prepareBoardForQuit(): Promise<{ ok: boolean; detail?: string }> {
+    const block = (detail: string) => ({ ok: false, detail });
+    /** 等所有在途板面保存落定；超时返回阻止退出的原因。 */
+    const settleInFlight = async (timeoutDetail: string) =>
+      (await waitForBoardSavesForQuit()) ? null : block(timeoutDetail);
+    cancelCurrentBoardSaveTimer();
+    for (let round = 0; round < QUIT_BOARD_SAVE_MAX_ROUNDS; round += 1) {
+      const inFlightTimeout = await settleInFlight("等待互动板在途保存完成超时，暂时不能退出");
+      if (inFlightTimeout) return inFlightTimeout;
+      const blocker = currentBoardQuitBlocker();
+      if (blocker) return block(blocker);
+      cancelCurrentBoardSaveTimer();
+      if (dirty.value || saveStatus.value === "error") {
+        if (!board.value) return block(currentBoardQuitFailure() ?? "互动板还没有加载完成，暂时不能退出");
+        // 不直接 await saveNow：保存请求本身卡住时也要受等待上限约束，不能无限冻结退出。
+        let saveFailure: unknown = null;
+        const savePromise = saveNow().catch((err) => {
+          saveFailure = err;
+        });
+        const saveTimeout = await settleInFlight("等待互动板保存完成超时，暂时不能退出");
+        if (saveTimeout) return saveTimeout;
+        await savePromise;
+        if (saveFailure) {
+          return block("互动板保存请求异常：" + ((saveFailure as Error)?.message || "原因未知"));
+        }
+      }
+      const afterSaveTimeout = await settleInFlight("等待互动板保存完成超时，暂时不能退出");
+      if (afterSaveTimeout) return afterSaveTimeout;
+      const failure = currentBoardQuitFailure();
+      if (failure) return block(failure);
+      if (dirty.value || saveTimer || saveInFlightFor(boardId.value)) {
+        // 保存期间候选又更新（或现有机制已排下一轮）：清掉防抖，立刻再存最新一轮。
+        continue;
+      }
+      const stashed = stashedBoardQuitFailure();
+      if (stashed) return block(stashed);
+      return { ok: true };
+    }
+    return block(currentBoardQuitFailure() ?? stashedBoardQuitFailure() ?? "互动板改动保存没有收敛，暂时不能退出");
+  }
+
   /** 草稿保存的整体状态（错误 > 保存中 > 已保存 > 空闲），给整体性提示用 */
   const draftSaveStatus = computed<DraftSaveState>(() => {
     const states = Object.values(draftStates.value).map((item) => item.status);
@@ -11707,6 +11947,8 @@ writeSaveResultToStashedSession(ownerBoardId, {
     resolveDraftConflict,
     flushDrafts,
     retryDraftSave,
+    prepareDraftsForQuit,
+    prepareBoardForQuit,
     submit,
     /** P1：本次提交真的把哪些未确认草稿提升成了正文（含条数与未提升原因） */
     promotedDrafts,

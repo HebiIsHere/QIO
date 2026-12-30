@@ -36,7 +36,6 @@ import router from "../router";
 import brandLogo from "../assets/qio-orbit-logo.png";
 import PermissionModeText from "./security/PermissionModeText.vue";
 import { useUiStore } from "../stores/ui";
-import { useEventStore } from "../stores/events";
 import { useUpdaterStore } from "../stores/updater";
 import { useModalArbiterStore } from "../stores/modalArbiter";
 import { useSessionStore } from "../stores/session";
@@ -45,14 +44,14 @@ import QIcon from "./ui/QIcon.vue";
 import GlobalIssueEntry from "./feedback/GlobalIssueEntry.vue";
 import ConversationModeSwitch from "./conversation/ConversationModeSwitch.vue";
 import { vQioTip } from "../composables/useQioTip";
-import { CLOSE_BEHAVIOR_OPTIONS, type CloseBehavior } from "../services/quitGuard";
+import { useQuitFlow } from "../composables/useQuitFlow";
+import { CLOSE_BEHAVIOR_OPTIONS, abortQuitPreparation, type CloseBehavior } from "../services/quitGuard";
 import {
   ackCloseRequest,
   cancelCloseRequest,
   listenCaptionHover,
   listenShellEvent,
   listenWindowState,
-  noteShellQuit,
   requestClose,
   setHitRegions,
   type QioHitRegions,
@@ -94,7 +93,6 @@ const askOpen = ref(false);
  */
 const currentCloseRequestId = ref<string | null>(null);
 const rememberChoice = ref(false);
-const busy = ref(false);
 
 /* ---- 关闭请求 ID 的墓碑与代次（#12） ---- */
 const ENDED_CLOSE_REQUEST_LIMIT = 32;
@@ -118,13 +116,6 @@ function isEndedCloseRequest(requestId: string | null): boolean {
 /** 最近一次到达、且当时还不算结束的关闭请求 ID（事件代次的最新项）。 */
 let latestCloseRequestId: string | null = null;
 
-/** 从壳事件 payload 里取 request_id；字段缺失/类型不对按旧壳处理（null）。 */
-function closeRequestIdOf(payload: unknown): string | null {
-  if (!payload || typeof payload !== "object") return null;
-  const raw = (payload as { request_id?: unknown }).request_id;
-  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
-}
-
 /** 把焦点拉回已打开的确认框（同一 ID 重复到达 / 新 ID 替换时用，不重复开框）。 */
 async function focusCloseAsk() {
   await nextTick();
@@ -144,25 +135,34 @@ const btnMax = ref<HTMLButtonElement | null>(null);
 const btnClose = ref<HTMLButtonElement | null>(null);
 /** max 按钮的 hover（overlay 覆盖后 DOM :hover 不触发，由 qio://caption-hover 驱动） */
 const maxHovered = ref(false);
-/**
- * 标题条操作的真实失败（可见、可重试、可取消）。
- *
- * 以前这些提示写在 ask 弹窗里：弹窗一关就再也看不到（失败被藏进一个已经不可见的 DOM），
- * 退出失败时 busy 还会一直是 true。现在统一放在标题条下方的浮动状态条里：
- * 失败原因 + 真实的重新动作 + 取消（只关闭这条提示，不假装已经成功）。
- */
-type ChromeFailureKind = "close" | "tray" | "quit";
-interface ChromeFailure {
-  kind: ChromeFailureKind;
-  text: string;
-  /** 重试文案（动作真实可重放：同一个壳请求，不是假按钮） */
-  retryLabel: string;
-}
-const chromeFailure = ref<ChromeFailure | null>(null);
-/** 退出请求 10 秒仍未结束：应用还在运行，就必须结束「正在退出」的等待态并给可重试入口。 */
-const QUIT_PENDING_TIMEOUT_MS = 10_000;
-let quitTimer: ReturnType<typeof setTimeout> | null = null;
 
+/* ------------------------------------------------------------------
+ * 退出流程协调（状态机 / 保存准备 / 壳事件 / 输入冻结 / SSE 暂停 / 状态对账）
+ * 见 composables/useQuitFlow.ts；这里只保留标题条 UI 与关闭询问。
+ * ------------------------------------------------------------------ */
+const {
+  chromeFailure,
+  stage: quitStage,
+  busyVisible: quitBusyVisible,
+  frozen: quitFrozen,
+  panelText: quitPanelText,
+  forceAvailable: quitForceAvailable,
+  forceConfirmOpen,
+  forcePending,
+  continueWaitPending,
+  beginUserQuit,
+  handleContinueWait,
+  requestForceQuit,
+  cancelForceQuit,
+  confirmForceQuit,
+  onShellQuitPrepare,
+  onShellQuitRequested,
+  onShellQuitFailed,
+  onShellQuitAborted,
+  isQuitInteractiveTarget,
+  closeRequestIdOf,
+  disposeQuitFlow,
+} = useQuitFlow(chromeRoot);
 const session = useSessionStore();
 const updater = useUpdaterStore();
 const arbiter = useModalArbiterStore();
@@ -225,11 +225,12 @@ const continuationTitle = computed(() => {
 });
 
 let shell: ShellWindow | null = null;
-let unlisten: (() => void) | null = null;
-let unlistenClose: (() => void) | null = null;
-let unlistenTrayQuit: (() => void) | null = null;
-let unlistenWindowState: (() => void) | null = null;
-let unlistenCaptionHover: (() => void) | null = null;
+/** 壳事件 / 窗口通道的取消订阅：卸载时统一释放；晚到的订阅在登记时立即取消。 */
+const shellUnlisteners: Array<() => void> = [];
+function trackShellUnlisten(off: () => void): void {
+  if (disposed) off();
+  else shellUnlisteners.push(off);
+}
 let chromeResizeObserver: ResizeObserver | null = null;
 let chromeMutationObserver: MutationObserver | null = null;
 let disposed = false;
@@ -300,42 +301,15 @@ watch(
   { immediate: true },
 );
 /* 路由切换会改变全局栏控件（设置/权限/异常/互动挂载点）：洞的矩形跟着变 */
-watch(
-  () => router.currentRoute.value.fullPath,
-  () => {
-    void nextTick(() => scheduleHitRegions());
-  },
-);
-watch(
-  [isInteractive, isSettings],
-  () => {
-    void nextTick(() => scheduleHitRegions());
-  },
-);
+watch([() => router.currentRoute.value.fullPath, isInteractive, isSettings], () => {
+  void nextTick(() => scheduleHitRegions());
+});
 
 // ── R9 §11：关闭请求 / ask 确认框（壳负责真正的关闭行为，这里只做 UI）─────────────
 
-function clearQuitTimer() {
-  if (quitTimer) {
-    clearTimeout(quitTimer);
-    quitTimer = null;
-  }
-}
-
-/** 退出请求发出后应用仍在运行：结束等待态，显示可重试/可取消的真实状态。 */
-function noteQuitStillRunning() {
-  clearQuitTimer();
-  busy.value = false;
-  chromeFailure.value = {
-    kind: "quit",
-    text: "退出还没有完成：QIO 仍在运行。可以重试，或先取消继续使用。",
-    retryLabel: "重试退出",
-  };
-}
-
 /** 标题条 X / 系统关闭的统一动作：把关闭请求交给壳，由壳按设置执行。 */
 async function requestWindowClose() {
-  if (!shell || busy.value) return;
+  if (!shell || quitFrozen.value) return;
   chromeFailure.value = null;
   try {
     await shell.close();
@@ -375,7 +349,7 @@ async function onShellCloseRequested(payload?: unknown) {
     if (result.request_id && result.request_id !== requestId) return;
     currentCloseRequestId.value = requestId;
   }
-  if (busy.value) return;
+  if (quitFrozen.value) return;
   chromeFailure.value = null;
   if (askOpen.value) {
     await focusCloseAsk();
@@ -386,7 +360,7 @@ async function onShellCloseRequested(payload?: unknown) {
 
 /** 最小化到托盘：由壳执行 hide（前端只发动作，不判断设置）。失败必须仍可见并可重试。 */
 async function chooseTray() {
-  if (busy.value) return;
+  if (quitFrozen.value) return;
   if (askOpen.value) leaveCloseAsk();
   /* 这一次请求由「托盘」动作作答，壳侧不再等它：记墓碑，迟到的 ACK 不许复活弹窗 */
   rememberEndedCloseRequest(currentCloseRequestId.value);
@@ -404,39 +378,21 @@ async function chooseTray() {
   }
 }
 
-/** 退出 QIO：壳自己完成后端收尾/进程树核验/退出；前端只置守卫。 */
+/** 退出 QIO：先冻结新操作并完成保存准备，成功后才启动最终守卫、让壳退出。 */
 async function chooseQuit() {
-  if (busy.value) return;
+  if (quitFrozen.value) return;
   if (askOpen.value) leaveCloseAsk();
   /* 这一次请求由「退出」动作作答：记墓碑，迟到的 ACK 不许复活弹窗 */
   rememberEndedCloseRequest(currentCloseRequestId.value);
   currentCloseRequestId.value = null;
   chromeFailure.value = null;
-  busy.value = true;
-  // 有界等待：壳正常会在预算内退出（页面不再返回）；如果 10 秒后页面还在，
-  // 说明退出没有完成 —— 必须结束「正在退出」并给出重试，而不是永远锁死 busy。
-  clearQuitTimer();
-  quitTimer = setTimeout(noteQuitStillRunning, QUIT_PENDING_TIMEOUT_MS);
-  try {
-    await requestClose("quit");
-    // 壳会 app.exit(0)：正常路径下这里不会返回；返回说明退出没完成。
-    noteQuitStillRunning();
-  } catch (err) {
-    console.error("[qio] 请求退出失败（壳可能已经退出）", err);
-    clearQuitTimer();
-    busy.value = false;
-    chromeFailure.value = {
-      kind: "quit",
-      text: "退出请求没有完成：QIO 仍在运行。可以重试，或先取消继续使用。",
-      retryLabel: "重试退出",
-    };
-  }
+  await beginUserQuit();
 }
 
 /** 失败状态条上的「重试」：重放同一个真实动作（不是假按钮）。 */
 async function retryChromeAction() {
   const failure = chromeFailure.value;
-  if (!failure || busy.value) return;
+  if (!failure || quitFrozen.value) return;
   chromeFailure.value = null;
   if (failure.kind === "close") {
     await requestWindowClose();
@@ -446,15 +402,19 @@ async function retryChromeAction() {
     await chooseTray();
     return;
   }
-  await chooseQuit();
+  // 重试退出要真正重发失败草稿 / 删除，而不是空转一次就再次失败。
+  await beginUserQuit({ retry: true });
 }
 
 function dismissChromeFailure() {
+  if (chromeFailure.value?.kind === "quit") {
+    abortQuitPreparation();
+  }
   chromeFailure.value = null;
 }
 
 async function chooseClose(action: "tray" | "quit") {
-  if (busy.value) return;
+  if (quitFrozen.value) return;
   if (rememberChoice.value) {
     try {
       // setCloseBehavior 会同时把新值同步给壳（下次点 X 立即按新行为）。
@@ -478,7 +438,7 @@ async function chooseClose(action: "tray" | "quit") {
  * - 壳拒绝取消、且回执指向另一个仍在等待的有效请求时：不关框，改喂那个有效 ID。
  */
 async function cancelAsk() {
-  if (busy.value) return;
+  if (quitFrozen.value) return;
   const requestId = currentCloseRequestId.value;
   rememberChoice.value = false;
   chromeFailure.value = null;
@@ -594,10 +554,24 @@ watch(askOpen, async (open) => {
 });
 
 function onKeydown(e: KeyboardEvent) {
+  if (quitFrozen.value) {
+    // 冻结期间只允许退出状态面板里的控件接收键盘；其余输入全部拦在捕获阶段。
+    if (!isQuitInteractiveTarget(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation?.();
+      return;
+    }
+    if (e.key === "Escape" && forceConfirmOpen.value) {
+      e.preventDefault();
+      cancelForceQuit();
+    }
+    return;
+  }
   if (!askOpen.value) return;
   if (e.key === "Escape") {
     e.preventDefault();
-    if (!busy.value) cancelAsk();
+    if (!quitFrozen.value) cancelAsk();
     return;
   }
   // 模态焦点限制：Tab 只在关闭询问内循环，不跑到后面的页面/业务弹窗上。
@@ -722,40 +696,58 @@ onMounted(async () => {
     inShell.value = true;
     await syncMaximized();
     // 拖边缩放、Win+方向键、双击标题条都可能改变最大化状态：跟着系统走
-    unlisten = await win.onResized(() => {
-      void syncMaximized();
-      /* 拖边缩放 / Win+方向 / 双击标题条都会改变命中区 */
-      scheduleHitRegions();
-    });
-    if (disposed) {
-      unlisten?.();
-      unlisten = null;
-    }
+    trackShellUnlisten(
+      await win.onResized(() => {
+        void syncMaximized();
+        /* 拖边缩放 / Win+方向 / 双击标题条都会改变命中区 */
+        scheduleHitRegions();
+      }),
+    );
     // 系统关闭（Alt+F4 / 任务栏关闭 / WM_CLOSE / 标题条 X）由壳按设置执行；
     // 只有 ask 档会发这个事件回来 —— 前端只负责 ACK + 渲染确认框。
-    unlistenClose = await listenShellEvent("qio://close-requested", (payload) => {
-      void onShellCloseRequested(payload);
-    });
-    // 壳侧退出（托盘菜单 / 系统关闭 quit）：前端只置守卫、断开 SSE 长连接，
-    // 让后端 uvicorn 不必等这条连接就能在预算内退出（否则只能被超时强杀）。
-    unlistenTrayQuit = await listenShellEvent("qio://quit-requested", () => {
-      noteShellQuit();
-      busy.value = true;
-      try {
-        useEventStore().disconnect();
-      } catch (err) {
-        console.warn("[qio] 退出时断开事件流失败（不影响壳侧退出）", err);
-      }
-    });
+    trackShellUnlisten(
+      await listenShellEvent("qio://close-requested", (payload) => {
+        void onShellCloseRequested(payload);
+      }),
+    );
+    // 退出协议（与 Rust 侧一致）：
+    // - quit-prepare：壳发起保存准备握手，立即 ACK，保存完成后 ready；
+    // - quit-requested：进入关闭（新壳在 prepare 后发；旧壳直接发），置最终守卫、断 SSE；
+    // - quit-aborted：后端尚未 shutdown，退出可安全撤销；
+    // - quit-failed：已进入关闭但未验证（预算耗尽 / 核验失败），应用仍打开、不可撤销。
+    trackShellUnlisten(
+      await listenShellEvent("qio://quit-requested", (payload) => {
+        onShellQuitRequested(payload);
+      }),
+    );
+    trackShellUnlisten(
+      await listenShellEvent("qio://quit-prepare", (payload) => {
+        void onShellQuitPrepare(payload);
+      }),
+    );
+    trackShellUnlisten(
+      await listenShellEvent("qio://quit-aborted", (payload) => {
+        onShellQuitAborted(payload);
+      }),
+    );
+    trackShellUnlisten(
+      await listenShellEvent("qio://quit-failed", (payload) => {
+        onShellQuitFailed(payload);
+      }),
+    );
     /* 窗口状态 / hover 通道（旧壳/浏览器里静默降级为空取消函数） */
-    unlistenWindowState = await listenWindowState(() => {
-      /* CSS 令牌由 useWindowFrame 更新；这里只重新量命中区并清掉可能残留的 hover */
-      maxHovered.value = false;
-      scheduleHitRegions();
-    });
-    unlistenCaptionHover = await listenCaptionHover((payload) => {
-      if (payload.target === "max") maxHovered.value = Boolean(payload.hover);
-    });
+    trackShellUnlisten(
+      await listenWindowState(() => {
+        /* CSS 令牌由 useWindowFrame 更新；这里只重新量命中区并清掉可能残留的 hover */
+        maxHovered.value = false;
+        scheduleHitRegions();
+      }),
+    );
+    trackShellUnlisten(
+      await listenCaptionHover((payload) => {
+        if (payload.target === "max") maxHovered.value = Boolean(payload.hover);
+      }),
+    );
     /* 布局变化（resize / 全局栏控件出现/消失）后重新上报；变化都合并到同一帧 */
     window.addEventListener("resize", scheduleHitRegions);
     if (typeof ResizeObserver === "function" && chromeRoot.value) {
@@ -782,17 +774,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   disposed = true;
-  clearQuitTimer();
-  unlisten?.();
-  unlisten = null;
-  unlistenClose?.();
-  unlistenClose = null;
-  unlistenTrayQuit?.();
-  unlistenTrayQuit = null;
-  unlistenWindowState?.();
-  unlistenWindowState = null;
-  unlistenCaptionHover?.();
-  unlistenCaptionHover = null;
+  disposeQuitFlow();
+  for (const off of shellUnlisteners.splice(0)) off();
   chromeResizeObserver?.disconnect();
   chromeResizeObserver = null;
   chromeMutationObserver?.disconnect();
@@ -959,7 +942,7 @@ onBeforeUnmount(() => {
             <button
               class="qio-btn primary close-ask__btn"
               type="button"
-              :disabled="busy"
+              :disabled="quitFrozen"
               @click="chooseClose('tray')"
             >
               最小化到托盘
@@ -967,7 +950,7 @@ onBeforeUnmount(() => {
             <button
               class="qio-btn danger close-ask__btn"
               type="button"
-              :disabled="busy"
+              :disabled="quitFrozen"
               @click="chooseClose('quit')"
             >
               退出 QIO
@@ -976,28 +959,45 @@ onBeforeUnmount(() => {
               ref="askCancelRef"
               class="qio-btn quiet close-ask__btn"
               type="button"
-              :disabled="busy"
+              :disabled="quitFrozen"
               @click="cancelAsk"
             >
               取消
             </button>
           </div>
           <label class="close-ask__remember">
-            <input v-model="rememberChoice" class="close-ask__check" type="checkbox" :disabled="busy" />
+            <input v-model="rememberChoice" class="close-ask__check" type="checkbox" :disabled="quitFrozen" />
             <span>记住我的选择（以后按「{{ behaviorLabel(ui.closeBehavior) }}」处理）</span>
           </label>
         </div>
       </div>
     </Transition>
 
-    <!-- 标题条操作失败：留在仍可见的界面里，给真实重试与取消；不写进已关闭的弹窗、不永远 busy。 -->
-    <div v-if="chromeFailure" class="chrome-failure" role="alert">
-      <span class="chrome-failure__text">{{ chromeFailure.text }}</span>
-      <span class="chrome-failure__actions">
+    <!-- 退出准备 / 关闭 / 异常处理期间冻结背后的输入与点击；状态面板自身在更高层且可交互。 -->
+    <div v-if="quitFrozen" class="quit-freeze" data-quit-freeze aria-hidden="true"></div>
+
+    <!-- 标题条操作失败 / 退出异常处理态：留在仍可见的界面里；失败给真实重试与取消，最终态只给继续等待 / 二次确认强制退出。 -->
+    <div
+      v-if="chromeFailure || quitStage === 'waiting' || quitStage === 'unknown' || quitStage === 'failed'"
+      class="chrome-failure"
+      :class="{
+        'chrome-failure--final': quitStage === 'waiting' || quitStage === 'unknown' || quitStage === 'failed',
+        'chrome-failure--waiting': quitStage === 'waiting',
+      }"
+      role="alert"
+      :data-quit-final="quitStage === 'failed' ? '1' : undefined"
+      :data-quit-waiting="quitStage === 'waiting' ? '1' : undefined"
+      :data-quit-unknown="quitStage === 'unknown' ? '1' : undefined"
+      data-quit-interactive
+    >
+      <span class="chrome-failure__text">
+        {{ chromeFailure ? chromeFailure.text : quitPanelText }}
+      </span>
+      <span v-if="chromeFailure" class="chrome-failure__actions">
         <button
           class="qio-btn mini chrome-failure__retry"
           type="button"
-          :disabled="busy"
+          :disabled="quitFrozen"
           @click="retryChromeAction"
         >
           {{ chromeFailure.retryLabel }}
@@ -1005,16 +1005,62 @@ onBeforeUnmount(() => {
         <button
           class="qio-btn mini quiet chrome-failure__cancel"
           type="button"
-          :disabled="busy"
+          :disabled="quitFrozen"
           @click="dismissChromeFailure"
         >
           取消
         </button>
       </span>
+      <span v-else class="chrome-failure__actions">
+        <template v-if="forceConfirmOpen">
+          <span class="chrome-failure__risk" data-quit-force-risk>
+            强制退出会立即放弃优雅收尾并结束后端进程树，未保存的改动可能丢失。确认后才会执行。
+          </span>
+          <button
+            class="qio-btn mini quiet"
+            type="button"
+            data-quit-force-cancel
+            :disabled="forcePending"
+            @click="cancelForceQuit"
+          >
+            返回等待
+          </button>
+          <button
+            class="qio-btn mini danger"
+            type="button"
+            data-quit-force-confirm
+            :disabled="forcePending"
+            @click="confirmForceQuit"
+          >
+            确认强制退出
+          </button>
+        </template>
+        <template v-else>
+          <button
+            class="qio-btn mini"
+            type="button"
+            data-quit-continue-wait
+            :disabled="continueWaitPending || forcePending"
+            @click="handleContinueWait"
+          >
+            继续等待
+          </button>
+          <button
+            v-if="quitForceAvailable"
+            class="qio-btn mini danger"
+            type="button"
+            data-quit-force
+            :disabled="forcePending || continueWaitPending"
+            @click="requestForceQuit"
+          >
+            强制退出
+          </button>
+        </template>
+      </span>
     </div>
 
-    <!-- 退出进行中：给用户一个明确的「正在退出」反馈；此期间按钮不可再触发 -->
-    <div v-if="busy" class="close-busy" role="status">
+    <!-- 退出进行中（稍慢才显示）：给用户一个明确的「正在退出」反馈；此期间按钮不可再触发 -->
+    <div v-if="quitBusyVisible" class="close-busy" role="status">
       <span class="close-busy__dot" aria-hidden="true"></span>
       正在退出 QIO…
     </div>
@@ -1494,6 +1540,15 @@ onBeforeUnmount(() => {
 
 /* ---- R9 §11：关闭确认框与退出反馈 ---- */
 
+/* 退出准备 / 关闭 / 异常处理期间冻结背后的点击与输入（状态面板在更高层且标记 data-quit-interactive）。 */
+.quit-freeze {
+  position: fixed;
+  inset: var(--window-frame-inset);
+  z-index: 3;
+  background: transparent;
+  pointer-events: auto;
+}
+
 /* 关闭确认框：盖住整个窗口（fixed 相对视口），轻遮罩 + 轻模糊；比标题条自身再高一层。 */
 .close-ask-scrim {
   position: fixed;
@@ -1619,7 +1674,7 @@ onBeforeUnmount(() => {
   top: calc(var(--chrome-top) + 10px);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 2;
+  z-index: 4;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1642,6 +1697,24 @@ onBeforeUnmount(() => {
   gap: 6px;
   flex: none;
 }
+/* 慢退出 / 无法确认 / 最终失败：仍用同一条状态条样式，只允许继续等待或二次确认强制退出，不提供取消。 */
+.chrome-failure--final {
+  align-items: flex-start;
+  max-width: min(720px, calc(100vw - 2 * var(--window-frame-inset) - 32px));
+}
+.chrome-failure--final .chrome-failure__actions {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+.chrome-failure--waiting {
+  border-color: var(--border-subtle);
+}
+.chrome-failure__risk {
+  flex: 1 1 100%;
+  color: var(--text-secondary);
+  text-align: left;
+}
 @media (max-width: 520px) {
   .chrome-failure {
     flex-direction: column;
@@ -1652,13 +1725,13 @@ onBeforeUnmount(() => {
   }
 }
 
-/* 退出进行中的轻量反馈：不拦截输入（壳马上就要退出），只说明正在发生什么。 */
+/* 退出进行中的轻量反馈：稍慢才显示；输入由 .quit-freeze 冻结，这里只说明正在发生什么。 */
 .close-busy {
   position: fixed;
   left: 50%;
   bottom: calc(var(--window-frame-inset) + 24px);
   transform: translateX(-50%);
-  z-index: 2;
+  z-index: 4;
   display: inline-flex;
   align-items: center;
   gap: 8px;
