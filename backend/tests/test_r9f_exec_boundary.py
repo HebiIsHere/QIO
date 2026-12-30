@@ -27,6 +27,7 @@ from agent.security.launch import (
     compute_spec_digest,
 )
 from agent.tools import isolation
+from support.async_wait import wait_until
 
 PY = sys.executable
 WINDOWS = sys.platform == "win32"
@@ -45,6 +46,47 @@ def _script_spec(code: str, **kwargs) -> LaunchSpec:
 
 async def _no_spawn(*args, **kwargs):
     raise AssertionError("这次启动必须在创建进程之前被拒绝")
+
+
+def _record_launched_processes(monkeypatch) -> list:
+    """记录 launch 自己创建的进程（忽略 taskkill 辅助进程）。"""
+    spawned: list = []
+    real_create = asyncio.create_subprocess_exec
+
+    async def _recording(*args, **kwargs):
+        name = os.path.basename(str(args[0])).lower() if args else ""
+        process = await real_create(*args, **kwargs)
+        if not name.startswith("taskkill"):
+            spawned.append(process)
+        return process
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", _recording)
+    return spawned
+
+
+def _assert_process_pipes_closed(process) -> None:
+    """断言 launch 返回后 transport、stdout/stderr 管道句柄与 EOF 均已收尾。
+
+    直接检查 asyncio 对象状态，不依赖 GC、警告过滤或固定 sleep。
+    """
+    transport = getattr(process, "_transport", None)
+    assert transport is not None, "子进程 transport 不应被提前丢弃"
+    assert transport.is_closing() is True, f"子进程 transport 未关闭: {transport!r}"
+    for fd in (1, 2):
+        pipe = transport.get_pipe_transport(fd)
+        if pipe is None:
+            continue
+        assert pipe.is_closing() is True, f"fd={fd} 管道 transport 未关闭"
+        assert pipe._sock is None, f"fd={fd} 管道句柄仍未关闭"
+    for stream in (process.stdout, process.stderr):
+        if stream is not None:
+            assert stream.at_eof() is True, "管道未收到 EOF（读取可能仍处于暂停状态）"
+
+
+def _assert_spawned_reaped(spawned: list) -> None:
+    assert spawned, "应至少启动一个子进程"
+    for process in spawned:
+        _assert_process_pipes_closed(process)
 
 
 # --------------------------------------------------------------------------
@@ -324,6 +366,170 @@ async def test_guard_classifies_qio_own_runtime_writes_with_evidence(tmp_path):
 # --------------------------------------------------------------------------
 
 
+_LARGE_OUTPUT_THEN_SLEEP = (
+    "import sys, time\n"
+    "sys.stdout.write('y' * 2_000_000)\n"
+    "sys.stdout.flush()\n"
+    "time.sleep(30)\n"
+)
+_PAUSED_STDOUT_TIMEOUT = 10.0
+
+
+def _stdout_is_paused(process) -> bool:
+    pipe = process._transport.get_pipe_transport(1)
+    return bool(getattr(pipe, "_paused", False))
+
+
+async def _wait_stdout_paused(process) -> None:
+    await wait_until(
+        lambda: _stdout_is_paused(process),
+        timeout=_PAUSED_STDOUT_TIMEOUT,
+        description="子进程 2MB 输出填满管道后 stdout 读端进入暂停态",
+    )
+
+
+async def _collect_until_paused_then_hang(process):
+    """确定性模拟：读取未消费输出而进入暂停态后等待收尾。
+
+    真实 `_collect` 在快机器上可能刚好把 2MB 读完而错过暂停窗口；这里不消费输出，
+    等子进程把管道读端压到 pause_reading 后挂起，由 launch 的超时/取消逻辑接管。
+    """
+    await _wait_stdout_paused(process)
+    await asyncio.sleep(60)
+
+
+async def _fail_after_stdout_paused(process):
+    await _wait_stdout_paused(process)
+    raise RuntimeError("injected collect failure")
+
+
+async def test_normal_completion_closes_process_transports(monkeypatch):
+    spawned = _record_launched_processes(monkeypatch)
+    spec = _program_spec("print('R9F_CLOSE_OK')")
+    permit = build_permit(spec, mode="unrestricted")
+
+    result = await ControlledLauncher().launch(spec, permit)
+
+    assert result.ok is True, result.error
+    _assert_spawned_reaped(spawned)
+
+
+async def test_timeout_with_large_output_closes_process_transports(monkeypatch):
+    spawned = _record_launched_processes(monkeypatch)
+    monkeypatch.setattr(
+        ControlledLauncher,
+        "_collect",
+        lambda self, process: _collect_until_paused_then_hang(process),
+    )
+    spec = _program_spec(_LARGE_OUTPUT_THEN_SLEEP, timeout=2.0)
+    permit = build_permit(spec, mode="unrestricted")
+
+    result = await ControlledLauncher(max_stdout_bytes=4_000_000).launch(spec, permit)
+
+    assert result.ok is False
+    assert result.category == "timeout"
+    assert "已终止" in (result.error or "")
+    _assert_spawned_reaped(spawned)
+
+
+async def test_cancel_with_large_output_closes_process_transports(monkeypatch):
+    spawned = _record_launched_processes(monkeypatch)
+    monkeypatch.setattr(
+        ControlledLauncher,
+        "_collect",
+        lambda self, process: _collect_until_paused_then_hang(process),
+    )
+    spec = _program_spec(_LARGE_OUTPUT_THEN_SLEEP, timeout=30)
+    permit = build_permit(spec, mode="unrestricted")
+    task = asyncio.ensure_future(
+        ControlledLauncher(max_stdout_bytes=4_000_000).launch(spec, permit)
+    )
+    try:
+        await wait_until(
+            lambda: bool(spawned),
+            timeout=_PAUSED_STDOUT_TIMEOUT,
+            description="子进程已创建",
+        )
+        await _wait_stdout_paused(spawned[0])
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        if not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+    _assert_spawned_reaped(spawned)
+
+
+async def test_exception_during_collect_reaps_process_and_closes_pipes(monkeypatch):
+    spawned = _record_launched_processes(monkeypatch)
+    monkeypatch.setattr(
+        ControlledLauncher,
+        "_collect",
+        lambda self, process: _fail_after_stdout_paused(process),
+    )
+    spec = _program_spec(_LARGE_OUTPUT_THEN_SLEEP, timeout=30)
+    permit = build_permit(spec, mode="unrestricted")
+
+    with pytest.raises(RuntimeError, match="injected collect failure"):
+        await ControlledLauncher(max_stdout_bytes=4_000_000).launch(spec, permit)
+
+    assert spawned, "异常发生前应已启动子进程"
+    _assert_spawned_reaped(spawned)
+
+
+async def test_repeated_cancel_still_reaps_process_and_closes_pipes(monkeypatch):
+    spawned = _record_launched_processes(monkeypatch)
+    monkeypatch.setattr(
+        ControlledLauncher,
+        "_collect",
+        lambda self, process: _collect_until_paused_then_hang(process),
+    )
+    launcher = ControlledLauncher(max_stdout_bytes=4_000_000)
+    kill_started = asyncio.Event()
+    allow_kill = asyncio.Event()
+    real_kill = launcher._kill_tree
+
+    async def _slow_kill(process):
+        kill_started.set()
+        await allow_kill.wait()
+        return await real_kill(process)
+
+    launcher._kill_tree = _slow_kill
+    spec = _program_spec(_LARGE_OUTPUT_THEN_SLEEP, timeout=30)
+    permit = build_permit(spec, mode="unrestricted")
+    task = asyncio.ensure_future(launcher.launch(spec, permit))
+    try:
+        await wait_until(
+            lambda: bool(spawned),
+            timeout=_PAUSED_STDOUT_TIMEOUT,
+            description="子进程已创建",
+        )
+        await _wait_stdout_paused(spawned[0])
+        task.cancel()
+        await wait_until(
+            lambda: kill_started.is_set(),
+            timeout=_PAUSED_STDOUT_TIMEOUT,
+            description="取消收尾已开始",
+        )
+        task.cancel()  # 收尾期间再次取消也不能跳过 kill/close
+        allow_kill.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        allow_kill.set()
+        if not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+    _assert_spawned_reaped(spawned)
+
+
 async def test_timeout_terminates_tree_and_reports_termination():
     spec = LaunchSpec(
         kind="program", program=PY, argv=("-c", "import time; time.sleep(30)"), timeout=0.8
@@ -351,7 +557,8 @@ async def test_cancel_propagates_after_cleanup():
         await task
 
 
-async def test_output_limit_terminates_and_reports():
+async def test_output_limit_terminates_and_reports(monkeypatch):
+    spawned = _record_launched_processes(monkeypatch)
     code = "print('x' * 200000)"
     spec = _program_spec(code)
     permit = build_permit(spec, mode="unrestricted")
@@ -361,6 +568,7 @@ async def test_output_limit_terminates_and_reports():
     assert result.ok is False
     assert result.category == "output_limit"
     assert "输出超过上限" in (result.error or "")
+    _assert_spawned_reaped(spawned)
 
 
 # --------------------------------------------------------------------------

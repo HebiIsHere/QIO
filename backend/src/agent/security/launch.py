@@ -68,6 +68,7 @@ MAX_STDOUT_BYTES = 64 * 1024
 MAX_STDERR_BYTES = 16 * 1024
 _READ_CHUNK_BYTES = 64 * 1024
 _TERM_VERIFY_SECONDS = 10.0
+_PIPE_CLOSE_SECONDS = 5.0
 
 #: 允许执行的操作标记（execute_readonly = 已证明只读的程序启动）。
 _EXECUTE_OPERATIONS = frozenset({"execute", "execute_readonly", "readonly"})
@@ -1444,7 +1445,7 @@ class ControlledLauncher:
                 low_integrity_required=low_required,
             )
             if hardening.low_integrity_required and not hardening.boundary_ok():
-                cleanup_confirmed = await self._kill_tree(process)
+                cleanup_confirmed = await self._reap_process(process)
                 isolation.release(process)
                 process = None
                 return LaunchResult(
@@ -1465,7 +1466,7 @@ class ControlledLauncher:
                 try:
                     signal_path.write_bytes(b"go")
                 except OSError as exc:
-                    await self._kill_tree(process)
+                    await self._reap_process(process)
                     isolation.release(process)
                     process = None
                     return LaunchResult(
@@ -1483,7 +1484,7 @@ class ControlledLauncher:
                     timeout=float(spec.timeout or DEFAULT_TIMEOUT_SECONDS),
                 )
             except asyncio.TimeoutError:
-                cleanup_confirmed = await self._kill_tree(process)
+                cleanup_confirmed = await self._reap_process(process)
                 isolation.release(process)
                 process = None
                 guard_report = await self._guard_report(
@@ -1501,14 +1502,17 @@ class ControlledLauncher:
                     spec_digest=permit.spec_digest,
                 )
             except asyncio.CancelledError:
-                await self._kill_tree(process)
-                isolation.release(process)
-                process = None
-                self._report_guard_on_cancel(guard, guard_before)
+                try:
+                    await self._reap_process(process)
+                finally:
+                    isolation.release(process)
+                    process = None
+                    self._report_guard_on_cancel(guard, guard_before)
                 raise
             with contextlib.suppress(Exception):
                 await process.wait()
             returncode = process.returncode
+            await _close_process_pipes(process)
             # 关掉 job 句柄：KILL_ON_JOB_CLOSE，后代进程不会漏网。
             isolation.release(process)
             process = None
@@ -1598,11 +1602,16 @@ class ControlledLauncher:
                 spec_digest=permit.spec_digest,
             )
         finally:
-            if process is not None:
-                await self._kill_tree(process)
-                isolation.release(process)
-            self._restore_write_scope()
-            shutil.rmtree(scratch, ignore_errors=True)
+            try:
+                if process is not None:
+                    try:
+                        await self._reap_process(process)
+                    finally:
+                        isolation.release(process)
+            finally:
+                # 即使收尾/二次取消抛出，也必须恢复写范围标签并清掉临时目录。
+                self._restore_write_scope()
+                shutil.rmtree(scratch, ignore_errors=True)
 
     # -- 启动细节 ----------------------------------------------------------
 
@@ -1738,6 +1747,27 @@ class ControlledLauncher:
             )
         except Exception:  # noqa: BLE001 - 清理失败如实返回未确认
             return False
+
+    async def _reap_process(self, process: Any) -> bool:
+        """终止进程树 + 关闭/排空它自己的管道；取消时也等收尾完成再抛回取消。"""
+        async def _reap() -> bool:
+            confirmed = await self._kill_tree(process)
+            await _close_process_pipes(process)
+            return confirmed
+
+        cleanup = asyncio.ensure_future(_reap())
+        cancelled = False
+        while not cleanup.done():
+            try:
+                await asyncio.shield(cleanup)
+            except asyncio.CancelledError:
+                # 二次取消也不能跳过收尾：继续等 cleanup 真正结束。
+                cancelled = True
+                continue
+        result = cleanup.result()
+        if cancelled:
+            raise asyncio.CancelledError
+        return result
 
     # -- 事后核验 ----------------------------------------------------------
 
@@ -1941,6 +1971,59 @@ def _cap_text(raw: bytes, limit: int) -> str:
         return text
     clipped = text.encode("utf-8", errors="replace")[:limit].decode("utf-8", errors="replace")
     return clipped + f"{chr(10)}…（输出已截断，上限 {limit} 字节）"
+
+
+async def _close_process_pipes(
+    process: Any, *, timeout: float = _PIPE_CLOSE_SECONDS
+) -> None:
+    """关闭并（有界地）排空本次启动子进程的 stdout/stderr transport。
+
+    `Process.wait()` / kill 只等进程退出，不会关闭管道 transport。Windows Proactor
+    下 StreamReader 缓冲超限会 pause_reading；此时若读取提前返回（output_limit）或被
+    超时/取消打断，EOF 永远不会送达，`SubprocessStreamProtocol._maybe_close_transport()`
+    不会触发，transport 一直保留到 GC（事件循环关闭后表现为 unclosed transport /
+    Event loop is closed）。这里显式 close 管道并有界 drain 到 EOF，不依赖 GC。
+    """
+    transport = getattr(process, "_transport", None)
+    streams = [
+        stream
+        for stream in (
+            getattr(process, "stdout", None),
+            getattr(process, "stderr", None),
+        )
+        if stream is not None
+    ]
+    if transport is not None and bool(
+        getattr(transport, "is_closing", lambda: False)()
+    ) and all(
+        getattr(stream, "at_eof", lambda: False)()
+        and not getattr(stream, "_buffer", None)
+        for stream in streams
+    ):
+        # 正常 EOF 路径已经由协议收尾：不增加额外事件循环轮次（不影响退出性能）。
+        return
+    if transport is not None:
+        with contextlib.suppress(Exception):
+            transport.close()
+    if not streams:
+        return
+
+    async def _drain(stream: Any) -> None:
+        with contextlib.suppress(Exception):
+            while await stream.read(_READ_CHUNK_BYTES):
+                pass
+
+    try:
+        await asyncio.wait_for(
+            asyncio.gather(
+                *(_drain(stream) for stream in streams), return_exceptions=True
+            ),
+            timeout=timeout,
+        )
+    except asyncio.TimeoutError:
+        logger.debug("subprocess pipe drain timed out after %.1fs", timeout)
+    except Exception:  # noqa: BLE001 - 收尾失败不能盖过 launch 的主结果
+        logger.debug("subprocess pipe close failed", exc_info=True)
 
 
 __all__ = [
