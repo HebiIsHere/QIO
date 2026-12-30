@@ -21,8 +21,6 @@ from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.graph.anchors import AnchorService
 from agent.services.app import AppContext
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 from agent.tools.approval import ApprovalResult
 
 # 关闭 conftest 的旧测试自动批准兜底：本文件要验证真实申请/拒绝分支。
@@ -74,11 +72,7 @@ class FakeApprovals:
 
 
 @pytest.fixture()
-def app(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "intent.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
+def app(app_ctx) -> AppContext:
     return app_ctx
 
 

@@ -20,9 +20,8 @@ from agent.storage.migrate import apply_migrations
 
 
 @pytest.fixture()
-def client(tmp_path: Path) -> TestClient:
-    conn = connect(tmp_path / "mem.db")
-    apply_migrations(conn)
+def client(tmp_path: Path, db_conn) -> TestClient:
+    conn = db_conn
     app = create_app(Settings(data_dir=tmp_path), conn)
     ctx: AppContext = app.state.ctx
     ctx.credentials._kr = MemoryKeyring()

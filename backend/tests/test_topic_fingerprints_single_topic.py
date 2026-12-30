@@ -27,6 +27,7 @@ from pathlib import Path
 import pytest
 
 from agent.graph.topics import TopicFingerprint, TopicService
+from agent.storage.db import transaction
 from fixtures.topics_fingerprint import (
     FRAGMENTS,
     INDEX_ROWS,
@@ -44,28 +45,31 @@ def build_single_topic(conn: sqlite3.Connection, topic_id: str) -> None:
     """只写入一个话题及其片段 / 索引行（行内容与共享夹具逐行一致）。"""
     topic = next(item for item in TOPICS if item[0] == topic_id)
     _, name, updated_at, meta = topic
-    conn.execute(
-        "INSERT INTO nodes (id, type, name, meta, created_at, updated_at) "
-        "VALUES (?, 'topic', ?, ?, '2026-01-01T00:00:00+00:00', ?)",
-        (topic_id, name, json.dumps(meta, ensure_ascii=False), updated_at),
-    )
-    for fragment_id, fragment_topic, summary, created_at, closed_at in FRAGMENTS:
-        if fragment_topic != topic_id:
-            continue
+    # connect() 是 autocommit：测试夹具逐行写入在 Windows CI 上会放大成秒级 fsync。
+    # 整批同属一个测试夹具，包进一个事务不改变行内容、顺序或任何断言。
+    with transaction(conn):
         conn.execute(
-            "INSERT INTO fragments (id, topic_id, summary, created_at, closed_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (fragment_id, topic_id, summary, created_at, closed_at),
+            "INSERT INTO nodes (id, type, name, meta, created_at, updated_at) "
+            "VALUES (?, 'topic', ?, ?, '2026-01-01T00:00:00+00:00', ?)",
+            (topic_id, name, json.dumps(meta, ensure_ascii=False), updated_at),
         )
-    for index_id, fragment_id, index_topic, keywords, created_at in INDEX_ROWS:
-        if index_topic != topic_id:
-            continue
-        conn.execute(
-            "INSERT INTO memory_index (id, fragment_id, topic_id, entity_ids, keywords, "
-            "title, token_estimate, created_at) "
-            "VALUES (?, ?, ?, '[]', ?, NULL, 0, ?)",
-            (index_id, fragment_id, topic_id, json.dumps(keywords, ensure_ascii=False), created_at),
-        )
+        for fragment_id, fragment_topic, summary, created_at, closed_at in FRAGMENTS:
+            if fragment_topic != topic_id:
+                continue
+            conn.execute(
+                "INSERT INTO fragments (id, topic_id, summary, created_at, closed_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (fragment_id, topic_id, summary, created_at, closed_at),
+            )
+        for index_id, fragment_id, index_topic, keywords, created_at in INDEX_ROWS:
+            if index_topic != topic_id:
+                continue
+            conn.execute(
+                "INSERT INTO memory_index (id, fragment_id, topic_id, entity_ids, keywords, "
+                "title, token_estimate, created_at) "
+                "VALUES (?, ?, ?, '[]', ?, NULL, 0, ?)",
+                (index_id, fragment_id, topic_id, json.dumps(keywords, ensure_ascii=False), created_at),
+            )
 
 
 def golden_single(topic_id: str, recent_n: int) -> dict:

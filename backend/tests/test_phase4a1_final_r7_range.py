@@ -23,8 +23,6 @@ import agent.services.attachments as attachments_module
 from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 PNG_PREFIX = b"\x89PNG\r\n\x1a\n"
 
@@ -35,10 +33,8 @@ def _image_bytes(tag: str) -> bytes:
     return PNG_PREFIX + fixed + bytes(range(256)) + b"TAIL-END"
 
 
-def _build_client(tmp_path: Path) -> TestClient:
-    conn = connect(tmp_path / "phase4a1_r7_range.db")
-    apply_migrations(conn)
-    app = create_app(Settings(data_dir=tmp_path / "data"), conn)
+def _build_client(db_conn, tmp_path: Path) -> TestClient:
+    app = create_app(Settings(data_dir=tmp_path / "data"), db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     data_dir = tmp_path / "data"
     (data_dir / "attachments").mkdir(parents=True, exist_ok=True)
@@ -47,8 +43,8 @@ def _build_client(tmp_path: Path) -> TestClient:
 
 
 @pytest.fixture()
-def client(tmp_path: Path):
-    with _build_client(tmp_path) as c:
+def client(tmp_path: Path, db_conn):
+    with _build_client(db_conn, tmp_path) as c:
         yield c
 
 

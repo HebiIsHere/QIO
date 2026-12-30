@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * [Phase 3B Agent C] 图片显示回执账本：同一身份只写一次，跨 BoardCard 重挂载保留。
  */

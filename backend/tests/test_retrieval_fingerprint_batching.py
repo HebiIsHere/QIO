@@ -30,6 +30,7 @@ from agent.graph.topics import TopicFingerprint, TopicService
 from agent.selector.base import MemoryCandidate
 from agent.services.params import CROSS_TOPIC
 from agent.services.retrieval import RetrievalConfig, Retriever
+from agent.storage.db import transaction
 
 GOLDEN_PATH = Path(__file__).parent / "fixtures" / "retrieval_batch_golden.json"
 
@@ -126,40 +127,42 @@ _TEXTS = {row[0]: row[4] for row in _INDEX_ROWS}
 
 def seed_retrieval_db(conn) -> None:
     """写入 5 个话题、8 个片段、7 条索引（含 1 个开放片段用于关系链）。"""
-    conn.execute(
-        "INSERT INTO nodes (id, type, name, created_at, updated_at) VALUES ('root', 'user', '用户', ?, ?)",
-        (_iso(100.0), _iso(0.0)),
-    )
-    for topic_id, name, meta, updated_at in _TOPIC_ROWS:
+    # connect() 是 autocommit：20 多个用例各自逐行写二十多行夹具，在 Windows CI 上
+    # 会放大成秒级 fsync。这些行同属一个只读夹具，整批包进一个事务不改变内容或断言。
+    with transaction(conn):
         conn.execute(
-            "INSERT INTO nodes (id, type, name, meta, created_at, updated_at) VALUES (?, 'topic', ?, ?, ?, ?)",
-            (topic_id, name, json.dumps(meta, ensure_ascii=False), _iso(50.0), updated_at),
+            "INSERT INTO nodes (id, type, name, created_at, updated_at) VALUES ('root', 'user', '用户', ?, ?)",
+            (_iso(100.0), _iso(0.0)),
         )
-    for fragment_id, topic_id, summary, created_at, closed, source in _FRAGMENT_ROWS:
-        conn.execute(
-            "INSERT INTO fragments (id, topic_id, summary, created_at, closed_at, source_fragment_id) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (fragment_id, topic_id, summary, created_at, created_at if closed else None, source),
-        )
-    for index_id, fragment_id, topic_id, keywords, title, tokens, created_at in _INDEX_ROWS:
-        conn.execute(
-            "INSERT INTO memory_index (id, fragment_id, topic_id, entity_ids, keywords, title, "
-            "token_estimate, created_at) VALUES (?, ?, ?, '[]', ?, ?, ?, ?)",
-            (
-                index_id,
-                fragment_id,
-                topic_id,
-                json.dumps(keywords, ensure_ascii=False),
-                title,
-                tokens,
-                created_at,
-            ),
-        )
-    # 关系扩展需要「当前锚点片段」：t_diet 的开放片段挂在 f_diet_1 之后。
-    from agent.graph.anchors import AnchorService
+        for topic_id, name, meta, updated_at in _TOPIC_ROWS:
+            conn.execute(
+                "INSERT INTO nodes (id, type, name, meta, created_at, updated_at) VALUES (?, 'topic', ?, ?, ?, ?)",
+                (topic_id, name, json.dumps(meta, ensure_ascii=False), _iso(50.0), updated_at),
+            )
+        for fragment_id, topic_id, summary, created_at, closed, source in _FRAGMENT_ROWS:
+            conn.execute(
+                "INSERT INTO fragments (id, topic_id, summary, created_at, closed_at, source_fragment_id) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (fragment_id, topic_id, summary, created_at, created_at if closed else None, source),
+            )
+        for index_id, fragment_id, topic_id, keywords, title, tokens, created_at in _INDEX_ROWS:
+            conn.execute(
+                "INSERT INTO memory_index (id, fragment_id, topic_id, entity_ids, keywords, title, "
+                "token_estimate, created_at) VALUES (?, ?, ?, '[]', ?, ?, ?, ?)",
+                (
+                    index_id,
+                    fragment_id,
+                    topic_id,
+                    json.dumps(keywords, ensure_ascii=False),
+                    title,
+                    tokens,
+                    created_at,
+                ),
+            )
+        # 关系扩展需要「当前锚点片段」：t_diet 的开放片段挂在 f_diet_1 之后。
+        from agent.graph.anchors import AnchorService
 
-    AnchorService(conn).set_active("t_diet", "f_diet_cur")
-    conn.commit()
+        AnchorService(conn).set_active("t_diet", "f_diet_cur")
 
 
 # ---------------------------------------------------------------------------

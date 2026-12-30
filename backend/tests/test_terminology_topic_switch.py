@@ -69,12 +69,8 @@ QUESTION = "我们换成乙话题接着说这件事"
 
 
 @pytest.fixture()
-def app(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "term_topic_switch.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    return ctx
+def app(app_ctx):
+    return app_ctx
 
 
 def _topic(app: AppContext, name: str) -> str:

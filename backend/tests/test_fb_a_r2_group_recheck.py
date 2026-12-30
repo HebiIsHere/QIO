@@ -487,7 +487,7 @@ def provider():
 
 
 @pytest.fixture()
-def client_app(tmp_path: Path, provider):
+def client_app(tmp_path: Path, provider, db_conn):
     """真实应用（含 /api/turns 与 DELETE /api/attachments）：模型一律走本地 fake provider。"""
     from agent.api.server import create_app
     from agent.config import Settings
@@ -495,8 +495,7 @@ def client_app(tmp_path: Path, provider):
     from agent.storage.db import connect
     from agent.storage.migrate import apply_migrations
 
-    conn = connect(tmp_path / "r2_api.db")
-    apply_migrations(conn)
+    conn = db_conn
     application = create_app(Settings(data_dir=tmp_path / "data"), conn)
     application.state.ctx.credentials._kr = MemoryKeyring()
     return application

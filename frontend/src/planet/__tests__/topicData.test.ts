@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { buildTopics, MIN_SEP, LEVEL_R, LEVEL_A, LEVEL_HW } from "../topicData";

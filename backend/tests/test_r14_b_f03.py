@@ -62,7 +62,7 @@ def _ensure_r16_run_columns(conn) -> None:
 
 @pytest.fixture()
 def db_path(tmp_path):
-    return tmp_path / "r14_b_f03.db"
+    return tmp_path / "test.db"
 
 
 def _new_app(db_path, tmp_path) -> AppContext:
@@ -75,8 +75,11 @@ def _new_app(db_path, tmp_path) -> AppContext:
 
 
 @pytest.fixture()
-def app(db_path, tmp_path) -> AppContext:
-    return _new_app(db_path, tmp_path)
+def app(db_conn, tmp_path) -> AppContext:
+    _ensure_r16_run_columns(db_conn)
+    ctx = AppContext(Settings(data_dir=tmp_path), db_conn, EventBus())
+    ctx.credentials._kr = MemoryKeyring()
+    return ctx
 
 
 class FakeAdapter:

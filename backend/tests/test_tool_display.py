@@ -15,10 +15,8 @@ from agent.tools.display import TOOL_LABELS, tool_label
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
-    return AppContext(Settings(data_dir=tmp_path), conn, EventBus())
+def ctx(app_ctx):
+    return app_ctx
 
 
 def test_every_registered_builtin_tool_has_chinese_label(ctx: AppContext):

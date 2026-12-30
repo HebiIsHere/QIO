@@ -429,11 +429,9 @@ async def test_r1_verification_reports_unknown_when_navigation_version_unreadabl
 
 
 @pytest.fixture()
-def api_client(tmp_path):
-    conn = connect(tmp_path / "r15_f_r3.db")
-    apply_migrations(conn)
+def api_client(db_conn, tmp_path):
     settings = Settings(data_dir=tmp_path)
-    app = create_app(settings, conn)
+    app = create_app(settings, db_conn)
     ctx: AppContext = app.state.ctx
     ctx.credentials._kr = MemoryKeyring()
     with TestClient(app) as client:

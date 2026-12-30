@@ -1,8 +1,11 @@
-﻿from __future__ import annotations
+from __future__ import annotations
+
+import pytest
 
 from agent.storage.settings import SettingsStore
 
 
+@pytest.mark.real_migrations
 def test_migration_v4_tables_exist(db_conn):
     rows = db_conn.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('embeddings', 'settings')"
@@ -13,7 +16,6 @@ def test_migration_v4_tables_exist(db_conn):
         "INSERT INTO embeddings (id, doc_type, ref_id, model, dims, vector, created_at, updated_at) "
         "VALUES ('e1', 'topic', 't1', 'bge', 512, X'00', '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00')"
     )
-    import pytest
     with pytest.raises(Exception):
         db_conn.execute(
             "INSERT INTO embeddings (id, doc_type, ref_id, model, dims, vector, created_at, updated_at) "

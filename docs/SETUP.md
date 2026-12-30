@@ -382,6 +382,9 @@ uv run --frozen python ../scripts/run_backend_suite.py --workers 4 --junit-dir j
 # 阶段一：pytest -m "not serial" -n <workers>       → junit/pytest-parallel.xml
 # 阶段二：pytest -m serial -p no:xdist              → junit/pytest-serial.xml
 # 两阶段都会跑完再汇总退出码；任一阶段失败 → 非 0。两组并集 = 全量、交集 = 空。
+# 运行器在正常执行中记录完整发现/选中/执行清单并交叉校验（无 marker 不额外收集；
+# 仅 --marker 非空时多一次 collect-only 取得环境筛选后的全集）；
+# 同时生成 junit/suite-run.json、test-performance.json、test-performance-summary.md。
 # worker 数显式给（本机 16 逻辑核建议 4；机器更小就用 2；**不要用 auto**）。
 # ONNX/数值线程上限（OMP/OPENBLAS/MKL 等）由 tests/conftest.py 在测试进程内
 # 统一设为 1，只影响测试进程，不改生产行为。
@@ -391,8 +394,8 @@ uv run --frozen python ../scripts/run_backend_suite.py --workers 4 --junit-dir j
 # 由 ubuntu 任务真跑）。--marker 与两组是 AND 叠加，不会漏跑也不会重复跑）：
 uv run --frozen python ../scripts/run_backend_suite.py --workers 4 --junit-dir junit --marker "not requires_docker"
 
-# 机器校验测试分区：并行组 + 串行组 的并集 = 全量收集、交集 = 空（collect-only，
-# 不执行用例；条件 skip 在三次收集中路径一致，不影响判定）：
+# 手动只读复核分区（日常完整运行已由上面的统一入口机器校验，无需再跑）：
+# 无 marker 2 次、有 marker 3 次 collect-only；不执行用例、不额外收集未筛全集。
 python ../scripts/test_partition_check.py
 
 # 定向用例（先 cd backend；跑单个文件或 nodeid，不要跑全量）：
@@ -401,7 +404,7 @@ uv run --frozen pytest tests/test_api_auth.py::test_health_is_public -q
 
 # 串行组是什么：只有依赖「真实进程清理 / 共享系统资源（如真 docker 守护进程）/
 # 固定端口 / 严格时序」的用例才标 serial，由入口脚本第二阶段以单进程执行。
-# 清单与逐条原因集中写在 backend/tests/conftest.py 的 SERIAL_MODULES / SERIAL_NODEIDS
+# 清单与逐条原因集中写在 backend/tests/support/serial_registry.py 的 SERIAL_MODULES / SERIAL_NODEIDS
 # （显式 marker serial；不按名字/路径排除、不用它掩盖失败）。普通用例不要标 serial。
 # 同理，迁移 / 升级 / 旧版本 / 结构缺失 / 损坏自愈 / DB 初始化 / 持久性类用例标
 # real_migrations，逐次对独立空库真实重放迁移；其余用例用每 worker 一次生成的
@@ -411,12 +414,14 @@ uv run --frozen pytest tests/test_api_auth.py::test_health_is_public -q
 # Linux CI 同款的真 worker 冒烟（源码路径，三项协议检查；不依赖 docker 守护进程）：
 uv run --frozen python ../scripts/frozen_worker_smoke.py --script src/agent/tool_worker.py
 
-# 前端测试 / 类型 / 构建（与 CI 顺序一致）
+# 前端测试 / 类型 / 构建（与 CI 顺序一致；typecheck 只在 CI 单独跑一次，build:ci 不再重复）
 cd frontend
 npm ci
-npx vue-tsc --noEmit
+npm run typecheck
 npm test
-npm run build
+npm run build:ci
+# 本地/打包仍可使用完整构建（内含 vue-tsc --noEmit && vite build，行为不变）：
+# npm run build
 
 # 壳单元测试（含 Windows 专属的启动超时用例；CI 在 windows 任务里跑）
 cd src-tauri
@@ -426,7 +431,7 @@ cargo test
 curl http://127.0.0.1:8734/api/health   # -> {"status":"ok"}
 ```
 
-以上是本地或 CI 各自使用的验证入口，本地验证与远程 CI 分别判断。`ci.yml` 对普通分支 push 和 PR 自动触发；它只按既有配置排除 `fix/pm-*`、`verify/pm-*` 的 push，不排除 PR；还配置了按完整 SHA 锁定 `workflow_dispatch` 的完整矩阵，其可派发条件受 GitHub 对默认分支工作流的要求约束。推送前应核对当前触发条件和已有跳过机制；提交信息 `[skip ci]` 是单次任务按约定使用的跳过方式，已有带该标记的推送未产生运行的记录，但它不是所有提交的默认要求，也不能假定 PR 同样跳过；不得修改共享工作流规避验证。
+以上是本地或 CI 各自使用的验证入口，本地验证与远程 CI 分别判断。`ci.yml` 对所有分支 push（含 `fix/pm-*`、`verify/pm-*` 之外的全部普通分支）、tag push、PR 与按完整 SHA 锁定的 `workflow_dispatch` 触发。`plan` 任务先按事件与当前变更分类：PR、main、tag、release* 分支、`workflow_dispatch`，以及测试基础设施/CI、迁移、依赖/打包、混合/未知/历史不可靠等改动一律完整矩阵；只有普通非 main 开发分支的单提交 push 才可能降级为白名单纯文档（仅 docs 检查）、纯 `frontend/src/**`（frontend + 静态确认读取前端源码的 6 个跨语言后端测试；共享事件协议 `frontend/src/services/events.ts` / `frontend/src/stores/events.ts` 回退完整矩阵）、纯 `frontend/src-tauri/src/**/*.rs`（rust + rust-windows + frontend，因前端测试读取 Rust 源码）、或唯一已审计的纯逻辑后端模块 `backend/src/agent/eval/boundary_eval.py` 及其测试 `backend/tests/test_boundary_eval_cases.py`（该模块无其它导入者/调用测试，测试不依赖 DB/app/Windows/共享串行资源；只跑该测试文件的直接 pytest，Linux py3.11/3.12，Windows 不跑），其余默认完整验证。`ci-gate` 汇总并校验计划要求执行的 job 必须真实成功，被错误跳过或失败都会使门禁失败；PR/main/tag/release/dispatch 的完整验证不会因普通分支推送被取消（PR 按 PR 号、普通分支按分支名取消旧运行，main/tag/release/dispatch 各自独立且不自动取消）。推送前应核对当前触发条件和已有跳过机制；`[skip ci]` 是单次任务按约定使用的跳过方式，不是所有提交的默认要求，也不能假定 PR 同样跳过；不得修改共享工作流规避验证。
 
 `.github/workflows/targeted-verify.yml` 仅支持手动 `workflow_dispatch` 触发，按完整 40 位 SHA 与指定筛选项局部补验（筛选为空则不跑对应测试），没有 push/PR 自动触发。它的 `targets=all` 只覆盖该入口列出的单项，不等于完整 CI，不能代替 CI 矩阵或完整安装包 E2E；本轮纯文档任务不手动派发。
 

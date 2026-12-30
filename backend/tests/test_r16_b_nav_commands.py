@@ -36,8 +36,6 @@ from agent.services.topic_operation import (
     TopicOperation,
     operation_scope,
 )
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 #: 契约 §3.1 冻结的 position wire 字段集（事件/快照/HTTP 结果通用）。
 POSITION_FIELDS = {
@@ -75,12 +73,10 @@ COMMAND_RESULT_FIELDS = {
 
 
 @pytest.fixture()
-def client(tmp_path) -> TestClient:
+def client(db_conn, tmp_path) -> TestClient:
     """真实 create_app（真实迁移 + 临时 SQLite）的 HTTP 客户端。"""
-    conn = connect(tmp_path / "r16_b_nav.db")
-    apply_migrations(conn)
     settings = Settings(data_dir=tmp_path)
-    app = create_app(settings, conn)
+    app = create_app(settings, db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     with TestClient(app) as c:
         yield c

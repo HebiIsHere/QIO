@@ -38,8 +38,6 @@ from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.services import attachments as attachments_mod
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MARKER = "ACC-E2 兼容路径失败事实标记"
@@ -69,10 +67,8 @@ def provider():
 
 
 @pytest.fixture()
-def app(tmp_path: Path, provider):
-    conn = connect(tmp_path / "acc_e2.db")
-    apply_migrations(conn)
-    app = create_app(Settings(data_dir=tmp_path / "data"), conn)
+def app(db_conn, tmp_path: Path, provider):
+    app = create_app(Settings(data_dir=tmp_path / "data"), db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     app.state.ctx.attachments.data_dir = tmp_path / "data"
     return app

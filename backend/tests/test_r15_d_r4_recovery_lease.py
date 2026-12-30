@@ -182,11 +182,9 @@ def _wire(app: AppContext, orchestrator, adapter) -> None:
 
 
 @pytest.fixture()
-def app(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "r15_d_r4.db")
-    apply_migrations(conn)
-    _ensure_r16_run_columns(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
+def app(db_conn, tmp_path) -> AppContext:
+    _ensure_r16_run_columns(db_conn)
+    ctx = AppContext(Settings(data_dir=tmp_path), db_conn, EventBus())
     ctx.credentials._kr = MemoryKeyring()
     return ctx
 

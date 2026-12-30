@@ -21,6 +21,7 @@ from dataclasses import asdict
 
 from agent.graph.nodes import NodeService
 from agent.graph.topics import TopicFingerprint
+from agent.storage.db import transaction
 
 TOPIC = "topic"
 CLOSED = "2026-12-01T00:00:00+00:00"
@@ -127,25 +128,28 @@ def build_fixture(conn: sqlite3.Connection) -> None:
     """把确定性的夹具数据写进**空**业务表（nodes / fragments / memory_index）。"""
     import json
 
-    for topic_id, name, updated_at, meta in TOPICS:
-        conn.execute(
-            "INSERT INTO nodes (id, type, name, meta, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (topic_id, TOPIC, name, json.dumps(meta, ensure_ascii=False),
-             "2026-01-01T00:00:00+00:00", updated_at),
-        )
-    for fragment_id, topic_id, summary, created_at, closed_at in FRAGMENTS:
-        conn.execute(
-            "INSERT INTO fragments (id, topic_id, summary, created_at, closed_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (fragment_id, topic_id, summary, created_at, closed_at),
-        )
-    for index_id, fragment_id, topic_id, keywords, created_at in INDEX_ROWS:
-        conn.execute(
-            "INSERT INTO memory_index (id, fragment_id, topic_id, entity_ids, keywords, "
-            "title, token_estimate, created_at) VALUES (?, ?, ?, '[]', ?, NULL, 0, ?)",
-            (index_id, fragment_id, topic_id, json.dumps(keywords, ensure_ascii=False), created_at),
-        )
+    # connect() 是 autocommit：逐行写入数十行夹具在 Windows CI 上会放大成秒级 fsync。
+    # 这些行同属一份只读夹具，整批包进一个事务不改变内容、顺序或任何断言。
+    with transaction(conn):
+        for topic_id, name, updated_at, meta in TOPICS:
+            conn.execute(
+                "INSERT INTO nodes (id, type, name, meta, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (topic_id, TOPIC, name, json.dumps(meta, ensure_ascii=False),
+                 "2026-01-01T00:00:00+00:00", updated_at),
+            )
+        for fragment_id, topic_id, summary, created_at, closed_at in FRAGMENTS:
+            conn.execute(
+                "INSERT INTO fragments (id, topic_id, summary, created_at, closed_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (fragment_id, topic_id, summary, created_at, closed_at),
+            )
+        for index_id, fragment_id, topic_id, keywords, created_at in INDEX_ROWS:
+            conn.execute(
+                "INSERT INTO memory_index (id, fragment_id, topic_id, entity_ids, keywords, "
+                "title, token_estimate, created_at) VALUES (?, ?, ?, '[]', ?, NULL, 0, ?)",
+                (index_id, fragment_id, topic_id, json.dumps(keywords, ensure_ascii=False), created_at),
+            )
 
 
 def topics_in_list_order(conn: sqlite3.Connection) -> list[str]:

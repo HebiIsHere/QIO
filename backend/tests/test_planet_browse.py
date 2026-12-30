@@ -12,23 +12,27 @@ import sqlite3
 
 from agent.graph.nodes import NodeService
 from agent.services.planet import VISIBLE_CAPACITY, PlanetBrowseService
+from agent.storage.db import transaction
 
 
 def _make_topic(db_conn: sqlite3.Connection, nodes: NodeService, name: str, *, fragments: int = 0, messages: int = 0):
     topic = nodes.create_topic(name)
-    for fi in range(fragments):
-        frag_id = f"{topic.id}-f{fi}"
-        db_conn.execute(
-            "INSERT INTO fragments (id, topic_id, summary, created_at, closed_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (frag_id, topic.id, f"{name} 的第 {fi} 段", f"2026-09-01T00:0{fi}:00+00:00", f"2026-09-01T00:1{fi}:00+00:00"),
-        )
-        for mi in range(messages):
+    # 片段 / 消息同属一份夹具种子；connect() 是 autocommit，整批包进一个事务
+    # 不改变行内容、顺序或断言，只减少种子里的多次落盘。
+    with transaction(db_conn):
+        for fi in range(fragments):
+            frag_id = f"{topic.id}-f{fi}"
             db_conn.execute(
-                "INSERT INTO messages (id, fragment_id, role, content, content_type, created_at) "
-                "VALUES (?, ?, 'user', ?, 'text', ?)",
-                (f"{frag_id}-m{mi}", frag_id, f"{name} 的原文 {mi}", f"2026-09-01T00:1{mi}:00+00:00"),
+                "INSERT INTO fragments (id, topic_id, summary, created_at, closed_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (frag_id, topic.id, f"{name} 的第 {fi} 段", f"2026-09-01T00:0{fi}:00+00:00", f"2026-09-01T00:1{fi}:00+00:00"),
             )
+            for mi in range(messages):
+                db_conn.execute(
+                    "INSERT INTO messages (id, fragment_id, role, content, content_type, created_at) "
+                    "VALUES (?, ?, 'user', ?, 'text', ?)",
+                    (f"{frag_id}-m{mi}", frag_id, f"{name} 的原文 {mi}", f"2026-09-01T00:1{mi}:00+00:00"),
+                )
     return topic
 
 

@@ -35,8 +35,6 @@ from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.services import navigation_version
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 REQUEST_PREFIX = "req-r17b-"
 
@@ -55,23 +53,18 @@ def _new_request_id(tag: str = "") -> str:
 
 
 @contextmanager
-def _backend(tmp_path: Path, name: str = "r17b_cancel_atomic.db"):
-    """真实 create_app + 真实迁移 + 临时 SQLite；TestClient 上下文触发 lifespan。"""
-    conn = connect(tmp_path / name)
-    apply_migrations(conn)
+def _backend(conn, tmp_path: Path):
+    """真实 create_app + 共享 db_conn 临时 SQLite；TestClient 上下文触发 lifespan。"""
     app = create_app(Settings(data_dir=tmp_path), conn)
     ctx = app.state.ctx
     ctx.credentials._kr = MemoryKeyring()
-    try:
-        with TestClient(app) as client:
-            yield client, ctx
-    finally:
-        conn.close()
+    with TestClient(app) as client:
+        yield client, ctx
 
 
 @pytest.fixture()
-def backend(tmp_path: Path):
-    with _backend(tmp_path) as pair:
+def backend(db_conn, tmp_path: Path):
+    with _backend(db_conn, tmp_path) as pair:
         yield pair
 
 

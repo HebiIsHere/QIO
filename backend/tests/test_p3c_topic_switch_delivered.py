@@ -35,8 +35,6 @@ from agent.services.answer_segments import AnswerSegmentStore
 from agent.services.app import AppContext
 from agent.services.topic_recovery import TopicContextPrepareError, answer_key_for
 from agent.services.turn_orchestrator import TurnOrchestrator
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 TURN = "turn_p3c_b_switch"
 PRIMARY = f"ans_{short_turn_id(TURN)}"
@@ -47,12 +45,8 @@ ATTACHMENT_SECRET = "私有附件正文-只在旧话题材料中"
 
 
 @pytest.fixture()
-def app(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "p3c_b_switch.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    return ctx
+def app(app_ctx) -> AppContext:
+    return app_ctx
 
 
 class FakeLoop:
@@ -398,7 +392,7 @@ async def test_rebuild_target_context_failure_raises_structured_preparable_error
     assert _fragment(app, facts.user_message_id) == facts.old_fragment
     assert any("topic_context_rebuild_failed" == k for k, _ in ctx.trace.writes)
     # 空结果同样必须抛结构化失败（不得返回旧 system）。
-    async def _empty(*args, **kwargs):  # noqa: ANN001, ANN002, ANN003
+    def _empty(*args, **kwargs):  # noqa: ANN001, ANN002, ANN003
         return []
 
     monkeypatch.setattr(app.context_assembler, "build_context_blocks", _empty)

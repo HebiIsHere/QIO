@@ -32,8 +32,6 @@ from agent.credentials.store import MemoryKeyring
 from agent.services import navigation_version, topic_recovery
 from agent.services.app import AppContext
 from agent.services.topic_application import TopicApplicationBridge
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 from agent.tools.approval import ApprovalResult
 from agent.tools.base import Tool, ToolResult
 
@@ -48,12 +46,8 @@ ANSWER_MARKER = "[[QIO:ANSWER]]"
 # ---------------------------------------------------------------------------
 
 @pytest.fixture()
-def app(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "topic_app.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    return ctx
+def app(app_ctx) -> AppContext:
+    return app_ctx
 
 
 def _topic(app: AppContext, name: str) -> str:

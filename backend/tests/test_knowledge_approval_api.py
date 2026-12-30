@@ -20,16 +20,11 @@ from agent.api.server import create_app
 from agent.config import Settings
 from agent.knowledge.lifecycle import KnowledgeService, KnowledgeState
 from agent.services import knowledge_approval as service
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 
 @pytest.fixture()
-def conn(tmp_path):
-    connection = connect(tmp_path / "knowledge-approval.db")
-    apply_migrations(connection)
-    yield connection
-    connection.close()
+def conn(db_conn):
+    yield db_conn
 
 
 @pytest.fixture()

@@ -30,7 +30,7 @@ from agent.services.app import (
     SESSION_PAGE_MAX_LIMIT,
     AppContext,
 )
-from agent.storage.db import connect
+from agent.storage.db import connect, transaction
 from agent.storage.migrate import apply_migrations
 from agent.storage.tool_records import previews_for_turns
 
@@ -43,13 +43,8 @@ PAGE_KEYS = {"messages", "tool_records", "has_more", "next_before"}
 
 
 @pytest.fixture()
-def ctx(tmp_path):
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
-    yield app_ctx
-    conn.close()
+def ctx(app_ctx):
+    return app_ctx
 
 
 def _topic(ctx: AppContext, name: str) -> str:
@@ -119,18 +114,21 @@ def _seed(
     """
     fragment_ids = [_fragment(ctx, topic_id, f"{prefix}-{i}") for i in range(fragments)]
     ids: list[str] = []
-    for i in range(count):
-        message_id = f"{prefix}{i:05d}"
-        _message(
-            ctx,
-            message_id=message_id,
-            fragment_id=fragment_ids[i % fragments],
-            created_at=_stamp(i // max(1, per_stamp)),
-            role="user" if i % 2 == 0 else "assistant",
-            content_type=content_type,
-            turn_id=f"turn{i // 3:04d}" if with_turn_ids else None,
-        )
-        ids.append(message_id)
+    # connect() 是 autocommit：逐行 _message 会把每条种子都落盘，Windows CI 上
+    # 数百行就是数十秒。种子只供本用例读取，整批包进一个事务不改变行数、顺序或断言。
+    with transaction(ctx.conn):
+        for i in range(count):
+            message_id = f"{prefix}{i:05d}"
+            _message(
+                ctx,
+                message_id=message_id,
+                fragment_id=fragment_ids[i % fragments],
+                created_at=_stamp(i // max(1, per_stamp)),
+                role="user" if i % 2 == 0 else "assistant",
+                content_type=content_type,
+                turn_id=f"turn{i // 3:04d}" if with_turn_ids else None,
+            )
+            ids.append(message_id)
     return ids
 
 

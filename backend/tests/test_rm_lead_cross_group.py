@@ -36,9 +36,7 @@ from agent.credentials.store import CredentialStore, MemoryKeyring
 from agent.credentials.usage import accounting_snapshot, bind_request_accounting
 from agent.services import derived_tasks as dt
 from agent.services.app import AppContext
-from agent.storage.db import connect
 from agent.storage.instance_registry import HEARTBEAT_TTL_SECONDS
-from agent.storage.migrate import apply_migrations
 from agent.storage.turn_journal import JournalWriteError, TurnJournal
 
 GHOST_PID = 999_999_999
@@ -60,10 +58,6 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _open(tmp_path, name: str = "app.db") -> sqlite3.Connection:
-    conn = connect(tmp_path / name)
-    apply_migrations(conn)
-    return conn
 
 
 def _ctx(tmp_path, conn: sqlite3.Connection) -> AppContext:
@@ -102,8 +96,8 @@ def _snapshot_rows(conn: sqlite3.Connection) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def test_lv1_second_instance_does_not_touch_a_live_instances_work(tmp_path):
-    conn = _open(tmp_path)
+def test_lv1_second_instance_does_not_touch_a_live_instances_work(tmp_path, db_conn):
+    conn = db_conn
     ctx_a = _ctx(tmp_path, conn)
     a = ctx_a.instance_id
 
@@ -170,8 +164,8 @@ def test_lv1_second_instance_does_not_touch_a_live_instances_work(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_lv2_journal_write_failure_is_never_reported_as_accepted(tmp_path):
-    conn = _open(tmp_path)
+def test_lv2_journal_write_failure_is_never_reported_as_accepted(tmp_path, db_conn):
+    conn = db_conn
     app, ctx = _app(tmp_path, conn)
 
     async def _adapter():
@@ -211,8 +205,8 @@ def test_lv2_journal_write_failure_is_never_reported_as_accepted(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_lv3_orphan_is_visible_repairable_and_resend_is_one_shot(tmp_path):
-    conn = _open(tmp_path)
+def test_lv3_orphan_is_visible_repairable_and_resend_is_one_shot(tmp_path, db_conn):
+    conn = db_conn
     app, ctx = _app(tmp_path, conn)
     with TestClient(app) as client:
         journal = ctx.turn_journal
@@ -303,8 +297,8 @@ def _chain_actives(conn: sqlite3.Connection, any_id: str) -> list[str]:
     return sorted(str(r["id"]) for r in rows)
 
 
-def test_lv4_revise_keeps_exactly_one_active_and_rolls_back_on_failure(tmp_path):
-    conn = _open(tmp_path)
+def test_lv4_revise_keeps_exactly_one_active_and_rolls_back_on_failure(tmp_path, db_conn):
+    conn = db_conn
     app, ctx = _app(tmp_path, conn)
     with TestClient(app) as client:
         created = client.post(
@@ -338,8 +332,8 @@ def test_lv4_revise_keeps_exactly_one_active_and_rolls_back_on_failure(tmp_path)
         assert _chain_actives(conn, first_id) == [third_id]
 
 
-def test_lv4_failed_activation_leaves_the_old_version_valid(tmp_path):
-    conn = _open(tmp_path)
+def test_lv4_failed_activation_leaves_the_old_version_valid(tmp_path, db_conn):
+    conn = db_conn
     app, ctx = _app(tmp_path, conn)
     # 真实 HTTP 客户端看到的是 5xx（不是崩溃）。TestClient 默认会把服务端异常
     # 直接抛回测试进程，所以这里显式关掉，才能观察到「客户端到底收到什么」。
@@ -434,8 +428,8 @@ class _ScriptedClient:
         return _FakeCompletion("（假响应）", prompt=30, completion=15)
 
 
-def test_lv5_exhausted_budget_stops_real_provider_requests(tmp_path):
-    conn = _open(tmp_path)
+def test_lv5_exhausted_budget_stops_real_provider_requests(tmp_path, db_conn):
+    conn = db_conn
     store = CredentialStore(conn, keyring_backend=MemoryKeyring())
     store.create("k1", FAKE_SECRET, tags=["main-loop"], verify_state="verified", budget=45)
 
@@ -466,14 +460,14 @@ def test_lv5_exhausted_budget_stops_real_provider_requests(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_lv6_runtime_state_carries_approvals_and_all_required_fields(tmp_path):
+def test_lv6_runtime_state_carries_approvals_and_all_required_fields(tmp_path, db_conn):
     """新连接（无游标）必须能 discover 到「还在等用户」的事项与全部必需字段。
 
     待确认事项的**活体**住在内存里（`approvals.pending()` 只返回真的有人等的），
     所以恢复入口是「上一个实例留下的、没人回答的审批」——启动时按归属把它标成
     interrupted，客户端据此把「那一次操作没有执行」显示出来。
     """
-    conn = _open(tmp_path)
+    conn = db_conn
     # 造一个确认已退出的前实例，留下一条没人回答的审批
     conn.execute(
         "INSERT OR REPLACE INTO instances "

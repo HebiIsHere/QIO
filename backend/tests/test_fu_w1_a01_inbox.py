@@ -44,7 +44,6 @@ from test_fu_w1_support import (
     add_instance,
     add_turn,
     confirm_legacy_stopped,
-    migrated_conn,
     register_self,
     shadow_conn,
     table_snapshot,
@@ -61,9 +60,9 @@ def _classes(inbox: RecoveryInbox, **kwargs) -> dict[str, str]:
 # -- 清单：分类与可见性 -------------------------------------------------------
 
 
-def test_listing_separates_historical_states(tmp_path):
+def test_listing_separates_historical_states(db_conn):
     """同一份库里七种形状并存：每种都被分到正确的类，坏的形状不被当成好的。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     registry = register_self(conn, "me")
     add_instance(conn, "gone", exited=True, pid=111)
     add_instance(conn, "live", exited=False, pid=222)
@@ -96,8 +95,8 @@ def test_listing_separates_historical_states(tmp_path):
     conn.close()
 
 
-def test_listing_excludes_alive_completed_notify_resent_and_dismissed(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_listing_excludes_alive_completed_notify_resent_and_dismissed(db_conn):
+    conn = db_conn
     registry = register_self(conn, "me")
     add_instance(conn, "live", exited=False, pid=222)
     add_instance(conn, "gone", exited=True, pid=111)
@@ -129,9 +128,9 @@ def test_listing_excludes_alive_completed_notify_resent_and_dismissed(tmp_path):
     conn.close()
 
 
-def test_listing_is_read_only(tmp_path):
+def test_listing_is_read_only(db_conn):
     """清单是只读的：unknown 绝不被批量改成死 / interrupted，什么都不动。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(conn, "turn_legacy", status="queued", owner=None)
     add_turn(conn, "turn_ghost", status="running", owner="ghost")
@@ -150,9 +149,9 @@ def test_listing_is_read_only(tmp_path):
     conn.close()
 
 
-def test_unactionable_records_are_listed_with_a_reason(tmp_path):
+def test_unactionable_records_are_listed_with_a_reason(db_conn):
     """动不了的记录照旧列出，但动作必须 enabled=False + 一句给用户看的原因。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(conn, "turn_ghost", status="queued", owner="ghost")
     add_derived(conn, "task_ghost", owner="ghost")
@@ -175,8 +174,8 @@ def test_unactionable_records_are_listed_with_a_reason(tmp_path):
     conn.close()
 
 
-def test_listing_limit_reports_total_and_truncated(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_listing_limit_reports_total_and_truncated(db_conn):
+    conn = db_conn
     registry = register_self(conn, "me")
     for index in range(5):
         add_turn(
@@ -200,8 +199,8 @@ def test_listing_limit_reports_total_and_truncated(tmp_path):
     conn.close()
 
 
-def test_listing_filters_by_kind_and_class(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_listing_filters_by_kind_and_class(db_conn):
+    conn = db_conn
     registry = register_self(conn, "me")
     add_instance(conn, "gone", exited=True, pid=111)
     add_turn(conn, "turn_ready", status="interrupted", owner="gone")
@@ -224,9 +223,9 @@ def test_listing_filters_by_kind_and_class(tmp_path):
 # -- 继续：实际执行 + 一次性 --------------------------------------------------
 
 
-async def test_continue_legacy_unowned_executes_exactly_once(tmp_path):
+async def test_continue_legacy_unowned_executes_exactly_once(db_conn):
     """历史无归属的 queued 行：继续 → 真的执行，且重复 / 并发只产生一个后继。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(conn, "turn_legacy", message="升级前排队的消息", status="queued", owner=None)
 
@@ -287,9 +286,9 @@ async def test_continue_legacy_unowned_executes_exactly_once(tmp_path):
     conn.close()
 
 
-def test_take_over_conditional_update_only_one_request_wins(tmp_path):
+def test_take_over_conditional_update_only_one_request_wins(db_conn):
     """两个连接（两个请求 / 两个实例）抢同一条：条件 UPDATE 只有一个命中。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     add_turn(conn, "turn_race", status="queued", owner=None)
     other = shadow_conn(conn)
     try:
@@ -311,8 +310,8 @@ def test_take_over_conditional_update_only_one_request_wins(tmp_path):
         conn.close()
 
 
-def test_take_over_only_accepts_confirmed_dead_owner(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_take_over_only_accepts_confirmed_dead_owner(db_conn):
+    conn = db_conn
     add_instance(conn, "gone", exited=True, pid=111)
     add_turn(conn, "turn_dead", status="running", owner="gone")
     add_turn(conn, "turn_ghost", status="running", owner="ghost")
@@ -331,9 +330,9 @@ def test_take_over_only_accepts_confirmed_dead_owner(tmp_path):
     conn.close()
 
 
-def test_two_inboxes_on_the_same_record_create_one_successor(tmp_path):
+def test_two_inboxes_on_the_same_record_create_one_successor(db_conn):
     """两个收件箱（两条连接）先后继续同一条：只有一个后继、一次派发。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(conn, "turn_once", message="只许执行一次", status="queued", owner=None)
     other = shadow_conn(conn)
@@ -362,9 +361,9 @@ def test_two_inboxes_on_the_same_record_create_one_successor(tmp_path):
         conn.close()
 
 
-def test_restart_keeps_the_legacy_record_operable(tmp_path):
+def test_restart_keeps_the_legacy_record_operable(db_conn):
     """重启（新实例 + 新台账）之后，历史无归属的记录仍然可见；确认旧执行者已停止后可继续。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     add_turn(conn, "turn_legacy", message="重启前就存在的消息", status="queued", owner=None)
 
     first = register_self(conn, "first")
@@ -398,8 +397,8 @@ def test_restart_keeps_the_legacy_record_operable(tmp_path):
     conn.close()
 
 
-def test_continue_refuses_unknown_owner_and_changes_nothing(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_continue_refuses_unknown_owner_and_changes_nothing(db_conn):
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(conn, "turn_ghost", status="queued", owner="ghost")
     before = table_snapshot(conn, "turn_journal")
@@ -414,9 +413,9 @@ def test_continue_refuses_unknown_owner_and_changes_nothing(tmp_path):
     conn.close()
 
 
-def test_continue_without_a_dispatch_channel_changes_nothing(tmp_path):
+def test_continue_without_a_dispatch_channel_changes_nothing(db_conn):
     """没有执行通道时明确失败（不假装继续），而且这条记录一个字节都不动。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(conn, "turn_legacy", message="没有通道就别动我", status="queued", owner=None)
     before = table_snapshot(conn, "turn_journal")
@@ -431,9 +430,9 @@ def test_continue_without_a_dispatch_channel_changes_nothing(tmp_path):
     conn.close()
 
 
-def test_notify_rows_are_never_listed_or_actionable(tmp_path):
+def test_notify_rows_are_never_listed_or_actionable(db_conn):
     """系统通知轮（notify=1）永不进清单、永不可操作（四个动作都拒绝）。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(conn, "turn_notify", message="系统通知", status="interrupted", notify=1, owner=None)
     add_turn(
@@ -458,8 +457,8 @@ def test_notify_rows_are_never_listed_or_actionable(tmp_path):
     conn.close()
 
 
-def test_continue_refuses_completed_and_notify_rows(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_continue_refuses_completed_and_notify_rows(db_conn):
+    conn = db_conn
     registry = register_self(conn, "me")
     add_turn(conn, "turn_done", status="completed", owner=None)
     add_turn(conn, "turn_notify", status="interrupted", notify=1, owner=None)
@@ -470,9 +469,9 @@ def test_continue_refuses_completed_and_notify_rows(tmp_path):
     conn.close()
 
 
-def test_continue_uses_the_column_null_case_for_dead_owner(tmp_path):
+def test_continue_uses_the_column_null_case_for_dead_owner(db_conn):
     """升级前的行：归属只在归属表里，列上没有 —— 归属者确认退出时可以接管。"""
-    conn = migrated_conn(tmp_path)
+    conn = db_conn
     registry = register_self(conn, "me")
     add_instance(conn, "gone", exited=True, pid=111)
     add_turn(conn, "turn_old", status="queued", owner="gone")
@@ -490,8 +489,8 @@ def test_continue_uses_the_column_null_case_for_dead_owner(tmp_path):
 # -- 派生任务重排 -------------------------------------------------------------
 
 
-def test_requeue_derived_bumps_generation_and_keeps_attempts(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_requeue_derived_bumps_generation_and_keeps_attempts(db_conn):
+    conn = db_conn
     registry = register_self(conn, "me")
     add_instance(conn, "gone", exited=True, pid=111)
     add_derived(
@@ -532,8 +531,8 @@ def test_requeue_derived_bumps_generation_and_keeps_attempts(tmp_path):
     conn.close()
 
 
-def test_requeue_derived_refuses_alive_owner_and_wrong_generation(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_requeue_derived_refuses_alive_owner_and_wrong_generation(db_conn):
+    conn = db_conn
     registry = register_self(conn, "me")
     add_instance(conn, "live", exited=False, pid=222)
     add_derived(conn, "task_live", owner="live", claim_generation=2)
@@ -556,8 +555,8 @@ def test_requeue_derived_refuses_alive_owner_and_wrong_generation(tmp_path):
     conn.close()
 
 
-def test_requeue_derived_refuses_completed_and_missing(tmp_path):
-    conn = migrated_conn(tmp_path)
+def test_requeue_derived_refuses_completed_and_missing(db_conn):
+    conn = db_conn
     registry = register_self(conn, "me")
     add_derived(conn, "task_done", state="completed", owner=None)
     inbox = RecoveryInbox(conn, registry, turns=FakeTurns(), instance_id="me")

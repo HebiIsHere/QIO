@@ -42,7 +42,7 @@ from agent.services.position_state import (
 )
 from agent.services.turn_orchestrator import BOUNDARY_MODE_KEY
 from agent.storage.db import connect
-from agent.storage.migrate import REQUIRED_OBJECTS, apply_migrations
+from agent.storage.migrate import REQUIRED_OBJECTS
 from agent.storage.schema import COMPENSATION_VERSION, MIGRATIONS, SCHEMA_VERSION
 
 
@@ -56,12 +56,8 @@ def _now() -> str:
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "r16a.db")
-    apply_migrations(conn)
-    app = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app.credentials._kr = MemoryKeyring()
-    return app
+def ctx(app_ctx) -> AppContext:
+    return app_ctx
 
 
 def _topic(app: AppContext, name: str = "话题") -> str:

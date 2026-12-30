@@ -16,8 +16,6 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from agent.services import derived_tasks as dt
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 CLOCK_START = datetime(2026, 10, 9, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -65,14 +63,9 @@ def clock():
 
 
 @pytest.fixture()
-def conn(tmp_path):
-    connection = connect(tmp_path / "rm_c_r05.db")
-    apply_migrations(connection)
-    _ensure_derived_ownership_columns(connection)
-    try:
-        yield connection
-    finally:
-        connection.close()
+def conn(db_conn):
+    _ensure_derived_ownership_columns(db_conn)
+    yield db_conn
 
 
 def _ensure_derived_ownership_columns(connection) -> None:

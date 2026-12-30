@@ -49,8 +49,6 @@ from agent.memory.summary import (
     summarize_rolling,
 )
 from agent.services.app import AppContext
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 from agent.trace.recorder import TurnTracer
 from agent.trace.store import TraceStore
 
@@ -145,10 +143,8 @@ class _ScriptedAdapter:
         return Completion(message=ChatMessage(role="assistant", content=content))
 
 
-def _app(tmp_path: Path) -> AppContext:
-    conn = connect(tmp_path / "derivation.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
+def _app(db_conn, tmp_path: Path) -> AppContext:
+    ctx = AppContext(Settings(data_dir=tmp_path), db_conn, EventBus())
     ctx.credentials._kr = MemoryKeyring()
     return ctx
 
@@ -492,9 +488,9 @@ def test_rolling_summary_over_long_title_is_repaired():
 # ---------------------------------------------------------------------------
 
 
-def test_over_long_title_no_longer_zeroes_the_derivation_chain(tmp_path: Path):
+def test_over_long_title_no_longer_zeroes_the_derivation_chain(tmp_path: Path, db_conn):
     """title 2× 上限：摘要 / 索引 / 实体卡 / 知识 全部照常产出。"""
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
     adapter = _ScriptedAdapter(
         summary={
@@ -523,9 +519,9 @@ def test_over_long_title_no_longer_zeroes_the_derivation_chain(tmp_path: Path):
     }
 
 
-def test_over_long_summary_no_longer_zeroes_the_derivation_chain(tmp_path: Path):
+def test_over_long_summary_no_longer_zeroes_the_derivation_chain(tmp_path: Path, db_conn):
     """summary 2× 上限：同上，只截断，不整条失败。"""
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
     adapter = _ScriptedAdapter(
         summary={
@@ -551,9 +547,9 @@ def test_over_long_summary_no_longer_zeroes_the_derivation_chain(tmp_path: Path)
     }
 
 
-def test_fifty_candidates_still_produce_knowledge(tmp_path: Path):
+def test_fifty_candidates_still_produce_knowledge(tmp_path: Path, db_conn):
     """50 个知识候选：截断到上限后照常入库，而不是一条都没有。"""
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     _seal(ctx)
     adapter = _ScriptedAdapter(knowledge=_knowledge_payload(count=50))
 
@@ -568,9 +564,9 @@ def test_fifty_candidates_still_produce_knowledge(tmp_path: Path):
     }
 
 
-def test_repairs_are_recorded_in_trace(tmp_path: Path):
+def test_repairs_are_recorded_in_trace(tmp_path: Path, db_conn):
     """本地修正必须可见：trace 的 writes 里能读到改了什么。"""
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     _seal(ctx)
     tracer = _tracer(ctx, "turn_repairs")
     adapter = _ScriptedAdapter(
@@ -594,9 +590,10 @@ def test_repairs_are_recorded_in_trace(tmp_path: Path):
 
 def test_structurally_broken_summary_fails_visibly_and_isolates_entity_cards(
     tmp_path: Path,
+    db_conn,
 ):
     """无法解析的摘要：任务失败原因可读、进 trace，但实体卡仍然产出（失败隔离）。"""
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
     tracer = _tracer(ctx, "turn_broken")
     adapter = _ScriptedAdapter(summary="{这不是 JSON", entities=_ENTITY_PAYLOAD)
@@ -622,9 +619,9 @@ def test_structurally_broken_summary_fails_visibly_and_isolates_entity_cards(
     assert _count(ctx, "knowledge") == 0, "知识依赖摘要，摘要失败时确实没有"
 
 
-def test_knowledge_schema_failure_is_recorded_and_keeps_summary(tmp_path: Path):
+def test_knowledge_schema_failure_is_recorded_and_keeps_summary(tmp_path: Path, db_conn):
     """知识抽取结构性失败：摘要与索引仍完成，但失败原因必须进 trace。"""
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
     tracer = _tracer(ctx, "turn_knowledge_bad")
     adapter = _ScriptedAdapter(
@@ -650,9 +647,9 @@ def test_knowledge_schema_failure_is_recorded_and_keeps_summary(tmp_path: Path):
     assert "无法安全恢复" in (knowledge_task["last_error"] or ""), knowledge_task
 
 
-def test_knowledge_failure_reason_is_readable_without_model_text(tmp_path: Path):
+def test_knowledge_failure_reason_is_readable_without_model_text(tmp_path: Path, db_conn):
     """失败原因里不夹带模型原文（新输出路径的脱敏与可读性要求）。"""
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     _seal(ctx)
     tracer = _tracer(ctx, "turn_knowledge_garbage")
     adapter = _ScriptedAdapter(knowledge="sk-secret-abcdef123456 不是 JSON")
@@ -677,13 +674,13 @@ def test_knowledge_failure_reason_is_readable_without_model_text(tmp_path: Path)
         [1, 2, 3],
     ],
 )
-def test_broken_entity_card_output_does_not_break_the_chain(tmp_path: Path, bad_entities):
+def test_broken_entity_card_output_does_not_break_the_chain(tmp_path: Path, bad_entities, db_conn):
     """实体卡提炼的坏输出不带走摘要 / 索引 / 知识（阶段间失败隔离）。
 
     实体卡提炼自己去吞异常（返回空列表），这是它的既有契约；这里验证的是
     「它坏了不会让别的派生数据一起消失」，并把这个降级行为钉住。
     """
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
     adapter = _ScriptedAdapter(entities=bad_entities)
 
@@ -702,9 +699,9 @@ def test_broken_entity_card_output_does_not_break_the_chain(tmp_path: Path, bad_
     }
 
 
-def test_missing_required_field_failure_is_traceable(tmp_path: Path):
+def test_missing_required_field_failure_is_traceable(tmp_path: Path, db_conn):
     """「必需结构缺失」类不可修复错误：任务状态 + trace 都能读到同一条可读原因。"""
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     _seal(ctx)
     tracer = _tracer(ctx, "turn_missing_field")
     adapter = _ScriptedAdapter(
@@ -746,8 +743,8 @@ def test_unrecoverable_summary_outputs_all_fail_with_a_reason(bad_input: str):
 # ---------------------------------------------------------------------------
 
 
-def test_knowledge_runs_as_its_own_derived_task(tmp_path: Path):
-    ctx = _app(tmp_path)
+def test_knowledge_runs_as_its_own_derived_task(tmp_path: Path, db_conn):
+    ctx = _app(db_conn, tmp_path)
     _seal(ctx)
 
     done = asyncio.run(
@@ -761,8 +758,8 @@ def test_knowledge_runs_as_its_own_derived_task(tmp_path: Path):
     assert _count(ctx, "knowledge") == 2
 
 
-def test_knowledge_task_failure_is_retryable_with_a_readable_reason(tmp_path: Path):
-    ctx = _app(tmp_path)
+def test_knowledge_task_failure_is_retryable_with_a_readable_reason(tmp_path: Path, db_conn):
+    ctx = _app(db_conn, tmp_path)
     _seal(ctx)
     broken = _ScriptedAdapter(knowledge='{"candidates": [{"content": ""}]}')
 
@@ -786,9 +783,9 @@ def test_knowledge_task_failure_is_retryable_with_a_readable_reason(tmp_path: Pa
     assert _count(ctx, "knowledge") == 2
 
 
-def test_knowledge_task_retry_does_not_duplicate_knowledge(tmp_path: Path):
+def test_knowledge_task_retry_does_not_duplicate_knowledge(tmp_path: Path, db_conn):
     """幂等：任务被放回队列再跑一次，不会重复制造知识条目。"""
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     _seal(ctx)
     adapter = _ScriptedAdapter()
     asyncio.run(ctx.memory_lifecycle.drain_derived_tasks(adapter, limit=5))
@@ -803,11 +800,11 @@ def test_knowledge_task_retry_does_not_duplicate_knowledge(tmp_path: Path):
     assert _count(ctx, "knowledge") == 2, "重试不得重复写知识"
 
 
-def test_knowledge_task_waits_for_its_summary(tmp_path: Path):
+def test_knowledge_task_waits_for_its_summary(tmp_path: Path, db_conn):
     """摘要还没落库时知识任务失败但可重试（不是结构错误）。"""
     from agent.services import derived_tasks
 
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)  # 只封存，先不跑摘要任务
     version = int(sealed.content_version or 0)
     derived_tasks.enqueue(ctx.conn, derived_tasks.KIND_KNOWLEDGE, sealed.id, version)
@@ -830,8 +827,8 @@ def test_knowledge_task_waits_for_its_summary(tmp_path: Path):
 # ---------------------------------------------------------------------------
 
 
-def test_entity_card_repairs_are_visible_in_trace(tmp_path: Path):
-    ctx = _app(tmp_path)
+def test_entity_card_repairs_are_visible_in_trace(tmp_path: Path, db_conn):
+    ctx = _app(db_conn, tmp_path)
     _seal(ctx)
     tracer = _tracer(ctx, "turn_cards")
     adapter = _ScriptedAdapter(
@@ -859,9 +856,9 @@ def test_entity_card_repairs_are_visible_in_trace(tmp_path: Path):
     assert any(line.startswith("实体卡:") for line in lines), lines
 
 
-def test_unrecoverable_entity_card_output_is_recorded(tmp_path: Path):
+def test_unrecoverable_entity_card_output_is_recorded(tmp_path: Path, db_conn):
     """实体卡坏到无法恢复：不再静默返回空，而是给出可读失败原因。"""
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     _seal(ctx)
     tracer = _tracer(ctx, "turn_cards_bad")
     adapter = _ScriptedAdapter(entities={"entities": [{"name": 123}]})
@@ -908,7 +905,7 @@ class _LeakyAdapter(_ScriptedAdapter):
         raise RuntimeError("upstream 400: " + prompt)
 
 
-def test_failure_reason_never_leaks_key_shaped_text(tmp_path: Path, caplog):
+def test_failure_reason_never_leaks_key_shaped_text(tmp_path: Path, caplog, db_conn):
     """模型调用失败把请求原文带进异常时：日志 / trace / 任务状态都不得出现密钥原文。
 
     这条守的是 AGENTS.md 的硬性约束（日志、事件、Trace、错误信息、测试输出都不许有
@@ -916,7 +913,7 @@ def test_failure_reason_never_leaks_key_shaped_text(tmp_path: Path, caplog):
     """
     import logging
 
-    ctx = _app(tmp_path)
+    ctx = _app(db_conn, tmp_path)
     secret = "sk-live-abcdef1234567890"
     _seal_with(ctx, f"我的密钥是 {secret}，帮我记一下")
     tracer = _tracer(ctx, "turn_leak")
@@ -943,8 +940,8 @@ def test_failure_reason_never_leaks_key_shaped_text(tmp_path: Path, caplog):
 # ---------------------------------------------------------------------------
 
 
-def test_truncated_summary_is_marked_in_fragment_data(tmp_path: Path):
-    ctx = _app(tmp_path)
+def test_truncated_summary_is_marked_in_fragment_data(tmp_path: Path, db_conn):
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
     adapter = _ScriptedAdapter(
         summary={
@@ -966,8 +963,8 @@ def test_truncated_summary_is_marked_in_fragment_data(tmp_path: Path):
     assert len(text) == MAX_SUMMARY and text == "摘" * MAX_SUMMARY, "只截断，不改写正文"
 
 
-def test_normal_summary_is_not_marked_truncated(tmp_path: Path):
-    ctx = _app(tmp_path)
+def test_normal_summary_is_not_marked_truncated(tmp_path: Path, db_conn):
+    ctx = _app(db_conn, tmp_path)
     sealed = _seal(ctx)
 
     asyncio.run(

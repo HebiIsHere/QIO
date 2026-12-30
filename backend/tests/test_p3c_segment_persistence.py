@@ -32,8 +32,7 @@ from agent.services import topic_recovery
 from agent.services.answer_segments import AnswerSegmentStore, read_answer_segments
 from agent.services.app import AppContext
 from agent.services.turn_orchestrator import TurnOrchestrator, _Plan
-from agent.storage.db import connect, transaction
-from agent.storage.migrate import apply_migrations
+from agent.storage.db import transaction
 from agent.storage.schema import MIGRATIONS
 
 TURN = "turn_p3c_b_persist"
@@ -41,12 +40,8 @@ PRIMARY = f"ans_{short_turn_id(TURN)}"
 
 
 @pytest.fixture()
-def app(tmp_path):
-    conn = connect(tmp_path / "p3c_b_persist.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    return ctx
+def app(app_ctx) -> AppContext:
+    return app_ctx
 
 
 class _Trace:

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * cardLayout 用例（_IML-COMMON.md §1 F1「正式几何是唯一权威」）。
  *

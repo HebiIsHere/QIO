@@ -64,12 +64,11 @@ def provider():
 
 
 @pytest.fixture()
-def server(tmp_path: Path, provider):
+def server(tmp_path: Path, provider, db_conn):
     """**真 uvicorn**（独立端口）——不是 ASGITransport。"""
     import uvicorn
 
-    conn = connect(tmp_path / "r7_disconnect.db")
-    apply_migrations(conn)
+    conn = db_conn
     app = create_app(Settings(data_dir=tmp_path / "data"), conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     app.state.ctx.attachments.data_dir = tmp_path / "data"

@@ -23,8 +23,6 @@ import pytest
 from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MARKER = "R7 就绪条件（R9 源文件引用）：只有这份源文件里才有的标记 7a31"
@@ -54,10 +52,8 @@ def provider():
 
 
 @pytest.fixture()
-def app(tmp_path: Path, provider):
-    conn = connect(tmp_path / "r7_ready.db")
-    apply_migrations(conn)
-    app = create_app(Settings(data_dir=tmp_path / "data"), conn)
+def app(db_conn, tmp_path: Path, provider):
+    app = create_app(Settings(data_dir=tmp_path / "data"), db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     app.state.ctx.attachments.data_dir = tmp_path / "data"
     # 新契约下 bind 只可能等"浏览器上传首次落盘"这类在飞准备；把有界等待压短，

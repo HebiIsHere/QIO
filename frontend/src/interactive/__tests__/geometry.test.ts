@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * geometry 用例（_IML-COMMON.md §2 F2）——统一几何约束服务的**唯一**权威。
  *

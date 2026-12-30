@@ -30,8 +30,6 @@ from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.services.file_identity import identity_of
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 TOKEN = "phase4a1-fix-independent-token-not-a-real-secret"
 PNG_PREFIX = b"\x89PNG\r\n\x1a\n"
@@ -42,10 +40,8 @@ def _png(tag: bytes, size: int = 0, fill: int = 0x41) -> bytes:
     return body
 
 
-def _make_app(tmp_path: Path, *, session_token: str = "", dev_insecure: bool = True):
-    conn = connect(tmp_path / "phase4a1_fix_independent.db")
-    apply_migrations(conn)
-    app = create_app(Settings(data_dir=tmp_path / "data", session_token=session_token, dev_insecure=dev_insecure), conn)
+def _make_app(db_conn, tmp_path: Path, *, session_token: str = "", dev_insecure: bool = True):
+    app = create_app(Settings(data_dir=tmp_path / "data", session_token=session_token, dev_insecure=dev_insecure), db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     data_dir = tmp_path / "data"
     (data_dir / "attachments").mkdir(parents=True, exist_ok=True)
@@ -54,8 +50,8 @@ def _make_app(tmp_path: Path, *, session_token: str = "", dev_insecure: bool = T
 
 
 @contextlib.contextmanager
-def _make_client(tmp_path: Path, *, session_token: str = "", dev_insecure: bool = True):
-    with TestClient(_make_app(tmp_path, session_token=session_token, dev_insecure=dev_insecure), base_url="http://127.0.0.1") as client:
+def _make_client(db_conn, tmp_path: Path, *, session_token: str = "", dev_insecure: bool = True):
+    with TestClient(_make_app(db_conn, tmp_path, session_token=session_token, dev_insecure=dev_insecure), base_url="http://127.0.0.1") as client:
         yield client
 
 
@@ -97,8 +93,8 @@ def _assert_no_version_leak(resp) -> None:
 # ---------------------------------------------------------------------------
 # R5（真实副本行为；S 必然 RED）：实际字节身份优先于登记 sha / stat / 同长度 / 恢复 mtime。
 # ---------------------------------------------------------------------------
-def test_r5_copy_uses_actual_current_digest_when_tampered_in_place_same_size_same_mtime(tmp_path: Path):
-    with _make_client(tmp_path) as client:
+def test_r5_copy_uses_actual_current_digest_when_tampered_in_place_same_size_same_mtime(tmp_path: Path, db_conn):
+    with _make_client(db_conn, tmp_path) as client:
         src = tmp_path / "篡改副本.png"
         v1 = _png(b"first-copy-v1", 128, 0x41)
         v2 = _png(b"first-copy-v2", 128, 0x42)
@@ -150,9 +146,9 @@ def test_r5_copy_uses_actual_current_digest_when_tampered_in_place_same_size_sam
         # t3 与初版 t1 在当下真实内容、身份、size/mtime 一致时可相同（不要求 token 连续不回环）。
 
 
-def test_r5_copy_recorded_hash_replaced_by_current_actual_digest_and_verify_never_claims_stale(tmp_path: Path):
+def test_r5_copy_recorded_hash_replaced_by_current_actual_digest_and_verify_never_claims_stale(tmp_path: Path, db_conn):
     """历史登记 sha 错误/过期不能决定实际内容版本；verify 不得声称未变（同 stat）。"""
-    with _make_client(tmp_path) as client:
+    with _make_client(db_conn, tmp_path) as client:
         src = tmp_path / "登记哈希篡改.png"
         v1 = _png(b"recorded-old", 192, 0x33)
         copy = _legacy_copy(client, src, v1)
@@ -213,10 +209,10 @@ def test_r5_source_and_copy_same_bytes_same_identity_facts_produce_same_version(
 # ---------------------------------------------------------------------------
 # R3 真实异步服务器/事件循环：摘要慢时轻心跳仍前进；真实并发 GET/verify 不阻塞 loop。
 # ---------------------------------------------------------------------------
-def test_r3_source_digest_does_not_block_event_loop_and_reuses_one_server(tmp_path: Path):
+def test_r3_source_digest_does_not_block_event_loop_and_reuses_one_server(tmp_path: Path, db_conn):
     """S 同步摘要会阻塞循环（心跳停）；修复后必须让出事件循环并在 worker 摘要。"""
     async def scenario():
-        app = _make_app(tmp_path)
+        app = _make_app(db_conn, tmp_path)
         async with app.router.lifespan_context(app):
             transport = httpx.ASGITransport(app=app)
             async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as ac:
@@ -303,9 +299,9 @@ def test_r3_source_digest_does_not_block_event_loop_and_reuses_one_server(tmp_pa
     asyncio.run(scenario())
 
 
-def test_r3_real_concurrent_get_verify_uses_bounded_workers_and_heartbeat(tmp_path: Path):
+def test_r3_real_concurrent_get_verify_uses_bounded_workers_and_heartbeat(tmp_path: Path, db_conn):
     async def scenario():
-        app = _make_app(tmp_path)
+        app = _make_app(db_conn, tmp_path)
         async with app.router.lifespan_context(app):
             transport = httpx.ASGITransport(app=app)
             async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as ac:
@@ -415,8 +411,8 @@ class FakeGateway:
 
 
 @pytest.mark.parametrize("verdict,expected_status", [("deny", 403), ("approve", 409)])
-def test_r3r5_authorization_denials_never_read_files_or_leak_version(tmp_path: Path, verdict: str, expected_status: int):
-    with _make_client(tmp_path) as client:
+def test_r3r5_authorization_denials_never_read_files_or_leak_version(tmp_path: Path, verdict: str, expected_status: int, db_conn):
+    with _make_client(db_conn, tmp_path) as client:
         src = tmp_path / "授权测试图.png"
         data = _png(b"forbidden-body", 256, 0x41)
         src.write_bytes(data)
@@ -455,14 +451,14 @@ def test_r3r5_authorization_denials_never_read_files_or_leak_version(tmp_path: P
 # 通用夹具：TestClient 用于与 R3 异步独立（真实 app 生命周期，临时库）
 # ---------------------------------------------------------------------------
 @pytest.fixture()
-def client(tmp_path: Path):
-    with _make_client(tmp_path) as c:
+def client(tmp_path: Path, db_conn):
+    with _make_client(db_conn, tmp_path) as c:
         yield c
 
 
-def test_r5_unreadable_source_fails_closed_no_stale_version(tmp_path: Path):
+def test_r5_unreadable_source_fails_closed_no_stale_version(tmp_path: Path, db_conn):
     """真实摘要内核不可确认时保守无版本（不是 chmod 模拟读权限；文件在磁盘上实际可读）。"""
-    with _make_client(tmp_path) as client:
+    with _make_client(db_conn, tmp_path) as client:
         src = tmp_path / "读不了源图.png"
         data = _png(b"vanishing-source", 4096, 0x12)
         src.write_bytes(data)
@@ -498,8 +494,8 @@ def test_r5_unreadable_source_fails_closed_no_stale_version(tmp_path: Path):
             file_identity_module.content_sha256 = original_fi
 
 
-def test_r5_missing_copy_and_unknown_response_shapes_preserved(tmp_path: Path):
-    with _make_client(tmp_path) as client:
+def test_r5_missing_copy_and_unknown_response_shapes_preserved(tmp_path: Path, db_conn):
+    with _make_client(db_conn, tmp_path) as client:
         src = tmp_path / "将删副本.png"
         copy = _legacy_copy(client, src, _png(b"will-delete", 4096, 0x22))
         stored = Path(copy["stored_path"])
@@ -512,8 +508,8 @@ def test_r5_missing_copy_and_unknown_response_shapes_preserved(tmp_path: Path):
         assert _verify(client, "att_independent_unknown", "").status_code == 404
 
 
-def test_r3_realsession_401_protects_content_and_verify_no_version_leak(tmp_path: Path):
-    with _make_client(tmp_path, session_token=TOKEN) as c:
+def test_r3_realsession_401_protects_content_and_verify_no_version_leak(tmp_path: Path, db_conn):
+    with _make_client(db_conn, tmp_path, session_token=TOKEN) as c:
         auth = {"Authorization": f"Bearer {TOKEN}"}
         src = tmp_path / "受保护源图.png"
         data = _png(b"protected-source", 4096, 0x33)
@@ -533,8 +529,8 @@ def test_r3_realsession_401_protects_content_and_verify_no_version_leak(tmp_path
         assert verified.status_code == 401
 
 
-def test_r3r5_cors_expose_only_version_no_loosening_and_nosniff(tmp_path: Path):
-    with _make_client(tmp_path) as client:
+def test_r3r5_cors_expose_only_version_no_loosening_and_nosniff(tmp_path: Path, db_conn):
+    with _make_client(db_conn, tmp_path) as client:
         src = tmp_path / "跨源源图.png"
         data = _png(b"cors-independent", 4096, 0x44)
         src.write_bytes(data)

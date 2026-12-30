@@ -54,10 +54,8 @@ class _AnswerAdapter:
 
 
 @pytest.fixture()
-def client(tmp_path):
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
-    app = create_app(Settings(data_dir=tmp_path), conn)
+def client(db_conn, tmp_path):
+    app = create_app(Settings(data_dir=tmp_path), db_conn)
     ctx = app.state.ctx
     ctx.credentials._kr = MemoryKeyring()
 

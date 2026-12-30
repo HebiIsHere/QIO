@@ -20,14 +20,11 @@ from agent.storage.schema import MIGRATIONS
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
+def ctx(app_ctx):
     return app_ctx
 
 
+@pytest.mark.real_migrations
 def test_migration_adds_error_column_to_tool_calls(db_conn: sqlite3.Connection):
     cols = {r["name"] for r in db_conn.execute("PRAGMA table_info(tool_calls)")}
     assert "error" in cols

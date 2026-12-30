@@ -28,8 +28,6 @@ from agent.services import topic_decision
 from agent.services.app import AppContext
 from agent.services.predict import TopicPrediction
 from agent.services.topic_application import get_topic_application_state
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 from agent.tools.approval import ApprovalResult, TopicNameRequired
 
 # 本文件验证话题申请的真实审批交互：关闭 conftest 的旧测试自动批准兜底。
@@ -42,11 +40,7 @@ pytestmark = pytest.mark.topic_application
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "topic_decision_integration.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
+def ctx(app_ctx) -> AppContext:
     return app_ctx
 
 

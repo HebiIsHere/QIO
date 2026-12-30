@@ -35,8 +35,6 @@ from agent.services import topic_recovery
 from agent.services.app import AppContext
 from agent.services.navigation_version import current as current_nav_version
 from agent.services.topic_operation import TopicStages
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 CONTENT = "普通正式回答正文"
 TURN_ID = "turn_r17_d"
@@ -107,12 +105,8 @@ def _wire(app: AppContext, orchestrator=None, adapter=None) -> None:
 
 
 @pytest.fixture()
-def app(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "r17_d_answer_identity.db")
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    return ctx
+def app(app_ctx) -> AppContext:
+    return app_ctx
 
 
 def _prepare(app: AppContext, *, turn_id: str = TURN_ID, topic_name: str = "普通回答话题"):

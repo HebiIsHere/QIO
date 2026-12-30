@@ -36,8 +36,6 @@ from agent.knowledge.evidence import EvidenceCatalog
 from agent.knowledge.lifecycle import KnowledgeService
 from agent.memory.contract import FragmentSummary
 from agent.services.app import AppContext
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 ANSWER = "[[QIO:ANSWER]]"
 CATEGORY_VALUES = {"user_profile", "agent_self", "goal", "general_fact", "tool_experience"}
@@ -46,12 +44,13 @@ ATTACH_VALUES = {"user", "topic", "entity"}
 
 
 @pytest.fixture()
-def ctx(tmp_path: Path) -> AppContext:
-    conn = connect(tmp_path / "knowledge.db")
-    apply_migrations(conn)
-    application = AppContext(Settings(data_dir=tmp_path / "data"), conn, EventBus())
-    application.credentials._kr = MemoryKeyring()
-    return application
+def app_ctx_data_dir(tmp_path: Path):
+    return tmp_path / "data"
+
+
+@pytest.fixture()
+def ctx(app_ctx) -> AppContext:
+    return app_ctx
 
 
 def _tool(ctx: AppContext, name: str):

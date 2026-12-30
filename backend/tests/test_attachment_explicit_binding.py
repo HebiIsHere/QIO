@@ -22,8 +22,6 @@ from fastapi.testclient import TestClient
 from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 TERMINAL = ("ready", "failed", "changed", "missing", "cancelled")
 
@@ -42,11 +40,9 @@ def _pin_attachment_data_dir(app, tmp_path: Path) -> None:
 
 
 @pytest.fixture()
-def client(tmp_path: Path):
-    conn = connect(tmp_path / "explicit_binding.db")
-    apply_migrations(conn)
+def client(db_conn, tmp_path: Path):
     settings = Settings(data_dir=tmp_path / "data")
-    app = create_app(settings, conn)
+    app = create_app(settings, db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     _pin_attachment_data_dir(app, tmp_path)
     with TestClient(app) as c:

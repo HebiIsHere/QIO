@@ -91,9 +91,8 @@ def test_delete_one_and_clear_history(db_conn: sqlite3.Connection):
 
 
 @pytest.fixture()
-def client(tmp_path):
-    conn = connect(tmp_path / "app.db")
-    apply_migrations(conn)
+def client(tmp_path, db_conn):
+    conn = db_conn
     app = create_app(Settings(data_dir=tmp_path), conn)
     with TestClient(app) as c:
         yield c

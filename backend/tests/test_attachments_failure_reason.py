@@ -31,18 +31,14 @@ from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.services.attachments import DiskOutcome
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 TERMINAL = ("ready", "failed", "changed", "missing", "cancelled")
 
 
 @pytest.fixture()
-def client(tmp_path: Path):
-    conn = connect(tmp_path / "failure_reason.db")
-    apply_migrations(conn)
+def client(db_conn, tmp_path: Path):
     settings = Settings(data_dir=tmp_path / "data")
-    app = create_app(settings, conn)
+    app = create_app(settings, db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     with TestClient(app) as c:
         yield c

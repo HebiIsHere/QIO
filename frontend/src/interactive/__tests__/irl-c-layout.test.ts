@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * IRL-C 纯函数用例（_IML-COMMON.md §1 F1 / §2 F2 / §7）。
  *

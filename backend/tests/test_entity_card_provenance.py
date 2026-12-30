@@ -13,13 +13,8 @@ import pytest
 
 from agent import prompts
 from agent.adapters.base import ChatMessage, Completion
-from agent.api.bus import EventBus
-from agent.config import Settings
-from agent.credentials.store import MemoryKeyring
 from agent.entities.cards import EntityAttribute, EntityCardCandidate, EntityCardService
 from agent.services.app import AppContext
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 
 class _Adapter:
@@ -35,11 +30,7 @@ class _Adapter:
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "cards.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
+def ctx(app_ctx) -> AppContext:
     return app_ctx
 
 
@@ -73,6 +64,7 @@ async def _run(ctx: AppContext, message: str, topic_id: str) -> str:
     # 10s 会在轮次尚未跑完时静默返回 None，随后空 prompt 的失败看起来像注入缺失。
     result = await ctx.turns.wait(tctx.turn_id, timeout=60)
     assert result is not None and result.get("ok") is True, f"这一轮没有正常完成：{result}"
+    assert adapter.prompts, "Fake adapter 没有收到模型请求"
     return "\n".join(adapter.prompts)
 
 

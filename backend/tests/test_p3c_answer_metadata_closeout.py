@@ -41,20 +41,14 @@ from agent.services.answer_segments import (
 )
 from agent.services.app import AppContext
 from agent.services.turn_orchestrator import TurnOrchestrator, _Plan
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 TURN = 'turn_p3c_b_metadata_closeout'
 PRIMARY = f'ans_{short_turn_id(TURN)}'
 
 
 @pytest.fixture()
-def app(tmp_path):
-    conn = connect(tmp_path / 'p3c_b_metadata_closeout.db')
-    apply_migrations(conn)
-    ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    ctx.credentials._kr = MemoryKeyring()
-    return ctx
+def app(app_ctx) -> AppContext:
+    return app_ctx
 
 
 class _Trace:

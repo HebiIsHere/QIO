@@ -15,8 +15,6 @@ from agent.api.bus import EventBus
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
 from agent.services.app import AppContext
-from agent.storage.db import connect
-from agent.storage.migrate import apply_migrations
 
 
 def _now() -> str:
@@ -24,11 +22,7 @@ def _now() -> str:
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "path.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
+def ctx(app_ctx) -> AppContext:
     return app_ctx
 
 

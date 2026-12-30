@@ -61,8 +61,8 @@ def _app(tmp_path) -> AppContext:  # noqa: ANN001
 
 
 @pytest.fixture()
-def app(tmp_path) -> AppContext:
-    return _app(tmp_path)
+def app(app_ctx) -> AppContext:
+    return app_ctx
 
 
 def _http_app(tmp_path):  # noqa: ANN001

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * 融合环距离场（无依赖版本）。
  *

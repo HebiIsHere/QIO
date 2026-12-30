@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "vite",
     "test": "vitest run",
+    "typecheck": "vue-tsc --noEmit",
     "build": "vue-tsc --noEmit && vite build",
+    "build:ci": "vite build",
     "preview": "vite preview",
     "tauri": "tauri"
   },

@@ -31,11 +31,7 @@ class _Adapter:
 
 
 @pytest.fixture()
-def ctx(tmp_path) -> AppContext:
-    conn = connect(tmp_path / "boundary.db")
-    apply_migrations(conn)
-    app_ctx = AppContext(Settings(data_dir=tmp_path), conn, EventBus())
-    app_ctx.credentials._kr = MemoryKeyring()
+def ctx(app_ctx):
     app_ctx.build_adapter = AsyncMock(return_value=_Adapter())
     return app_ctx
 

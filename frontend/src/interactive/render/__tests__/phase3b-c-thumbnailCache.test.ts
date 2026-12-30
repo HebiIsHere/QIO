@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * [Phase 3B Agent C] ThumbnailCache：按字节预算、引用计数 Lease、LRU 淘汰与幂等释放。
  * 纯假资源（{ source, width, height, bytes, close }），不触网、不触 DOM。

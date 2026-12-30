@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from agent.api.server import create_app
 from agent.config import Settings
 from agent.credentials.store import MemoryKeyring
+from agent.storage.db import transaction
 
 
 @pytest.fixture()
@@ -28,26 +29,28 @@ def client(db_conn: sqlite3.Connection, settings: Settings):
 def _seed_topic(client, name: str, *, fragments: int = 1, messages_per_fragment: int = 3) -> str:
     ctx = client.app.state.ctx
     node = ctx.topics.nodes.create_topic(name)
-    for fi in range(fragments):
-        frag_id = f"{node.id}-f{fi}"
-        ctx.conn.execute(
-            "INSERT INTO fragments (id, topic_id, summary, created_at, closed_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (
-                frag_id,
-                node.id,
-                f"{name} 的第 {fi} 段摘要",
-                f"2026-09-0{fi + 1}T00:00:00+00:00",
-                f"2026-09-0{fi + 1}T01:00:00+00:00",
-            ),
-        )
-        for mi in range(messages_per_fragment):
+    # 话题 / 片段 / 消息同属一份夹具种子；connect() 是 autocommit，整批包进一个事务
+    # 不改变行内容、顺序或断言，只减少种子里的多次落盘。
+    with transaction(ctx.conn):
+        for fi in range(fragments):
+            frag_id = f"{node.id}-f{fi}"
             ctx.conn.execute(
-                "INSERT INTO messages (id, fragment_id, role, content, content_type, created_at) "
-                "VALUES (?, ?, 'user', ?, 'text', ?)",
-                (f"{frag_id}-m{mi}", frag_id, f"原文标记-{name}-{fi}-{mi}", f"2026-09-0{fi + 1}T00:0{mi}:00+00:00"),
+                "INSERT INTO fragments (id, topic_id, summary, created_at, closed_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    frag_id,
+                    node.id,
+                    f"{name} 的第 {fi} 段摘要",
+                    f"2026-09-0{fi + 1}T00:00:00+00:00",
+                    f"2026-09-0{fi + 1}T01:00:00+00:00",
+                ),
             )
-    ctx.conn.commit()
+            for mi in range(messages_per_fragment):
+                ctx.conn.execute(
+                    "INSERT INTO messages (id, fragment_id, role, content, content_type, created_at) "
+                    "VALUES (?, ?, 'user', ?, 'text', ?)",
+                    (f"{frag_id}-m{mi}", frag_id, f"原文标记-{name}-{fi}-{mi}", f"2026-09-0{fi + 1}T00:0{mi}:00+00:00"),
+                )
     return node.id
 
 
