@@ -72,20 +72,18 @@ def evaluate_gate(needs: dict) -> list[str]:
     elif str(targeted_raw).strip().lower() not in {"true", "false"}:
         problems.append(f"plan 输出 backend_targeted 不是 true/false：{targeted_raw!r}")
     targets = str(outputs.get("backend_targets", "")).split()
-    if "backend_targets" not in outputs:
-        problems.append("plan 输出缺少 'backend_targets'")
     if _truthy(targeted_raw):
+        if not targets:
+            problems.append("定向测试目标缺失或为空")
         if not _truthy(outputs.get("backend")):
             problems.append("plan.backend_targeted=true 但 backend flag 不是 true")
         if _truthy(outputs.get("full")):
             problems.append("plan.full=true 时不得走定向后端测试（backend_targeted=true）")
-        if not targets:
-            problems.append("计划要求定向后端测试（backend_targeted=true）但 backend_targets 为空（拒绝空定向）")
         unknown = [target for target in targets if target not in ALLOWED_TARGET_TESTS]
         if unknown:
             problems.append("backend_targets 含未审计/非法测试文件：" + ", ".join(unknown))
     elif targets:
-        problems.append("backend_targeted 不为 true 但 backend_targets 非空")
+        problems.append("非定向模式不得携带测试目标")
     for flag, job in PLAN_FLAG_JOBS:
         want = _truthy(outputs.get(flag))
         entry = needs.get(job)

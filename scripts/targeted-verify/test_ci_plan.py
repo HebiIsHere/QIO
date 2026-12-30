@@ -389,10 +389,15 @@ class CiGateTests(unittest.TestCase):
         needs = self._targeted_needs()
         needs["plan"]["outputs"]["backend_targets"] = ""
         problems = ci_gate.evaluate_gate(needs)
-        self.assertTrue(any("为空" in item for item in problems), problems)
+        self.assertTrue(any("定向测试目标缺失或为空" in item for item in problems), problems)
+        needs = self._targeted_needs()
+        needs["plan"]["outputs"]["backend_targets"] = "   "
+        problems = ci_gate.evaluate_gate(needs)
+        self.assertTrue(any("定向测试目标缺失或为空" in item for item in problems), problems)
         needs = self._targeted_needs()
         del needs["plan"]["outputs"]["backend_targets"]
-        self.assertTrue(ci_gate.evaluate_gate(needs))
+        problems = ci_gate.evaluate_gate(needs)
+        self.assertTrue(any("定向测试目标缺失或为空" in item for item in problems), problems)
 
     def test_targeted_unknown_or_roguish_target_fails(self):
         for target in ("backend/tests/test_loop.py", "backend/src/agent/core/events_bus.py",
@@ -431,7 +436,69 @@ class CiGateTests(unittest.TestCase):
         needs = self._targeted_needs()
         needs["plan"]["outputs"]["backend_targeted"] = "false"
         problems = ci_gate.evaluate_gate(needs)
-        self.assertTrue(any("非空" in item for item in problems), problems)
+        self.assertTrue(any("非定向模式不得携带测试目标" in item for item in problems), problems)
+
+    def test_non_targeted_with_targets_fails_in_full_and_partial_modes(self):
+        hostile = "backend/tests/test_boundary_eval_cases.py"
+        for label, needs in (
+            ("full", _needs(full=True, backend_targeted=False, backend_targets=hostile)),
+            ("partial", _needs(backend=False, windows=False, frontend=True, docs=False, rust=False,
+                               rust_windows=False, frozen=False, install=False,
+                               backend_targeted=False, backend_targets=hostile)),
+        ):
+            with self.subTest(mode=label):
+                problems = ci_gate.evaluate_gate(needs)
+                self.assertTrue(any("非定向模式不得携带测试目标" in item for item in problems), problems)
+
+    def test_full_mode_allows_empty_or_missing_backend_targets(self):
+        for value in ("", "   ", None):
+            with self.subTest(targets=value):
+                needs = _needs(full=True)
+                if value is None:
+                    del needs["plan"]["outputs"]["backend_targets"]
+                else:
+                    needs["plan"]["outputs"]["backend_targets"] = value
+                self.assertEqual(ci_gate.evaluate_gate(needs), [])
+
+    def test_non_targeted_mode_allows_empty_or_missing_backend_targets(self):
+        for value in ("", "   ", None):
+            with self.subTest(targets=value):
+                needs = _needs(frontend=True, docs=False, backend=False, windows=False, rust=False,
+                               rust_windows=False, frozen=False, install=False)
+                if value is None:
+                    del needs["plan"]["outputs"]["backend_targets"]
+                else:
+                    needs["plan"]["outputs"]["backend_targets"] = value
+                self.assertEqual(ci_gate.evaluate_gate(needs), [])
+
+    def test_backend_targeted_missing_or_non_boolean_fails(self):
+        needs = _needs()
+        del needs["plan"]["outputs"]["backend_targeted"]
+        problems = ci_gate.evaluate_gate(needs)
+        self.assertTrue(any("backend_targeted" in item and "缺少" in item for item in problems), problems)
+        for value in ("yes", "1", "", "0", "maybe", None, "true,false"):
+            with self.subTest(value=value):
+                needs = _needs()
+                needs["plan"]["outputs"]["backend_targeted"] = value
+                problems = ci_gate.evaluate_gate(needs)
+                self.assertTrue(
+                    any("backend_targeted" in item and "不是 true/false" in item for item in problems),
+                    problems,
+                )
+
+    def test_all_required_jobs_missing_skipped_cancelled_or_failed_fail(self):
+        required_jobs = [job for _flag, job in ci_gate.PLAN_FLAG_JOBS] + ["plan", "ci-dedup-preflight"]
+        for job in required_jobs:
+            for state in ("missing", "skipped", "cancelled", "failure"):
+                with self.subTest(job=job, state=state):
+                    needs = _needs(full=True)
+                    if state == "missing":
+                        del needs[job]
+                    else:
+                        needs[job]["result"] = state
+                    problems = ci_gate.evaluate_gate(needs)
+                    self.assertTrue(problems, (job, state))
+                    self.assertTrue(any(job in item for item in problems), (job, state, problems))
 
 
 if __name__ == "__main__":
