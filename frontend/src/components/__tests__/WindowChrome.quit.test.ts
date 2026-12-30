@@ -509,6 +509,26 @@ describe("保存准备有界等待（≤5s 明确处理）", () => {
     w.unmount();
   });
 
+  it("同一 request_id 的 prepare 重发（恢复/重载补收）：重复 ACK 幂等，不重跑保存准备", async () => {
+    const gate = deferred<{ ok: boolean }>();
+    const { w, boardPrep } = await mountChrome();
+    boardPrep.mockReturnValueOnce(gate.promise);
+    emitQuitPrepare("req-dup");
+    await flushPromises();
+    emitQuitPrepare("req-dup");
+    await flushPromises();
+    expect(mocks.ackQuitPrepare).toHaveBeenCalledTimes(2);
+    expect(boardPrep).toHaveBeenCalledTimes(1);
+    expect(mocks.sendQuitReady).not.toHaveBeenCalled();
+
+    gate.resolve({ ok: true });
+    await flushPromises();
+    await flushPromises();
+    expect(mocks.sendQuitReady).toHaveBeenCalledTimes(1);
+    expect(mocks.sendQuitReady).toHaveBeenCalledWith("req-dup", true);
+    w.unmount();
+  });
+
   it("壳 prepare 时互动板正文保存失败：ready(false, 原因)，不进入最终守卫 / 不断 SSE", async () => {
     const { w, boardSavePrep, disconnectSpy } = await mountChrome();
     boardSavePrep.mockResolvedValueOnce({ ok: false, detail: "互动板改动没有保存成功：板面保存 502" });
@@ -699,6 +719,43 @@ describe("慢退出 / 异常状态 ≤5s 明确化", () => {
     await w.find("[data-quit-force-confirm]").trigger("click");
     await flushMicrotasks();
     expect(mocks.forceQuit).toHaveBeenCalledTimes(1);
+    w.unmount();
+  });
+
+  it("对账发现 preparing+frontendUnresponsive：诚实展示等待前端确认（不报失败/可取消），按 canForce 提供强制退出", async () => {
+    const { w } = await mountChrome();
+    const unresponsiveStatus = {
+      state: "preparing",
+      backendPid: 4242,
+      graceful: false,
+      forced: false,
+      verified: false,
+      survivors: [],
+      detail: "前端未在 1200ms 内应答退出准备，正在等待前端确认",
+      canForce: true,
+      frontendUnresponsive: true,
+      requestId: "req-unresponsive",
+    };
+    mocks.getQuitStatus.mockResolvedValueOnce(unresponsiveStatus);
+    vi.useFakeTimers();
+    await clickQuitWithMicrotasks(w);
+    await vi.advanceTimersByTimeAsync(QUIT_RECONCILE_AFTER_MS);
+    await flushMicrotasks();
+    await nextTick();
+    const panel = w.find("[data-quit-waiting]");
+    expect(panel.exists()).toBe(true);
+    expect(w.find("[data-quit-final]").exists()).toBe(false);
+    expect(w.find("[data-quit-unknown]").exists()).toBe(false);
+    expect(panel.text()).toContain("退出尚未进入关闭");
+    expect(panel.text()).toContain("等待前端确认");
+    expect(panel.text()).not.toContain("取消继续使用");
+    expect(w.find(".chrome-failure__cancel").exists()).toBe(false);
+    expect(w.find("[data-quit-continue-wait]").exists()).toBe(true);
+    expect(w.find("[data-quit-force]").exists()).toBe(true);
+    // 强制退出仍需二次确认：第一次点只展开风险说明，不调用壳。
+    await w.find("[data-quit-force]").trigger("click");
+    expect(w.find("[data-quit-force-risk]").exists()).toBe(true);
+    expect(mocks.forceQuit).not.toHaveBeenCalled();
     w.unmount();
   });
 

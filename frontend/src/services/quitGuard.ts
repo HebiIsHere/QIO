@@ -73,10 +73,6 @@ export function isQuitting(): boolean {
   return phase !== "idle";
 }
 
-export function isQuitPreparing(): boolean {
-  return phase === "preparing";
-}
-
 /** 是否已进入最终不可撤销阶段（SSE 不再重连）。 */
 export function isQuitFinal(): boolean {
   return phase === "final";

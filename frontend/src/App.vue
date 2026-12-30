@@ -21,6 +21,7 @@ import SetupIncompleteNotice from "./components/onboarding/SetupIncompleteNotice
 import ResetApplicationDialog from "./components/settings/ResetApplicationDialog.vue";
 import AskUserModal from "./components/questions/AskUserModal.vue";
 import { waitForBackend } from "./services/boot";
+import { notifyFrontendReady } from "./services/desktop";
 import { setSendGate } from "./services/sendGate";
 import { getResetStatus, type ResetStatus } from "./services/reset";
 import { useWindowFrame } from "./composables/useWindowFrame";
@@ -108,6 +109,10 @@ async function boot() {
   try {
     await waitForBackend();
     bootState.value = "ready";
+    // 启动成功（后端已应答）才向壳登记「前端已就绪」：壳据此区分「从未完成初始化」与
+    // 「正常运行后暂时无响应」。boot 成功即发（幂等）；退出事件监听晚于 boot 齐备时由
+    // desktop.ts 再补发一次；浏览器预览 / 旧壳失败静默降级。
+    notifyFrontendReady();
     // 后端确实在应答了，才建立事件流与首屏数据（提前连只会连到一个不存在的端口）
     events.connect();
     void ui.load();

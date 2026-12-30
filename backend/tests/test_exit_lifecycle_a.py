@@ -811,6 +811,7 @@ def test_close_behavior_side_channel_failure_keeps_setting_saved(
     app = create_app(settings, db_conn)
     app.state.ctx.credentials._kr = MemoryKeyring()
     side = Path(settings.data_dir) / server_module.UI_CLOSE_BEHAVIOR_FILE
+    marker = Path(settings.data_dir) / server_module.UI_CLOSE_BEHAVIOR_INVALID_FILE
 
     def _boom(src, dst):  # noqa: ANN001, ANN202
         raise OSError("simulated side-channel disk full")
@@ -822,10 +823,18 @@ def test_close_behavior_side_channel_failure_keeps_setting_saved(
                 resp = client.put("/api/settings/ui", json={"close_behavior": "quit"})
         assert resp.status_code == 200, resp.text
         assert resp.json()["close_behavior"] == "quit"
+        # 写失败且没有旧 sidecar：不得留下半截目标文件或 tmp，但必须留下失效标记
+        # （旧文件缺失 → 通配 *），让壳侧不再信任任何旧缓存；DB 仍是权威。
+        assert not side.exists(), "写失败不得留下半截目标文件"
+        assert marker.exists(), "写失败必须写失效标记（问题 2）"
+        assert list(side.parent.glob("ui-close-behavior.*.tmp")) == [], "失败时必须清掉临时文件"
+        # 新语义：GET 按 DB 修复侧信道（返回新值、写回 sidecar、清理标记）；因此旧的
+        # “GET 之后 sidecar 仍不存在”断言不再成立，改为分别验证失效前 / 修复后。
         assert client.get("/api/settings/ui").json()["close_behavior"] == "quit"
+        assert side.read_text(encoding="utf-8") == "quit"
+        assert not marker.exists()
+        assert list(side.parent.glob("ui-close-behavior.*.tmp")) == []
 
-    assert not side.exists(), "写失败不得留下半截目标文件"
-    assert list(side.parent.glob("ui-close-behavior.*.tmp")) == [], "失败时必须清掉临时文件"
     assert any("ui-close-behavior" in record.getMessage() for record in caplog.records), [
         record.getMessage() for record in caplog.records
     ]
