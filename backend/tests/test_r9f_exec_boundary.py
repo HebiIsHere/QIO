@@ -68,6 +68,9 @@ def _assert_process_pipes_closed(process) -> None:
     """断言 launch 返回后 transport、stdout/stderr 管道句柄与 EOF 均已收尾。
 
     直接检查 asyncio 对象状态，不依赖 GC、警告过滤或固定 sleep。
+    Windows Proactor 的读取管道释放 `_sock`；Unix selector 的读取管道释放 `_pipe`。
+    两者在 `_call_connection_lost()` 中关闭真实句柄后置为 None，缺失该释放标记
+    说明遇到了未知实现，必须显式失败而不是当作已释放。
     """
     transport = getattr(process, "_transport", None)
     assert transport is not None, "子进程 transport 不应被提前丢弃"
@@ -77,7 +80,20 @@ def _assert_process_pipes_closed(process) -> None:
         if pipe is None:
             continue
         assert pipe.is_closing() is True, f"fd={fd} 管道 transport 未关闭"
-        assert pipe._sock is None, f"fd={fd} 管道句柄仍未关闭"
+        if sys.platform == "win32":
+            assert hasattr(pipe, "_sock"), (
+                f"fd={fd} 未知 Windows 管道 transport 实现，无法确认句柄释放: {pipe!r}"
+            )
+            assert pipe._sock is None, f"fd={fd} 管道句柄仍未关闭"
+        elif os.name == "posix":
+            assert hasattr(pipe, "_pipe"), (
+                f"fd={fd} 未知 Unix 管道 transport 实现，无法确认句柄释放: {pipe!r}"
+            )
+            assert pipe._pipe is None, f"fd={fd} 管道句柄仍未关闭"
+        else:
+            raise AssertionError(
+                f"fd={fd} 未知平台管道 transport 实现，无法确认句柄释放: {pipe!r}"
+            )
     for stream in (process.stdout, process.stderr):
         if stream is not None:
             assert stream.at_eof() is True, "管道未收到 EOF（读取可能仍处于暂停状态）"
